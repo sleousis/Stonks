@@ -36,9 +36,9 @@ describe('RunbooksPage (REQ-EXEC-OPS-6)', () => {
     expect(open('refused-order')).toBeNull();
 
     fixture.componentRef.setInput('halt', undefined);
-    fixture.componentRef.setInput('order', 'c1:x');
+    fixture.componentRef.setInput('order', 'c1/x');
     fixture.detectChanges();
-    expect(open('refused-order')?.getAttribute('href')).toBe('/orders/c1%3Ax');
+    expect(open('refused-order')?.getAttribute('href')).toBe('/orders/c1%2Fx');
     expect(open('stop-trading')).toBeNull();
 
     fixture.componentRef.setInput('order', undefined);

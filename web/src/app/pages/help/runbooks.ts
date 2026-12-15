@@ -138,7 +138,8 @@ export interface ItemLink {
   /** The runbook sections that offer it. */
   section: readonly string[];
   label: string;
-  path: string;
+  /** Router commands: the router encodes each segment once. */
+  path: readonly string[];
   query: Record<string, string> | null;
 }
 
@@ -152,7 +153,7 @@ export function itemLink(names: { order?: string; tick?: string; halt?: string }
     return {
       section: ['refused-order'],
       label: msg('Open this order'),
-      path: `/orders/${encodeURIComponent(names.order)}`,
+      path: ['/orders', names.order],
       query: null,
     };
   }
@@ -160,7 +161,7 @@ export function itemLink(names: { order?: string; tick?: string; halt?: string }
     return {
       section: ['refused-order'],
       label: msg('Open the refused orders'),
-      path: '/orders',
+      path: ['/orders'],
       query: { tick: names.tick, status: 'not_filled' },
     };
   }
@@ -168,7 +169,7 @@ export function itemLink(names: { order?: string; tick?: string; halt?: string }
     return {
       section: ['drift', 'stop-trading'],
       label: msg('Open this stop'),
-      path: '/ops/halts',
+      path: ['/ops/halts'],
       query: { halt: names.halt },
     };
   }
