@@ -20,8 +20,10 @@ export const COPY = {
   F3: { label: msg('Email'), help: msg('We send a link to confirm it.') },
   F4: { label: msg('Name'), help: msg('Shown to admins and in your portfolios.') },
   F5: { label: msg('Password'), help: msg('At least 12 characters. A short sentence works well.') },
-  F6: msg('I accept the Terms and the Privacy notice.'),
-  F7: msg('I understand trading can lose money and Stonks gives no financial advice.'),
+  /** One box for the terms and the risk (REQ-ACCT-REG-6). */
+  F6: msg(
+    'I accept the Terms and the Privacy notice, and I understand trading can lose money and Stonks gives no financial advice.',
+  ),
   F8: { idle: msg('Create account'), busy: msg('Creating account') },
   F9: msg('You will set up an authenticator app when you first sign in.'),
   D1: msg('Check your email'),
@@ -42,9 +44,9 @@ export const COPY = {
   },
   D12a: {
     body: msg('Email confirmed. Sign in to set up your authenticator app.'),
-    action: msg('Sign in'),
   },
   D13: msg('This link was already used. If your email is confirmed, you can sign in.'),
+  D13a: { body: msg('This link was already used. You are signed in.'), action: msg('Go to Today') },
   D14: {
     body: msg(
       "This link has expired or was replaced by a newer one. Enter your email and we'll send a new link.",
@@ -75,6 +77,9 @@ export const COPY = {
     action: msg('Accept and continue'),
     orders: msg('Close a position first'),
     stop: msg('Stop trading first'),
+    look: msg('Look around without accepting'),
+    lookHelp: msg('You can read everything. Changing anything asks you to accept first.'),
+    remove: msg('Delete my account'),
     signOut: msg('Sign out'),
   },
   P1: {
@@ -86,6 +91,14 @@ export const COPY = {
     "This signs you out everywhere, turns off your follows and cancels your working paper orders now. Sign in within 7 days to keep your account. After that we delete your email, name, password, follows, alerts, watchlists, broker connections and the notes you wrote. It can't be undone. Kept without your name: your orders and fills, your alert feed and the security log. Download your data first.",
   ),
   P4: msg('Your account will be deleted in 7 days. Sign in before then to keep it.'),
+  P5: {
+    title: msg('Keep your account?'),
+    help: msg(
+      'Signing in keeps it. The strategies you followed stay off until you turn them on again.',
+    ),
+    keep: msg('Keep my account'),
+    leave: msg('Delete it as planned'),
+  },
   A1: {
     view: msg('New sign-ups'),
     pending: msg('Waiting for approval'),
@@ -103,6 +116,11 @@ export function sentTo(email: string): string {
 /** D2b while the 60 s wait runs. */
 export function sendAgainIn(seconds: number): string {
   return t('Send again in {seconds} s', { seconds });
+}
+
+/** P5: the day an account its owner asked to delete goes (REQ-UX-STATE-5). */
+export function deletionDay(date: string): string {
+  return t('Your account will be deleted on {date}. Keep it?', { date });
 }
 
 /** D9, with the minutes from `Retry-After` (at least 1). */

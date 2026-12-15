@@ -31,7 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.core.options import OptionContract
 from stonks.options.risk import OptionRiskView
-from stonks.production.rules import RiskContext, register_rule
+from stonks.production.rules import Breach, RiskContext, register_rule
 from stonks.production.rules._options import (
     OptionRiskRule,
     Unit,
@@ -90,13 +90,17 @@ class ShortOptionGuard(OptionRiskRule):
         ctx: RiskContext,
         view: OptionRiskView,
         settings: Any,
-    ) -> str | None:
+    ) -> Breach | None:
         s: ShortOptionGuardSettings = settings
         positions = unit_positions(unit)
         options = [(c, q) for k, q in positions.items() if (c := view.contract(k)) is not None]
         for contract, qty in options:
             if qty < 0 and contract.days_to_expiry(view.as_of) < s.min_dte:
-                return f"short {contract.contract_id} expires within {s.min_dte} days"
+                return Breach(
+                    f"short {contract.contract_id} expires within {s.min_dte} days",
+                    limit=float(s.min_dte),
+                    observed=float(contract.days_to_expiry(view.as_of)),
+                )
         covered_calls = True
         for underlying in {c.underlying for c, _ in options}:
             shorts = sum(
@@ -112,7 +116,7 @@ class ShortOptionGuard(OptionRiskRule):
             unit_shares = max(positions.get(underlying, 0.0), 0.0)
             cover = longs + unit_shares + free_cover(book, view, underlying)
             if shorts > cover + 1e-9:
-                return f"naked short call on {underlying}"
+                return Breach(f"naked short call on {underlying}", limit=cover, observed=shorts)
             if shorts > unit_shares + free_cover(book, view, underlying) + 1e-9:
                 covered_calls = False
             if s.max_short_contracts is not None:
@@ -123,10 +127,19 @@ class ShortOptionGuard(OptionRiskRule):
                 )
                 new = sum(-q for c, q in options if c.underlying == underlying and q < 0)
                 if held + new > s.max_short_contracts + 1e-9:
-                    return f"{held + new:g} short contracts on {underlying} over {s.max_short_contracts:g}"
+                    return Breach(
+                        f"{held + new:g} short contracts on {underlying}"
+                        f" over {s.max_short_contracts:g}",
+                        limit=s.max_short_contracts,
+                        observed=held + new,
+                    )
         need = level_needed(options, covered_calls)
         if need > s.approval_level:
-            return f"needs options level {need}, approved for {s.approval_level}"
+            return Breach(
+                f"needs options level {need}, approved for {s.approval_level}",
+                limit=float(s.approval_level),
+                observed=float(need),
+            )
         if s.cash_secured:
             uncovered = 0.0
             for contract, qty in options:
@@ -146,5 +159,9 @@ class ShortOptionGuard(OptionRiskRule):
                 cost = unit_cost(unit, view) or 0.0
                 free = ctx.portfolio.cash - cost - reserved_for_puts(book, view)
                 if uncovered > free + 1e-6:
-                    return f"put needs {uncovered:.2f} cash secured, {free:.2f} free"
+                    return Breach(
+                        f"put needs {uncovered:.2f} cash secured, {free:.2f} free",
+                        limit=free,
+                        observed=uncovered,
+                    )
         return None

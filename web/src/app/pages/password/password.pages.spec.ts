@@ -5,6 +5,7 @@ import { ActivatedRoute, provideRouter } from '@angular/router';
 import { provideApi } from '../../api/provide-api';
 import { problem } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
+import { pasteIsBlocked } from '../../../testing/paste';
 import { ForgotPasswordPage } from './forgot.page';
 import { ResetPasswordPage } from './reset.page';
 
@@ -90,6 +91,24 @@ describe('password reset pages (5.9, REQ-ACCT-SIGNUP-23)', () => {
     await tick();
     fixture.detectChanges();
     expect(el.textContent).toContain('Password changed. Sign in with your new password.');
+  });
+
+  it('works with password managers and paste (REQ-QUAL-A11Y-7)', async () => {
+    setup('t=rst');
+    const forgot = TestBed.createComponent(ForgotPasswordPage);
+    forgot.detectChanges();
+    (await nextRequest(controller, '/api/auth/signup')).flush(CONFIG);
+    await tick();
+    forgot.detectChanges();
+    const first = forgot.nativeElement as HTMLElement;
+    expect(first.querySelector('#forgot-email')!.getAttribute('autocomplete')).toBe('username');
+    expect(pasteIsBlocked(first)).toEqual([]);
+
+    const reset = TestBed.createComponent(ResetPasswordPage);
+    reset.detectChanges();
+    const el = reset.nativeElement as HTMLElement;
+    expect(el.querySelector('#reset-new')!.getAttribute('autocomplete')).toBe('new-password');
+    expect(pasteIsBlocked(el)).toEqual([]);
   });
 
   it('reset: a used link says so', async () => {
