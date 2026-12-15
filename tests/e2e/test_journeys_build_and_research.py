@@ -25,6 +25,7 @@ from playwright.sync_api import expect
 
 from tests.e2e.conftest import Visit
 from tests.e2e.fake_market import EQUITIES, TICKERS
+from tests.e2e.flow_steps import step
 from tests.e2e.ticker_field import add_tickers, ticker_field
 
 pytestmark = pytest.mark.e2e
@@ -101,8 +102,7 @@ def test_a_trader_writes_a_rule_strategy_tests_it_and_runs_it_in_the_lab(browse,
     words = page.locator("#flow-description")
     words.fill("Above its 50-day average with positive momentum.")
     words.press("Tab")
-    steps = page.locator("app-flow-steps")
-    steps.locator(".step-main", has_text="Buy when").click()
+    step(page, "Buy when").click()
     form = page.locator("app-block-form")
     form.get_by_role("button", name="+ Add a condition").click()
     second = form.get_by_role("group", name="Condition 2")
@@ -111,18 +111,16 @@ def test_a_trader_writes_a_rule_strategy_tests_it_and_runs_it_in_the_lab(browse,
     number = second.get_by_label("Number on the right of condition 2")
     number.fill("0")
     number.press("Tab")
-    expect(steps.locator(".step-main", has_text="Buy when")).to_contain_text(
-        "Change in price is over 0"
-    )
+    expect(step(page, "Buy when")).to_contain_text("Change in price is over 0")
     if v.phone:
         form.get_by_role("button", name="Close").click()
 
     # A length out of range needs setting up; fixing it clears it.
-    steps.locator(".step-main", has_text="Average price").click()
+    step(page, "Average price").click()
     period = page.locator("#set-period")
     period.fill("0")
     period.press("Tab")
-    average = steps.locator(".step-main", has_text="Average price")
+    average = step(page, "Average price")
     expect(average).to_contain_text("Needs setup")
     expect(page.get_by_role("tab", name=re.compile(r"Build"))).to_contain_text(re.compile(r"\d"))
     v.check_page("studio-rule-problem")

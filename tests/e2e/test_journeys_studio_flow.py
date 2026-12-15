@@ -18,6 +18,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.e2e.conftest import Visit
+from tests.e2e.flow_steps import step
 from tests.e2e.test_journeys import enrol
 
 pytestmark = pytest.mark.e2e
@@ -91,7 +92,7 @@ def test_a_three_condition_strategy_is_built_and_put_on_trial_by_keyboard(browse
     # Tab from the first control reaches every other one, in order.
     total = page.evaluate(
         f"() => {{ const c = ({_CONTROLS})(); c.forEach((e, i) => (e.dataset.e2eStop = i));"
-        " c[0].focus(); return c.length; }}"
+        " c[0].focus(); return c.length; }"
     )
     assert total > 8
     reached = {0}
@@ -103,7 +104,7 @@ def test_a_three_condition_strategy_is_built_and_put_on_trial_by_keyboard(browse
     assert reached == set(range(total)), sorted(set(range(total)) - reached)
 
     # Open Buy when: focus moves to its settings.
-    page.locator("app-flow-steps .step-main", has_text="Buy when").focus()
+    step(page, "Buy when").focus()
     keys.press("Enter")
     form = page.locator("app-block-form")
     expect(page.locator("app-block-form .form-title")).to_be_focused()
@@ -136,8 +137,8 @@ def test_a_three_condition_strategy_is_built_and_put_on_trial_by_keyboard(browse
     # Connect: Hold picks the best by another measure. Escape closes the
     # settings, beside the list or in the sheet, and focus goes back to the step.
     keys.press("Escape")
-    expect(page.locator("app-flow-steps .step-main", has_text="Buy when")).to_be_focused()
-    page.locator("app-flow-steps .step-main", has_text="Hold").focus()
+    expect(step(page, "Buy when")).to_be_focused()
+    step(page, "Hold").focus()
     keys.press("Enter")
     best = page.locator("#in-rank")
     best.focus()
@@ -193,7 +194,7 @@ def test_a_first_visit_opens_a_template_and_the_test_is_one_tap_away(browse, sta
     expect(page).to_have_url(re.compile(r"/studio/[^/?]+\?first=1$"))
     expect(page.get_by_role("heading", level=1)).to_have_text("Buy the dip in strong stocks")
     expect(page.get_by_role("link", name="Try another idea")).to_be_visible()
-    expect(page.locator("app-flow-steps .step-main", has_text="Buy when")).to_be_visible()
+    expect(step(page, "Buy when")).to_be_visible()
     expect(page.locator(".undo-bar .undo")).to_be_visible()
     v.check_page("studio-first-visit")
     if v.phone:

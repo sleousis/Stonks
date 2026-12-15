@@ -29,7 +29,7 @@ const SEARCH_MS = 250;
   template: `
     <section class="add" [attr.aria-labelledby]="id() + '-title'">
       <div class="add-head">
-        <h4 class="add-title" [id]="id() + '-title'">{{ title() }}</h4>
+        <h3 class="add-title" [id]="id() + '-title'">{{ title() }}</h3>
         <button type="button" class="btn btn-ghost btn-compact" (click)="cancelled.emit()">
           {{ 'Cancel' | t }}
         </button>
@@ -49,7 +49,7 @@ const SEARCH_MS = 250;
       <div class="groups" aria-live="polite">
         @for (g of groups(); track g.question) {
           <section class="group" [attr.aria-labelledby]="id() + '-q-' + g.question">
-            <h5 class="question" [id]="id() + '-q-' + g.question">{{ g.text }}</h5>
+            <h4 class="question" [id]="id() + '-q-' + g.question">{{ g.text }}</h4>
             <ul class="choices">
               @for (b of g.blocks; track b.kind) {
                 <li>
