@@ -51,7 +51,9 @@ describe('UserMessage', () => {
       value: { writeText: async (t: string) => void writes.push(t) },
     });
     const { f, el, start } = mount();
-    const more = el.querySelector('button[aria-label="More actions for your message"]') as HTMLButtonElement;
+    const more = el.querySelector(
+      'button[aria-label="More actions for your message"]',
+    ) as HTMLButtonElement;
     expect(more.getAttribute('aria-expanded')).toBe('false');
     more.click();
     f.detectChanges();

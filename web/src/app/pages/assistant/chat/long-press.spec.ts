@@ -22,7 +22,10 @@ describe('LongPress', () => {
   function mount() {
     const f = TestBed.createComponent(Host);
     f.detectChanges();
-    return { host: f.componentInstance, el: f.nativeElement.querySelector('.target') as HTMLElement };
+    return {
+      host: f.componentInstance,
+      el: f.nativeElement.querySelector('.target') as HTMLElement,
+    };
   }
 
   it('CHAT-PHONE-8: a finger held still opens the actions', () => {

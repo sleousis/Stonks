@@ -308,7 +308,9 @@ describe('AssistantPage', () => {
     const touch = (type: string, x: number) => {
       const e = new Event(type, { bubbles: true });
       const point = [{ clientX: x, clientY: 200 }];
-      Object.defineProperty(e, type === 'touchend' ? 'changedTouches' : 'touches', { value: point });
+      Object.defineProperty(e, type === 'touchend' ? 'changedTouches' : 'touches', {
+        value: point,
+      });
       document.dispatchEvent(e);
     };
     touch('touchstart', 30);

@@ -92,7 +92,13 @@ describe('MessageActions', () => {
     const sheet = el.querySelector('.menu') as HTMLElement;
     expect(sheet.classList).toContain('sheet');
     const rows = Array.from(sheet.querySelectorAll('button')).map((b) => b.textContent?.trim());
-    expect(rows).toEqual(['Copy', 'Answer again', 'Copy to a new chat', 'Good answer', 'Bad answer']);
+    expect(rows).toEqual([
+      'Copy',
+      'Answer again',
+      'Copy to a new chat',
+      'Good answer',
+      'Bad answer',
+    ]);
     (sheet.querySelector('button') as HTMLButtonElement).click();
     await Promise.resolve();
     expect(writes[0]).toBe('Bold and code');
