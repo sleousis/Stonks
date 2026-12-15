@@ -168,6 +168,8 @@ export const FIGURE_STYLES = `
   }
   .fig-data_quality, .fig-mixed_modes, .fig-mixed_currency {
     text-decoration-color: var(--down);
+    /* A wavy line as well as red: forced colours keep the difference (CHAT-A11Y-17). */
+    text-decoration-style: wavy;
   }
   .fig-src {
     display: inline-grid;

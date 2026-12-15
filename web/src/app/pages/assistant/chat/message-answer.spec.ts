@@ -11,6 +11,7 @@ import { COPY } from './copy';
 import { LiveClock } from './live-clock';
 import { MessageAnswer } from './message-answer';
 import { order } from './testing';
+import { activeLanguage } from '../../../core/i18n/language';
 
 function mount(m: ChatMessage, now = 0) {
   TestBed.configureTestingModule({
@@ -46,6 +47,35 @@ describe('MessageAnswer', () => {
     const reduced = css.split('prefers-reduced-motion: reduce').slice(1).join('');
     expect(reduced).toMatch(/div\.open[^{]*::after[^{]*\{[^}]*animation:\s*none/);
     expect(css).not.toMatch(/\.md-block[^{]*\{[^}]*animation:\s*(?!none)/);
+  });
+
+  it('CHAT-A11Y-20: a finished answer in another language than the console carries its lang', () => {
+    activeLanguage.set('el');
+    try {
+      const done = (text: string) =>
+        newMessage({
+          key: 'r:9',
+          role: 'assistant',
+          id: 9,
+          streaming: false,
+          parts: [{ kind: 'text', messageId: 9, text, streaming: false }],
+        });
+      const english = 'Your portfolio is up 2% this week and the cash is in the paper book.';
+      const el = mount(done(english)).el;
+      expect(el.querySelector('app-markdown')?.getAttribute('lang')).toBe('en');
+      TestBed.resetTestingModule();
+      const greek = mount(done('Το χαρτοφυλάκιο σου ανέβηκε αυτή την εβδομάδα.')).el;
+      expect(greek.querySelector('app-markdown')?.hasAttribute('lang')).toBe(false);
+      TestBed.resetTestingModule();
+      // While it streams nothing is guessed, so the voice does not flip mid answer.
+      const live = mount({
+        ...streaming,
+        parts: [{ kind: 'text', messageId: 2, text: english, streaming: true }],
+      }).el;
+      expect(live.querySelector('app-markdown')?.hasAttribute('lang')).toBe(false);
+    } finally {
+      activeLanguage.set('en');
+    }
   });
 
   it('CHAT-STREAM-13: the caret shows only on the streaming answer, and the answer is aria-busy', () => {
