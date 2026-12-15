@@ -446,18 +446,18 @@ def test_everyone_signed_in_sees_the_update_banner_until_the_drain_lifts(client,
     """REQ-OPS-CD-30: the deployer's banner reaches every signed-in person,
     moves the console's update topic, and goes when an update is put off."""
     viewer = people["vic"]["headers"]
-    assert client.get("/api/deploy/banner", headers=viewer).json() is None
+    assert client.get("/api/deploys/banner", headers=viewer).json() is None
     before = app_versions(client)
     shown = client.post("/api/deploy/banner", json={"eta_seconds": 60}, headers=agent)
     assert shown.status_code == 200, shown.text
-    banner = client.get("/api/deploy/banner", headers=viewer).json()
+    banner = client.get("/api/deploys/banner", headers=viewer).json()
     assert banner is not None and banner["eta_seconds"] == 60
     assert app_versions(client)["update"] != before["update"]
     body = {"origin": "deploy", "reason": "deploy abc1234"}
     assert client.post("/api/ops/drain", json=body, headers=agent).status_code == 200
     cancelled = client.post("/api/ops/drain/cancel", json={"reason": "put off"}, headers=agent)
     assert cancelled.status_code == 200, cancelled.text
-    assert client.get("/api/deploy/banner", headers=viewer).json() is None
+    assert client.get("/api/deploys/banner", headers=viewer).json() is None
 
 
 def app_versions(client) -> dict[str, str]:

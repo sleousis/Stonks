@@ -72,7 +72,8 @@ def test_shutdown_starts_a_fast_drain_that_parks_long_jobs():
     assert request.origin == "windows" and actor == "windows"
     assert request.reason == INTERRUPTED_BY_PC
     assert request.long_jobs == "checkpoint"
-    assert request.deadline_s <= 5
+    # never lifted by its own deadline before the session ends
+    assert request.deadline_s > 5
     assert controller.ended == [INTERRUPTED_BY_PC]
     assert clock.t <= 5.0
 

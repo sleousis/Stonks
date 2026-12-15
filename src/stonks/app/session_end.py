@@ -125,9 +125,9 @@ class SessionEnd:
         end = self._clock() + self.budget_s
         _log.warning("session_end.begin", ctrl_event=event, budget_s=self.budget_s)
         request = default_request("windows", INTERRUPTED_BY_PC, settings=self._settings)
-        request = request.model_copy(
-            update={"deadline_s": max(1, int(self.budget_s)), "long_jobs": "checkpoint"}
-        )
+        # The drain keeps its normal deadline: one that ran out within the
+        # budget would lift the drain and start parked work again.
+        request = request.model_copy(update={"long_jobs": "checkpoint"})
         began = True
         try:
             self._controller.start(request, actor="windows")
