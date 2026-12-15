@@ -67,6 +67,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/assistant/conversations/{conversation_id}/actions/{action_id}` | Decide Action | `data.read` | [ActionDecision](#actiondecision) | SSE of [AssistantEventView](#assistanteventview) |
 | PUT | `/api/assistant/conversations/{conversation_id}/active-version` | Set Active Version | `data.read` | [ActiveVersionSet](#activeversionset) | [ConversationDetailView](#conversationdetailview) |
 | POST | `/api/assistant/conversations/{conversation_id}/answer-now` | Answer Now | `data.read` |  |  |
+| GET | `/api/assistant/conversations/{conversation_id}/away` | While Away | sign-in |  | [WhileAwayView](#whileawayview) \| null |
 | GET | `/api/assistant/conversations/{conversation_id}/branch-impact` | Branch Impact | sign-in |  | [BranchImpactView](#branchimpactview) |
 | POST | `/api/assistant/conversations/{conversation_id}/btw` | Side Question | `data.read` | [BtwRequest](#btwrequest) | [BtwView](#btwview) |
 | PUT | `/api/assistant/conversations/{conversation_id}/choice` | Set Choice | `data.read` | [ConversationChoice](#conversationchoice) | [ConversationChoiceView](#conversationchoiceview) |
@@ -1588,6 +1589,17 @@ A person with something to fix.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `authenticated` | true | no |  |
+
+### AwayItemView
+
+One thing that happened in or for a chat while you were away (CHAT-FAIL-25).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `at` | date-time | yes |  |
+| `kind` | "answer_finished" \| "answer_failed" \| "draft_expired" \| "draft_approved" \| "draft_rejected" \| "lab_finished" \| "lab_failed" \| "halt_opened" | yes |  |
+| `label` | string \| null | no | What it was about: a ticker, a strategy or a halt's scope. |
+| `ref` | string \| null | no | The turn, draft, lab run or halt id. |
 
 ### BackfillDayView
 
@@ -12170,13 +12182,14 @@ Your own webhook (a public ``https`` URL). Write-only: responses show its scheme
 
 ### WhileAwayView
 
+What happened since you last saw this chat (CHAT-FAIL-25), oldest first.
+
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `answers` | integer | no |  |
-| `failed` | integer | no |  |
-| `sinceSeq` | integer | yes |  |
-| `suggestedOrders` | integer | no |  |
-| `waiting` | integer | no |  |
+| `afterMessageId` | integer \| null | no | The last message you saw: the lines show after it. None: before the first. |
+| `items` | list[[AwayItemView](#awayitemview)] | no |  |
+| `seenAt` | date-time | yes | When you last saw the chat. |
+| `sinceSeq` | integer | yes | The last event you saw. |
 
 ### WorkerConfig
 

@@ -147,6 +147,7 @@ const EN = {
   'C-ERR-5': msg('This answer took longer than 5 minutes and was stopped.'),
   'C-ERR-6': (n: number) =>
     t('The GPU is busy with another program. Trying again in {n} s.', { n }),
+  'C-ERR-6-plain': msg('The GPU is busy with another program.'),
   'C-ERR-7': (x: string, y: string) => t('Model {x} is not installed, using {y}.', { x, y }),
   'C-ERR-8': msg('Interrupted when Stonks restarted.'),
   'C-ERR-9': msg('Sign in again. Your message is kept.'),
@@ -329,6 +330,21 @@ const EN = {
 
   // Return lines
   'C-BACK-1': (hhmm: string) => t('The answer finished at {hhmm}.', { hhmm }),
+  'C-BACK-answer-failed': (hhmm: string) => t('An answer failed at {hhmm}.', { hhmm }),
+  'C-BACK-draft-expired': (ticker: string, hhmm: string) =>
+    t('The suggested order for {ticker} expired at {hhmm}.', { ticker, hhmm }),
+  'C-BACK-draft-approved': (ticker: string, hhmm: string) =>
+    t('The suggested order for {ticker} was approved at {hhmm}.', { ticker, hhmm }),
+  'C-BACK-draft-rejected': (ticker: string, hhmm: string) =>
+    t('The suggested order for {ticker} was rejected at {hhmm}.', { ticker, hhmm }),
+  'C-BACK-lab-finished': (name: string, hhmm: string) =>
+    t('The lab run of {name} finished at {hhmm}.', { name, hhmm }),
+  'C-BACK-lab-failed': (name: string, hhmm: string) =>
+    t('The lab run of {name} failed at {hhmm}.', { name, hhmm }),
+  'C-BACK-halt-all': (hhmm: string) => t('Trading was paused for everyone at {hhmm}.', { hhmm }),
+  'C-BACK-halt-you': (hhmm: string) => t('Trading was paused for you at {hhmm}.', { hhmm }),
+  'C-BACK-halt-book': (name: string, hhmm: string) =>
+    t('Trading was paused for {name} at {hhmm}.', { name, hhmm }),
   'C-BACK-6': msg('A change waits for your confirm.'),
   'C-BACK-7': (hhmm: string) => t('The assistant asked a question at {hhmm}.', { hhmm }),
   'C-BACK-8': (n: number) =>

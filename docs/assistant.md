@@ -91,6 +91,23 @@ busy disk a large model can take minutes, and the load goes on until it is
 done. See
 [operations.md](operations.md#model-switching) for every failure case.
 
+When a load runs out of memory while another program (a game, for example)
+holds GPU memory, the chat says "The GPU is busy with another program" and
+counts down to one more try. No other model loads into the full GPU before
+then. This needs `nvidia-smi` on the machine that runs the model server, and
+a model server on the same machine as Stonks. A chat whose model was removed
+from the server answers with the default model and says so.
+
+A busy data store during a tool call is tried once more after half a
+second. If it is still busy, the tool row says "Data store busy, try again"
+and the answer goes on.
+
+When you come back to a chat, one short line for each thing that happened
+since you last looked sits where you left: an answer that finished or
+failed, a suggested order that expired or was approved or rejected
+elsewhere, a lab run the chat started that ended, and a trading halt that
+covers you. The chat counts as seen while it is open in a visible tab.
+
 ## Your data
 
 - Chats, skills, attachments and your instructions are yours. Other people,

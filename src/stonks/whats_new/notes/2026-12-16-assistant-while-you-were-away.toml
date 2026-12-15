@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "The assistant tells you what happened while you were away"
+el = "Ο βοηθός σας λέει τι έγινε όσο λείπατε"
+
+[body]
+en = "Come back to a chat and you see one short line for each thing that happened since you last looked: an answer that finished or failed, a suggested order that was approved, rejected or ran out of time, a lab run that ended, or trading that was paused. If another program is using the graphics card, the assistant says so and tries again once by itself. A model that is no longer on the server is swapped for the usual one, with a note. New chats are named after the first few words you type."
+el = "Όταν επιστρέφετε σε μια συνομιλία, βλέπετε μια σύντομη γραμμή για καθετί που έγινε από την τελευταία φορά: μια απάντηση που ολοκληρώθηκε ή απέτυχε, μια προτεινόμενη εντολή που εγκρίθηκε, απορρίφθηκε ή έληξε, μια εκτέλεση εργαστηρίου που τελείωσε ή συναλλαγές που σταμάτησαν. Αν ένα άλλο πρόγραμμα χρησιμοποιεί την κάρτα γραφικών, ο βοηθός το λέει και ξαναδοκιμάζει μία φορά μόνος του. Ένα μοντέλο που δεν υπάρχει πια στον διακομιστή αντικαθίσταται από το συνηθισμένο, με μια σημείωση. Οι νέες συνομιλίες παίρνουν το όνομά τους από τις πρώτες λέξεις που γράφετε."

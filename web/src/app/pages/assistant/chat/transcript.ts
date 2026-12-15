@@ -23,6 +23,7 @@ import { COPY } from './copy';
 import type { EndingAction } from './ending-line';
 import type { FeedbackChoice, MessageAction } from './message-actions';
 import { MessageAnswer } from './message-answer';
+import { ReturnLines } from './return-lines';
 import { StatusLine } from './status-line';
 import { UserMessage } from './user-message';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
@@ -50,7 +51,7 @@ export function stepMessage(current: number, count: number, key: string): number
 @Component({
   selector: 'app-transcript',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, MessageAnswer, StatusLine, UserMessage],
+  imports: [TranslatePipe, MessageAnswer, ReturnLines, StatusLine, UserMessage],
   host: { '(keydown)': 'onKey($event)' },
   template: `
     <div
@@ -73,6 +74,9 @@ export function stepMessage(current: number, count: number, key: string): number
             </button>
           }
         </div>
+      }
+      @if (returnAtTop()) {
+        <app-return-lines [away]="session.away()" [timeZone]="timeZone()" />
       }
       @for (m of messages(); track m.key; let i = $index) {
         <article
@@ -123,6 +127,9 @@ export function stepMessage(current: number, count: number, key: string): number
             />
           }
         </article>
+        @if (m.id !== null && m.id === returnAfter()) {
+          <app-return-lines [away]="session.away()" [timeZone]="timeZone()" />
+        }
       }
       @if (orphanLine()) {
         <!-- Sending, or a run whose answer has not started: the line still shows (CHAT-STREAM-4). -->
@@ -222,6 +229,16 @@ export class Transcript {
     return s.messages.some((m) => m.key === key) ? key : null;
   });
   protected readonly watchedRunId = computed(() => this.state().watchedRunId);
+  /** The last message you saw: the return lines sit after it (CHAT-FAIL-25). */
+  protected readonly returnAfter = computed(() => {
+    const away = this.session.away();
+    const id = away?.afterMessageId ?? null;
+    return id !== null && this.messages().some((m) => m.id === id) ? id : null;
+  });
+  /** You left before the first message shown: the lines go first. */
+  protected readonly returnAtTop = computed(
+    () => !!this.session.away()?.items?.length && this.returnAfter() === null,
+  );
   /** Sending, or running with no answer yet: the line shows at the end of the log. */
   protected readonly orphanLine = computed(() => {
     const s = this.state();

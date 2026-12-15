@@ -9568,5 +9568,15 @@
   "1 portfolio": "1 χαρτοφυλάκιο",
   "{n} portfolios": "{n} χαρτοφυλάκια",
   "Open the lab run": "Άνοιγμα της εκτέλεσης στο εργαστήριο",
-  "Recorded": "Καταγεγραμμένη"
+  "Recorded": "Καταγεγραμμένη",
+  "An answer failed at {hhmm}.": "Μια απάντηση απέτυχε στις {hhmm}.",
+  "The suggested order for {ticker} expired at {hhmm}.": "Η προτεινόμενη εντολή για {ticker} έληξε στις {hhmm}.",
+  "The suggested order for {ticker} was approved at {hhmm}.": "Η προτεινόμενη εντολή για {ticker} εγκρίθηκε στις {hhmm}.",
+  "The suggested order for {ticker} was rejected at {hhmm}.": "Η προτεινόμενη εντολή για {ticker} απορρίφθηκε στις {hhmm}.",
+  "The lab run of {name} finished at {hhmm}.": "Η εκτέλεση εργαστηρίου για {name} ολοκληρώθηκε στις {hhmm}.",
+  "The lab run of {name} failed at {hhmm}.": "Η εκτέλεση εργαστηρίου για {name} απέτυχε στις {hhmm}.",
+  "Trading was paused for everyone at {hhmm}.": "Οι συναλλαγές σταμάτησαν για όλους στις {hhmm}.",
+  "Trading was paused for you at {hhmm}.": "Οι συναλλαγές σταμάτησαν για εσάς στις {hhmm}.",
+  "Trading was paused for {name} at {hhmm}.": "Οι συναλλαγές σταμάτησαν για {name} στις {hhmm}.",
+  "While you were away": "Όσο λείπατε"
 }

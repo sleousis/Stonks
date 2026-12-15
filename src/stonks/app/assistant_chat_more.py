@@ -373,7 +373,9 @@ class ChatExtrasMixin:
     # ---- titles ------------------------------------------------------------------------------
 
     def maybe_title(self, conversation_id: str, owner_id: str) -> None:
-        """After the first answer, a short model title (lowest priority)."""
+        """After the first answer, a short model title (lowest priority). It
+        gives way the moment a person's turn waits for the model, and the
+        first words of the first message stay the title (CHAT-FAIL-29)."""
         conv = self.store.conversation(conversation_id)
         if (
             not self.config.auto_titles
@@ -399,18 +401,35 @@ class ChatExtrasMixin:
             )
             model = await self._model(False)
             parts: list[str] = []
+            scheduler = self.runtime.scheduler
+
+            async def write() -> None:
+                async for chunk in model.stream(
+                    [ChatMessage("system", TITLE_PROMPT), ChatMessage("user", text[:4000])],
+                    [],
+                    max_tokens=24,
+                    temperature=0.2,
+                ):
+                    if isinstance(chunk, str):
+                        parts.append(chunk)
+                    elif isinstance(chunk, ModelTurn) and not parts:
+                        parts.append(chunk.text)
+
             with anyio.fail_after(60):
-                async with slot():
-                    async for chunk in model.stream(
-                        [ChatMessage("system", TITLE_PROMPT), ChatMessage("user", text[:4000])],
-                        [],
-                        max_tokens=24,
-                        temperature=0.2,
-                    ):
-                        if isinstance(chunk, str):
-                            parts.append(chunk)
-                        elif isinstance(chunk, ModelTurn) and not parts:
-                            parts.append(chunk.text)
+                async with slot(), anyio.create_task_group() as tg:
+
+                    async def give_way() -> None:
+                        # a person's turn never waits for a title (CHAT-FAIL-29)
+                        await scheduler.until_interactive_waits()
+                        parts.clear()
+                        tg.cancel_scope.cancel()
+
+                    async def title_then_stop() -> None:
+                        await write()
+                        tg.cancel_scope.cancel()
+
+                    tg.start_soon(give_way)
+                    tg.start_soon(title_then_stop)
             title = " ".join("".join(parts).replace('"', "").split())[:60].rstrip(".")
             fresh = self.store.conversation(conversation_id)
             if not title or fresh is None or fresh.title_source != "fallback":

@@ -78,6 +78,38 @@ describe('ending line', () => {
     }
   });
 
+  it('CHAT-FAIL-22: the GPU busy with another program counts down and retries once, in front of you only', () => {
+    vi.useFakeTimers();
+    try {
+      const f = TestBed.createComponent(EndingLine);
+      f.componentRef.setInput('error', { code: 'gpu_busy', message: 'x', retryAfterMs: 2000 });
+      f.componentRef.setInput('autoRetry', true);
+      f.detectChanges();
+      const spy = vi.fn();
+      f.componentInstance.act.subscribe(spy);
+      const el = f.nativeElement as HTMLElement;
+      expect(el.querySelector('.text')!.textContent!.trim()).toBe(COPY['C-ERR-6'](2));
+      expect(el.querySelector('[data-ending-action]')?.textContent?.trim()).toBe('Retry');
+      vi.advanceTimersByTime(2000);
+      f.detectChanges();
+      expect(spy).toHaveBeenCalledWith('retry');
+      expect(el.querySelector('.text')!.textContent!.trim()).toBe(COPY['C-ERR-6-plain']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('CHAT-FAIL-22: without a retry time (a retry that failed again, or a reload) nothing retries by itself', () => {
+    const view = endingView(null, { code: 'gpu_busy', message: 'x' }, null, 8, false)!;
+    expect(view.text).toBe(COPY['C-ERR-6-plain']);
+    expect(view.action).toBe('retry');
+    expect(view.retryAfterMs).toBeUndefined();
+    const f = TestBed.createComponent(EndingLine);
+    f.componentRef.setInput('error', { code: 'gpu_busy', message: 'x', retryAfterMs: 2000 });
+    f.detectChanges(); // loaded from history: autoRetry off
+    expect(f.nativeElement.querySelector('.text').textContent.trim()).toBe(COPY['C-ERR-6-plain']);
+  });
+
   it('C-LIVE-5: a failed answer loaded from history never retries by itself', () => {
     const f = TestBed.createComponent(EndingLine);
     f.componentRef.setInput('error', { code: 'model_offline', message: 'x', retryAfterMs: 3000 });

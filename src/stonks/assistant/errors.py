@@ -28,9 +28,17 @@ class ModelUnavailable(ModelError):
     ``slot_code`` is the switch's code (``low_memory``, ``stuck``, ...) and
     ``reason`` its plain sentence."""
 
-    def __init__(self, slot_code: str | None, reason: str | None) -> None:
+    def __init__(
+        self,
+        slot_code: str | None,
+        reason: str | None,
+        *,
+        retry_in_seconds: float | None = None,
+    ) -> None:
         self.slot_code = slot_code or "unknown"
         self.reason = (reason or "").strip().rstrip(".")
+        #: When the slot tries a load again (``gpu_busy``, CHAT-FAIL-22).
+        self.retry_in_seconds = retry_in_seconds
         super().__init__(f"{self.slot_code}: {self.reason or 'the model is not available now'}")
 
 
@@ -139,6 +147,16 @@ def _unavailable(exc: ModelUnavailable) -> Failure:
     """A plain sentence that says the model could not load and why."""
     if exc.slot_code in _LOW_MEMORY:
         return failure("model_low_memory")
+    if exc.slot_code == "gpu_busy":
+        # another program holds the GPU: say so, with when to try again (CHAT-FAIL-22)
+        busy = failure("gpu_busy")
+        retry = exc.retry_in_seconds
+        return Failure(
+            code=busy.code,
+            message=busy.message,
+            admin_fix=busy.admin_fix,
+            retry_after_ms=int(retry * 1000) if retry else None,
+        )
     base = failure("model_load_failed")
     if not exc.reason:
         return base
