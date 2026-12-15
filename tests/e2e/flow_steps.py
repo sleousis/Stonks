@@ -18,7 +18,7 @@ def step(page: Page, name: str) -> Locator:
 
 
 def show(page: Page, view: str) -> None:
-    """Pick "Map" or "Steps" where the switch is offered (from 1100 px wide)."""
+    """Pick "Map" or "Steps" with the switch above the strategy."""
     choice = page.get_by_role("radiogroup", name="Show the strategy as").get_by_role(
         "radio", name=view, exact=True
     )

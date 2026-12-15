@@ -1,7 +1,7 @@
 import type { FlowBlock, FlowDocument } from '../../../../api/models';
 import { CATALOGUE, dipFlow } from '../../../../../testing/block-fixtures';
 import { LANES, stepLanes } from '../flow-model';
-import { type MapLayout, type Rect, NODE_H, NODE_W, layoutFlow } from './layout';
+import { type MapLayout, type Rect, NODE_H, NODE_W, layoutFlow, layoutFlowDown } from './layout';
 
 /** A small seeded random source, so the 50 flows are the same on every run. */
 function random(seed: number): () => number {
@@ -214,5 +214,85 @@ describe('the map layout (REQ-FLOW-MAP-1)', () => {
     const map = layoutFlow(doc, CATALOGUE);
     const steps = stepLanes(doc, CATALOGUE).flatMap((l) => l.rows.map((r) => r.block.id));
     expect(map.nodes.map((n) => n.id)).toEqual(steps);
+  });
+});
+
+describe('the phone map layout (REQ-FLOW-PHONE-1)', () => {
+  /** Problems of a map that reads top to bottom inside a given width. */
+  function downProblems(doc: FlowDocument, map: MapLayout, width: number): string[] {
+    const out: string[] = [];
+    const ids = (doc.blocks ?? []).map((b) => b.id).sort();
+    if (JSON.stringify(map.nodes.map((n) => n.id).sort()) !== JSON.stringify(ids)) {
+      out.push('not every block is drawn once');
+    }
+    if (map.width > width) out.push(`the map is ${map.width} px wide in ${width} px`);
+    const page: Rect = { x: 0, y: 0, w: map.width, h: map.height };
+    const boxes: { what: string; rect: Rect }[] = [
+      ...map.nodes.map((n) => ({ what: `block ${n.id}`, rect: n as Rect })),
+      ...map.lanes.map((l) => ({ what: `Add in ${l.lane}`, rect: l.add })),
+      ...map.lanes.flatMap((l) => (l.foot ? [{ what: 'Sells', rect: l.foot }] : [])),
+    ];
+    for (let i = 0; i < boxes.length; i++) {
+      if (!inside(boxes[i].rect, page)) out.push(`${boxes[i].what} is off the map`);
+      for (let j = i + 1; j < boxes.length; j++) {
+        if (overlap(boxes[i].rect, boxes[j].rect)) {
+          out.push(`${boxes[i].what} overlaps ${boxes[j].what}`);
+        }
+      }
+    }
+    // The five lanes run top to bottom, one under the other, and each block sits in its own.
+    expect(map.lanes.map((l) => l.lane)).toEqual([...LANES]);
+    for (let i = 1; i < map.lanes.length; i++) {
+      if (map.lanes[i].y < map.lanes[i - 1].y + map.lanes[i - 1].h) out.push('lanes overlap');
+    }
+    for (const n of map.nodes) {
+      const lane = map.lanes.find((l) => l.lane === n.lane)!;
+      if (!inside(n, { x: 0, y: lane.y, w: map.width, h: lane.h })) {
+        out.push(`block ${n.id} is outside its lane`);
+      }
+    }
+    return out;
+  }
+
+  it('lays out the same 50 flows top to bottom with no overlap and no sideways scroll', () => {
+    for (const width of [300, 343, 520, 720]) {
+      for (const doc of FLOWS) {
+        const map = layoutFlowDown(doc, CATALOGUE, width);
+        expect(downProblems(doc, map, width), `${doc.name} at ${width}`).toEqual([]);
+      }
+    }
+  });
+
+  it('keeps blocks wide enough to read on the narrowest phone', () => {
+    const map = layoutFlowDown(FLOWS.at(-1)!, CATALOGUE, 300);
+    expect(Math.min(...map.nodes.map((n) => n.w))).toBeGreaterThanOrEqual(220);
+    expect(Math.min(...map.nodes.map((n) => n.h))).toBeGreaterThanOrEqual(44);
+  });
+
+  it('reads in the same order as the step list, lane by lane and top to bottom', () => {
+    const doc = dipFlow().document;
+    const map = layoutFlowDown(doc, CATALOGUE, 343);
+    const steps = stepLanes(doc, CATALOGUE).flatMap((l) => l.rows.map((r) => r.block.id));
+    expect(map.nodes.map((n) => n.id)).toEqual(steps);
+    const ys = map.nodes.map((n) => n.y);
+    expect([...ys].sort((a, b) => a - b)).toEqual(ys);
+  });
+
+  it('runs every wire in the gutter on the left, never through a block', () => {
+    const doc = dipFlow().document;
+    const map = layoutFlowDown(doc, CATALOGUE, 343);
+    const count = (doc.blocks ?? []).reduce((n, b) => n + Object.keys(b.in ?? {}).length, 0);
+    expect(map.wires).toHaveLength(count);
+    const left = Math.min(...map.nodes.map((n) => n.x));
+    for (const w of map.wires) {
+      const xs = [...w.d.matchAll(/-?\d+(?:\.\d+)?/g)]
+        .map((m) => Number(m[0]))
+        .filter((_, i) => i % 2 === 0);
+      expect(Math.max(...xs), `${w.from} to ${w.to}`).toBeLessThanOrEqual(left);
+      const to = map.nodes.find((n) => n.id === w.to)!;
+      expect(w.end.x).toBe(to.x);
+      expect(w.end.y).toBeGreaterThan(to.y);
+      expect(w.end.y).toBeLessThan(to.y + to.h);
+    }
   });
 });

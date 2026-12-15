@@ -1,7 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
+  afterNextRender,
   computed,
   inject,
   input,
@@ -27,7 +29,12 @@ import {
   stateName,
   stateOf,
 } from '../flow-model';
-import { type MapNode, type MapWire, layoutFlow } from './layout';
+import { type MapNode, type MapWire, layoutFlow, layoutFlowDown } from './layout';
+
+/** Across: five lanes left to right (a wide screen). Down: one under the other (a phone). */
+export type MapDirection = 'across' | 'down';
+/** The width the phone map assumes until the page has measured its frame. */
+const FALLBACK_WIDTH = 343;
 
 /** The sizes the map can be shown at, smallest first. */
 export const ZOOMS = [0.5, 0.65, 0.8, 1] as const;
@@ -40,6 +47,9 @@ export const ZOOMS = [0.5, 0.65, 0.8, 1] as const;
  * same catalogue as the step list, and it is our own SVG with no drawing
  * library (decision FLOW13). The Studio loads it only when a flow opens on
  * the map (REQ-FLOW-SPEED-5).
+ *
+ * On a narrow screen it reads top to bottom instead, as wide as the screen
+ * and no wider, with the same blocks and Add buttons (REQ-FLOW-PHONE-1).
  *
  * A screen reader reads it as the lanes in order, each a list of its blocks.
  * The arrow keys move between blocks the way they stand.
@@ -54,12 +64,14 @@ export const ZOOMS = [0.5, 0.65, 0.8, 1] as const;
 export class FlowMap {
   protected readonly editor = inject(FlowEditor);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** The block whose settings are open. */
   readonly selected = input<string | null>(null);
   readonly readonly = input(false);
   /** The lane whose Add list is open beside the map. */
   readonly adding = input<Lane | null>(null);
+  readonly direction = input<MapDirection>('across');
   /** A person opened a block. */
   readonly opened = output<string>();
   /** A person tapped a lane's Add button. */
@@ -69,7 +81,14 @@ export class FlowMap {
   protected readonly catalogue = this.editor.catalogue;
   protected readonly hints = LANE_HINTS;
 
-  protected readonly map = computed(() => layoutFlow(this.doc(), this.catalogue()));
+  /** The inner width of the frame, for the phone map. */
+  private readonly frameWidth = signal(0);
+  protected readonly down = computed(() => this.direction() === 'down');
+  protected readonly map = computed(() =>
+    this.down()
+      ? layoutFlowDown(this.doc(), this.catalogue(), this.frameWidth() || FALLBACK_WIDTH)
+      : layoutFlow(this.doc(), this.catalogue()),
+  );
   protected readonly lanes = computed(() => {
     const map = this.map();
     const n = (lane: Lane) => map.nodes.filter((x) => x.lane === lane);
@@ -100,6 +119,19 @@ export class FlowMap {
     }
     return out;
   });
+
+  constructor() {
+    afterNextRender(() => {
+      const frame = this.host.nativeElement.querySelector<HTMLElement>('.frame');
+      if (!frame) return;
+      const measure = (): void => this.frameWidth.set(frame.clientWidth);
+      measure();
+      if (typeof ResizeObserver === 'undefined') return;
+      const watch = new ResizeObserver(measure);
+      watch.observe(frame);
+      this.destroyRef.onDestroy(() => watch.disconnect());
+    });
+  }
 
   /** The label of a lane's Add button: one block straight away, or the list. */
   private addLabel(lane: Lane): string | null {

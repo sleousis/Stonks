@@ -171,11 +171,53 @@ describe('FlowBuild, the map', () => {
     );
   });
 
-  it('opens on the steps below 1100 px, with no map to pick', async () => {
+  it('opens on the steps below 1100 px, with the map one tap away (REQ-FLOW-PHONE-1)', async () => {
+    localStorage.setItem(VIEW_KEY, 'map');
     await setup({ wide: false });
     expect(el.querySelector('app-flow-map')).toBeNull();
     expect(el.querySelector('app-flow-steps')).not.toBeNull();
-    expect(el.querySelector('app-segmented')).toBeNull();
+
+    button('Map').click();
+    for (let i = 0; i < 100 && !el.querySelector('app-flow-map .block'); i++) await settle();
+    // The same five lanes, one under the other, and no zoom: it is as wide as the screen.
+    const lanes = [...el.querySelectorAll<HTMLElement>('app-flow-map .lane')];
+    expect(lanes.map((l) => l.querySelector('.lane-name')?.textContent?.trim())).toEqual([
+      'Choose from',
+      'Measure',
+      'Decide',
+      'How much',
+      'Holdings',
+    ]);
+    const tops = lanes.map((l) => parseFloat(l.style.top));
+    expect([...tops].sort((a, b) => a - b)).toEqual(tops);
+    expect(new Set(lanes.map((l) => l.style.left))).toEqual(new Set(['0px']));
+    expect(el.querySelector('app-flow-map .frame.down')).not.toBeNull();
+    expect(el.querySelector('app-flow-map .tools')).toBeNull();
+    expect(el.querySelectorAll('app-flow-map .block')).toHaveLength(9);
+    expect(el.querySelector('app-flow-map .sells')!.textContent).toContain(
+      'Sells when the sell rule says yes',
+    );
+
+    // A tap on a block opens its settings in the sheet, as from the steps.
+    block('Buy when').click();
+    await settle();
+    expect(el.querySelector('aside.panel')).toBeNull();
+    expect(el.querySelector('app-sheet app-block-form')).not.toBeNull();
+    button('Close', el.querySelector('app-sheet')!).click();
+    await settle();
+    expect(el.querySelector('app-sheet app-block-form')).toBeNull();
+
+    // A lane's Add list opens in the sheet too.
+    addIn('measure').click();
+    await settle();
+    const sheet = el.querySelector('app-sheet')!;
+    expect(sheet.querySelector('app-add-block')).not.toBeNull();
+    const add = [...sheet.querySelectorAll<HTMLButtonElement>('.choice')].find((b) =>
+      b.textContent?.includes('How hard it fell or rose'),
+    );
+    expect(add).toBeDefined();
+    // A narrow screen always opens on the steps: the choice is not kept.
+    expect(localStorage.getItem(VIEW_KEY)).toBe('map');
   });
 
   it('switches to the steps and back, and keeps the choice for the next visit', async () => {

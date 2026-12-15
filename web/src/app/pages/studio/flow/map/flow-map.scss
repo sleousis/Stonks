@@ -322,6 +322,31 @@
   transform: translateY(1px);
 }
 
+// The phone map: lanes one under the other, the page scrolls rather than
+// the frame, and a block reads as one line of name and one of sentence.
+.frame.down {
+  max-height: none;
+  overflow: hidden;
+
+  .lane-head {
+    padding: var(--space-4) var(--space-3) 0;
+  }
+
+  .block-name,
+  .block-sentence {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+
+  .block-name {
+    max-height: 1.3em;
+  }
+
+  .block-sentence {
+    max-height: 1.4em;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .wire,
   .port,

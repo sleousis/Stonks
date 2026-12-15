@@ -1,30 +1,33 @@
 @let m = map();
-<div class="tools" role="group" [attr.aria-label]="'Map size' | t">
-  <button
-    type="button"
-    class="btn btn-ghost btn-compact tool"
-    [disabled]="!canZoomOut()"
-    [attr.aria-label]="'Zoom out' | t"
-    [title]="'Zoom out' | t"
-    (click)="zoomBy(-1)"
-  >
-    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9" /></svg>
-  </button>
-  <span class="zoom-figure" aria-live="polite">{{ zoomWords() }}</span>
-  <button
-    type="button"
-    class="btn btn-ghost btn-compact tool"
-    [disabled]="!canZoomIn()"
-    [attr.aria-label]="'Zoom in' | t"
-    [title]="'Zoom in' | t"
-    (click)="zoomBy(1)"
-  >
-    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9" /></svg>
-  </button>
-</div>
+@if (!down()) {
+  <div class="tools" role="group" [attr.aria-label]="'Map size' | t">
+    <button
+      type="button"
+      class="btn btn-ghost btn-compact tool"
+      [disabled]="!canZoomOut()"
+      [attr.aria-label]="'Zoom out' | t"
+      [title]="'Zoom out' | t"
+      (click)="zoomBy(-1)"
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9" /></svg>
+    </button>
+    <span class="zoom-figure" aria-live="polite">{{ zoomWords() }}</span>
+    <button
+      type="button"
+      class="btn btn-ghost btn-compact tool"
+      [disabled]="!canZoomIn()"
+      [attr.aria-label]="'Zoom in' | t"
+      [title]="'Zoom in' | t"
+      (click)="zoomBy(1)"
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9" /></svg>
+    </button>
+  </div>
+}
 
 <div
   class="frame"
+  [class.down]="down()"
   role="region"
   [attr.aria-label]="'Map of your strategy' | t"
   (keydown)="onKey($event)"
@@ -33,7 +36,7 @@
     class="stage"
     [style.width.px]="m.width"
     [style.height.px]="m.height"
-    [style.zoom]="zoom()"
+    [style.zoom]="down() ? null : zoom()"
     [class.has-lit]="!!lit()"
     [class.dense]="m.wires.length > 40"
   >
@@ -46,7 +49,11 @@
     >
       @for (l of m.lanes; track l.lane; let first = $first) {
         @if (!first) {
-          <line class="lane-rule" [attr.x1]="l.x" [attr.x2]="l.x" y1="0" [attr.y2]="m.height" />
+          @if (down()) {
+            <line class="lane-rule" x1="0" [attr.x2]="m.width" [attr.y1]="l.y" [attr.y2]="l.y" />
+          } @else {
+            <line class="lane-rule" [attr.x1]="l.x" [attr.x2]="l.x" y1="0" [attr.y2]="m.height" />
+          }
         }
       }
       @for (w of m.wires; track w.to + ':' + w.input) {
@@ -71,6 +78,8 @@
           [attr.aria-labelledby]="'map-lane-' + l.lane"
           [style.left.px]="l.x"
           [style.width.px]="l.w"
+          [style.top.px]="l.y"
+          [style.height.px]="l.h"
         >
           <div class="lane-head">
             <span class="lane-number" aria-hidden="true">{{ l.number }}</span>
@@ -87,7 +96,7 @@
                 <li
                   class="node"
                   [style.left.px]="n.x - l.x"
-                  [style.top.px]="n.y"
+                  [style.top.px]="n.y - l.y"
                   [style.width.px]="n.w"
                   [style.height.px]="n.h"
                 >
@@ -125,7 +134,7 @@
               [class.open]="adding() === l.lane"
               [attr.aria-expanded]="adding() === l.lane"
               [style.left.px]="l.add.x - l.x"
-              [style.top.px]="l.add.y"
+              [style.top.px]="l.add.y - l.y"
               [style.width.px]="l.add.w"
               [style.height.px]="l.add.h"
               (click)="add.emit(l.lane)"
@@ -140,7 +149,7 @@
               class="sells"
               [class.never]="neverSells()"
               [style.left.px]="foot.x - l.x"
-              [style.top.px]="!readonly() && l.addLabel ? foot.y : l.add.y"
+              [style.top.px]="(!readonly() && l.addLabel ? foot.y : l.add.y) - l.y"
               [style.width.px]="foot.w"
             >
               @if (neverSells()) {

@@ -54,10 +54,11 @@ function typing(target: EventTarget | null): boolean {
 
 /**
  * Building a strategy: the map on a wide screen (REQ-FLOW-MAP-1), or the
- * step list, over one editor. The settings of the block picked sit beside
- * the map or the list on a wide screen and in a sheet on a narrow one
- * (REQ-FLOW-MAP-4, REQ-FLOW-PHONE-1). On the map a lane's Add list opens
- * beside it too. Undo and redo work from the keyboard anywhere on it
+ * step list, over one editor. A narrow screen opens the steps, with the map
+ * one tap away, drawn top to bottom. The settings of the block picked sit
+ * beside the map or the list on a wide screen and in a sheet on a narrow one
+ * (REQ-FLOW-MAP-4, REQ-FLOW-PHONE-1). A lane's Add list on the map opens in
+ * the same place. Undo and redo work from the keyboard anywhere on it
  * (REQ-FLOW-A11Y-1).
  *
  * The map's code is its own part of the build, fetched only when a flow
@@ -101,9 +102,11 @@ export class FlowBuild {
   protected readonly say = say;
   protected readonly wide = signal(true);
   protected readonly viewOptions = VIEW_OPTIONS;
-  /** The view picked, kept for the next visit. Narrow screens always open the steps. */
+  /** The view picked on a wide screen, kept for the next visit. */
   protected readonly chosen = signal<FlowView>(readStored(VIEW_KEY, enumCodec(VIEWS), 'map'));
-  readonly view = computed<FlowView>(() => (this.wide() ? this.chosen() : 'steps'));
+  /** A narrow screen always opens the steps, with the map one tap away (REQ-FLOW-PHONE-1). */
+  private readonly narrowView = signal<FlowView>('steps');
+  readonly view = computed<FlowView>(() => (this.wide() ? this.chosen() : this.narrowView()));
 
   protected readonly selected = this.editor.selected;
   /** The block whose settings are open, while it still exists. */
@@ -140,9 +143,19 @@ export class FlowBuild {
   }
 
   protected choose(view: FlowView): void {
-    this.chosen.set(view);
     this.adding.set(null);
+    if (!this.wide()) {
+      this.narrowView.set(view);
+      return;
+    }
+    this.chosen.set(view);
     writeStored(VIEW_KEY, view, enumCodec(VIEWS), 'local', { removeWhen: (v) => v === 'map' });
+  }
+
+  /** The sheet on a narrow screen was dismissed: close what it held. */
+  protected dismissSheet(): void {
+    if (this.open()) this.closeBlock();
+    else this.closeAdd();
   }
 
   /** A block was picked or added: open its settings and take focus there. */

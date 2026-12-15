@@ -47,6 +47,9 @@ export interface MapLane {
   lane: Lane;
   x: number;
   w: number;
+  /** From the top of the map: 0 on the wide map, where lanes stand side by side. */
+  y: number;
+  h: number;
   /** Where its Add button stands, under its longest column. */
   add: Rect;
   /** Where "Sells when..." stands, under Decide's Add. Null in other lanes. */
@@ -160,14 +163,16 @@ export function layoutFlow(doc: FlowDocument | null, catalogue: BlockCatalogue |
         ? { x: x + LANE_PAD, y: addY + ADD_H + ROW_GAP, w: w - LANE_PAD * 2, h: SELLS_H }
         : null;
     deepest = Math.max(deepest, (foot ?? add).y + (foot ?? add).h);
-    out.push({ lane: l.lane, x, w, add, foot });
+    out.push({ lane: l.lane, x, w, y: 0, h: 0, add, foot });
     x += w;
     column += count;
   }
+  const height = deepest + FOOT;
+  for (const lane of out) lane.h = height;
 
   return {
     width: x,
-    height: deepest + FOOT,
+    height,
     lanes: out,
     nodes,
     wires: wiresOf(
@@ -214,6 +219,113 @@ function wiresOf(blocks: FlowDocument['blocks'] & object, nodes: readonly MapNod
         d = `M${r1(sx)} ${r1(sy)} C${r1(sx + dx)} ${r1(sy)} ${r1(tx - dx)} ${r1(ty)} ${r1(tx)} ${r1(ty)}`;
       }
       wires.push({ from: from.id, to: to.id, input, d, end: { x: tx, y: r1(ty) }, over });
+    });
+  }
+  return wires;
+}
+
+// ---- the phone map -------------------------------------------------------------
+
+/** Room on the left of the phone map where the wires run. */
+export const GUTTER = 30;
+/** On the right of the phone map. */
+const DOWN_PAD = 12;
+/** A block on the phone map is never wider than this, however wide the screen. */
+const DOWN_MAX_W = 560;
+export const DOWN_NODE_H = 84;
+const DOWN_GAP = 10;
+/** The lane's number, name and hint above its blocks. */
+export const DOWN_HEAD_H = 76;
+const DOWN_SELLS_H = 52;
+const DOWN_FOOT = 18;
+/** The wires of one giver share one of these tracks in the gutter. */
+const TRACKS = 4;
+const TRACK_STEP = 5;
+/** How far a wire turns at a corner. */
+const TURN = 6;
+
+/**
+ * The map of a document on a narrow screen (REQ-FLOW-PHONE-1): the same five
+ * lanes, one under the other, read top to bottom in the order of the step
+ * list. Each block takes the width there is, up to a limit, so nothing ever
+ * scrolls sideways. Every wire runs in a gutter on the left and enters its
+ * block from that side, so no wire crosses a block. A pure function of the
+ * document and the width.
+ */
+export function layoutFlowDown(
+  doc: FlowDocument | null,
+  catalogue: BlockCatalogue | null,
+  width: number,
+): MapLayout {
+  const lanes = stepLanes(doc, catalogue);
+  const w = Math.max(0, Math.min(DOWN_MAX_W, Math.floor(width) - GUTTER - DOWN_PAD));
+  const nodes: MapNode[] = [];
+  const out: MapLane[] = [];
+  let y = 0;
+  let row = 0;
+  for (const l of lanes) {
+    const top = y;
+    let at = top + DOWN_HEAD_H;
+    for (const r of l.rows) {
+      nodes.push({
+        id: r.block.id,
+        lane: l.lane,
+        column: 0,
+        row,
+        x: GUTTER,
+        y: at,
+        w,
+        h: DOWN_NODE_H,
+      });
+      row += 1;
+      at += DOWN_NODE_H + DOWN_GAP;
+    }
+    const add = { x: GUTTER, y: at, w, h: ADD_H };
+    at += ADD_H + DOWN_GAP;
+    let foot: Rect | null = null;
+    if (l.lane === 'decide') {
+      foot = { x: GUTTER, y: at, w, h: DOWN_SELLS_H };
+      at += DOWN_SELLS_H;
+    }
+    y = at + DOWN_FOOT;
+    out.push({ lane: l.lane, x: 0, w: GUTTER + w + DOWN_PAD, y: top, h: y - top, add, foot });
+  }
+  return {
+    width: GUTTER + w + DOWN_PAD,
+    height: y,
+    lanes: out,
+    nodes,
+    wires: downWires(
+      lanes.flatMap((l) => l.rows.map((r) => r.block)),
+      nodes,
+    ),
+  };
+}
+
+/** Wires of the phone map, each on its giver's track in the gutter. */
+function downWires(blocks: FlowDocument['blocks'] & object, nodes: readonly MapNode[]): MapWire[] {
+  const at = new Map(nodes.map((n) => [n.id, n]));
+  const tracks = new Map<string, number>();
+  const wires: MapWire[] = [];
+  for (const block of blocks) {
+    const to = at.get(block.id);
+    if (!to) continue;
+    const ins = inputsOf(block)
+      .map(([input, from]) => ({ input, from: at.get(from) }))
+      .filter((i): i is { input: string; from: MapNode } => !!i.from)
+      .sort((a, b) => a.from.y - b.from.y);
+    ins.forEach(({ input, from }, i) => {
+      if (!tracks.has(from.id)) tracks.set(from.id, tracks.size);
+      const tx = GUTTER - 8 - ((tracks.get(from.id) ?? 0) % TRACKS) * TRACK_STEP;
+      const sy = from.y + from.h / 2;
+      const ty = to.y + (to.h * (i + 1)) / (ins.length + 1);
+      const dir = ty >= sy ? 1 : -1;
+      const d =
+        `M${r1(from.x)} ${r1(sy)} L${r1(tx + TURN)} ${r1(sy)}` +
+        ` Q${r1(tx)} ${r1(sy)} ${r1(tx)} ${r1(sy + dir * TURN)}` +
+        ` L${r1(tx)} ${r1(ty - dir * TURN)}` +
+        ` Q${r1(tx)} ${r1(ty)} ${r1(tx + TURN)} ${r1(ty)} L${r1(to.x)} ${r1(ty)}`;
+      wires.push({ from: from.id, to: to.id, input, d, end: { x: to.x, y: r1(ty) }, over: false });
     });
   }
   return wires;

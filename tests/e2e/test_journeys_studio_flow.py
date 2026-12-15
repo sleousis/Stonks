@@ -284,22 +284,19 @@ def _from_template(v: Visit, name: str) -> None:
 
 
 def test_a_template_is_tested_and_put_on_trial_on_the_map_and_in_the_steps(browse, stack, viewport):
-    """REQ-FLOW-MAP-1 and REQ-FLOW-MAP-2: a wide screen opens on the map, a
-    block is added and changed by tapping, and the strategy goes through a
-    backtest and on trial. The same journey runs in the steps, the only view
-    below 1100 px."""
+    """REQ-FLOW-MAP-1, REQ-FLOW-MAP-2 and REQ-FLOW-PHONE-1: a wide screen
+    opens on the map, a phone on the steps with the map one tap away. A block
+    is added and changed by tapping, and the strategy goes through a backtest
+    and on trial. The same journey runs on the map and in the steps."""
     v: Visit = browse(stack.trader)
     page = v.page
-    views = ["Steps"] if v.phone else ["Map", "Steps"]
-    for view in views:
+    for view in ["Map", "Steps"]:
         name = f"Trend on the {view.lower()} {viewport}"
         _from_template(v, name)
         if v.phone:
-            # Below 1100 px there is no map to pick: the steps open.
-            expect(page.get_by_role("radiogroup", name="Show the strategy as")).to_have_count(0)
-            expect(step(page, "Hold")).to_be_visible()
-        else:
-            show(page, view)
+            # Below 1100 px the steps open first.
+            expect(page.locator("app-flow-steps")).to_be_visible()
+        show(page, view)
         if view == "Map":
             lanes = page.locator("app-flow-map .lane-name")
             expect(lanes).to_have_text(["Choose from", "Measure", "Decide", "How much", "Holdings"])
@@ -308,7 +305,8 @@ def test_a_template_is_tested_and_put_on_trial_on_the_map_and_in_the_steps(brows
         # Add a block with its lane's Add button, then take it away again.
         if view == "Map":
             page.locator('app-flow-map [data-lane="measure"] .add-btn').click()
-            panel = page.locator("aside.panel")
+            # Beside the map on a wide screen, in the sheet on a phone.
+            panel = page.locator("app-sheet" if v.phone else "aside.panel")
             panel.get_by_role("button", name=re.compile(r"Usual move")).click()
         else:
             lane = page.locator('app-flow-steps [data-lane="measure"]')
@@ -390,18 +388,20 @@ def test_no_studio_view_meets_the_content_security_policy(browse, stack, viewpor
 
     _from_template(v, f"Policy {viewport}")
     clean("the start picker")
-    views = ["Steps"] if v.phone else ["Map", "Steps"]
-    for view in views:
-        if not v.phone:
-            show(page, view)
+    for view in ["Map", "Steps"]:
+        show(page, view)
         step(page, "Hold").click()
         expect(page.locator("app-block-form .form-title")).to_have_text("Hold")
         if v.phone:
             page.locator("app-block-form").get_by_role("button", name="Close").click()
         if view == "Map":
             page.locator('app-flow-map [data-lane="measure"] .add-btn').click()
-            expect(page.locator("aside.panel app-add-block")).to_be_visible()
-            page.locator("app-flow-map").get_by_role("button", name="Zoom out").click()
+            where = "app-sheet" if v.phone else "aside.panel"
+            expect(page.locator(f"{where} app-add-block")).to_be_visible()
+            if v.phone:
+                page.locator("app-add-block").get_by_role("button", name="Cancel").click()
+            else:
+                page.locator("app-flow-map").get_by_role("button", name="Zoom out").click()
         clean(f"the {view.lower()}")
     for tab in ("Test", "Ship"):
         page.get_by_role("tab", name=re.compile(tab)).click()

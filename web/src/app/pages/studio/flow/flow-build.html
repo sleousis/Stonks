@@ -54,19 +54,17 @@
   }
 
   <div class="build-head">
-    @if (wide()) {
-      <app-segmented
-        class="views"
-        [label]="'Show the strategy as' | t"
-        [options]="viewOptions"
-        [value]="view()"
-        (valueChange)="choose($any($event))"
-      />
-    }
+    <app-segmented
+      class="views"
+      [label]="'Show the strategy as' | t"
+      [options]="viewOptions"
+      [value]="view()"
+      (valueChange)="choose($any($event))"
+    />
     <app-flow-head [readonly]="readonly()" />
   </div>
 
-  @if (wide() && !panel()) {
+  @if (view() === 'map' && !(wide() && panel())) {
     <div class="map-summary">
       <ng-container *ngTemplateOutlet="toFix" />
     </div>
@@ -77,6 +75,7 @@
       @defer (on immediate) {
         <app-flow-map
           #map
+          [direction]="wide() ? 'across' : 'down'"
           [selected]="open()"
           [adding]="adding()"
           [readonly]="readonly()"
@@ -108,44 +107,17 @@
             <app-block-form [blockId]="id" (removed)="removed()" />
           </fieldset>
         } @else if (adding(); as lane) {
-          @if (lane === 'decide') {
-            <section class="add-choices" aria-labelledby="map-add-decide-title">
-              <div class="add-head">
-                <h3 class="add-title" id="map-add-decide-title">{{ addTitle() }}</h3>
-                <button type="button" class="btn btn-ghost btn-compact" (click)="closeAdd()">
-                  {{ 'Cancel' | t }}
-                </button>
-              </div>
-              <ul class="choices">
-                @for (c of addingChoices(); track c.label) {
-                  <li>
-                    <button type="button" class="choice" (click)="runChoice(c)">
-                      <span class="choice-name">{{ c.label }}</span>
-                      @if (c.kind) {
-                        <span class="choice-sentence">{{ say(c.kind.sentence) }}</span>
-                      }
-                    </button>
-                  </li>
-                }
-              </ul>
-            </section>
-          } @else {
-            <app-add-block
-              [id]="'map-add-' + lane"
-              [lane]="lane"
-              [catalogue]="editor.catalogue()"
-              [title]="addTitle()"
-              [plain]="true"
-              (picked)="pick($event)"
-              (cancelled)="closeAdd()"
-            />
-          }
+          <ng-container *ngTemplateOutlet="addList; context: { $implicit: lane }" />
         } @else {
           <ng-container *ngTemplateOutlet="toFix" />
         }
       </aside>
     } @else if (!wide()) {
-      <app-sheet [open]="!!open()" labelledBy="block-form-title" (dismiss)="closeBlock()">
+      <app-sheet
+        [open]="!!open() || !!adding()"
+        [labelledBy]="open() ? 'block-form-title' : 'map-add-' + adding() + '-title'"
+        (dismiss)="dismissSheet()"
+      >
         <div class="sheet-form">
           @if (open(); as id) {
             <fieldset class="lock" [disabled]="readonly()">
@@ -156,6 +128,8 @@
                 (removed)="removed()"
               />
             </fieldset>
+          } @else if (adding(); as lane) {
+            <ng-container *ngTemplateOutlet="addList; context: { $implicit: lane }" />
           }
         </div>
       </app-sheet>
@@ -197,4 +171,39 @@
       <p class="panel-sub ready">{{ 'Every step is set. It is ready to test.' | t }}</p>
     }
   </div>
+</ng-template>
+
+<ng-template #addList let-lane>
+  @if (lane === 'decide') {
+    <section class="add-choices" aria-labelledby="map-add-decide-title">
+      <div class="add-head">
+        <h3 class="add-title" id="map-add-decide-title">{{ addTitle() }}</h3>
+        <button type="button" class="btn btn-ghost btn-compact" (click)="closeAdd()">
+          {{ 'Cancel' | t }}
+        </button>
+      </div>
+      <ul class="choices">
+        @for (c of addingChoices(); track c.label) {
+          <li>
+            <button type="button" class="choice" (click)="runChoice(c)">
+              <span class="choice-name">{{ c.label }}</span>
+              @if (c.kind) {
+                <span class="choice-sentence">{{ say(c.kind.sentence) }}</span>
+              }
+            </button>
+          </li>
+        }
+      </ul>
+    </section>
+  } @else {
+    <app-add-block
+      [id]="'map-add-' + lane"
+      [lane]="lane"
+      [catalogue]="editor.catalogue()"
+      [title]="addTitle()"
+      [plain]="true"
+      (picked)="pick($event)"
+      (cancelled)="closeAdd()"
+    />
+  }
 </ng-template>
