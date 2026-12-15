@@ -35,14 +35,17 @@ class TaxActionView(BaseModel):
     ticker: str
     kind: ActionKind
     ex_date: date
-    value: float = Field(description="New shares per old share, or cash per share.")
+    per_share: float = Field(
+        description="New shares per old share for a split, cash per share in the "
+        "instrument's currency for a dividend."
+    )
     applied_at: UtcDatetime = Field(description="When it reached the portfolio.")
 
     def words(self) -> str:
         what = (
-            f"split {self.value:g} for 1"
+            f"split {self.per_share:g} for 1"
             if self.kind == "split"
-            else f"dividend {self.value:g} a share"
+            else f"dividend {self.per_share:g} a share"
         )
         return f"{self.ticker} {what} on {self.ex_date.isoformat()}"
 
@@ -142,7 +145,7 @@ def actions_of_year(
                 ticker=r["ticker"],
                 kind=r["kind"],
                 ex_date=date.fromisoformat(str(r["ex_date"])[:10]),
-                value=float(r["value"]),
+                per_share=float(r["value"]),
                 applied_at=applied,
             )
         )

@@ -373,6 +373,7 @@ class DividendYearView(BaseModel):
 class TaxSaleFigures(BaseModel):
     """One ticker's sales of a day under one set of settings."""
 
+    currency: str = Field(description="The base currency of these figures.")
     gain: float | None = Field(description="In the base currency; null when no FX rate is stored.")
     long_term_gain: float | None
     wash_sale_disallowed: float | None
@@ -518,8 +519,8 @@ class TaxService:
                     ticker=c.ticker,
                     day=c.day,
                     quantity=c.quantity,
-                    before=_sale_figures(c.before),
-                    after=_sale_figures(c.after),
+                    before=_sale_figures(c.before, current.base_currency),
+                    after=_sale_figures(c.after, merged.base_currency),
                 )
                 for c in changes
             )
@@ -1423,8 +1424,9 @@ def _kept_settings(view: TaxSettingsView) -> dict[str, Any]:
     )
 
 
-def _sale_figures(r: SaleResult) -> TaxSaleFigures:
+def _sale_figures(r: SaleResult, currency: str) -> TaxSaleFigures:
     return TaxSaleFigures(
+        currency=currency,
         gain=r.gain,
         long_term_gain=r.long_term_gain,
         wash_sale_disallowed=r.wash_sale_disallowed,

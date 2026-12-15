@@ -50583,21 +50583,21 @@
             "title": "Kind",
             "type": "string"
           },
+          "per_share": {
+            "description": "New shares per old share for a split, cash per share in the instrument's currency for a dividend.",
+            "title": "Per Share",
+            "type": "number"
+          },
           "ticker": {
             "title": "Ticker",
             "type": "string"
-          },
-          "value": {
-            "description": "New shares per old share, or cash per share.",
-            "title": "Value",
-            "type": "number"
           }
         },
         "required": [
           "ticker",
           "kind",
           "ex_date",
-          "value",
+          "per_share",
           "applied_at"
         ],
         "title": "TaxActionView",
@@ -50894,6 +50894,11 @@
       "TaxSaleFigures": {
         "description": "One ticker's sales of a day under one set of settings.",
         "properties": {
+          "currency": {
+            "description": "The base currency of these figures.",
+            "title": "Currency",
+            "type": "string"
+          },
           "gain": {
             "anyOf": [
               {
@@ -50930,6 +50935,7 @@
           }
         },
         "required": [
+          "currency",
           "gain",
           "long_term_gain",
           "wash_sale_disallowed"

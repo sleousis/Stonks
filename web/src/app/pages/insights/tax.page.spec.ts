@@ -303,6 +303,8 @@ describe('TaxPage', () => {
       req.flush(new Blob(['PK'], { type: 'application/zip' }));
       await tick(5);
       expect(names).toEqual([`stonks-tax-pack-${taxYears()[0]}.zip`]);
+      // A new file joins the list of files made (REQ-BOOKS-AUD-3).
+      await flushAll();
     } finally {
       create.mockRestore();
       revoke.mockRestore();
@@ -336,6 +338,8 @@ describe('TaxPage', () => {
       req.flush(new Blob(['ticker\n'], { type: 'text/csv' }));
       await tick(5);
       expect(clicks).toEqual([`stonks-tax-gains-${taxYears()[1]}.csv`]);
+      // A new file joins the list of files made (REQ-BOOKS-AUD-3).
+      await flushAll();
     } finally {
       create.mockRestore();
       revoke.mockRestore();
@@ -369,6 +373,8 @@ describe('TaxPage', () => {
       req.flush(new Blob(['ticker\n'], { type: 'text/csv' }));
       await tick(5);
       expect(clicks).toEqual(['stonks-tax-lots-2026-06-30.csv']);
+      // A new file joins the list of files made (REQ-BOOKS-AUD-3).
+      await flushAll();
     } finally {
       create.mockRestore();
       revoke.mockRestore();
@@ -540,7 +546,12 @@ describe('TaxPage', () => {
 
   it('names the past sales a change computes again before it saves (REQ-BOOKS-TAX-24)', async () => {
     const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(false);
-    const figures = (gain: number) => ({ gain, long_term_gain: 0, wash_sale_disallowed: 0 });
+    const figures = (gain: number) => ({
+      currency: 'USD',
+      gain,
+      long_term_gain: 0,
+      wash_sale_disallowed: 0,
+    });
     change = {
       ...NO_CHANGE,
       changed: 12,
@@ -586,7 +597,7 @@ describe('TaxPage', () => {
           ticker: 'UP.US',
           kind: 'split',
           ex_date: '2025-04-03',
-          value: 2,
+          per_share: 2,
           applied_at: '2026-02-01T00:00:00Z',
         },
       ],

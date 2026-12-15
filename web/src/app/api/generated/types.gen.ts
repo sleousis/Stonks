@@ -27597,15 +27597,15 @@ export type TaxActionView = {
      */
     kind: 'split' | 'dividend';
     /**
+     * Per Share
+     *
+     * New shares per old share for a split, cash per share in the instrument's currency for a dividend.
+     */
+    per_share: number;
+    /**
      * Ticker
      */
     ticker: string;
-    /**
-     * Value
-     *
-     * New shares per old share, or cash per share.
-     */
-    value: number;
 };
 
 /**
@@ -27822,6 +27822,12 @@ export type TaxSaleChangeView = {
  * One ticker's sales of a day under one set of settings.
  */
 export type TaxSaleFigures = {
+    /**
+     * Currency
+     *
+     * The base currency of these figures.
+     */
+    currency: string;
     /**
      * Gain
      *

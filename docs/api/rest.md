@@ -11082,8 +11082,8 @@ A corporate action a year's files leave out, or took in on a rebuild.
 | `applied_at` | date-time | yes | When it reached the portfolio. |
 | `ex_date` | date | yes |  |
 | `kind` | "split" \| "dividend" | yes |  |
+| `per_share` | number | yes | New shares per old share for a split, cash per share in the instrument's currency for a dividend. |
 | `ticker` | string | yes |  |
-| `value` | number | yes | New shares per old share, or cash per share. |
 
 ### TaxFileView
 
@@ -11156,6 +11156,7 @@ One ticker's sales of a day under one set of settings.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `currency` | string | yes | The base currency of these figures. |
 | `gain` | number \| null | yes | In the base currency; null when no FX rate is stored. |
 | `long_term_gain` | number \| null | yes |  |
 | `wash_sale_disallowed` | number \| null | yes |  |
