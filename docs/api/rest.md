@@ -314,6 +314,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/data/holds` | Get Holds | `data.read` |  | [DataHoldsView](#dataholdsview) |
 | GET | `/api/data/jobs` | List Data Jobs | `data.read` |  | list[[DataJobView](#datajobview)] |
+| GET | `/api/data/quality/days` | List Quality Days | `data.read` |  | list[[QualityDayView](#qualitydayview)] |
 | GET | `/api/data/quarantine` | List Quarantined Bars | `data.read` |  | [Page_QuarantinedBarView_](#page_quarantinedbarview_) |
 | POST | `/api/data/quarantine/{bar_id}/release` | Release Quarantined Bar | `operations.run` | [QuarantineReleaseRequest](#quarantinereleaserequest) | [QuarantinedBarView](#quarantinedbarview) |
 | GET | `/api/ops/retention` | Get Retention Table | `settings.read` |  | list[[RetentionTableRow](#retentiontablerow)] |
@@ -595,6 +596,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/market/instruments` | List Instruments | sign-in |  | [Page_InstrumentView_](#page_instrumentview_) |
 | GET | `/api/market/instruments/{ticker}` | Get Instrument Overview | sign-in |  | [InstrumentOverview](#instrumentoverview) |
 | GET | `/api/market/listings` | List Listings | sign-in |  | [ListingsPage](#listingspage) |
+| GET | `/api/market/price-freshness` | Get Price Freshness | sign-in |  | [PriceFreshness](#pricefreshness) |
 
 ## model-versions endpoints
 
@@ -915,6 +917,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/statements/flags` | List Statement Flags | sign-in |  | [Page_StatementFlagView_](#page_statementflagview_) |
+| POST | `/api/statements/flags/review` | Review Statement Flag | `operations.run` | [StatementFlagReviewRequest](#statementflagreviewrequest) | [StatementFlagView](#statementflagview) |
 
 ## status endpoints
 
@@ -2852,8 +2855,10 @@ Settings for ``AssetClassCostModel``. Zero costs by default; ``CostModelSettings
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `first_bar` | date-time | yes |  |
+| `freshness` | "fresh" \| "stale" \| "old" | yes |  |
 | `interval` | string | yes |  |
 | `last_bar` | date-time | yes |  |
+| `missed_sessions` | integer \| null | no |  |
 | `rows` | integer | yes |  |
 | `run_id` | integer \| null | no |  |
 | `source` | string \| null | no |  |
@@ -2998,6 +3003,7 @@ One scheduled job that fills the lake, and its last success.
 | `detail` | string \| null | no |  |
 | `error_detail` | string \| null | no |  |
 | `id` | "eodhd" \| "yahoo" \| "defillama" | yes |  |
+| `licence` | "personal" \| "commercial" \| null | no |  |
 
 ### DayChangeView
 
@@ -4474,6 +4480,7 @@ Thresholds for ``stonks health`` (``[production.health]``).
 | `late_fire_minutes` | integer | no |  |
 | `max_bar_age_days` | integer | no |  |
 | `max_data_job_age_days` | integer | no |  |
+| `max_missed_sessions` | integer | no |  |
 | `min_free_disk_gb` | number | no |  |
 | `min_free_disk_pct` | number | no |  |
 | `scheduler_heartbeat_minutes` | integer | no |  |
@@ -8659,6 +8666,19 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | `tickers_checked` | integer | yes |  |
 | `tickers_compared` | integer | yes |  |
 
+### PriceFreshness
+
+How current the stored daily prices are, for the Data page's first sentence. Names that left their exchange are not counted: they trade no more, so nothing is late.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `behind` | integer | yes |  |
+| `fresh` | integer | yes |  |
+| `fresh_to` | date \| null | yes |  |
+| `oldest` | date \| null | yes |  |
+| `stored` | integer | yes |  |
+| `tickers` | integer | yes |  |
+
 ### PrivacyUpdate
 
 Hide money amounts in what web push, Telegram, email and the webhook send you (REQ-BOOKS-INT-5).
@@ -8895,6 +8915,18 @@ The browser's ``PushSubscription.toJSON()`` plus its user agent.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `endpoint` | string | yes |  |
+
+### QualityDayView
+
+What the price checks found on one day (UTC).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `day` | date | yes |  |
+| `reasons` | dict[str, integer] | no |  |
+| `set_aside` | integer | no |  |
+| `warning_codes` | dict[str, integer] | no |  |
+| `warnings` | integer | no |  |
 
 ### QuantileCurvesView
 
@@ -10437,6 +10469,18 @@ Set on a strategy of the starter set (``stonks starter install``): a simple refe
 | `summary` | string | yes |  |
 | `title` | string | yes |  |
 
+### StatementFlagReviewRequest
+
+One flag by its key, and why it needs nothing more.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `check_id` | string | yes |  |
+| `frequency` | string | yes |  |
+| `period_end` | date | yes |  |
+| `reason` | string | yes |  |
+| `ticker` | string | yes |  |
+
 ### StatementFlagView
 
 | Field | Type | Required | Description |
@@ -10446,6 +10490,8 @@ Set on a strategy of the starter set (``stonks starter install``): a simple refe
 | `flagged_at` | date-time | yes |  |
 | `frequency` | string | yes |  |
 | `period_end` | date | yes |  |
+| `review_reason` | string \| null | no |  |
+| `reviewed_at` | date-time \| null | no |  |
 | `severity` | "error" \| "warning" | yes |  |
 | `ticker` | string | yes |  |
 

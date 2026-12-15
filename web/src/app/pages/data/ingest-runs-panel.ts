@@ -13,8 +13,9 @@ import {
 import { IngestService } from '../../api/ingest.service';
 import type { IngestRunView } from '../../api/models';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
-import { keepLatest } from '../../shared/ui/data-table/keep-latest';
+import { keepRows, loadedAt } from '../../shared/ui/data-table/keep-latest';
 import { parseInstant } from '../../core/format/format';
 import { kindLabel, runStatusLabel, sourceLabel } from './data-labels';
 import { EmptyDataHints } from './empty-data';
@@ -32,7 +33,7 @@ const STATUSES = ['running', 'ok', 'partial', 'error', 'interrupted'] as const;
 @Component({
   selector: 'app-ingest-runs-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, DataTable, LoadingState, EmptyState, ErrorState],
+  imports: [TranslatePipe, DataTable, LoadingState, EmptyState, ErrorState, RefreshNote],
   styleUrls: ['./data-shared.scss'],
   template: `
     <section class="page-section section-flush" aria-labelledby="runs-title">
@@ -80,7 +81,10 @@ const STATUSES = ['running', 'ok', 'partial', 'error', 'interrupted'] as const;
         </div>
       </div>
       @let p = page();
-      @if (list.error(); as err) {
+      @if (p && list.error()) {
+        <app-refresh-note [at]="readAt()" (retry)="list.reload()" />
+      }
+      @if (p ? null : list.error(); as err) {
         <app-error-state
           [title]="'Could not load data updates' | t"
           [error]="err"
@@ -151,7 +155,8 @@ export class IngestRunsPanel {
     loader: ({ params }) => this.ingestApi.runs(params),
   });
   /** The last loaded page stays on screen while the next one loads. */
-  protected readonly page = keepLatest(this.list);
+  protected readonly page = keepRows(this.list, () => `${this.status()}|${this.kind()}`);
+  protected readonly readAt = loadedAt(this.list);
 
   /**
    * What ran and how it ended first, then the counts and times. The

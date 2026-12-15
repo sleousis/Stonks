@@ -93,6 +93,15 @@ cli = "stonks data quarantine list"
 mcp = "list_quarantined_bars"
 
 [[capability]]
+id = "data.quality_days"
+domain = "data"
+title = "Count the bars set aside and the series warnings per day"
+routes = ["GET /api/data/quality/days"]
+console = "listQualityDays"
+cli = { limited = "stonks data quarantine list gives the bars behind the counts" }
+mcp = { limited = "list_quarantined_bars and list_ingest_runs give the bars and warnings behind the counts" }
+
+[[capability]]
 id = "data.quarantine_release"
 domain = "data"
 title = "Release one bar that was set aside into the price store, with a reason (admins)"
@@ -187,6 +196,15 @@ cli = "stonks db info"
 mcp = "get_coverage"
 
 [[capability]]
+id = "market.price_freshness"
+domain = "data"
+title = "See how many tickers have current daily prices, by their exchange's own sessions"
+routes = ["GET /api/market/price-freshness"]
+console = "getPriceFreshness"
+cli = "stonks health"
+mcp = { limited = "get_coverage carries each series' freshness" }
+
+[[capability]]
 id = "market.breadth"
 domain = "data"
 title = "Market breadth: advances, averages, highs and lows, distribution days"
@@ -230,6 +248,15 @@ routes = ["GET /api/statements/flags"]
 console = "listStatementFlags"
 cli = "stonks audit statements"
 mcp = "list_statement_flags"
+
+[[capability]]
+id = "statements.flag_review"
+domain = "data"
+title = "Mark a statement flag as reviewed, with a reason (admins)"
+routes = ["POST /api/statements/flags/review"]
+console = "reviewStatementFlag"
+cli = { limited = "admin data note, made on the Data quality page or through the API" }
+mcp = { limited = "admin data note, never from the assistant" }
 
 [[capability]]
 id = "lake.admin"

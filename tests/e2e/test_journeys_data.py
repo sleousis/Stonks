@@ -28,16 +28,23 @@ pytestmark = pytest.mark.e2e
 def _prepare(stack: Stack) -> None:
     """Two prices set aside, and a trading run that left a buy out."""
     with DuckDBLake(stack.data_dir / "lake.duckdb") as lake:
-        for ticker, reason, high in (
-            ("AAA.US", "price_spike", 900),
-            ("BBB.US", "missing_price", 5),
+        now = datetime.now(UTC).replace(tzinfo=None)
+        for ticker, reason, high, at in (
+            ("AAA.US", "price_spike", 900, now),
+            ("BBB.US", "missing_price", 5, datetime(2026, 1, 6)),
         ):
             lake.con.execute(
                 "INSERT INTO quarantined_bars (ticker, timestamp, interval, open, high, low,"
                 " close, adj_close, volume, reasons, source, quarantined_at)"
                 " VALUES (?, ?, '1d', 5, ?, 5, 5, 5, 10, ?, 'yahoo', ?)",
-                [ticker, datetime(2026, 1, 5), high, reason, datetime(2026, 1, 6)],
+                [ticker, datetime(2026, 1, 5), high, reason, at],
             )
+        lake.con.execute(
+            "INSERT INTO statement_flags (ticker, period_end, frequency, check_id, severity,"
+            " detail, flagged_at) VALUES ('CCC.US', DATE '2025-12-31', 'A',"
+            " 'balance_identity', 'error', 'assets 10 against 5', ?)",
+            [now],
+        )
     day = stack.market_end
     started = datetime.now(UTC) - timedelta(hours=1)
     summary = {"portfolios": {stack.trader_portfolio: {"stale_buys_dropped": ["DDD.US"]}}}
@@ -101,6 +108,42 @@ def test_an_admin_finds_a_price_set_aside(browse, stack, viewport):
     expect(panel).to_contain_text("No prices match")
     panel.get_by_role("button", name="Show all").click()
     expect(panel.locator("app-data-table")).to_contain_text("BBB.US")
+
+
+def test_a_trader_reads_the_data_checks_and_cannot_review(browse, stack, viewport):
+    """REQ-DATA-QUAL-15, 17: the counts per day and the flags are for everyone."""
+    v = browse(stack.trader)
+    page = v.go("/ops/data-quality")
+    expect(page.get_by_role("heading", name="Price checks by day")).to_be_visible()
+    expect(page.locator("app-quality-days-panel")).to_contain_text("A one-off price jump: 1")
+    flags = page.locator("section", has=page.get_by_role("heading", name="Statement flags"))
+    expect(flags).to_contain_text("CCC.US")
+    expect(page.locator("app-data-tabs").get_by_role("link", name="Backfill")).to_have_count(0)
+    expect(page.get_by_role("button", name="Mark reviewed")).to_have_count(0)
+    v.check_page("data-quality-trader")
+    v.check_touch_targets("data-quality-trader")
+
+
+def test_an_admin_marks_a_flag_as_reviewed(browse, stack, viewport):
+    """REQ-DATA-QUAL-17. The flag comes back for the next viewport."""
+    v = browse(stack.admin)
+    page = v.go("/ops/data-quality")
+    flags = page.locator("section", has=page.get_by_role("heading", name="Statement flags"))
+    reviewed = flags.get_by_label("Also show reviewed flags")
+    mark = flags.get_by_role("button", name="Mark reviewed: Balance identity")
+    show = flags.get_by_role("button", name="Show reviewed flags")
+    # The other viewport may have reviewed it already: wait for either.
+    expect(mark.or_(show)).to_be_visible()
+    if mark.count():
+        mark.click()
+        dialog = page.get_by_role("dialog")
+        dialog.get_by_label("Reason").fill("Checked by hand")
+        dialog.get_by_role("button", name="Mark reviewed").click()
+        expect(flags).not_to_contain_text("CCC.US")
+    show.click()
+    expect(reviewed).to_be_checked()
+    expect(flags).to_contain_text("CCC.US")
+    v.check_page("data-quality-reviewed")
 
 
 def test_a_trader_reads_which_buy_our_data_held_back(browse, stack, viewport):

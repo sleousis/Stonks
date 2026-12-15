@@ -201,7 +201,7 @@ def test_a_trader_cannot_manage_people_or_system_pages(browse, stack, viewport):
         "/ops/schedule",
         "/ops/logs",
         "/health",
-        "/ops/data-quality",
+        "/data/backfill",
     ):
         _no_access(v, path)
     v.check_page("no-access-trader")

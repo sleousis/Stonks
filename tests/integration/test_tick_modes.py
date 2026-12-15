@@ -8,6 +8,7 @@ writes one ``portfolio_runs`` row, which the paper-day count reads."""
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -744,3 +745,58 @@ def test_rule21_every_book_run_records_the_limits_it_applied(world):
     [row] = world.state.sql("SELECT summary_json FROM tick_runs WHERE id = ?", [result.tick_id])
     stored = json.loads(row["summary_json"])["portfolios"][world.sim]["risk_limits"]
     assert stored == limits
+
+
+# ---- REQ-DATA-INT-3: the owner hears when data held their orders ------------------
+
+
+def _data_notes(world) -> list[dict]:
+    rows = world.state.sql(
+        "SELECT user_id, title, message FROM alerts WHERE title LIKE 'New buys are waiting%'"
+        " ORDER BY user_id"
+    )
+    return [dict(r) for r in rows]
+
+
+def test_only_the_owners_hear_that_a_missing_price_held_their_buys(world):
+    """UP.US has no bar for the day's session: Alice's and Bob's buys of it
+    wait. Carol only follows signals, so nothing of hers was held."""
+    admin = world.users.create(display_name="Ada", role=Role.ADMIN, actor="t")
+    plan = load_tick_plan(world.state, SETTINGS, traders=world.traders)
+    settings = replace(SETTINGS, bars_due={"UP.US": DAY3})
+    run_tick(world.state, world.lake, world.registry, settings, as_of=DAY1, plan=plan)
+    notes = _data_notes(world)
+    assert {n["user_id"] for n in notes} == {world.alice.user_id, world.bob.user_id}
+    assert admin.id not in {n["user_id"] for n in notes}
+    assert all("UP.US" in n["message"] and "DOWN.US" not in n["message"] for n in notes)
+    assert all("Sells still go out." in n["message"] for n in notes)
+
+
+def test_a_halt_for_stale_prices_is_a_data_note_and_a_kill_switch_is_not(world):
+    trip_halt(
+        world.state, "operational", scope="global", reason="health: freshness:UP.US", actor="t"
+    )
+    world.tick(DAY1)
+    assert world.orders(world.sim) == []
+    assert world.alice.user_id in {n["user_id"] for n in _data_notes(world)}
+    before = len(_data_notes(world))
+    trip_halt(world.state, "kill", scope="global", halt="all", reason="stop", actor="t")
+    plan = load_tick_plan(world.state, SETTINGS, traders=world.traders)
+    settings = replace(SETTINGS, bars_due={"UP.US": DAY3})
+    run_tick(world.state, world.lake, world.registry, settings, as_of=DAY2, plan=plan)
+    assert len(_data_notes(world)) == before
+
+
+def test_a_halt_for_a_stuck_run_and_a_dry_run_leave_no_data_note(world):
+    trip_halt(world.state, "operational", scope="global", reason="health: stuck_ticks", actor="t")
+    world.tick(DAY1)
+    assert _data_notes(world) == []
+    plan = load_tick_plan(world.state, SETTINGS, traders=world.traders)
+    settings = replace(SETTINGS, bars_due={"UP.US": DAY3})
+    run_tick(world.state, world.lake, world.registry, settings, as_of=DAY2, plan=plan, dry_run=True)
+    assert _data_notes(world) == []
+
+
+def test_a_day_with_every_price_leaves_no_data_note(world):
+    world.tick(DAY1)
+    assert _data_notes(world) == []

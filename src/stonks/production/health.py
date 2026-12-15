@@ -2,8 +2,10 @@
 
 Checks:
 
-- ``freshness:<ticker>``: latest daily bar is at most ``max_bar_age_days``
-  calendar days old (no bars at all is unhealthy);
+- ``freshness:<ticker>``: at most ``max_missed_sessions`` sessions of the
+  ticker's own exchange are missing (:mod:`stonks.scheduling.freshness`), or
+  the latest daily bar is at most ``max_bar_age_days`` calendar days old
+  when no calendar knows the exchange (no bars at all is unhealthy);
 - ``stuck_ticks``: no ``tick_runs`` row sits in ``running`` longer than
   ``stuck_tick_minutes`` (a crashed or hung tick);
 - ``stuck_ingest_runs``: an ``ingest_runs`` row whose process still runs it
@@ -70,6 +72,7 @@ from stonks.ingest.redact import format_exception
 from stonks.logging import get_logger
 from stonks.notify import Notification, Notifier
 from stonks.notify.events import MAX_NAMED, name_some
+from stonks.scheduling.freshness import SessionFreshness
 from stonks.store.bars import prices_relation
 from stonks.store.ingest_runs import owner_gone
 from stonks.store.lake import DuckDBLake
@@ -466,6 +469,7 @@ def _freshness(
         ticker: _as_date(day) for ticker, day in zip(df["ticker"], df["latest"], strict=True)
     }
     today = now.astimezone(UTC).date()
+    rule = SessionFreshness(now)
     checks = []
     for ticker in universe:
         name = f"freshness:{ticker}"
@@ -473,15 +477,16 @@ def _freshness(
         if last is None:
             checks.append(HealthCheck(name=name, ok=False, detail="no daily bars"))
             continue
-        age = (today - last).days
-        ok = age <= config.max_bar_age_days
-        checks.append(
-            HealthCheck(
-                name=name,
-                ok=ok,
-                detail=f"latest bar {last.isoformat()} ({age}d old, max {config.max_bar_age_days}d)",
-            )
-        )
+        missed = rule.missed(ticker, last)
+        if missed is None:
+            age = (today - last).days
+            ok = age <= config.max_bar_age_days
+            why = f"{age}d old, max {config.max_bar_age_days}d"
+        else:
+            ok = missed <= config.max_missed_sessions
+            why = f"{counted(missed, 'session')} missed, max {config.max_missed_sessions}"
+        detail = f"latest bar {last.isoformat()} ({why})"
+        checks.append(HealthCheck(name=name, ok=ok, detail=detail))
     return checks
 
 

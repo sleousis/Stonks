@@ -366,7 +366,11 @@ watch_band = 0.01                  # expiry-day alert for shorts in or near the 
 
 [production.health]
 # `stonks health` thresholds.
-max_bar_age_days = 4
+# Daily prices are stale when more sessions of the ticker's own exchange than
+# this should be stored and are not. Holidays and weekends never count, and a
+# session counts 26 hours after its close, once an update had its turn.
+max_missed_sessions = 0
+max_bar_age_days = 4               # only for an exchange without a known calendar
 stuck_tick_minutes = 60
 stuck_ingest_minutes = 180
 ingest_failure_lookback_hours = 24
@@ -797,8 +801,13 @@ link_code_minutes = 10.0
 kill_confirm_minutes = 2.0
 # bot_username = "my_stonks_bot"   # shown next to a link code
 
+# licence says what a source's terms allow: "personal" serves only the people
+# of this install, "commercial" also others. It is a record for the admins, who
+# see it under System settings. It changes nothing by itself. Check the
+# vendor's terms before you change one.
 [sources.eodhd]
 base_url = "https://eodhd.com/api"
+licence = "personal"
 timeout_seconds = 30
 max_retries = 3
 retry_backoff_seconds = 1.0
@@ -818,6 +827,7 @@ bulk_day = 100     # one exchange's bars for one day
 user = 0           # the account's own usage
 
 [sources.yahoo]
+licence = "personal"
 timeout_seconds = 30
 max_retries = 3
 retry_backoff_seconds = 2.0
@@ -826,6 +836,7 @@ min_request_interval_seconds = 0.5
 
 [sources.defillama]
 # Free public API (no key); DeFi TVL per chain for `stonks ingest tvl`.
+licence = "personal"
 base_url = "https://api.llama.fi"
 timeout_seconds = 30
 max_retries = 3
@@ -835,6 +846,7 @@ min_request_interval_seconds = 0.5   # at most two requests a second
 [sources.ibkr_borrow]
 # IBKR's public short stock files for `stonks ingest borrow` (roadmap 19.3).
 # The login is IBKR's shared public one, not your account.
+licence = "personal"
 host = "ftp2.interactivebrokers.com"
 user = "shortstock"
 timeout_seconds = 30
@@ -845,6 +857,7 @@ markets = ["usa"]
 # insider trades, 8-K items and 13F holdings, free and keyless. The SEC
 # asks every client to name itself with a contact address. Set it here or
 # in STONKS_EDGAR_USER_AGENT, e.g. "Jane Trader jane@example.com".
+licence = "commercial"                 # public records
 user_agent = ""
 min_request_interval_seconds = 0.125   # the SEC allows 10 requests a second
 forms = ["8-K", "8-K/A", "10-Q", "10-K", "10-K/A"]

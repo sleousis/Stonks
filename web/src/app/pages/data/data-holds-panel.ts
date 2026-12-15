@@ -16,6 +16,8 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
+import { keepLoaded, loadedAt } from '../../shared/ui/data-table/keep-latest';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { ErrorState } from '../../shared/ui/states';
 
 type HoldReason = HeldOrderView['reason'];
@@ -54,15 +56,18 @@ export function haltTickers(h: DataHaltView): string {
 @Component({
   selector: 'app-data-holds-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, ModeStamp, ErrorState],
+  imports: [TranslatePipe, ModeStamp, ErrorState, RefreshNote],
   template: `
-    @if (holds.error(); as err) {
+    @if (shown() ? null : holds.error(); as err) {
       <app-error-state
         [title]="'Could not read what our data holds back' | t"
         [error]="err"
         (retry)="holds.reload()"
       />
     } @else if (shown(); as v) {
+      @if (holds.error()) {
+        <app-refresh-note [at]="readAt()" (retry)="holds.reload()" />
+      }
       <section class="callout" data-tone="warn" aria-labelledby="holds-title">
         <h2 id="holds-title" class="callout-title">{{ 'Held back by our data' | t }}</h2>
         @if (v.halt; as h) {
@@ -152,8 +157,10 @@ export class DataHoldsPanel {
     loader: () => this.api.get(),
   });
   protected readonly auto = autoRefresh(() => [this.holds]);
+  private readonly last = keepLoaded(this.holds);
+  protected readonly readAt = loadedAt(this.holds);
   protected readonly shown = computed(() => {
-    const v = this.holds.hasValue() ? this.holds.value() : null;
+    const v = this.last() ?? null;
     return v && (v.halt || v.held_orders?.length) ? v : null;
   });
   protected readonly reason = HOLD_REASON;

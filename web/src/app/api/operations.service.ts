@@ -6,12 +6,18 @@ import {
   getRestoreResult,
   listBackups,
   listQuarantinedBars,
+  listQualityDays,
   listStatementFlags,
   restoreBackup,
+  reviewStatementFlag,
   startBackup,
   verifyBackup,
 } from './generated/sdk.gen';
-import type { ListQuarantinedBarsData, ListStatementFlagsData } from './models';
+import type {
+  ListQuarantinedBarsData,
+  ListStatementFlagsData,
+  StatementFlagReviewRequest,
+} from './models';
 
 /** How many backups the Schedule page lists (newest first). */
 export const BACKUPS_SHOWN = 50;
@@ -67,6 +73,16 @@ export class OperationsService {
   /** Prices the checks set aside instead of storing, by ticker, day and reason. */
   setAsidePrices(query?: ListQuarantinedBarsData['query']) {
     return unwrap(listQuarantinedBars({ query }));
+  }
+
+  /** Prices set aside and series warnings per day, newest first. */
+  qualityDays(days: number) {
+    return unwrap(listQualityDays({ query: { days } }));
+  }
+
+  /** Marks a statement flag as reviewed, with a reason (admins). */
+  reviewStatementFlag(body: StatementFlagReviewRequest) {
+    return unwrap(reviewStatementFlag({ body }));
   }
 
   statementFlags(query?: ListStatementFlagsData['query']) {

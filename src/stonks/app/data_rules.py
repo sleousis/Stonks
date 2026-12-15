@@ -11,7 +11,7 @@ REQ-DATA-QUAL-12, REQ-DATA-QUAL-16).
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
 import pandas as pd
@@ -200,6 +200,19 @@ def _view(row: dict[str, Any]) -> QuarantinedBarView:
     )
 
 
+class QualityDayView(BaseModel):
+    """What the price checks found on one day (UTC)."""
+
+    day: date
+    #: Prices kept out of the store that day.
+    set_aside: int = 0
+    #: The same by reason. One price can have several.
+    reasons: dict[str, int] = Field(default_factory=dict)
+    #: Warnings about a whole series that day: the prices were kept.
+    warnings: int = 0
+    warning_codes: dict[str, int] = Field(default_factory=dict)
+
+
 class QuarantineService:
     def __init__(self, context: AppContext) -> None:
         self._ctx = context
@@ -237,6 +250,27 @@ class QuarantineService:
             limit=limit,
             offset=offset,
         )
+
+    def days(self, principal: Principal, *, days: int = 30) -> list[QualityDayView]:
+        """Prices set aside and series warnings per day over the last
+        ``days`` days, newest first, days with neither left out
+        (REQ-DATA-QUAL-15)."""
+        require(principal, Permission.READ)
+        since = datetime.now(UTC).date() - timedelta(days=days - 1)
+        with self._ctx.lake() as lake:
+            frame = lake.quality_days(since)
+        out: dict[date, QualityDayView] = {}
+        for row in frame.to_dict("records"):
+            view = out.setdefault(row["day"], QualityDayView(day=row["day"]))
+            code, n = _none(row["code"]), int(row["n"])
+            if row["kind"] == "warning":
+                view.warnings += n
+                view.warning_codes[str(code)] = n
+            elif code is None:
+                view.set_aside = n
+            else:
+                view.reasons[str(code)] = n
+        return [v for v in out.values() if v.set_aside or v.warnings]
 
     def release(
         self,
