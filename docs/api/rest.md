@@ -12252,7 +12252,9 @@ The server's ``[lab.offload]`` timing, which the worker follows.
 |-------|------|----------|-------------|
 | `id` | string | yes |  |
 | `kind` | string | yes | portfolio, research, data, learn, ... |
-| `text` | string | yes |  |
+| `params` | dict[str, string] | no | The values the template takes. |
+| `template` | string | no | The English catalogue text with {named} values, for translation. |
+| `text` | string | yes | The starter in English, values filled in. |
 
 ### stonks__app__backups__VerifyView
 

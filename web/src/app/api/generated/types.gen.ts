@@ -30872,7 +30872,23 @@ export type StonksAppAssistantViewsStarterView = {
      */
     kind: string;
     /**
+     * Params
+     *
+     * The values the template takes.
+     */
+    params?: {
+        [key: string]: string;
+    };
+    /**
+     * Template
+     *
+     * The English catalogue text with {named} values, for translation.
+     */
+    template?: string;
+    /**
      * Text
+     *
+     * The starter in English, values filled in.
      */
     text: string;
 };

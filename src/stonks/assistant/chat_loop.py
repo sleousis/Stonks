@@ -154,6 +154,9 @@ class TurnInput:
     carried: dict[str, Any] | None = None
     #: Tools the person allowed for the rest of this chat ("don't ask again").
     allowed_tools: frozenset[str] = frozenset()
+    #: The portfolio the chat is pinned to (CHAT-CONV-16): a tool call that
+    #: takes a portfolio id and names none gets this one.
+    portfolio_id: str | None = None
 
 
 @dataclass
@@ -921,6 +924,7 @@ class ChatTurn:
         s = self.state
         name = call.name
         arguments = {k: v for k, v in call.arguments.items() if k != "confirm"}
+        arguments = self._with_pinned_portfolio(infos.get(name), arguments)
         if name == catalog.UPDATE_PLAN:
             self._plan(call, arguments, parent)
             return False
@@ -1092,6 +1096,19 @@ class ChatTurn:
             _interrupt_view(row.id, "question", call.id, row.expires_at, payload)
         )
         return True
+
+    def _with_pinned_portfolio(
+        self, info: ToolInfo | None, arguments: dict[str, Any]
+    ) -> dict[str, Any]:
+        """The pinned portfolio for a tool that takes ``portfolio_id`` and was
+        given none (CHAT-CONV-16). An id the model named is kept as it is."""
+        pinned = self.input.portfolio_id
+        if not pinned or info is None or arguments.get("portfolio_id"):
+            return arguments
+        properties = (info.parameters or {}).get("properties") or {}
+        if "portfolio_id" not in properties:
+            return arguments
+        return {**arguments, "portfolio_id": pinned}
 
     async def _execute(
         self, call: ToolCall, info: ToolInfo, arguments: dict[str, Any], *, writes: bool
@@ -1588,6 +1605,9 @@ def _history(
                     )
             continue
         text = m.content
+        note = refs_note(m.context_refs)
+        if note:
+            text = f"{note}\n\n{text}" if text else note
         images: tuple[bytes, ...] = ()
         if images_for is not None and m.attachments:
             parts, imgs = images_for(m)
@@ -1598,6 +1618,19 @@ def _history(
         out.append(ChatMessage("user", text, images=images))
     # tool rows whose answers came out of order: keep them right after
     return out
+
+
+def refs_note(refs: Sequence[dict[str, Any]]) -> str:
+    """The @ chips of a user message for the model (CHAT-CONV-11): kind, id
+    and the server's label of each one the person may see. A gone chip, or
+    one stored before the server resolved chips (no label), is left out, so
+    the model never names what the owner check refused."""
+    shown = [
+        f"{r.get('kind')} {r.get('id')} ({r.get('label')})"
+        for r in refs
+        if r.get("id") and r.get("label") and not r.get("gone")
+    ]
+    return f"References in this message: {'; '.join(shown)}." if shown else ""
 
 
 BTW_NOTE = (

@@ -192,8 +192,15 @@ class AssistantStatusView(Camel):
 
 class StarterView(Camel):
     id: str
-    text: str
+    text: str = Field(description="The starter in English, values filled in.")
     kind: str = Field(description="portfolio, research, data, learn, ...")
+    template: str = Field(
+        default="",
+        description="The English catalogue text with {named} values, for translation.",
+    )
+    params: dict[str, str] = Field(
+        default_factory=dict[str, str], description="The values the template takes."
+    )
 
 
 class ToolView(Camel):
