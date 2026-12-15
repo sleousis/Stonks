@@ -128,6 +128,7 @@ uv run stonks backup backup|verify|restore|list|prune
 uv run stonks settings list|set KEY VALUE|reset KEY --reason "..."   # console-editable system settings (overrides on TOML)
 uv run stonks ops restart|drain --reason "..." [--deadline MIN --checkpoint-jobs] | status | cancel   # restart the running app, nothing killed (docs/deploy.md)
 uv run stonks starter install|list   # three simple strategies On trial and a small universe
+uv run stonks ideas list | check [--strict] | run --start ... --end ... [--lake COPY --ids ...]   # built-in ideas and their stored results (docs/strategies/ideas.md)
 
 # People (the shell is admin, and passwords come from a no-echo prompt)
 uv run stonks users bootstrap|reset-password|list   # bootstrap also installs the starter set (--no-starter)
