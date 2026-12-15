@@ -7,6 +7,7 @@ import {
   createAssistantConversation,
   getAssistantBranchImpact,
   getAssistantConversation,
+  getAssistantConversationAway,
   getAssistantToolResult,
   holdAssistantQueueItem,
   keepGoingAssistantTurn,
@@ -120,6 +121,11 @@ export class AssistantChatService {
 
   toolResult(toolCallId: string) {
     return unwrap(getAssistantToolResult({ path: { tool_call_id: toolCallId } }));
+  }
+
+  /** What happened since you last saw the chat (CHAT-FAIL-25); null when nothing did. */
+  away(conversationId: string) {
+    return unwrap(getAssistantConversationAway({ path: { conversation_id: conversationId } }));
   }
 
   markSeen(conversationId: string, seq: number) {

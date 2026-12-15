@@ -14,7 +14,7 @@ from stonks.assistant.fake import FakeChatModel, Script, call
 from stonks.assistant.tools import ToolInfo, ToolOutcome
 from stonks.store.state import SqliteState
 from tests.integration.app.multiuser.test_assistant_chat_api import _chat, _send, _wait
-from tests.integration.app.multiuser.test_order_drafts_api import NOW, _body, _book
+from tests.integration.app.multiuser.test_order_drafts_api import NOW, _assistant, _body, _book
 from tests.integration.app.stepup import allow_step_up
 from tests.unit.assistant.chat_support import FakeBridge
 
@@ -45,6 +45,10 @@ class DraftBridge(FakeBridge):
         if name == "draft_order":
             self.calls.append((name, dict(arguments)))
             return ToolOutcome(ok=True, content={"id": self.draft_id, "status": "pending"})
+        if name == "get_bars":  # the quote the draft was built from
+            self.calls.append((name, dict(arguments)))
+            bars = [{"date": "2026-04-01", "close": 10.0}]
+            return ToolOutcome(ok=True, content={"ticker": arguments.get("ticker"), "bars": bars})
         return await super().call(name, arguments)
 
 
@@ -55,6 +59,8 @@ def setup(app, client, people, settings):
     services.manual_orders = manual
     services.order_drafts = OrderDraftService(services.context, manual, clock=lambda: NOW)
     services.order_drafts.on_change = services.assistant_chat.draft_changed
+    services.order_drafts.on_recheck = services.assistant_chat.draft_rechecked
+    services.assistant_chat.risk_check = services.order_drafts.risk_check
     cfg = services.context.settings.assistant
     cfg.base_url = "http://model.local/v1"
     cfg.auto_titles = False
@@ -169,6 +175,139 @@ def test_a_new_message_never_discards_a_pending_draft(app, client, people, setup
     detail = client.get(f"{API}/conversations/{cid}", headers=alice).json()
     caller = next(m for m in detail["messages"] if m.get("toolCalls"))
     assert caller["meta"]["suggestedOrders"][0]["status"] == "pending"  # keeps Discard
+
+
+def _draft_turn(app, client, alice, model, key: str) -> str:
+    model.turns = [
+        Script(calls=(call("get_bars", {"ticker": "UP.US"}, id="b1"),)),
+        Script(
+            calls=(call("draft_order", {"ticker": "UP.US", "side": "buy", "quantity": 5}, id="d1"),)
+        ),
+        Script(text="I drafted it for your approval."),
+    ]
+    cid = _chat(client, alice)
+    tid = _send(client, alice, cid, "Buy five UP", key).json()["turn"]["id"]
+    _wait(app, tid)
+    return cid
+
+
+def _cards(client, alice, cid: str) -> list[dict[str, Any]]:
+    detail = client.get(f"{API}/conversations/{cid}", headers=alice).json()
+    caller = next(m for m in detail["messages"] if (m.get("meta") or {}).get("suggestedOrders"))
+    return caller["meta"]["suggestedOrders"]
+
+
+def test_the_card_carries_the_pre_trade_risk_result_and_its_sources(app, client, people, setup):
+    """CHAT-GENUI-8: the risk line is the preview of every rule, nothing placed.
+    CHAT-GENUI-9: the card links the steps it came from."""
+    model, draft_id, _ = setup
+    alice = people["alice"]["headers"]
+    cid = _draft_turn(app, client, alice, model, "c-00000021")
+    (card,) = _cards(client, alice, cid)
+    assert card["risk"]["passed"] is True
+    assert {c["name"] for c in card["risk"]["checks"]} >= {"envelope", "risk_rules"}
+    assert card["sources"] == ["b1", "d1"]
+    listed = client.get("/api/orders/drafts", headers=alice).json()
+    items = listed["items"] if isinstance(listed, dict) else listed
+    assert next(d for d in items if d["id"] == draft_id)["status"] == "pending"  # never placed
+
+
+def test_a_check_that_cannot_run_is_a_red_line_never_a_pass(app, client, people, setup):
+    model, _, _ = setup
+    app.state.services.assistant_chat.risk_check = lambda principal, draft_id: None
+    alice = people["alice"]["headers"]
+    cid = _draft_turn(app, client, alice, model, "c-00000022")
+    (card,) = _cards(client, alice, cid)
+    assert card["risk"]["passed"] is False
+    assert "could not run" in card["risk"]["checks"][0]["reason"]
+
+
+def test_an_expired_draft_is_checked_again_at_a_fresh_quote(app, client, people, setup, settings):
+    """CHAT-GENUI-10: the server refuses the stale approval, Re-check price
+    drafts again into a new card that needs its own review."""
+    model, draft_id, _ = setup
+    alice = people["alice"]["headers"]
+    cid = _draft_turn(app, client, alice, model, "c-00000023")
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "UPDATE order_drafts SET expires_at = '2026-04-01T00:00:00+00:00' WHERE id = ?",
+            [draft_id],
+        )
+    allow_step_up(app)
+    stale = client.post(f"/api/orders/drafts/{draft_id}/approve", headers=alice)
+    assert stale.status_code == 409, stale.text
+
+    made = client.post(f"/api/orders/drafts/{draft_id}/recheck", headers=alice)
+    assert made.status_code == 201, made.text
+    fresh = made.json()
+    assert fresh["id"] != draft_id and fresh["status"] == "pending"
+    again = client.post(f"/api/orders/drafts/{draft_id}/recheck", headers=alice)
+    assert again.status_code == 201 and again.json()["id"] == fresh["id"]  # one new draft
+
+    old_card, new_card = _cards(client, alice, cid)
+    assert old_card["draftId"] == draft_id and old_card["status"] == "expired"
+    assert old_card["replacedBy"] == fresh["id"]
+    assert new_card["draftId"] == fresh["id"] and new_card["status"] == "pending"
+    assert new_card["toolCallId"] == old_card["toolCallId"]
+    with SqliteState(settings.state.path) as state:
+        payloads = [
+            r["payload_json"]
+            for r in state.sql(
+                "SELECT payload_json FROM assistant_events WHERE conversation_id = ?", [cid]
+            )
+        ]
+    assert any("suggested_order" in p and fresh["id"] in p for p in payloads)
+    still_stale = client.post(f"/api/orders/drafts/{draft_id}/approve", headers=alice)
+    assert still_stale.status_code == 409
+
+
+def test_only_an_expired_or_moved_draft_can_be_checked_again(app, client, people, setup):
+    _, draft_id, _ = setup
+    bob = people["bob"]["headers"]
+    alice = people["alice"]["headers"]
+    pending = client.post(f"/api/orders/drafts/{draft_id}/recheck", headers=alice)
+    assert pending.status_code == 409 and pending.json()["code"] == "draft_not_recheckable"
+    other = client.post(f"/api/orders/drafts/{draft_id}/recheck", headers=bob)
+    assert other.status_code in (403, 404)
+
+
+def _expire(settings, draft_id: str) -> None:
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "UPDATE order_drafts SET expires_at = '2026-04-01T00:00:00+00:00' WHERE id = ?",
+            [draft_id],
+        )
+
+
+def test_a_draft_in_a_closed_portfolio_is_never_checked_again(app, client, people, setup, settings):
+    """A re-check drafts only into a portfolio that is still the person's
+    and active, as a new draft does."""
+    _, draft_id, pid = setup
+    alice = people["alice"]["headers"]
+    _expire(settings, draft_id)
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE portfolios SET status = 'archived' WHERE id = ?", [pid])
+    refused = client.post(f"/api/orders/drafts/{draft_id}/recheck", headers=alice)
+    assert refused.status_code in (404, 409, 422), refused.text
+    with SqliteState(settings.state.path) as state:
+        rows = state.sql("SELECT COUNT(*) AS n FROM order_drafts WHERE portfolio_id = ?", [pid])
+    assert rows[0]["n"] == 1
+
+
+def test_the_assistant_rechecking_a_console_draft_drafts_inside_its_envelope(
+    app, client, people, setup, settings
+):
+    """The assistant re-checking a person's own draft never gets a looser
+    envelope than a draft of its own: the new draft is an assistant draft."""
+    _, draft_id, _ = setup
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE order_drafts SET source = 'console' WHERE id = ?", [draft_id])
+    _expire(settings, draft_id)
+    principal = _assistant(people["alice"])
+    fresh = app.state.services.order_drafts.recheck(principal, draft_id)
+    with SqliteState(settings.state.path) as state:
+        rows = state.sql("SELECT source FROM order_drafts WHERE id = ?", [fresh.id])
+    assert rows[0]["source"] == "assistant"
 
 
 def test_a_purged_chat_shows_conversation_deleted_on_approvals(

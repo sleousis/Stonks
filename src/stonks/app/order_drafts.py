@@ -58,6 +58,7 @@ from stonks.production.order_drafts import (
     Envelope,
     claim_draft,
     create_draft,
+    expire_drafts,
     get_draft,
     holding_halts,
     list_drafts,
@@ -262,6 +263,19 @@ class DraftConflict(ConflictError):
         return self._extensions
 
 
+#: Draft statuses a person may check again into a new draft (CHAT-GENUI-10).
+RECHECKABLE = ("expired", "needs_recheck")
+#: The retry key of a re-checked draft: one new draft per old one.
+RECHECK_PREFIX = "recheck:"
+
+
+def _adjustment_check(adjustment: dict[str, Any]) -> dict[str, Any]:
+    """A risk rule that clipped or dropped the order, as a failed check line."""
+    rule = str(adjustment.get("rule") or "risk_rule")
+    reason = str(adjustment.get("reason") or rule)
+    return {"name": rule, "ok": False, "reason": reason}
+
+
 class OrderDraftService:
     def __init__(
         self,
@@ -275,6 +289,9 @@ class OrderDraftService:
         self._clock = clock or (lambda: datetime.now(UTC))
         #: Told when a draft is decided (the chat pushes the new status).
         self.on_change: Callable[[str, str, str | None], None] | None = None
+        #: Told when a draft was checked again into a new one (old id, new
+        #: id): the chat shows the new card under the old (CHAT-GENUI-10).
+        self.on_recheck: Callable[[Principal, str, str], None] | None = None
         manual_orders.hold_draft = self.hold
 
     def _changed(self, draft_id: str, status: str, reason: str | None = None) -> None:
@@ -375,6 +392,131 @@ class OrderDraftService:
                 except DraftRefused as exc:
                     raise ConflictError(str(exc)) from None
         return self._view(draft)
+
+    def recheck(self, principal: Principal, draft_id: str) -> OrderDraftView:
+        """Draft an expired suggestion again, or one whose price moved, at a
+        fresh quote (CHAT-GENUI-10). The new draft goes through the same
+        band and caps and needs its own review; the old one is never
+        approvable again. Asking twice returns the same new draft."""
+        require(principal, Permission.PORTFOLIO_TRADE)
+        now = self._clock()
+        with self._ctx.state() as state:
+            expire_drafts(state, now=now)
+            rows = state.sql(
+                "SELECT * FROM order_drafts WHERE id = ? AND owner_id = ?",
+                [draft_id, principal.user_id],
+            )
+            if not rows:
+                raise NotFoundError(f"no draft {draft_id}")
+            old = rows[0]
+            if old["status"] not in RECHECKABLE:
+                raise DraftConflict(
+                    f"This suggestion is {old['status']}. Only an expired one, or one whose"
+                    " price moved, can be checked again.",
+                    code="draft_not_recheckable",
+                )
+            # the assistant re-checking anyone's draft stays inside its own
+            # envelope, and the portfolio must still be the person's and active
+            source: DraftSource = (
+                "assistant" if _source(principal) == "assistant" else old["source"]
+            )
+            pid = self._portfolio(principal, old["portfolio_id"])
+            if source == "assistant":
+                gate = gate_for(
+                    state, principal.user_id, self._ctx.settings.assistant.envelope, now=now
+                )
+                if not gate.order_tools:
+                    raise PermissionDenied(
+                        "the assistant may not draft orders now"
+                        + (f": {gate.reason}" if gate.reason else " (research only)")
+                    )
+                self._paper_until_soak(state, pid)
+            with self._ctx.lake() as lake, state.transaction():
+                try:
+                    draft, created = create_draft(
+                        state,
+                        lake,
+                        DraftRequest(
+                            owner_id=principal.user_id,
+                            portfolio_id=pid,
+                            source=source,
+                            retry_key=f"{RECHECK_PREFIX}{draft_id}"[:120],
+                            ticker=old["ticker"],
+                            side=old["side"],
+                            quantity=float(old["quantity"]),
+                            reason=old["reason"],
+                            order_type=old["order_type"],
+                            limit_price=old["limit_price"],
+                            conversation_id=old["conversation_id"],
+                        ),
+                        self._envelope(source),
+                        now=now,
+                    )
+                except DraftRefused as exc:
+                    raise ConflictError(str(exc)) from None
+                if created:
+                    state.execute(
+                        "UPDATE order_drafts SET turn_id = ?, message_id = ?,"
+                        " user_message_id = ? WHERE id = ?",
+                        [old["turn_id"], old["message_id"], old["user_message_id"], draft.id],
+                    )
+                    state.execute(
+                        "UPDATE order_drafts SET status = 'cancelled', decided_at = ?,"
+                        " decided_by = ?, decision_note = ? WHERE id = ?"
+                        " AND status = 'needs_recheck'",
+                        [
+                            now.astimezone(UTC).isoformat(timespec="seconds"),
+                            principal.actor,
+                            f"checked again as {draft.id}",
+                            draft_id,
+                        ],
+                    )
+        _log.info("order_draft.rechecked", draft_id=draft_id, new_draft_id=draft.id)
+        if created and self.on_recheck is not None:
+            try:
+                self.on_recheck(principal, draft_id, draft.id)
+            except Exception as exc:  # the new draft stands whatever the chat does
+                _log.warning("order_drafts.recheck_notify_failed", draft=draft_id, error=str(exc))
+        return self._view(draft)
+
+    def risk_check(self, principal: Principal, draft_id: str) -> dict[str, Any] | None:
+        """The pre-trade risk result of one draft for its card (CHAT-GENUI-8):
+        every check as a preview, nothing placed. ``None`` when it cannot
+        run here (a broker book, whose preview waits on the broker)."""
+        with self._ctx.state() as state:
+            try:
+                draft = get_draft(state, principal.user_id, draft_id)
+            except DraftNotFound:
+                return None
+        request = ManualOrderRequest(
+            portfolio_id=draft.portfolio_id,
+            ticker=draft.ticker,
+            side=draft.side,  # type: ignore[arg-type]
+            quantity=draft.quantity,
+            order_type=draft.order_type,  # type: ignore[arg-type]
+            limit_price=draft.limit_price,
+            reason=f"draft {draft.id}: {draft.reason}"[:500],
+        )
+        try:
+            result = self._manual.local_preview(principal, request)
+        except OrderRefusedError as exc:
+            checks = [{"name": "pre_trade", "ok": False, "reason": str(exc)}]
+            checks += [_adjustment_check(a) for a in exc.adjustments]
+            return {"passed": False, "checks": checks}
+        except Exception as exc:  # a check that cannot run is said, never passed
+            _log.warning("order_drafts.risk_check_failed", draft=draft_id, error=str(exc))
+            return None
+        if result is None:
+            return None
+        checks: list[dict[str, Any]] = [{"name": "envelope", "ok": True}]
+        checks += [_adjustment_check(a.model_dump()) for a in result.adjustments]
+        if result.halt:
+            checks.append({"name": "halt", "ok": False, "reason": result.halt})
+        if result.status == "rejected":
+            checks.append({"name": "pre_trade", "ok": False, "reason": result.reason or "refused"})
+        if len(checks) == 1:
+            checks.append({"name": "risk_rules", "ok": True})
+        return {"passed": all(c["ok"] for c in checks), "checks": checks}
 
     def hold(self, principal: Principal, order: ManualOrderRequest) -> str | None:
         """Keep a manual order that arrived while the app drains as a draft

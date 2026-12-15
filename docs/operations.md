@@ -979,6 +979,7 @@ Limits, all under `[assistant]`:
 | `connect_timeout_seconds` | 3 | To reach the server. |
 | `first_byte_timeout_seconds` | 90 | To the first token (a cold load counts). |
 | `idle_timeout_seconds` | 30 | Between tokens. |
+| `slow_mode_idle_factor` | 3 | The idle timeout is this many times longer while the chat's model runs partly or wholly on the processor (slow mode). |
 | `turn_deadline_seconds` | 300 | One whole turn. |
 | `tool_timeout_seconds` | 30 | One tool call. |
 | `max_steps` | 8 | Model calls per turn. |
