@@ -110,3 +110,23 @@ def test_audit_tolerances_come_from_config(runner, cli_env):
     assert result.exit_code == 0, result.output
     assert _flags(cli_env) == []
     assert "no flags" in result.output
+
+
+@pytest.mark.parametrize(
+    ("flags", "reason"),
+    [(["--reason", "a gap in May"], "a gap in May"), ([], "none given (typed at the shell)")],
+)
+def test_an_ingest_typed_at_the_shell_leaves_an_audit_row(runner, cli_env, flags, reason):
+    """REQ-QUAL-LIFT-2: the actor, the command and the reason."""
+    import json
+
+    from stonks.cli_common import shell_actor_name
+    from stonks.store.state import SqliteState
+
+    result = runner.invoke(app, ["ingest", *flags, "fundamentals", "--tickers", "GOOD.US"])
+    assert result.exit_code == 0, result.output
+    with SqliteState("data/state.sqlite") as state:
+        [row] = state.sql("SELECT * FROM audit_log WHERE action = 'ingest.start'")
+    details = json.loads(row["details_json"])
+    assert row["actor"] == shell_actor_name()
+    assert details["reason"] == reason and "GOOD.US" in details["tickers"]

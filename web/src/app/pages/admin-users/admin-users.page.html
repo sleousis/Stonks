@@ -137,6 +137,7 @@
     <app-signups-view />
   </div>
 } @else {
+  <app-access-requests (changed)="reload()" />
   <section
     *appSection
     class="page-section"

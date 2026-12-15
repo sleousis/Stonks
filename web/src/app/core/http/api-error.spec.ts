@@ -113,6 +113,22 @@ describe('toApiError', () => {
     );
   });
 
+  it('reads the field and the reason of a rule of Stonks itself', () => {
+    const body = {
+      title: 'Invalid request',
+      status: 422,
+      detail: 'This looks like a key.',
+      errors: [
+        { field: 'secret_keys.place', code: 'looks_like_a_key', message: 'This looks like a key.' },
+      ],
+    };
+    const err = toApiError(body, { status: 422 });
+    expect(err.fieldErrors).toEqual([
+      { field: 'secret_keys.place', message: 'This looks like a key.' },
+    ]);
+    expect(err.message).toBe('Place: this looks like a key.');
+  });
+
   it('asks to fill in a missing field by its words', () => {
     const body = {
       title: 'Invalid request',

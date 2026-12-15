@@ -1,0 +1,10 @@
+kind = "new"
+link = "/orders"
+
+[title]
+en = "Let someone follow your approvals"
+el = "Αφήστε κάποιον να βλέπει τις εγκρίσεις σας"
+
+[body]
+en = "You can share a portfolio's approvals with another person by email. They see the orders that wait for you and what became of them. Only you can approve or reject, and you can stop sharing at any time."
+el = "Μπορείτε να μοιραστείτε τις εγκρίσεις ενός χαρτοφυλακίου με άλλο άτομο μέσω email. Βλέπει τις εντολές που σας περιμένουν και τι έγινε με αυτές. Μόνο εσείς εγκρίνετε ή απορρίπτετε και μπορείτε να σταματήσετε την κοινή χρήση όποτε θέλετε."

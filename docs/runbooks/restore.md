@@ -67,7 +67,7 @@ It re-hashes every file, runs SQLite's `integrity_check`, opens the lake read-on
 
 The recovery time objective is 4 hours from a new machine to a running app (see [operations.md](../operations.md#backups-off-the-machine)).
 
-1. Install Stonks on the new machine ([deploy.md](../deploy.md#local-pc-without-docker), steps 1 and 2). Put `STONKS_BACKUP_KEYS`, `STONKS_SECRET_KEYS` and the bucket keys from your password manager in `.env`, and the `[backup.offsite]` block in the local config.
+1. Install Stonks on the new machine ([deploy.md](../deploy.md#local-pc-without-docker), steps 1 and 2). Put `STONKS_BACKUP_KEYS`, `STONKS_SECRET_KEYS` and the bucket keys in `.env` (they are where the owner recorded them, see [operations.md](../operations.md#where-the-keys-are-kept), and the paper copy is with the [owner-away page](owner-away.md)), and the `[backup.offsite]` block in the local config.
 2. Fetch and verify the newest copy: `uv run stonks backup offsite fetch --to D:\restore`.
 3. Restore it into the data folder: `uv run stonks backup restore D:\restore\<backup id> --data-dir C:/Git/Stonks/data/eodhd`.
 4. Start the app, sign in, and run `uv run stonks health`. Data newer than the backup (at most a day) comes back with the next ingest; the backfill tops up the rest.

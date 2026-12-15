@@ -1,0 +1,9 @@
+kind = "fixed"
+
+[title]
+en = "New terms no longer freeze the page"
+el = "Οι νέοι όροι δεν παγώνουν πλέον τη σελίδα"
+
+[body]
+en = "When our terms changed while you were signed in, Stonks could stop responding. Now it asks you to read and accept them. You can also look around first, sign out or delete your account."
+el = "Όταν άλλαζαν οι όροι μας ενώ ήσασταν συνδεδεμένοι, το Stonks μπορούσε να σταματήσει να ανταποκρίνεται. Τώρα σας ζητά να τους διαβάσετε και να τους αποδεχτείτε. Μπορείτε επίσης να ρίξετε πρώτα μια ματιά, να αποσυνδεθείτε ή να διαγράψετε τον λογαριασμό σας."
