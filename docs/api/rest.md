@@ -270,6 +270,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/charts/compare` | Compare Charts | sign-in |  | [CompareView](#compareview) |
 | GET | `/api/charts/forecast-models` | List Fan Models | `lab.run` |  | list[[ForecastModelView](#forecastmodelview)] |
 | GET | `/api/charts/{ticker}` | Get Chart | sign-in |  | [ChartView](#chartview) |
+| POST | `/api/charts/{ticker}/fetch` | Fetch Chart Data | `lab.run` |  | [Job](#job) |
 | GET | `/api/charts/{ticker}/forecast` | Get Forecast Fan | `lab.run` |  | [ForecastFanView](#forecastfanview) |
 
 ## connections endpoints
@@ -2443,11 +2444,18 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | `bars` | list[[BarView](#barview)] | yes |  |
 | `currency` | string \| null | no |  |
 | `data_as_of` | date \| null | yes | The day of the last bar shown; null with no bars (REQ-API-CORE-18). |
+| `day_change_since` | date-time \| null | no | Set while the newest bar's session is still open: the previous session's close on the ticker's own exchange, which the day change runs from (REQ-UX-DATA-4). Null once the session has closed. |
+| `delisted` | boolean | no | True when the name is delisted. |
+| `delisted_on` | date \| null | no | The day the name stopped trading; null while listed or unknown. |
 | `fills` | list[[ChartFillView](#chartfillview)] | yes |  |
 | `interval` | string | yes |  |
+| `last_session` | date \| null | no | The ticker's latest session on its own exchange that has closed; null when no calendar knows the ticker (REQ-UNIV-MKT-8). |
+| `name` | string \| null | no | The instrument's name, so the ticker is never the only label (REQ-UX-COPY-9); null when the lake does not know it. |
 | `portfolio_id` | string \| null | yes |  |
 | `signals` | list[[ChartSignalView](#chartsignalview)] | yes |  |
+| `stale` | boolean | no | True when the newest bar is older than last_session (a delisted name is never stale). |
 | `ticker` | string | yes |  |
+| `trading` | "paper" \| "live" \| null | no | Whether the fills' portfolio is paper or real money, so fill marks say so in text (REQ-UNIV-MKT-5); null without a portfolio. |
 | `truncated` | boolean | yes |  |
 
 ### ChoiceOption

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/charts"
+
+[title]
+en = "Clearer charts, and Watch in one tap"
+el = "Πιο σαφή γραφήματα και παρακολούθηση με ένα πάτημα"
+
+[body]
+en = "A chart now names the company, dates its newest price, warns when prices are old and says if your trades are paper or real money. You can fetch missing prices, read them as a table and watch the company in one tap. Today says how recent your prices are."
+el = "Ένα γράφημα δείχνει το όνομα της εταιρείας και την ημερομηνία της νεότερης τιμής, προειδοποιεί για παλιές τιμές και λέει αν οι συναλλαγές σας είναι εικονικές ή πραγματικές. Φέρτε τιμές που λείπουν, δείτε τις ως πίνακα και παρακολουθήστε την εταιρεία με ένα πάτημα. Το Σήμερα λέει πόσο πρόσφατες είναι οι τιμές σας."

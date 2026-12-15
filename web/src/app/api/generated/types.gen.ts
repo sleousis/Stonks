@@ -3385,6 +3385,24 @@ export type ChartView = {
      */
     readonly data_as_of: string | null;
     /**
+     * Day Change Since
+     *
+     * Set while the newest bar's session is still open: the previous session's close on the ticker's own exchange, which the day change runs from (REQ-UX-DATA-4). Null once the session has closed.
+     */
+    day_change_since?: string | null;
+    /**
+     * Delisted
+     *
+     * True when the name is delisted.
+     */
+    delisted?: boolean;
+    /**
+     * Delisted On
+     *
+     * The day the name stopped trading; null while listed or unknown.
+     */
+    delisted_on?: string | null;
+    /**
      * Fills
      */
     fills: Array<ChartFillView>;
@@ -3392,6 +3410,18 @@ export type ChartView = {
      * Interval
      */
     interval: string;
+    /**
+     * Last Session
+     *
+     * The ticker's latest session on its own exchange that has closed; null when no calendar knows the ticker (REQ-UNIV-MKT-8).
+     */
+    last_session?: string | null;
+    /**
+     * Name
+     *
+     * The instrument's name, so the ticker is never the only label (REQ-UX-COPY-9); null when the lake does not know it.
+     */
+    name?: string | null;
     /**
      * Portfolio Id
      */
@@ -3401,9 +3431,21 @@ export type ChartView = {
      */
     signals: Array<ChartSignalView>;
     /**
+     * Stale
+     *
+     * True when the newest bar is older than last_session (a delisted name is never stale).
+     */
+    stale?: boolean;
+    /**
      * Ticker
      */
     ticker: string;
+    /**
+     * Trading
+     *
+     * Whether the fills' portfolio is paper or real money, so fill marks say so in text (REQ-UNIV-MKT-5); null without a portfolio.
+     */
+    trading?: 'paper' | 'live' | null;
     /**
      * Truncated
      */
@@ -32186,6 +32228,24 @@ export type ChartViewWritable = {
      */
     currency?: string | null;
     /**
+     * Day Change Since
+     *
+     * Set while the newest bar's session is still open: the previous session's close on the ticker's own exchange, which the day change runs from (REQ-UX-DATA-4). Null once the session has closed.
+     */
+    day_change_since?: string | null;
+    /**
+     * Delisted
+     *
+     * True when the name is delisted.
+     */
+    delisted?: boolean;
+    /**
+     * Delisted On
+     *
+     * The day the name stopped trading; null while listed or unknown.
+     */
+    delisted_on?: string | null;
+    /**
      * Fills
      */
     fills: Array<ChartFillView>;
@@ -32193,6 +32253,18 @@ export type ChartViewWritable = {
      * Interval
      */
     interval: string;
+    /**
+     * Last Session
+     *
+     * The ticker's latest session on its own exchange that has closed; null when no calendar knows the ticker (REQ-UNIV-MKT-8).
+     */
+    last_session?: string | null;
+    /**
+     * Name
+     *
+     * The instrument's name, so the ticker is never the only label (REQ-UX-COPY-9); null when the lake does not know it.
+     */
+    name?: string | null;
     /**
      * Portfolio Id
      */
@@ -32202,9 +32274,21 @@ export type ChartViewWritable = {
      */
     signals: Array<ChartSignalView>;
     /**
+     * Stale
+     *
+     * True when the newest bar is older than last_session (a delisted name is never stale).
+     */
+    stale?: boolean;
+    /**
      * Ticker
      */
     ticker: string;
+    /**
+     * Trading
+     *
+     * Whether the fills' portfolio is paper or real money, so fill marks say so in text (REQ-UNIV-MKT-5); null without a portfolio.
+     */
+    trading?: 'paper' | 'live' | null;
     /**
      * Truncated
      */
@@ -41634,6 +41718,54 @@ export type GetChartResponses = {
 };
 
 export type GetChartResponse = GetChartResponses[keyof GetChartResponses];
+
+export type FetchChartDataData = {
+    body?: never;
+    path: {
+        /**
+         * Ticker
+         *
+         * instrument id, e.g. AAPL.US
+         */
+        ticker: string;
+    };
+    query?: never;
+    url: '/api/charts/{ticker}/fetch';
+};
+
+export type FetchChartDataErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type FetchChartDataError = FetchChartDataErrors[keyof FetchChartDataErrors];
+
+export type FetchChartDataResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type FetchChartDataResponse = FetchChartDataResponses[keyof FetchChartDataResponses];
 
 export type GetForecastFanData = {
     body?: never;

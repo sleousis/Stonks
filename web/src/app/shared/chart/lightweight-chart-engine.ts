@@ -570,7 +570,7 @@ class LightweightPriceChart implements PriceChartHandle {
       time: toTime(m.time),
       position: MARKER_STYLE[m.kind].position,
       shape: MARKER_STYLE[m.kind].shape,
-      color: color[m.kind],
+      color: m.live ? colors.brass : color[m.kind],
       text: m.text,
       size: m.kind === 'buy' || m.kind === 'sell' ? 1 : 0.6,
     }));

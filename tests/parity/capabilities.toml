@@ -2394,6 +2394,15 @@ cli = { limited = "a fan is visual; the lab runs forecasters on the shell" }
 mcp = { limited = "research only and drawn for people; agents use the lab" }
 
 [[capability]]
+id = "charts.fetch"
+domain = "data"
+title = "Fetch a ticker's missing daily bars from its chart (REQ-UNIV-MKT-10)"
+routes = ["POST /api/charts/{ticker}/fetch"]
+console = "fetchChartData"
+cli = { limited = "the shell fetches bars with stonks universe ensure and ingest prices" }
+mcp = { limited = "agents fetch data through a lab run with ensure_data" }
+
+[[capability]]
 id = "charts.compare"
 domain = "data"
 title = "Compare tickers on one scale, with drawdown and rolling Sharpe"

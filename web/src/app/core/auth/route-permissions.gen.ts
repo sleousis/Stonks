@@ -274,6 +274,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/calendars/push/{provider}/connect': 'notifications.manage',
   'POST /api/calendars/push/run': 'notifications.manage',
   'POST /api/calendars/refresh': 'operations.run',
+  'POST /api/charts/{ticker}/fetch': 'lab.run',
   'POST /api/connections/{connection_id}/link': 'portfolio.manage',
   'POST /api/connections/{connection_id}/sync': 'portfolio.manage',
   'POST /api/connections/keys': 'connection.manage',

@@ -2,9 +2,12 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 
 import type { WatchlistView } from '../../api/models';
 import { WatchlistsService } from '../../api/watchlists.service';
+import { msg, t } from '../i18n/translate';
 import { readStored, stringCodec, writeStored } from '../storage/stored';
 
 const STORAGE_KEY = 'stonks.watchlist';
+/** The name of the list a first Watch tap starts. */
+const FIRST_LIST = msg('Watchlist');
 
 /**
  * Your watchlists and the one picked as a filter (Today, the charts). The
@@ -33,6 +36,37 @@ export class WatchlistContextService {
     const w = this.selected();
     return w ? new Set(w.tickers) : null;
   });
+
+  /** The list a Watch tap adds to: the picked list, else your first one (REQ-UX-NAV-10). */
+  readonly target = computed<WatchlistView | null>(
+    () => this.selected() ?? this.listSignal()[0] ?? null,
+  );
+
+  /** Does the Watch target list hold `ticker`? */
+  watching(ticker: string): boolean {
+    return this.target()?.tickers.includes(ticker.trim().toUpperCase()) ?? false;
+  }
+
+  /**
+   * One tap on Watch: add `ticker` to the target list, or take it off when
+   * the list holds it already. With no list yet it starts one. Says which
+   * list changed, so the button can tell the reader.
+   */
+  async toggleWatch(ticker: string): Promise<{ added: boolean; list: string }> {
+    await this.load();
+    const name = ticker.trim().toUpperCase();
+    const list = this.target();
+    if (!list) {
+      const made = await this.api.create({ name: t(FIRST_LIST), tickers: [name] });
+      this.listSignal.update((lists) => [...lists, made]);
+      return { added: true, list: made.name };
+    }
+    const added = !list.tickers.includes(name);
+    const tickers = added ? [...list.tickers, name] : list.tickers.filter((x) => x !== name);
+    const saved = await this.api.update(list.id, { tickers });
+    this.listSignal.update((lists) => lists.map((w) => (w.id === saved.id ? saved : w)));
+    return { added, list: saved.name };
+  }
 
   /** Read the lists once (`force` reads again). */
   load(force = false): Promise<void> {

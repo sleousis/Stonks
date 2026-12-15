@@ -118,6 +118,8 @@ export interface PriceMarker {
   time: string;
   kind: 'buy' | 'sell' | 'entry' | 'exit' | 'change';
   text: string;
+  /** A fill with real money: drawn in brass, the colour of live money (REQ-UNIV-MKT-5). */
+  live?: boolean;
 }
 
 export interface PriceChartData {

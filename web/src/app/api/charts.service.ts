@@ -2,7 +2,13 @@ import { Injectable, inject } from '@angular/core';
 
 import { PortfolioContextService } from '../core/portfolio/portfolio-context.service';
 import { unwrap } from './api-call';
-import { compareCharts, getChart, getForecastFan, listFanModels } from './generated/sdk.gen';
+import {
+  compareCharts,
+  fetchChartData,
+  getChart,
+  getForecastFan,
+  listFanModels,
+} from './generated/sdk.gen';
 import type { CompareChartsData, GetChartData } from './models';
 
 /**
@@ -16,6 +22,11 @@ export class ChartsService {
 
   chart(ticker: string, query?: GetChartData['query']) {
     return unwrap(getChart({ path: { ticker }, query: { ...this.ctx.query(), ...query } }));
+  }
+
+  /** Queue a fetch of a ticker's missing daily bars (REQ-UNIV-MKT-10, `lab.run`). */
+  fetch(ticker: string) {
+    return unwrap(fetchChartData({ path: { ticker } }));
   }
 
   compare(tickers: readonly string[], query?: Omit<CompareChartsData['query'], 'tickers'>) {

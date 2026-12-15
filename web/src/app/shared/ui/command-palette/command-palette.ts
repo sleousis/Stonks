@@ -15,12 +15,14 @@ import { Router } from '@angular/router';
 
 import type { InstrumentView, Job } from '../../../api/models';
 import { SearchService } from '../../../api/search.service';
+import { SessionService } from '../../../core/auth/session.service';
 import { CommandRegistry, commandScore } from '../../../core/commands/command-registry';
 import { ShortcutsService } from '../../../core/commands/shortcuts.service';
 import { formatAgo } from '../../../core/format/format';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { jobLabel } from '../../../core/schedule/job-labels';
+import { WatchlistContextService } from '../../../core/watchlists/watchlist-context.service';
 import { strategyKindName } from '../../../pages/strategies/strategy-format';
 import { STATUS_WORDS } from '../../governance-labels';
 
@@ -92,6 +94,8 @@ export class CommandPalette {
   private readonly search = inject(SearchService);
   private readonly router = inject(Router);
   private readonly doc = inject(DOCUMENT);
+  private readonly session = inject(SessionService);
+  private readonly lists = inject(WatchlistContextService);
 
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly input = viewChild.required<ElementRef<HTMLInputElement>>('input');
@@ -114,7 +118,11 @@ export class CommandPalette {
       const q = this.debounced().trim();
       return this.open() && q.length > 0 ? { q } : undefined;
     },
-    loader: ({ params }) => this.search.instruments(params.q),
+    loader: ({ params }) => {
+      // Your lists, so a ticker can be watched from here (REQ-UX-NAV-10).
+      if (this.session.can('portfolio.manage')) void this.lists.load();
+      return this.search.instruments(params.q);
+    },
   });
 
   protected readonly sections = computed<Section[]>(() => {
@@ -310,14 +318,28 @@ export class CommandPalette {
 
   private tickerItems(): PaletteItem[] {
     if (!this.tickers.hasValue()) return [];
-    return this.tickers.value().items.map((i: InstrumentView) => ({
-      id: `ticker.${i.id}`,
-      group: 'Tickers',
-      label: i.id,
-      detail: [i.name, i.exchange].filter(Boolean).join(' · ') || undefined,
-      // Charts is every trader's page for a ticker; Data is the admins' (F68).
-      run: () => void this.router.navigate(['/charts', i.id]),
-    }));
+    const watch = this.session.can('portfolio.manage');
+    const list = this.lists.target()?.name ?? t('a new watchlist');
+    return this.tickers.value().items.flatMap((i: InstrumentView) => {
+      const open: PaletteItem = {
+        id: `ticker.${i.id}`,
+        group: 'Tickers',
+        label: i.id,
+        detail: [i.name, i.exchange].filter(Boolean).join(' · ') || undefined,
+        // Charts is every trader's page for a ticker; Data is the admins' (F68).
+        run: () => void this.router.navigate(['/charts', i.id]),
+      };
+      if (!watch || this.lists.watching(i.id)) return [open];
+      // One tap to watch from anywhere (REQ-UX-NAV-10, ux-ease flow 6).
+      const add: PaletteItem = {
+        id: `watch.${i.id}`,
+        group: 'Tickers',
+        label: t('Watch {ticker}', { ticker: i.id }),
+        detail: t('Add to {list}', { list }),
+        run: () => void this.lists.toggleWatch(i.id).catch(() => undefined),
+      };
+      return [open, add];
+    });
   }
 
   private jobItems(q: string): PaletteItem[] {

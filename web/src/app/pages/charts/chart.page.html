@@ -1,4 +1,7 @@
 <app-page-header [title]="symbol() || ('Charts' | t)" [description]="standfirst()">
+  @if (symbol()) {
+    <app-watch-button actions [ticker]="symbol()" />
+  }
   <app-watchlist-filter actions [ariaLabel]="'List to jump between' | t" />
 </app-page-header>
 
@@ -10,7 +13,7 @@
     @if (q.day !== null) {
       <span class="day-change num" [class.gain]="q.day > 0" [class.loss]="q.day < 0"
         >{{ q.day | pct: { signed: true } }}
-        <span class="change-label">{{ 'last session' | t }}</span></span
+        <span class="change-label">{{ q.dayLabel }}</span></span
       >
     }
     @if (q.range !== null) {
@@ -170,7 +173,37 @@
     } @else if (!chart.hasValue() || !data()) {
       <app-loading-state [label]="'Loading the chart' | t" [rows]="8" />
     } @else if (data()!.candles.length === 0) {
-      @if (session.can('operations.run')) {
+      @if (session.can('lab.run')) {
+        <app-empty-state
+          [title]="'No prices yet' | t"
+          [message]="
+            chart.value().delisted
+              ? ('Stonks has no prices for {ticker}, a delisted name. Fetch data looks for its past prices.'
+                | t: { ticker: symbol() })
+              : ('Stonks has no prices for {ticker}. Fetch data asks the data source for about three years of daily prices.'
+                | t: { ticker: symbol() })
+          "
+        >
+          <button
+            type="button"
+            class="btn btn-primary"
+            [disabled]="fetching()"
+            (click)="fetchData()"
+          >
+            {{ fetching() ? ('Fetching data' | t) : ('Fetch data' | t) }}
+          </button>
+        </app-empty-state>
+        <p class="fetch-note" role="status">
+          @if (fetchFailed()) {
+            {{ 'The fetch did not finish. Try again in a while.' | t }}
+          } @else if (fetched()) {
+            {{
+              'The data source found no prices for this ticker. Check the spelling: tickers name their market, such as AAPL.US or VOD.LSE.'
+                | t
+            }}
+          }
+        </p>
+      } @else if (session.can('operations.run')) {
         <app-empty-state
           [title]="'No prices yet' | t"
           [message]="'Update data for this ticker on the Data page, then come back.' | t"
@@ -194,7 +227,17 @@
         [summary]="summary()"
         [data]="data()!"
       />
+      @if (fresh(); as f) {
+        <p class="freshness" [class.callout]="f.stale" [attr.data-tone]="f.stale ? 'warn' : null">
+          {{ f.text }}
+        </p>
+      }
       <p class="key">
+        @if (trading(); as mode) {
+          <span class="key-item fills-mode"
+            >{{ 'Your fills here are' | t }} <app-mode-stamp size="sm" [live]="mode === 'live'"
+          /></span>
+        }
         <span class="key-item"
           ><app-side-tag aria-hidden="true" side="buy" /> {{ 'your buy' | t }}</span
         >
@@ -208,6 +251,16 @@
           <span class="muted">{{ 'Older bars are not shown.' | t }}</span>
         }
       </p>
+      <details class="bars-table">
+        <summary>{{ 'Prices as a table' | t }}</summary>
+        <app-data-table
+          [caption]="'Daily prices of {ticker}, newest first' | t: { ticker: symbol() }"
+          [rows]="barTable()"
+          [columns]="barColumns"
+          [rowKey]="barKey"
+          [pageSize]="10"
+        />
+      </details>
     }
   </section>
 
@@ -343,6 +396,9 @@
             {{ 'Your fills' | t }}
             @if (fills().length) {
               <span class="count num">{{ fills().length }}</span>
+            }
+            @if (trading(); as mode) {
+              <app-mode-stamp size="sm" [live]="mode === 'live'" />
             }
           </h2>
         </header>

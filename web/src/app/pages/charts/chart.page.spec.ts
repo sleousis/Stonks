@@ -5,6 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import type { ChartView, CompareView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
+import { JobsService } from '../../core/jobs/jobs.service';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { trigger } from '../../../testing/alert-trigger-fixtures';
@@ -218,6 +219,99 @@ describe('ChartPage', () => {
     expect(param(wideCmp.request.urlWithParams, 'limit')).toBe('756');
     wideCmp.flush(comparison(['UP.US']));
     await tick(5);
+  });
+
+  async function settle(fixture: { detectChanges(): void }) {
+    for (let i = 0; i < 3; i++) {
+      await tick(5);
+      fixture.detectChanges();
+    }
+  }
+
+  it('stamps live fills, names the instrument, says how fresh the bars are and offers Watch', async () => {
+    const fixture = await render('UP.US');
+    (await nextRequest(http, '/api/charts/UP.US')).flush({
+      ...view(300),
+      name: 'Up Corp',
+      trading: 'live',
+      stale: true,
+      last_session: '2025-12-01',
+      day_change_since: '2025-10-27T20:00:00Z',
+    });
+    (await nextRequest(http, '/api/charts/compare')).flush(comparison(['UP.US']));
+    await settle(fixture);
+    const el: HTMLElement = fixture.nativeElement;
+    // MKT-5: live fills are brass marks, and the key and the fills list say LIVE in text.
+    expect(engine.lastPrice!.markers[0]).toEqual({
+      time: engine.lastPrice!.candles.at(-1)!.time,
+      kind: 'buy',
+      text: 'B',
+      live: true,
+    });
+    expect(el.querySelector('.key .fills-mode')?.textContent).toContain('LIVE');
+    expect(el.querySelector('#fills-title app-mode-stamp')?.textContent).toContain('LIVE');
+    // COPY-9: the name comes first, so the ticker is never the only label.
+    expect(el.querySelector('.standfirst')?.textContent).toMatch(/^Up Corp\. Daily candles/);
+    // MKT-8: the newest bar is older than the last closed session.
+    const fresh = el.querySelector('.freshness')!;
+    expect(fresh.getAttribute('data-tone')).toBe('warn');
+    expect(fresh.textContent).toContain('Stale: the newest bar is');
+    // DATA-4: the session is open, so the day change runs since the previous close.
+    expect(el.querySelector('.day-change .change-label')?.textContent).toMatch(/^since /);
+    // MKT-12: the bars as a table behind a native disclosure.
+    const table = el.querySelector('details.bars-table')!;
+    expect(table.querySelector('summary')?.textContent?.trim()).toBe('Prices as a table');
+    expect(table.querySelectorAll('tbody tr').length).toBe(10);
+    // NAV-10: one tap to watch the ticker.
+    expect(el.querySelector('app-watch-button button')?.textContent).toContain('Watch');
+  });
+
+  it('a paper book says PAPER and a fresh series states its newest bar', async () => {
+    const fixture = await render('UP.US');
+    (await nextRequest(http, '/api/charts/UP.US')).flush({ ...view(300), trading: 'paper' });
+    (await nextRequest(http, '/api/charts/compare')).flush(comparison(['UP.US']));
+    await settle(fixture);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(engine.lastPrice!.markers[0].live).toBeUndefined();
+    expect(el.querySelector('.key .fills-mode')?.textContent).toContain('PAPER');
+    const fresh = el.querySelector('.freshness')!;
+    expect(fresh.getAttribute('data-tone')).toBeNull();
+    expect(fresh.textContent?.trim()).toMatch(/^Newest bar /);
+    expect(el.querySelector('.day-change .change-label')?.textContent).toBe('last session');
+  });
+
+  it('offers Fetch data on a chart without prices, then draws what came (MKT-10)', async () => {
+    const jobs = TestBed.inject(JobsService);
+    const track = vi
+      .spyOn(jobs, 'track')
+      .mockReturnValue({ finished: Promise.resolve({ status: 'succeeded' }) } as never);
+    const fixture = await render('NEW.US');
+    (await nextRequest(http, '/api/charts/NEW.US')).flush({
+      ...view(0),
+      ticker: 'NEW.US',
+      fills: [],
+      signals: [],
+    });
+    (await nextRequest(http, '/api/charts/compare')).flush({
+      ...comparison([]),
+      missing: ['NEW.US'],
+    });
+    await settle(fixture);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('app-empty-state')?.textContent).toContain(
+      'Stonks has no prices for NEW.US.',
+    );
+    const fetch = [...el.querySelectorAll<HTMLButtonElement>('app-empty-state button')].find(
+      (b) => b.textContent?.trim() === 'Fetch data',
+    )!;
+    fetch.click();
+    const queued = await nextRequest(http, '/api/charts/NEW.US/fetch', 'POST');
+    queued.flush({ id: 'job_1', kind: 'chart_fetch', status: 'queued' });
+    const again = await nextRequest(http, '/api/charts/NEW.US');
+    expect(track).toHaveBeenCalledWith('job_1', expect.anything());
+    again.flush(view(300));
+    await settle(fixture);
+    expect(engine.lastPrice!.candles.length).toBe(252);
   });
 
   it('offers to open a paper portfolio where your fills would be, with no portfolio (UX-13)', async () => {

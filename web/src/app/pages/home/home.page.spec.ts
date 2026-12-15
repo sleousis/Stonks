@@ -5,13 +5,13 @@ import { provideRouter } from '@angular/router';
 import type { PnlSeries, PortfolioView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
-import { activeFormat, browserFormat, formatLongDay } from '../../core/format/format';
+import { activeFormat, browserFormat, formatDate, formatLongDay } from '../../core/format/format';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { AUTO_REFRESH_MS } from '../../shared/auto-refresh';
 import { ADMIN, TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
-import { HomePage, sessionDayName, standfirst } from './home.page';
+import { HomePage, pricesFreshness, sessionDayName, standfirst } from './home.page';
 
 const PORTFOLIO: PortfolioView = {
   data_as_of: null,
@@ -563,6 +563,28 @@ describe('HomePage', () => {
 
 describe('standfirst', () => {
   const base = { mode: 'paper' as const, dayReturn: null, sessionDay: null, lastRun: null };
+
+  it("states the holdings' price date in one sentence and warns when it is old (TODAY-8)", () => {
+    // Tuesday 15 Dec 2026: Monday's price is fresh, Friday's is older than the last session.
+    const now = new Date('2026-12-15T12:00:00Z');
+    const fresh = pricesFreshness([{ price_date: '2026-12-14' }, { price_date: null }], now);
+    expect(fresh).toEqual({ oldest: '2026-12-14', stale: 0 });
+    expect(standfirst({ ...base, nextRun: null, prices: fresh })).toBe(
+      `Your paper portfolio has not moved yet. Prices of your holdings are from ${formatDate('2026-12-14')}.`,
+    );
+    const old = pricesFreshness(
+      [{ price_date: '2026-12-14' }, { price_date: '2026-12-11' }, { price_date: '2026-12-10' }],
+      now,
+    );
+    expect(old).toEqual({ oldest: '2026-12-10', stale: 2 });
+    expect(standfirst({ ...base, nextRun: null, prices: old })).toContain(
+      `Warning: 2 holdings have prices older than the last session, the oldest from ${formatDate('2026-12-10')}.`,
+    );
+    expect(
+      standfirst({ ...base, nextRun: null, prices: { oldest: '2026-12-10', stale: 1 } }),
+    ).toContain('Warning: 1 holding has a price older than the last session');
+    expect(pricesFreshness([], now)).toBeNull();
+  });
 
   it('names the last session by its day, never "Friday" one day and "today" the next (flow 1)', () => {
     expect(

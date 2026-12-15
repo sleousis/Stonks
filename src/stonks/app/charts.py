@@ -18,18 +18,31 @@ global, like the strategy catalog.
 from __future__ import annotations
 
 import json
-from datetime import date, datetime
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, Field, computed_field
 
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
 from stonks.app.market import BarView, MarketDataService
+from stonks.app.portfolio import PortfolioService
 from stonks.app.price_currency import Priced, price_views
 from stonks.app.serialize import UtcDatetime, finite
 from stonks.app.strategy_names import StrategyNamed
 from stonks.production.ledger import ledger_filter
 from stonks.reporting.tearsheet import rolling_sharpe
+from stonks.scheduling.calendar import (
+    CalendarRangeError,
+    UnknownCalendarError,
+    calendar_for_ticker,
+    last_closed_session,
+)
+
+if TYPE_CHECKING:
+    from stonks.app.jobs import Job, JobContext, JobRunner
+    from stonks.ingest.ensure import EnsureReport
 
 #: Bars a chart asks for by default (about three years of days), and at most.
 DEFAULT_CHART_BARS = 750
@@ -43,6 +56,10 @@ DEFAULT_ROLLING_WINDOW = 63
 MIN_ROLLING_WINDOW, MAX_ROLLING_WINDOW = 5, 252
 #: Value every compared series starts at.
 REBASE = 100.0
+#: The job that fetches one ticker's missing daily bars from a chart
+#: (REQ-UNIV-MKT-10), and how far back it reaches (about three years).
+CHART_FETCH_JOB = "chart_fetch"
+FETCH_DAYS = 3 * 366
 
 
 class ChartFillView(Priced, StrategyNamed):
@@ -82,6 +99,37 @@ class ChartView(BaseModel):
     #: The currency the bars are in, as the lake quotes them (``GBX`` for
     #: pence); null when unknown. Each fill names its own.
     currency: str | None = None
+    name: str | None = Field(
+        default=None,
+        description="The instrument's name, so the ticker is never the only label "
+        "(REQ-UX-COPY-9); null when the lake does not know it.",
+    )
+    trading: Literal["paper", "live"] | None = Field(
+        default=None,
+        description="Whether the fills' portfolio is paper or real money, so fill marks "
+        "say so in text (REQ-UNIV-MKT-5); null without a portfolio.",
+    )
+    delisted_on: date | None = Field(
+        default=None,
+        description="The day the name stopped trading; null while listed or unknown.",
+    )
+    delisted: bool = Field(default=False, description="True when the name is delisted.")
+    last_session: date | None = Field(
+        default=None,
+        description="The ticker's latest session on its own exchange that has closed; "
+        "null when no calendar knows the ticker (REQ-UNIV-MKT-8).",
+    )
+    stale: bool = Field(
+        default=False,
+        description="True when the newest bar is older than last_session (a delisted name "
+        "is never stale).",
+    )
+    day_change_since: UtcDatetime | None = Field(
+        default=None,
+        description="Set while the newest bar's session is still open: the previous "
+        "session's close on the ticker's own exchange, which the day change runs from "
+        "(REQ-UX-DATA-4). Null once the session has closed.",
+    )
     adjusted: bool = Field(
         default=False,
         description="Always false: chart bars are prices as traded, so fills and "
@@ -151,10 +199,13 @@ class ChartService:
         end: date | None = None,
         limit: int = DEFAULT_CHART_BARS,
         strategy_id: str | None = None,
+        now: datetime | None = None,
     ) -> ChartView:
         """``portfolio_id`` must already be resolved against the caller
-        (or ``None`` for no fills)."""
+        (or ``None`` for no fills). ``now`` (default the clock) is when the
+        freshness is judged."""
         series = self._market.bars(ticker, interval=interval, start=start, end=end, limit=limit)
+        facts = self._facts(ticker)
         first = series.bars[0].timestamp if series.bars else None
         last = series.bars[-1].timestamp if series.bars else None
         fills: list[ChartFillView] = []
@@ -206,7 +257,16 @@ class ChartService:
                     )
                     for r in rows
                 ]
+        trading = self._trading(portfolio_id)
         price_views(self._ctx, fills, portfolio_id=portfolio_id)
+        delisted = bool(facts.get("is_delisted")) or facts.get("delisted_on") is not None
+        fresh = chart_freshness(
+            ticker,
+            facts.get("asset_class"),
+            last.date() if last is not None and series.interval == "1d" else None,
+            now or datetime.now(UTC),
+            delisted=delisted,
+        )
         return ChartView(
             ticker=series.ticker,
             interval=series.interval,
@@ -216,7 +276,48 @@ class ChartService:
             fills=fills,
             signals=signals,
             currency=series.currency,
+            name=facts.get("name"),
+            trading=trading,
+            delisted=delisted,
+            delisted_on=facts.get("delisted_on"),
+            last_session=fresh.last_session,
+            stale=fresh.stale,
+            day_change_since=fresh.day_change_since,
         )
+
+    def _trading(self, portfolio_id: str | None) -> Literal["paper", "live"] | None:
+        if portfolio_id is None:
+            return None
+        with self._ctx.state() as state:
+            return PortfolioService(self._ctx).book_trading(state, [portfolio_id]).get(portfolio_id)
+
+    def _facts(self, ticker: str) -> dict[str, Any]:
+        """The instrument's name, asset class and delisting, or nothing when
+        the lake does not list it."""
+        try:
+            with self._ctx.lake() as lake:
+                df = lake.sql(
+                    "SELECT name, asset_class, is_delisted, delisted_date FROM instruments"
+                    " WHERE id = ? LIMIT 1",
+                    [ticker],
+                )
+        except Exception:  # a chart still draws without the instruments table
+            return {}
+        if df.empty:
+            return {}
+        row = df.iloc[0]
+
+        def clean(value: Any) -> Any:
+            return None if value is None or value != value else value  # NaN and NaT
+
+        name = str(clean(row["name"]) or "").strip()
+        day = clean(row["delisted_date"])
+        return {
+            "name": name or None,
+            "asset_class": clean(row["asset_class"]),
+            "is_delisted": bool(clean(row["is_delisted"]) or False),
+            "delisted_on": date.fromisoformat(str(day)[:10]) if day is not None else None,
+        }
 
     def compare(
         self,
@@ -272,6 +373,104 @@ class ChartService:
                 [tickers],
             )
         return {str(i) for i in df["id"]}
+
+
+class ChartFetchService:
+    """ "Fetch data" on a chart with no prices (REQ-UNIV-MKT-10): a job on
+    the lake-writer lane that fetches the ticker's missing daily bars over
+    the last :data:`FETCH_DAYS` days, delisted names included, from the
+    global vendor budget like any on-demand fetch (REQ-QUAL-OPEN-20)."""
+
+    def __init__(self, context: AppContext, runner: JobRunner) -> None:
+        self._ctx = context
+        self._runner = runner
+        runner.register(
+            CHART_FETCH_JOB,
+            self._handle,
+            lock="lake_write",
+            operation=False,
+            restart="checkpoint",
+            fair_share=True,
+        )
+
+    def submit(self, ticker: str, *, owner_id: str | None, today: date | None = None) -> Job:
+        """Queue the fetch. The route checks ``lab.run``."""
+        name = _compare_tickers([ticker])[0]
+        self._ctx.build_source(None)  # fail fast when it isn't configured
+        self._runner.check_submit(CHART_FETCH_JOB, owner_id)  # before the quota is charged
+        if owner_id is not None:
+            from stonks.quotas.service import estimate_credits, quotas_for
+
+            quotas_for(self._ctx).charge(
+                owner_id, "vendor_credits_per_day", estimate_credits("1d", 1)
+            )
+        end = today or datetime.now(UTC).date()
+        params = {
+            "ticker": name,
+            "start": (end - timedelta(days=FETCH_DAYS)).isoformat(),
+            "end": end.isoformat(),
+        }
+        return self._runner.submit(CHART_FETCH_JOB, params, owner_id=owner_id)
+
+    def _handle(self, params: dict[str, Any], ctx: JobContext) -> EnsureReport:
+        from stonks.app.ensure_parts import ensure_in_parts
+        from stonks.app.lab import build_data_ensurer, vendor_budget_errors
+        from stonks.app.part_cursor import park_asked
+        from stonks.core.interval import Interval
+
+        start, end = date.fromisoformat(params["start"]), date.fromisoformat(params["end"])
+        source = self._ctx.build_source(None)
+        with self._ctx.lake() as lake:
+            ensurer = build_data_ensurer(
+                self._ctx.settings, lake, source, on_demand=True, stop=park_asked(ctx)
+            )
+            with vendor_budget_errors():
+                return ensure_in_parts(
+                    ctx,
+                    ensurer,
+                    lambda: ensurer.ensure([params["ticker"]], start, end, Interval.parse("1d")),
+                )
+
+
+@dataclass(frozen=True)
+class ChartFreshness:
+    """How current a daily chart is on the ticker's own exchange."""
+
+    #: The latest session that has closed; None without a known calendar.
+    last_session: date | None
+    #: The newest bar is older than ``last_session``.
+    stale: bool
+    #: While the newest bar's session is open: the previous session's close.
+    day_change_since: datetime | None
+
+
+def chart_freshness(
+    ticker: str,
+    asset_class: str | None,
+    last_bar: date | None,
+    now: datetime,
+    *,
+    delisted: bool = False,
+) -> ChartFreshness:
+    """The last closed session of ``ticker``'s exchange at ``now``, whether
+    a daily series ending on ``last_bar`` is older than it (REQ-UNIV-MKT-8),
+    and, when the newest bar's session has not closed yet, the previous
+    close its day change runs from (REQ-UX-DATA-4). A delisted name is never
+    stale: no new bars will come."""
+    closed = last_closed_session(ticker, asset_class, now)
+    if closed is None or last_bar is None:
+        return ChartFreshness(last_session=closed, stale=False, day_change_since=None)
+    since: datetime | None = None
+    if last_bar > closed:
+        try:
+            since = calendar_for_ticker(ticker, asset_class).previous_session(last_bar).close
+        except (UnknownCalendarError, CalendarRangeError):
+            since = None
+    return ChartFreshness(
+        last_session=closed,
+        stale=not delisted and last_bar < closed,
+        day_change_since=since,
+    )
 
 
 def _compare_tickers(tickers: list[str]) -> list[str]:

@@ -6,7 +6,9 @@ import { provideApi } from '../../../api/provide-api';
 import { CommandRegistry } from '../../../core/commands/command-registry';
 import { ShortcutsService } from '../../../core/commands/shortcuts.service';
 import { ToastService } from '../../../core/notify/toast.service';
-import { nextRequest, tick } from '../../../../testing/http';
+import { SessionService } from '../../../core/auth/session.service';
+import { TRADER } from '../../../../testing/auth-fixtures';
+import { nextRequest, page, tick } from '../../../../testing/http';
 import { STRATEGY_METADATA } from '../../../../testing/strategy-fixtures';
 import { CommandPalette, jobKindLabel, jobPath } from './command-palette';
 
@@ -164,6 +166,37 @@ describe('CommandPalette', () => {
     const ticker = options().find((o) => o.textContent?.includes('MOMO.US'))!;
     ticker.click();
     expect(navigate).toHaveBeenCalledWith(['/charts', 'MOMO.US']);
+  });
+
+  it('watches a ticker from the palette in one more tap (REQ-UX-NAV-10)', async () => {
+    const session = TestBed.inject(SessionService);
+    const loading = session.load();
+    (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
+    await loading;
+    await openAndLoad();
+    await type('momo');
+    (await nextRequest(controller, '/api/market/instruments')).flush({
+      items: [{ id: 'MOMO.US', name: 'Hello Group', exchange: 'US' }],
+      total: 1,
+      limit: 8,
+      offset: 0,
+    });
+    (await nextRequest(controller, '/api/watchlists')).flush(page([]));
+    await tick();
+    fixture.detectChanges();
+    const watch = options().find((o) => o.textContent?.includes('Watch MOMO.US'))!;
+    expect(watch.textContent).toContain('Add to a new watchlist');
+    watch.click();
+    const made = await nextRequest(controller, '/api/watchlists', 'POST');
+    expect(made.request.body).toEqual({ name: 'Watchlist', tickers: ['MOMO.US'] });
+    made.flush({
+      id: 'wl_1',
+      name: 'Watchlist',
+      tickers: ['MOMO.US'],
+      created_at: '2026-12-15T00:00:00Z',
+      updated_at: '2026-12-15T00:00:00Z',
+    });
+    await tick();
   });
 
   it('asks the API for tickers once typing pauses', async () => {

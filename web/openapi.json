@@ -6112,6 +6112,38 @@
             "readOnly": true,
             "title": "Data As Of"
           },
+          "day_change_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while the newest bar's session is still open: the previous session's close on the ticker's own exchange, which the day change runs from (REQ-UX-DATA-4). Null once the session has closed.",
+            "title": "Day Change Since"
+          },
+          "delisted": {
+            "default": false,
+            "description": "True when the name is delisted.",
+            "title": "Delisted",
+            "type": "boolean"
+          },
+          "delisted_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day the name stopped trading; null while listed or unknown.",
+            "title": "Delisted On"
+          },
           "fills": {
             "items": {
               "$ref": "#/components/schemas/ChartFillView"
@@ -6122,6 +6154,31 @@
           "interval": {
             "title": "Interval",
             "type": "string"
+          },
+          "last_session": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ticker's latest session on its own exchange that has closed; null when no calendar knows the ticker (REQ-UNIV-MKT-8).",
+            "title": "Last Session"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The instrument's name, so the ticker is never the only label (REQ-UX-COPY-9); null when the lake does not know it.",
+            "title": "Name"
           },
           "portfolio_id": {
             "anyOf": [
@@ -6141,9 +6198,31 @@
             "title": "Signals",
             "type": "array"
           },
+          "stale": {
+            "default": false,
+            "description": "True when the newest bar is older than last_session (a delisted name is never stale).",
+            "title": "Stale",
+            "type": "boolean"
+          },
           "ticker": {
             "title": "Ticker",
             "type": "string"
+          },
+          "trading": {
+            "anyOf": [
+              {
+                "enum": [
+                  "paper",
+                  "live"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the fills' portfolio is paper or real money, so fill marks say so in text (REQ-UNIV-MKT-5); null without a portfolio.",
+            "title": "Trading"
           },
           "truncated": {
             "title": "Truncated",
@@ -77098,6 +77177,98 @@
         "tags": [
           "charts"
         ]
+      }
+    },
+    "/api/charts/{ticker}/fetch": {
+      "post": {
+        "description": "Queue a job that fetches the ticker's missing daily bars over about\nthree years, delisted names included, for a chart that has none\n(REQ-UNIV-MKT-10). Traders and admins only (``lab.run``).",
+        "operationId": "fetchChartData",
+        "parameters": [
+          {
+            "description": "instrument id, e.g. AAPL.US",
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "description": "instrument id, e.g. AAPL.US",
+              "maxLength": 40,
+              "title": "Ticker",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Fetch Chart Data",
+        "tags": [
+          "charts"
+        ],
+        "x-permission": "lab.run"
       }
     },
     "/api/charts/{ticker}/forecast": {

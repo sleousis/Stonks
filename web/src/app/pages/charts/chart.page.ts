@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   computed,
   effect,
@@ -26,7 +27,17 @@ import { PctPipe } from '../../shared/format.pipes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { rowStrategyName } from '../../shared/strategy-names';
-import { formatDate, formatPrice, splitMoney } from '../../core/format/format';
+import {
+  formatDate,
+  formatPrice,
+  formatTime,
+  formatWeekday,
+  splitMoney,
+} from '../../core/format/format';
+import { JobsService } from '../../core/jobs/jobs.service';
+import { ModeStamp } from '../../shared/ui/mode-stamp';
+import { WatchButton } from '../../shared/ticker/watch-button';
+import type { Candle } from '../../shared/chart/chart-engine';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { SideTag } from '../../shared/ui/side-tag';
@@ -46,8 +57,10 @@ import {
   RANGES,
   type RangeId,
   WARMUP,
+  barRows,
   chartData,
   chartSummary,
+  freshness,
 } from './chart-data';
 import {
   MAX_COMPARED,
@@ -101,6 +114,8 @@ const SIGNAL_WORDS: Record<string, { word: string; tone: PillTone }> = {
     ValueText,
     InstrumentFacts,
     ForecastFan,
+    ModeStamp,
+    WatchButton,
     TranslatePipe,
   ],
   templateUrl: './chart.page.html',
@@ -115,6 +130,8 @@ export class ChartPage {
   readonly alert = input<string>();
 
   private readonly api = inject(ChartsService);
+  private readonly jobs = inject(JobsService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
   private readonly portfolioCtx = inject(PortfolioContextService);
   protected readonly watch = inject(WatchlistContextService);
@@ -224,13 +241,31 @@ export class ChartPage {
     const prev = candles.at(-2);
     const first = candles[0];
     const [whole, cents] = splitMoney(formatPrice(last.close, this.data()?.currency));
+    // The previous session's close on the ticker's own exchange (REQ-UX-DATA-4):
+    // while the newest session is open the change runs "since" that close.
+    const since = this.chart.hasValue() ? this.chart.value().day_change_since : null;
     return {
       whole,
       cents,
       day: prev && prev.close > 0 ? last.close / prev.close - 1 : null,
+      dayLabel: since
+        ? t('since {time}', { time: `${formatWeekday(since)} ${formatTime(since)}` })
+        : t('last session'),
       range: first.close > 0 ? last.close / first.close - 1 : null,
     };
   });
+  /** The newest bar's date, or that the series is stale or delisted (REQ-UNIV-MKT-8). */
+  protected readonly fresh = computed(() =>
+    this.chart.hasValue() ? freshness(this.chart.value()) : null,
+  );
+  /** Paper or live: the book the fills come from (REQ-UNIV-MKT-5). */
+  protected readonly trading = computed(() =>
+    this.chart.hasValue() ? (this.chart.value().trading ?? null) : null,
+  );
+  /** The instrument's name next to the ticker (REQ-UX-COPY-9). */
+  protected readonly name = computed(() =>
+    this.chart.hasValue() ? (this.chart.value().name ?? null) : null,
+  );
   protected readonly rangeLabel = computed(
     () => RANGES.find((r) => r.id === this.range())?.label ?? '',
   );
@@ -243,8 +278,12 @@ export class ChartPage {
   protected readonly standfirst = computed(() => {
     const q = this.quote();
     const d = this.data();
+    const name = this.name();
+    const lead = name ? `${name}. ` : '';
     if (!this.symbol() || !q || !d || q.range === null) {
-      return t('Daily candles with volume, moving averages, your fills and strategy signals.');
+      return (
+        lead + t('Daily candles with volume, moving averages, your fills and strategy signals.')
+      );
     }
     const last = d.candles.at(-1)?.time;
     const range = t(this.rangeLabel());
@@ -263,9 +302,12 @@ export class ChartPage {
         signals === 1 ? t('1 strategy signal') : t('{n} strategy signals', { n: signals }),
       );
     }
-    return marks.length
-      ? t('{span}, with {marks} marked.', { span, marks: marks.join(` ${t('and')} `) })
-      : `${span}.`;
+    return (
+      lead +
+      (marks.length
+        ? t('{span}, with {marks} marked.', { span, marks: marks.join(` ${t('and')} `) })
+        : `${span}.`)
+    );
   });
 
   /** Phones: the drawing toggles fold behind Layers (F66). */
@@ -338,6 +380,57 @@ export class ChartPage {
       group: msg('Why'),
     },
   ];
+  /** The shown bars as a table, for screen readers and keyboards (REQ-UNIV-MKT-12). */
+  protected readonly barTable = computed<Candle[]>(() => {
+    const d = this.data();
+    return d ? barRows(d) : [];
+  });
+  protected readonly barColumns: TableColumn<Candle>[] = [
+    { key: 'time', label: msg('Date'), format: 'date', mobile: 'title' },
+    { key: 'open', label: msg('Open'), format: 'price', currency: () => this.data()?.currency },
+    { key: 'high', label: msg('High'), format: 'price', currency: () => this.data()?.currency },
+    { key: 'low', label: msg('Low'), format: 'price', currency: () => this.data()?.currency },
+    {
+      key: 'close',
+      label: msg('Close'),
+      format: 'price',
+      currency: () => this.data()?.currency,
+      mobile: 'figure',
+    },
+    { key: 'volume', label: msg('Volume'), format: 'number' },
+  ];
+  protected readonly barKey = (c: Candle) => c.time;
+
+  /** "Fetch data" on a chart without prices (REQ-UNIV-MKT-10). */
+  protected readonly fetching = signal(false);
+  /** How the last fetch of a ticker ended, so another ticker starts clean. */
+  private readonly fetchEnd = signal<{ ticker: string; ok: boolean } | null>(null);
+  protected readonly fetchFailed = computed(() => {
+    const end = this.fetchEnd();
+    return end?.ticker === this.symbol() && !end.ok;
+  });
+  /** A fetch ended: an empty chart after it means the source has no prices. */
+  protected readonly fetched = computed(() => {
+    const end = this.fetchEnd();
+    return end?.ticker === this.symbol() && end.ok;
+  });
+
+  protected async fetchData(): Promise<void> {
+    const ticker = this.symbol();
+    this.fetching.set(true);
+    this.fetchEnd.set(null);
+    try {
+      const job = await this.api.fetch(ticker);
+      const end = await this.jobs.track(job.id, this.destroyRef).finished;
+      this.fetchEnd.set({ ticker, ok: end?.status === 'succeeded' });
+      this.chart.reload();
+    } catch {
+      this.fetchEnd.set({ ticker, ok: false });
+    } finally {
+      this.fetching.set(false);
+    }
+  }
+
   protected readonly fillKey = (f: ChartFillView) => `${f.order_client_id}-${f.filled_at}`;
   protected readonly signalKey = (s: ChartSignalView) => `${s.as_of}-${s.strategy_id}-${s.kind}`;
 

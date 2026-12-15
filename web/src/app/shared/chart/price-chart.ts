@@ -19,6 +19,7 @@ import {
   formatPrice,
   moneyHidden,
 } from '../../core/format/format';
+import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ThemeService } from '../../core/theme/theme.service';
 import {
@@ -51,7 +52,9 @@ import { ChartViewButtons, type ChartViewState } from './chart-view';
     <figure>
       <!-- On phones the legend is one line that scrolls sideways, so it takes
            focus for keyboard scrolling (axe scrollable-region-focusable). -->
-      <figcaption class="legend" tabindex="0">
+      <!-- The keyboard path to the last bar's values (REQ-UNIV-MKT-12): Tab
+           reaches the legend, which names the bar in words. -->
+      <figcaption class="legend" tabindex="0" role="group" [attr.aria-label]="legendLabel()">
         @if (bar(); as b) {
           <span class="time num">{{ time(b.time) }}</span>
           <span class="ohlc num">
@@ -294,6 +297,24 @@ export class PriceChart {
         value: value === undefined ? '–' : this.price(value),
       };
     });
+  });
+
+  /** The legend's bar in one sentence, for the keyboard and screen readers. */
+  protected readonly legendLabel = computed(() => {
+    const b = this.bar();
+    if (!b) return null;
+    const words = t('{time}: open {open}, high {high}, low {low}, close {close}', {
+      time: this.time(b.time),
+      open: this.price(b.open),
+      high: this.price(b.high),
+      low: this.price(b.low),
+      close: this.price(b.close),
+    });
+    const extra = [
+      ...(b.volume !== null ? [t('volume {volume}', { volume: this.volume(b.volume) })] : []),
+      ...this.overlays().map((o) => `${t(o.label)} ${o.value}`),
+    ];
+    return extra.length ? `${words}, ${extra.join(', ')}.` : `${words}.`;
   });
 
   constructor() {
