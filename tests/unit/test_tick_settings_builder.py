@@ -45,6 +45,7 @@ def test_build_tick_settings_maps_every_production_field():
         broker_kind="simulated",
         scoring_workers=default_max_workers(),  # scoring_workers = 0: every core
         paper_fills="next_open",
+        paper_controls=True,
         execution=settings.backtest.execution,
         # production's default keeps a test book for approved strategies (F28)
         model_books="all",

@@ -19,6 +19,7 @@ uv run python -m tools.benchmark all --out benchmark.json   # everything
 uv run python -m tools.benchmark ingest --count 5000  # daily prices ingest
 uv run python -m tools.benchmark bars                 # bar reads, alone and during an ingest
 uv run python -m tools.benchmark risk --positions 100 # risk step, every rule on
+uv run python -m tools.benchmark construction         # orders for one book, 500 tickers, 10 strategies
 uv run python -m tools.benchmark tickets --batch 50   # ticket approval
 uv run python -m tools.benchmark registry --count 10000 --versions 100
 uv run python -m tools.benchmark preview --positions 100 # manual order preview, paper and at a fake broker
@@ -141,6 +142,7 @@ Measured on the same PC, best of several runs.
 | Daily prices ingest | 200 tickers, a year of history each | 9.1 s, 45 ms a ticker | 5,000 tickers in under 10 min (REQ-DATA-STORE-16) |
 | Bar read, `GET /api/market/bars` | 1 ticker, 20 years of daily bars, Parquet store | p95 67 ms alone, 132 ms during an ingest | p95 under 0.5 s in both cases (REQ-DATA-STORE-15, REQ-DATA-PERF-3) |
 | Risk step, every rule on | 1 book, 100 positions, 100 orders, 40 rules | 0.15 s | under 1 s (REQ-PORT-RULE-23) |
+| Building orders, every shipped rule on | 1 book, 500 tickers, 10 strategies, slowest of 4 constructors | 0.04 s | under 2 s (REQ-PORT-CON-20) |
 | Ticket approval | 50 tickets a batch, 1,000 already decided | p95 6 ms | p95 under 2 s, broker time excluded (REQ-EXEC-TKT-17) |
 | Registry reads | 500 strategies, 20 versions each | slowest read 3 ms | under 1 s at 10,000 by 100 (REQ-STRAT-LIM-10) |
 | Manual preview, paper | 101 tickers in the lake, 20 previews | p95 0.06 s | p95 under 2 s (REQ-EXEC-MAN-19) |

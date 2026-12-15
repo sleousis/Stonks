@@ -35,10 +35,11 @@ def test_the_limits_match_the_requirements():
     by_name = {c.name: c for c in gate.CASES}
     assert by_name["tick"].limit == 1.25 and by_name["tick"].blocks  # REQ-OPS-PERF-7
     assert by_name["ingest"].limit == 1.5 and by_name["ingest"].blocks  # REQ-DATA-STORE-16
-    for name in ("risk", "tickets", "registry", "preview_paper", "preview_live"):
+    for name in ("risk", "construction", "tickets", "registry", "preview_paper", "preview_live"):
         # EXEC11: warn, never block
         assert not by_name[name].blocks
     assert by_name["risk"].budget == 1.0  # REQ-PORT-RULE-23
+    assert by_name["construction"].budget == 2.0  # REQ-PORT-CON-20
     assert by_name["tickets"].budget == 2.0  # REQ-EXEC-TKT-17
     assert by_name["registry"].budget == 1.0  # REQ-STRAT-LIM-10
     assert by_name["preview_paper"].budget == 2.0  # REQ-EXEC-MAN-19

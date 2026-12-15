@@ -753,6 +753,7 @@ class ManualOrdersService:
             parent_id=row["paper_of"],
             broker=self._broker(account),
             live=self._live(state, account),
+            currency=account.base_currency if self._at_broker(account) else None,
             fat_finger=settings.production.fat_finger,
         )
 

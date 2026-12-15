@@ -8,8 +8,8 @@ export interface RuleWords {
 }
 
 /**
- * The live safeguards and protections (the risk rules that act only on a
- * book at a real broker), in the order a trading run applies them.
+ * The live safeguards and protections, in the order a trading run applies
+ * them. The size caps and the price band also act on a paper book.
  */
 export const SAFEGUARD_WORDS: Record<string, RuleWords> = {
   capital_ramp: {
@@ -19,6 +19,16 @@ export const SAFEGUARD_WORDS: Record<string, RuleWords> = {
   live_notional_caps: {
     label: msg('Order size caps'),
     effect: msg('New orders are cut to the largest size allowed per order and per day.'),
+  },
+  live_share_caps: {
+    label: msg('Share count cap'),
+    effect: msg('New orders are cut to the largest number of shares allowed per order.'),
+  },
+  fx_rate: {
+    label: msg('Exchange rate'),
+    effect: msg(
+      'Nothing new is bought in another currency while its exchange rate is missing or old.',
+    ),
   },
   price_band: {
     label: msg('Price band'),

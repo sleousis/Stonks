@@ -1,0 +1,10 @@
+kind = "better"
+link = "/orders"
+
+[title]
+en = "See why an option order was left out"
+el = "Δείτε γιατί έμεινε εκτός μια εντολή δικαιωμάτων"
+
+[body]
+en = "When one of your limits stops an option order, Stonks now tells you which one and why. An option is the right to buy or sell a share at a set price. Look for it next to your other trades, where Stonks explains why it did or did not trade."
+el = "Όταν ένα από τα όριά σας σταματά μια εντολή δικαιωμάτων, το Stonks σάς λέει πλέον ποιο όριο ήταν και γιατί. Το δικαίωμα σάς επιτρέπει να αγοράσετε ή να πουλήσετε μια μετοχή σε συγκεκριμένη τιμή. Θα το βρείτε δίπλα στις άλλες συναλλαγές σας, εκεί όπου το Stonks εξηγεί γιατί έκανε ή δεν έκανε μια συναλλαγή."

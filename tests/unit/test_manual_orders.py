@@ -781,3 +781,56 @@ def test_a_position_without_a_fresh_price_stops_buys_and_can_be_closed(
         _place(state, lake, tick, portfolio_id, owner, live=False, ticker="FLAT.US")
     sold = _place(state, lake, tick, portfolio_id, owner, live=False, side="sell")
     assert sold.status == "filled"
+
+
+# ---- REQ-EXEC-SAFE-14 and REQ-PORT-PRE-9 ---------------------------------------------
+
+
+def _usd_lake(lake, rate_day: str):
+    lake.con.execute("UPDATE instruments SET currency = 'USD' WHERE id = 'UP.US'")
+    lake.con.execute("INSERT INTO fx_rates VALUES ('EUR', 'USD', ?, 1.25, 'test')", [rate_day])
+    return lake
+
+
+def test_safe14_a_manual_order_is_capped_in_the_portfolios_currency(
+    state, lake, tick, portfolio_id, owner
+):
+    """5,000 EUR at 1.25 is 62.5 shares at 100 USD, and the order goes out
+    priced in USD."""
+    broker = WorkingBroker()
+    out = place_manual_order(
+        state,
+        _usd_lake(lake, "2026-04-01"),
+        _order(portfolio_id, owner, quantity=80.0, allow_reduce=True),
+        _book(portfolio_id, owner, broker=broker, currency="EUR"),
+        tick,
+        now=NOW,
+    )
+    assert broker.orders[out.client_id].quantity == pytest.approx(62.5, abs=1.0)
+    row = state.sql("SELECT limit_price FROM orders WHERE client_id = ?", [out.client_id])[0]
+    assert row["limit_price"] == pytest.approx(101.0)
+
+
+def test_safe14_a_manual_order_on_an_old_rate_is_refused_and_names_the_pair(
+    state, lake, tick, portfolio_id, owner
+):
+    broker = WorkingBroker()
+    with pytest.raises(ManualOrderRefused, match="FX rate from USD to EUR is from 2026-03-30"):
+        place_manual_order(
+            state,
+            _usd_lake(lake, "2026-03-30"),
+            _order(portfolio_id, owner),
+            _book(portfolio_id, owner, broker=broker, currency="EUR"),
+            tick,
+            now=NOW,
+        )
+    assert broker.orders == {}
+
+
+def test_pre9_a_manual_paper_order_runs_the_live_order_caps(state, lake, tick, portfolio_id, owner):
+    assert tick.paper_controls
+    order = _order(portfolio_id, owner, quantity=80.0, allow_reduce=True)
+    out = place_manual_order(state, lake, order, _book(portfolio_id, owner), tick, now=NOW)
+    sent = state.sql("SELECT quantity FROM orders WHERE client_id = ?", [out.client_id])[0]
+    assert sent["quantity"] == pytest.approx(50.0)  # 5,000 at 100 a share
+    assert state.sql("SELECT price FROM fills")[0]["price"] == pytest.approx(100.0, rel=0.01)

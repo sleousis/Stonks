@@ -216,6 +216,7 @@ def test_the_parser_knows_the_throughput_sections():
         "ingest",
         "bars",
         "risk",
+        "construction",
         "tickets",
         "registry",
         "imports",
@@ -236,6 +237,22 @@ def test_the_imports_section_previews_commits_and_undoes_one_statement(tmp_path)
     assert out["new"] == out["rows_added"] == out["duplicates_again"] == 60
     assert out["over_budget"] == []
     assert out["preview_seconds"] > 0 and out["commit_seconds"] > 0
+
+
+def test_the_construction_section_times_a_book_with_every_rule_on():
+    """REQ-PORT-CON-20. The 500 tickers are timed by hand and in the gate."""
+    out = benchmark.bench_construction(40, 3, repeats=1)
+    assert set(out["seconds_by_constructor"]) == set(benchmark.CONSTRUCTION_METHODS)
+    assert all(n > 0 for n in out["orders_by_constructor"].values())  # the rules let it trade
+    assert out["seconds"] == out["seconds_by_constructor"][out["slowest"]]
+    assert out["over_budget"] == [] and benchmark.CONSTRUCTION_BUDGET == 2.0
+
+
+def test_the_construction_section_warns_over_budget_and_never_fails(monkeypatch, capsys):
+    monkeypatch.setattr("stonks.logging.configure_logging", lambda **_: None)
+    monkeypatch.setattr(benchmark, "CONSTRUCTION_BUDGET", 0.0)
+    assert benchmark.main(["construction", "--count", "20", "--strategy-count", "2"]) == 0
+    assert "warning: build_orders with" in capsys.readouterr().err
 
 
 def test_the_imports_section_warns_over_budget_and_never_fails(monkeypatch, capsys):

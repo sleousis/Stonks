@@ -1,0 +1,10 @@
+kind = "better"
+link = "/orders"
+
+[title]
+en = "Paper money now follows the real money limits"
+el = "Τα εικονικά χρήματα ακολουθούν πλέον τα όρια των πραγματικών"
+
+[body]
+en = "Paper money is pretend money. Its new orders now follow the same limits as real money: how much you buy at once, how much in a day, and how far the price may move. Large orders may come out smaller than before, and some may not go through when the price jumps overnight."
+el = "Τα εικονικά χρήματα δεν είναι αληθινά. Οι νέες εντολές τους ακολουθούν πλέον τα ίδια όρια με τα πραγματικά: πόσο αγοράζετε με μία εντολή, πόσο μέσα στην ημέρα και πόσο μπορεί να αλλάξει η τιμή. Οι μεγάλες εντολές μπορεί να βγαίνουν μικρότερες από πριν, και κάποιες μπορεί να μην εκτελεστούν όταν η τιμή αλλάξει απότομα μέσα στη νύχτα."

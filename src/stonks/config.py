@@ -511,6 +511,9 @@ class ProductionConfig(BaseModel):
     # [backtest.execution] and [backtest.costs], as a backtest does.
     # "close" fills at once at the latest close (the old convention).
     paper_fills: Literal["next_open", "close"] = "next_open"
+    # Paper books run the same notional caps, share cap and price band as
+    # books at a broker, so a paper soak tests them (REQ-PORT-PRE-9).
+    paper_controls: bool = True
     # Trade one book per portfolio from its paper/auto subscriptions (and
     # record notify signals). pf_default follows every active strategy: a
     # promotion subscribes it (accounts.default_book), so it trades like
