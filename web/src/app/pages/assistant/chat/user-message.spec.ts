@@ -44,6 +44,40 @@ describe('UserMessage', () => {
     expect(start).toHaveBeenCalled();
   });
 
+  it('CHAT-PHONE-13: every message has a visible More with Copy and Edit', async () => {
+    const writes: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (t: string) => void writes.push(t) },
+    });
+    const { f, el, start } = mount();
+    const more = el.querySelector('button[aria-label="More actions for your message"]') as HTMLButtonElement;
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    more.click();
+    f.detectChanges();
+    const rows = Array.from(el.querySelectorAll('.menu button')).map((b) => b.textContent?.trim());
+    expect(rows).toEqual(['Copy', 'Edit']);
+    (el.querySelector('.menu button') as HTMLButtonElement).click();
+    await Promise.resolve();
+    expect(writes).toEqual(['hello']);
+    f.detectChanges();
+    more.click();
+    f.detectChanges();
+    (el.querySelectorAll('.menu button')[1] as HTMLButtonElement).click();
+    expect(start).toHaveBeenCalled();
+  });
+
+  it('CHAT-PHONE-8: a long press on your message opens the same actions', () => {
+    vi.useFakeTimers();
+    const { f, el } = mount();
+    const bubble = el.querySelector('.bubble') as HTMLElement;
+    bubble.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true }));
+    vi.advanceTimersByTime(600);
+    f.detectChanges();
+    expect(el.querySelector('.menu')?.classList).toContain('sheet');
+    vi.useRealTimers();
+  });
+
   it('CHAT-QUEUE-15: while a turn runs Edit is dimmed, says why beside the message and does not open', () => {
     const { f, el, start } = mount({ running: true });
     const edit = el.querySelector('button[aria-label="Edit message"]') as HTMLButtonElement;

@@ -104,6 +104,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/assistant/model/warm` | Warm Model | `data.read` | [SwitchRequest](#switchrequest) | [SwitchView](#switchview) \| null |
 | GET | `/api/assistant/prefs` | Get Prefs | sign-in |  | [PrefsView](#prefsview) |
 | PUT | `/api/assistant/prefs` | Update Prefs | `data.read` | [PrefsUpdate](#prefsupdate) | [PrefsView](#prefsview) |
+| PUT | `/api/assistant/presence` | Set Presence | `data.read` | [PresenceSet](#presenceset) |  |
 | GET | `/api/assistant/prompt-history` | Prompt History | `data.read` |  | [Page_PromptHistoryItem_](#page_prompthistoryitem_) |
 | GET | `/api/assistant/research` | List Research | sign-in |  | [Page_ResearchSessionView_](#page_researchsessionview_) |
 | POST | `/api/assistant/research` | Start Research | `lab.run` | [ResearchStart](#researchstart) | [Job](#job) |
@@ -8453,6 +8454,15 @@ The BL-37 data preflight of a lab run. A run only starts with no errors, so a re
 | `retentionDays` | integer \| null | no |  |
 | `singleKeyShortcuts` | boolean | no |  |
 | `timeZone` | string | no |  |
+
+### PresenceSet
+
+One tab of the console came into sight or left it (CHAT-PHONE-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `clientId` | string | yes |  |
+| `visible` | boolean | yes |  |
 
 ### PreviewAccountView
 

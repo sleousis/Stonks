@@ -50,6 +50,7 @@ from stonks.app.assistant_views import (
     LimitsView,
     MessageSend,
     MessageView,
+    PresenceSet,
     PromptHistoryItem,
     QueueItemUpdate,
     QueueItemView,
@@ -97,6 +98,7 @@ from stonks.assistant.events import ChatEvent
 from stonks.assistant.model import ChatModel
 from stonks.assistant.ollama import ModelInfo, OllamaChatModel, OllamaProbe, version_tuple
 from stonks.assistant.prompt import PROMPT_VERSION
+from stonks.assistant.ready_notice import ReadyNotices
 from stonks.assistant.runtime.eventlog import EventLog
 from stonks.assistant.runtime.runner import AssistantRuntime, TurnPlan
 from stonks.assistant.settings import AssistantConfig
@@ -169,6 +171,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         self.app_getter: Callable[[], Any] = lambda: None
         self._principals: dict[str, Principal] = {}
         self._streams: dict[str, int] = {}
+        #: Answer-ready notices for a person who is away (CHAT-PHONE-10).
+        self.ready_notices = ReadyNotices(self._publish_notice)
         #: Tests put a fake model server here (``httpx2.MockTransport``).
         self.transport: Any = None
         self._provider_cache: tuple[str, str, float] | None = None
@@ -1397,6 +1401,27 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         self.store.update_message(mid, meta=meta)
         if ending == "answered":
             self.maybe_title(plan.conversation_id, plan.owner_id)
+        self.ready_notices.after_turn(
+            owner=plan.owner_id,
+            conversation_id=plan.conversation_id,
+            message_id=mid,
+            turn_id=plan.turn_id,
+            ending=ending,
+            drafts=len(state.draft_ids),
+            opted_in=bool(self.store.prefs(plan.owner_id)["notify_on_ready"]),
+            open_streams=self._streams.get(plan.owner_id, 0),
+        )
+
+    def _publish_notice(self, event: Any) -> None:
+        from stonks.notify.router import configured_router
+
+        with self._ctx.state() as state:
+            configured_router(state).publish(event)
+
+    def report_presence(self, principal: Principal, body: PresenceSet) -> None:
+        """A tab of this person's console came into sight or left it."""
+        require(principal, Permission.READ)
+        self.ready_notices.report(principal.user_id, body.client_id, visible=body.visible)
 
     def _dispatch(self, owner_id: str) -> None:
         """The person's slot is free: go on with a turn an update paused,

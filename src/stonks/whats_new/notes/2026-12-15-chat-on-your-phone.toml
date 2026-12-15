@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "Hold a message for its actions on your phone"
+el = "Κρατήστε πατημένο ένα μήνυμα για τις επιλογές του στο κινητό"
+
+[body]
+en = "On your phone, press and hold a message to copy it, ask again or rate the answer. Every message also has a More button. If you turn on the notice in the assistant settings, you hear when an answer is ready while you are away, and the notice shows no figures or text from the chat."
+el = "Στο κινητό σας, κρατήστε πατημένο ένα μήνυμα για να το αντιγράψετε, να ρωτήσετε ξανά ή να βαθμολογήσετε την απάντηση. Κάθε μήνυμα έχει επίσης ένα κουμπί Περισσότερα. Αν ενεργοποιήσετε την ειδοποίηση στις ρυθμίσεις του βοηθού, θα μαθαίνετε πότε είναι έτοιμη μια απάντηση όσο λείπετε, χωρίς ποσά ή κείμενο από τη συζήτηση."

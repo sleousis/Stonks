@@ -22,6 +22,7 @@ import {
   sendAssistantMessage,
   setAssistantActiveVersion,
   setAssistantFeedback,
+  setAssistantPresence,
   stopAssistantTurn,
   updateAssistantConversation,
   updateAssistantQueueItem,
@@ -120,6 +121,11 @@ export class AssistantChatService {
 
   toolResult(toolCallId: string) {
     return unwrap(getAssistantToolResult({ path: { tool_call_id: toolCallId } }));
+  }
+
+  /** This tab came into sight or left it (CHAT-PHONE-10). */
+  setPresence(clientId: string, visible: boolean) {
+    return unwrap(setAssistantPresence({ body: { clientId, visible } }));
   }
 
   markSeen(conversationId: string, seq: number) {

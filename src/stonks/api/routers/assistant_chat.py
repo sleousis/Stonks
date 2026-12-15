@@ -42,6 +42,7 @@ from stonks.app.assistant_views import (
     MessageView,
     PrefsUpdate,
     PrefsView,
+    PresenceSet,
     PromptHistoryItem,
     PurgeResult,
     QueueItemUpdate,
@@ -970,6 +971,22 @@ async def delete_attachment(
 
 
 # ---- prefs ---------------------------------------------------------------------------------
+
+
+@router.put(
+    "/presence",
+    status_code=204,
+    response_class=Response,
+    operation_id="setAssistantPresence",
+    dependencies=READ,
+)
+async def set_presence(
+    body: PresenceSet, services: ServicesDep, principal: PrincipalDep
+) -> Response:
+    """This tab came into sight or left it. A turn that ends while no tab is
+    in sight sends the opted-in answer-ready notice (CHAT-PHONE-10)."""
+    services.assistant_chat.report_presence(principal, body)
+    return Response(status_code=204)
 
 
 @router.get("/prefs", response_model=PrefsView, operation_id="getAssistantPrefs")

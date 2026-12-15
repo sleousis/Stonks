@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
 
 import { AssistantConversationsService } from '../../api/assistant-conversations.service';
+import { AssistantChatService } from '../../api/assistant-chat.service';
 import { AssistantPrefsService } from '../../api/assistant-prefs.service';
 import { AssistantService } from '../../api/assistant.service';
 import { AssistantSkillsService } from '../../api/assistant-skills.service';
@@ -36,6 +37,7 @@ describe('AssistantPage', () => {
   let assistant: Record<string, ReturnType<typeof vi.fn>>;
   let conversations: Record<string, ReturnType<typeof vi.fn>>;
   let online: ReturnType<typeof signal<boolean>>;
+  let chatApi: { setPresence: ReturnType<typeof vi.fn> };
   let shell: AssistantStatus;
 
   async function settle(): Promise<void> {
@@ -60,6 +62,7 @@ describe('AssistantPage', () => {
         ]),
         { provide: AssistantService, useValue: assistant },
         { provide: AssistantConversationsService, useValue: conversations },
+        { provide: AssistantChatService, useValue: chatApi },
         {
           provide: AssistantPrefsService,
           useValue: {
@@ -104,6 +107,7 @@ describe('AssistantPage', () => {
   beforeEach(() => {
     shell = status();
     online = signal(true);
+    chatApi = { setPresence: vi.fn(async () => undefined) };
     assistant = {
       shellStatus: vi.fn(async () => shell),
       warm: vi.fn(async () => undefined),
@@ -295,6 +299,35 @@ describe('AssistantPage', () => {
     el.querySelector<HTMLButtonElement>('.list-btn')!.click();
     fixture.detectChanges();
     expect(fixture.nativeElement.getAttribute('data-view')).toBe('list');
+  });
+
+  it('CHAT-PHONE-8: in the installed app a swipe from the left edge opens the list', async () => {
+    await mount('/assistant/c1');
+    const standalone = vi.fn((q: string) => ({ matches: q.includes('standalone') }));
+    vi.stubGlobal('matchMedia', standalone);
+    const touch = (type: string, x: number) => {
+      const e = new Event(type, { bubbles: true });
+      const point = [{ clientX: x, clientY: 200 }];
+      Object.defineProperty(e, type === 'touchend' ? 'changedTouches' : 'touches', { value: point });
+      document.dispatchEvent(e);
+    };
+    touch('touchstart', 30);
+    touch('touchend', 200);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.getAttribute('data-view')).toBe('chat');
+    touch('touchstart', 8);
+    touch('touchend', 120);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.getAttribute('data-view')).toBe('list');
+    vi.unstubAllGlobals();
+  });
+
+  it('CHAT-PHONE-10: the open page tells the server this tab is in sight, and that it left', async () => {
+    await mount('/assistant/c1');
+    const visible = document.visibilityState === 'visible';
+    expect(chatApi.setPresence).toHaveBeenCalledWith(expect.any(String), visible);
+    fixture.destroy();
+    if (visible) expect(chatApi.setPresence).toHaveBeenLastCalledWith(expect.any(String), false);
   });
 
   it('CHAT-SKILL-8: a skill picked before the first message shows in the header and is pinned on create', async () => {

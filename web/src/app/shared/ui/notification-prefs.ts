@@ -52,7 +52,11 @@ export const ALERT_CATEGORIES: readonly {
   },
   { value: 'fill', label: msg('Fills'), hint: msg('Orders filled on a real-money portfolio') },
   { value: 'risk', label: msg('Risk alerts'), hint: msg('Limits, loss halts, stops') },
-  { value: 'briefing', label: msg('Briefings'), hint: msg("The assistant's morning note") },
+  {
+    value: 'briefing',
+    label: msg('Briefings'),
+    hint: msg("The assistant's morning note and its answer-ready notices"),
+  },
   { value: 'system', label: msg('System'), hint: msg('Data and server problems') },
   // Only admins get update notices (REQ-OPS-CD-29), so only they see the row.
   {

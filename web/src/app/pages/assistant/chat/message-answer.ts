@@ -8,6 +8,7 @@ import {
   inject,
   input,
   output,
+  viewChild,
 } from '@angular/core';
 
 import type { SuggestedOrder } from '../../../api/assistant-events';
@@ -16,6 +17,7 @@ import { type ChatMessage, type ToolRow, type VersionInfo, answerText } from './
 import { type EndingAction, EndingLine } from './ending-line';
 import { AnswerInfo } from './grounding/answer-info';
 import { FIGURE_STYLES, groundingNote, markFigures } from './grounding/figure-marks';
+import { LongPress } from './long-press';
 import { type FeedbackChoice, type MessageAction, MessageActions } from './message-actions';
 import { MessageTime, shortTime } from './message-time';
 import { NoticeLine } from './notice-line';
@@ -62,11 +64,12 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
     ToolGroup,
     VersionNav,
     WidgetHost,
+    LongPress,
   ],
   template: `
     @let m = message();
     <h3 class="visually-hidden">{{ 'Assistant said, {time}' | t: { time: when() } }}</h3>
-    <div class="answer" [attr.aria-busy]="m.streaming">
+    <div class="answer" [attr.aria-busy]="m.streaming" (appLongPress)="openActions()">
       @for (p of m.parts; track $index) {
         @if (p.kind === 'text') {
           <app-markdown class="text" [markdown]="p.text" [streaming]="p.streaming" />
@@ -264,6 +267,12 @@ export class MessageAnswer {
   readonly versionBlocked = output<void>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly actions = viewChild(MessageActions);
+
+  /** A long press on the answer opens its actions sheet (CHAT-PHONE-8). */
+  protected openActions(): void {
+    this.actions()?.openSheet();
+  }
   /** Expiries and figure age move every 10 s, never on the live tick (F18). */
   protected readonly coarseNow = inject(LiveClock).coarse;
   /** "Answered in 1 m 3 s · 4 steps · 2.1k tokens · 38 tok/s" (C-LIVE-2). */
