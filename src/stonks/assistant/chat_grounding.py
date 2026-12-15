@@ -531,7 +531,9 @@ def _row_issues(row: Mapping[str, Any], tool: int, ticker: str | None, out: _Wal
     if held and ticker:
         words = ", ".join(r.replace("_", " ") for r in held)
         out.issues.append(
-            _Issue(tool, ticker, f"{ticker} has bars set aside ({words})", f"/data?aside={ticker}")
+            _Issue(
+                tool, ticker, f"{ticker} has bars set aside ({words})", link=f"/data?aside={ticker}"
+            )
         )
     issues = row.get("issues")
     if not isinstance(issues, list):
@@ -542,7 +544,7 @@ def _row_issues(row: Mapping[str, Any], tool: int, ticker: str | None, out: _Wal
         finding: dict[str, Any] = dict(item)  # pyright: ignore[reportUnknownArgumentType]
         if finding.get("severity") in ("warning", "error"):
             message = str(finding.get("message") or finding["code"])
-            out.issues.append(_Issue(tool, None, message, "/data"))
+            out.issues.append(_Issue(tool, None, message, link="/data"))
 
 
 def _is_marker(value: Any) -> bool:
