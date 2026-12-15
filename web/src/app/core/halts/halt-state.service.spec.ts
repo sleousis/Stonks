@@ -11,7 +11,7 @@ import { book } from '../../../testing/portfolio-fixtures';
 import { SessionService } from '../auth/session.service';
 import { type ConsoleTopic, ConsoleEventsService } from '../live/console-events.service';
 import { PortfolioContextService } from '../portfolio/portfolio-context.service';
-import { HALT_POLL_MS, HaltStateService } from './halt-state.service';
+import { HALT_POLL_MS, HALT_SETTLE_MS, HaltStateService } from './halt-state.service';
 
 const KILL = {
   id: 1,
@@ -169,6 +169,52 @@ describe('HaltStateService', () => {
     expect(state.receipt()).toBeNull();
   });
 
+  it('follows the cancels of a stop until each has its result (REQ-PORT-HALT-9)', async () => {
+    const cancel = (status: string) => ({
+      client_id: 'o1',
+      portfolio_id: 'pf_default',
+      ticker: 'AAPL.US',
+      side: 'buy',
+      quantity: 5,
+      next_step: null,
+      status,
+      at: new Date().toISOString(),
+    });
+    const kill = (status: string) => ({ ...KILL, cancels: [cancel(status)] }) as HaltView;
+    events.connected.set(true); // the event stream says nothing about a cancel
+    (await nextRequest(http, '/api/halts')).flush(page([kill('waiting')]));
+    await tick();
+    state.add(kill('waiting'), 'Trading stopped for Main book.');
+    expect(state.receipt()).toBe(
+      'Trading stopped for Main book. 1 order at your broker is being cancelled.',
+    );
+    vi.advanceTimersByTime(TestBed.inject(HALT_SETTLE_MS));
+    (await nextRequest(http, '/api/halts')).flush(page([kill('confirmed')]));
+    await tick();
+    expect(state.receipt()).toBe(
+      'Trading stopped for Main book. 1 order at your broker is cancelled.',
+    );
+    // Settled: nothing more to ask.
+    vi.advanceTimersByTime(TestBed.inject(HALT_SETTLE_MS) * 3);
+    await tick();
+    expect(http.match(halts)).toEqual([]);
+  });
+
+  it('polls within 10 s of a halt elsewhere, and reads at once when the stream drops (REQ-PORT-HALT-26)', async () => {
+    (await nextRequest(http, '/api/halts')).flush(page([]));
+    events.connected.set(true);
+    TestBed.tick();
+    await tick();
+    expect(http.match(halts)).toEqual([]);
+    events.connected.set(false);
+    TestBed.tick();
+    (await nextRequest(http, '/api/halts')).flush(page([KILL]));
+    await tick();
+    expect(state.killOn()).toBe(true);
+    TestBed.resetTestingModule();
+    expect(TestBed.inject(HALT_POLL_MS)).toBeLessThan(10_000);
+  });
+
   it('skips a poll while a read is still in flight', async () => {
     const first = await nextRequest(http, '/api/halts');
     poll();
@@ -242,15 +288,13 @@ describe('HaltStateService', () => {
     await tick(5);
     expect(http.match(halts)).toEqual([]);
     events.connected.set(false);
+    TestBed.tick(); // the drop itself reads once
+    (await nextRequest(http, '/api/halts')).flush(page([]));
+    await tick();
     poll();
     (await nextRequest(http, '/api/halts')).flush(page([KILL]));
     await tick();
     expect(state.kills().length).toBe(1);
-  });
-
-  it('falls back to a 30 s poll by default', () => {
-    TestBed.resetTestingModule();
-    expect(TestBed.inject(HALT_POLL_MS)).toBe(30_000);
   });
 
   it('names the portfolio in the summary, never its id (UX-17)', async () => {

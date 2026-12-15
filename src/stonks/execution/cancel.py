@@ -18,6 +18,8 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
+from typing import Literal
 
 from stonks.core.types import OrderSide
 from stonks.execution.brokers.base import GlobalCanceller, OrderCanceller, OrderStateSource
@@ -30,6 +32,10 @@ _log = get_logger("stonks.execution.cancel")
 
 #: ``orders.status_reason`` of an order the kill switch cancelled.
 CANCEL_REASON = "cancelled by the kill switch"
+
+#: What one cancel came to: the broker took it (``cancelled``), it had
+#: nothing to cancel (``gone``), or the cancel or its sync raised.
+CancelResult = Literal["cancelled", "gone", "failed"]
 
 
 @dataclass(frozen=True)
@@ -53,6 +59,8 @@ def cancel_working_orders(
     openings_only: bool = False,
     global_fallback: bool = False,
     now: datetime | None = None,
+    on_start: Callable[[list[str]], None] | None = None,
+    on_result: Callable[[str, CancelResult], None] | None = None,
 ) -> CancelSummary:
     """Cancel ``portfolio_id``'s working orders on ``sides`` at ``broker``.
     ``openings_only`` (a reduce-only halt, BE-12): only orders that open a
@@ -61,7 +69,11 @@ def cancel_working_orders(
     some cancels fail and the broker offers ``cancel_all``, cancel every
     order at the broker once, then sync the failed rows again (the kill
     switch while a tick owns the orders at IBKR, roadmap 19.17). The caller
-    decides it is safe: every order at that broker is to go."""
+    decides it is safe: every order at that broker is to go.
+
+    ``on_start`` gets the orders to cancel just before the first one, and
+    ``on_result`` each order's result as it comes. Both only report: what
+    they raise is logged and the cancels go on."""
     if not isinstance(broker, OrderCanceller) or not isinstance(broker, OrderStateSource):
         _log.warning("cancel.unsupported", portfolio_id=portfolio_id)
         return CancelSummary(unsupported=True)
@@ -70,6 +82,13 @@ def cancel_working_orders(
     cancelled: list[str] = []
     not_cancelled: list[str] = []
     failed: list[str] = []
+    if ids and on_start is not None:
+        _report(partial(on_start, ids))
+
+    def result(client_id: str, outcome: CancelResult) -> None:
+        if on_result is not None:
+            _report(partial(on_result, client_id, outcome))
+
     for client_id in ids:
         try:
             accepted = broker.cancel_order(client_id)
@@ -77,6 +96,7 @@ def cancel_working_orders(
         except Exception as exc:
             _log.warning("cancel.order_failed", client_id=client_id, error=str(exc))
             failed.append(client_id)
+            result(client_id, "failed")
             continue
         if accepted:
             state.execute(
@@ -84,13 +104,17 @@ def cancel_working_orders(
                 [CANCEL_REASON, client_id],
             )
             cancelled.append(client_id)
+            result(client_id, "cancelled")
         else:
             not_cancelled.append(client_id)
+            result(client_id, "gone")
     if failed and global_fallback and isinstance(broker, GlobalCanceller):
         failed, rescued = _cancel_all_then_sync(
             broker.cancel_all, broker, state, failed, portfolio_id, now
         )
         cancelled.extend(rescued)
+        for client_id in rescued:
+            result(client_id, "cancelled")
     _log.warning(
         "cancel.done",
         portfolio_id=portfolio_id,
@@ -101,6 +125,14 @@ def cancel_working_orders(
     return CancelSummary(
         cancelled=tuple(cancelled), not_cancelled=tuple(not_cancelled), failed=tuple(failed)
     )
+
+
+def _report(call: Callable[[], None]) -> None:
+    """A report never stops a cancel."""
+    try:
+        call()
+    except Exception as exc:
+        _log.warning("cancel.report_failed", error=str(exc))
 
 
 def working_order_ids(

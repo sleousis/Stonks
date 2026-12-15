@@ -12,7 +12,7 @@ from stonks.accounts import DEFAULT_OWNER_ID, PortfolioRepository, Role, Scope, 
 from stonks.app.errors import ConflictError
 from stonks.app.halts import ClearHaltRequest, HaltService
 from stonks.auth import PermissionDenied
-from stonks.production.restore_halts import halt_live_books
+from stonks.production.restore_halts import halt_live_books, hold_until_healthy
 from stonks.store.state import SqliteState
 
 
@@ -60,3 +60,13 @@ def test_an_admin_clears_it_only_after_a_clean_reconcile(services, settings, res
     _clean_reconcile(settings, restored["pf"])
     view = halts.clear(restored["owner"], restored["halt_id"], request)
     assert view.cleared_at is not None and view.clear_reason == request.reason
+
+
+def test_nobody_clears_the_halt_that_waits_for_a_health_check(services, settings, restored):
+    """REQ-PORT-CC-10: it ends when a health check passes, not by hand."""
+    with SqliteState(settings.state.path) as state:
+        halt_id = hold_until_healthy(state, backup_id="stonks-x")
+    halts = HaltService(services.context)
+    with pytest.raises(ConflictError, match="health check"):
+        halts.clear(restored["owner"], halt_id, ClearHaltRequest(reason="hurry"))
+    assert halts.get(restored["owner"], halt_id).active

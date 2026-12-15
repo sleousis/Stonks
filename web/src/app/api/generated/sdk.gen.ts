@@ -2565,12 +2565,13 @@ export const syncConnection = <ThrowOnError extends boolean = false>(options: Op
  * Events: ``ready`` first (every topic's version), then ``change`` with a
  * ``topic`` (``halts``, ``tickets`` or ``drafts``) each time that topic
  * moves, whoever moved it (this API, another tab, Telegram, the CLI, a
- * breaker). ``beat`` every 15 s while nothing moves. ``end`` (reason
- * ``timeout``) after ``api.console_stream_seconds`` (a minute): open a new
- * stream and compare its ``ready`` versions with the last ones seen.
+ * breaker). ``beat`` every 3 s while nothing moves, so silence means the
+ * connection died. ``end`` (reason ``timeout``) after
+ * ``api.console_stream_seconds`` (a minute): open a new stream and compare
+ * its ``ready`` versions with the last ones seen.
  * An event never carries a row: read the topic again with your own
  * credential. One console shares one stream across its tabs; while the
- * stream is down it polls every 30 s instead.
+ * stream is down it polls instead: halts every 8 s, the rest every 30 s.
  */
 export const streamConsoleEvents = <ThrowOnError extends boolean = false>(options?: Options<StreamConsoleEventsData, ThrowOnError, unknown>): Promise<ServerSentEventsResult<StreamConsoleEventsResponses>> => (options?.client ?? client).sse.get<StreamConsoleEventsResponses, StreamConsoleEventsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

@@ -26,8 +26,10 @@ router = APIRouter(
     responses=PROBLEM_RESPONSES,
 )
 
-#: A ``beat`` this often keeps proxies from closing a quiet stream.
-BEAT_SECONDS = 15.0
+#: A ``beat`` this often keeps proxies from closing a quiet stream, and lets
+#: a console notice within a few seconds that its connection died without a
+#: word, so a halt still shows within 10 seconds (REQ-PORT-HALT-26).
+BEAT_SECONDS = 3.0
 
 
 def _now() -> datetime:
@@ -48,12 +50,13 @@ async def stream_console_events(
     Events: ``ready`` first (every topic's version), then ``change`` with a
     ``topic`` (``halts``, ``tickets`` or ``drafts``) each time that topic
     moves, whoever moved it (this API, another tab, Telegram, the CLI, a
-    breaker). ``beat`` every 15 s while nothing moves. ``end`` (reason
-    ``timeout``) after ``api.console_stream_seconds`` (a minute): open a new
-    stream and compare its ``ready`` versions with the last ones seen.
+    breaker). ``beat`` every 3 s while nothing moves, so silence means the
+    connection died. ``end`` (reason ``timeout``) after
+    ``api.console_stream_seconds`` (a minute): open a new stream and compare
+    its ``ready`` versions with the last ones seen.
     An event never carries a row: read the topic again with your own
     credential. One console shares one stream across its tabs; while the
-    stream is down it polls every 30 s instead."""
+    stream is down it polls instead: halts every 8 s, the rest every 30 s."""
     poll = float(request.app.state.sse_poll_seconds)
     api = services.context.settings.api
     deadline = time.monotonic() + min(api.console_stream_seconds, api.sse_max_stream_seconds)

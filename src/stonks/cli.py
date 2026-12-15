@@ -2965,9 +2965,9 @@ def _print_halts(views: list[Any]) -> None:
             if h.scope == "user"
             else f"portfolio {h.portfolio_id}"
         )
-        state = (
-            "active" if h.active else f"cleared by {h.cleared_by}" if h.cleared_at else "expired"
-        )
+        state = "active" if h.active else "expired"
+        if h.cleared_at:
+            state = f"cleared {h.cleared_at} by {h.cleared_by}: {h.clear_reason or '-'}"
         table.add_row(
             str(h.id),
             h.kind,
