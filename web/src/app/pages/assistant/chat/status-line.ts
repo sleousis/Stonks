@@ -31,6 +31,8 @@ export interface StatusInput {
   stopError?: string | null;
   /** A model load runs on the server since then (the status check), or null. */
   modelLoadingSince?: number | null;
+  /** The model's usual load time in seconds, or null while unknown (CHAT-STREAM-6). */
+  modelLoadEstimateS?: number | null;
   /** No frame for 20 s: the session checks the server (C-LIVE-3). */
   quiet?: boolean;
   usage?: LiveUsage | null;
@@ -81,24 +83,32 @@ export function statusLine(i: StatusInput): StatusLineView | null {
   if (i.stopError) return view(i.stopError, 'stop_failed', 'stalled');
   const slow = !i.hasWork && from !== null && i.now - from > SLOW_FIRST_TOKEN_MS;
   const step = (label: string) =>
-    s?.step ? COPY['C-STAT-16'](label, s.step, s.maxSteps ?? i.maxSteps) : label;
+    s?.step ? COPY['C-STAT-4'](s.step, s.maxSteps ?? i.maxSteps, label) : label;
+  // A load seen by the status check (or one without switch details): the
+  // usual time when known, "slower than usual" once past it (CHAT-STREAM-6).
+  const estimate = i.modelLoadEstimateS ?? null;
+  const loading = (since: number | null) =>
+    COPY['C-STAT-loading'](
+      estimate,
+      estimate !== null && since !== null && i.now - since > estimate * 1000,
+    );
   switch (s?.phase) {
     case 'queued':
       if (s.ahead) return view(COPY['C-STAT-1'](s.ahead), 'queued', 'waiting');
       if (i.modelLoadingSince != null)
-        return view(COPY['C-STAT-loading'](null, false), 'loading_model', 'waiting');
+        return view(loading(i.modelLoadingSince), 'loading_model', 'waiting');
       return view(COPY['C-STAT-13'], 'queued', 'waiting');
     case 'loading_model': {
       // A load is progress, never "still waiting": a cold 7 GB model on a busy
-      // disk takes minutes (incident 2026-12-08).
-      if (slow && !s.switch) return view(COPY['C-STAT-6'], 'slow', 'waiting');
+      // disk takes minutes (incident 2026-12-08, CHAT-STREAM-16).
       const sw = s.switch;
       if (sw?.status === 'warming')
         return view(COPY['C-STAT-warming'], 'loading_model:warming', 'waiting');
       const name = s.model ?? sw?.to_label;
       if (name && !sw?.slow) return view(COPY['C-STAT-2-model'](name), 'loading_model', 'waiting');
+      if (!sw) return view(loading(i.modelLoadingSince ?? s.startedAt), 'loading_model', 'waiting');
       return view(
-        COPY['C-STAT-loading'](sw?.estimate_seconds ?? null, !!sw?.slow),
+        COPY['C-STAT-loading'](sw.estimate_seconds ?? null, !!sw.slow),
         sw?.slow ? 'loading_model:slow' : 'loading_model',
         'waiting',
       );
@@ -120,7 +130,7 @@ export function statusLine(i: StatusInput): StatusLineView | null {
       return view(step(COPY['C-STAT-5']), 'writing');
     case undefined:
       if (i.modelLoadingSince != null)
-        return view(COPY['C-STAT-loading'](null, false), 'loading_model', 'waiting');
+        return view(loading(i.modelLoadingSince), 'loading_model', 'waiting');
       return view(COPY['C-STAT-start'], 'waiting', 'waiting');
     default:
       // A phase this console does not know yet reads as the generic one (spec 3.2).
@@ -256,6 +266,7 @@ export class StatusLine {
       stopping: this.session.stopping(),
       stopError: this.session.stopError(),
       modelLoadingSince: this.status.modelLoadingSince?.() ?? null,
+      modelLoadEstimateS: this.status.modelLoadEstimateS?.() ?? null,
       quiet: this.session.quiet(),
       usage: s.usage,
     };

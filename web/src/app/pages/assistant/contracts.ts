@@ -70,6 +70,8 @@ export interface StatusPort {
   isAdmin: Signal<boolean>;
   /** A model load runs on the server since this time (ms), or null (the status check). */
   modelLoadingSince?: Signal<number | null>;
+  /** The model's usual load time in seconds, or null while unknown (CHAT-STREAM-6). */
+  modelLoadEstimateS?: Signal<number | null>;
   /** Trading is stopped (a halt covers you): the chat stays at Research only (C-ENV-6). */
   halted?: Signal<boolean>;
 }

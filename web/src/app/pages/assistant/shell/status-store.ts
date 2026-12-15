@@ -90,6 +90,8 @@ export class StatusStore implements StatusPort {
     if (!s?.loading) return null;
     return (s.loadingSince && Date.parse(String(s.loadingSince))) || Date.now();
   });
+  /** The model's usual load time (s), from the status check (CHAT-STREAM-6). */
+  readonly modelLoadEstimateS = computed(() => this.status()?.loadEstimateSeconds ?? null);
   /** Seconds to the next check while the model is offline. */
   readonly secondsToRetry = computed(() => {
     const at = this.nextCheckAt();

@@ -377,6 +377,28 @@ def test_status_when_the_server_is_down(app, client, people, ollama):
     assert status["configured"] is True and status["reachable"] is False
 
 
+def test_status_says_the_usual_load_time(app, client, people, ollama, monkeypatch):
+    """CHAT-STREAM-6: the status check carries the model's usual load time,
+    so the chat can say "usually about N s" before any turn event."""
+
+    class Slot:
+        def estimate(self, model: str) -> float | None:
+            return 12.0
+
+        def start(self) -> None:
+            return None
+
+        def stop(self) -> None:
+            return None
+
+    svc = app.state.services.assistant_chat
+    alice = people["alice"]["headers"]
+    monkeypatch.setattr(svc._legacy, "slot", None, raising=False)
+    assert client.get("/api/assistant/status", headers=alice).json()["loadEstimateSeconds"] is None
+    monkeypatch.setattr(svc._legacy, "slot", Slot(), raising=False)
+    assert client.get("/api/assistant/status", headers=alice).json()["loadEstimateSeconds"] == 12.0
+
+
 def test_warm_loads_the_model_once_a_minute(app, client, people, ollama):
     alice = people["alice"]["headers"]
     assert client.post("/api/assistant/warm", headers=alice).status_code == 204

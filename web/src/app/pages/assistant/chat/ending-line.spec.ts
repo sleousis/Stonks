@@ -25,6 +25,24 @@ describe('ending line', () => {
     expect(v.failure).toBe(false);
   });
 
+  it('CHAT-STREAM-8: a length cut says so and offers Continue', () => {
+    const v = endingView('length', null, null, 8, false)!;
+    expect(v.text).toBe('Cut off at the length limit.');
+    expect([v.action, v.actionLabel, v.failure]).toEqual(['continue', 'Continue', false]);
+  });
+
+  it('CHAT-STREAM-9: an answer lost to reasoning says the model ran out of room and offers Retry', () => {
+    const v = endingView('empty_reasoning', null, null, 8, false)!;
+    expect(v.text).toBe('The model ran out of room before answering.');
+    expect([v.action, v.actionLabel]).toEqual(['retry', 'Retry']);
+  });
+
+  it('CHAT-STREAM-11: out of steps says how many tool steps ran and offers Keep going', () => {
+    const v = endingView('max_steps', null, null, 16, false)!;
+    expect(v.text).toBe('Stopped after 16 tool steps.');
+    expect([v.action, v.actionLabel]).toEqual(['keep_going', 'Keep going']);
+  });
+
   it('CHAT-QUEUE-4: Retry is a button that emits', () => {
     const f = TestBed.createComponent(EndingLine);
     f.componentRef.setInput('ending', 'stopped');
