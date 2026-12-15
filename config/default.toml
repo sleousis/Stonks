@@ -1255,6 +1255,9 @@ ignore_years = true
 # 23.8), through the notification router and Telegram. Each person also
 # turns them on. Read tools only, never a write.
 enabled = false
+# Write with the model that is loaded when it is one of the assistant's
+# models, so a briefing starts no model switch (CHAT-MODEL-28).
+use_loaded_model = true
 
 [platform]
 # The console's Platform tab (admins, platform.read) reads the native platform

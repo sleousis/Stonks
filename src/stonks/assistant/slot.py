@@ -45,7 +45,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
-from stonks.assistant.memory import free_ram_bytes
+from stonks.assistant.memory import free_gpu_bytes, free_ram_bytes
 from stonks.assistant.model_server import (
     InstalledModel,
     LoadedModel,
@@ -205,6 +205,7 @@ class ModelSlot:
         *,
         server_factory: ServerFactory | None = None,
         free_ram: Callable[[], int | None] = free_ram_bytes,
+        free_gpu: Callable[[], int | None] = free_gpu_bytes,
         notify: Notify | None = None,
         monotonic: Callable[[], float] = time.monotonic,
         now: Callable[[], datetime] | None = None,
@@ -213,6 +214,7 @@ class ModelSlot:
         self._store = store
         self._server_factory: ServerFactory = server_factory or _ollama_server
         self._free_ram = free_ram
+        self._free_gpu = free_gpu
         self._notify = notify
         self._mono = monotonic
         self._now = now or (lambda: datetime.now(UTC))
@@ -647,6 +649,12 @@ class ModelSlot:
             + 4 * s.probe_timeout_seconds
             + 60.0
         )
+
+    def loaded_model(self) -> str | None:
+        """The model the server holds now, as the slot last read it, or None
+        when nothing is loaded or the slot does not know yet."""
+        with self._lock:
+            return self._loaded if self._known else None
 
     def estimate(self, model: str) -> float | None:
         """Median of the last loads of ``model``, None with too few (CHAT-MODEL-4)."""
@@ -1388,18 +1396,35 @@ class ModelSlot:
                 return
             size = found.size
             # 5. memory (CHAT-MODEL-16): never unload for a load that cannot fit
-            free = self._free_ram() if self._check_memory() else None
+            check = self._check_memory()
+            free = self._free_ram() if check else None
+            gpu = await self._gpu_after_unload(target, s.probe_timeout_seconds) if check else None
             need = size + int(s.memory_margin_gb * _GB)
             if free is not None and size and free < need:
+                detail = f"free {free / _GB:.1f} GB, needs {need / _GB:.1f} GB"
+                if gpu is not None:
+                    detail += f", GPU free after the unload {gpu / _GB:.1f} GB"
                 self._fail(
                     entry,
                     rec,
                     "low_memory",
                     f"Not enough free memory on the server to load {label}. "
                     "Try again in a few minutes",
-                    f"free {free / _GB:.1f} GB, needs {need / _GB:.1f} GB",
+                    detail,
                 )
                 return
+            if gpu is not None and size > gpu:
+                # it loads, partly on the processor: say so before it starts
+                _log.info(
+                    "assistant.model_spills_to_cpu",
+                    model=target,
+                    size_gb=round(size / _GB, 1),
+                    gpu_free_gb=round(gpu / _GB, 1),
+                )
+                rec.notice = (
+                    f"{label} does not fit in the free GPU memory, "
+                    "so part of it runs on the processor and answers more slowly"
+                )
         # 6. what is loaded now. Ollama answers /api/ps only once a load
         # another client started (a warm-up) ends: wait for it like our own
         # load, within the load bound, before calling the server stuck (P49)
@@ -1622,6 +1647,20 @@ class ModelSlot:
                 self._publish({"type": "switch", "switch": self.view(rec)})
 
         loop.call_later(threshold, again)
+
+    async def _gpu_after_unload(self, target: str, bound: float) -> int | None:
+        """GPU memory free once the other models are unloaded: free now plus
+        what they hold on the GPU, or None when no reading came in time."""
+        try:
+            free = await asyncio.wait_for(asyncio.to_thread(self._free_gpu), max(bound, 3.0))
+        except Exception as exc:  # no reading never blocks a switch (P49)
+            _log.info("assistant.gpu_reading_failed", error=type(exc).__name__)
+            return None
+        if free is None:
+            return None
+        with self._lock:
+            held = sum(m.size_vram for n, m in self._placement.items() if n != target)
+        return free + held
 
     def _check_memory(self) -> bool:
         mode = self._settings().memory_check
