@@ -6,5 +6,5 @@ en = "The assistant shows where its numbers come from"
 el = "Ο βοηθός δείχνει από πού έρχονται οι αριθμοί του"
 
 [body]
-en = "Each number in an assistant answer now has a small dot that shows where it came from. Numbers it could not find in your data are underlined and say so, and so are dates it only remembers. An answer warns you first when prices are a few days old, and a question about a past day is answered with what was known on that day. Test results say they are past results, not a promise."
-el = "Κάθε αριθμός σε μια απάντηση του βοηθού έχει τώρα μια μικρή τελεία που δείχνει από πού προήλθε. Οι αριθμοί που δεν βρέθηκαν στα δεδομένα σας είναι υπογραμμισμένοι και το λένε, όπως και οι ημερομηνίες που ο βοηθός απλώς θυμάται. Μια απάντηση σας προειδοποιεί πρώτα όταν οι τιμές είναι λίγων ημερών, και μια ερώτηση για μια περασμένη μέρα απαντιέται με ό,τι ήταν γνωστό εκείνη τη μέρα. Τα αποτελέσματα δοκιμών λένε ότι είναι παλιά αποτελέσματα και όχι υπόσχεση."
+en = "Each number in an assistant answer has a small dot that shows where it came from. Numbers not found in your data are underlined and say so. An answer warns you when prices are a few days old, and test results say they are past results, not a promise."
+el = "Κάθε αριθμός σε μια απάντηση του βοηθού έχει μια μικρή τελεία που δείχνει από πού προήλθε. Οι αριθμοί που δεν βρέθηκαν στα δεδομένα σας είναι υπογραμμισμένοι. Μια απάντηση σας προειδοποιεί όταν οι τιμές είναι λίγων ημερών, και τα αποτελέσματα δοκιμών λένε ότι δεν είναι υπόσχεση."

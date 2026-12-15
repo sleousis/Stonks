@@ -6,5 +6,5 @@ en = "Clearer cards in the assistant chat"
 el = "Πιο καθαρές κάρτες στη συνομιλία με τον βοηθό"
 
 [body]
-en = "Your holdings and your profit and loss now show as small tables marked PAPER or LIVE, each with a link to the matching page. A suggested order shows whether it passes your risk checks, and after it expires you can tap Re-check price to get a new suggestion at today's price, which you review again in Approvals. A finished strategy test shows whether it passed the robustness checks and how many versions were tried."
-el = "Οι θέσεις σας και τα κέρδη ή οι ζημιές σας εμφανίζονται πλέον ως μικροί πίνακες με την ένδειξη PAPER ή LIVE, ο καθένας με σύνδεσμο στη σχετική σελίδα. Μια προτεινόμενη εντολή δείχνει αν περνά τους ελέγχους κινδύνου σας, και όταν λήξει μπορείτε να πατήσετε Νέος έλεγχος τιμής για νέα πρόταση με τη σημερινή τιμή, την οποία ελέγχετε ξανά στις Εγκρίσεις. Μια ολοκληρωμένη δοκιμή στρατηγικής δείχνει αν πέρασε τους ελέγχους αντοχής και πόσες εκδοχές δοκιμάστηκαν."
+en = "Your holdings and profit and loss now show as small tables marked PAPER or LIVE, with a link to the page. A suggested order shows if it passes your risk checks, and once it expires you can tap Re-check price. A finished strategy test shows if it passed the robustness checks."
+el = "Οι θέσεις και τα κέρδη ή οι ζημιές σας εμφανίζονται ως μικροί πίνακες με PAPER ή LIVE και σύνδεσμο στη σελίδα. Μια προτεινόμενη εντολή δείχνει αν περνά τους ελέγχους κινδύνου, και όταν λήξει πατάτε Νέος έλεγχος τιμής. Μια δοκιμή στρατηγικής δείχνει αν πέρασε τους ελέγχους αντοχής."
