@@ -28,6 +28,8 @@ a daily decision). Then:
 - **filings** (roadmap 23.13) by their acceptance time ``known_at``: a
   filing accepted after the decision's close is hidden. An insider trade
   with no acceptance time counts from the day after its filing date;
+- **analyst estimates** by when Stonks stored each version: never filed,
+  so nothing before the first stored version (REQ-LEAD-HIST-5);
 - **earnings reports** by the latest moment their timing allows on the
   report day (:mod:`stonks.calendars.known`): a daily decision sees every
   report of its day, an intraday one only those out by its close;
@@ -58,7 +60,12 @@ import pandas as pd
 from stonks.calendars.known import known_moments
 from stonks.core.interval import Interval, decision_reach, known_through, visible_cutoff
 from stonks.core.timeutil import as_datetime
-from stonks.store.statement_versions import MACRO_KEY, known_versions
+from stonks.store.statement_versions import (
+    GRADE,
+    MACRO_KEY,
+    estimates_known_by,
+    known_versions,
+)
 
 __all__ = ["PitSession", "PointInTimeLake", "PointInTimeViolation"]
 
@@ -158,6 +165,7 @@ _READERS: Mapping[str, str] = {
     "get_corporate_filings": "get_corporate_filings",
     "get_institutional_holdings": "get_institutional_holdings",
     "get_earnings_calendar": "get_earnings_calendar",
+    "get_analyst_forecasts": "get_analyst_forecast_versions",
     "members_as_of": "members_between",
     "members_between": "members_between",
     "get_universe_membership": "get_universe_membership",
@@ -310,7 +318,7 @@ class PointInTimeLake:
         if self._versioned():
             full = self._versions(statement, ticker, missing_filing_lag_days, True)
             filed = _on_or_before(pd.Series(full["available_date"]), self._filed_by)
-            return known_versions(full, self._reach, filed)
+            return known_versions(full, self._reach, filed).drop(columns=[GRADE], errors="ignore")
         full = self._cached(
             ("statement_history", statement, ticker, missing_filing_lag_days),
             lambda: self._lake.get_statement_history(
@@ -333,7 +341,9 @@ class PointInTimeLake:
         if self._versioned():
             full = self._versions(table, ticker, 90, False)
             filed = self._filed(full)
-            picked = known_versions(full, self._reach, filed).drop(columns=["available_date"])
+            picked = known_versions(full, self._reach, filed).drop(
+                columns=["available_date", GRADE], errors="ignore"
+            )
             picked = picked.sort_values(
                 ["period_end", "frequency"], ascending=[False, True], kind="stable"
             )
@@ -356,6 +366,16 @@ class PointInTimeLake:
 
     def _read_get_cash_flow_statement(self, ticker: str) -> pd.DataFrame:
         return self._statement("cash_flow_statement", ticker)
+
+    def _read_get_analyst_forecasts(self, ticker: str) -> pd.DataFrame:
+        """Estimates as Stonks had seen them by the decision (DuckDB 033):
+        per period the newest version seen by then, and nothing before the
+        first stored version (REQ-LEAD-HIST-5)."""
+        versions = self._cached(
+            ("analyst_forecast_versions", ticker),
+            lambda: self._lake.get_analyst_forecast_versions(ticker),
+        )
+        return estimates_known_by(versions, self._reach)
 
     # ---- macro and dated metadata ------------------------------------------------------
 

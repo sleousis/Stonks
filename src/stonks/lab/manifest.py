@@ -356,8 +356,12 @@ DATA_TABLES: dict[str, _TableSpec] = {
 }
 
 #: Bookkeeping columns left out of a table's hash: a re-fetch of the same
-#: values rewrites them without changing the data.
-_BOOKKEEPING_COLUMNS = frozenset({"updated_at", "ingested_at", "fetched_at", "created_at"})
+#: values rewrites them without changing the data. ``evidence_grade``
+#: (DuckDB 033) is derived from the dates, and runs made before it existed
+#: must still verify.
+_BOOKKEEPING_COLUMNS = frozenset(
+    {"updated_at", "ingested_at", "fetched_at", "created_at", "evidence_grade"}
+)
 
 
 def strategy_data_tables(strategy: Any, params: Mapping[str, Any] | None = None) -> tuple[str, ...]:
@@ -627,11 +631,13 @@ _STATEMENT_VERSIONS = (
 def _statement_hashes(lake: Any, universe: list[str], end: date) -> dict[str, str]:
     """Per ticker, a hash of every statement version (all columns and
     ``known_at``) with a period end on or before ``end``. Tickers with none
-    are left out."""
+    are left out. The evidence grade (DuckDB 033) is left out: it is derived
+    from the dates, and runs made before it must still verify."""
     if not universe:
         return {}
     parts = " UNION ALL ".join(
-        f"SELECT ticker, '{i}|' || CAST(v AS VARCHAR) AS row FROM {table} v"
+        f"SELECT ticker, '{i}|' || CAST(v AS VARCHAR) AS row"
+        f" FROM (SELECT * EXCLUDE (evidence_grade) FROM {table}) v"
         " WHERE ticker = ANY(?) AND period_end <= ?"
         for i, table in enumerate(_STATEMENT_VERSIONS)
     )

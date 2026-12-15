@@ -41,12 +41,18 @@ from stonks.store.bars import (
     checksums,
 )
 from stonks.store.duck import apply_limits, registered, watch
+from stonks.store.evidence import grade_sql
 from stonks.store.ingest_runs import mark_done, mark_live
 from stonks.store.macro_lags import check_lag, default_lag_sql
 from stonks.store.migration_files import migration_files
 from stonks.store.migration_names import check_names
 from stonks.store.queries import fetch_scalar
-from stonks.store.statement_versions import MACRO_KEY, known_versions
+from stonks.store.statement_versions import (
+    GRADE,
+    MACRO_KEY,
+    estimates_known_by,
+    known_versions,
+)
 
 MIGRATIONS_DIR = Path(__file__).parent / "migrations_duckdb"
 
@@ -1294,17 +1300,25 @@ class DuckDBLake:
 
     # ---- financial statements (migration 008) ------------------------------
 
-    def upsert_income_statement(self, df: pd.DataFrame, *, known_at: datetime | None = None) -> int:
-        return self._upsert_statement(df, "income_statement", _INCOME_STATEMENT_COLS, known_at)
-
-    def upsert_balance_sheet(self, df: pd.DataFrame, *, known_at: datetime | None = None) -> int:
-        return self._upsert_statement(df, "balance_sheet", _BALANCE_SHEET_COLS, known_at)
-
-    def upsert_cash_flow_statement(
-        self, df: pd.DataFrame, *, known_at: datetime | None = None
+    def upsert_income_statement(
+        self, df: pd.DataFrame, *, known_at: datetime | None = None, as_filed: bool = False
     ) -> int:
         return self._upsert_statement(
-            df, "cash_flow_statement", _CASH_FLOW_STATEMENT_COLS, known_at
+            df, "income_statement", _INCOME_STATEMENT_COLS, known_at, as_filed=as_filed
+        )
+
+    def upsert_balance_sheet(
+        self, df: pd.DataFrame, *, known_at: datetime | None = None, as_filed: bool = False
+    ) -> int:
+        return self._upsert_statement(
+            df, "balance_sheet", _BALANCE_SHEET_COLS, known_at, as_filed=as_filed
+        )
+
+    def upsert_cash_flow_statement(
+        self, df: pd.DataFrame, *, known_at: datetime | None = None, as_filed: bool = False
+    ) -> int:
+        return self._upsert_statement(
+            df, "cash_flow_statement", _CASH_FLOW_STATEMENT_COLS, known_at, as_filed=as_filed
         )
 
     def _upsert_statement(
@@ -1313,6 +1327,8 @@ class DuckDBLake:
         table: str,
         cols: tuple[str, ...],
         known_at: datetime | None = None,
+        *,
+        as_filed: bool = False,
     ) -> int:
         """Upsert helper for the three wide financial-statement tables.
 
@@ -1335,7 +1351,9 @@ class DuckDBLake:
         ``<table>_versions`` (migration 018), stamped ``known_at`` (now, in
         naive UTC, unless given): the full merged row, so a point-in-time
         read can pick the version known at a decision (P12). Re-sending the
-        same numbers adds no version.
+        same numbers adds no version. Each version carries its evidence grade
+        (REQ-LEAD-HIST-1, :mod:`stonks.store.evidence`): ``as_filed`` marks
+        rows read from the filing itself.
         """
         if df.empty:
             return 0
@@ -1353,11 +1371,17 @@ class DuckDBLake:
         stamp = known_at if known_at is not None else datetime.now(UTC).replace(tzinfo=None)
         with self.transaction():
             count = self._upsert_preserve_nulls(widened, table=table, cols=cols, pk=_STATEMENT_PK)
-            self._record_statement_versions(widened, table, cols, stamp)
+            self._record_statement_versions(widened, table, cols, stamp, as_filed=as_filed)
         return count
 
     def _record_statement_versions(
-        self, df: pd.DataFrame, table: str, cols: tuple[str, ...], known_at: datetime
+        self,
+        df: pd.DataFrame,
+        table: str,
+        cols: tuple[str, ...],
+        known_at: datetime,
+        *,
+        as_filed: bool = False,
     ) -> None:
         """Append the current row of each upserted period to
         ``<table>_versions`` unless it equals that period's latest version.
@@ -1377,8 +1401,9 @@ class DuckDBLake:
             )
             self.con.execute(
                 f"""
-                INSERT INTO {versions} ({", ".join(cols)}, known_at)
-                SELECT {", ".join(f"t.{c}" for c in cols)}, CAST(? AS TIMESTAMP)
+                INSERT INTO {versions} ({", ".join(cols)}, known_at, evidence_grade)
+                SELECT {", ".join(f"t.{c}" for c in cols)}, CAST(? AS TIMESTAMP),
+                       {grade_sql("CAST(? AS TIMESTAMP)", "t.filing_date", "CAST(? AS BOOLEAN)")}
                   FROM {table} t
                  WHERE EXISTS (SELECT 1 FROM _keys k WHERE {same_key})
                    AND NOT EXISTS (
@@ -1390,7 +1415,7 @@ class DuckDBLake:
                                  WHERE ticker IN (SELECT DISTINCT ticker FROM _keys)) v
                          WHERE v.rn = 1 AND {unchanged})
                 """,
-                [known_at],
+                [known_at, as_filed, known_at],
             )
 
     def _upsert_preserve_nulls(
@@ -1518,10 +1543,12 @@ class DuckDBLake:
         """Every version of one statement table's rows for ``ticker``
         (migration 018), oldest period first and, per period, oldest
         version first: the table's columns, ``known_at`` (when Stonks first
-        saw the version) and ``available_date`` as in
+        saw the version), ``evidence_grade`` (REQ-LEAD-HIST-1) and
+        ``available_date`` as in
         :meth:`get_statement_history`. A row written straight to the table
         without a version reads as its first version, stamped with its
-        filing date. ``python_dates=False`` keeps DuckDB's timestamps."""
+        filing date and graded loaded later (date assumed without a filing
+        date). ``python_dates=False`` keeps DuckDB's timestamps."""
         table = _statement_table(statement)
         lag = _non_negative_lag(missing_filing_lag_days)
         versions = f"{table}_versions"
@@ -1530,7 +1557,9 @@ class DuckDBLake:
             WITH v AS (
                 SELECT * FROM {versions} WHERE ticker = ?
                 UNION ALL BY NAME
-                SELECT c.*, CAST(COALESCE(c.filing_date, c.period_end) AS TIMESTAMP) AS known_at
+                SELECT c.*, CAST(COALESCE(c.filing_date, c.period_end) AS TIMESTAMP) AS known_at,
+                       CASE WHEN c.filing_date IS NULL THEN 'date_assumed'
+                            ELSE 'loaded_later' END AS evidence_grade
                   FROM {table} c
                  WHERE c.ticker = ?
                    AND NOT EXISTS (SELECT 1 FROM {versions} x
@@ -1576,6 +1605,7 @@ class DuckDBLake:
         )
         filed = pd.Series(versions["available_date"].map(lambda d: d <= cutoff), dtype=bool)
         df = known_versions(versions, known_by or day_start(cutoff + timedelta(days=1)), filed)
+        df = df.drop(columns=[GRADE], errors="ignore")
         mask = pd.Series(True, index=df.index)
         if frequency is not None:
             mask &= df["frequency"] == frequency
@@ -3271,13 +3301,74 @@ class DuckDBLake:
             pk=("ticker", "period_end"),
         )
 
-    def upsert_analyst_forecasts(self, df: pd.DataFrame) -> int:
-        return self._upsert(
-            df,
-            table="analyst_forecasts",
-            cols=self._ANALYST_FORECASTS_COLS,
-            pk=("ticker", "period_end", "period_relative"),
-        )
+    _ANALYST_FORECASTS_PK = ("ticker", "period_end", "period_relative")
+
+    def upsert_analyst_forecasts(
+        self, df: pd.DataFrame, *, known_at: datetime | None = None
+    ) -> int:
+        """Upsert the latest estimates, and keep each changed row as a new
+        version in ``analyst_forecasts_versions`` (DuckDB 033,
+        REQ-LEAD-HIST-5) stamped ``known_at`` (now, naive UTC, by default),
+        so the next refresh no longer erases the history."""
+        if df.empty:
+            return 0
+        cols, pk = self._ANALYST_FORECASTS_COLS, self._ANALYST_FORECASTS_PK
+        df = df.reindex(columns=list(cols))
+        stamp = known_at if known_at is not None else datetime.now(UTC).replace(tzinfo=None)
+        same_key = " AND ".join(f"k.{c} = t.{c}" for c in pk)
+        latest_key = " AND ".join(f"l.{c} = t.{c}" for c in pk)
+        unchanged = " AND ".join(f"l.{c} IS NOT DISTINCT FROM t.{c}" for c in cols)
+        with self.transaction():
+            count = self._upsert(df, table="analyst_forecasts", cols=cols, pk=pk)
+            keys = _last_per_key(df, pk)[list(pk)]
+            with self._registered(pd.DataFrame(keys), "_keys"):
+                self.con.execute(
+                    "DELETE FROM analyst_forecasts_versions t WHERE t.known_at = ?"
+                    f" AND EXISTS (SELECT 1 FROM _keys k WHERE {same_key})",
+                    [stamp],
+                )
+                self.con.execute(
+                    f"""
+                    INSERT INTO analyst_forecasts_versions ({", ".join(cols)}, known_at)
+                    SELECT {", ".join(f"t.{c}" for c in cols)}, CAST(? AS TIMESTAMP)
+                      FROM analyst_forecasts t
+                     WHERE EXISTS (SELECT 1 FROM _keys k WHERE {same_key})
+                       AND NOT EXISTS (
+                            SELECT 1
+                              FROM (SELECT *, row_number() OVER (
+                                        PARTITION BY {", ".join(pk)}
+                                        ORDER BY known_at DESC) AS rn
+                                      FROM analyst_forecasts_versions
+                                     WHERE ticker IN (SELECT DISTINCT ticker FROM _keys)) l
+                             WHERE l.rn = 1 AND {latest_key} AND {unchanged})
+                    """,
+                    [stamp],
+                )
+        return count
+
+    def get_analyst_forecast_versions(self, ticker: str) -> pd.DataFrame:
+        """Every stored version of ``ticker``'s estimates (DuckDB 033): the
+        table's columns and ``known_at``, oldest first. Estimates seen
+        before the versions existed are not here: nobody knows when they
+        were seen (REQ-LEAD-HIST-5)."""
+        return self.con.execute(
+            "SELECT * FROM analyst_forecasts_versions WHERE ticker = ?"
+            " ORDER BY period_end, period_relative, known_at",
+            [ticker],
+        ).fetchdf()
+
+    def get_analyst_forecasts_as_of(self, ticker: str, known_by: datetime) -> pd.DataFrame:
+        """Per estimate period, the newest version Stonks had seen by
+        ``known_by``. Estimates are never filed, so unlike statements even
+        the first version counts only once seen: before it there is no
+        value (REQ-LEAD-HIST-5, P12)."""
+        return estimates_known_by(self.get_analyst_forecast_versions(ticker), known_by)
+
+    def first_estimate_seen(self) -> datetime | None:
+        """When Stonks first stored an estimate version, ``None`` before
+        any (the Data page's first date with estimate history)."""
+        row = self.con.execute("SELECT MIN(known_at) FROM analyst_forecasts_versions").fetchone()
+        return row[0] if row and row[0] is not None else None
 
     def upsert_esg_snapshots(self, df: pd.DataFrame) -> int:
         return self._upsert_on_change(

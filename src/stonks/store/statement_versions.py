@@ -23,12 +23,25 @@ from datetime import datetime
 
 import pandas as pd
 
-__all__ = ["KNOWN_AT", "MACRO_KEY", "STATEMENT_KEY", "known_versions"]
+__all__ = [
+    "ESTIMATE_KEY",
+    "GRADE",
+    "KNOWN_AT",
+    "MACRO_KEY",
+    "STATEMENT_KEY",
+    "estimates_known_by",
+    "known_versions",
+]
 
 STATEMENT_KEY: tuple[str, ...] = ("ticker", "period_end", "frequency")
 KNOWN_AT = "known_at"
+#: The evidence grade of a statement version (DuckDB 033, REQ-LEAD-HIST-1).
+#: Reads that return statement rows leave it out; the versions keep it.
+GRADE = "evidence_grade"
 #: One macro observation's identity within a series (DuckDB 025).
 MACRO_KEY: tuple[str, ...] = ("observation_date",)
+#: One estimate period of a ticker (DuckDB 033).
+ESTIMATE_KEY: tuple[str, ...] = ("ticker", "period_end", "period_relative")
 
 
 def known_versions(
@@ -58,3 +71,20 @@ def known_versions(
     latest = chosen.loc[order.index].groupby(list(key), sort=False).tail(1)
     out = frame.loc[sorted(latest.index)].drop(columns=[KNOWN_AT])
     return out.reset_index(drop=True)
+
+
+def estimates_known_by(versions: pd.DataFrame, known_by: datetime) -> pd.DataFrame:
+    """Per estimate period, the newest version seen by ``known_by``
+    (REQ-LEAD-HIST-5). Estimates are never filed, so there is no first
+    version exemption: before the first stored version there is nothing.
+    ``known_at`` is dropped and the newest period comes first."""
+    if versions.empty:
+        return versions.drop(columns=[KNOWN_AT], errors="ignore").reset_index(drop=True)
+    stamps = pd.to_datetime(versions[KNOWN_AT])
+    seen = versions.loc[(stamps <= pd.Timestamp(known_by)).to_numpy()]
+    if seen.empty:
+        return seen.drop(columns=[KNOWN_AT]).reset_index(drop=True)
+    seen = seen.sort_values(KNOWN_AT, kind="stable")
+    latest = seen.groupby(list(ESTIMATE_KEY), sort=False).tail(1)
+    out = latest.sort_values(["period_end", "period_relative"], ascending=[False, True])
+    return out.drop(columns=[KNOWN_AT]).reset_index(drop=True)

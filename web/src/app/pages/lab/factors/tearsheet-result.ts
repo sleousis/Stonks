@@ -17,6 +17,7 @@ import { ResearchOnly } from '../../../shared/ui/research-only';
 import { StatTile } from '../../../shared/ui/stat-tile';
 import { directionText, divergingColor, maxMagnitude } from './factor-requests';
 import { ValueText } from '../../../shared/ui/value-text';
+import { EvidenceSection } from './evidence-section';
 
 export const MONTHS = [
   'Jan',
@@ -77,6 +78,7 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
     TimeSeriesChart,
     TranslatePipe,
     ResearchOnly,
+    EvidenceSection,
   ],
   template: `
     @let r = result();
@@ -336,6 +338,7 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
         </dl>
       </section>
     }
+    <app-evidence-section [evidence]="r.evidence" [coverage]="r.coverage_by_year" />
   `,
   styles: `
     @use 'breakpoints' as bp;

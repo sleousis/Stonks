@@ -1,0 +1,10 @@
+kind = "new"
+link = "/data"
+
+[title]
+en = "See how far back your data goes and how much to trust it"
+el = "Δείτε πόσο πίσω φτάνουν τα δεδομένα σας και πόσο να τα εμπιστευτείτε"
+
+[body]
+en = "The Data page shows, for each market, the first year of prices, company reports and delisted companies. Factor reports and lab results warn you about years whose company figures were loaded later and may hold later corrections. Analyst estimates are now kept each time they change."
+el = "Η σελίδα Δεδομένα δείχνει, για κάθε αγορά, το πρώτο έτος τιμών, οικονομικών καταστάσεων και εταιρειών που διαγράφηκαν. Οι αναφορές παραγόντων και το εργαστήριο σας προειδοποιούν για έτη με στοιχεία που φορτώθηκαν αργότερα. Οι εκτιμήσεις των αναλυτών κρατιούνται πλέον σε κάθε αλλαγή."

@@ -6,6 +6,7 @@ import { unwrap, withTimeout } from './api-call';
 import {
   getBars,
   getDataCoverage,
+  getHistoryCoverage,
   getIndexMembers,
   getMarketBreadth,
   listCoverage,
@@ -102,6 +103,11 @@ export class MarketService {
   /** Which paid data kinds (fundamentals, calendars, news, options) are stored at all. */
   dataCoverage() {
     return unwrap(getDataCoverage());
+  }
+
+  /** How far back prices, delisted names and statements go per market (REQ-LEAD-HIST-7). */
+  historyCoverage() {
+    return unwrap(getHistoryCoverage());
   }
 
   /** The instrument page's facts next to the chart (REQ-UNIV-MKT-9). */

@@ -198,6 +198,30 @@ def tearsheet(
     _print_sheet(sheet)
 
 
+def _print_evidence(evidence: dict[str, Any], coverage: list[dict[str, Any]]) -> None:
+    """The evidence lines of a tear sheet or a bench (REQ-LEAD-HIST-2 to -4)."""
+    if evidence.get("sentence"):
+        console.print(f"evidence: {evidence['sentence']}")
+    for kind in ("statements", "sectors", "estimates"):
+        rows = evidence.get(kind) or []
+        if rows:
+            parts = []
+            for row in rows:
+                total = row["total"] or 1
+                mix = ", ".join(
+                    f"{g.replace('_', ' ')} {n / total:.0%}" for g, n in row["counts"].items()
+                )
+                parts.append(f"{row['year']} ({mix})")
+            console.print(f"  {kind}: " + ", ".join(parts))
+    non_us = evidence.get("non_us")
+    if non_us:
+        console.print(f"  {non_us['sentence']}")
+    short = [c for c in coverage if c.get("warn")]
+    if short:
+        years = ", ".join(str(c["year"]) for c in short)
+        console.print(f"  delisted names have values less often in {years}")
+
+
 def _print_sheet(sheet: Any) -> None:
     head = (
         f"{sheet.factor['id']}: {sheet.window[0]} to {sheet.window[1]}, {sheet.n_tickers} tickers"
@@ -227,6 +251,7 @@ def _print_sheet(sheet: Any) -> None:
     for key, groups in sheet.ic_by_group.items():
         parts = ", ".join(f"{g.group} {_fmt(g.mean_ic, '{:+.3f}')}" for g in groups)
         console.print(f"IC by {key.replace('_', ' ')}: {parts}")
+    _print_evidence(sheet.evidence, sheet.coverage_by_year)
     source = sheet.factor.get("provenance")
     if source:
         console.print(
@@ -312,6 +337,11 @@ def bench(
     console.print(table)
     counts = result.counts()
     console.print(", ".join(f"{k} {v}" for k, v in counts.items()))
+    _print_evidence(result.evidence, [])
+    short = [r for r in result.rows if r.delisted_gap_years]
+    for r in short:
+        years = ", ".join(str(y) for y in r.delisted_gap_years)
+        console.print(f"{r.factor_id}: delisted names lack values in {years}")
     if result.run_id:
         console.print(
             f"trial ledger: run {result.run_id}, {result.n_trials_family} factors benched so far"

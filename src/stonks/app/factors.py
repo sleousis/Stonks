@@ -265,6 +265,53 @@ class PeriodICView(BaseModel):
     spread_mean: float | None = None
 
 
+class YearGradesView(BaseModel):
+    """The values a result could read in one year, per evidence grade
+    (``as_filed``, ``seen_live``, ``loaded_later``, ``date_assumed``)."""
+
+    year: int
+    counts: dict[str, int] = Field(default_factory=dict)
+    total: int = 0
+    #: At least 95% of the year's values are as filed or seen live.
+    point_in_time: bool = True
+
+
+class YearCoverageView(BaseModel):
+    """Members with a value in one year, active and since-delisted apart."""
+
+    year: int
+    active: int
+    active_with_value: int
+    delisted: int
+    delisted_with_value: int
+    #: How many points fewer delisted names have a value.
+    gap_points: float | None = None
+    #: The gap is over 10 points (REQ-LEAD-HIST-3).
+    warn: bool = False
+
+
+class NonUsNoteView(BaseModel):
+    """Statements of non-US names are point in time only from ``first_live``
+    (null: never stored live), REQ-LEAD-HIST-4."""
+
+    tickers: list[str] = Field(default_factory=list)
+    first_live: str | None = None
+    sentence: str = ""
+
+
+class EvidenceView(BaseModel):
+    """How point in time the data behind a result is, per year
+    (REQ-LEAD-HIST-2 to -4, :mod:`stonks.lab.evidence`)."""
+
+    #: Which years are not point in time, in one sentence (empty: no data).
+    sentence: str = ""
+    statements: list[YearGradesView] = Field(default_factory=list)
+    sectors: list[YearGradesView] = Field(default_factory=list)
+    estimates: list[YearGradesView] = Field(default_factory=list)
+    coverage: list[YearCoverageView] = Field(default_factory=list)
+    non_us: NonUsNoteView | None = None
+
+
 class FactorTearSheetView(BaseModel):
     """:class:`stonks.factors.tearsheet.FactorTearSheet`; NaN is null."""
 
@@ -295,6 +342,12 @@ class FactorTearSheetView(BaseModel):
     #: The IC per period against the factor's paper (in sample, after the
     #: sample, after publication); empty for a factor without one.
     periods: list[PeriodICView] = Field(default_factory=list)
+    #: The evidence grades of the statements, estimates and sector labels
+    #: read, per year (REQ-LEAD-HIST-2 and -4).
+    evidence: EvidenceView = Field(default_factory=EvidenceView)
+    #: Per year, members with a factor value, active and delisted apart
+    #: (REQ-LEAD-HIST-3).
+    coverage_by_year: list[YearCoverageView] = Field(default_factory=list)
 
 
 # ---- helpers -------------------------------------------------------------------------

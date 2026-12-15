@@ -20,6 +20,7 @@ from stonks.app.market_breadth import (
     breadth_members,
     read_closes,
 )
+from stonks.app.market_history import HistoryCoverage, history_coverage
 from stonks.app.pagination import Page
 from stonks.app.serialize import UtcDatetime, finite
 from stonks.core.interval import Interval
@@ -178,6 +179,12 @@ class MarketDataService:
             for kind, tables in _COVERAGE_TABLES.items():
                 found[kind] = any(_has_rows(lake, t) for t in tables)
         return DataCoverage(**found)
+
+    def history_coverage(self) -> HistoryCoverage:
+        """How far back prices, delisted names and statements go per market,
+        counted from the lake (REQ-LEAD-HIST-7)."""
+        with self._ctx.lake() as lake:
+            return history_coverage(lake, bar_index_ready=_bar_index_ready(lake))
 
     def instruments(
         self,

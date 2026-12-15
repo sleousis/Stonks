@@ -13694,6 +13694,56 @@
         "title": "EventAlertSwitchView",
         "type": "object"
       },
+      "EvidenceView": {
+        "description": "How point in time the data behind a result is, per year\n(REQ-LEAD-HIST-2 to -4, :mod:`stonks.lab.evidence`).",
+        "properties": {
+          "coverage": {
+            "items": {
+              "$ref": "#/components/schemas/YearCoverageView"
+            },
+            "title": "Coverage",
+            "type": "array"
+          },
+          "estimates": {
+            "items": {
+              "$ref": "#/components/schemas/YearGradesView"
+            },
+            "title": "Estimates",
+            "type": "array"
+          },
+          "non_us": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NonUsNoteView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sectors": {
+            "items": {
+              "$ref": "#/components/schemas/YearGradesView"
+            },
+            "title": "Sectors",
+            "type": "array"
+          },
+          "sentence": {
+            "default": "",
+            "title": "Sentence",
+            "type": "string"
+          },
+          "statements": {
+            "items": {
+              "$ref": "#/components/schemas/YearGradesView"
+            },
+            "title": "Statements",
+            "type": "array"
+          }
+        },
+        "title": "EvidenceView",
+        "type": "object"
+      },
       "ExchangeView": {
         "description": "An exchange our instruments name, for the exchange picker.",
         "properties": {
@@ -14161,9 +14211,19 @@
             ],
             "title": "Coverage"
           },
+          "coverage_by_year": {
+            "items": {
+              "$ref": "#/components/schemas/YearCoverageView"
+            },
+            "title": "Coverage By Year",
+            "type": "array"
+          },
           "every_bars": {
             "title": "Every Bars",
             "type": "integer"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/EvidenceView"
           },
           "factor": {
             "$ref": "#/components/schemas/FactorView"
@@ -16809,6 +16869,31 @@
           "books"
         ],
         "title": "HeldTickerView",
+        "type": "object"
+      },
+      "HistoryCoverage": {
+        "properties": {
+          "first_estimate_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Estimate Day"
+          },
+          "markets": {
+            "items": {
+              "$ref": "#/components/schemas/MarketHistoryRow"
+            },
+            "title": "Markets",
+            "type": "array"
+          }
+        },
+        "title": "HistoryCoverage",
         "type": "object"
       },
       "HistoryRecord": {
@@ -25564,6 +25649,85 @@
         "title": "MarketClockView",
         "type": "object"
       },
+      "MarketHistoryRow": {
+        "description": "The history the lake holds for one market.",
+        "properties": {
+          "delisted_names": {
+            "default": 0,
+            "title": "Delisted Names",
+            "type": "integer"
+          },
+          "first_as_filed_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First As Filed Year"
+          },
+          "first_delisted_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Delisted Year"
+          },
+          "first_live_statement_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Live Statement Year"
+          },
+          "first_price_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Price Year"
+          },
+          "first_statement_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Statement Year"
+          },
+          "market": {
+            "title": "Market",
+            "type": "string"
+          },
+          "names": {
+            "default": 0,
+            "title": "Names",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "market"
+        ],
+        "title": "MarketHistoryRow",
+        "type": "object"
+      },
       "MarketSessionsView": {
         "properties": {
           "calendar": {
@@ -27387,6 +27551,36 @@
           "message"
         ],
         "title": "NoTradesView",
+        "type": "object"
+      },
+      "NonUsNoteView": {
+        "description": "Statements of non-US names are point in time only from ``first_live``\n(null: never stored live), REQ-LEAD-HIST-4.",
+        "properties": {
+          "first_live": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Live"
+          },
+          "sentence": {
+            "default": "",
+            "title": "Sentence",
+            "type": "string"
+          },
+          "tickers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tickers",
+            "type": "array"
+          }
+        },
+        "title": "NonUsNoteView",
         "type": "object"
       },
       "NotLookedThroughView": {
@@ -57412,6 +57606,87 @@
           "toolCallId"
         ],
         "title": "WriteRefView",
+        "type": "object"
+      },
+      "YearCoverageView": {
+        "description": "Members with a value in one year, active and since-delisted apart.",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "integer"
+          },
+          "active_with_value": {
+            "title": "Active With Value",
+            "type": "integer"
+          },
+          "delisted": {
+            "title": "Delisted",
+            "type": "integer"
+          },
+          "delisted_with_value": {
+            "title": "Delisted With Value",
+            "type": "integer"
+          },
+          "gap_points": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap Points"
+          },
+          "warn": {
+            "default": false,
+            "title": "Warn",
+            "type": "boolean"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "active",
+          "active_with_value",
+          "delisted",
+          "delisted_with_value"
+        ],
+        "title": "YearCoverageView",
+        "type": "object"
+      },
+      "YearGradesView": {
+        "description": "The values a result could read in one year, per evidence grade\n(``as_filed``, ``seen_live``, ``loaded_later``, ``date_assumed``).",
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "point_in_time": {
+            "default": true,
+            "title": "Point In Time",
+            "type": "boolean"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year"
+        ],
+        "title": "YearGradesView",
         "type": "object"
       },
       "stonks__api__routers__auth__VerifyView": {
@@ -91685,6 +91960,83 @@
           }
         ],
         "summary": "Get Data Coverage",
+        "tags": [
+          "market"
+        ]
+      }
+    },
+    "/api/market/history-coverage": {
+      "get": {
+        "description": "Per market, the first year of daily prices, the delisted names, and\nthe first year of statements, of statements stored live and of\nstatements read from the filing itself, counted from the lake. Also the\nfirst day with stored analyst estimates.",
+        "operationId": "getHistoryCoverage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryCoverage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get History Coverage",
         "tags": [
           "market"
         ]

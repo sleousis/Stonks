@@ -1,0 +1,74 @@
+import { TestBed } from '@angular/core/testing';
+
+import type { EvidenceView, YearCoverageView } from '../../../api/models';
+import { EvidenceSection, badYears, gradeShares, yearsText } from './evidence-section';
+
+const EVIDENCE: EvidenceView = {
+  sentence: '',
+  statements: [
+    { year: 2023, counts: { loaded_later: 9, seen_live: 1 }, total: 10, point_in_time: false },
+    { year: 2024, counts: { seen_live: 10 }, total: 10, point_in_time: true },
+  ],
+  sectors: [{ year: 2023, counts: { date_assumed: 3 }, total: 3, point_in_time: false }],
+  estimates: [],
+  coverage: [],
+  non_us: { tickers: ['SAP.XETRA'], first_live: '2026-12-03', sentence: '' },
+};
+
+const SHORT: YearCoverageView = {
+  year: 2023,
+  active: 10,
+  active_with_value: 10,
+  delisted: 4,
+  delisted_with_value: 1,
+  gap_points: 75,
+  warn: true,
+};
+
+function render(evidence: EvidenceView | null, coverage: YearCoverageView[] = []): HTMLElement {
+  TestBed.configureTestingModule({ imports: [EvidenceSection] });
+  const fixture = TestBed.createComponent(EvidenceSection);
+  fixture.componentRef.setInput('evidence', evidence);
+  fixture.componentRef.setInput('coverage', coverage);
+  fixture.detectChanges();
+  return fixture.nativeElement;
+}
+
+describe('EvidenceSection', () => {
+  it('joins runs of years', () => {
+    expect(yearsText([2015, 2016, 2017, 2020])).toBe('2015 to 2017 and 2020');
+    expect(yearsText([2019])).toBe('2019');
+  });
+
+  it('picks the years that are not point in time and orders each mix', () => {
+    expect(badYears(EVIDENCE.statements)).toEqual([2023]);
+    expect(gradeShares(EVIDENCE.statements[0]).map((g) => g.grade)).toEqual([
+      'loaded_later',
+      'seen_live',
+    ]);
+  });
+
+  it('says which years are not point in time, with each year and the non-US date', () => {
+    const el = render(EVIDENCE, [SHORT]);
+    const text = el.textContent!;
+    expect(text).toContain('Not point in time: statements in 2023 and sector labels in 2023.');
+    expect(text).toContain('loaded later 90%');
+    expect(text).toContain('not point in time before');
+    expect(text).toContain('In 2023 delisted names have a value less often');
+  });
+
+  it('says every year is fine when it is', () => {
+    const el = render({
+      ...EVIDENCE,
+      statements: [EVIDENCE.statements[1]],
+      sectors: [],
+      non_us: null,
+    });
+    expect(el.textContent).toContain('Every year reads values as they were known then.');
+  });
+
+  it('stays hidden without data to grade', () => {
+    const el = render(null);
+    expect(el.querySelector('section')).toBeNull();
+  });
+});

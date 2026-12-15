@@ -201,3 +201,14 @@ def test_to_dict_is_json_safe_and_renders(lake):
     assert "Monthly IC" in page
     small = factor_tearsheet(Oracle(5), lake, _request(TICKERS[:4]), TearSheetOptions())
     assert "n/a" in render_factor_page(small)
+
+
+def test_a_tear_sheet_shows_its_evidence_and_coverage_per_year(lake):
+    # REQ-LEAD-HIST-2 and -3: sector labels stored before versions existed
+    # count as assumed, and coverage is split by active and delisted names
+    sheet = factor_tearsheet(Oracle(5), lake, _request(), TearSheetOptions(horizons=(5,)))
+    evidence = sheet.to_dict()["evidence"]
+    assert [y["year"] for y in evidence["sectors"]] == [2024]
+    assert evidence["sentence"].startswith("Not point in time: sector labels in 2024")
+    (year,) = sheet.coverage_by_year
+    assert year["year"] == 2024 and year["active"] == len(TICKERS) and year["delisted"] == 0

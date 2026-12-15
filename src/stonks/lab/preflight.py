@@ -31,6 +31,16 @@ Everything else is a warning, and an error with ``strict=True``:
 * ``no_delisted``: a window of five years or more with no delisted name;
 * ``zero_costs``: the dataset charges no costs (BL-13);
 * ``missing_benchmark``: the benchmark ticker has no bars in the window.
+* ``not_point_in_time``: a strategy that reads statements or estimates
+  would read, in some years, values loaded later or with an assumed date
+  (REQ-LEAD-HIST-2, :mod:`stonks.lab.evidence`). The details give each
+  year's share per evidence grade;
+* ``delisted_coverage``: in some years the since-delisted members with a
+  statement value trail the active ones by more than 10 points
+  (REQ-LEAD-HIST-3, P14);
+* ``non_us_not_point_in_time``: it ranks non-US names on statements, which
+  are point in time only from the day Stonks began storing them live, so a
+  pass is not clean on earlier years (REQ-LEAD-HIST-4).
 
 Two more checks are always errors and run even with no lake:
 
@@ -177,6 +187,7 @@ def run_preflight(
         _reused(dataset, lake, universe, start, end, universe_id, add)
     _costs_and_benchmark(lake, dataset, universe, add)
     _references(lake, dataset, strategy, universe, add)
+    _evidence(lake, strategy, params, universe, start, end, add)
 
     report = PreflightReport(issues)
     for issue in report.issues:
@@ -503,6 +514,32 @@ def _reused(
         + ". Add a symbol change if the member was renamed",
         tickers=tickers,
     )
+
+
+def _evidence(
+    lake: Any,
+    strategy: Any,
+    params: Mapping[str, Any] | None,
+    universe: list[str],
+    start: date,
+    end: date,
+    add: Any,
+) -> None:
+    """REQ-LEAD-HIST-2 to -4 for a strategy that reads statements or
+    estimates (its declared ``data_tables``)."""
+    if strategy is None:
+        return
+    from stonks.lab.evidence import evidence_issues
+    from stonks.lab.manifest import strategy_data_tables
+
+    tables = strategy_data_tables(strategy, params)
+    try:
+        found = evidence_issues(lake, universe, start, end, tables)
+    except Exception as exc:  # a lake without these tables: the run goes on
+        _log.warning("lab.preflight.evidence_failed", error=str(exc))
+        return
+    for code, message, details in found:
+        add(code, message, **details)
 
 
 def _costs_and_benchmark(lake: Any, dataset: Any, universe: list[str], add: Any) -> None:
