@@ -1,0 +1,194 @@
+"""``stonks record``: declare a portfolio's record, seal it and verify it
+(REQ-LEAD-SEAL-1 to -5, -8). Mounted by :mod:`stonks.cli`.
+
+The trading run seals every declared record itself after each session.
+``seal`` catches up by hand, ``correct`` seals a correction with a written
+reason, and ``verify`` works out every sealed entry again from the ledger.
+Exit code 1 when ``verify`` finds a problem."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import date
+from typing import Any
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from stonks import cli_common
+from stonks.core.clock import SYSTEM_CLOCK, today
+
+app = typer.Typer(help="Declared and sealed records of a portfolio", no_args_is_help=True)
+console = Console()
+
+
+@contextmanager
+def _state() -> Iterator[Any]:
+    context = cli_common.shell_context()
+    with context.state() as state:
+        yield state
+
+
+def _day(text: str | None) -> date:
+    try:
+        return date.fromisoformat(text) if text else today(SYSTEM_CLOCK)
+    except ValueError:
+        raise typer.BadParameter(f"{text!r} is not a date (YYYY-MM-DD)") from None
+
+
+def _versions(pairs: list[str]) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for pair in pairs:
+        strategy, sep, version = pair.partition("=")
+        if not sep or not strategy.strip() or not version.strip():
+            raise typer.BadParameter(f"{pair!r}: write STRATEGY=VERSION")
+        out[strategy.strip()] = version.strip()
+    return out
+
+
+@app.command("declare")
+def declare(
+    portfolio: str = typer.Option(..., "--portfolio", help="the portfolio the record follows"),
+    name: str = typer.Option(..., "--name", help="a short name for the record"),
+    benchmark: str = typer.Option(..., "--benchmark", help="the comparison index, e.g. SPY.US"),
+    start: str = typer.Option(..., "--start", help="first session, after today (YYYY-MM-DD)"),
+    version: list[str] = typer.Option(  # noqa: B008
+        ..., "--version", help="STRATEGY=VERSION, once per strategy"
+    ),
+    rules: str = typer.Option("{}", "--rules", help="the declared rules as JSON"),
+) -> None:
+    """Declare a record before its first session."""
+    from stonks.records import declare_record
+
+    try:
+        parsed = json.loads(rules)
+    except ValueError:
+        raise typer.BadParameter("--rules must be JSON") from None
+    if not isinstance(parsed, dict):
+        raise typer.BadParameter("--rules must be a JSON object")
+    with _state() as state:
+        record = cli_common.call(
+            lambda: declare_record(
+                state,
+                portfolio_id=portfolio,
+                name=name,
+                benchmark=benchmark,
+                start_date=_day(start),
+                versions=_versions(version),
+                rules=parsed,
+                actor=cli_common.shell_actor_name(),
+            )
+        )
+    console.print(f"declared {record.id}: {record.name}, first session {record.start_date}")
+
+
+@app.command("list")
+def list_cmd(portfolio: str | None = typer.Option(None, "--portfolio")) -> None:
+    """The declared records."""
+    from stonks.records import list_entries, list_records
+
+    table = Table("record", "portfolio", "name", "benchmark", "start", "sessions")
+    with _state() as state:
+        for r in list_records(state, portfolio):
+            sessions = sum(1 for e in list_entries(state, r.id) if e.kind == "session")
+            table.add_row(
+                r.id, r.portfolio_id, r.name, r.benchmark, r.start_date.isoformat(), str(sessions)
+            )
+    console.print(table)
+
+
+@app.command("show")
+def show(
+    record_id: str = typer.Argument(..., help="the record id"),
+    public: bool = typer.Option(False, "--public", help="print the public layer as JSON lines"),
+) -> None:
+    """Every sealed entry of a record, or its public layer."""
+    from stonks.records import list_entries
+
+    with _state() as state:
+        entries = cli_common.call(lambda: list_entries(state, record_id))
+    if public:
+        for e in entries:
+            typer.echo(json.dumps({**e.public, "public_hash": e.public_hash}, sort_keys=True))
+        return
+    table = Table("seq", "kind", "session", "return %", "stage", "reason")
+    for e in entries:
+        pct = e.public.get("return_pct", e.public.get("return_pct_new"))
+        table.add_row(
+            str(e.seq),
+            e.kind,
+            e.session,
+            "-" if pct is None else f"{pct:+.4f}",
+            str(e.public.get("stage", "-")),
+            str(e.private.get("reason", "")),
+        )
+    console.print(table)
+
+
+@app.command("seal")
+def seal(
+    record_id: str = typer.Argument(..., help="the record id"),
+    through: str | None = typer.Option(None, "--through", help="last session (default today)"),
+) -> None:
+    """Seal every new session and every correction now."""
+    from stonks.records import seal_due
+
+    with _state() as state:
+        entries = cli_common.call(lambda: seal_due(state, record_id, _day(through)))
+    for e in entries:
+        console.print(f"sealed {e.kind} {e.session} as entry {e.seq}")
+    if not entries:
+        console.print("nothing new to seal")
+
+
+@app.command("correct")
+def correct(
+    record_id: str = typer.Argument(..., help="the record id"),
+    session: str = typer.Option(..., "--session", help="the sealed session (YYYY-MM-DD)"),
+    reason: str = typer.Option(..., "--reason", help="why the figures changed"),
+) -> None:
+    """Seal a correction of a session whose ledger changed, with a reason."""
+    from stonks.records import add_correction
+
+    with _state() as state:
+        entry = cli_common.call(
+            lambda: add_correction(state, record_id, _day(session), reason=reason)
+        )
+    if entry is None:
+        console.print(f"the ledger of {session} matches the seal: nothing to correct")
+    else:
+        console.print(f"sealed correction of {session} as entry {entry.seq}")
+
+
+@app.command("verify")
+def verify(
+    record_id: str = typer.Argument(..., help="the record id"),
+    as_json: bool = typer.Option(False, "--json", help="print the result as JSON"),
+) -> None:
+    """Work out every sealed entry again from the ledger."""
+    from stonks.records import verify_record
+
+    with _state() as state:
+        result = cli_common.call(lambda: verify_record(state, record_id))
+    if as_json:
+        typer.echo(json.dumps(result.as_dict(), sort_keys=True))
+    elif result.ok:
+        console.print(
+            f"{record_id}: all {result.entries} entries check out ({result.sessions} sessions)"
+        )
+    else:
+        first = result.first
+        assert first is not None
+        console.print(
+            f"{record_id}: the first session that differs is {first.session} ({first.kind}):"
+            f" {first.detail}",
+            style="red",
+            markup=False,
+        )
+        for p in result.problems:
+            console.print(f"  {p.session} {p.kind}: {p.detail}", markup=False)
+    if not result.ok:
+        raise typer.Exit(code=1)

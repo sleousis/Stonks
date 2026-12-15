@@ -26465,6 +26465,62 @@ export type StrategyRef = {
 };
 
 /**
+ * StrategyReturnView
+ */
+export type StrategyReturnView = {
+    /**
+     * First
+     */
+    first: string | null;
+    /**
+     * Last
+     */
+    last: string | null;
+    /**
+     * Sessions
+     */
+    sessions: number;
+    /**
+     * Sharpe
+     */
+    sharpe: number | null;
+    /**
+     * Strategy Id
+     */
+    strategy_id: string;
+    /**
+     * Twr
+     */
+    twr: number | null;
+    /**
+     * Worst Drop
+     */
+    worst_drop: number | null;
+    /**
+     * Yearly
+     */
+    yearly: number | null;
+};
+
+/**
+ * StrategyReturnsView
+ */
+export type StrategyReturnsView = {
+    /**
+     * Notes
+     */
+    notes: Array<string>;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Strategies
+     */
+    strategies: Array<StrategyReturnView>;
+};
+
+/**
  * StrategyReviewView
  *
  * The periodic review of an approved strategy (REQ-STRAT-MON-4).
@@ -45302,6 +45358,60 @@ export type GetPeriodReportResponses = {
 };
 
 export type GetPeriodReportResponse = GetPeriodReportResponses[keyof GetPeriodReportResponses];
+
+export type GetStrategyReturnsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Since
+         *
+         * First day to include, YYYY-MM-DD
+         */
+        since?: string | null;
+        /**
+         * Portfolio Id
+         *
+         * One of your portfolios (404 otherwise). Default: your own book.
+         */
+        portfolio_id?: string | null;
+    };
+    url: '/api/insights/strategy-returns';
+};
+
+export type GetStrategyReturnsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetStrategyReturnsError = GetStrategyReturnsErrors[keyof GetStrategyReturnsErrors];
+
+export type GetStrategyReturnsResponses = {
+    /**
+     * Successful Response
+     */
+    200: StrategyReturnsView;
+};
+
+export type GetStrategyReturnsResponse = GetStrategyReturnsResponses[keyof GetStrategyReturnsResponses];
 
 export type GetInsightsTotalsData = {
     body?: never;

@@ -374,6 +374,23 @@ def default_jobs() -> list[JobConfig]:
             trigger=SessionTriggerConfig(anchor="open", offset_minutes=-5),
             catch_up="none",
         ),
+        # A ticket of a European listing leads up to its own exchange's open
+        # (REQ-LEAD-START-5). Xetra, London, Euronext and the other main
+        # European exchanges open at the same moment, so these two cover
+        # them. Both skip while no ticket is open, and the New York tickets
+        # are not due yet at this hour.
+        JobConfig(
+            name="live_submit_europe",
+            action="live_submit",
+            trigger=SessionTriggerConfig(calendar="XETR", anchor="open", offset_minutes=-20),
+            catch_up="none",
+        ),
+        JobConfig(
+            name="live_submit_europe_last_check",
+            action="live_submit",
+            trigger=SessionTriggerConfig(calendar="XETR", anchor="open", offset_minutes=-5),
+            catch_up="none",
+        ),
         # Protective stops for the entries the opening auction filled
         # (roadmap 19.10). Skips while no live book turns stops on. A
         # missed run waits for the evening tick, which syncs stops too.

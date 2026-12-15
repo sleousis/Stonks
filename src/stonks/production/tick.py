@@ -2351,7 +2351,7 @@ def _write_book_tickets(
         portfolio_id=book.portfolio_id,
         tick_id=run.tick_id,
         as_of=run.as_of,
-        window=submit_window(run.as_of, run.settings.live.submit),
+        window=lambda o: submit_window(run.as_of, run.settings.live.submit, o.ticker),
         hold=lambda o: ticket_hold(
             o,
             approve_strategies=approve,

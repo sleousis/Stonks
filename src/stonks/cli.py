@@ -3361,6 +3361,12 @@ from stonks.cli_security import app as security_app  # noqa: E402
 
 app.add_typer(security_app, name="security")
 
+# ---- declared and sealed records (REQ-LEAD-SEAL-1 to -5) ---------------------
+
+from stonks.cli_records import app as records_app  # noqa: E402
+
+app.add_typer(records_app, name="record")
+
 
 def _named_on_the_command_line(filename: Any) -> bool:
     """True when ``filename`` is a path the person typed as an argument or

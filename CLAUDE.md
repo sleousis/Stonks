@@ -95,6 +95,7 @@ uv run stonks halts clear ID --reason "..."    # circuit-breaker or operational 
 uv run stonks reconcile list [--portfolio ID] | show ID | run --portfolio ID [--kind adhoc|sod|submit|eod]   # broker vs ledger drift
 uv run stonks halts drill [--json-out F --portfolio ID --no-record]   # kill switch dry run: scratch state, simulated broker, run recorded for the stage gates
 uv run stonks live soak-report --portfolio ID [--days 20 --strict]   # paper soak summary
+uv run stonks record declare|list|show|seal|correct|verify   # declared and sealed records of a portfolio (docs/operations.md)
 uv run stonks live reconcile --portfolio ID    # sync open orders with the broker now (read only)
 uv run stonks pnl [--since YYYY-MM-DD] [--strategy <shadow-id>] [--portfolio ID]
 uv run stonks report [--backtest <job-or-strategy> --start ... --end ...]

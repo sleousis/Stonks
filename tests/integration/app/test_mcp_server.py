@@ -144,6 +144,7 @@ READ_TOOLS = {
     "get_insights",
     "get_strategy_agreement",
     "get_look_through",
+    "get_strategy_returns",
     "get_period_report",
     "list_books_history",
     "get_behaviour_report",

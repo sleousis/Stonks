@@ -65,6 +65,13 @@ def register(t: ToolContext) -> None:
         return await t.get("/api/insights/period-report", query)
 
     @server.tool(annotations=READ)
+    async def get_strategy_returns(portfolio_id: PortfolioId = None) -> dict[str, Any]:
+        """Each strategy one of your portfolios follows: its own
+        time-weighted return, yearly return (over a year or more), Sharpe
+        ratio and worst drop."""
+        return await t.get("/api/insights/strategy-returns", {"portfolio_id": portfolio_id})
+
+    @server.tool(annotations=READ)
     async def get_look_through(
         portfolio_id: PortfolioId = None,
         top: Annotated[int, Field(ge=1, le=100, description="single names to list")] = 20,

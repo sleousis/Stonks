@@ -85,6 +85,7 @@ from stonks.production.tickets import (
     due_tickets,
     expire_due,
     set_ticket_status,
+    submit_calendar,
     sync_submitted,
 )
 from stonks.store.state import SqliteState
@@ -300,10 +301,10 @@ def _submit_portfolio(
         return True
 
     sent = failed = 0
-    calendar = run.live.submit.calendar
     for ticket in sendable:
         if ticket.client_id in reasons or _waits([ticket]):
             continue
+        calendar = submit_calendar(run.live.submit, ticket.ticker)
         outcome = _send(state, broker, ticket, clock, calendar=calendar)
         sent += outcome == "sent"
         failed += outcome == "failed"

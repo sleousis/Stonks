@@ -3841,6 +3841,37 @@
         "open_world": false,
         "read_only": true
       },
+      "description": "Each strategy one of your portfolios follows: its own\ntime-weighted return, yearly return (over a year or more), Sharpe\nratio and worst drop.",
+      "input_schema": {
+        "properties": {
+          "portfolio_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "one of your portfolios (not found otherwise); default: your own book",
+            "title": "Portfolio Id"
+          }
+        },
+        "title": "get_strategy_returnsArguments",
+        "type": "object"
+      },
+      "name": "get_strategy_returns",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
       "description": "The intraday engine: running or not, its market, the dead-man\n(`silent` after no bar close for `deadman_minutes` in market hours), the\nstream (connected, last event age, bars built, late prices), dispatch lag\nand event to order latency. `engine_state` is `off`, `not_started`,\n`starting`, `live`, `stale`, `crashed` or `closed`, and `engine_note`\nand `streaming_note` say in one sentence what that means. `engines` is\nempty until an engine runs.",
       "input_schema": {
         "properties": {},

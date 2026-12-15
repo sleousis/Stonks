@@ -1008,6 +1008,24 @@ cli = { limited = "trader reads live in the console and MCP" }
 mcp = "get_look_through"
 
 [[capability]]
+id = "records.seal"
+domain = "insights"
+title = "Declare a portfolio's record before it starts, seal each session, correct and verify it"
+routes = []
+console = { limited = "declared and checked from the shell until the record page is built (REQ-LEAD-GAP-1)" }
+cli = ["stonks record declare", "stonks record list", "stonks record show", "stonks record seal", "stonks record correct", "stonks record verify"]
+mcp = { limited = "a record is declared by its trader, never from the assistant" }
+
+[[capability]]
+id = "insights.strategy_returns"
+domain = "insights"
+title = "Each strategy's own return, yearly return, Sharpe ratio and worst drop in a portfolio"
+routes = ["GET /api/insights/strategy-returns"]
+console = { limited = "read through the API and MCP until the record page shows it (REQ-LEAD-GAP-7)" }
+cli = { limited = "a trader reads it through the API and MCP" }
+mcp = "get_strategy_returns"
+
+[[capability]]
 id = "insights.period_report"
 domain = "insights"
 title = "Period report of a portfolio: a month, a quarter or a year"

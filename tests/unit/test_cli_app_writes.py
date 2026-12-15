@@ -353,7 +353,7 @@ READS = {
 STATE_ONLY_GROUPS = {
     "algos", "halts", "imports", "journal", "live", "price-alerts", "reconcile", "registry",
     "screener", "settings", "starter", "tca", "tax", "telegram", "tickets", "users", "cash-flows",
-    "golive", "assistant", "backup", "schedule", "ingest backfill", "security",
+    "golive", "assistant", "backup", "schedule", "ingest backfill", "security", "record",
 }  # fmt: skip
 #: The lake work of these is the running app's own, so there is nothing to
 #: send: it migrates at start and fills the benchmarks after every run.

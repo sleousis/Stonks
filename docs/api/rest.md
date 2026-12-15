@@ -465,6 +465,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/insights/behaviour` | Get Behaviour | sign-in |  | [BehaviourView](#behaviourview) |
 | GET | `/api/insights/look-through` | Get Look Through | `data.read` |  | [LookThroughView](#lookthroughview) |
 | GET | `/api/insights/period-report` | Get Period Report | `data.read` |  | [PeriodReportView](#periodreportview) |
+| GET | `/api/insights/strategy-returns` | Get Strategy Returns | `data.read` |  | [StrategyReturnsView](#strategyreturnsview) |
 | GET | `/api/insights/totals` | Get Totals | `portfolio.totals` |  | [InsightsTotalsView](#insightstotalsview) |
 
 ## jobs endpoints
@@ -10739,6 +10740,27 @@ Which strategy to run: a registered id, or a catalog class + params.
 | `class_path` | string \| null | no |  |
 | `params` | object | no |  |
 | `strategy_id` | string \| null | no |  |
+
+### StrategyReturnView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `first` | date \| null | yes |  |
+| `last` | date \| null | yes |  |
+| `sessions` | integer | yes |  |
+| `sharpe` | number \| null | yes |  |
+| `strategy_id` | string | yes |  |
+| `twr` | number \| null | yes |  |
+| `worst_drop` | number \| null | yes |  |
+| `yearly` | number \| null | yes |  |
+
+### StrategyReturnsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `notes` | list[string] | yes |  |
+| `portfolio_id` | string | yes |  |
+| `strategies` | list[[StrategyReturnView](#strategyreturnview)] | yes |  |
 
 ### StrategyReviewView
 
