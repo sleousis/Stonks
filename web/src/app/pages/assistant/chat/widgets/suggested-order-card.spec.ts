@@ -77,6 +77,23 @@ describe('SuggestedOrderCard', () => {
     expect(spy).toHaveBeenCalledWith('call_p');
   });
 
+  it('CHAT-A11Y-17: a failed check has a mark and an edge as well as colour, so forced colours keep it', () => {
+    const { el } = mount(
+      order({
+        risk: {
+          passed: false,
+          checks: [{ name: 'Per order cap', ok: false, reason: 'Over the per order cap' }],
+        },
+      }),
+    );
+    const line = el.querySelector('[data-failed-check]')!.closest('p')!;
+    expect(line.querySelector('.mark[aria-hidden="true"]')?.textContent?.trim()).toBeTruthy();
+    const css = Array.from(document.querySelectorAll('style'))
+      .map((s) => s.textContent ?? '')
+      .join('\n');
+    expect(css).toMatch(/\.failed[^{]*\{[^}]*border-left:\s*3px solid/);
+  });
+
   it('CHAT-GENUI-18: Discard has the same size and weight as Review in Approvals and no countdown is shown', () => {
     const { f, el } = mount(order());
     const review = el.querySelector('a.btn')!;

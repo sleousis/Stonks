@@ -91,6 +91,21 @@ busy disk a large model can take minutes, and the load goes on until it is
 done. See
 [operations.md](operations.md#model-switching) for every failure case.
 
+## Languages
+
+- The console, the chat included, is in English and Greek. Each person
+  picks one in Profile (owner decision QUAL10).
+- The model answers in the language you write in, whatever the console
+  language. Tickers, tool names and figures stay as they are.
+- An answer in another language than the console's carries a `lang`
+  attribute when the chat can tell the language, so a screen reader reads
+  it with the right voice. It tells only clear cases: Greek, Japanese,
+  Korean, Chinese, Thai, Hebrew, Armenian and Georgian by their script, and
+  English by its common words.
+- The chat's own words, cards and widget titles follow the console
+  language. Tool labels come from the server catalogue and stay in
+  English.
+
 ## Your data
 
 - Chats, skills, attachments and your instructions are yours. Other people,

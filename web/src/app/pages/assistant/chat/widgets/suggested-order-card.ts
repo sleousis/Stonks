@@ -119,7 +119,10 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
         </div>
       </dl>
       @for (c of failedChecks(); track c.name) {
-        <p class="warn" data-failed-check>{{ c.reason || c.name }}</p>
+        <p class="warn failed">
+          <span class="mark" aria-hidden="true">✕</span>
+          <span data-failed-check>{{ c.reason || c.name }}</span>
+        </p>
       }
       @if (o.sources.length) {
         <p class="note sources">
@@ -261,6 +264,13 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
     .warn {
       color: var(--down);
       font-weight: var(--weight-label);
+    }
+    /* A mark and an edge as well as red, so forced colours keep a failed check (CHAT-A11Y-17). */
+    .failed {
+      display: flex;
+      gap: var(--space-1);
+      padding-left: var(--space-2);
+      border-left: 3px solid var(--down);
     }
     .actions {
       display: grid;
