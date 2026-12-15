@@ -90,7 +90,7 @@ const NAME_MAX = 80;
               <span class="num" [class.brass]="p.trading === 'live'">{{ money(p.value, p) }}</span>
               @if (oldPrices(p); as day) {
                 <!-- REQ-DATA-LOSS-4: a value on an old price says which day's. -->
-                <span class="old-prices">{{ 'Prices from {day}' | t: { day } }}</span>
+                <span class="old-prices num-text">{{ 'Prices from {day}' | t: { day } }}</span>
               }
             </ng-template>
             <ng-template appRowDetail [appRowDetailOf]="books()" let-p>
