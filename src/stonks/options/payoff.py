@@ -8,7 +8,12 @@ not read off the grid.
 
 :func:`structure_payoff` builds one structure from a day's chain with the
 structure registry (the same builders the options backtest uses) and
-returns its legs and payoff. Research only: nothing here trades.
+returns its legs and payoff.
+
+:func:`dated_payoff` values the same legs on a day before expiry with the
+pricing model at each option's own implied vol (REQ-ADV-OPTVIEW-5): the
+value today, and at a chosen date, beside the expiry line. Research only:
+nothing here trades.
 """
 
 from __future__ import annotations
@@ -16,11 +21,14 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from stonks.backtest.options_ledger import OptionLedger
 from stonks.core.options import OptionContract
 from stonks.options.chain import ChainSnapshot
+from stonks.options.market import PricingMarket, market_or_flat
+from stonks.options.pricing import default_model_for
 from stonks.options.selector import LegSelector
 from stonks.options.strategy import OptionDecisionContext, OptionIntent
 from stonks.options.structures import BuildRequest, build, structures
@@ -132,6 +140,52 @@ def expiry_payoff(legs: Sequence[PayoffLeg], *, spot: float, n_points: int = 81)
         max_gain=None if slope_up > 1e-9 else max(highest, 0.0),
         breakevens=tuple(round(b, 4) for b in sorted(set(breakevens))),
     )
+
+
+def dated_payoff(
+    legs: Sequence[PayoffLeg],
+    ivs: Mapping[str, float],
+    *,
+    as_of: date,
+    value_date: date,
+    spots: Sequence[float],
+    market: PricingMarket | None = None,
+) -> tuple[tuple[float, float], ...] | None:
+    """The profit of ``legs`` on ``value_date`` at each price in ``spots``,
+    less what they cost to open on ``as_of``. An option still open that
+    day is priced by its default model at its implied vol in ``ivs`` (vol
+    held, time passed), an expired one at intrinsic. ``None`` when an open
+    option has no vol, since a line without one would be a guess."""
+    if value_date < as_of:
+        raise ValueError("the value date comes on or after the chain's day")
+    pricing = market_or_flat(market)
+    cost = sum(leg.cost for leg in legs)
+    priced: list[tuple[PayoffLeg, float | None]] = []
+    for leg in legs:
+        contract = leg.contract
+        if contract is None or contract.year_fraction(value_date) <= 0:
+            priced.append((leg, None))
+            continue
+        iv = ivs.get(contract.contract_id)
+        if iv is None or not math.isfinite(iv) or iv <= 0:
+            return None
+        priced.append((leg, iv))
+    points: list[tuple[float, float]] = []
+    for spot in spots:
+        if spot <= 0:
+            points.append((spot, _profit(legs, spot, cost)))
+            continue
+        value = 0.0
+        for leg, iv in priced:
+            contract = leg.contract
+            if contract is None or iv is None:
+                value += leg.value_at(spot)
+                continue
+            inputs = pricing.inputs(contract, value_date, spot=spot, vol=iv)
+            price = default_model_for(contract).price(inputs)
+            value += leg.quantity * contract.multiplier * price
+        points.append((spot, value - cost))
+    return tuple(points)
 
 
 @dataclass(frozen=True)

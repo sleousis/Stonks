@@ -5,6 +5,7 @@ import type {
   OptionStrategyView,
   OptionStructureView,
   OptionUnderlyingView,
+  OptionVolatilityView,
   OptionsBacktestView,
 } from '../../api/models';
 
@@ -145,6 +146,61 @@ export const PAYOFF: OptionPayoffView = {
   max_gain: 800,
   breakevens: [102],
   synthetic: true,
+};
+
+/** A payoff with its value today and on a chosen date (REQ-ADV-OPTVIEW-5). */
+export const DATED_PAYOFF: OptionPayoffView = {
+  ...PAYOFF,
+  today: [
+    { spot: 70, profit: -190 },
+    { spot: 100, profit: -20 },
+    { spot: 102, profit: 40 },
+    { spot: 110, profit: 300 },
+    { spot: 130, profit: 650 },
+  ],
+  value_date: '2026-04-10',
+  dated: [
+    { spot: 70, profit: -198 },
+    { spot: 100, profit: -80 },
+    { spot: 102, profit: 10 },
+    { spot: 110, profit: 520 },
+    { spot: 130, profit: 780 },
+  ],
+};
+
+export const VOLATILITY: OptionVolatilityView = {
+  underlying: 'AAPL.US',
+  as_of: '2026-03-31',
+  spot: 101.25,
+  currency: 'USD',
+  synthetic: true,
+  term: [
+    {
+      expiry: '2026-04-17',
+      days: 17,
+      atm_iv: 0.252,
+      strike: 100,
+      straddle: 4.7,
+      expected_move: 4.7,
+      expected_move_pct: 0.0464,
+    },
+    {
+      expiry: '2026-05-15',
+      days: 45,
+      atm_iv: 0.268,
+      strike: 100,
+      straddle: 7.9,
+      expected_move: 7.9,
+      expected_move_pct: 0.078,
+    },
+  ],
+  skew_expiry: '2026-04-17',
+  skew: [
+    { strike: 90, log_moneyness: -0.118, iv: 0.31, right: 'put' },
+    { strike: 95, log_moneyness: -0.064, iv: 0.28, right: 'put' },
+    { strike: 105, log_moneyness: 0.036, iv: 0.25, right: 'call' },
+    { strike: 110, log_moneyness: 0.083, iv: 0.245, right: 'call' },
+  ],
 };
 
 export const BACKTEST: OptionsBacktestView = {

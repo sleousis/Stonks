@@ -32,12 +32,19 @@ from stonks.fx.units import quote_units
 from stonks.options.analytics import IvReason, analyze, shown_iv
 from stonks.options.chain import ChainSnapshot, OptionQuote
 from stonks.options.covered_calls import covered_call_yield
-from stonks.options.payoff import MAX_DTE, PayoffLeg, payoff_structures, structure_payoff
+from stonks.options.payoff import (
+    MAX_DTE,
+    PayoffLeg,
+    dated_payoff,
+    payoff_structures,
+    structure_payoff,
+)
 from stonks.options.pricing import default_model_for
 from stonks.options.risk import OptionRiskView, stress_grid
 from stonks.options.store import OptionStore, UnderlyingSummary
 from stonks.options.strategies import option_strategy_catalog
 from stonks.options.strategy import OptionStrategy
+from stonks.options.term import expiry_skew, term_structure
 
 OPTIONS_BACKTEST_JOB = "options_backtest"
 
@@ -142,6 +149,9 @@ class OptionPayoffRequest(BaseModel):
     long_delta: float | None = _Delta
     short_delta: float | None = _Delta
     wing_delta: float | None = _Delta
+    #: Also draw the value on this day before expiry (after the chain's day,
+    #: on or before the first leg's expiry), REQ-ADV-OPTVIEW-5.
+    value_date: date | None = None
 
     def params(self) -> dict[str, float]:
         raw = {
@@ -208,6 +218,51 @@ class OptionPayoffView(BaseModel):
     currency: str | None = None
     #: ``null`` when a leg has no spot to stress.
     stress: StressGridView | None = None
+    #: Profit today by the underlying's price, from the pricing model at
+    #: each leg's own implied vol (REQ-ADV-OPTVIEW-5). ``null`` when a leg
+    #: has no vol.
+    today: list[PayoffPointView] | None = None
+    #: The same on ``value_date``, when one was asked for.
+    value_date: date | None = None
+    dated: list[PayoffPointView] | None = None
+
+
+class TermPointView(BaseModel):
+    expiry: date
+    days: int
+    #: At-the-money implied vol, ``null`` when the expiry has none.
+    atm_iv: FiniteFloat = None
+    #: The strike of the straddle, nearest the spot.
+    strike: FiniteFloat = None
+    #: Call mid plus put mid at ``strike``, per share.
+    straddle: FiniteFloat = None
+    #: The move to expiry the straddle prices in, per share and over the spot.
+    expected_move: FiniteFloat = None
+    expected_move_pct: FiniteFloat = None
+
+
+class SkewPointView(BaseModel):
+    strike: float
+    #: ``ln(strike / forward)``.
+    log_moneyness: float
+    iv: float
+    #: The out-of-the-money side the vol is read from.
+    right: Literal["call", "put"]
+
+
+class OptionVolatilityView(BaseModel):
+    """At-the-money term structure, one expiry's skew and the expected move
+    to each expiry (REQ-ADV-OPTVIEW-6). Research only."""
+
+    underlying: str
+    as_of: date
+    spot: FiniteFloat = None
+    term: list[TermPointView]
+    #: The expiry the skew is for: the one asked for, else nearest 30 days.
+    skew_expiry: date | None = None
+    skew: list[SkewPointView]
+    synthetic: bool
+    currency: str | None = None
 
 
 class CoveredCallRowView(BaseModel):
@@ -381,6 +436,26 @@ def _stress_view(legs: Sequence[PayoffLeg], snap: ChainSnapshot) -> StressGridVi
     )
 
 
+def _leg_ivs(legs: Sequence[PayoffLeg], snap: ChainSnapshot) -> dict[str, float]:
+    """Each option leg's implied vol on the chain's day, where it has one."""
+    quotes = snap.by_id()
+    out: dict[str, float] = {}
+    for leg in legs:
+        if leg.contract is None:
+            continue
+        quote = quotes.get(leg.contract.contract_id)
+        iv = analyze(quote, snap.spot).iv if quote is not None else None
+        if iv is not None:
+            out[leg.contract.contract_id] = iv
+    return out
+
+
+def _points(points: Sequence[tuple[float, float]] | None) -> list[PayoffPointView] | None:
+    if points is None:
+        return None
+    return [PayoffPointView(spot=s, profit=v) for s, v in points]
+
+
 def _nearest_expiry(chain: ChainSnapshot, dte: int) -> date | None:
     listed = [e for e in chain.expiries() if e >= chain.as_of]
     if not listed:
@@ -523,6 +598,28 @@ class OptionsService:
                 f"{request.structure} near {request.dte} days"
             )
         p = built.payoff
+        first_expiry = min(
+            (leg.contract.expiry for leg in built.legs if leg.contract is not None),
+            default=None,
+        )
+        if request.value_date is not None and (
+            request.value_date <= snap.as_of
+            or (first_expiry is not None and request.value_date > first_expiry)
+        ):
+            raise ValidationError(
+                f"pick a value date after {snap.as_of} and on or before {first_expiry}, "
+                "the first leg's expiry"
+            )
+        spots = [s for s, _ in p.points]
+        ivs = _leg_ivs(built.legs, snap)
+        today = dated_payoff(built.legs, ivs, as_of=snap.as_of, value_date=snap.as_of, spots=spots)
+        dated = (
+            dated_payoff(
+                built.legs, ivs, as_of=snap.as_of, value_date=request.value_date, spots=spots
+            )
+            if request.value_date is not None
+            else None
+        )
         return OptionPayoffView(
             underlying=request.underlying,
             as_of=snap.as_of,
@@ -547,6 +644,42 @@ class OptionsService:
             breakevens=list(p.breakevens),
             synthetic=set(sources) == {SYNTHETIC_SOURCE},
             stress=_stress_view(built.legs, snap),
+            currency=currency,
+            today=_points(today),
+            value_date=request.value_date,
+            dated=_points(dated),
+        )
+
+    def volatility(
+        self, underlying: str, *, as_of: date | None = None, expiry: date | None = None
+    ) -> OptionVolatilityView:
+        """The at-the-money term structure, the expected move to each expiry
+        and one expiry's skew of a stored chain (REQ-ADV-OPTVIEW-6)."""
+        with self._ctx.lake() as lake:
+            store = OptionStore(lake)
+            snap = self._snapshot(store, underlying, as_of)
+            sources = store.sources([underlying], snap.as_of, snap.as_of)
+            currency = _underlying_currency(lake, underlying)
+        expiries = snap.expiries()
+        if expiry is not None and expiry not in expiries:
+            raise NotFoundError(
+                f"{underlying} lists no {expiry} expiry on {snap.as_of}; "
+                f"listed: {', '.join(str(e) for e in expiries)}"
+            )
+        shown = expiry or _nearest_expiry(snap, DEFAULT_CHAIN_DTE)
+        return OptionVolatilityView(
+            underlying=underlying,
+            as_of=snap.as_of,
+            spot=snap.spot,
+            term=[
+                TermPointView.model_validate(p, from_attributes=True) for p in term_structure(snap)
+            ],
+            skew_expiry=shown,
+            skew=[
+                SkewPointView.model_validate(p, from_attributes=True)
+                for p in (expiry_skew(snap, shown) if shown else [])
+            ],
+            synthetic=set(sources) == {SYNTHETIC_SOURCE},
             currency=currency,
         )
 

@@ -20,6 +20,7 @@ uv run python -m tools.benchmark ingest --count 5000  # daily prices ingest
 uv run python -m tools.benchmark bars                 # bar reads, alone and during an ingest
 uv run python -m tools.benchmark risk --positions 100 # risk step, every rule on
 uv run python -m tools.benchmark tickets --batch 50   # ticket approval
+uv run python -m tools.benchmark options --count 200  # one expiry's IV and Greeks
 uv run python -m tools.benchmark registry --count 10000 --versions 100
 uv run python -m tools.benchmark preview --positions 100 # manual order preview, paper and at a fake broker
 uv run python -m tools.benchmark tick-full            # 20 strategies, 50 portfolios, 500 tickers
@@ -142,6 +143,7 @@ Measured on the same PC, best of several runs.
 | Registry reads | 500 strategies, 20 versions each | slowest read 3 ms | under 1 s at 10,000 by 100 (REQ-STRAT-LIM-10) |
 | Manual preview, paper | 101 tickers in the lake, 20 previews | p95 0.06 s | p95 under 2 s (REQ-EXEC-MAN-19) |
 | Manual preview at a broker | 100 positions, a fake broker that takes 0.2 s for each answer | p95 0.88 s | p95 under 5 s (REQ-EXEC-MAN-19) |
+| Option IV and Greeks | one expiry, 200 American contracts, vol solved from each mark, 20 runs | p95 0.15 s | p95 under 2 s (REQ-ADV-OPTPRICE-10) |
 
 - **Ingest.** At 45 ms a ticker, 5,000 tickers take about 4 minutes (estimate, linear). Most of the time is one DuckDB upsert per ticker. Skipping the instrument insert for tickers the lake already knows made the run 40% faster.
 - **Risk step.** The portfolio volatility rule took 1.5 s of a 1.55 s step before this change: pandas worked out the covariance of every pair at every bar. It now computes only the last one, with the same numbers. The slowest rule is now style exposure, about 0.1 s.
@@ -204,12 +206,13 @@ Measured by the slowdown gate on a GitHub Linux runner (2026-12-14), one run. Th
 | preview_live_http | p95 of 20 live previews over HTTP through a fake broker that answers at once | 1.5x baseline or over 5 s | warning (REQ-QUAL-PERF-2) |
 | reads_lab | p95 of 4 clients while a lab run works in the API | 1.5x baseline or over 100 ms | warning |
 | reads_people | p95 of 10 people beside 2 lab runs, against one person alone | 1.5 times, on a PC only | warning |
+| option_pricing | p95 of 20 solves of one expiry's IV and Greeks, 200 contracts | 1.5x baseline or over 2 s | warning (REQ-ADV-OPTPRICE-10) |
 | lab | promotion preset, 10 tickers, 500 days, 10 trials, 4 workers | 1.5x baseline or over 120 s | warning (REQ-QUAL-PERF-6) |
 | api_idle | memory of the API after its pages were read | 1.2x baseline or over 400 MB | warning (REQ-QUAL-PERF-9) |
 | api_lab | the most it holds with one lab run inside | 1.2x baseline or over 450 MB | warning (REQ-QUAL-PERF-9) |
 | sign_in, today, tick_load | the [load target](#load-target) | 1.5x baseline or over its budget | warning (REQ-OPS-PERF-11) |
 
-- **Home PC budgets.** The lab, sign-in, Today and tick load budgets are written for the owner's PC. CI compares those cases with its own baseline only.
+- **Home PC budgets.** The lab, option pricing, sign-in, Today and tick load budgets are written for the owner's PC. CI compares those cases with its own baseline only.
 - **Memory.** Megabytes are compared as they are, without the calibration. Growth under 15 MB is ignored.
 - **Calibrated.** Every time is divided by a fixed calibration run (Python, numpy, pandas and SQLite work) on the same machine. A slower runner does not read as a slower Stonks.
 - **Per machine.** The baseline keeps one entry per machine: `ci-linux` for the GitHub runner (stored from the first CI run) and `local-windows` for a PC (not stored yet). A machine without an entry passes with a notice.

@@ -15075,6 +15075,10 @@ export type OptionPayoffRequest = {
      */
     underlying: string;
     /**
+     * Value Date
+     */
+    value_date?: string | null;
+    /**
      * Wing Delta
      */
     wing_delta?: number | null;
@@ -15100,6 +15104,10 @@ export type OptionPayoffView = {
      * Currency
      */
     currency?: string | null;
+    /**
+     * Dated
+     */
+    dated?: Array<PayoffPointView> | null;
     /**
      * Legs
      */
@@ -15130,9 +15138,17 @@ export type OptionPayoffView = {
      */
     synthetic: boolean;
     /**
+     * Today
+     */
+    today?: Array<PayoffPointView> | null;
+    /**
      * Underlying
      */
     underlying: string;
+    /**
+     * Value Date
+     */
+    value_date?: string | null;
 };
 
 /**
@@ -15265,6 +15281,47 @@ export type OptionUnderlyingView = {
      * Synthetic
      */
     synthetic: boolean;
+    /**
+     * Underlying
+     */
+    underlying: string;
+};
+
+/**
+ * OptionVolatilityView
+ *
+ * At-the-money term structure, one expiry's skew and the expected move
+ * to each expiry (REQ-ADV-OPTVIEW-6). Research only.
+ */
+export type OptionVolatilityView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Skew
+     */
+    skew: Array<SkewPointView>;
+    /**
+     * Skew Expiry
+     */
+    skew_expiry?: string | null;
+    /**
+     * Spot
+     */
+    spot?: number | null;
+    /**
+     * Synthetic
+     */
+    synthetic: boolean;
+    /**
+     * Term
+     */
+    term: Array<TermPointView>;
     /**
      * Underlying
      */
@@ -25139,6 +25196,28 @@ export type SignupsPendingView = {
 };
 
 /**
+ * SkewPointView
+ */
+export type SkewPointView = {
+    /**
+     * Iv
+     */
+    iv: number;
+    /**
+     * Log Moneyness
+     */
+    log_moneyness: number;
+    /**
+     * Right
+     */
+    right: 'call' | 'put';
+    /**
+     * Strike
+     */
+    strike: number;
+};
+
+/**
  * SkillImport
  */
 export type SkillImport = {
@@ -28492,6 +28571,40 @@ export type TelegramLinkView = {
      * The linked chat's @username.
      */
     username?: string | null;
+};
+
+/**
+ * TermPointView
+ */
+export type TermPointView = {
+    /**
+     * Atm Iv
+     */
+    atm_iv?: number | null;
+    /**
+     * Days
+     */
+    days: number;
+    /**
+     * Expected Move
+     */
+    expected_move?: number | null;
+    /**
+     * Expected Move Pct
+     */
+    expected_move_pct?: number | null;
+    /**
+     * Expiry
+     */
+    expiry: string;
+    /**
+     * Straddle
+     */
+    straddle?: number | null;
+    /**
+     * Strike
+     */
+    strike?: number | null;
 };
 
 /**
@@ -50640,6 +50753,61 @@ export type ListOptionUnderlyingsResponses = {
 };
 
 export type ListOptionUnderlyingsResponse = ListOptionUnderlyingsResponses[keyof ListOptionUnderlyingsResponses];
+
+export type GetOptionVolatilityData = {
+    body?: never;
+    path: {
+        /**
+         * Underlying
+         */
+        underlying: string;
+    };
+    query?: {
+        /**
+         * As Of
+         */
+        as_of?: string | null;
+        /**
+         * Expiry
+         */
+        expiry?: string | null;
+    };
+    url: '/api/options/volatility/{underlying}';
+};
+
+export type GetOptionVolatilityErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetOptionVolatilityError = GetOptionVolatilityErrors[keyof GetOptionVolatilityErrors];
+
+export type GetOptionVolatilityResponses = {
+    /**
+     * Successful Response
+     */
+    200: OptionVolatilityView;
+};
+
+export type GetOptionVolatilityResponse = GetOptionVolatilityResponses[keyof GetOptionVolatilityResponses];
 
 export type ListOrdersData = {
     body?: never;

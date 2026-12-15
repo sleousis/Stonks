@@ -175,6 +175,18 @@ def test_the_risk_section_runs_every_rule_without_a_failure():
     assert out["seconds"] > 0
 
 
+def test_the_option_pricing_section_solves_one_expiry():
+    """REQ-ADV-OPTPRICE-10: IV and Greeks for one expiry of about 200
+    contracts, timed over several samples."""
+    out = benchmark.bench_option_pricing(200, samples=3)
+    assert out["contracts"] == 200
+    assert out["solved"] >= 150  # far wings without a bid have no vol, by design
+    assert out["samples"] == 3
+    assert 0 < out["p50_seconds"] <= out["p95_seconds"]
+    assert out["budget_seconds"] == 2.0
+    assert out["over_budget"] == (out["p95_seconds"] > 2.0)
+
+
 def test_the_ingest_section_stores_one_bar_per_ticker_and_day(tmp_path):
     out = benchmark.bench_ingest(4, history_days=30, runs=2, keep=tmp_path)
     assert out["bars_stored"] == 8

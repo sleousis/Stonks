@@ -32,6 +32,7 @@ from stonks.app.options import (
     OptionStrategyView,
     OptionStructureView,
     OptionUnderlyingView,
+    OptionVolatilityView,
 )
 from stonks.app.pagination import Page, page_of
 from stonks.auth import Permission
@@ -77,6 +78,25 @@ def get_chain(
 
 
 @router.get(
+    "/volatility/{underlying}",
+    response_model=OptionVolatilityView,
+    operation_id="getOptionVolatility",
+    dependencies=needs(Permission.READ),
+)
+def get_volatility(
+    underlying: _Underlying,
+    services: ServicesDep,
+    as_of: date | None = None,
+    expiry: date | None = None,
+) -> OptionVolatilityView:
+    """The at-the-money implied vol of each expiry, the move to each expiry
+    the straddle prices in, and the skew of one expiry, from a stored
+    chain. ``as_of`` picks the last stored day on or before it; ``expiry``
+    picks the skew's expiry (nearest 30 days out by default)."""
+    return services.options.volatility(underlying, as_of=as_of, expiry=expiry)
+
+
+@router.get(
     "/strategies",
     response_model=list[OptionStrategyView],
     operation_id="listOptionStrategies",
@@ -107,7 +127,9 @@ def list_structures(services: ServicesDep) -> list[OptionStructureView]:
 def get_payoff(body: OptionPayoffRequest, services: ServicesDep) -> OptionPayoffView:
     """One unit of a structure picked from a stored chain by delta and days
     to expiry, and its profit at expiry over a range of underlying prices,
-    with max loss, max gain and breakevens. A read sent as a POST."""
+    with max loss, max gain and breakevens. Also its value today and, with
+    ``value_date``, on that day before expiry, from the pricing model. A
+    read sent as a POST."""
     return services.options.payoff(body)
 
 

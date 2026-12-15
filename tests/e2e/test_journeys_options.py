@@ -41,6 +41,12 @@ def test_a_trader_researches_options(browse, stack, viewport):
     expect(page.get_by_text(re.compile(r"Expiry \d{4}-\d{2}-\d{2}, \d+ days out"))).to_be_visible()
     v.check_page("options")
 
+    # REQ-ADV-OPTVIEW-6: the term structure and skew of the same chain.
+    vol = page.locator("app-vol-term-card")
+    expect(vol.get_by_role("heading", name=re.compile(r"^Term structure"))).to_be_visible()
+    expect(vol.locator("tbody tr").first).to_be_visible()
+    expect(vol.get_by_role("img", name=re.compile(r"^Skew for "))).to_be_visible()
+
     show = page.get_by_role("radiogroup", name="Show calls, puts or both")
     show.get_by_role("radio", name="Put options").click()
     expect(show.get_by_role("radio", name="Put options")).to_have_attribute("aria-checked", "true")
@@ -54,6 +60,8 @@ def test_a_trader_researches_options(browse, stack, viewport):
     )
     expect(diagram.get_by_text(re.compile(r"^Buy 1 call"))).to_be_visible()
     expect(diagram.get_by_text(re.compile(r"^Sell 1 call"))).to_be_visible()
+    # REQ-ADV-OPTVIEW-5: the value today beside the expiry line.
+    expect(diagram.get_by_role("list", name="Lines on the chart")).to_contain_text("Today")
     v.check_page("options-payoff")
 
     page.get_by_label("Strategy", exact=True).select_option("vertical_spread")

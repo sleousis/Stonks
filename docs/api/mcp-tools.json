@@ -3116,7 +3116,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "One unit of a structure picked from a stored chain, its legs and\nits profit at expiry over a range of underlying prices, with max\nloss, max gain (null: no bound) and breakevens.",
+      "description": "One unit of a structure picked from a stored chain, its legs and\nits profit at expiry over a range of underlying prices, with max\nloss, max gain (null: no bound) and breakevens. ``today`` is its\nprofit now from the pricing model, ``dated`` the same on\nvalue_date.",
       "input_schema": {
         "properties": {
           "as_of": {
@@ -3196,6 +3196,21 @@
             "title": "Underlying",
             "type": "string"
           },
+          "value_date": {
+            "anyOf": [
+              {
+                "description": "YYYY-MM-DD",
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "also value it on this day before the first leg's expiry",
+            "title": "Value Date"
+          },
           "wing_delta": {
             "anyOf": [
               {
@@ -3220,6 +3235,61 @@
         "type": "object"
       },
       "name": "get_option_payoff",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "From a stored chain: the at-the-money implied vol of each expiry\n(the term structure), the move to each expiry the at-the-money\nstraddle prices in, and the implied vol by strike of one expiry\n(the skew). Research only.",
+      "input_schema": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "description": "YYYY-MM-DD",
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "the last stored day on or before it; default latest",
+            "title": "As Of"
+          },
+          "expiry": {
+            "anyOf": [
+              {
+                "description": "YYYY-MM-DD",
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "the skew's expiry; default nearest 30 days out",
+            "title": "Expiry"
+          },
+          "underlying": {
+            "description": "instrument id, e.g. AAPL.US or BTC-USD.CC",
+            "title": "Underlying",
+            "type": "string"
+          }
+        },
+        "required": [
+          "underlying"
+        ],
+        "title": "get_option_volatilityArguments",
+        "type": "object"
+      },
+      "name": "get_option_volatility",
       "needs_confirm": false
     },
     {

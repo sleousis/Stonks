@@ -417,3 +417,51 @@
     font-size: var(--text-sm);
   }
 }
+
+// A field label with its glossary tip beside it.
+.label-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+th.strike app-help-tip {
+  vertical-align: middle;
+}
+
+.value-date {
+  max-width: 22rem;
+}
+
+// The empty page: what it does, and for admins the one command that loads chains.
+.first-run {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 65ch;
+  margin-top: var(--space-4);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+
+  p {
+    margin: 0;
+  }
+}
+
+.admin-load {
+  display: grid;
+  gap: var(--space-2);
+
+  code {
+    justify-self: start;
+    max-width: 100%;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-ctl);
+    background: var(--sunk);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: var(--mono-scale);
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+}

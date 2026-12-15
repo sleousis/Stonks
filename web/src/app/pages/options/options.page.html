@@ -31,6 +31,20 @@
           | t)
     "
   />
+  <div class="first-run">
+    <p>
+      {{
+        'Once chains are stored, this page shows each option with its price and Greeks, the volatility by expiry and strike, what a structure pays at expiry and before it, and a backtest on past chains.'
+          | t
+      }}
+    </p>
+    @if (isAdmin()) {
+      <p class="admin-load">
+        <span>{{ 'Admins can also load chains with one command:' | t }}</span>
+        <code>{{ loadCommand }}</code>
+      </p>
+    }
+  </div>
 } @else {
   <div class="section-stack">
     <section *appSection class="page-section" aria-labelledby="chain-title">
@@ -83,7 +97,9 @@
             }}</span>
           </div>
           <div class="field">
-            <label for="op-expiry">{{ 'Expiry' | t }}</label>
+            <span class="label-line"
+              ><label for="op-expiry">{{ 'Expiry' | t }}</label> <app-help-tip term="expiry"
+            /></span>
             <select
               id="op-expiry"
               class="input"
@@ -204,6 +220,7 @@
                         [attr.data-dir]="ariaSort('strike')"
                       ></span>
                     </button>
+                    <app-help-tip term="strike" />
                   </th>
                   @for (col of layout().puts; track col.key) {
                     <th
@@ -315,10 +332,25 @@
       </div>
     </section>
 
+    <section *appSection class="page-section" aria-labelledby="vol-title">
+      <header class="section-head">
+        <h2 id="vol-title">{{ 'Volatility' | t }}</h2>
+      </header>
+      <div class="section-body">
+        @if (underlying()) {
+          <app-vol-term-card
+            [underlying]="underlying()"
+            [asOf]="asOf()"
+            [expiry]="expiry() || null"
+          />
+        }
+      </div>
+    </section>
+
     <div class="cols">
       <section *appSection class="page-section" aria-labelledby="payoff-title">
         <header class="section-head">
-          <h2 id="payoff-title">{{ 'Payoff at expiry' | t }}</h2>
+          <h2 id="payoff-title">{{ 'Payoff' | t }} <app-help-tip term="payoff_chart" /></h2>
         </header>
         <div class="section-body stack">
           @if (structures.error(); as err) {
@@ -362,6 +394,21 @@
                     />
                   </div>
                 }
+              </div>
+              <div class="field value-date">
+                <label for="op-value-date">{{ 'Also value on' | t }}</label>
+                <input
+                  id="op-value-date"
+                  class="input"
+                  type="date"
+                  aria-describedby="op-value-date-hint"
+                  [value]="valueDate()"
+                  (change)="valueDate.set($any($event.target).value)"
+                />
+                <span id="op-value-date-hint" class="hint">{{
+                  'Optional. A day before the first expiry adds its own line beside today and expiry.'
+                    | t
+                }}</span>
               </div>
               @if (structure()?.holds_shares) {
                 <p class="hint">{{ sharesHint | t }}</p>

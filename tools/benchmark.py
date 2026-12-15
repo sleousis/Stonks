@@ -19,6 +19,7 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark tick-full
     uv run python -m tools.benchmark reads [--clients 20 --seconds 30]
     uv run python -m tools.benchmark actions [--samples 40 --broker-seconds 0.25]
+    uv run python -m tools.benchmark options [--count 200]
 
 Sections:
 
@@ -57,6 +58,10 @@ Sections:
   (REQ-QUAL-PERF-1, ``tools/bench_api.py``).
 - ``actions``: kill switch, ticket approval and order preview over HTTP
   (REQ-QUAL-PERF-2, ``tools/bench_api.py``).
+- ``options``: p50 and p95 seconds to solve the implied vol and Greeks of
+  one expiry of N American contracts from their marks, against a 2 s
+  budget (REQ-ADV-OPTPRICE-10). Over budget prints a warning and still
+  exits 0 (owner decision ADV12).
 
 ``tools/benchmark_gate.py`` runs most of these in CI, some of them smaller,
 and compares them with a stored baseline (REQ-OPS-PERF-7, REQ-OPS-PERF-2).
@@ -735,6 +740,62 @@ def bench_risk(n_positions: int = 100, *, repeats: int = 5) -> dict[str, Any]:
         "seconds_max": round(max(seconds), 4),
         "slowest_rule": slowest,
         "slowest_rule_seconds": round(timings[slowest], 4) if slowest else 0.0,
+    }
+
+
+# ---- option pricing -------------------------------------------------------------------
+
+#: The p95 one expiry's IV and Greeks should stay under (REQ-ADV-OPTPRICE-10).
+OPTION_PRICING_BUDGET = 2.0
+
+
+def option_expiry_quotes(n_contracts: int = 200) -> list[Any]:
+    """One expiry of ``n_contracts`` American equity options (calls and puts
+    on a 1 percent strike grid with a put skew), quoted without a vendor
+    vol, so every vol is solved from the mark."""
+    from stonks.core.options import OptionContract
+    from stonks.options.chain import OptionQuote
+    from stonks.options.synthetic import SyntheticChainSpec, SyntheticOptionSource
+
+    as_of, expiry, spot = date(2026, 1, 5), date(2026, 2, 20), 100.0
+    each_side = max(n_contracts // 4, 1)
+    spec = SyntheticChainSpec(strikes_each_side=each_side, strike_step_pct=0.01, skew=0.3)
+    source = SyntheticOptionSource({"BENCH.US": {as_of: spot}}, spec)
+    quotes: list[Any] = []
+    for strike in source.strikes("BENCH.US", spot):
+        for right in ("call", "put"):
+            row = source.quote("BENCH.US", as_of, spot, expiry, strike, right)
+            contract = OptionContract("BENCH.US", expiry, strike, right, style="american")
+            quotes.append(
+                OptionQuote(
+                    contract, as_of, bid=row.bid, ask=row.ask, last=row.last, underlying_price=spot
+                )
+            )
+    return quotes[:n_contracts]
+
+
+def bench_option_pricing(n_contracts: int = 200, *, samples: int = 20) -> dict[str, Any]:
+    """Seconds to solve the implied vol and Greeks of one expiry of
+    ``n_contracts`` contracts (REQ-ADV-OPTPRICE-10), the way the chain page
+    does: p50 and p95 over ``samples`` runs after one warm-up."""
+    from stonks.options.analytics import analyze
+
+    quotes = option_expiry_quotes(n_contracts)
+    results = [analyze(q, 100.0) for q in quotes]  # warm-up: imports, caches
+    seconds: list[float] = []
+    for _ in range(samples):
+        started = time.perf_counter()
+        results = [analyze(q, 100.0) for q in quotes]
+        seconds.append(time.perf_counter() - started)
+    p95 = float(np.percentile(seconds, 95))
+    return {
+        "contracts": len(quotes),
+        "solved": sum(1 for r in results if r.iv is not None),
+        "samples": samples,
+        "p50_seconds": round(float(np.percentile(seconds, 50)), 4),
+        "p95_seconds": round(p95, 4),
+        "budget_seconds": OPTION_PRICING_BUDGET,
+        "over_budget": p95 > OPTION_PRICING_BUDGET,
     }
 
 
@@ -1452,6 +1513,7 @@ SECTIONS = (
     "tick-full",
     "reads",
     "actions",
+    "options",
 )
 
 
@@ -1487,7 +1549,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="ingest: tickers (5000); bars: tickers (50); registry: strategies (10000); "
-        "imports: rows (20000); books: fills (5000)",
+        "imports: rows (20000); books: fills (5000); options: contracts (200)",
     )
     return parser
 
@@ -1545,6 +1607,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["actions"] = bench_actions(
             args.samples, batch=args.batch, broker_seconds=args.broker_seconds
         )
+    if "options" in wanted:
+        report["options"] = bench_option_pricing(args.count or 200)
+        if report["options"]["over_budget"]:
+            print(
+                f"warning: one expiry's IV and Greeks took {report['options']['p95_seconds']} s "
+                f"at p95, over the {OPTION_PRICING_BUDGET} s budget",
+                file=sys.stderr,
+            )
     text = json.dumps(report, indent=2)
     print(text)
     if args.out is not None:

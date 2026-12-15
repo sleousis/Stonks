@@ -76,10 +76,16 @@ def register(t: ToolContext) -> None:
         long_delta: Delta = None,
         short_delta: Delta = None,
         wing_delta: Delta = None,
+        value_date: Annotated[
+            IsoDate | None,
+            Field(description="also value it on this day before the first leg's expiry"),
+        ] = None,
     ) -> dict[str, Any]:
         """One unit of a structure picked from a stored chain, its legs and
         its profit at expiry over a range of underlying prices, with max
-        loss, max gain (null: no bound) and breakevens."""
+        loss, max gain (null: no bound) and breakevens. ``today`` is its
+        profit now from the pricing model, ``dated`` the same on
+        value_date."""
         body = drop_none(
             {
                 "underlying": underlying,
@@ -90,9 +96,29 @@ def register(t: ToolContext) -> None:
                 "long_delta": long_delta,
                 "short_delta": short_delta,
                 "wing_delta": wing_delta,
+                "value_date": iso(value_date),
             }
         )
         return await t.post("/api/options/payoff", body)
+
+    @server.tool(annotations=READ)
+    async def get_option_volatility(
+        underlying: Ticker,
+        as_of: Annotated[
+            IsoDate | None, Field(description="the last stored day on or before it; default latest")
+        ] = None,
+        expiry: Annotated[
+            IsoDate | None, Field(description="the skew's expiry; default nearest 30 days out")
+        ] = None,
+    ) -> dict[str, Any]:
+        """From a stored chain: the at-the-money implied vol of each expiry
+        (the term structure), the move to each expiry the at-the-money
+        straddle prices in, and the implied vol by strike of one expiry
+        (the skew). Research only."""
+        return await t.get(
+            f"/api/options/volatility/{seg(underlying)}",
+            params=drop_none({"as_of": iso(as_of), "expiry": iso(expiry)}),
+        )
 
     @server.tool(annotations=READ)
     async def get_covered_call_yields(

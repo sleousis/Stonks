@@ -79,6 +79,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_notification_preferences`](#get_notification_preferences) | read | no |
 | [`get_option_chain`](#get_option_chain) | read | no |
 | [`get_option_payoff`](#get_option_payoff) | read | no |
+| [`get_option_volatility`](#get_option_volatility) | read | no |
 | [`get_options_live`](#get_options_live) | read | no |
 | [`get_order_tca`](#get_order_tca) | read | no |
 | [`get_period_report`](#get_period_report) | read | no |
@@ -832,7 +833,9 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 One unit of a structure picked from a stored chain, its legs and
 its profit at expiry over a range of underlying prices, with max
-loss, max gain (null: no bound) and breakevens.
+loss, max gain (null: no bound) and breakevens. ``today`` is its
+profit now from the pricing model, ``dated`` the same on
+value_date.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -846,6 +849,22 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | `long_delta` | number \| null | no | `null` | absolute target delta, e.g. 0.30 |
 | `short_delta` | number \| null | no | `null` | absolute target delta, e.g. 0.30 |
 | `wing_delta` | number \| null | no | `null` | absolute target delta, e.g. 0.30 |
+| `value_date` | date \| null | no | `null` | also value it on this day before the first leg's expiry |
+
+### `get_option_volatility`
+
+From a stored chain: the at-the-money implied vol of each expiry
+(the term structure), the move to each expiry the at-the-money
+straddle prices in, and the implied vol by strike of one expiry
+(the skew). Research only.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `underlying` | string | yes |  | instrument id, e.g. AAPL.US or BTC-USD.CC |
+| `as_of` | date \| null | no | `null` | the last stored day on or before it; default latest |
+| `expiry` | date \| null | no | `null` | the skew's expiry; default nearest 30 days out |
 
 ### `get_options_live`
 

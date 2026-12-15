@@ -666,6 +666,9 @@ CASES: dict[str, Case] = {
         "/api/options/payoff",
         lambda i: {"underlying": "UP.US", "structure": "long_call"},
     ),
+    "get_option_volatility": _c(
+        "GET", "/api/options/volatility/{underlying}", lambda i: {"underlying": "UP.US"}
+    ),
     "get_covered_call_yields": _c(
         "GET", "/api/options/covered-calls", lambda i: {"portfolio_id": i["portfolio"]}
     ),

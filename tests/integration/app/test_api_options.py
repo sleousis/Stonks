@@ -233,3 +233,56 @@ def test_underlyings_report_storage(client):
     # REQ-ADV-OPTDATA-16
     [up] = client.get("/api/options/underlyings", headers=AUTH).json()["items"]
     assert up["rows"] > 0 and up["bytes"] > up["rows"] * 100
+
+
+def test_payoff_draws_the_value_today_and_at_a_chosen_date(client):
+    """REQ-ADV-OPTVIEW-5: the value before expiry from the pricing model."""
+    body = {"underlying": "UP.US", "as_of": "2026-02-02", "structure": "long_call", "delta": 0.5}
+    plain = client.post("/api/options/payoff", json=body, headers=AUTH).json()
+    assert plain["value_date"] is None and plain["dated"] is None
+    today = {p["spot"]: p["profit"] for p in plain["today"]}
+    expiry = {p["spot"]: p["profit"] for p in plain["points"]}
+    assert set(today) == set(expiry)
+    # A long call is worth at least its expiry value before expiry.
+    assert all(today[s] >= expiry[s] - 1e-6 for s in today)
+
+    leg_expiry = plain["legs"][0]["expiry"]
+    dated = client.post(
+        "/api/options/payoff", json=body | {"value_date": "2026-02-20"}, headers=AUTH
+    ).json()
+    assert dated["value_date"] == "2026-02-20" and len(dated["dated"]) == len(dated["points"])
+    on = {p["spot"]: p["profit"] for p in dated["dated"]}
+    assert all(expiry[s] - 1e-6 <= on[s] <= today[s] + 1e-6 for s in on)
+
+    for bad in ("2026-02-02", "2030-01-01"):
+        late = client.post("/api/options/payoff", json=body | {"value_date": bad}, headers=AUTH)
+        assert late.status_code == 422, late.text
+        assert leg_expiry in late.json()["detail"]
+
+
+def test_volatility_term_structure_skew_and_expected_move(client):
+    """REQ-ADV-OPTVIEW-6."""
+    assert client.get("/api/options/volatility/UP.US").status_code == 401
+    view = client.get(
+        "/api/options/volatility/UP.US", params={"as_of": "2026-01-30"}, headers=AUTH
+    ).json()
+    assert view["as_of"] == "2026-01-30" and view["synthetic"] is True
+    assert view["currency"] == "USD"
+    term = view["term"]
+    assert len(term) >= 2 and [p["days"] for p in term] == sorted(p["days"] for p in term)
+    for p in term:
+        assert p["atm_iv"] == pytest.approx(0.25, abs=0.02)
+        assert p["expected_move"] == pytest.approx(p["straddle"]) and p["expected_move"] > 0
+    assert view["skew_expiry"] and view["skew"]
+    assert {p["right"] for p in view["skew"]} == {"call", "put"}
+
+    other = term[-1]["expiry"]
+    picked = client.get(
+        "/api/options/volatility/UP.US",
+        params={"as_of": "2026-01-30", "expiry": other},
+        headers=AUTH,
+    ).json()
+    assert picked["skew_expiry"] == other
+    assert client.get("/api/options/volatility/NOPE.US", headers=AUTH).status_code == 404
+    bad = client.get("/api/options/volatility/UP.US", params={"expiry": "2030-01-18"}, headers=AUTH)
+    assert bad.status_code == 404

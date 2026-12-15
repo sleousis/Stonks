@@ -46,6 +46,9 @@ def test_the_limits_match_the_requirements():
     assert by_name["reads_lab"].budget == 0.1  # REQ-OPS-PERF-3
     assert by_name["reads_people"].budget == 1.5  # REQ-API-OPS-7
     assert not by_name["reads_lab"].blocks and not by_name["reads_people"].blocks
+    # REQ-ADV-OPTPRICE-10, owner decision ADV12: warns on the home PC, never blocks.
+    pricing = by_name["option_pricing"]
+    assert pricing.budget == 2.0 and not pricing.blocks and pricing.home_budget
 
 
 def test_the_latency_and_tick_targets_are_cases():

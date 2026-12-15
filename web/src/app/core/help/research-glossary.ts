@@ -47,6 +47,18 @@ export const RESEARCH_KEYS = [
   'theta',
   'vega',
   'open_interest',
+  'strike',
+  'expiry',
+  'atm_iv',
+  'term_structure',
+  'skew',
+  'expected_move',
+  'payoff_chart',
+  'value_before_expiry',
+  'cost_to_open',
+  'max_loss',
+  'max_gain',
+  'option_breakeven',
 ] as const;
 
 export type ResearchKey = (typeof RESEARCH_KEYS)[number];
@@ -281,5 +293,79 @@ export const RESEARCH_GLOSSARY = {
       'How many option contracts are open. More open contracts usually mean easier trading.',
     ),
     aliases: ['OI', 'Call open interest', 'Put open interest'],
+  },
+  strike: {
+    term: msg('Strike'),
+    short: msg('The price at which an option lets you buy the stock (a call) or sell it (a put).'),
+    aliases: ['Strike price'],
+  },
+  expiry: {
+    term: msg('Expiry'),
+    short: msg(
+      'The last day an option exists. After it, the option is worth only what using it gives.',
+    ),
+    aliases: ['Expiry date', 'Expiration'],
+  },
+  atm_iv: {
+    term: msg('At-the-money IV'),
+    short: msg("The implied volatility of the option with the strike nearest today's price."),
+    aliases: ['ATM IV', 'ATM volatility'],
+  },
+  term_structure: {
+    term: msg('Term structure'),
+    short: msg(
+      'Implied volatility at the money for each expiry, nearest first. Rising means the market expects more movement later.',
+    ),
+    aliases: ['Volatility term structure'],
+  },
+  skew: {
+    term: msg('Skew'),
+    short: msg(
+      'Implied volatility by strike for one expiry. Higher on low strikes means protection against a fall costs more.',
+    ),
+    aliases: ['Volatility skew', 'Volatility smile'],
+  },
+  expected_move: {
+    term: msg('Expected move'),
+    short: msg(
+      "How far the stock may move by expiry, read from the price of the call plus the put nearest today's price. A rough guide.",
+    ),
+    aliases: ['Implied move'],
+  },
+  payoff_chart: {
+    term: msg('Payoff chart'),
+    short: msg(
+      'What a position makes or loses at each stock price: at expiry, today, and on a day you pick.',
+    ),
+    aliases: ['Payoff diagram', 'Payoff at expiry'],
+  },
+  value_before_expiry: {
+    term: msg('Value before expiry'),
+    short: msg(
+      "What the position would make or lose at each price before expiry, priced by the model at today's implied volatility.",
+    ),
+    aliases: ['Value today'],
+  },
+  cost_to_open: {
+    term: msg('Cost to open'),
+    short: msg(
+      'Money paid to open the position (a debit) or received for it (a credit), before fees.',
+    ),
+    aliases: ['Opening cost'],
+  },
+  max_loss: {
+    term: msg('Max loss'),
+    short: msg('The most the position can lose by expiry. Unlimited means there is no cap.'),
+    aliases: ['Maximum loss'],
+  },
+  max_gain: {
+    term: msg('Max gain'),
+    short: msg('The most the position can make by expiry. Unlimited means there is no cap.'),
+    aliases: ['Maximum gain'],
+  },
+  option_breakeven: {
+    term: msg('Breakeven price'),
+    short: msg('The stock price at expiry where the position neither makes nor loses money.'),
+    aliases: ['Breakevens', 'Breakeven at expiry'],
   },
 } satisfies Record<ResearchKey, { term: string; short: string; aliases?: readonly string[] }>;

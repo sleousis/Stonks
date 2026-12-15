@@ -678,6 +678,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/options/strategies` | List Strategies | `data.read` |  | list[[OptionStrategyView](#optionstrategyview)] |
 | GET | `/api/options/structures` | List Structures | `data.read` |  | list[[OptionStructureView](#optionstructureview)] |
 | GET | `/api/options/underlyings` | List Underlyings | `data.read` |  | [Page_OptionUnderlyingView_](#page_optionunderlyingview_) |
+| GET | `/api/options/volatility/{underlying}` | Get Volatility | `data.read` |  | [OptionVolatilityView](#optionvolatilityview) |
 
 ## orders endpoints
 
@@ -6585,6 +6586,7 @@ An objective a lab request can name in ``objective``.
 | `short_delta` | number \| null | no |  |
 | `structure` | string | yes |  |
 | `underlying` | string | yes |  |
+| `value_date` | date \| null | no |  |
 | `wing_delta` | number \| null | no |  |
 
 ### OptionPayoffView
@@ -6595,6 +6597,7 @@ An objective a lab request can name in ``objective``.
 | `breakevens` | list[number] | yes |  |
 | `cost` | number | yes |  |
 | `currency` | string \| null | no |  |
+| `dated` | list[[PayoffPointView](#payoffpointview)] \| null | no |  |
 | `legs` | list[[PayoffLegView](#payofflegview)] | yes |  |
 | `max_gain` | number \| null | no |  |
 | `max_loss` | number \| null | no |  |
@@ -6603,7 +6606,9 @@ An objective a lab request can name in ``objective``.
 | `stress` | [StressGridView](#stressgridview) \| null | no |  |
 | `structure` | string | yes |  |
 | `synthetic` | boolean | yes |  |
+| `today` | list[[PayoffPointView](#payoffpointview)] \| null | no |  |
 | `underlying` | string | yes |  |
+| `value_date` | date \| null | no |  |
 
 ### OptionQuoteView
 
@@ -6651,6 +6656,21 @@ An objective a lab request can name in ``objective``.
 | `rows` | integer | no |  |
 | `sources` | list[string] | yes |  |
 | `synthetic` | boolean | yes |  |
+| `underlying` | string | yes |  |
+
+### OptionVolatilityView
+
+At-the-money term structure, one expiry's skew and the expected move to each expiry (REQ-ADV-OPTVIEW-6). Research only.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `currency` | string \| null | no |  |
+| `skew` | list[[SkewPointView](#skewpointview)] | yes |  |
+| `skew_expiry` | date \| null | no |  |
+| `spot` | number \| null | no |  |
+| `synthetic` | boolean | yes |  |
+| `term` | list[[TermPointView](#termpointview)] | yes |  |
 | `underlying` | string | yes |  |
 
 ### OptionsApprovalUpdate
@@ -10258,6 +10278,15 @@ What the sign-up page needs before the person types anything.
 |-------|------|----------|-------------|
 | `count` | integer | yes |  |
 
+### SkewPointView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `iv` | number | yes |  |
+| `log_moneyness` | number | yes |  |
+| `right` | "call" \| "put" | yes |  |
+| `strike` | number | yes |  |
+
 ### SkillImport
 
 | Field | Type | Required | Description |
@@ -11401,6 +11430,18 @@ A group's money figures in the portfolio's base currency (roadmap 20.5), each or
 | `linked` | boolean | yes |  |
 | `linked_at` | date-time \| null | no |  |
 | `username` | string \| null | no | The linked chat's @username. |
+
+### TermPointView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `atm_iv` | number \| null | no |  |
+| `days` | integer | yes |  |
+| `expected_move` | number \| null | no |  |
+| `expected_move_pct` | number \| null | no |  |
+| `expiry` | date | yes |  |
+| `straddle` | number \| null | no |  |
+| `strike` | number \| null | no |  |
 
 ### TestNotificationView
 

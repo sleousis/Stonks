@@ -148,6 +148,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/options/strategies': 'data.read',
   'GET /api/options/structures': 'data.read',
   'GET /api/options/underlyings': 'data.read',
+  'GET /api/options/volatility/{underlying}': 'data.read',
   'GET /api/people': 'users.read',
   'GET /api/people/{user_id}': 'users.read',
   'GET /api/platform': 'platform.read',

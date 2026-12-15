@@ -213,15 +213,17 @@ flowchart LR
 | `GET /api/options/chains/{underlying}` | `data.read` | One expiry of a chain with our IV and Greeks, calls and puts by strike |
 | `GET /api/options/strategies` | `data.read` | The options strategy catalog with hypotheses and parameters |
 | `GET /api/options/structures` | `data.read` | Structures a payoff can be drawn for, with the parameters each reads |
-| `POST /api/options/payoff` | `data.read` | One unit of a structure picked from a chain, its legs and its payoff at expiry |
+| `POST /api/options/payoff` | `data.read` | One unit of a structure picked from a chain, its legs, its payoff at expiry, its value today and on an optional `value_date` |
+| `GET /api/options/volatility/{underlying}` | `data.read` | The at-the-money term structure, the expected move to each expiry and one expiry's skew |
 | `POST /api/options/backtests` | `lab.run` | Queues an `options_backtest` job |
 | `GET /api/options/backtests/{job_id}/result` | `data.read` | The equity curve, figures, validation checks and a verdict |
 
 - **Chains.** `as_of` picks the last stored day on or before it, so a weekend shows Friday. The expiry defaults to the one nearest 30 days out. Greeks come from the `PricingModel` seam through `options/analytics.py`: theta per share per day, vega per share per vol point.
-- **Payoff.** `options/payoff.py` builds one unit of the structure with the structure builders the backtest uses (over expiries up to 400 days out), then values the legs at expiry. The payoff is piecewise linear with kinks at the strikes, so max loss, max gain and breakevens are exact. Covered calls and protective puts include one contract's worth of shares. `null` means no bound.
+- **Payoff.** `options/payoff.py` builds one unit of the structure with the structure builders the backtest uses (over expiries up to 400 days out), then values the legs at expiry. The payoff is piecewise linear with kinks at the strikes, so max loss, max gain and breakevens are exact. Covered calls and protective puts include one contract's worth of shares. `null` means no bound. `today` and `dated` (with `value_date`, after the chain's day and on or before the first leg's expiry) value the same legs before expiry with each option's default pricing model at its own implied vol, vol held and time passed (`dated_payoff`, REQ-ADV-OPTVIEW-5). A leg with no vol gives no line, never a guess.
+- **Volatility.** `options/term.py` reads the at-the-money vol of each expiry off the chain's surface (log-moneyness 0), the expected move from the straddle (call mid plus put mid at the strike nearest the spot), and one expiry's skew from the out-of-the-money vols (REQ-ADV-OPTVIEW-6). IV rank and IV percentile (`options/iv_rank.py`) wait for the daily IV history of REQ-ADV-OPTDATA-10.
 - **Backtest.** The job runs `OptionsBacktester` and, unless `validation` is false, the checks in `options/validation.py`. The verdict is `passed` only when every check passes. A request is checked before it queues: a known strategy, valid parameters, and stored chains in the window.
 - **Synthetic chains.** Every view says `synthetic: true` when all quotes came from the synthetic source. The console then warns that the result is never evidence.
-- **MCP.** `list_option_underlyings`, `get_option_chain`, `list_option_strategies`, `list_option_structures`, `get_option_payoff` and `run_options_backtest`. The job tool follows the other research jobs: no confirm, and `wait_for_job` returns the typed result.
+- **MCP.** `list_option_underlyings`, `get_option_chain`, `list_option_strategies`, `list_option_structures`, `get_option_payoff`, `get_option_volatility` and `run_options_backtest`. The job tool follows the other research jobs: no confirm, and `wait_for_job` returns the typed result.
 - **Console.** The Options page in the Advanced menu, once option chains are stored (`/options`). See `docs/ui.md`.
 
 ## 11. Live options at IBKR (17.8)

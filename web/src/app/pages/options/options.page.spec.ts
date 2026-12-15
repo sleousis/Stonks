@@ -6,7 +6,7 @@ import {
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import { TRADER } from '../../../testing/auth-fixtures';
+import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { provideFakeChart } from '../../../testing/fake-chart';
 import { nextRequest, tick } from '../../../testing/http';
 import { tickerChips } from '../../../testing/ticker-field';
@@ -21,6 +21,7 @@ import {
   STRATEGIES,
   STRUCTURES,
   UNDERLYING,
+  VOLATILITY,
   job,
 } from './options-test-fixtures';
 import { OptionsPage } from './options.page';
@@ -36,7 +37,7 @@ describe('OptionsPage', () => {
   let payoffFails: boolean;
   let chain: OptionChainView;
 
-  async function open(): Promise<void> {
+  async function open(me = TRADER): Promise<void> {
     TestBed.configureTestingModule({
       imports: [OptionsPage],
       providers: [
@@ -51,7 +52,7 @@ describe('OptionsPage', () => {
     });
     controller = TestBed.inject(HttpTestingController);
     const loading = TestBed.inject(SessionService).load();
-    (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
+    (await nextRequest(controller, '/api/auth/me')).flush(me);
     await loading;
     fixture = TestBed.createComponent(OptionsPage);
     el = fixture.nativeElement;
@@ -100,6 +101,8 @@ describe('OptionsPage', () => {
       case '/api/options/chains/AAPL.US':
         chainQueries.push(url.search);
         return req.flush(chain);
+      case '/api/options/volatility/AAPL.US':
+        return req.flush(VOLATILITY);
       case '/api/options/covered-calls':
         return req.flush({ portfolio_id: 'pf_default', delta: 0.3, dte: 30, rows: [], income: 0 });
       case '/api/jobs/ob-1':
@@ -231,7 +234,7 @@ describe('OptionsPage', () => {
 
   it('draws a payoff with the structure parameters', async () => {
     await open();
-    const payoff = panel('Payoff at expiry');
+    const payoff = panel('Payoff');
     expect(payoff.querySelector<HTMLInputElement>('#op-param-dte')!.value).toBe('35');
     expect(payoff.querySelector('#op-param-short_delta')).not.toBeNull();
     const dte = payoff.querySelector<HTMLInputElement>('#op-param-dte')!;
@@ -249,12 +252,42 @@ describe('OptionsPage', () => {
     });
     expect(payoff.querySelector('app-payoff-diagram')).not.toBeNull();
     expect(payoff.textContent).toMatch(/Sell 1 call (US)?\$110\.00/);
+
+    // OPTVIEW-5: a day before expiry adds its own line.
+    const day = payoff.querySelector<HTMLInputElement>('#op-value-date')!;
+    day.value = '2026-04-10';
+    day.dispatchEvent(new Event('change'));
+    button(payoff, 'Draw payoff').click();
+    await settle();
+    expect(posted['/api/options/payoff']).toEqual({
+      underlying: 'AAPL.US',
+      as_of: null,
+      structure: 'bull_call_spread',
+      dte: 45,
+      long_delta: 0.5,
+      short_delta: 0.25,
+      value_date: '2026-04-10',
+    });
+  });
+
+  it('shows the volatility of the chain it opened, with tap tips on every term', async () => {
+    await open();
+    const vol = panel('Volatility');
+    expect(vol.querySelector('app-vol-term-card')).not.toBeNull();
+    expect(vol.textContent).toContain('Term structure');
+    expect(vol.querySelectorAll('tbody tr')).toHaveLength(2);
+    // OPTVIEW-11: strike and expiry explain themselves on tap, never on hover only.
+    const chainTerms = [...panel('Chain').querySelectorAll('app-help-tip button')].map((b) =>
+      b.getAttribute('aria-label'),
+    );
+    expect(chainTerms).toContain('What is Strike?');
+    expect(chainTerms).toContain('What is Expiry?');
   });
 
   it('shows a payoff that cannot be built inline, and notes shares held', async () => {
     await open();
     payoffFails = true;
-    const payoff = panel('Payoff at expiry');
+    const payoff = panel('Payoff');
     const structure = payoff.querySelector<HTMLSelectElement>('#op-structure')!;
     structure.value = 'covered_call';
     structure.dispatchEvent(new Event('change'));
@@ -319,5 +352,17 @@ describe('OptionsPage', () => {
     await open();
     expect(el.textContent).toContain('No option chains stored yet');
     expect(el.querySelector('app-options-backtest')).toBeNull();
+    // OPTVIEW-14: what the page does and that it is research only, no command for a trader.
+    expect(el.querySelector('.first-run')!.textContent).toContain('Once chains are stored');
+    expect(el.querySelector('[role="note"]')!.textContent).toContain('Research only');
+    expect(el.querySelector('.admin-load')).toBeNull();
+  });
+
+  it('gives an admin the one command that loads chains', async () => {
+    underlyings = [];
+    await open(ADMIN);
+    expect(el.querySelector('.admin-load code')!.textContent).toBe(
+      'uv run stonks options ingest --underlyings AAPL.US',
+    );
   });
 });
