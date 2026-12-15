@@ -40,6 +40,27 @@ export function stepMessage(current: number, count: number, key: string): number
   return null;
 }
 
+function isPlainEnter(e: KeyboardEvent): boolean {
+  return e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
+}
+
+/**
+ * Where Enter on a focused message lands (CHAT-KEY-10): the first action of an
+ * answer (Copy), or a question's Edit (focusable even while an answer runs,
+ * where it says why it waits), else its first button. Null when the message
+ * has no action yet.
+ */
+export function messageActionEntry(message: HTMLElement): HTMLElement | null {
+  const copy = [
+    ...message.querySelectorAll<HTMLButtonElement>('app-message-actions [role="group"] button'),
+  ].find((b) => !b.disabled);
+  return (
+    copy ??
+    message.querySelector<HTMLElement>('button[data-action="edit"]') ??
+    message.querySelector<HTMLElement>('button:not([disabled])')
+  );
+}
+
 /**
  * The transcript (spec 9.3, CHAT-A11Y-1, CHAT-A11Y-13, CHAT-STATE-5): a
  * role="log" region with aria-live off (announcements go through the one
@@ -420,8 +441,20 @@ export class Transcript {
     el?.focus();
   }
 
-  /** Alt+Up / Alt+Down between messages (CHAT-KEY-10). */
+  /**
+   * Alt+Up / Alt+Down between messages, and Enter on a focused message opens
+   * its actions (CHAT-KEY-10).
+   */
   protected onKey(e: KeyboardEvent): void {
+    if (e.isComposing) return;
+    const target = e.target instanceof HTMLElement ? e.target : null;
+    if (isPlainEnter(e) && target?.matches('article.msg')) {
+      const entry = messageActionEntry(target);
+      if (!entry) return;
+      e.preventDefault();
+      entry.focus();
+      return;
+    }
     if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
     const items = Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>('article.msg'));
     const current = items.findIndex((el) => el.contains(document.activeElement));

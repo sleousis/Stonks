@@ -136,6 +136,83 @@ describe('Transcript', () => {
     expect(stepMessage(-1, 3, 'ArrowDown')).toBeNull();
   });
 
+  it('CHAT-KEY-10: Alt+Up from outside focuses the last message, then the one before', () => {
+    const { el } = setup();
+    document.body.appendChild(el);
+    const up = () =>
+      el.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'ArrowUp',
+          altKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    up();
+    expect(document.activeElement?.getAttribute('data-role')).toBe('assistant');
+    up();
+    expect(document.activeElement?.getAttribute('data-role')).toBe('user');
+    el.remove();
+  });
+
+  it('CHAT-KEY-10: Enter on a focused answer opens its actions, starting at Copy', () => {
+    const { el } = setup();
+    document.body.appendChild(el);
+    const answer = el.querySelector<HTMLElement>('article.msg[data-role="assistant"]')!;
+    answer.focus();
+    const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    answer.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    expect(document.activeElement?.textContent?.trim()).toBe('Copy');
+    expect(document.activeElement?.closest('[role="group"]')?.getAttribute('aria-label')).toBe(
+      'Answer actions',
+    );
+    el.remove();
+  });
+
+  it('CHAT-KEY-10: Enter on a focused question goes to its Edit action', () => {
+    const { el } = setup();
+    document.body.appendChild(el);
+    const question = el.querySelector<HTMLElement>('article.msg[data-role="user"]')!;
+    question.focus();
+    question.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Edit message');
+    el.remove();
+  });
+
+  it('CHAT-KEY-10: Enter on a button inside a message is left to the button', () => {
+    const { el } = setup();
+    document.body.appendChild(el);
+    const copy = [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Copy',
+    )!;
+    copy.focus();
+    const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    copy.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(copy);
+    el.remove();
+  });
+
+  it('CHAT-KEY-10: Enter with a modifier on a focused message does nothing', () => {
+    const { el } = setup();
+    document.body.appendChild(el);
+    const answer = el.querySelector<HTMLElement>('article.msg[data-role="assistant"]')!;
+    answer.focus();
+    const e = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    answer.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(answer);
+    el.remove();
+  });
+
   it('CHAT-MSG-5: an answer with earlier versions gets "< 1/2 >", found by any of its row ids', () => {
     const { f, el, session } = setup();
     session.state.update((s) => ({

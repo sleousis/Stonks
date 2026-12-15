@@ -79,7 +79,13 @@ export function recallScroll(key: string): number | null {
   providers: [ChatSession, LiveClock],
   host: { '(document:keydown)': 'onKey($event)' },
   template: `
-    <div #scroller class="scroller" [class.caret-rest]="caretRest()" (scroll)="onScroll()">
+    <div
+      #scroller
+      class="scroller"
+      data-region="transcript"
+      [class.caret-rest]="caretRest()"
+      (scroll)="onScroll()"
+    >
       <div class="column">
         @if (session.loading() && !session.messages().length) {
           <p class="loading" aria-hidden="true">{{ 'Loading the chat' | t }}</p>
@@ -145,6 +151,7 @@ export function recallScroll(key: string): number | null {
           (focusComposer)="composer()?.focus()"
         />
         <app-composer
+          data-region="composer"
           [draftKey]="draftKey()"
           [conversationId]="conversationId()"
           [editing]="editingId() !== null || queueEditId() !== null"
