@@ -5,7 +5,8 @@ A prompt is a ready-made request a person picks in their MCP client
 built only from read tools: it tells the model which ``get_*`` / ``list_*``
 tools to call and never asks it to change anything. Adding a flow is one
 row in :data:`PROMPTS`; a prompt whose tools a limited token lacks is not
-offered at all.
+offered at all. The assistant chat's built-in skills are offered too, as
+``skill_<name>`` with their typed arguments (CHAT-SKILL-11).
 """
 
 from __future__ import annotations
@@ -15,6 +16,8 @@ from dataclasses import dataclass
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.prompts.base import Prompt, PromptArgument
+
+from stonks.assistant.skills import BUILTINS, Skill
 
 _READ_ONLY = (
     "Use only the read tools named here. Never place, change or cancel an order, and "
@@ -141,9 +144,62 @@ def _fn(prompt: FlowPrompt):
     return render
 
 
+def skill_prompt_name(skill: Skill) -> str:
+    return "skill_" + skill.name.replace("-", "_")
+
+
+def render_skill(skill: Skill, args: Mapping[str, str | None]) -> str:
+    """A built-in skill as a prompt: its body, the values given for its
+    typed arguments, and the tools it keeps to (CHAT-SKILL-11)."""
+    parts = [skill.body]
+    given = [
+        f"- {a.name}: {value}"
+        for a in skill.arguments
+        if (value := (args.get(a.name) or "").strip())
+    ]
+    if given:
+        parts.append("Values:\n" + "\n".join(given))
+    if skill.allowed_tools:
+        parts.append("Use only these tools: " + ", ".join(skill.allowed_tools) + ".")
+    parts.append(
+        "Say which tool each figure came from and its as-of date. Give facts, not advice. "
+        "Never place, change or cancel an order."
+    )
+    return "\n\n".join(parts)
+
+
+def _skill_fn(skill: Skill):
+    def render(**kwargs: str | None) -> str:
+        return render_skill(skill, kwargs)
+
+    return render
+
+
+def _register_skills(server: MCPServer, tools: Collection[str]) -> None:
+    """The chat's built-in skills, each as a prompt with typed arguments,
+    when every tool it names is one this token may use."""
+    for skill in BUILTINS.values():
+        if skill.allowed_tools and not set(skill.allowed_tools) <= set(tools):
+            continue
+        server.add_prompt(
+            Prompt(
+                name=skill_prompt_name(skill),
+                title=skill.name.replace("-", " ").capitalize(),
+                description=skill.description,
+                arguments=[
+                    PromptArgument(name=a.name, description=a.description, required=a.required)
+                    for a in skill.arguments
+                ],
+                fn=_skill_fn(skill),
+                context_kwarg=None,
+            )
+        )
+
+
 def register_prompts(server: MCPServer, tools: Collection[str]) -> None:
     """Add each prompt whose read tools are all among ``tools`` (the tools
-    this server's token may use)."""
+    this server's token may use), then the chat's built-in skills."""
+    _register_skills(server, tools)
     for prompt in PROMPTS:
         if not set(prompt.tools) <= set(tools):
             continue

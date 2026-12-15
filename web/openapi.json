@@ -46075,6 +46075,78 @@
         "title": "SignupsPendingView",
         "type": "object"
       },
+      "SkillDryRun": {
+        "additionalProperties": false,
+        "description": "A skill as the editor holds it, not saved (CHAT-SKILL-14).",
+        "properties": {
+          "allowedTools": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 40,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowedtools"
+          },
+          "conversationId": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Check against this chat's tools and mode.",
+            "title": "Conversationid"
+          }
+        },
+        "title": "SkillDryRun",
+        "type": "object"
+      },
+      "SkillDryRunView": {
+        "description": "The tools a skill would offer in a turn now, and why the others are out.",
+        "properties": {
+          "anyTool": {
+            "description": "True when the skill names no tools.",
+            "title": "Anytool",
+            "type": "boolean"
+          },
+          "notOffered": {
+            "description": "Tools the skill names that a turn would not offer.",
+            "items": {
+              "$ref": "#/components/schemas/SkillToolOutView"
+            },
+            "title": "Notoffered",
+            "type": "array"
+          },
+          "offered": {
+            "items": {
+              "$ref": "#/components/schemas/ToolRefView"
+            },
+            "title": "Offered",
+            "type": "array"
+          },
+          "researchOnly": {
+            "title": "Researchonly",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "offered",
+          "anyTool",
+          "researchOnly"
+        ],
+        "title": "SkillDryRunView",
+        "type": "object"
+      },
       "SkillImport": {
         "additionalProperties": false,
         "properties": {
@@ -46112,6 +46184,49 @@
           "name"
         ],
         "title": "SkillRefView",
+        "type": "object"
+      },
+      "SkillToolOutView": {
+        "description": "A tool the skill names that a turn would not offer, and why.",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "never",
+              "order_tools_off",
+              "category_off",
+              "research_only",
+              "not_available",
+              "unknown"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "label",
+          "reason"
+        ],
+        "title": "SkillToolOutView",
         "type": "object"
       },
       "SkillVersionView": {
@@ -46154,6 +46269,18 @@
             ],
             "title": "Allowedtools"
           },
+          "argumentHint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What to type after the name in the / menu (CHAT-SKILL-8).",
+            "title": "Argumenthint"
+          },
           "body": {
             "anyOf": [
               {
@@ -46182,6 +46309,12 @@
             "title": "Name",
             "type": "string"
           },
+          "owner": {
+            "default": "stonks",
+            "description": "stonks for a built-in, else the owner.",
+            "title": "Owner",
+            "type": "string"
+          },
           "readOnly": {
             "title": "Readonly",
             "type": "boolean"
@@ -46193,6 +46326,14 @@
             ],
             "title": "Source",
             "type": "string"
+          },
+          "steps": {
+            "description": "Read tools code runs in order before the model writes (CHAT-SKILL-9).",
+            "items": {
+              "type": "string"
+            },
+            "title": "Steps",
+            "type": "array"
           },
           "updatedAt": {
             "anyOf": [
@@ -65124,6 +65265,94 @@
           }
         ],
         "summary": "Create Skill",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/assistant/skills/dry-run": {
+      "post": {
+        "description": "The tools a skill would offer in a turn now, before it is saved.\nNothing is saved and no tool runs.",
+        "operationId": "dryRunAssistantSkill",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillDryRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillDryRunView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Dry Run Skill",
         "tags": [
           "assistant"
         ],

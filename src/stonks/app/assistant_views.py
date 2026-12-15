@@ -692,6 +692,14 @@ class SkillView(Camel):
     read_only: bool
     deleted: bool = False
     updated_at: UtcDatetime | None = None
+    owner: str = Field(default="stonks", description="stonks for a built-in, else the owner.")
+    argument_hint: str | None = Field(
+        default=None, description="What to type after the name in the / menu (CHAT-SKILL-8)."
+    )
+    steps: list[str] = Field(
+        default_factory=list,
+        description="Read tools code runs in order before the model writes (CHAT-SKILL-9).",
+    )
 
 
 class SkillWrite(CamelIn):
@@ -712,6 +720,37 @@ class SkillVersionView(Camel):
 
 class SkillImport(CamelIn):
     text: str = Field(min_length=1, max_length=40_000)
+
+
+class SkillDryRun(CamelIn):
+    """A skill as the editor holds it, not saved (CHAT-SKILL-14)."""
+
+    allowed_tools: list[str] | None = Field(default=None, max_length=40)
+    conversation_id: str | None = Field(
+        default=None, max_length=80, description="Check against this chat's tools and mode."
+    )
+
+
+class SkillToolOutView(Camel):
+    """A tool the skill names that a turn would not offer, and why."""
+
+    tool: str
+    label: str
+    reason: Literal[
+        "never", "order_tools_off", "category_off", "research_only", "not_available", "unknown"
+    ]
+    category: str | None = None
+
+
+class SkillDryRunView(Camel):
+    """The tools a skill would offer in a turn now, and why the others are out."""
+
+    offered: list[ToolRefView]
+    not_offered: list[SkillToolOutView] = Field(
+        default_factory=list, description="Tools the skill names that a turn would not offer."
+    )
+    any_tool: bool = Field(description="True when the skill names no tools.")
+    research_only: bool
 
 
 # ---- prefs and admin --------------------------------------------------------------------

@@ -18,7 +18,7 @@ import { errorMessage } from '../../../core/http/api-error';
 import { ToastService } from '../../../core/notify/toast.service';
 import { downloadText } from '../../../shared/ui/copy-button';
 import { COPY, copy } from '../shell/copy';
-import type { Skill, SkillWrite, ToolCatalog } from '../shell/models';
+import type { Skill, SkillDryRun, SkillToolOut, SkillWrite, ToolCatalog } from '../shell/models';
 import { PanelSheet } from '../shell/panel-sheet';
 import { SkillStore } from './skill-store';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
@@ -68,7 +68,8 @@ function same(a: SkillWrite, b: SkillWrite): boolean {
  * name, description, instructions with a live size, and tools (any tool the
  * chat may use, or a checklist). Fields check on blur. Save makes a new
  * version; a newer version from another tab comes back as a conflict with
- * Load version and Save as a copy. Built-in skills are read only with Copy
+ * Load version and Save as a copy. Check tools shows what the skill would
+ * offer in this chat before it is saved (CHAT-SKILL-14). Built-in skills are read only with Copy
  * to my skills. Import and Export SKILL.md. Unsaved changes ask before they
  * go, and a local draft per skill comes back when the editor reopens.
  */
@@ -223,6 +224,40 @@ function same(a: SkillWrite, b: SkillWrite): boolean {
                 <p class="field-error">{{ t }}: {{ lostNote }}</p>
               }
             }
+            <div class="dry">
+              <button
+                type="button"
+                class="btn btn-compact"
+                [disabled]="checking()"
+                [attr.aria-busy]="checking()"
+                aria-controls="skill-dry"
+                (click)="dryRun()"
+              >
+                {{ 'Check tools' | t }}
+              </button>
+              <div id="skill-dry" aria-live="polite">
+                @if (dry(); as d) {
+                  <p class="note">{{ dryHeadline(d) }}</p>
+                  @if (d.offered.length && !d.anyTool) {
+                    <ul class="dry-list">
+                      @for (x of d.offered; track x.tool) {
+                        <li>{{ x.label }}</li>
+                      }
+                    </ul>
+                  }
+                  @if (d.notOffered.length) {
+                    <p class="note">{{ 'Left out in this chat:' | t }}</p>
+                    <ul class="dry-list out">
+                      @for (x of d.notOffered; track x.tool) {
+                        <li>{{ x.label }}: {{ whyOut(x) }}</li>
+                      }
+                    </ul>
+                  }
+                } @else if (dryError()) {
+                  <p class="field-error">{{ dryError() }}</p>
+                }
+              </div>
+            </div>
           </fieldset>
           @if (!readOnly()) {
             <div class="sheet-actions">
@@ -311,6 +346,18 @@ function same(a: SkillWrite, b: SkillWrite): boolean {
       color: var(--ink-2);
       font-size: var(--text-2xs);
     }
+    .dry {
+      display: grid;
+      gap: var(--space-2);
+      justify-items: start;
+      padding-top: var(--space-2);
+    }
+    .dry-list {
+      margin: 0;
+      padding-left: var(--space-4);
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+    }
     .row-acts {
       display: flex;
       flex-wrap: wrap;
@@ -373,6 +420,12 @@ export class SkillEditor {
   readonly restored = signal(false);
   readonly busy = signal(false);
   protected readonly catalog = signal<ToolCatalog | null>(null);
+  /** The last dry run, cleared when the tools change (CHAT-SKILL-14). */
+  readonly dry = signal<SkillDryRun | null>(null);
+  protected readonly dryError = signal('');
+  readonly checking = signal(false);
+  protected readonly dryHeadline = copy.skillDryRun;
+  protected readonly whyOut = (x: SkillToolOut): string => copy.skillToolOut(x.reason, x.category);
 
   readonly readOnly = computed(() => !!this.skill()?.builtin);
   readonly dirty = computed(() => !this.readOnly() && !same(this.form(), this.base()));
@@ -414,6 +467,7 @@ export class SkillEditor {
 
   async load(): Promise<void> {
     this.conflict.set(null);
+    this.dry.set(null);
     this.restored.set(false);
     this.touched.set({ name: false, description: false });
     const id = this.skillId();
@@ -480,6 +534,22 @@ export class SkillEditor {
 
   protected setTools(tools: readonly string[] | null): void {
     this.form.update((f) => ({ ...f, tools }));
+    this.dry.set(null);
+  }
+
+  /** What the skill would offer in a turn now, before it is saved. Nothing runs. */
+  async dryRun(): Promise<void> {
+    if (this.checking()) return;
+    this.checking.set(true);
+    this.dryError.set('');
+    try {
+      this.dry.set(await this.api.dryRun(this.form().tools, this.conversationId()));
+    } catch (err) {
+      this.dry.set(null);
+      this.dryError.set(errorMessage(err));
+    } finally {
+      this.checking.set(false);
+    }
   }
 
   protected hasTool(name: string): boolean {

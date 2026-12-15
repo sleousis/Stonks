@@ -84,6 +84,11 @@ BAD_JSON = "Not run: the tool arguments were not valid JSON."
 PAUSED_UPDATE = "paused_update"
 SKIPPED = "Not run: an earlier action in this step waits for the person."
 RESEARCH_ONLY = "Not run: the assistant is research only right now, so it cannot change anything."
+#: The one-time note after a skill's fixed steps ran (CHAT-SKILL-9).
+SKILL_STEPS_NOTE = (
+    "The chat's skill ran its fixed steps above. Write only the summary from those tool"
+    " results, as the skill asks. No tools are offered for the rest of this turn."
+)
 TIMED_OUT = "The tool did not answer within {seconds:g} s."
 STORE_BUSY = "The data store was busy; the tool did not run. Try again in a moment."
 MARKUP_RETRY = (
@@ -180,6 +185,9 @@ class TurnInput:
     #: The portfolio the chat is pinned to (CHAT-CONV-16): a tool call that
     #: takes a portfolio id and names none gets this one.
     portfolio_id: str | None = None
+    #: The picked skill's fixed read steps (CHAT-SKILL-9): code runs them in
+    #: order before the first model call, then the model writes only the summary.
+    skill_steps: tuple[str, ...] = ()
 
 
 @dataclass
@@ -288,6 +296,7 @@ class ChatTurn:
         write_check: WriteCheck | None = None,
         model_loaded: ModelLoaded | None = None,
         wall_ms: Callable[[], int] = lambda: int(time.time() * 1000),
+        skill_loader: Callable[[str], str | None] | None = None,
     ) -> None:
         self.input = turn
         self.state = TurnState.start(turn.parent_id, turn.carried)
@@ -322,6 +331,12 @@ class ChatTurn:
         #: Asked once when the first byte is slow; the model's own probe by default.
         self._model_loaded: ModelLoaded | None = model_loaded or model.loaded
         self._wall_ms = wall_ms
+        #: ``load_skill``: a skill's body by name, or None (CHAT-SKILL-6).
+        self._skill_loader = skill_loader
+        #: The skill's steps ran: later calls offer no tools (CHAT-SKILL-9).
+        self._summary_only = False
+        #: Each answered call's status (``done`` or ``not_run``).
+        self._call_status: dict[str, str] = {}
         #: Set by the runtime: pulls messages sent with "send now" into the turn.
         self.take_steered: TakeSteered | None = None
         #: Set by the runtime: true when the app wants to restart, so the turn
@@ -361,14 +376,20 @@ class ChatTurn:
             await self._resume(all_infos)
             if self.state.ending:
                 return self.state
+        elif self._skill_steps_due():
+            await self._skill_steps(all_infos)
+            if self.state.ending:
+                return self.state
         max_steps = cfg.max_steps + self.input.extra_steps
         for step in range(1, max_steps + 1):
             self.state.steps = step
             if step > 1:
                 self._steer()
-            infos = self._offered(all_infos)
+            infos = {} if self._summary_only else self._offered(all_infos)
             self._offered_names = frozenset(infos)
-            specs = [i.spec() for i in infos.values()] + self._meta_specs()
+            specs = [i.spec() for i in infos.values()]
+            if not self._summary_only:
+                specs += self._meta_specs()
             name = f"step:{step}"
             self.emit("step_started", {"stepName": name})
             extra, self._next_extra = self._next_extra, ()
@@ -393,6 +414,61 @@ class ChatTurn:
         return self.state
 
     # ---- model calls ------------------------------------------------------------
+
+    # ---- a skill's fixed steps (CHAT-SKILL-9) ----------------------------------
+
+    def _skill_steps_due(self) -> bool:
+        i = self.input
+        return (
+            bool(i.skill_steps)
+            and i.continue_text is None
+            and i.carried is None
+            and i.extra_steps == 0
+            and i.kind not in ("continue", "keep_going")
+        )
+
+    async def _skill_steps(self, all_infos: dict[str, ToolInfo]) -> None:
+        """Run the picked skill's read steps in order, as the code's own tool
+        calls through the same checks as the model's (offered tools, the
+        research-only rule, the audit), with a checklist card the console
+        shows like a plan. The model then writes only the summary."""
+        infos = self._offered(all_infos)
+        steps = self.input.skill_steps
+        items: list[dict[str, Any]] = [
+            {"id": f"step-{n}", "text": _label(tool), "status": "pending"}
+            for n, tool in enumerate(steps, start=1)
+        ]
+        card: int | None = None
+
+        def show() -> None:
+            value = {"runId": self.input.turn_id, "items": [dict(x) for x in items], "fixed": True}
+            self.state.plan = value["items"]
+            self.emit("plan", value)
+            if card is not None:
+                self._store.update_message(card, meta={"plan": value})
+
+        for n, tool in enumerate(steps):
+            info = infos.get(tool)
+            if info is not None and not info.read_only:
+                items[n]["status"] = "skipped"  # a step only ever reads
+                continue
+            items[n]["status"] = "active"
+            parent = self._ensure_step_message()
+            card = card if card is not None else parent
+            show()
+            call = ToolCall(f"skill-{self.input.turn_id}-{n + 1}", tool, {})
+            name = f"skill_step:{n + 1}"
+            self.emit("step_started", {"stepName": name})
+            await self._tool_step(ModelTurn(text="", tool_calls=(call,)), infos)
+            self.emit("step_finished", {"stepName": name})
+            items[n]["status"] = "done" if self._call_status.get(call.id) == "done" else "skipped"
+            if self.state.ending:
+                show()
+                return
+        if card is not None:
+            show()
+        self._summary_only = True
+        self._next_extra = (ChatMessage("system", SKILL_STEPS_NOTE),)
 
     def _meta_specs(self) -> list[ToolSpec]:
         return list(catalog.meta_specs())
@@ -924,6 +1000,13 @@ class ChatTurn:
                 current.append(category)
             self._store.update(self.input.conversation_id, tool_categories_json=json.dumps(current))
             return ToolOutcome(ok=True, content={"enabled": current})
+        if name == catalog.LOAD_SKILL:
+            wanted = str(args.get("name", "")).strip()[:64]
+            body = self._skill_loader(wanted) if self._skill_loader and wanted else None
+            if body is None:
+                return ToolOutcome(ok=False, error=f"no skill named {wanted!r}")
+            # the body is the person's words, never system rules (CHAT-SKILL-7)
+            return ToolOutcome(ok=True, content={"skill": body})
         if name == "find_tools":
             found = catalog.find_tools(
                 str(args.get("query", "")),
@@ -1390,6 +1473,7 @@ class ChatTurn:
         )
         s.leaf_id = mid
         s.open_calls.pop(call.id, None)
+        self._call_status[call.id] = status
         if short.trimmed:
             self._store.save_tool_result(
                 call.id, self.input.conversation_id, payload, short.shown_chars

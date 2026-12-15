@@ -25139,6 +25139,52 @@ export type SignupsPendingView = {
 };
 
 /**
+ * SkillDryRun
+ *
+ * A skill as the editor holds it, not saved (CHAT-SKILL-14).
+ */
+export type SkillDryRun = {
+    /**
+     * Allowedtools
+     */
+    allowedTools?: Array<string> | null;
+    /**
+     * Conversationid
+     *
+     * Check against this chat's tools and mode.
+     */
+    conversationId?: string | null;
+};
+
+/**
+ * SkillDryRunView
+ *
+ * The tools a skill would offer in a turn now, and why the others are out.
+ */
+export type SkillDryRunView = {
+    /**
+     * Anytool
+     *
+     * True when the skill names no tools.
+     */
+    anyTool: boolean;
+    /**
+     * Notoffered
+     *
+     * Tools the skill names that a turn would not offer.
+     */
+    notOffered?: Array<SkillToolOutView>;
+    /**
+     * Offered
+     */
+    offered: Array<ToolRefView>;
+    /**
+     * Researchonly
+     */
+    researchOnly: boolean;
+};
+
+/**
  * SkillImport
  */
 export type SkillImport = {
@@ -25164,6 +25210,30 @@ export type SkillRefView = {
      * Name
      */
     name: string;
+};
+
+/**
+ * SkillToolOutView
+ *
+ * A tool the skill names that a turn would not offer, and why.
+ */
+export type SkillToolOutView = {
+    /**
+     * Category
+     */
+    category?: string | null;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Reason
+     */
+    reason: 'never' | 'order_tools_off' | 'category_off' | 'research_only' | 'not_available' | 'unknown';
+    /**
+     * Tool
+     */
+    tool: string;
 };
 
 /**
@@ -25193,6 +25263,12 @@ export type SkillView = {
      */
     allowedTools?: Array<string> | null;
     /**
+     * Argumenthint
+     *
+     * What to type after the name in the / menu (CHAT-SKILL-8).
+     */
+    argumentHint?: string | null;
+    /**
      * Body
      */
     body?: string | null;
@@ -25213,6 +25289,12 @@ export type SkillView = {
      */
     name: string;
     /**
+     * Owner
+     *
+     * stonks for a built-in, else the owner.
+     */
+    owner?: string;
+    /**
      * Readonly
      */
     readOnly: boolean;
@@ -25220,6 +25302,12 @@ export type SkillView = {
      * Source
      */
     source: 'builtin' | 'user';
+    /**
+     * Steps
+     *
+     * Read tools code runs in order before the model writes (CHAT-SKILL-9).
+     */
+    steps?: Array<string>;
     /**
      * Updatedat
      */
@@ -35717,6 +35805,47 @@ export type CreateAssistantSkillResponses = {
 };
 
 export type CreateAssistantSkillResponse = CreateAssistantSkillResponses[keyof CreateAssistantSkillResponses];
+
+export type DryRunAssistantSkillData = {
+    body: SkillDryRun;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/skills/dry-run';
+};
+
+export type DryRunAssistantSkillErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DryRunAssistantSkillError = DryRunAssistantSkillErrors[keyof DryRunAssistantSkillErrors];
+
+export type DryRunAssistantSkillResponses = {
+    /**
+     * Successful Response
+     */
+    200: SkillDryRunView;
+};
+
+export type DryRunAssistantSkillResponse = DryRunAssistantSkillResponses[keyof DryRunAssistantSkillResponses];
 
 export type ImportAssistantSkillData = {
     body: SkillImport;

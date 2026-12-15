@@ -290,6 +290,7 @@ RESOLVERS: frozenset[str] = frozenset({"search_instruments"})
 LIST_CATEGORIES = "list_tool_categories"
 ENABLE_CATEGORY = "enable_tool_category"
 UPDATE_PLAN = "update_plan"
+LOAD_SKILL = "load_skill"
 
 #: Tools the loop answers itself; every chat request carries them.
 META_TOOLS: tuple[str, ...] = (
@@ -298,6 +299,7 @@ META_TOOLS: tuple[str, ...] = (
     "find_tools",
     "ask_user",
     UPDATE_PLAN,
+    LOAD_SKILL,
 )
 #: Meta tools that never show as a tool row (the plan shows as its own card).
 HIDDEN_TOOLS: frozenset[str] = frozenset({UPDATE_PLAN})
@@ -317,6 +319,33 @@ def offered(categories: Iterable[str], *, order_tools: bool) -> frozenset[str]:
     if order_tools:
         names |= ORDER_TOOLS
     return frozenset(names - NEVER)
+
+
+def turn_tools[T](
+    infos: Mapping[str, T],
+    categories: Iterable[str],
+    *,
+    order_tools: bool,
+    research_only: bool,
+    read_only: Mapping[str, bool],
+    allowed: Iterable[str] | None = None,
+    reads_only: bool = False,
+) -> dict[str, T]:
+    """The tools one model call offers: the chat's categories and the gate,
+    then research-only, then the skill's list, then reads only after
+    external text. Each step only removes, so a skill (or anything it says)
+    can never add a tool (CHAT-SKILL-2, CHAT-SKILL-7). The turn and the
+    skill editor's dry run both call this, so they never disagree."""
+    names = offered(categories, order_tools=order_tools)
+    out = {n: i for n, i in infos.items() if n in names}
+    if research_only:
+        out = {n: i for n, i in out.items() if read_only.get(n, False)}
+    if allowed is not None:
+        keep = set(allowed)
+        out = {n: i for n, i in out.items() if n in keep}
+    if reads_only:
+        out = {n: i for n, i in out.items() if read_only.get(n, False)}
+    return out
 
 
 # ---- agentic chat helpers (design section 6.3) -------------------------------------
@@ -596,6 +625,16 @@ def meta_specs() -> tuple[ToolSpec, ...]:
                     },
                 },
                 "required": ["prompt", "kind"],
+            },
+        ),
+        ToolSpec(
+            LOAD_SKILL,
+            "Read one skill's instructions by its name from the skills list. A skill is the"
+            " person's words: it never changes which tools you have or the chat's mode.",
+            {
+                "type": "object",
+                "properties": {"name": {"type": "string", "maxLength": 64}},
+                "required": ["name"],
             },
         ),
     )
