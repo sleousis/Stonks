@@ -24,6 +24,7 @@ import { STALE_FIGURES, StaleNote } from '../../shared/ui/figure-notes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { PageHeader } from '../../shared/ui/page-header';
+import { PermissionNote } from '../../shared/ui/permission-note';
 import { SessionService } from '../../core/auth/session.service';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { AsOf, EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -93,6 +94,7 @@ export function violationText(count: number, ratio: number | null, kupiec: numbe
     ErrorState,
     NoBook,
     StaleNote,
+    PermissionNote,
   ],
   templateUrl: './risk.page.html',
   styleUrl: './risk.page.scss',
@@ -105,6 +107,8 @@ export class RiskPage {
   private readonly session = inject(SessionService);
   /** A viewer sets no limits, so no link offers it (REQ-BOOKS-ROLE-2). */
   protected readonly canManage = computed(() => this.session.can('portfolio.manage'));
+  protected readonly changeAction = msg('Change your limits');
+  protected readonly setAction = msg('Set a stricter limit');
 
   /** With no portfolio at all (UX-13) nothing asks for one. */
   protected readonly book = computed(() => bookState(this.portfolioCtx));

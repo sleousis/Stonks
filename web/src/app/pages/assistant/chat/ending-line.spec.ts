@@ -11,6 +11,13 @@ describe('ending line', () => {
     expect(v.failure).toBe(false);
   });
 
+  it('CHAT-FAIL-20: an answer cut by a restart says so and offers Retry', () => {
+    const v = endingView('interrupted', null, null, 8, false)!;
+    expect(v.text).toBe(COPY['C-ERR-8']);
+    expect(v.action).toBe('retry');
+    expect(v.failure).toBe(true);
+  });
+
   it('REQ-OPS-CD-53: a turn paused for an update says it goes on by itself', () => {
     const v = endingView('paused_update', null, null, 8, false)!;
     expect(v.text).toBe('Paused for an update, continues by itself');
@@ -76,6 +83,38 @@ describe('ending line', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('CHAT-FAIL-22: the GPU busy with another program counts down and retries once, in front of you only', () => {
+    vi.useFakeTimers();
+    try {
+      const f = TestBed.createComponent(EndingLine);
+      f.componentRef.setInput('error', { code: 'gpu_busy', message: 'x', retryAfterMs: 2000 });
+      f.componentRef.setInput('autoRetry', true);
+      f.detectChanges();
+      const spy = vi.fn();
+      f.componentInstance.act.subscribe(spy);
+      const el = f.nativeElement as HTMLElement;
+      expect(el.querySelector('.text')!.textContent!.trim()).toBe(COPY['C-ERR-6'](2));
+      expect(el.querySelector('[data-ending-action]')?.textContent?.trim()).toBe('Retry');
+      vi.advanceTimersByTime(2000);
+      f.detectChanges();
+      expect(spy).toHaveBeenCalledWith('retry');
+      expect(el.querySelector('.text')!.textContent!.trim()).toBe(COPY['C-ERR-6-plain']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('CHAT-FAIL-22: without a retry time (a retry that failed again, or a reload) nothing retries by itself', () => {
+    const view = endingView(null, { code: 'gpu_busy', message: 'x' }, null, 8, false)!;
+    expect(view.text).toBe(COPY['C-ERR-6-plain']);
+    expect(view.action).toBe('retry');
+    expect(view.retryAfterMs).toBeUndefined();
+    const f = TestBed.createComponent(EndingLine);
+    f.componentRef.setInput('error', { code: 'gpu_busy', message: 'x', retryAfterMs: 2000 });
+    f.detectChanges(); // loaded from history: autoRetry off
+    expect(f.nativeElement.querySelector('.text').textContent.trim()).toBe(COPY['C-ERR-6-plain']);
   });
 
   it('C-LIVE-5: a failed answer loaded from history never retries by itself', () => {
