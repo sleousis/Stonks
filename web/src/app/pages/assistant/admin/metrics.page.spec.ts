@@ -117,7 +117,7 @@ describe('AssistantMetricsPage', () => {
     const { el } = await render();
     const facts = el.querySelector('[data-testid="model-facts"]')!.textContent!;
     expect(facts).toContain('qwen3.5:9b');
-    expect(facts).toContain('Answers');
+    expect(facts).toContain('Responds');
     expect(facts).toContain('Loaded');
     expect(facts).toContain('100.0%');
     expect(facts).toContain('32,768 tokens');

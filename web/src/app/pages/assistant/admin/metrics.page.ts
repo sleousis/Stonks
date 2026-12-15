@@ -14,6 +14,7 @@ import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { ToastService } from '../../../core/notify/toast.service';
 import { PageHeader } from '../../../shared/ui/page-header';
+import { GuardedSection } from '../../../shared/ui/guarded-section';
 import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
 import { StatusPill } from '../../../shared/ui/status-pill';
 import type { AssistantMetrics } from '../shell/models';
@@ -89,7 +90,15 @@ export function evalWords(s: AssistantStatusView): string {
 @Component({
   selector: 'app-assistant-metrics-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, PageHeader, LoadingState, ErrorState, EmptyState, StatusPill],
+  imports: [
+    TranslatePipe,
+    PageHeader,
+    GuardedSection,
+    LoadingState,
+    ErrorState,
+    EmptyState,
+    StatusPill,
+  ],
   template: `
     <app-page-header
       [title]="'Assistant quality' | t"
@@ -101,7 +110,7 @@ export function evalWords(s: AssistantStatusView): string {
       "
     />
 
-    <section class="page-section" aria-labelledby="model-title">
+    <section *appSection class="page-section" aria-labelledby="model-title">
       <div class="section-head">
         <h2 id="model-title">{{ 'The model now' | t }}</h2>
       </div>
@@ -130,13 +139,19 @@ export function evalWords(s: AssistantStatusView): string {
             <dd>
               <app-status-pill
                 [status]="s.reachable ? 'ok' : 'error'"
-                [label]="(s.reachable ? 'Answers' : 'Does not answer') | t"
+                [label]="s.reachable ? ('Responds' | t) : ('Does not respond' | t)"
               />
             </dd>
           </div>
           <div>
             <dt>{{ 'In memory' | t }}</dt>
-            <dd>{{ (s.loaded ? 'Loaded' : 'Loads on the first message') | t }}</dd>
+            <dd>
+              @if (s.loaded) {
+                {{ 'Loaded' | t }}
+              } @else {
+                {{ 'Loads on the first message' | t }}
+              }
+            </dd>
           </div>
           <div>
             <dt>{{ 'On the graphics card' | t }}</dt>
@@ -150,14 +165,14 @@ export function evalWords(s: AssistantStatusView): string {
         <p class="check" data-testid="model-check">
           <app-status-pill
             [status]="s.eval?.verified ? 'pass' : 'warn'"
-            [label]="(s.eval?.verified ? 'Checked' : 'Not checked') | t"
+            [label]="s.eval?.verified ? ('Passed its checks' | t) : ('Not checked' | t)"
           />
           <span>{{ evalWords(s) }}</span>
         </p>
       }
     </section>
 
-    <section class="page-section" aria-labelledby="figures-title">
+    <section *appSection class="page-section" aria-labelledby="figures-title">
       <div class="section-head">
         <h2 id="figures-title">{{ 'Answers in the last 30 days' | t }}</h2>
       </div>
@@ -211,7 +226,7 @@ export function evalWords(s: AssistantStatusView): string {
       }
     </section>
 
-    <section class="page-section" aria-labelledby="default-title">
+    <section *appSection class="page-section" aria-labelledby="default-title">
       <div class="section-head">
         <h2 id="default-title">{{ 'Default model' | t }}</h2>
       </div>
@@ -284,7 +299,7 @@ export function evalWords(s: AssistantStatusView): string {
       }
     </section>
 
-    <section class="page-section" aria-labelledby="cases-title">
+    <section *appSection class="page-section" aria-labelledby="cases-title">
       <div class="section-head">
         <h2 id="cases-title">{{ 'Shared for review' | t }}</h2>
       </div>
@@ -325,7 +340,11 @@ export function evalWords(s: AssistantStatusView): string {
                   [attr.aria-controls]="'case-' + c.id"
                   (click)="toggle(c)"
                 >
-                  {{ (open() === c.id ? 'Hide' : 'Read') | t }}
+                  @if (open() === c.id) {
+                    {{ 'Hide' | t }}
+                  } @else {
+                    {{ 'Read' | t }}
+                  }
                 </button>
                 @if (c.status !== 'promoted') {
                   <button
@@ -375,6 +394,9 @@ export function evalWords(s: AssistantStatusView): string {
     </section>
   `,
   styles: `
+    .page-section + .page-section {
+      margin-block-start: var(--space-7);
+    }
     .table-wrap {
       overflow-x: auto;
     }

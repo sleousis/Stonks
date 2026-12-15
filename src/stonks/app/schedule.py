@@ -832,7 +832,7 @@ class ScheduleService:
         text = ""
         chat = getattr(services, "assistant_chat", None)
         runtime = getattr(chat, "runtime", None)
-        if runtime is not None:
+        if chat is not None and runtime is not None:
             try:
                 text += runtime.metrics.render(queue_depth=chat.store.queue_depth())
             except Exception as exc:

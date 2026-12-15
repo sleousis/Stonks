@@ -9845,5 +9845,10 @@
   "your instructions version {n}": "οι οδηγίες σας έκδοση {n}",
   "tools version {version}": "εργαλεία έκδοση {version}",
   "{n} file {ids}": "{n} αρχείο {ids}",
-  "{n} files {ids}": "{n} αρχεία {ids}"
+  "{n} files {ids}": "{n} αρχεία {ids}",
+  "Responds": "Αποκρίνεται",
+  "Does not respond": "Δεν αποκρίνεται",
+  "Loaded": "Φορτωμένο",
+  "Loads on the first message": "Φορτώνει με το πρώτο μήνυμα",
+  "Passed its checks": "Πέρασε τους ελέγχους"
 }
