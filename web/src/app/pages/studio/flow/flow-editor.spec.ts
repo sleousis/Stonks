@@ -161,6 +161,8 @@ describe('FlowEditor', () => {
     );
     expect(await done).toBe(false);
     expect(editor.retryable()?.edits).toEqual([SET]);
+    // The change stays on the page meanwhile.
+    expect(editor.document()!.blocks!.find((b) => b.id === 'rsi14')!.set).toEqual({ period: 10 });
     const again = editor.retry();
     expect((await answer([BACK])).edits).toEqual([SET]);
     expect(await again).toBe(true);
@@ -179,5 +181,18 @@ describe('FlowEditor', () => {
     await editor.settled();
     // The server's answer wins once every change is answered.
     expect(rsi().set).toEqual({ period: 14 });
+  });
+
+  it('sends a change kept after a fault along with the next one', async () => {
+    const done = editor.apply([SET]);
+    (await nextRequest(controller, EDIT_URL, 'POST')).flush(
+      { title: 'Server error', status: 500, detail: 'down' },
+      { status: 500, statusText: 'Server Error' },
+    );
+    await done;
+    const next: FlowEdit = { op: 'set_text', description: 'd' };
+    void editor.apply([next]);
+    expect((await answer([BACK])).edits).toEqual([SET, next]);
+    expect(editor.retryable()).toBeNull();
   });
 });

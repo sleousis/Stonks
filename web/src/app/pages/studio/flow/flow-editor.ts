@@ -76,13 +76,10 @@ export class FlowEditor {
    */
   readonly document = computed(() => {
     const doc = this.flow()?.document ?? null;
-    const waiting = this.pending();
-    return doc && waiting.length
-      ? applyLocally(
-          doc,
-          waiting.flatMap((p) => p.edits),
-        )
-      : doc;
+    // A change that met a fault stays on the page until Retry (REQ-STRAT-STUDIO-14).
+    const kept = this.retryable()?.edits ?? [];
+    const waiting = [...kept, ...this.pending().flatMap((p) => p.edits)];
+    return doc && waiting.length ? applyLocally(doc, waiting) : doc;
   });
   readonly check = computed(() => this.flow()?.check ?? null);
   /** Problems that stop a test, not warnings. */
@@ -122,6 +119,12 @@ export class FlowEditor {
   /** Sends one change. Resolves true when it is saved. */
   apply(edits: FlowEdit[], options: ApplyOptions = {}): Promise<boolean> {
     if (!edits.length) return Promise.resolve(true);
+    // A change kept after a fault goes along with the next one, so it is never dropped.
+    const kept = this.retryable();
+    if (kept) {
+      this.retryable.set(null);
+      edits = [...kept.edits, ...edits];
+    }
     const id = this.nextPending++;
     this.pending.update((p) => [...p, { id, edits }]);
     const run = this.queue
@@ -147,6 +150,7 @@ export class FlowEditor {
   retry(): Promise<boolean> {
     const again = this.retryable();
     if (!again) return Promise.resolve(true);
+    this.retryable.set(null);
     return this.apply(again.edits, again.options);
   }
 
