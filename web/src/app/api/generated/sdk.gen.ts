@@ -3702,6 +3702,11 @@ export const cancelJob = <ThrowOnError extends boolean = false>(options: Options
  * or when no worker in this process tracks the job any more. The stream
  * also ends when the client disconnects; the store is polled off the
  * event loop.
+ *
+ * A client that reconnects with ``Last-Event-ID`` (REQ-API-JOBS-5) gets
+ * ids that carry on after that one, and its first event is always the
+ * job's state now (``done`` when it finished meanwhile): every event
+ * holds the whole state, so nothing between the two streams is missed.
  */
 export const streamJobEvents = <ThrowOnError extends boolean = false>(options: Options<StreamJobEventsData, ThrowOnError, unknown>): Promise<ServerSentEventsResult<StreamJobEventsResponses>> => (options.client ?? client).sse.get<StreamJobEventsResponses, StreamJobEventsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

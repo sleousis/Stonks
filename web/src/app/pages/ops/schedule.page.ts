@@ -26,6 +26,7 @@ import { ScheduleService } from '../../api/schedule.service';
 import { SystemService } from '../../api/system.service';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
+import { ServerClockService } from '../../core/http/server-clock';
 import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
 import {
   activeFormat,
@@ -280,8 +281,10 @@ export class SchedulePage {
   /** A restore also needs a fresh second factor, asked for when it starts. */
   protected readonly canRestore = computed(() => this.session.can('backups.restore'));
 
+  /** Countdowns count on the server's clock (REQ-UX-RESIL-10). */
+  private readonly clock = inject(ServerClockService);
   /** Moves only when a "Next run" countdown changes its text (see nextTickDelay). */
-  protected readonly now = signal(Date.now());
+  protected readonly now = signal(this.clock.now());
 
   protected readonly schedule = resource({
     loader: () => this.scheduleApi.overview({ limit: RECENT_RUNS }),
@@ -484,7 +487,7 @@ export class SchedulePage {
       stop();
       // One clock read for both: with two, the grace could run out between
       // them, and the page would sleep a minute instead of reloading.
-      const now = Date.now();
+      const now = this.clock.now();
       this.now.set(now);
       this.reloadIfDue(now);
       if (this.document.hidden) return;

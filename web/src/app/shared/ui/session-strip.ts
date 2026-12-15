@@ -13,6 +13,7 @@ import { RouterLink } from '@angular/router';
 
 import type { MarketSessionsView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
+import { ServerClockService } from '../../core/http/server-clock';
 import { exchangeTime, formatTime, formatWeekday } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -711,7 +712,9 @@ export class SessionStrip {
   private readonly day = inject(TradingDayService);
   private readonly jobs = this.day.jobs;
   private readonly market = this.day.market;
-  private readonly now = signal(Date.now());
+  /** Countdowns count on the server's clock, never a phone's wrong one (REQ-UX-RESIL-10). */
+  private readonly clock = inject(ServerClockService);
+  private readonly now = signal(this.clock.now());
 
   protected readonly halted = this.halts.summary;
   protected readonly killOn = this.halts.killOn;
@@ -822,11 +825,11 @@ export class SessionStrip {
     this.narrow.set(narrow?.matches ?? false);
     const onNarrow = (e: MediaQueryListEvent) => this.narrow.set(e.matches);
     narrow?.addEventListener?.('change', onNarrow);
-    const clock = setInterval(() => this.now.set(Date.now()), 1000);
+    const ticker = setInterval(() => this.now.set(this.clock.now()), 1000);
     const poll = this.pollMs > 0 ? setInterval(() => void this.load(), this.pollMs) : null;
     inject(DestroyRef).onDestroy(() => {
       narrow?.removeEventListener?.('change', onNarrow);
-      clearInterval(clock);
+      clearInterval(ticker);
       if (poll) clearInterval(poll);
     });
   }
