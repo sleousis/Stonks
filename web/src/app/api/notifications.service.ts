@@ -8,6 +8,7 @@ import {
   createPushSubscription,
   deletePushDevice,
   deletePushSubscription,
+  getNotification,
   getNotificationDigest,
   getNotificationPreferences,
   getPushSubscriptionStatus,
@@ -44,6 +45,11 @@ import type {
  */
 @Injectable({ providedIn: 'root' })
 export class NotificationsService {
+  /** One of your notifications, for the page its link opened. */
+  get(id: number) {
+    return unwrap(getNotification({ path: { notification_id: id }, headers: SILENT_HEADERS }));
+  }
+
   vapidKey() {
     return unwrap(getVapidKey({ headers: SILENT_HEADERS }));
   }

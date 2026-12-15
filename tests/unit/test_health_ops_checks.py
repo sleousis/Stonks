@@ -1,5 +1,5 @@
 """Scheduler heartbeat, missed fires, sign-in rates and vendor budget on the
-health report (REQ-OPS-HLT-14, REQ-OPS-DEP-20, REQ-QUAL-OBS-6)."""
+health report (REQ-OPS-HLT-10, REQ-OPS-HLT-14, REQ-OPS-DEP-20, REQ-QUAL-OBS-6)."""
 
 from __future__ import annotations
 
@@ -12,9 +12,11 @@ from stonks.production.health import check_health
 from stonks.production.ops_checks import (
     access_rates_check,
     missed_fires_check,
+    outside_watch_check,
     scheduler_heartbeat_check,
     vendor_budget_check,
 )
+from stonks.scheduling.config import SchedulerConfig
 
 NOW = datetime(2026, 12, 10, 15, 0, tzinfo=UTC)
 
@@ -167,6 +169,27 @@ def test_many_failed_sign_ins_warn(state):
     check = access_rates_check(state, HealthConfig(failed_signin_warn_per_day=5), NOW)
     assert not check.ok and check.warning
     assert "6 failed sign-ins" in check.detail
+
+
+# ---- REQ-OPS-HLT-10: someone outside watches -----------------------------------------
+
+
+def test_an_install_nobody_watches_from_outside_warns(state):
+    _instance(state, heartbeat=NOW - timedelta(minutes=1))
+    check = outside_watch_check(state, SchedulerConfig(), {})
+    assert not check.ok and check.warning and check.name == "outside_watch"
+    assert "HC_PING_SCHEDULER" in check.detail
+
+
+def test_a_watched_install_passes_without_showing_the_address(state):
+    _instance(state, heartbeat=NOW - timedelta(minutes=1))
+    url = "https://hc-ping.example/secret"
+    check = outside_watch_check(state, SchedulerConfig(), {"HC_PING_SCHEDULER": url})
+    assert check.ok and url not in check.detail
+
+
+def test_a_place_where_no_scheduler_ran_needs_no_watch(state):
+    assert outside_watch_check(state, SchedulerConfig(), {}).ok
 
 
 # ---- REQ-QUAL-OBS-6: vendor budget left ----------------------------------------------

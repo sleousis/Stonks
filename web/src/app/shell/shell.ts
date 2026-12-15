@@ -59,6 +59,7 @@ import { IdleWarning } from './idle-warning';
 import { RunningJobs } from './running-jobs';
 import { registerShellCommands } from './shell-commands';
 import { PushRevoked } from './push-revoked';
+import { OpenedNotice } from './opened-notice-strip';
 import { ShellNotices } from './shell-notices';
 import { WorkingLine } from './working-line';
 import { WorkspaceMenu } from './workspace-menu';
@@ -97,6 +98,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
     OfflinePage,
     SectionError,
     PushRevoked,
+    OpenedNotice,
     ShellNotices,
     WorkingLine,
     StepUpDialog,

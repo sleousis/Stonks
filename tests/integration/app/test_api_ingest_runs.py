@@ -100,7 +100,7 @@ def _last_run(settings) -> dict:
 def test_a_running_ingest_cancels_after_the_ticker_in_flight(client, settings, gate):
     started = client.post(
         "/api/ingest/runs",
-        json={"kind": "prices", "tickers": ["A.US", "B.US", "C.US"]},
+        json={"reason": "a test", "kind": "prices", "tickers": ["A.US", "B.US", "C.US"]},
         headers=AUTH,
     )
     assert started.status_code == 202
@@ -128,6 +128,7 @@ def test_a_running_ingest_cancels_after_the_ticker_in_flight(client, settings, g
         "source": "eodhd",
         "tickers": ["A.US", "B.US", "C.US"],
         "ticker_count": 3,
+        "reason": "a test",
         "exchange": None,
     }
     assert start["actor"].startswith(("user:", "service:"))
@@ -148,7 +149,9 @@ def test_a_failed_ingest_writes_an_audit_row(client, settings, gate, monkeypatch
 
     monkeypatch.setattr(ingest_mod.IngestService, "_dispatch", boom)
     started = client.post(
-        "/api/ingest/runs", json={"kind": "prices", "tickers": ["A.US"]}, headers=AUTH
+        "/api/ingest/runs",
+        json={"reason": "a test", "kind": "prices", "tickers": ["A.US"]},
+        headers=AUTH,
     )
     job_id = started.json()["id"]
     assert _wait(client, job_id)["status"] == "failed"
@@ -161,7 +164,7 @@ def test_a_failed_ingest_writes_an_audit_row(client, settings, gate, monkeypatch
 def test_too_many_tickers_is_a_422_naming_the_limit(client):
     resp = client.post(
         "/api/ingest/runs",
-        json={"kind": "prices", "tickers": ["A.US", "B.US", "C.US", "D.US"]},
+        json={"reason": "a test", "kind": "prices", "tickers": ["A.US", "B.US", "C.US", "D.US"]},
         headers=AUTH,
     )
     assert resp.status_code == 422
@@ -177,6 +180,8 @@ def test_too_many_tickers_is_a_422_naming_the_limit(client):
 )
 def test_a_bad_date_range_is_a_422(client, dates):
     resp = client.post(
-        "/api/ingest/runs", json={"kind": "prices", "tickers": ["A.US"], **dates}, headers=AUTH
+        "/api/ingest/runs",
+        json={"reason": "a test", "kind": "prices", "tickers": ["A.US"], **dates},
+        headers=AUTH,
     )
     assert resp.status_code == 422
