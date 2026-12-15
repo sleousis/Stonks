@@ -2,8 +2,13 @@ import { Injectable, InjectionToken, computed, inject, signal } from '@angular/c
 import { SwPush } from '@angular/service-worker';
 import { firstValueFrom } from 'rxjs';
 
-import { t } from '../i18n/translate';
+import { msg, t } from '../i18n/translate';
 import { PUSH_SUBSCRIPTION_API, type PushSubscriptionData } from './push-subscription-api';
+
+/** What still works after this browser refused (REQ-UX-PHONE-13). */
+export const OTHER_WAYS = msg(
+  'You can still get alerts by Telegram or email, if this Stonks has them set up. Both are in Alert settings.',
+);
 
 /** The slice of the browser's `Notification` global this service uses. */
 export interface NotificationApi {

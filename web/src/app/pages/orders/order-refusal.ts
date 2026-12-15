@@ -6,6 +6,7 @@ import { formatMoney, formatNumber, formatQuantity } from '../../core/format/for
 import { ApiError } from '../../core/http/api-error';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { ruleNumbersText } from '../../shared/rule-numbers';
 
 /** Why a manual order was not placed, as the ticket shows it. */
 export interface OrderRefusal {
@@ -216,6 +217,9 @@ export function ruleReason(a: RiskAdjustmentView): string | null {
               @if (why(a); as reason) {
                 <span class="why">{{ reason }}</span>
               }
+              @if (numbers(a); as line) {
+                <span class="why num">{{ line }}</span>
+              }
             </li>
           }
         </ul>
@@ -281,5 +285,6 @@ export class OrderRefusalPanel {
   protected readonly label = ruleLabel;
   protected readonly text = adjustmentText;
   protected readonly why = ruleReason;
+  protected readonly numbers = ruleNumbersText;
   protected readonly num = formatQuantity;
 }

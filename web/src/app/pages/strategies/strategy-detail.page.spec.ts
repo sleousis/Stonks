@@ -15,6 +15,7 @@ import type {
 } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
+import { actorWords } from '../../shared/actor-name';
 import { ToastService } from '../../core/notify/toast.service';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { nextRequest, tick } from '../../../testing/http';
@@ -202,6 +203,14 @@ function sheetFor(
     status_history: [],
   };
 }
+
+describe('historyEntries', () => {
+  it('says You for your own change (REQ-UX-AUDIT-1)', () => {
+    const mine = [{ ...HISTORY[0], actor: 'user:usr_1', actor_name: 'Ann' }];
+    expect(historyEntries(mine, 'usr_1')[0].actor).toBe('You');
+    expect(historyEntries(mine, 'usr_2')[0].actor).toBe('Ann');
+  });
+});
 
 describe('StrategyDetailPage', () => {
   let fixture: ComponentFixture<StrategyDetailPage>;
@@ -734,7 +743,7 @@ describe('StrategyDetailPage', () => {
     expect(button(LIFECYCLE.stop.label, scope)).toBeDefined();
   });
 
-  it('shows the API message when the strategy is missing', async () => {
+  it('says No access when the strategy is missing (REQ-UX-NAV-13)', async () => {
     (await nextRequest(controller, '/api/strategies/momentum-v3')).flush(
       { title: 'Not Found', status: 404, detail: 'no strategy with id momentum-v3' },
       { status: 404, statusText: 'Not Found' },
@@ -746,9 +755,7 @@ describe('StrategyDetailPage', () => {
     );
     (await nextRequest(controller, '/api/orders')).flush(page([]));
     await settle();
-    expect(el.querySelector('[role="alert"]')?.textContent).toContain(
-      'No strategy with id momentum-v3. Reload the page to see what is there now.',
-    );
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('No access');
   });
 
   describe('permissions (UI-06)', () => {
@@ -976,6 +983,11 @@ describe('strategy page helpers', () => {
     expect(actorName('user:ann')).toBe('ann');
     expect(actorName('service:cli')).toBe('An admin on the server');
     expect(actorName('user:usr_98cea170b5a3')).toBe('A closed account');
+    expect(actorWords('service:system', null, 'me')).toBe('Stonks');
+    expect(actorWords('user:usr_1', 'Ann', 'me')).toBe('Ann');
+    expect(actorWords('user:me', 'Ann', 'me')).toBe('You');
+    expect(actorWords('user:usr_1', null, 'me')).toBe('Another person');
+    expect(actorWords('service:cli', null, 'me')).toBe('An admin on the server');
   });
 
   it('computes performance from the P&L rows', () => {

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from stonks.cli_common import split_csv
+from stonks.cli_common import NO_REASON, shell_reason, split_csv
 from stonks.cli_forward import RunningApp
 from stonks.core.progress import counted
 
@@ -28,6 +28,11 @@ def _seg(value: object) -> str:
 def _given(**fields: Any) -> dict[str, Any]:
     """The fields that were given."""
     return {k: v for k, v in fields.items() if v is not None}
+
+
+def _ingest(app: RunningApp, body: dict[str, Any], *, what: str) -> None:
+    """One ingest job, with the reason its audit row keeps (REQ-QUAL-LIFT-2)."""
+    app.job(INGEST, {**body, "reason": shell_reason()}, what=what)
 
 
 # ---- ingest ---------------------------------------------------------------------------
@@ -54,14 +59,14 @@ def ingest_prices(
         since=since,
         until=until,
     )
-    app.job(INGEST, body, what="price ingest")
+    _ingest(app, body, what="price ingest")
 
 
 def ingest_fundamentals(
     app: RunningApp, *, tickers: str, asset_class: str | None, source_id: str
 ) -> None:
     body = {"kind": "fundamentals", "source": source_id, "tickers": split_csv(tickers)}
-    app.job(INGEST, body, what="fundamentals ingest")
+    _ingest(app, body, what="fundamentals ingest")
 
 
 def ingest_metadata(
@@ -74,7 +79,7 @@ def ingest_metadata(
         tickers, asset_class, lambda: cli._build_source(app.settings, source_id)
     )
     body = {"kind": "metadata", "source": source_id, "tickers": names}
-    app.job(INGEST, body, what="metadata ingest")
+    _ingest(app, body, what="metadata ingest")
 
 
 def ingest_intraday(
@@ -94,7 +99,7 @@ def ingest_intraday(
         since=since,
         until=until,
     )
-    app.job(INGEST, body, what="intraday ingest")
+    _ingest(app, body, what="intraday ingest")
 
 
 def ingest_macro(
@@ -109,26 +114,26 @@ def ingest_macro(
         "countries": [c.upper() for c in split_csv(countries)],
         "indicators": wanted,
     }
-    app.job(INGEST, body, what="macro ingest")
+    _ingest(app, body, what="macro ingest")
 
 
 def ingest_tvl(app: RunningApp, *, chains: str, since: str | None, source_id: str) -> None:
     body = _given(kind="tvl", source=source_id, chains=split_csv(chains), since=since)
-    app.job(INGEST, body, what="TVL ingest")
+    _ingest(app, body, what="TVL ingest")
 
 
 def ingest_fx(app: RunningApp, *, pairs: str, since: str | None, source_id: str) -> None:
     body = _given(kind="fx", source=source_id, pairs=split_csv(pairs), since=since)
-    app.job(INGEST, body, what="FX ingest")
+    _ingest(app, body, what="FX ingest")
 
 
 def ingest_borrow(app: RunningApp, *, markets: str | None) -> None:
-    app.job(INGEST, {"kind": "borrow", "markets": split_csv(markets)}, what="borrow rate ingest")
+    _ingest(app, {"kind": "borrow", "markets": split_csv(markets)}, what="borrow rate ingest")
 
 
 def ingest_funds(app: RunningApp, *, tickers: str, source_id: str) -> None:
     body = {"kind": "funds", "source": source_id, "tickers": split_csv(tickers)}
-    app.job(INGEST, body, what="fund holdings ingest")
+    _ingest(app, body, what="fund holdings ingest")
 
 
 def ingest_edgar(
@@ -147,7 +152,7 @@ def ingest_edgar(
         names = {"filers": split_csv(filers)} if kind == "holdings" else {}
         names = names or {"tickers": split_csv(tickers)}
         body = {"kind": kind, **names, **_given(since=since, until=until)}
-        app.job(INGEST, body, what=f"EDGAR {kind} ingest")
+        _ingest(app, body, what=f"EDGAR {kind} ingest")
 
 
 def ingest_aggregate(
@@ -159,7 +164,7 @@ def ingest_aggregate(
         "interval": source_interval,
         "target_interval": target_interval,
     }
-    app.job(INGEST, body, what="aggregation")
+    _ingest(app, body, what="aggregation")
 
 
 def ingest_all_intervals(
@@ -179,7 +184,7 @@ def ingest_all_intervals(
         until=until,
         intraday_since=intraday_since,
     )
-    app.job(INGEST, body, what="ingest of every interval")
+    _ingest(app, body, what="ingest of every interval")
 
 
 def options_ingest(
@@ -201,12 +206,12 @@ def options_ingest(
         since=since or None,
         until=until or None,
     )
-    app.job(INGEST, body, what="options ingest")
+    _ingest(app, body, what="options ingest")
 
 
 def audit_statements(app: RunningApp, *, tickers: str | None) -> None:
     body = {"kind": "statement_audit", "tickers": split_csv(tickers)}
-    app.job(INGEST, body, what="statement audit")
+    _ingest(app, body, what="statement audit")
 
 
 def backfill_run(
@@ -560,10 +565,11 @@ def health(app: RunningApp, *, tickers: str | None, notify: bool) -> None:
     app.done("healthy")
 
 
-def retention_run(app: RunningApp, *, dry_run: bool) -> None:
+def retention_run(app: RunningApp, *, dry_run: bool, reason: str | None = None) -> None:
     import typer
 
-    view = app.post("/api/ops/retention", {"dry_run": dry_run}, what="retention run")
+    body = {"dry_run": dry_run, "reason": reason or NO_REASON}
+    view = app.post("/api/ops/retention", body, what="retention run")
     for rule in view["rules"]:
         counts = ", ".join(f"{k} {v}" for k, v in (rule.get("counts") or {}).items())
         app.say(f"{rule['rule']} {rule['status']} {counts}".rstrip())

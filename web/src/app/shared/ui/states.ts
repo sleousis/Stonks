@@ -13,8 +13,9 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
-import { LOAD_TIMEOUT_CODE, errorMessage, toApiError } from '../../core/http/api-error';
+import { ApiError, LOAD_TIMEOUT_CODE, errorMessage, toApiError } from '../../core/http/api-error';
 import { LOAD_FAIL_MS, LOAD_SLOW_MS, LoadRetryService } from '../../core/http/load-watch';
 import { isStaleDay } from '../../core/format/data-day';
 import { formatDate, formatDateTime } from '../../core/format/format';
@@ -193,14 +194,22 @@ export class EmptyState {
  */
 @Component({
   selector: 'app-error-state',
-  imports: [TranslatePipe],
+  imports: [RouterLink, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="error" role="alert">
       <div class="body">
-        <p class="title">{{ title() | t }}</p>
-        <p class="message">{{ message() | t }}</p>
-        <button type="button" class="btn" (click)="retry.emit()">{{ 'Try again' | t }}</button>
+        @if (noAccess()) {
+          <p class="title">{{ 'No access' | t }}</p>
+          <p class="message">
+            {{ 'This is not there any more, or it belongs to someone else.' | t }}
+          </p>
+          <a class="btn" routerLink="/">{{ 'Go to Today' | t }}</a>
+        } @else {
+          <p class="title">{{ title() | t }}</p>
+          <p class="message">{{ message() | t }}</p>
+          <button type="button" class="btn" (click)="retry.emit()">{{ 'Try again' | t }}</button>
+        }
       </div>
     </div>
   `,
@@ -237,8 +246,18 @@ export class EmptyState {
 export class ErrorState {
   readonly error = input.required<unknown>();
   readonly title = input(msg('Could not load this'));
+  /**
+   * The read was for one item a link can name (a strategy, an order): a
+   * refusal or "not found" says "No access" in the same words for both, so
+   * nobody learns whether another person's item exists (REQ-UX-NAV-13).
+   */
+  readonly item = input(false, { transform: booleanAttribute });
   readonly retry = output<void>();
   protected readonly message = computed(() => errorMessage(this.error()));
+  protected readonly noAccess = computed(() => {
+    const err = this.error();
+    return this.item() && err instanceof ApiError && (err.status === 403 || err.status === 404);
+  });
 }
 
 /**
