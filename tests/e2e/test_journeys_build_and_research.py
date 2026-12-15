@@ -180,7 +180,13 @@ def test_a_trader_writes_a_rule_strategy_tests_it_and_runs_it_in_the_lab(browse,
     expect(result).to_be_visible(timeout=LAB_TIMEOUT)
     expect(result).to_contain_text(re.compile(r"Held up\.|Did not hold up\."))
     expect(result.locator(".plain-verdict")).to_have_count(1)
-    expect(result.get_by_role("heading", name=re.compile(r"^Robustness tests"))).to_be_visible()
+    # A rule strategy's result leads with one answer, and the robustness
+    # tests wait under More figures (REQ-FLOW-TEST-8).
+    expect(result.locator("[data-part=verdict]")).to_be_visible()
+    tests_heading = result.get_by_role("heading", name=re.compile(r"^Robustness tests"))
+    expect(tests_heading).to_be_hidden()
+    result.locator("app-flow-result > details.more > summary").click()
+    expect(tests_heading).to_be_visible()
     v.check_page("studio-lab-run")
 
     # A reload, or another device, shows the same two finished runs (REQ-STRAT-STATE-8).
@@ -194,6 +200,8 @@ def test_a_trader_writes_a_rule_strategy_tests_it_and_runs_it_in_the_lab(browse,
     v.go(f"/studio/{stored['id']}?tab=test")
     expect(page.locator("html")).to_have_attribute("lang", "el")
     expect(result).to_be_visible()
+    result.locator("app-flow-result > details.more > summary").click()
+    expect(result.locator("app-flow-result > details.more")).to_have_attribute("open", "")
     v.check_page("studio-results-greek")
     _language(v, "en")
     v.go(f"/studio/{stored['id']}?tab=test")
