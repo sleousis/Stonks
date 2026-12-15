@@ -368,6 +368,15 @@ def db_info() -> None:
 # ---- ingest -----------------------------------------------------------------
 
 
+@ingest_app.callback()
+def _ingest(
+    reason: str | None = typer.Option(
+        None, "--reason", help="why, kept in the audit log: stonks ingest --reason WHY prices ..."
+    ),
+) -> None:
+    cli_common.set_shell_reason(reason)
+
+
 @ingest_app.command("exchanges")
 def ingest_exchanges(source_id: str = _source_option()) -> None:
     """List the exchanges supported by the configured data source."""
@@ -403,7 +412,7 @@ def ingest_exchanges(source_id: str = _source_option()) -> None:
 
 
 @ingest_app.command("prices")
-@through_app(app_writes.ingest_prices)
+@through_app(app_writes.ingest_prices, audit="ingest.start")
 def ingest_prices(
     tickers: str | None = typer.Option(
         None,
@@ -458,7 +467,7 @@ def ingest_prices(
 
 
 @ingest_app.command("fundamentals")
-@through_app(app_writes.ingest_fundamentals)
+@through_app(app_writes.ingest_fundamentals, audit="ingest.start")
 def ingest_fundamentals(
     tickers: str = typer.Option(
         ..., "--tickers", callback=check_tickers, help="comma-separated tickers"
@@ -535,7 +544,7 @@ def _print_audit(report: Any) -> None:
 
 
 @ingest_app.command("metadata")
-@through_app(app_writes.ingest_metadata)
+@through_app(app_writes.ingest_metadata, audit="ingest.start")
 def ingest_metadata(
     tickers: str | None = typer.Option(
         None, "--tickers", callback=check_tickers, help="comma-separated tickers"
@@ -574,7 +583,7 @@ def ingest_metadata(
 
 
 @ingest_app.command("intraday")
-@through_app(app_writes.ingest_intraday)
+@through_app(app_writes.ingest_intraday, audit="ingest.start")
 def ingest_intraday(
     tickers: str = typer.Option(
         ..., "--tickers", callback=check_tickers, help="comma-separated tickers"
@@ -615,7 +624,7 @@ def ingest_intraday(
 
 
 @ingest_app.command("macro")
-@through_app(app_writes.ingest_macro)
+@through_app(app_writes.ingest_macro, audit="ingest.start")
 def ingest_macro(
     countries: str = typer.Option(
         ...,
@@ -678,7 +687,7 @@ def ingest_macro(
 
 
 @ingest_app.command("tvl")
-@through_app(app_writes.ingest_tvl)
+@through_app(app_writes.ingest_tvl, audit="ingest.start")
 def ingest_tvl(
     chains: str = typer.Option(
         ...,
@@ -721,7 +730,7 @@ def ingest_tvl(
 
 
 @ingest_app.command("fx")
-@through_app(app_writes.ingest_fx)
+@through_app(app_writes.ingest_fx, audit="ingest.start")
 def ingest_fx(
     pairs: str = typer.Option(
         ..., "--pairs", help="comma-separated currency pairs, e.g. EURUSD,GBPUSD (base then quote)"
@@ -757,7 +766,7 @@ def ingest_fx(
 
 
 @ingest_app.command("borrow")
-@through_app(app_writes.ingest_borrow)
+@through_app(app_writes.ingest_borrow, audit="ingest.start")
 def ingest_borrow(
     markets: str | None = typer.Option(
         None,
@@ -788,7 +797,7 @@ def ingest_borrow(
 
 
 @ingest_app.command("funds")
-@through_app(app_writes.ingest_funds)
+@through_app(app_writes.ingest_funds, audit="ingest.start")
 def ingest_funds(
     tickers: str = typer.Option(
         ..., "--tickers", callback=check_tickers, help="comma-separated funds, e.g. SPY.US,QQQ.US"
@@ -814,7 +823,7 @@ def ingest_funds(
 
 
 @ingest_app.command("edgar")
-@through_app(app_writes.ingest_edgar)
+@through_app(app_writes.ingest_edgar, audit="ingest.start")
 def ingest_edgar(
     tickers: str | None = typer.Option(
         None,
@@ -875,7 +884,7 @@ def ingest_edgar(
 
 
 @ingest_app.command("aggregate")
-@through_app(app_writes.ingest_aggregate)
+@through_app(app_writes.ingest_aggregate, audit="ingest.start")
 def ingest_aggregate(
     tickers: str = typer.Option(
         ..., "--tickers", callback=check_tickers, help="comma-separated tickers"
@@ -912,7 +921,7 @@ def ingest_aggregate(
 
 
 @ingest_app.command("all-intervals")
-@through_app(app_writes.ingest_all_intervals)
+@through_app(app_writes.ingest_all_intervals, audit="ingest.start")
 def ingest_all_intervals(
     tickers: str = typer.Option(
         ..., "--tickers", callback=check_tickers, help="comma-separated tickers"

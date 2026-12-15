@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from stonks.app.ingest import IngestRequest, IngestService
+from stonks.app.ingest import IngestService, IngestStart
 from stonks.app.job_fairness import HeavyJobCap, HeavyQueueFull
 from stonks.app.jobs import JobCancelled, JobRunner, JobStore
 from stonks.core.cancel import cancellation
@@ -94,7 +94,7 @@ def test_only_the_schedulers_price_ingest_goes_first(principal_kind, ingest_kind
     service = IngestService.__new__(IngestService)
     service.submit = lambda request, **kw: seen.update(kw)  # type: ignore[method-assign]
     service.submit_as(
-        IngestRequest(kind=ingest_kind, tickers=["AAPL.US"]),
+        IngestStart(kind=ingest_kind, tickers=["AAPL.US"], reason="why"),
         SimpleNamespace(user_id="u", kind=principal_kind, actor="user:u"),  # type: ignore[arg-type]
     )
-    assert seen == {"owner_id": "u", "actor": "user:u", "priority": first}
+    assert seen == {"owner_id": "u", "actor": "user:u", "priority": first, "reason": "why"}

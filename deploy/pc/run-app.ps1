@@ -46,6 +46,17 @@ function Write-Launcher([string]$Phase, [string]$Sha, [int]$Count, $Code) {
 }
 
 function Limit-Log([string]$Log) {
+    # No line older than 90 days either (REQ-QUAL-PRIV-5). The first dated
+    # line says when the file was started, else the file itself.
+    foreach ($file in @($Log, "$Log.1")) {
+        if (-not (Test-Path $file)) { continue }
+        $day = (Get-Item -LiteralPath $file).CreationTimeUtc.ToString('yyyy-MM-dd')
+        foreach ($line in (Get-Content -LiteralPath $file -TotalCount 200)) {
+            if ($line -match '"timestamp": ?"(\d{4}-\d{2}-\d{2})') { $day = $Matches[1]; break }
+        }
+        $limit = (Get-Date).ToUniversalTime().AddDays(-90).ToString('yyyy-MM-dd')
+        if ([string]::CompareOrdinal($day, $limit) -lt 0) { Remove-Item -Force -LiteralPath $file }
+    }
     if ((Test-Path $Log) -and ((Get-Item $Log).Length -gt $maxLogBytes)) {
         Move-Item -Force -Path $Log -Destination "$Log.1"
     }

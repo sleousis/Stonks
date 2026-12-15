@@ -54,7 +54,8 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import UTC, date, datetime
+from datetime import time as day_time
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, today
 from stonks.core.combos import ComboOrder
@@ -104,6 +105,7 @@ from stonks.execution.brokers.ibkr.errors import (
 from stonks.execution.brokers.ibkr.orders import broker_ref, to_ib_order
 from stonks.execution.brokers.ibkr.settings import GatewayMode, IbkrOrderSettings
 from stonks.execution.brokers.ibkr.status import ibkr_state
+from stonks.execution.drift import BrokerStatement
 from stonks.execution.fx_conversion import FxFunding
 from stonks.execution.order_state import TERMINAL, ledger_status
 from stonks.ingest.option_schemas import OptionQuoteRow
@@ -147,6 +149,10 @@ class _AuctionRefusedError(Exception):
         self.detail = detail
 
 
+#: When an execution known only by its trade day counts as done.
+_END_OF_DAY = day_time(23, 0)
+
+
 class IbkrBroker:
     #: The execution algos IBKR runs itself (roadmap 23.16,
     #: ``NativeAlgoBroker``): the order goes out with ``algoStrategy``.
@@ -174,6 +180,7 @@ class IbkrBroker:
         portfolios: Sequence[str] = (),
         options_gate: OptionsGate | None = None,
         option_event_reader: Callable[[], Sequence[IbOptionEvent]] | None = None,
+        statement_reader: Callable[[], Sequence[BrokerStatement]] | None = None,
         on_auction_fallback: Callable[[Order, str], object] | None = None,
         fx_funding: FxFunding | None = None,
         sleep: Callable[[float], None] = time.sleep,
@@ -195,6 +202,9 @@ class IbkrBroker:
         #: Extra option events (the Flex statement's assignments, exercises
         #: and expiries) next to what the client reports itself.
         self.option_event_reader = option_event_reader
+        #: IBKR's official statements (Flex), for executions older than the
+        #: session keeps. ``None``: not set up.
+        self.statement_reader = statement_reader
         #: orderRef -> leg conIds of a combo (BAG) order, and refs known not
         #: to be combos.
         self.bag_legs: dict[str, tuple[int, ...]] = {}
@@ -778,6 +788,39 @@ class IbkrBroker:
 
     def executions(self, since: datetime) -> Sequence[Execution]:
         return [e for e in self._session_executions() if e.executed_at >= since]
+
+    def past_executions(self, client_ids: Sequence[str]) -> Sequence[Execution]:
+        """The Flex statement's executions of ``client_ids``, or none when
+        Flex is not set up. The statement gives a day, not a time, so each
+        one is dated at the end of its trade day: after an entry of the
+        same day. The price is the trade's cash per share, in the
+        currency's major unit."""
+        if self.statement_reader is None:
+            return []
+        wanted = {self.broker_ref(c): c for c in client_ids}
+        account = self.account_id
+        out: list[Execution] = []
+        for s in self.statement_reader():
+            if s.account_id and s.account_id != account:
+                continue
+            for e in s.executions:
+                client_id = wanted.get(e.order_ref or "")
+                if client_id is None or e.trade_date is None or not e.quantity or not e.cash:
+                    continue
+                out.append(
+                    Execution(
+                        broker_exec_id=e.exec_id,
+                        client_id=client_id,
+                        ticker=e.symbol,
+                        side="buy" if e.quantity > 0 else "sell",
+                        quantity=abs(e.quantity),
+                        price=abs(e.cash / e.quantity),
+                        executed_at=datetime.combine(e.trade_date, _END_OF_DAY, UTC),
+                        commission=e.commission,
+                        commission_currency=e.commission_currency,
+                    )
+                )
+        return out
 
     # ---- BorrowLocator --------------------------------------------------------------
 

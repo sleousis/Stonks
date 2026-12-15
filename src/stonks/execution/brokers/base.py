@@ -379,6 +379,16 @@ class ExecutionSource(Protocol):
 
 
 @runtime_checkable
+class PastExecutionSource(Protocol):
+    """Optional capability: the executions of ``client_ids`` from the
+    broker's official record, for days its live session no longer reports
+    (IBKR keeps about one). Empty when no such record is set up. The caller
+    sets each execution's ticker from its own order row."""
+
+    def past_executions(self, client_ids: Sequence[str]) -> Sequence[Execution]: ...
+
+
+@runtime_checkable
 class QuoteSource(Protocol):
     """Optional capability: market data snapshots for a few tickers. A
     ticker with no data is left out of the answer."""

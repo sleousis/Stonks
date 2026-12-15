@@ -135,7 +135,9 @@ def default_jobs() -> list[JobConfig]:
     skips while none is open. ``live_submit_recheck`` (open minus 12) and
     ``live_submit_last_check`` (open minus 5) check the held ones again. ``live_stops`` (open plus 30 minutes) places
     the protective stops of the entries that just filled, and skips while no
-    live book turns stops on. ``options_live`` (close plus 55 minutes) and
+    live book turns stops on. ``stop_watch`` (every 5 minutes) alerts the
+    owner of a real-money entry with no confirmed stop an hour after its
+    fill, and skips while no portfolio trades real money. ``options_live`` (close plus 55 minutes) and
     ``options_expiry_watch`` (close minus 60 minutes) handle live options
     and skip while ``[production.options] live = false``.
     ``live_gate_days`` (close plus 75 minutes)
@@ -379,6 +381,15 @@ def default_jobs() -> list[JobConfig]:
             name="live_stops",
             action="live_stops",
             trigger=SessionTriggerConfig(anchor="open", offset_minutes=30),
+            catch_up="none",
+        ),
+        # A filled real-money entry with no confirmed stop an hour after its
+        # fill alerts its owner once (REQ-EXEC-DOWN-4). Reads the ledger
+        # only. Skips while no portfolio trades real money.
+        JobConfig(
+            name="stop_watch",
+            action="stop_watch",
+            trigger=IntervalTriggerConfig(every_minutes=5),
             catch_up="none",
         ),
         # Live options (roadmap 17.8), both skip while [production.options]
