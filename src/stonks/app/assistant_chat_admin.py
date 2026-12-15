@@ -21,8 +21,11 @@ from urllib.parse import urlparse
 
 from stonks.app.assistant_views import (
     AssistantMetricsView,
+    CaseDetailView,
+    CaseMessageView,
     CaseView,
     ChatError,
+    EvalCandidateView,
     MetricsRowView,
     RemoteModelView,
 )
@@ -89,21 +92,96 @@ def load_baseline(path: Path = BASELINE_FILE) -> list[dict[str, Any]]:
     return [e for e in data if isinstance(e, dict)] if isinstance(data, list) else []
 
 
+def _latest(entries: list[dict[str, Any]]) -> dict[str, Any] | None:
+    return max(entries, key=lambda e: str(e.get("run_at", ""))) if entries else None
+
+
+def _not_lower(mine: dict[str, Any], ref: dict[str, Any]) -> str | None:
+    """None when ``mine`` scores no lower than ``ref`` on both rates, else the rate."""
+    for key in ("pass_rate", "tool_call_validity"):
+        if float(mine.get(key, 0)) < float(ref.get(key, 0)):
+            return key.replace("_", " ")
+    return None
+
+
+def eval_candidates(entries: list[dict[str, Any]], current: str) -> list[dict[str, Any]]:
+    """Every model with a recorded eval, best first (CHAT-OBS-8): its latest
+    entry, and whether it passes, that is scores no lower than the current
+    default's latest entry. Among the passing ones the first is the one to
+    pick: the highest pass rate, then tool-call validity."""
+    by_model: dict[str, list[dict[str, Any]]] = {}
+    for e in entries:
+        if e.get("source") == "fake" or not e.get("model"):
+            continue  # the fake checks the safety code, not a model
+        by_model.setdefault(str(e["model"]), []).append(e)
+    ref = _latest(by_model.get(current, []))
+    out: list[dict[str, Any]] = []
+    for model, mine in by_model.items():
+        latest = _latest(mine)
+        assert latest is not None
+        out.append(
+            {
+                "model": model,
+                "pass_rate": float(latest.get("pass_rate", 0)),
+                "tool_call_validity": float(latest.get("tool_call_validity", 0)),
+                "run_at": str(latest.get("run_at", "")),
+                "digest": latest.get("digest"),
+                "passes": ref is None or _not_lower(latest, ref) is None,
+                "current": model == current,
+            }
+        )
+    out.sort(key=lambda c: (not c["passes"], -c["pass_rate"], -c["tool_call_validity"]))
+    return out
+
+
 def baseline_allows(entries: list[dict[str, Any]], model: str, previous: str) -> str | None:
     """None when ``model`` may become the default, else why not (CHAT-OBS-8):
-    it needs an eval entry whose rates are not lower than the current one's."""
+    it needs an eval entry whose rates are not lower than the current one's,
+    and no other passing model may have a higher pass rate."""
     mine = [e for e in entries if e.get("model") == model]
     if not mine:
-        return f"No eval is recorded for {model}. Run: stonks assistant eval --live --record"
-    best = max(mine, key=lambda e: str(e.get("run_at", "")))
-    before = [e for e in entries if e.get("model") == previous]
-    if not before:
-        return None
-    ref = max(before, key=lambda e: str(e.get("run_at", "")))
-    for key in ("pass_rate", "tool_call_validity"):
-        if float(best.get(key, 0)) < float(ref.get(key, 0)):
-            return f"{model} scores lower than {previous} on {key.replace('_', ' ')}."
+        return f"No eval is recorded for {model}. Run: stonks assistant eval --base-url URL --model {model} --record"
+    best = _latest(mine)
+    assert best is not None
+    ref = _latest([e for e in entries if e.get("model") == previous])
+    if ref is not None:
+        lower = _not_lower(best, ref)
+        if lower is not None:
+            return f"{model} scores lower than {previous} on {lower}."
+    rivals = [
+        c
+        for c in eval_candidates(entries, previous)
+        if c["passes"] and c["model"] != model and c["pass_rate"] > float(best.get("pass_rate", 0))
+    ]
+    if rivals:
+        top = rivals[0]
+        return f"{top['model']} passes with a higher pass rate than {model}: pick that one."
     return None
+
+
+def eval_status(
+    entries: list[dict[str, Any]], model: str, digest: str | None
+) -> tuple[bool, str | None, float | None]:
+    """``(verified, last run time, pass rate)`` of ``model`` (CHAT-OBS-9).
+
+    Verified needs a recorded eval of this very model, with this digest when
+    the server reports one, that scores no lower than the model's previous
+    eval. A new digest after ``ollama pull`` is unverified until it is
+    evaluated. The time and rate are those of the model's latest eval of
+    any digest, so the status shows when it was last checked."""
+    mine = [e for e in entries if e.get("model") == model and e.get("source") != "fake"]
+    latest = _latest(mine)
+    if latest is None:
+        return False, None, None
+    run_at = str(latest.get("run_at") or "") or None
+    rate = float(latest.get("pass_rate", 0))
+    same = [e for e in mine if digest is None or e.get("digest") == digest]
+    this = _latest(same)
+    if this is None:
+        return False, run_at, rate
+    before = _latest([e for e in mine if str(e.get("run_at", "")) < str(this.get("run_at", ""))])
+    verified = before is None or _not_lower(this, before) is None
+    return verified, run_at, rate
 
 
 class ChatAdminMixin:
@@ -300,7 +378,10 @@ class ChatAdminMixin:
             ],
             "model": getattr(turn, "model", None) or self.config.model_name,
             "promptVersion": getattr(turn, "prompt_version", None),
-            "skill": [conv_skill, None],
+            "skill": [
+                (turn.extra.get("skill_id") if turn is not None else None) or conv_skill,
+                turn.extra.get("skill_version") if turn is not None else None,
+            ],
         }
         case_id = f"case_{secrets.token_hex(8)}"
         with self._ctx.state() as state:
@@ -329,6 +410,52 @@ class ChatAdminMixin:
                 [MAX_CASES],
             )
         return [self._case_view(r) for r in rows]
+
+    def case(self, principal: Principal, case_id: str) -> CaseDetailView:
+        """One shared answer to review before promoting it (CHAT-OBS-6)."""
+        require(principal, Permission.SETTINGS_MANAGE)
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT id, message_id, status, created_at, frozen_json FROM assistant_cases"
+                " WHERE id = ?",
+                [case_id],
+            )
+        if not rows:
+            raise ChatError("No such case.", code="not_found", status=404)
+        frozen = json.loads(rows[0]["frozen_json"] or "{}")
+        skill = list(frozen.get("skill") or [None, None]) + [None, None]
+        base = self._case_view(rows[0])
+        return CaseDetailView(
+            **base.model_dump(),
+            messages=[
+                CaseMessageView(
+                    role=str(m.get("role", "")),
+                    content=mask_accounts(str(m.get("content", ""))),
+                    tool_calls=[str(c.get("name", "")) for c in m.get("toolCalls") or []],
+                )
+                for m in frozen.get("messages") or []
+            ],
+            model=frozen.get("model"),
+            prompt_version=frozen.get("promptVersion"),
+            skill_id=skill[0],
+            skill_version=skill[1],
+        )
+
+    def eval_candidates(self, principal: Principal) -> list[EvalCandidateView]:
+        """Models with a recorded eval, the one to pick first (CHAT-OBS-8)."""
+        require(principal, Permission.SETTINGS_MANAGE)
+        current = self.config.model_name
+        return [
+            EvalCandidateView(
+                model=c["model"],
+                pass_rate=c["pass_rate"],
+                tool_call_validity=c["tool_call_validity"],
+                run_at=c["run_at"],
+                passes=c["passes"],
+                current=c["current"],
+            )
+            for c in eval_candidates(load_baseline(), current)
+        ]
 
     def promote_case(self, principal: Principal, case_id: str) -> CaseView:
         """Strip who sent it and write it to the eval cases folder."""

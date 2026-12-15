@@ -172,6 +172,8 @@ class TurnState:
     ending: str | None = None
     interrupts: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     first_token_at: float | None = None
+    #: Milliseconds from the turn's start to its first token, set when it ends.
+    ttft_ms: int | None = None
     model_calls: int = 0
     prompt_tokens: int = 0
     completion_tokens: int = 0

@@ -21,7 +21,7 @@ from typing import Any
 
 import anyio
 
-from stonks.app.assistant_chat_admin import ChatAdminMixin
+from stonks.app.assistant_chat_admin import ChatAdminMixin, eval_status, load_baseline
 from stonks.app.assistant_chat_build import (
     conversation_view,
     interrupt_view,
@@ -46,6 +46,7 @@ from stonks.app.assistant_views import (
     ConversationView,
     DraftRefView,
     EnvelopeView,
+    EvalStatusView,
     FeedbackSet,
     LimitsView,
     MessageSend,
@@ -95,7 +96,13 @@ from stonks.assistant.chat_store import (
 )
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.model import ChatModel
-from stonks.assistant.ollama import ModelInfo, OllamaChatModel, OllamaProbe, version_tuple
+from stonks.assistant.ollama import (
+    ModelInfo,
+    OllamaChatModel,
+    OllamaProbe,
+    root_url,
+    version_tuple,
+)
 from stonks.assistant.prompt import PROMPT_VERSION
 from stonks.assistant.runtime.eventlog import EventLog
 from stonks.assistant.runtime.runner import AssistantRuntime, TurnPlan
@@ -429,6 +436,22 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 )
         if cfg.num_ctx < CONTEXT_FLOOR:
             context_ok = False
+        verified, eval_at, eval_rate = eval_status(
+            load_baseline(), cfg.model_name, info.digest if info is not None else None
+        )
+        if cfg.enabled and not verified and eval_at is not None:
+            # A new digest after ollama pull, or an eval that scored lower (CHAT-OBS-9).
+            warnings.append(
+                StatusWarningView(
+                    code="unverified_model",
+                    admin_fix=(
+                        f"Run: stonks assistant eval --base-url {root_url(cfg.base_url or '')}/v1"
+                        f" --model {cfg.model_name} --record"
+                    )
+                    if is_admin
+                    else None,
+                )
+            )
         since = self._probe().loading_since(cfg.model_name) if info is not None else None
         if since is not None:
             loaded = False
@@ -446,6 +469,14 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             ollama_version=info.version if info else None,
             warnings=warnings,
             context_tokens=cfg.num_ctx,
+            effective_context=(
+                info.loaded_context if info is not None and info.loaded_context else cfg.num_ctx
+            ),
+            eval=EvalStatusView(
+                verified=verified,
+                last_run_at=datetime.fromisoformat(eval_at) if eval_at else None,
+                pass_rate=eval_rate,
+            ),
             capabilities=caps,
             envelope=envelope,
             limits=LimitsView(
@@ -1084,8 +1115,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             model=self.config_for(conv).model_name,
             prompt_version=PROMPT_VERSION,
             thinking=conv.thinking,
-            skill_id=conv.skill_id,
             catalog_version=CATALOG_VERSION,
+            **self._turn_versions(owner, conv),
         )
         mid = self.store.add_message(
             conv.id,
@@ -1150,6 +1181,26 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             )
         )
 
+    def _turn_versions(self, owner_id: str, conv: ConversationRow) -> dict[str, Any]:
+        """The versions a turn records (CHAT-OBS-2): the chat's skill and its
+        version, and the version of the person's own instructions."""
+        skill = None
+        if conv.skill_id:
+            try:
+                skill = self.skill_store.get(owner_id, conv.skill_id)
+            except Exception as exc:  # a missing figure, never a refused turn
+                _log.warning("assistant.skill_version_failed", error=type(exc).__name__)
+        try:
+            prefs_version = int(self.store.prefs(owner_id)["instructions_version"])
+        except Exception as exc:
+            _log.warning("assistant.prefs_version_failed", error=type(exc).__name__)
+            prefs_version = None
+        return {
+            "skill_id": conv.skill_id,
+            "skill_version": getattr(skill, "version", None),
+            "prefs_version": prefs_version,
+        }
+
     def _begin(
         self,
         principal: Principal,
@@ -1174,8 +1225,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 prompt_version=PROMPT_VERSION,
                 thinking=conv.thinking,
                 parent_turn_id=parent_turn_id,
-                skill_id=conv.skill_id,
                 catalog_version=CATALOG_VERSION,
+                **self._turn_versions(principal.user_id, conv),
             )
         except TurnBusy:
             raise ChatError(
@@ -1374,9 +1425,18 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             "modelLabel": spec.label if spec is not None else served,
             "thinking": bool(row.thinking) if row is not None else False,
             "tokensPerSecond": tps,
+            # "first token 1.9 s" in the answer's info popover (CHAT-OBS-3)
+            "firstTokenMs": state.ttft_ms,
             "totalTokens": (state.prompt_tokens + state.completion_tokens) or None,
             "promptVersion": PROMPT_VERSION,
         }
+        x = row.extra if row is not None else {}
+        if x.get("skill_id"):
+            meta["info"]["skill"] = x["skill_id"]
+            if x.get("skill_version") is not None:
+                meta["info"]["skillVersion"] = x["skill_version"]
+        if x.get("prefs_version"):
+            meta["info"]["instructionsVersion"] = x["prefs_version"]
         if state.changes or state.draft_ids:
             outcome = {
                 "runId": plan.turn_id,
@@ -1710,6 +1770,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
     def trace(self, principal: Principal, turn_id: str) -> TurnTraceView:
         turn = self._owned_turn(principal, turn_id)
         x = turn.extra
+        flags: dict[str, Any] = x.get("flags") or {}
         admin = principal.role.value == "admin"
         return TurnTraceView(
             turn_id=turn.id,
@@ -1724,6 +1785,13 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             skill_id=x.get("skill_id"),
             skill_version=x.get("skill_version"),
             catalog_version=x.get("catalog_version"),
+            prefs_version=x.get("prefs_version"),
+            grounding_outcome=x.get("grounding_outcome"),
+            unverified_share=x.get("unverified_share"),
+            attachment_hashes=[str(h) for h in flags.get("attachment_hashes") or []],
+            regenerated=bool(flags.get("regenerate")) or turn.kind == "regenerate",
+            edited=bool(flags.get("edit")) or turn.kind == "edit",
+            stopped=bool(flags.get("stopped")),
             ttft_ms=x.get("ttft_ms"),
             load_ms=x.get("load_ms"),
             prompt_tokens=x.get("prompt_tokens"),

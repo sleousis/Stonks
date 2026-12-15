@@ -73,6 +73,14 @@ def test_health_ok_exits_zero(runner, workdir):
     assert "healthy" in result.output
 
 
+def test_health_reports_an_unreachable_model_as_a_warning(runner, workdir, monkeypatch):
+    """CHAT-OBS-12: the assistant's model line; a down model never fails health."""
+    monkeypatch.setenv("STONKS_ASSISTANT_BASE_URL", "http://127.0.0.1:9")
+    result = runner.invoke(app, ["health"])
+    assert result.exit_code == 0, result.output
+    assert "assistant_model" in result.output and "warn" in result.output
+
+
 def test_health_stale_ticker_exits_one(runner, workdir):
     result = runner.invoke(app, ["health", "--tickers", "UP.US,NOPE.US"])
     assert result.exit_code == 1, result.output

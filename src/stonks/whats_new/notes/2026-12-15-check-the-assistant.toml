@@ -1,0 +1,11 @@
+kind = "better"
+link = "/assistant"
+audience = "admins"
+
+[title]
+en = "See how well the assistant is doing"
+el = "Δείτε πόσο καλά τα πάει ο βοηθός"
+
+[body]
+en = "Assistant quality now shows whether the model answers and fits the graphics card, and when it was last checked. You can pick a better checked model as the default, and read answers people shared after marking them wrong, then add them to the checks."
+el = "Η Ποιότητα βοηθού δείχνει πλέον αν το μοντέλο απαντά, αν χωράει στην κάρτα γραφικών και πότε ελέγχθηκε τελευταία φορά. Μπορείτε να ορίσετε ως προεπιλογή ένα καλύτερο μοντέλο που έχει ελεγχθεί, και να διαβάσετε απαντήσεις που κάποιοι σημείωσαν ως λάθος και μοιράστηκαν, για να τις προσθέσετε στους ελέγχους."

@@ -50,6 +50,56 @@ export function turnMeta(turn: TurnView): string {
   return parts.join(', ');
 }
 
+/** How a turn's figures held up against its tools (CHAT-OBS-2). */
+const GROUNDING_WORDS: Readonly<Record<string, string>> = {
+  grounded: msg('every figure came from a tool'),
+  ungrounded: msg('some figures came from no tool'),
+  no_figures: msg('no figures to check'),
+};
+
+/**
+ * The versions a turn ran with, in words (CHAT-OBS-2): the model's digest,
+ * the skill and its version, your instructions' version, the tool list's
+ * version, the figure check and the files sent (as short fingerprints).
+ * Empty when the turn recorded none of them.
+ */
+export function turnVersions(turn: TurnView): string {
+  const parts: string[] = [];
+  if (turn.model_digest) {
+    parts.push(t('model build {digest}', { digest: short(turn.model_digest) }));
+  }
+  if (turn.skill_id) {
+    parts.push(
+      turn.skill_version
+        ? t('skill {skill} version {n}', { skill: turn.skill_id, n: turn.skill_version })
+        : t('skill {skill}', { skill: turn.skill_id }),
+    );
+  }
+  if (turn.prefs_version) {
+    parts.push(t('your instructions version {n}', { n: turn.prefs_version }));
+  }
+  if (turn.catalog_version) {
+    parts.push(t('tools version {version}', { version: turn.catalog_version }));
+  }
+  const grounding = turn.grounding_outcome ? GROUNDING_WORDS[turn.grounding_outcome] : undefined;
+  if (grounding) parts.push(t(grounding));
+  const files = turn.attachment_hashes ?? [];
+  if (files.length) {
+    parts.push(
+      t(files.length === 1 ? msg('{n} file {ids}') : msg('{n} files {ids}'), {
+        n: files.length,
+        ids: files.map(short).join(' '),
+      }),
+    );
+  }
+  return parts.join(', ');
+}
+
+/** The first 12 characters of a digest or hash, after any "sha256:". */
+function short(hash: string): string {
+  return hash.replace(/^sha256:/, '').slice(0, 12);
+}
+
 export interface TraceRow {
   tool: string;
   outcome: string;
@@ -106,6 +156,9 @@ export function traceRow(
                   <span>{{ t.status }}</span>
                 </p>
                 <p class="muted meta">{{ t.meta }}</p>
+                @if (t.versions) {
+                  <p class="muted meta versions num">{{ t.versions }}</p>
+                }
                 @if (t.calls.length === 0) {
                   <p class="muted">{{ 'No tools used.' | t }}</p>
                 } @else {
@@ -156,6 +209,10 @@ export function traceRow(
       margin: var(--space-1) 0 var(--space-2);
       font-size: var(--text-sm);
     }
+    .versions {
+      margin-top: calc(-1 * var(--space-1));
+      overflow-wrap: anywhere;
+    }
     .calls li {
       padding-left: var(--space-3);
       border-left: 2px solid var(--rule-control);
@@ -180,6 +237,7 @@ export class TraceSheet {
       started: formatDateTime(t.started_at),
       status: turnStatusText(t.status),
       meta: turnMeta(t),
+      versions: turnVersions(t),
       calls: t.trace.map((e) => traceRow(e, this.labels())),
     })),
   );

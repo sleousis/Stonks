@@ -1,0 +1,6 @@
+data: {"model":"qwen3.5:9b-q4_K_M","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_a","type":"function","function":{"name":"get_bars","arguments":"{\"ticker\": \"AAPL"}}]},"finish_reason":"tool_calls"}]}
+
+data: {"model":"qwen3.5:9b-q4_K_M","choices":[],"usage":{"prompt_tokens":812,"completion_tokens":9,"total_tokens":821}}
+
+data: [DONE]
+

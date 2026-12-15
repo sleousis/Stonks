@@ -118,6 +118,20 @@ def test_metrics_show_each_route_and_never_a_raw_path(client):
     assert "job_secret" not in text and "not-a-route-12345" not in text
 
 
+def test_metrics_carry_the_assistant_chat_families(client):
+    """CHAT-OBS-4: turns by outcome, speed histograms, queue depth and cuts."""
+    text = client.get("/metrics").text
+    for family in (
+        "stonks_assistant_turns_total",
+        "stonks_assistant_ttft_seconds_bucket{",
+        "stonks_assistant_tokens_per_second_count",
+        "stonks_assistant_turn_model_load_seconds_count",
+        'stonks_assistant_truncations_total{kind="answer"} 0',
+        "stonks_assistant_queue_depth 0",
+    ):
+        assert family in text, family
+
+
 def test_metrics_say_how_long_the_start_took(client):
     text = client.get("/metrics").text
     [line] = [x for x in text.splitlines() if x.startswith("stonks_api_start_seconds ")]

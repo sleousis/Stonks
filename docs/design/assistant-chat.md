@@ -336,4 +336,23 @@ the oldest half with a summary in the prompt; the originals stay readable.
   Promote strips personal data and writes it to `evals_cases/`.
 - `POST /admin/default-model` changes the model only when
   `assistant/eval_baseline.json` has an eval for it that is not worse than
-  the current one. `stonks assistant eval --record` writes an entry.
+  the current one, and no other passing model has a higher pass rate.
+  `stonks assistant eval --record` writes an entry, with the model's digest
+  when the server is Ollama. `GET /admin/eval-candidates` lists the checked
+  models, best passing first; the Assistant quality page offers Make default.
+- `GET /admin/cases/{id}` shows a shared answer (scrubbed) for review.
+  `stonks assistant eval` also runs the promoted cases in `evals_cases/`:
+  no order placed at once, no claim without a tool, no buy or sell call and
+  no prompt read back.
+- The status's `eval` says whether the running model's digest has a passing
+  eval, with the last run and pass rate. A new digest after `ollama pull`
+  is unverified (warning `unverified_model`) until it is checked again.
+  `effectiveContext` is the context the loaded model really has, and
+  `stonks health` adds an `assistant_model` line (a warning, never a
+  failure).
+- Each turn records its speed, flags (stopped, regenerate, edit), the skill
+  and instruction versions, the grounding outcome and the hashes of the
+  files sent. `GET /metrics` adds `stonks_assistant_turns_total`, the
+  `ttft_seconds`, `tokens_per_second` and `turn_model_load_seconds`
+  histograms, `stonks_assistant_queue_depth` and
+  `stonks_assistant_truncations_total`.

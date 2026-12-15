@@ -1340,6 +1340,7 @@ def health(
                 lake_problem=problem,
             )
         report = _with_deploy_check(report, settings)
+        report = _with_assistant_check(report, settings)
         if notify:
             # Alerts only on a change, a daily reminder or the recovery.
             notify_health_change(report, notifier_from_settings(settings), state)
@@ -1376,6 +1377,24 @@ def _with_deploy_check(report: Any, settings: Settings) -> Any:
     from stonks.production.health import HealthReport
 
     check = DeployService(shell_context(migrate_state=False, settings=settings)).health_check()
+    if check is None:
+        return report
+    return HealthReport(checks=[*report.checks, check], checked_at=report.checked_at)
+
+
+def _with_assistant_check(report: Any, settings: Settings) -> Any:
+    """The report plus the assistant's model line (CHAT-OBS-12): reachable,
+    loaded, GPU share and effective context. Unchanged with no model set."""
+    import anyio
+
+    from stonks.assistant.health import probe_check
+    from stonks.production.health import HealthReport
+
+    try:
+        check = anyio.run(probe_check, settings.assistant)
+    except Exception as exc:  # the assistant is optional: never break health
+        log.warning("health.assistant_check_failed", error_type=type(exc).__name__)
+        return report
     if check is None:
         return report
     return HealthReport(checks=[*report.checks, check], checked_at=report.checked_at)

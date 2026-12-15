@@ -296,6 +296,7 @@ class ConversationStore:
                 "think_limit": bool(r["think_limit"]),
                 "first_answer_seconds": r["first_answer_seconds"],
                 "switch_id": r["switch_id"],
+                **_trace_meta(r),
             }
             for r in rows
         ]
@@ -531,3 +532,24 @@ class ConversationStore:
             created_at=row["created_at"],
             decided_at=row["decided_at"],
         )
+
+
+def _trace_meta(r: Any) -> dict[str, Any]:
+    """What the trace sheet shows of a turn besides its tools (CHAT-OBS-2):
+    the model digest, the skill, instruction and tool catalog versions, the
+    grounding outcome and the hashes of the files sent. Never text."""
+    keys = r.keys()
+
+    def col(name: str) -> Any:
+        return r[name] if name in keys else None
+
+    flags = json.loads(col("flags_json") or "{}")
+    return {
+        "model_digest": col("model_digest"),
+        "skill_id": col("skill_id"),
+        "skill_version": col("skill_version"),
+        "prefs_version": col("prefs_version"),
+        "catalog_version": col("catalog_version"),
+        "grounding_outcome": col("grounding_outcome"),
+        "attachment_hashes": [str(h) for h in flags.get("attachment_hashes") or []],
+    }

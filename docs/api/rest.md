@@ -48,8 +48,10 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/assistant/admin/cases` | List Cases | `settings.manage` |  | list[[CaseView](#caseview)] |
+| GET | `/api/assistant/admin/cases/{case_id}` | Get Case | `settings.manage` |  | [CaseDetailView](#casedetailview) |
 | POST | `/api/assistant/admin/cases/{case_id}/promote` | Promote Case | `settings.manage` |  | [CaseView](#caseview) |
 | POST | `/api/assistant/admin/default-model` | Set Default Model | `settings.manage` | [DefaultModelSet](#defaultmodelset) |  |
+| GET | `/api/assistant/admin/eval-candidates` | Eval Candidates | `settings.manage` |  | list[[EvalCandidateView](#evalcandidateview)] |
 | GET | `/api/assistant/admin/metrics` | Admin Metrics | `settings.read` |  | [AssistantMetricsView](#assistantmetricsview) |
 | POST | `/api/assistant/admin/purge` | Purge Chats | `operations.run` |  | [PurgeResult](#purgeresult) |
 | POST | `/api/assistant/admin/remote-model/accept` | Accept Remote Model | `settings.manage` | [RemoteModelAccept](#remotemodelaccept) |  |
@@ -1569,6 +1571,7 @@ What the chat page needs to know before the first send.
 | `configured` | boolean | yes | True when a model endpoint is configured. |
 | `contextFloorOk` | boolean | no |  |
 | `contextTokens` | integer \| null | no |  |
+| `effectiveContext` | integer \| null | no | The context the loaded model really has, else the configured one. |
 | `envelope` | [EnvelopeView](#envelopeview) | yes |  |
 | `eval` | [EvalStatusView](#evalstatusview) | no |  |
 | `gpuShare` | number \| null | no | size_vram / size, 0 to 1. |
@@ -2319,6 +2322,30 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 |-------|------|----------|-------------|
 | `provider` | "none" \| "turnstile" | yes |  |
 | `site_key` | string | yes |  |
+
+### CaseDetailView
+
+A shared answer for review: the frozen path with personal data scrubbed, the model, the prompt version and the skill (CHAT-OBS-6).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `createdAt` | date-time | yes |  |
+| `id` | string | yes |  |
+| `messageId` | integer \| null | yes |  |
+| `messages` | list[[CaseMessageView](#casemessageview)] | yes |  |
+| `model` | string \| null | no |  |
+| `promptVersion` | string \| null | no |  |
+| `skillId` | string \| null | no |  |
+| `skillVersion` | integer \| null | no |  |
+| `status` | "new" \| "stripped" \| "promoted" \| "dismissed" | yes |  |
+
+### CaseMessageView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `content` | string | yes |  |
+| `role` | string | yes |  |
+| `toolCalls` | list[string] | no | Tool names only. |
 
 ### CaseView
 
@@ -3875,6 +3902,19 @@ What an ensure did. ``run_id`` is the ``ingest_runs`` row (``None`` when nothing
 |-------|------|----------|-------------|
 | `date` | date | yes |  |
 | `value` | number | yes |  |
+
+### EvalCandidateView
+
+A model with a recorded eval (CHAT-OBS-8), best passing first.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `current` | boolean | yes | The default model now. |
+| `model` | string | yes |  |
+| `passRate` | number | yes |  |
+| `passes` | boolean | yes | Scores no lower than the current default. |
+| `runAt` | string | yes |  |
+| `toolCallValidity` | number | yes |  |
 
 ### EvalStatusView
 
@@ -11901,28 +11941,35 @@ Trace metadata of one turn: never message text or tool payloads.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `attachmentHashes` | list[string] | no | SHA-256 of each file sent with the turn. |
 | `catalogVersion` | string \| null | no |  |
 | `completionTokens` | integer \| null | no |  |
+| `edited` | boolean | no |  |
 | `errorCode` | string \| null | no |  |
 | `errorDetail` | string \| null | no | Admins only. |
 | `finishedAt` | date-time \| null | no |  |
+| `groundingOutcome` | string \| null | no | grounded, ungrounded or no_figures (CHAT-OBS-2). |
 | `kind` | string | yes |  |
 | `loadMs` | integer \| null | no |  |
 | `model` | string | yes |  |
 | `modelCalls` | integer | no |  |
 | `modelDigest` | string \| null | no |  |
 | `outcome` | string \| null | no |  |
+| `prefsVersion` | integer \| null | no | The version of the person's own instructions the turn used. |
 | `promptTokens` | integer \| null | no |  |
 | `promptVersion` | string | yes |  |
+| `regenerated` | boolean | no |  |
 | `skillId` | string \| null | no |  |
 | `skillVersion` | integer \| null | no |  |
 | `startedAt` | date-time | yes |  |
 | `steps` | list[[TraceStepView](#tracestepview)] | no |  |
+| `stopped` | boolean | no |  |
 | `thinking` | boolean | no |  |
 | `tokensPerSecond` | number \| null | no |  |
 | `toolMs` | integer | no |  |
 | `ttftMs` | integer \| null | no |  |
 | `turnId` | string | yes |  |
+| `unverifiedShare` | number \| null | no | Share of the answer's figures no tool returned. |
 
 ### TurnView
 
@@ -11930,17 +11977,24 @@ One recorded turn: the model, the prompt version, every tool call and result, an
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `attachment_hashes` | list[string] | no | SHA-256 of each file sent with the turn. |
+| `catalog_version` | string \| null | no | The tool catalog's version. |
 | `draft_ids` | list[string] | yes |  |
 | `empty_retry` | boolean | no | The answer was empty and was asked for again without thinking. |
 | `finished_at` | date-time \| null | yes |  |
 | `first_answer_seconds` | number \| null | no | Seconds from the turn's start to the first answer token. |
+| `grounding_outcome` | string \| null | no | grounded, ungrounded or no_figures. |
 | `id` | string | yes |  |
 | `model` | string | yes |  |
+| `model_digest` | string \| null | no | The model's digest (CHAT-OBS-2). |
 | `model_id` | string \| null | no | The catalog id of the model. |
+| `prefs_version` | integer \| null | no | The version of your own instructions the turn used. |
 | `prompt_version` | string | yes |  |
 | `reasoning` | string | no | The model's thinking, never the answer. |
 | `reasoning_seconds` | number | no |  |
 | `reasoning_tokens` | integer | no | Thinking chunks, about one token each. |
+| `skill_id` | string \| null | no |  |
+| `skill_version` | integer \| null | no |  |
 | `started_at` | date-time | yes |  |
 | `status` | string | yes |  |
 | `steps` | integer | yes |  |

@@ -100,6 +100,13 @@ def test_metrics_cases_and_promotion(app, client, people, model, admin_headers, 
     assert rows and rows[0]["turns"] >= 1 and rows[0]["thumbsDownRate"] == 1.0
     cases = client.get(f"{API}/admin/cases", headers=admin_headers).json()
     assert len(cases) == 1 and cases[0]["status"] == "new"
+    # the admin reviews it first: scrubbed text, the model and the prompt version
+    case = client.get(f"{API}/admin/cases/{cases[0]['id']}", headers=admin_headers).json()
+    assert [m["role"] for m in case["messages"]][:2] == ["user", "assistant"]
+    assert "U12345678" not in json.dumps(case) and "*****5678" in json.dumps(case)
+    assert case["model"] and case["promptVersion"]
+    assert client.get(f"{API}/admin/cases/{cases[0]['id']}", headers=alice).status_code == 403
+    assert client.get(f"{API}/admin/cases/case_none", headers=admin_headers).status_code == 404
     promoted = client.post(
         f"{API}/admin/cases/{cases[0]['id']}/promote",
         json={"reason": "by hand"},
@@ -113,6 +120,36 @@ def test_metrics_cases_and_promotion(app, client, people, model, admin_headers, 
     )
     assert "*****5678" in saved.read_text() and "U12345678" not in saved.read_text()
     assert client.get(f"{API}/admin/cases", headers=alice).status_code == 403
+
+
+def test_the_answer_carries_its_speed_and_the_trace_its_versions(app, client, people, model):
+    """CHAT-OBS-2 and CHAT-OBS-3: the answer's info popover figures, and the
+    trace with the versions the turn ran with."""
+    alice = people["alice"]["headers"]
+    cid = _answered(app, client, alice, model, text="Your book holds 3 AAPL.")
+    answer = client.get(f"{API}/conversations/{cid}", headers=alice).json()["messages"][-1]
+    info = answer["meta"]["info"]
+    assert isinstance(info["firstTokenMs"], int) and info["promptVersion"]
+    turns = client.get(f"/api/assistant/conversations/{cid}/turns", headers=alice)
+    assert turns.status_code == 200, turns.text
+    row = turns.json()["items"][-1] if "items" in turns.json() else turns.json()[-1]
+    assert row["catalog_version"] and row["prefs_version"] == 0
+    assert row["grounding_outcome"] == "no_figures"  # "3" is too small to check
+    trace = client.get(f"{API}/turns/{row['id']}/trace", headers=alice).json()
+    assert trace["groundingOutcome"] == "no_figures" and trace["prefsVersion"] == 0
+    assert trace["regenerated"] is False and trace["attachmentHashes"] == []
+
+
+def test_eval_candidates_and_status_show_the_eval(client, people, admin_headers, model):
+    """CHAT-OBS-8 and CHAT-OBS-9: the candidates list and the status's eval."""
+    found = client.get(f"{API}/admin/eval-candidates", headers=admin_headers)
+    assert found.status_code == 200, found.text
+    assert all({"model", "passRate", "passes", "current"} <= set(c) for c in found.json())
+    alice = people["alice"]["headers"]
+    assert client.get(f"{API}/admin/eval-candidates", headers=alice).status_code == 403
+    status = client.get(f"{API}/status", headers=alice).json()
+    assert set(status["eval"]) >= {"verified", "lastRunAt", "passRate"}
+    assert status["effectiveContext"] == status["contextTokens"]
 
 
 def test_the_default_model_needs_an_eval(client, admin_headers, model):

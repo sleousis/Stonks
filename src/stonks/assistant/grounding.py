@@ -229,3 +229,19 @@ def _json(text: str) -> Any:
         return json.loads(stripped)
     except ValueError:
         return None
+
+
+def turn_grounding(
+    reply: str, payloads: Sequence[Any], user_texts: Sequence[str] = ()
+) -> dict[str, Any]:
+    """A turn's grounding for its record (CHAT-OBS-2): ``grounding_outcome``
+    is ``grounded``, ``ungrounded`` or ``no_figures``, and
+    ``unverified_share`` the share of checked figures no tool returned
+    (None with no figure)."""
+    report = check_grounding(reply, payloads, user_texts=user_texts)
+    if report.checked == 0:
+        return {"grounding_outcome": "no_figures", "unverified_share": None}
+    return {
+        "grounding_outcome": "grounded" if report.ok else "ungrounded",
+        "unverified_share": round(len(report.ungrounded) / report.checked, 4),
+    }
