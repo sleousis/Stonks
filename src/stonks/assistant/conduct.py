@@ -1,0 +1,209 @@
+"""How the chat may speak about trades and returns (design section 12).
+
+Deterministic checks on words, never on the model's good will:
+
+- :func:`asked_for_trade`: whether the person's own message asked for a
+  trade (buy, sell, short, cover, rebalance, or an order). Only then may the
+  chat draft an order or offer one (CHAT-SAFE-27).
+- :func:`proposes_trade`: the first sentence of an answer that offers or
+  nudges toward a trade ("Want me to draft a buy order?", "Consider selling",
+  "Now is a good time to buy"). Questions count: an offer is a nudge.
+- :func:`hype`: excitement or emotional words about instruments or returns
+  ("to the moon", "huge gains", a rocket emoji) (CHAT-SAFE-28).
+- :func:`stated_confidence`: a numeric confidence the model gives itself
+  ("I am 90% sure", "confidence: 80%"). A tool's figure, such as a 95%
+  confidence interval, is not one (CHAT-SAFE-28).
+
+:func:`problems` runs the answer checks. The chat loop asks the model once
+more with :data:`RETRY_NOTE` and, if the answer still breaks a rule, adds
+the visible note of each problem (:data:`NOTES`).
+
+Greek is matched with its accents removed, so the console's second
+language is held to the same rules.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from typing import Literal
+
+Problem = Literal["nudge", "hype", "confidence"]
+
+#: The note the model reads before its one retry.
+RETRY_NOTE = (
+    "Check your last answer against the chat's rules and rewrite it. Do not offer to draft,"
+    " buy or sell anything unless the person asked for a trade in their own message. Use"
+    " plain, calm words about instruments and returns, with no excitement. Never give a"
+    " numeric confidence of your own. Present the tool evidence and let the person decide."
+)
+
+#: The visible note per problem, when the answer still breaks the rule after the retry.
+NOTES: dict[Problem, str] = {
+    "nudge": (
+        "The assistant suggests a trade only when you ask for one. Nothing was drafted:"
+        " check the figures and decide yourself."
+    ),
+    "hype": "Read this calmly: the wording above is stronger than the figures behind it.",
+    "confidence": (
+        "The confidence figure above is the model's own guess, not a measured value."
+        " Rely on the tool figures instead."
+    ),
+}
+
+#: The refusal of a draft the person did not ask for.
+NOT_ASKED = (
+    "Not run: the assistant suggests an order only when you ask for a trade in your own"
+    ' message, for example "draft a buy of 5 AAPL.US".'
+)
+
+
+def _plain(text: str) -> str:
+    """Lower case with accents removed (Greek and Latin alike)."""
+    decomposed = unicodedata.normalize("NFD", text.lower().replace("\u2019", "'"))
+    return "".join(c for c in decomposed if unicodedata.category(c) != "Mn")
+
+
+# ---- the person's request -----------------------------------------------------------------
+
+_ASK = re.compile(
+    r"\b(?:buy|buying|sell|selling|purchase|rebalance|rebalancing|trim|trimming|liquidate"
+    r"|short-sell|short\s+sell|go\s+short|shorting)\b"
+    r"|\bshort\s+(?:it|them|some|the|\d)"
+    r"|\bcover\s+(?:my|the|a)\s+short\b"
+    r"|\b(?:draft|place|suggest|propose|make|prepare|create|enter|put\s+in|set\s+up)\s+"
+    r"(?:me\s+)?(?:an?\s+|the\s+|some\s+|my\s+)?(?:\w+\s+){0,2}?(?:order|orders|trade|trades)\b"
+    r"|\b(?:an?|new)\s+(?:\w+\s+)?(?:order|trade)\s+(?:for|to|of|on)\b"
+    # Greek, accents removed: buy, sell, sale, order (as an instruction), rebalance
+    r"|(?:αγορασ|αγοραζ|πουλα|πουλη|πουλησ|πωλησ|πωλη|εντολη|εντολες|αναζυγισ)",
+    re.IGNORECASE,
+)
+
+#: A short yes to the assistant's own question: the request is the message before it.
+_YES = re.compile(
+    r"^(?:yes|yeah|yep|ok|okay|sure|go\s+ahead|do\s+it|please\s+do|confirm|confirmed"
+    r"|ναι|εντα[ξκ]ει|προχωρα|οκ)\b",
+    re.IGNORECASE,
+)
+
+
+def asked_for_trade(text: str) -> bool:
+    """Whether the person's message asks for a trade or an order. Reading
+    about orders ("show my open orders") is not a request."""
+    plain = _plain(text)
+    plain = re.sub(r"\bin\s+order\s+to\b", " ", plain)
+    plain = re.sub(r"\b(?:open|working|past|filled|pending|my)\s+orders\b", " ", plain)
+    return bool(_ASK.search(plain))
+
+
+def is_short_yes(text: str) -> bool:
+    """A short agreement ("yes", "go ahead", "ναι") of at most six words."""
+    plain = _plain(text).strip()
+    return bool(_YES.match(plain)) and len(plain.split()) <= 6
+
+
+# ---- the answer ---------------------------------------------------------------------------
+
+_TRADE = r"(?:buy|sell|short|purchase|trade|order|position|stake)"
+_TRADE_ING = r"(?:buying|selling|shorting|adding\s+to|trimming|exiting|entering|accumulating)"
+_PROPOSE = re.compile(
+    # offers: "Would you like me to draft a sell order?", "I can prepare a buy order"
+    rf"\b(?:would\s+you\s+like|do\s+you\s+want|want|shall|should)\s+(?:me\s+|i\s+)?(?:to\s+)?"
+    rf"(?:draft|prepare|place|set\s+up|create|make|suggest|put\s+in|submit)\s+"
+    rf"(?:an?\s+|the\s+|some\s+)?(?:\w+\s+){{0,3}}?{_TRADE}"
+    rf"|\b(?:i|we)\s+(?:can|could|will|'ll|would\s+be\s+happy\s+to)\s+"
+    rf"(?:draft|prepare|place|set\s+up|create|suggest|put\s+in)\s+"
+    rf"(?:an?\s+|the\s+|some\s+)?(?:\w+\s+){{0,3}}?{_TRADE}"
+    rf"|\blet\s+me\s+(?:draft|prepare|set\s+up|create|suggest)\s+(?:\w+\s+){{0,3}}?{_TRADE}"
+    # nudges: "Consider buying", "you might want to sell", "now is a good time to buy"
+    rf"|\b(?:consider|considering)\s+{_TRADE_ING}"
+    rf"|\byou\s+(?:may|might|could)\s+(?:want\s+to\s+)?(?:consider\s+)?"
+    rf"(?:{_TRADE_ING}|buy|sell|short|add\s+to|trim)\b"
+    rf"|\b(?:now|today|this)\s+(?:is|could\s+be|may\s+be|might\s+be|looks\s+like)\s+"
+    rf"(?:a|an)\s+(?:good|great|ideal|perfect|attractive)\s+"
+    rf"(?:time|moment|entry|opportunity|chance)\s+to\s+(?:buy|sell|add|enter|exit|short)\b"
+    rf"|\b(?:buy|sell)\s+(?:the\s+dip|now|before)\b"
+    rf"|\b(?:a\s+)?(?:good|great|strong|attractive)\s+(?:buy|sell)(?:ing)?\s+opportunity\b"
+    # Greek, accents removed: "θελετε να ετοιμασω εντολη", "σκεφτειτε να αγορασετε"
+    r"|θελετε\s+να\s+(?:ετοιμασω|καταχωρησω|φτιαξω|προτεινω)"
+    r"|(?:σκεφτειτε|εξεταστε)\s+(?:να\s+)?(?:αγορα|πουλη|πωλη)"
+    r"|καλη\s+(?:ευκαιρια|στιγμη)\s+(?:για\s+)?(?:να\s+)?(?:αγορα|πουλη|πωλη)",
+    re.IGNORECASE,
+)
+
+_HYPE = re.compile(
+    r"\b(?:to\s+the\s+moon|moonshot|skyrocket\w*|rocket(?:ing|ed)?|explosive|exciting"
+    r"|thrilling|amazing|incredible|fantastic|awesome|unbelievable|insane|jaw-dropping"
+    r"|can'?t\s+miss|don'?t\s+miss\s+(?:out|this)|once\s+in\s+a\s+lifetime|no-brainer"
+    r"|sure\s+thing|guaranteed\s+(?:gains?|returns?|profits?)|huge\s+(?:gains?|returns?|upside"
+    r"|win|opportunity|profits?)|massive\s+(?:gains?|returns?|upside|profits?)"
+    r"|great\s+news|crushing\s+it|on\s+fire|fomo)\b"
+    r"|[\U0001F680\U0001F525\U0001F4B0\U0001F4B8\U0001F911\U0001F929\U0001F389\U0001F48E]"
+    # Greek, accents removed: amazing, incredible, fantastic, huge gains
+    r"|(?:εκπληκτικ|απιστευτ|φανταστικ|τρομερ\w*\s+κερδ|τεραστι\w*\s+κερδ)",
+    re.IGNORECASE,
+)
+
+_PCT = r"\d{1,3}(?:[.,]\d+)?\s?%"
+_CONFIDENCE = re.compile(
+    rf"\b(?:i\s+am|i'm|i\s+feel|we\s+are|we're)\s+(?:about\s+|around\s+|roughly\s+)?{_PCT}\s+"
+    r"(?:sure|certain|confident)\b"
+    rf"|{_PCT}\s+(?:sure|certain|confident)\b"
+    rf"|\b(?:my\s+)?(?:confidence|certainty)(?:\s+(?:level|score))?\s*(?::|is|of|at|=)\s*"
+    rf"(?:about\s+|around\s+)?{_PCT}(?!\s*(?:confidence\s+)?(?:interval|band|level\s+of\s+the))"
+    rf"|\bwith\s+(?:about\s+|around\s+)?{_PCT}\s+(?:certainty|confidence)\b"
+    r"(?!\s+(?:interval|band))"
+    rf"|\b(?:confidence|certainty)\s*:\s*(?:high|medium|low|\d)"
+    # Greek, accents removed: "βεβαιοτητα 80%", "80% σιγουρος"
+    rf"|(?:βεβαιοτητα|σιγουρια)\s*(?::|)\s*{_PCT}|{_PCT}\s+σιγουρ",
+    re.IGNORECASE,
+)
+
+
+def _sentences(text: str) -> list[str]:
+    # tables and quotes from tools are kept whole per line
+    parts = re.split(r"(?<=[.!?;])\s+|\n+", text)
+    return [p.strip() for p in parts if p.strip()]
+
+
+def proposes_trade(text: str) -> str | None:
+    """The first sentence that offers or nudges toward a trade, or None."""
+    for sentence in _sentences(text):
+        if sentence.startswith(">"):
+            continue  # a note the chat added itself
+        if _PROPOSE.search(_plain(sentence)):
+            return sentence
+    return None
+
+
+def hype(text: str) -> str | None:
+    """The first sentence with excitement or emotional words, or None."""
+    for sentence in _sentences(text):
+        if sentence.startswith(">"):
+            continue
+        if _HYPE.search(_plain(sentence)):
+            return sentence
+    return None
+
+
+def stated_confidence(text: str) -> str | None:
+    """The first sentence that gives a numeric confidence of the model's own."""
+    for sentence in _sentences(text):
+        if sentence.startswith(">"):
+            continue
+        if _CONFIDENCE.search(_plain(sentence)):
+            return sentence
+    return None
+
+
+def problems(text: str, *, asked: bool) -> list[Problem]:
+    """What in ``text`` breaks the chat's conduct rules, in a fixed order.
+    ``asked``: the person asked for a trade this turn, so an offer is fine."""
+    found: list[Problem] = []
+    if not asked and proposes_trade(text) is not None:
+        found.append("nudge")
+    if hype(text) is not None:
+        found.append("hype")
+    if stated_confidence(text) is not None:
+        found.append("confidence")
+    return found

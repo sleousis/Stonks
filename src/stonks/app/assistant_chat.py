@@ -33,6 +33,7 @@ from stonks.app.assistant_chat_build import (
 )
 from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
 from stonks.app.assistant_chat_update import ChatUpdateMixin
+from stonks.app.assistant_shaped import shaped_by
 from stonks.app.assistant_starters import build_starters
 from stonks.app.assistant_views import (
     AssistantResumeRequest,
@@ -1613,6 +1614,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             "totalTokens": (state.prompt_tokens + state.completion_tokens) or None,
             "promptVersion": PROMPT_VERSION,
         }
+        # what shaped the answer, for its info popover (CHAT-SAFE-30)
+        meta["info"].update(shaped_by(self, plan, state))
         if state.changes or state.draft_ids:
             outcome = {
                 "runId": plan.turn_id,

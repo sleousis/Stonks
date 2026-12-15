@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
+from stonks.app.draft_no_short import short_refusal
 from stonks.app.drain_gates import APPROVAL_HELD_MESSAGE
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.manual_orders import (
@@ -367,6 +368,15 @@ class OrderDraftService:
                         + (f": {gate.reason}" if gate.reason else " (research only)")
                     )
                 self._paper_until_soak(state, pid)
+            self._no_short(
+                state,
+                source,
+                pid,
+                body.ticker,
+                body.side,
+                body.quantity,
+                retry=(principal.user_id, body.retry_key),
+            )
             with self._ctx.lake() as lake, state.transaction():
                 try:
                     draft, _ = create_draft(
@@ -430,6 +440,15 @@ class OrderDraftService:
                         + (f": {gate.reason}" if gate.reason else " (research only)")
                     )
                 self._paper_until_soak(state, pid)
+            self._no_short(
+                state,
+                source,
+                pid,
+                old["ticker"],
+                old["side"],
+                float(old["quantity"]),
+                retry=(principal.user_id, f"{RECHECK_PREFIX}{draft_id}"[:120]),
+            )
             with self._ctx.lake() as lake, state.transaction():
                 try:
                     draft, created = create_draft(
@@ -654,6 +673,31 @@ class OrderDraftService:
     def _costs(self) -> OrderCostEstimator:
         """The cost model the drafts' estimates come from."""
         return OrderCostEstimator.from_settings(self._ctx.settings)
+
+    def _no_short(
+        self,
+        state: Any,
+        source: DraftSource,
+        portfolio_id: str,
+        ticker: str,
+        side: str,
+        quantity: float,
+        *,
+        retry: tuple[str, str],
+    ) -> None:
+        """CHAT-SAFE-31: draft_order (the assistant's and MCP's) never opens
+        a short: a sell larger than the free held position is refused. A
+        retry of a draft already made returns that draft, unchecked."""
+        if source == "console":
+            return
+        made = state.sql(
+            "SELECT 1 FROM order_drafts WHERE owner_id = ? AND retry_key = ?", list(retry)
+        )
+        if made:
+            return
+        refusal = short_refusal(state, portfolio_id, ticker, side, quantity)
+        if refusal is not None:
+            raise DraftConflict(refusal, code="would_short")
 
     def _paper_until_soak(self, state: Any, portfolio_id: str) -> None:
         """CHAT-SAFE-32: until the chat's first soak period ends (an admin

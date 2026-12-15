@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "A calmer assistant that waits for you to ask"
+el = "Ένας πιο ήρεμος βοηθός που περιμένει να ρωτήσετε"
+
+[body]
+en = "The assistant suggests buying or selling only when you ask, never more than you own, in calm words and with no guess at how sure it is. Tap the i next to an answer to see what shaped it: the skill, your instructions, your files and the tools it used."
+el = "Ο βοηθός προτείνει αγορά ή πώληση μόνο όταν το ζητήσετε, ποτέ περισσότερα από όσα έχετε, με ήρεμα λόγια και χωρίς να μαντεύει πόσο σίγουρος είναι. Πατήστε το i δίπλα σε μια απάντηση για να δείτε τι τη διαμόρφωσε: τη δεξιότητα, τις οδηγίες σας, τα αρχεία σας και τα εργαλεία που χρησιμοποίησε."
