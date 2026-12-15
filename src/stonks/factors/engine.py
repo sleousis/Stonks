@@ -280,7 +280,7 @@ def _wide(
     """The panel of an :func:`evaluate_long` frame over a non-empty
     :func:`prepare_bars` frame."""
     if start is not None:
-        long = long[long["timestamp"] >= pd.Timestamp(start)]
+        long = pd.DataFrame(long.loc[long["timestamp"] >= pd.Timestamp(start)])
     wide = long.pivot_table(
         index="timestamp", columns="ticker", values="value", aggfunc="first", dropna=False
     )
@@ -343,8 +343,8 @@ def panel_from_lake(node: Node, lake: Any, request: PanelRequest) -> pd.DataFram
 
 
 def _say_fallbacks(node: Node, long: pd.DataFrame) -> None:
-    flagged = long["group_fallback"].fillna(False).astype(bool)
-    if bool(flagged.any()):
+    flagged = long["group_fallback"].fillna(False).to_numpy(dtype=bool)
+    if flagged.any():
         _log.info(
             "factor.group_fallback",
             expression=str(node),
