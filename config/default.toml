@@ -501,6 +501,10 @@ embargo_bars = 0
 # result. `--no-preflight` / `--strict` and the API fields override these.
 preflight = true
 strict_preflight = false           # true: every warning is an error
+# A lab run, sweep, Studio lab run or verify that ran at least this many
+# minutes tells the person who started it when it ends, on the channels they
+# chose (web push, Telegram). 0 turns the notice off.
+finish_notice_minutes = 2
 
 [lab.walk_forward]
 # Defaults for `stonks lab run --walk-forward` (CLI flags override).
@@ -1347,6 +1351,7 @@ log_days = 90
 log_dirs = []
 sign_in_days = 90                 # login attempts, ended sessions, expired API tokens (at least 90)
 engine_telemetry_days = 365       # intraday P&L snapshots, status and latency of stopped engines
+lab_job_days = 180                # finished lab jobs with their results; the trial ledger is kept forever
 quarantine_days = 730
 ingest_run_days = 730
 option_quote_days = 0             # days of option quotes kept; 0 keeps every day

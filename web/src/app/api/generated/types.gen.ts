@@ -10527,6 +10527,10 @@ export type Job = {
      * Updated At
      */
     updated_at?: string | null;
+    /**
+     * Wait Reason
+     */
+    wait_reason?: 'queue' | 'lab_worker' | 'own_limit' | 'restart' | null;
 };
 
 /**
@@ -10569,6 +10573,10 @@ export type JobEvent = {
     progress: number;
     progress_tree?: JobProgressOutput | null;
     /**
+     * Queue Position
+     */
+    queue_position?: number | null;
+    /**
      * Reason
      */
     reason?: 'timeout' | 'untracked' | null;
@@ -10596,6 +10604,10 @@ export type JobEvent = {
      * Updated At
      */
     updated_at?: string | null;
+    /**
+     * Wait Reason
+     */
+    wait_reason?: 'queue' | 'lab_worker' | 'own_limit' | 'restart' | null;
 };
 
 /**

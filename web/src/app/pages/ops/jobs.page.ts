@@ -452,7 +452,7 @@ function toRow(job: Job, active: boolean): Row {
   const steps: ProgressStep[] = f.steps ?? [];
   let line: string | null = null;
   const stalled = active && job.status === 'running' && !!f.stalled_since;
-  if (job.status === 'queued') line = queuedText(f.lane, job.queue_position);
+  if (job.status === 'queued') line = queuedText(f.lane, job.queue_position, job.wait_reason);
   else if (stalled) line = serverStalledText(stalledSeconds(job, f), f.stalled_step ?? null);
   else if (steps.length) line = pathLine(steps);
   else if (active) line = job.message ?? null;

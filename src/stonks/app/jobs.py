@@ -106,6 +106,7 @@ from stonks.core.progress import (
 )
 from stonks.ingest.redact import format_exception, redact_secrets
 from stonks.lab.offload.executor import InProcessLabExecutor, LabExecutor
+from stonks.lab.offload.queue import WORKER_EXECUTOR
 from stonks.logging import get_logger
 from stonks.store.failures import storage_failure
 from stonks.store.state import SqliteState
@@ -120,6 +121,12 @@ JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled", "in
 #: at its next safe point, records a cursor and resumes from it after the
 #: start; ``rerun`` is short and idempotent: it is parked and run again.
 RestartPolicy = Literal["wait", "checkpoint", "rerun"]
+#: Why a queued job has not started (REQ-LAB-PAR-7): ``queue``, other jobs
+#: are ahead of it in its lane; ``lab_worker``, it waits for a lab worker
+#: process; ``own_limit``, its owner already runs as many lab jobs as the
+#: fairness cap allows; ``restart``, it was asked for while the app prepared
+#: to restart, or parked for one, and starts after it.
+WaitReason = Literal["queue", "lab_worker", "own_limit", "restart"]
 RESTART_POLICIES: tuple[str, ...] = ("wait", "checkpoint", "rerun")
 TERMINAL_STATUSES: frozenset[str] = frozenset({"succeeded", "failed", "cancelled", "interrupted"})
 
@@ -257,8 +264,12 @@ class Job(BaseModel):
     parked: bool = False
     #: A queued job's place in its lane's queue (1 starts next), trading
     #: work first, then oldest first. ``null`` once it runs, for held or
-    #: parked jobs and for jobs a lab worker runs (REQ-API-JOBS-7).
+    #: parked jobs (REQ-API-JOBS-7). A job for a lab worker counts the
+    #: worker jobs queued before it.
     queue_position: int | None = None
+    #: Why a queued job waits (REQ-LAB-PAR-7, :data:`WaitReason`); ``null``
+    #: once it runs or when the reason is not known.
+    wait_reason: WaitReason | None = None
 
     @property
     def is_terminal(self) -> bool:
@@ -311,6 +322,12 @@ class JobStore:
         #: A queued job's place in its lane's queue, or ``None``; the job
         #: runner that owns this store sets it (``Job.queue_position``).
         self.queue_position: Callable[[str], int | None] | None = None
+        #: Why a queued job this process runs waits, or ``None``; the job
+        #: runner sets it (``Job.wait_reason``).
+        self.wait_reason: Callable[[str], WaitReason | None] | None = None
+        #: Called with a job's id once :meth:`finish` moved it to its end;
+        #: the job runner sets it (:meth:`JobRunner.add_finish_listener`).
+        self.on_finish: Callable[[str], None] | None = None
 
     def _state(self) -> SqliteState:
         return SqliteState(self._path)
@@ -481,12 +498,18 @@ class JobStore:
         result_json = None if result is None else json.dumps(to_jsonable(result), allow_nan=False)
         progress_sql = ", progress=1" if status == "succeeded" else ""
         with self._state() as s:
-            s.execute(
+            moved = s.execute(
                 "UPDATE jobs SET status=?, result_json=?, error=?, error_detail=?, "
                 "progress_json=COALESCE(?, progress_json), "
                 f"finished_at=?{progress_sql} WHERE id=? AND status IN ('queued', 'running')",
                 [status, result_json, error, error_detail, progress_json, _now(), job_id],
-            )
+            ).rowcount
+        hook = self.on_finish
+        if moved and hook is not None:
+            try:
+                hook(job_id)
+            except Exception as exc:  # a listener never fails the finish write
+                _log.warning("job.finish_listener_failed", job_id=job_id, error=str(exc))
 
     def cancel(self, job_id: str) -> Job:
         with self._state() as s:
@@ -562,27 +585,18 @@ class JobStore:
             )
         return self._job(rows[0]) if rows else None
 
-    def prune(self, *, older_than: datetime) -> int:
+    def prune(
+        self,
+        *,
+        older_than: datetime,
+        kinds: Iterable[str] | None = None,
+        skip_kinds: Iterable[str] = (),
+    ) -> int:
         """Delete finished jobs that ended before ``older_than`` and remember
-        their ids (404 ``job_expired``). Queued and running jobs stay."""
-        cutoff = older_than.astimezone(UTC).isoformat(timespec="microseconds")
-        now = _now()
-        with self._state() as s, s.transaction():
-            rows = s.sql(
-                "SELECT id FROM jobs WHERE status IN ('succeeded', 'failed', 'cancelled')"
-                " AND COALESCE(finished_at, created_at) < ?",
-                [cutoff],
-            )
-            ids = [r["id"] for r in rows]
-            for start in range(0, len(ids), 500):
-                chunk = ids[start : start + 500]
-                marks = ", ".join("?" for _ in chunk)
-                s.execute(f"DELETE FROM jobs WHERE id IN ({marks})", chunk)
-                s.con.executemany(
-                    "INSERT OR IGNORE INTO pruned_jobs (id, pruned_at) VALUES (?, ?)",
-                    [(i, now) for i in chunk],
-                )
-        return len(ids)
+        their ids (404 ``job_expired``). Queued and running jobs stay.
+        ``kinds`` limits it to those kinds, ``skip_kinds`` leaves those."""
+        with self._state() as s:
+            return prune_finished_jobs(s, older_than=older_than, kinds=kinds, skip_kinds=skip_kinds)
 
     def _job(self, row: Any, *, tree: bool = False) -> Job:
         try:
@@ -593,9 +607,33 @@ class JobStore:
         job = _row_to_job(
             row, tree=tree, cancellable_kind=self.cancellable_kind, stall_after=stall_after
         )
-        if job.status == "queued" and self.queue_position is not None:
-            job.queue_position = self.queue_position(job.id)
+        if job.status != "queued":
+            return job
+        if job.held or job.parked:
+            job.wait_reason = "restart"
+        elif row["executor"] == WORKER_EXECUTOR:
+            job.wait_reason = "lab_worker"
+            job.queue_position = self._worker_place(job.id)
+        else:
+            if self.queue_position is not None:
+                job.queue_position = self.queue_position(job.id)
+            if self.wait_reason is not None:
+                job.wait_reason = self.wait_reason(job.id)
         return job
+
+    def _worker_place(self, job_id: str) -> int | None:
+        """A queued worker job's place among the queued worker jobs, oldest
+        first, the order a lab worker claims them in."""
+        with self._state() as s:
+            rows = s.sql(
+                "SELECT COUNT(*) FROM jobs q, jobs j WHERE j.id = ? AND q.executor = ?"
+                " AND q.status = 'queued' AND q.held_at IS NULL AND q.parked_at IS NULL"
+                " AND (q.created_at < j.created_at"
+                " OR (q.created_at = j.created_at AND q.rowid <= j.rowid))",
+                [job_id, WORKER_EXECUTOR],
+            )
+        place = int(rows[0][0]) if rows else 0
+        return place or None
 
     def executor_of(self, job_id: str) -> str:
         """Who runs the job: ``"local"`` (this process) or ``"worker"``."""
@@ -705,6 +743,51 @@ class JobStore:
             offset=offset,
             next_cursor=next_cursor,
         )
+
+
+def prune_finished_jobs(
+    s: SqliteState,
+    *,
+    older_than: datetime,
+    kinds: Iterable[str] | None = None,
+    skip_kinds: Iterable[str] = (),
+    dry_run: bool = False,
+) -> int:
+    """Delete the finished jobs of ``s`` that ended before ``older_than``
+    (of ``kinds`` when given, never of ``skip_kinds``) and remember their
+    ids, so they answer 404 ``job_expired``. Their stored result and
+    progress tree go with the row. Nothing else is touched: the trial
+    ledger keeps every run (REQ-LAB-LEDG-9). Returns the count; a
+    ``dry_run`` only counts."""
+    cutoff = older_than.astimezone(UTC).isoformat(timespec="microseconds")
+    where = (
+        "status IN ('succeeded', 'failed', 'cancelled') AND COALESCE(finished_at, created_at) < ?"
+    )
+    params: list[Any] = [cutoff]
+    if kinds is not None:
+        wanted = sorted(set(kinds))
+        if not wanted:
+            return 0
+        where += f" AND kind IN ({', '.join('?' for _ in wanted)})"
+        params.extend(wanted)
+    skipped = sorted(set(skip_kinds))
+    if skipped:
+        where += f" AND kind NOT IN ({', '.join('?' for _ in skipped)})"
+        params.extend(skipped)
+    now = _now()
+    with s.transaction():
+        ids = [r["id"] for r in s.sql(f"SELECT id FROM jobs WHERE {where}", params)]
+        if dry_run:
+            return len(ids)
+        for start in range(0, len(ids), 500):
+            chunk = ids[start : start + 500]
+            marks = ", ".join("?" for _ in chunk)
+            s.execute(f"DELETE FROM jobs WHERE id IN ({marks})", chunk)
+            s.con.executemany(
+                "INSERT OR IGNORE INTO pruned_jobs (id, pruned_at) VALUES (?, ?)",
+                [(i, now) for i in chunk],
+            )
+    return len(ids)
 
 
 class JobParked(BaseException):  # a signal, not an error
@@ -1095,7 +1178,7 @@ class JobRunner:
         secrets: Callable[[], Iterable[str]] = tuple,
         retry_delays: Sequence[float] = DEFAULT_RETRY_DELAYS,
         lab_executor: LabExecutor | None = None,
-        progress_interval: float = 0.5,
+        progress_interval: float = 0.25,
         heartbeat_seconds: float = 15.0,
     ) -> None:
         """``max_workers`` bounds the general pool (unlocked jobs); every
@@ -1106,10 +1189,16 @@ class JobRunner:
         instead (roadmap 14.9); the default runs everything here.
         ``progress_interval`` and ``heartbeat_seconds`` pace the progress
         writer (at most one write per job per interval, and a heartbeat
-        while nothing moves)."""
+        while nothing moves). The interval is short enough that a change
+        reaches the console within 1 second (REQ-LAB-PERF-3,
+        ``tests/unit/test_progress_latency.py``)."""
         self._store = store
         store.cancellable_kind = self._cancellable_kind
         store.queue_position = self.queue_position
+        store.wait_reason = self.wait_reason
+        store.on_finish = self._finished
+        #: Called with a job's id once it ended (:meth:`add_finish_listener`).
+        self._finish_listeners: list[Callable[[str], None]] = []
         self._writer = ProgressWriter(
             store, interval=progress_interval, beat_seconds=heartbeat_seconds
         )
@@ -1167,6 +1256,23 @@ class JobRunner:
     @property
     def lab_executor(self) -> LabExecutor:
         return self._lab_executor
+
+    def add_finish_listener(self, listener: Callable[[str], None]) -> None:
+        """Call ``listener(job_id)`` each time a job of this runner's store
+        ends through :meth:`JobStore.finish`: here, or on a lab worker whose
+        result lands through this store (the lab finish notice,
+        REQ-LAB-PROG-11). A listener that raises is logged and skipped."""
+        with self._guard:
+            self._finish_listeners.append(listener)
+
+    def _finished(self, job_id: str) -> None:
+        with self._guard:
+            listeners = list(self._finish_listeners)
+        for listener in listeners:
+            try:
+                listener(job_id)
+            except Exception as exc:
+                _log.warning("job.finish_listener_failed", job_id=job_id, error=str(exc))
 
     def set_start_gate(self, gate: StartGate | None) -> None:
         """``gate(kind, owner_id)`` says whether a queued job may start now.
@@ -1531,6 +1637,15 @@ class JobRunner:
                 1 for other in self._queued.values() if other[0] == lane and other[1:] < (rank, seq)
             )
         return ahead + 1
+
+    def wait_reason(self, job_id: str) -> WaitReason | None:
+        """Why ``job_id`` waits here: ``own_limit`` while the start gate
+        holds it back, ``queue`` while it waits in its lane, else ``None``
+        (REQ-LAB-PAR-7)."""
+        with self._guard:
+            if job_id in self._deferred:
+                return "own_limit"
+            return "queue" if job_id in self._queued else None
 
     def lane_waiting(self, lane: str) -> int:
         """Work queued on ``lane`` that has not started yet: lane jobs and

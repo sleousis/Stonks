@@ -902,6 +902,10 @@ class LabSettings(BaseModel):
     fairness: LabFairnessSettings = LabFairnessSettings()
     #: ``[lab.lockbox]``: the final holdout window (owner LAB2).
     lockbox: LockboxSettings = LockboxSettings()
+    #: A lab run, sweep, Studio lab run or verify that ran at least this many
+    #: minutes tells the person who started it when it ends (web push or
+    #: Telegram, by their settings; REQ-LAB-PROG-11). 0 turns it off.
+    finish_notice_minutes: float = Field(default=2.0, ge=0, le=1440)
 
 
 class AuditConfig(BaseModel):

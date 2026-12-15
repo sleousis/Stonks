@@ -129,8 +129,17 @@ describe('progress words', () => {
     expect(prunedText(12, 'trial')).toBe('and 12 earlier trials');
     expect(queuedText(null)).toBe('Waiting for a worker');
     expect(queuedText('lake_write')).toBe('Waiting for the lake writer');
-    expect(queuedText(null, 2)).toBe('Waiting for a worker, number 2 in line');
+    expect(queuedText(null, 1)).toBe('Waiting for a worker, next in line');
+    expect(queuedText(null, 2)).toBe('Waiting for a worker, 1 job ahead');
+    expect(queuedText('lake_write', 3, 'queue')).toBe('Waiting for the lake writer, 2 jobs ahead');
     expect(queuedText('tick')).toBe('Waiting for the trading run lane');
+  });
+
+  it('says why a queued lab job waits and its place in line (REQ-LAB-PAR-7)', () => {
+    expect(queuedText(null, 3, 'lab_worker')).toBe('Waiting for a lab worker, 2 jobs ahead');
+    expect(queuedText(null, 1, 'lab_worker')).toBe('Waiting for a lab worker, next in line');
+    expect(queuedText(null, 2, 'own_limit')).toBe('Waiting for one of your lab jobs to end');
+    expect(queuedText(null, null, 'restart')).toBe('Starts after the update');
   });
 
   it('announces the task and the deepest step, never a percent', () => {

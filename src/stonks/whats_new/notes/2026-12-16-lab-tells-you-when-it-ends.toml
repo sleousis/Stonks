@@ -1,0 +1,10 @@
+kind = "better"
+link = "/lab"
+
+[title]
+en = "The lab tells you when a long test is done"
+el = "Το εργαστήριο σας ειδοποιεί όταν τελειώσει μια μεγάλη δοκιμή"
+
+[body]
+en = "When a test of a strategy takes more than two minutes, you get a message when it ends, on your phone or in Telegram as you chose, saying whether the strategy held up, with a link to the result. A test that waits its turn now says why, for example how many tests are ahead of it."
+el = "Όταν μια δοκιμή στρατηγικής κρατά πάνω από δύο λεπτά, λαμβάνετε μήνυμα μόλις τελειώσει, στο κινητό ή στο Telegram, όπως έχετε επιλέξει, με το αν άντεξε η στρατηγική και έναν σύνδεσμο στο αποτέλεσμα. Μια δοκιμή που περιμένει τη σειρά της λέει πλέον γιατί, για παράδειγμα πόσες δοκιμές είναι μπροστά της."
