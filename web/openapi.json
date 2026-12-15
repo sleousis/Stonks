@@ -2048,6 +2048,60 @@
         "title": "AuthCheck",
         "type": "object"
       },
+      "AwayItemView": {
+        "description": "One thing that happened in or for a chat while you were away (CHAT-FAIL-25).",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "answer_finished",
+              "answer_failed",
+              "draft_expired",
+              "draft_approved",
+              "draft_rejected",
+              "lab_finished",
+              "lab_failed",
+              "halt_opened"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it was about: a ticker, a strategy or a halt's scope.",
+            "title": "Label"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The turn, draft, lab run or halt id.",
+            "title": "Ref"
+          }
+        },
+        "required": [
+          "kind",
+          "at"
+        ],
+        "title": "AwayItemView",
+        "type": "object"
+      },
       "BackfillDayView": {
         "properties": {
           "calls": {
@@ -35705,6 +35759,17 @@
             "title": "Fx Missing",
             "type": "array"
           },
+          "live": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live"
+          },
           "mwr": {
             "anyOf": [
               {
@@ -57403,34 +57468,42 @@
         "type": "object"
       },
       "WhileAwayView": {
+        "description": "What happened since you last saw this chat (CHAT-FAIL-25), oldest first.",
         "properties": {
-          "answers": {
-            "default": 0,
-            "title": "Answers",
-            "type": "integer"
+          "afterMessageId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last message you saw: the lines show after it. None: before the first.",
+            "title": "Aftermessageid"
           },
-          "failed": {
-            "default": 0,
-            "title": "Failed",
-            "type": "integer"
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AwayItemView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "seenAt": {
+            "description": "When you last saw the chat.",
+            "format": "date-time",
+            "title": "Seenat",
+            "type": "string"
           },
           "sinceSeq": {
+            "description": "The last event you saw.",
             "title": "Sinceseq",
-            "type": "integer"
-          },
-          "suggestedOrders": {
-            "default": 0,
-            "title": "Suggestedorders",
-            "type": "integer"
-          },
-          "waiting": {
-            "default": 0,
-            "title": "Waiting",
             "type": "integer"
           }
         },
         "required": [
-          "sinceSeq"
+          "sinceSeq",
+          "seenAt"
         ],
         "title": "WhileAwayView",
         "type": "object"
@@ -57686,7 +57759,22 @@
             "title": "Kind",
             "type": "string"
           },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The values the template takes.",
+            "title": "Params",
+            "type": "object"
+          },
+          "template": {
+            "default": "",
+            "description": "The English catalogue text with {named} values, for translation.",
+            "title": "Template",
+            "type": "string"
+          },
           "text": {
+            "description": "The starter in English, values filled in.",
             "title": "Text",
             "type": "string"
           }
@@ -61071,6 +61159,102 @@
           "assistant"
         ],
         "x-permission": "data.read"
+      }
+    },
+    "/api/assistant/conversations/{conversation_id}/away": {
+      "get": {
+        "description": "What happened since you last saw this conversation: answers, suggested\norders, lab runs and halts, oldest first. Null when nothing did or you\nnever saw it. Read it before marking the conversation seen.",
+        "operationId": "getAssistantConversationAway",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WhileAwayView"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Getassistantconversationaway"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "While Away",
+        "tags": [
+          "assistant"
+        ]
       }
     },
     "/api/assistant/conversations/{conversation_id}/branch-impact": {
@@ -97319,6 +97503,96 @@
         "x-permission": "orders.approve"
       }
     },
+    "/api/orders/drafts/{draft_id}/recheck": {
+      "post": {
+        "description": "Draft an expired suggestion, or one whose price moved, again at a\nfresh quote. The new draft goes through the same price band and caps\nand needs its own review; the old one can never be approved. Asking\ntwice returns the same new draft.",
+        "operationId": "recheckOrderDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDraftView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Recheck Order Draft",
+        "tags": [
+          "orders"
+        ],
+        "x-permission": "portfolio.trade"
+      }
+    },
     "/api/orders/drafts/{draft_id}/reject": {
       "post": {
         "operationId": "rejectOrderDraft",
@@ -120120,6 +120394,14 @@
       "meaning": "The server is low on disk, so uploads are paused.",
       "refusal": false,
       "status": 507
+    },
+    {
+      "action": "Review the draft in Approvals.",
+      "code": "draft_not_recheckable",
+      "generic": false,
+      "meaning": "Only an expired draft, or one whose price moved, can be checked again.",
+      "refusal": false,
+      "status": 409
     },
     {
       "action": "Make a new draft.",
