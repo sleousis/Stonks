@@ -81,7 +81,9 @@ describe('NotificationsPage', () => {
     const req = await nextRequest(http, '/api/notifications');
     req.flush(feed);
     // The setup card reads the preferences of anyone who may set their own.
-    if (allowed) (await nextRequest(http, '/api/notifications/preferences')).flush(prefs);
+    if (TestBed.inject(SessionService).can('notifications.self')) {
+      (await nextRequest(http, '/api/notifications/preferences')).flush(prefs);
+    }
     await tick();
     fixture.detectChanges();
     return { el: fixture.nativeElement as HTMLElement, req };
