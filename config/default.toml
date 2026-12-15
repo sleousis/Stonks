@@ -329,6 +329,14 @@ enabled = true
 fills = 20                         # newest filled real-money orders measured
 band_bps = 5.0                     # bps of traded value that are still fine
 
+[production.live.return_gap_alert]
+# Tell a portfolio's owner when the part of the gap between its real result
+# and its replayed test that no cause explains passes limit_pct of its value
+# over a run of sessions. An alarm only, trading goes on (REQ-LEAD-GAP-11).
+enabled = true
+sessions = 20                      # sessions added up
+limit_pct = 0.5                    # percent of the value at the start of the run
+
 [production.live.reconcile]
 # The end-of-day check's cash and statement comparisons (roadmap 19.15).
 compare_cash = true

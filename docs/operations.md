@@ -800,6 +800,7 @@ The scheduler runs the delivery worker, and `stonks serve` runs it while no sche
 | `risk` | Halts, limits, broker drift and failures. | high on real money |
 | `risk` | A live stage moved: the owner, and the admins when real money is involved. | high when real money is left, else normal |
 | `risk` | Live orders cost more than the cost model expects over the newest 20 fills (`[production.live.tca_alert]`): the owner and the admins. | normal |
+| `risk` | The part of a real result's gap to its replayed test that no cause explains passed 0.5% of its value over 20 sessions (`[production.live.return_gap_alert]`): the owner only, once per run, with the dates that carry most of it. Not sent yet, because no replayed test is stored per session (REQ-LEAD-GAP-1). | normal |
 | `briefing` | The assistant's morning note, with its own switches apart from `system`. A teaser that opens the briefing's own conversation. | normal |
 
 A delivery older than its category allows is marked `expired` and never sent, on any channel, whether it waited for a retry or for quiet hours: `signal`, `price_alert` and `briefing` 12 hours, the rest 24 hours (`TTL_SECONDS` in `notify/events.py`).
