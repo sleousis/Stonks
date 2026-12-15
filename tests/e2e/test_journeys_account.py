@@ -378,12 +378,13 @@ def test_help_task_cards_open_the_page_that_does_the_task(browse, stack, viewpor
     v = sign_in(browse, person)
     page = v.go("/help/glossary")
     tasks = page.locator("section", has=page.get_by_role("heading", name="How do I"))
-    expect(tasks.locator("li.task")).to_have_count(6)
+    expect(tasks.locator("li.task")).to_have_count(7)
     expect(page.get_by_role("heading", name="Words and figures")).to_be_visible()
     v.check_page(f"help-{who}")
 
     cards = [
         ("Stop trading at once", "Open Stop and resume", r"/ops/halts$"),
+        ("Know what to do when something stops", "Open the steps", r"/help/runbooks$"),
         ("Approve or reject a trade", "Open Approvals", r"/orders/approvals"),
         ("Follow a strategy", "Open Strategies", r"/strategies$"),
         ("Trade with real money", "Open Going live", r"/going-live"),
