@@ -101,3 +101,19 @@ def test_the_turn_emits_the_widget_and_keeps_it(tmp_path):
     assert widget["kind"] == "price_chart" and widget["toolCallId"] == "b1"
     caller = next(m for m in h.store.all_messages(cid) if m.tool_calls)
     assert caller.meta["widgets"][0]["kind"] == "price_chart"
+
+
+def test_backtest_and_forecast_results_carry_their_label():
+    """CHAT-GRND-11: a backtest widget says "backtest, not a promise" and a
+    forecast widget "model forecast", whatever shaper drew it."""
+    runs = [{"id": f"r{i}", "sharpe": 1.0 + i / 10} for i in range(3)]
+    for tool in ("list_draft_backtests", "list_ledger_runs", "run_options_backtest"):
+        w = widgets.shape(tool, {}, {"items": runs}, tool_call_id="c", rows=5)
+        assert w is not None and w["caption"]["label"] == "backtest", tool
+    fc = [{"date": "2027-01-04", "value": 1.2}, {"date": "2027-01-05", "value": 1.3}]
+    w = widgets.shape("get_vol_forecast", {}, {"rows": fc}, tool_call_id="c", rows=5)
+    assert w is not None and w["caption"]["label"] == "model_forecast"
+    w = widgets.shape("get_insights", {}, {"forecast": True, "rows": fc}, tool_call_id="c", rows=5)
+    assert w is not None and w["caption"]["label"] == "model_forecast"
+    plain = widgets.shape("list_fills", {}, {"items": runs}, tool_call_id="c", rows=5)
+    assert plain is not None and "caption" not in plain

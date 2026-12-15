@@ -30,11 +30,20 @@ import re
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
 from typing import Any
 
 import anyio
+from anyio import to_thread
 
 from stonks.assistant import catalog, honesty, widgets
+from stonks.assistant.chat_grounding import (
+    ToolData,
+    asked_date,
+    build_grounding,
+    grounding_metrics,
+    timed_out,
+)
 from stonks.assistant.chat_store import ChatStore, MessageRow
 from stonks.assistant.context import estimate_tokens, fit_history, shorten, tools_tokens
 from stonks.assistant.errors import ModelTimeout
@@ -118,6 +127,9 @@ BUSY_MARKERS = (
 )
 
 META_TOOLS = catalog.META_TOOLS
+#: The grounding check's budget once the answer is written (a cold exchange
+#: calendar takes about 3.5 s to load once per process).
+GROUNDING_SECONDS = 8.0
 
 
 class SessionRevoked(RuntimeError):
@@ -204,6 +216,10 @@ class TurnState:
     usage: dict[str, Any] | None = None
     #: The prompt tokens of the last model call (context use).
     last_prompt_tokens: int = 0
+    #: Read calls of the turn and the as_of each used (CHAT-GRND-9).
+    pit: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    #: The grounding check's turn columns (admin metrics), once it ran.
+    grounding_metrics: dict[str, Any] = field(default_factory=dict[str, Any])
 
     def carry(self) -> dict[str, Any]:
         """What the second half of a paused turn must still know, as plain
@@ -216,6 +232,7 @@ class TurnState:
             "changes": self.changes,
             "not_checked": self.not_checked,
             "draft_ids": self.draft_ids,
+            "pit": self.pit,
         }
 
     @classmethod
@@ -228,6 +245,7 @@ class TurnState:
             changes=list(c.get("changes", [])),
             not_checked=list(c.get("not_checked", [])),
             draft_ids=list(c.get("draft_ids", [])),
+            pit=list(c.get("pit", [])),
         )
 
 
@@ -312,6 +330,8 @@ class ChatTurn:
         self._call_chars = 0
         self._call_first: float | None = None
         self._usage_at: float | None = None
+        #: The past day the person asks about, if any (CHAT-GRND-9).
+        self._asked_on: date | None = None
 
     # ---- emitting ---------------------------------------------------------------
 
@@ -331,6 +351,7 @@ class ChatTurn:
             _log.warning("assistant.tools_failed", error=type(exc).__name__)
             all_infos = {}
         self._all_infos = all_infos
+        self._asked_on = self._asked_date()
         if self.input.resume is not None:
             await self._resume(all_infos)
             if self.state.ending:
@@ -360,6 +381,8 @@ class ChatTurn:
                 self.emit("step_finished", {"stepName": name})
                 continue
             self._finish_answer(turn)
+            if self.state.ending == "answered":
+                await self._ground()
             self.emit("step_finished", {"stepName": name})
             return self.state
         # out of steps: one last call with no tools for a summary
@@ -809,7 +832,117 @@ class ChatTurn:
             turn = None
         if turn is not None:
             self._close_text(status="complete")
+            await self._ground()
         self.state.ending = ending
+
+    # ---- grounding (CHAT-GRND) -----------------------------------------------------
+
+    def _asked_date(self) -> date | None:
+        """The past day the person's message asks about (CHAT-GRND-9)."""
+        mid = self.input.user_message_id
+        row = self._store.message(mid) if mid is not None else None
+        if row is None or row.role != "user":
+            return None
+        today = datetime.fromtimestamp(self._wall_ms() / 1000, UTC).date()
+        return asked_date(row.content, today)
+
+    def _pit_arguments(self, info: ToolInfo, arguments: dict[str, Any]) -> None:
+        """A question about a past day passes that day as ``as_of`` to every
+        read tool that takes one, and records which tools could not
+        (CHAT-GRND-9)."""
+        props = info.parameters.get("properties") or {}
+        takes = isinstance(props, dict) and "as_of" in props
+        if self._asked_on is not None and takes and not arguments.get("as_of"):
+            arguments["as_of"] = self._asked_on.isoformat()
+        used = arguments.get("as_of") if takes else None
+        self.state.pit.append(
+            {"tool": info.name, "label": _label(info.name), "asOf": str(used) if used else None}
+        )
+
+    def _turn_data(self) -> tuple[list[ToolData], list[str]]:
+        """The tool rows the model saw in this turn (and the first half of a
+        paused one), with their arguments, and the person's messages."""
+        ids = {self.input.turn_id}
+        current: str | None = self.input.turn_id
+        for _ in range(8):
+            row = self._store.turn(current) if current else None
+            current = row.parent_turn_id if row is not None else None
+            if not current or current in ids:
+                break
+            ids.add(current)
+        path = [
+            m
+            for m in self._store.path(self.input.conversation_id, self.state.leaf_id)
+            if m.turn_id in ids
+        ]
+        arguments = {c.id: c.arguments for m in path for c in m.tool_calls}
+        tools: list[ToolData] = []
+        for m in path:
+            if m.role != "tool" or not m.tool_call_id:
+                continue
+            try:
+                content: Any = json.loads(m.content)
+            except ValueError:
+                content = m.content
+            if isinstance(content, dict) and content.get("ok") is False:  # pyright: ignore[reportUnknownMemberType]
+                continue
+            tools.append(
+                ToolData(
+                    m.tool_call_id,
+                    m.tool_name or "",
+                    dict(arguments.get(m.tool_call_id) or {}),
+                    content,
+                )
+            )
+        users = [m.content for m in path if m.role == "user"]
+        return tools, users
+
+    def _model_cutoff(self) -> date | None:
+        if self._cfg.model_cutoff is not None:
+            return self._cfg.model_cutoff
+        spec = self._cfg.find(getattr(self._model, "name", "") or "") or self._cfg.default_spec
+        return spec.cutoff
+
+    async def _ground(self) -> None:
+        """Check the answer's figures, dates and data age, and send the
+        ``stonks.grounding`` event the console marks them with. A check that
+        fails or runs long sends ``timed_out``: every figure then reads as
+        not checked. Never breaks the turn."""
+        s = self.state
+        mid = s.text_message_id
+        if mid is None:
+            return
+        stored = self._store.message(mid)
+        text = stored.content if stored is not None else s.text
+        if not text.strip():
+            return
+        try:
+            tools, users = self._turn_data()
+            now = datetime.fromtimestamp(self._wall_ms() / 1000, UTC)
+            cutoff = self._model_cutoff()
+
+            def check() -> dict[str, Any]:
+                return build_grounding(
+                    text,
+                    tools,
+                    message_id=mid,
+                    now=now,
+                    user_texts=users,
+                    settings=self._cfg.grounding,
+                    model_cutoff=cutoff,
+                    asked_on=self._asked_on,
+                    pit=s.pit,
+                    not_checked=s.not_checked,
+                )
+
+            with anyio.fail_after(GROUNDING_SECONDS):
+                value = await to_thread.run_sync(check, abandon_on_cancel=True)
+        except Exception as exc:
+            _log.warning("assistant.grounding_failed", error=type(exc).__name__)
+            value = timed_out(mid)
+        s.grounding_metrics = grounding_metrics(value)
+        self._store.update_message(mid, meta={"grounding": value})
+        self.emit("grounding", value)
 
     # ---- tools -----------------------------------------------------------------
 
@@ -997,6 +1130,8 @@ class ChatTurn:
         if writes and self._needs_confirm(name, arguments, destructive=info.destructive):
             self._confirm(call, info, arguments)
             return True
+        if not writes:
+            self._pit_arguments(info, arguments)
         await self._execute(call, info, arguments, writes=writes)
         return False
 

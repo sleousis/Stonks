@@ -227,6 +227,7 @@ const EN = {
     t('Broker data as of {time}, last sync {age}.', { time, age }),
   'C-GRND-14': msg('From model memory, not checked'),
   'C-GRND-15': (reason: string) => t('Data quality issue: {reason}', { reason }),
+  'C-GRND-16': (date: string) => t('As known on {date}.', { date }),
   'C-GRND-forecast': msg('Model forecast'),
   'C-GRND-backtest': msg('Backtest, not a promise'),
 

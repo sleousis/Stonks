@@ -28,9 +28,51 @@ export function figureLabel(f: Figure, timeZone: string): string {
       return COPY['C-GRND-11'];
     case 'mixed_currency':
       return f.reason ?? t('Not added up: different currencies.');
+    case 'memory':
+      return COPY['C-GRND-14'];
     default:
       return COPY['C-GRND-4-name'];
   }
+}
+
+/** Figures plus dates and events from model memory, marked the same way (CHAT-GRND-10). */
+export function marksOf(g: Grounding): Figure[] {
+  return [
+    ...g.figures,
+    ...g.memoryClaims.map((m) => ({
+      text: m.text,
+      occurrence: m.occurrence,
+      status: 'memory' as const,
+    })),
+  ];
+}
+
+/** A YYYY-MM-DD day as "12 Dec" (a calendar day: no time zone shift). */
+function isoDay(day: string): string {
+  const ms = Date.parse(`${day}T12:00:00Z`);
+  return Number.isNaN(ms) ? day : dayMonth(ms, 'UTC');
+}
+
+/**
+ * The lines an answer opens with (CHAT-GRND-5, CHAT-GRND-9): stale prices or
+ * an old broker sync, and the past day the answer is about.
+ */
+export function openingLines(g: Grounding | null, timeZone: string, now: number): string[] {
+  if (!g) return [];
+  const out: string[] = [];
+  if (g.asKnownOn) out.push(COPY['C-GRND-16'](isoDay(g.asKnownOn)));
+  if (g.stale?.kind === 'prices')
+    out.push(COPY['C-GRND-6'](isoDay(g.stale.day ?? ''), g.stale.sessions ?? 1));
+  if (g.stale?.kind === 'broker_sync' && g.stale.at) {
+    const mins = Math.max(1, Math.round((now - g.stale.at) / 60000));
+    out.push(
+      COPY['C-GRND-13'](
+        dayMonth(g.stale.at, timeZone, 'en-GB', true),
+        mins < 90 ? t('{n} min ago', { n: mins }) : t('{n} h ago', { n: Math.round(mins / 60) }),
+      ),
+    );
+  }
+  return out;
 }
 
 /** The answer-level state of its figures (shown under the answer). */
@@ -141,7 +183,7 @@ export function markFigures(
 
 /** Styles for marks drawn inside rendered markdown (global, the nodes are not in a template). */
 export const FIGURE_STYLES = `
-  .fig-unverified, .fig-not_from_stonks, .fig-data_quality, .fig-mixed_modes, .fig-mixed_currency {
+  .fig-unverified, .fig-not_from_stonks, .fig-data_quality, .fig-mixed_modes, .fig-mixed_currency, .fig-memory {
     text-decoration: underline dotted var(--warn);
     text-underline-offset: 3px;
   }
