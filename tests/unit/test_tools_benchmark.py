@@ -245,7 +245,8 @@ def test_the_construction_section_times_a_book_with_every_rule_on():
     assert set(out["seconds_by_constructor"]) == set(benchmark.CONSTRUCTION_METHODS)
     assert all(n > 0 for n in out["orders_by_constructor"].values())  # the rules let it trade
     assert out["seconds"] == out["seconds_by_constructor"][out["slowest"]]
-    assert out["over_budget"] == [] and benchmark.CONSTRUCTION_BUDGET == 2.0
+    # the time itself is not asserted: a busy test machine can pass 2 s on one run
+    assert isinstance(out["over_budget"], list) and benchmark.CONSTRUCTION_BUDGET == 2.0
 
 
 def test_the_construction_section_warns_over_budget_and_never_fails(monkeypatch, capsys):
