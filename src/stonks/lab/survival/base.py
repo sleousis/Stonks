@@ -26,6 +26,7 @@ TEST_LABELS: dict[str, str] = {
     "drift": "Drift test",
     "event_study": "Event study",
     "forecast_skill": "Forecast skill test",
+    "lookahead": "Look-ahead check",
     "mc_trades": "Monte Carlo trades test",
     "mcpt": "Permutation test",
     "oos": "Out-of-sample test",

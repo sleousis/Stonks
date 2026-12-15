@@ -757,6 +757,7 @@ _TEST_NAMES = {
     "pool_correlation": "Adds something new",
     "stress": "Rough conditions",
     "forecast_skill": "Beats simple forecasts",
+    "lookahead": "No peeking ahead",
 }
 
 
