@@ -11992,7 +11992,7 @@ Trace metadata of one turn: never message text or tool payloads.
 | `errorCode` | string \| null | no |  |
 | `errorDetail` | string \| null | no | Admins only. |
 | `finishedAt` | date-time \| null | no |  |
-| `groundingOutcome` | string \| null | no | grounded, ungrounded or no_figures (CHAT-OBS-2). |
+| `groundingOutcome` | string \| null | no | ok, flagged, timed_out or no_figures (CHAT-OBS-2). |
 | `kind` | string | yes |  |
 | `loadMs` | integer \| null | no |  |
 | `model` | string | yes |  |
@@ -12027,7 +12027,7 @@ One recorded turn: the model, the prompt version, every tool call and result, an
 | `empty_retry` | boolean | no | The answer was empty and was asked for again without thinking. |
 | `finished_at` | date-time \| null | yes |  |
 | `first_answer_seconds` | number \| null | no | Seconds from the turn's start to the first answer token. |
-| `grounding_outcome` | string \| null | no | grounded, ungrounded or no_figures. |
+| `grounding_outcome` | string \| null | no | ok, flagged, timed_out or no_figures. |
 | `id` | string | yes |  |
 | `model` | string | yes |  |
 | `model_digest` | string \| null | no | The model's digest (CHAT-OBS-2). |

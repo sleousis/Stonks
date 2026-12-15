@@ -30144,7 +30144,7 @@ export type TurnTraceView = {
     /**
      * Groundingoutcome
      *
-     * grounded, ungrounded or no_figures (CHAT-OBS-2).
+     * ok, flagged, timed_out or no_figures (CHAT-OBS-2).
      */
     groundingOutcome?: string | null;
     /**
@@ -30279,7 +30279,7 @@ export type TurnView = {
     /**
      * Grounding Outcome
      *
-     * grounded, ungrounded or no_figures.
+     * ok, flagged, timed_out or no_figures.
      */
     grounding_outcome?: string | null;
     /**
