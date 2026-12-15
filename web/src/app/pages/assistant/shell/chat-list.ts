@@ -22,7 +22,7 @@ import { filterByTitle, groupChats } from './list-groups';
 import type { ChatSummary, SearchHit } from './models';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
-import { personZone } from '../../../core/format/format';
+import { personZone, wordsLocale } from '../../../core/format/format';
 
 /** One search hit's snippet in three parts, so the match is a <mark> made by code. */
 export function splitHit(hit: SearchHit): [string, string, string] {
@@ -44,7 +44,11 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
       day: '2-digit',
     }).format(ms);
   if (day(at) === day(now)) return hhmm(at, timeZone);
-  return new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short' }).format(at);
+  return new Intl.DateTimeFormat(wordsLocale(), {
+    timeZone,
+    day: 'numeric',
+    month: 'short',
+  }).format(at);
 }
 
 /**

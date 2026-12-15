@@ -102,6 +102,7 @@ def outcome_of(
                 metrics={k: finite(v) for k, v in dict(r.metrics).items()},
                 notes=r.notes,
                 options=to_jsonable(dict(getattr(r, "options", None) or {})),
+                not_needed=bool(getattr(r, "not_needed", False)),
             )
             for r in reports
         ],

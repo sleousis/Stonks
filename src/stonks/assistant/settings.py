@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 from datetime import date
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -173,6 +173,11 @@ class ModelSlotSettings(BaseModel):
     pause_minutes: float = Field(default=10.0, ge=0, le=24 * 60)
     #: Wait after unloading everything on out of memory, before the default loads.
     oom_settle_seconds: float = Field(default=10.0, ge=0, le=600)
+    #: A load out of memory while other programs hold at least this much GPU
+    #: memory is "the GPU is busy with another program" (CHAT-FAIL-22).
+    gpu_busy_mb: int = Field(default=1536, ge=0, le=1_000_000)
+    #: Then no load is tried for this long, and the chat counts down to it.
+    gpu_busy_retry_seconds: float = Field(default=60.0, ge=0, le=3600)
     #: Read ``/api/ps`` again before a turn when the last read is older,
     #: since Ollama unloads an idle model by itself (OLLAMA_KEEP_ALIVE).
     refresh_after_seconds: float = Field(default=30.0, ge=0, le=3600)
@@ -324,6 +329,9 @@ class AssistantConfig(BaseModel):
     connect_timeout_seconds: float = Field(default=3.0, gt=0, le=60)
     first_byte_timeout_seconds: float = Field(default=90.0, gt=0, le=900)
     idle_timeout_seconds: float = Field(default=30.0, gt=0, le=600)
+    #: Slow mode (CHAT-FAIL-19): with the model partly or wholly on the
+    #: processor, the idle timeout between chunks is this many times longer.
+    slow_mode_idle_factor: float = Field(default=3.0, ge=1, le=20)
     #: One turn ends within this, from its first token (CHAT-FAIL-1).
     turn_deadline_seconds: float = Field(default=300.0, gt=0, le=3600)
     tool_timeout_seconds: float = Field(default=30.0, gt=0, le=3600)
@@ -497,6 +505,25 @@ class AssistantConfig(BaseModel):
         """The endpoint's key from the environment, or None."""
         value = os.environ.get(API_KEY_ENV, "").strip()
         return value or None
+
+
+def loaded_placement(snapshot: dict[str, Any], model: str) -> str | None:
+    """Where ``model`` runs from a model slot snapshot: ``gpu``,
+    ``partial`` or ``cpu``; None when another model or nothing is loaded."""
+    if snapshot.get("loaded") != model:
+        return None
+    placement = snapshot.get("placement")
+    return placement if isinstance(placement, str) else None
+
+
+def slow_mode(config: AssistantConfig, placement: str | None) -> AssistantConfig:
+    """The config for a turn while the model runs partly or wholly on the
+    processor (CHAT-FAIL-19): a longer idle timeout between chunks, as such
+    a model writes far slower. On the GPU, or when unknown, ``config``."""
+    if placement not in ("partial", "cpu") or config.slow_mode_idle_factor == 1:
+        return config
+    idle = config.idle_timeout_seconds * config.slow_mode_idle_factor
+    return config.model_copy(update={"idle_timeout_seconds": idle})
 
 
 class UnknownModel(ValueError):

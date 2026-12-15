@@ -356,6 +356,31 @@ def test_scheduled_work_never_starts_a_switch_while_a_person_waits(rig: Rig) -> 
     background.release()
 
 
+def test_chat_turns_go_ahead_of_scheduled_work_on_the_loaded_model(rig: Rig) -> None:
+    """CHAT-FAIL-10: a briefing or research call waits while a person's
+    model call runs or waits, even on the model already loaded."""
+    slot = rig.start(GEMMA)
+    chat = granted(slot.request_turn(GEMMA, requester_id="u1"))
+    background = slot.request_turn(GEMMA, requester_id=None, interactive=False)
+    time.sleep(0.2)
+    assert background.status == "waiting"
+    # a person who asks while the briefing waits still goes first
+    second = slot.request_turn(GEMMA, requester_id="u2")
+    granted(second)
+    assert background.status == "waiting"
+    chat.release()
+    time.sleep(0.2)
+    assert background.status == "waiting"
+    second.release()
+    granted(background)
+    assert background.status == "granted" and background.switch_id is None
+    # with no person on the model, scheduled calls run at once
+    other = granted(slot.request_turn(GEMMA, requester_id=None, interactive=False))
+    assert other.status == "granted"
+    background.release()
+    other.release()
+
+
 def test_a_dropped_turn_leaves_the_queue_but_its_switch_goes_on(rig: Rig) -> None:
     """CHAT-MODEL-23: a dropped client never cancels a switch."""
     slot = rig.start(GEMMA)
