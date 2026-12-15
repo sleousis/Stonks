@@ -81,6 +81,48 @@ describe('MessageActions', () => {
     expect(spy).toHaveBeenCalledWith('regenerate');
   });
 
+  it('CHAT-PHONE-8: a long press opens the actions as a sheet: copy, answer again, branch, feedback', async () => {
+    const { f, el } = mount();
+    const acts = vi.fn();
+    const fb = vi.fn();
+    f.componentInstance.act.subscribe(acts);
+    f.componentInstance.feedback.subscribe(fb);
+    f.componentInstance.openSheet();
+    f.detectChanges();
+    const sheet = el.querySelector('.menu') as HTMLElement;
+    expect(sheet.classList).toContain('sheet');
+    const rows = Array.from(sheet.querySelectorAll('button')).map((b) => b.textContent?.trim());
+    expect(rows).toEqual([
+      'Copy',
+      'Answer again',
+      'Copy to a new chat',
+      'Good answer',
+      'Bad answer',
+    ]);
+    (sheet.querySelector('button') as HTMLButtonElement).click();
+    await Promise.resolve();
+    expect(writes[0]).toBe('Bold and code');
+    f.componentInstance.openSheet();
+    f.detectChanges();
+    button(el.querySelector('.menu') as HTMLElement, 'Bad answer').click();
+    f.detectChanges();
+    expect(fb).toHaveBeenCalledWith({ rating: 'down' });
+    expect(el.querySelector('.menu')).toBeNull();
+  });
+
+  it('CHAT-PHONE-8: Escape closes the sheet and gives focus back to More', () => {
+    const { f, el } = mount();
+    document.body.appendChild(el);
+    f.componentInstance.openSheet();
+    f.detectChanges();
+    const menu = el.querySelector('.menu') as HTMLElement;
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    f.detectChanges();
+    expect(el.querySelector('.menu')).toBeNull();
+    expect(document.activeElement).toBe(button(el, 'More'));
+    el.remove();
+  });
+
   it('CHAT-MSG-2: a blocked clipboard says so instead of failing silently', async () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
     const { f, said } = mount();

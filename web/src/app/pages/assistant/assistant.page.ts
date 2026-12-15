@@ -17,6 +17,7 @@ import { filter, map } from 'rxjs';
 
 import { AssistantConversationsService } from '../../api/assistant-conversations.service';
 import { AssistantPrefsService } from '../../api/assistant-prefs.service';
+import { AssistantChatService } from '../../api/assistant-chat.service';
 import { AssistantService } from '../../api/assistant.service';
 import { SessionService } from '../../core/auth/session.service';
 import { errorMessage } from '../../core/http/api-error';
@@ -53,6 +54,7 @@ import { EmptyChat } from './shell/empty-chat';
 import { EnvelopeSheet, haltScope } from './shell/envelope-sheet';
 import { type ChipRemoval, type ChipSheet, HeaderChips } from './shell/header-chips';
 import { KeyboardViewport } from './shell/keyboard-viewport';
+import { PresenceReporter } from './shell/presence';
 import type { ChatSummary, Prefs, SearchHit, Starter } from './shell/models';
 import { NotSetUp } from './shell/not-set-up';
 import { PanelSheet } from './shell/panel-sheet';
@@ -145,6 +147,11 @@ export class AssistantPage {
   private readonly api = inject(AssistantService);
   private readonly conversations = inject(AssistantConversationsService);
   private readonly prefsApi = inject(AssistantPrefsService);
+  private readonly chatApi = inject(AssistantChatService);
+  /** Says when this tab is in sight, for answer-ready notices (CHAT-PHONE-10). */
+  private readonly presence = new PresenceReporter((id, visible) =>
+    this.chatApi.setPresence(id, visible),
+  );
   private readonly session = inject(SessionService);
   private readonly portfolios = inject(PortfolioContextService);
   private readonly toasts = inject(ToastService);
@@ -279,7 +286,9 @@ export class AssistantPage {
     const el = this.host.nativeElement as HTMLElement;
     el.addEventListener('focusin', onFocus);
     queueMicrotask(() => this.keyboard.attach(el));
+    this.presence.attach();
     inject(DestroyRef).onDestroy(() => {
+      this.presence.detach();
       this.doc.removeEventListener('keydown', onKey, true);
       this.doc.removeEventListener('touchstart', onTouchStart);
       this.doc.removeEventListener('touchend', onTouchEnd);

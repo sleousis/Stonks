@@ -1,4 +1,14 @@
-import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 
 import { plainText } from '../../../shared/markdown/marked-renderer';
 import { copyText } from '../../../shared/ui/copy-button';
@@ -17,8 +27,11 @@ export interface FeedbackChoice {
 
 /**
  * Actions under a finished answer (CHAT-MSG-8, CHAT-MSG-9, CHAT-FB-1): Copy,
- * Copy as Markdown, feedback, and More (answer again, copy to a new chat).
- * Always reachable by keyboard; on touch a long press on the answer opens More.
+ * Copy as Markdown, feedback, and More. More opens a sheet with every action
+ * in one column (copy, answer again, copy to a new chat, feedback), 44 px rows
+ * on a touch screen (CHAT-PHONE-8). A long press on the answer opens the same
+ * sheet, and More is its visible button (CHAT-PHONE-13). Always reachable by
+ * keyboard; Escape closes the sheet and returns to More.
  */
 @Component({
   imports: [TranslatePipe],
@@ -72,19 +85,46 @@ export interface FeedbackChoice {
           />
         </svg>
       </button>
-      <button type="button" class="act" [attr.aria-expanded]="more()" (click)="more.set(!more())">
+      <button
+        type="button"
+        class="act more"
+        [attr.aria-expanded]="more()"
+        (click)="more() ? close() : open(false)"
+      >
         {{ 'More' | t }}
       </button>
     </div>
     @if (more()) {
-      <div class="menu" role="group" [attr.aria-label]="'More actions' | t">
+      <div
+        class="menu sheet"
+        role="group"
+        [attr.aria-label]="'More actions' | t"
+        (keydown.escape)="close(); $event.stopPropagation()"
+      >
+        <button type="button" class="act row" (click)="copyAndClose()">{{ 'Copy' | t }}</button>
         @if (canRegenerate()) {
-          <button type="button" class="act" (click)="pick('regenerate')">
+          <button type="button" class="act row" (click)="pick('regenerate')">
             {{ 'Answer again' | t }}
           </button>
         }
-        <button type="button" class="act" (click)="pick('branch')">
+        <button type="button" class="act row" (click)="pick('branch')">
           {{ 'Copy to a new chat' | t }}
+        </button>
+        <button
+          type="button"
+          class="act row"
+          [attr.aria-pressed]="rating() === 'up'"
+          (click)="rateAndClose('up')"
+        >
+          {{ 'Good answer' | t }}
+        </button>
+        <button
+          type="button"
+          class="act row"
+          [attr.aria-pressed]="rating() === 'down'"
+          (click)="rateAndClose('down')"
+        >
+          {{ 'Bad answer' | t }}
         </button>
       </div>
     }
@@ -126,6 +166,28 @@ export interface FeedbackChoice {
     }
     .menu {
       margin-top: var(--space-1);
+    }
+    /* On a touch screen the sheet is one column of full rows (CHAT-PHONE-8). */
+    @media (pointer: coarse) {
+      .menu.sheet {
+        flex-direction: column;
+        flex-wrap: nowrap;
+        gap: 0;
+        max-width: 22rem;
+        padding: var(--space-1) 0;
+        border: 1px solid var(--rule);
+        border-radius: var(--r-sheet);
+        background: var(--raise);
+      }
+      .menu.sheet .act.row {
+        place-items: center start;
+        width: 100%;
+        min-height: var(--touch-min);
+        padding: 0 var(--space-4);
+        border-radius: 0;
+        color: var(--ink);
+        font-size: var(--text-sm);
+      }
     }
     .act {
       display: inline-grid;
@@ -191,6 +253,8 @@ export class MessageActions {
   readonly feedback = output<FeedbackChoice>();
 
   private readonly announcer = inject(ANNOUNCER);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   protected readonly fbLabel = COPY['C-FB-1'];
   protected readonly shareLabel = COPY['C-FB-1-share'];
   protected readonly noteId = `fb-${Math.random().toString(36).slice(2, 8)}`;
@@ -226,6 +290,35 @@ export class MessageActions {
     });
     this.asking.set(false);
     this.note.set('');
+  }
+
+  /** A long press on the answer opens the sheet with focus on its first row (CHAT-PHONE-8). */
+  openSheet(): void {
+    this.open(true);
+  }
+
+  protected open(focusFirst: boolean): void {
+    this.more.set(true);
+    if (!focusFirst) return;
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLButtonElement>('.menu button')?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  protected close(): void {
+    this.more.set(false);
+    this.host.nativeElement.querySelector<HTMLButtonElement>('button.more')?.focus();
+  }
+
+  protected copyAndClose(): void {
+    this.more.set(false);
+    void this.copy(false);
+  }
+
+  protected rateAndClose(r: 'up' | 'down'): void {
+    this.more.set(false);
+    this.rate(r);
   }
 
   protected pick(a: MessageAction): void {

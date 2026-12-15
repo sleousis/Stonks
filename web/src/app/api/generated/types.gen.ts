@@ -20491,6 +20491,22 @@ export type PrefsView = {
 };
 
 /**
+ * PresenceSet
+ *
+ * One tab of the console came into sight or left it (CHAT-PHONE-10).
+ */
+export type PresenceSet = {
+    /**
+     * Clientid
+     */
+    clientId: string;
+    /**
+     * Visible
+     */
+    visible: boolean;
+};
+
+/**
  * PreviewAccountView
  */
 export type PreviewAccountView = {
@@ -35727,6 +35743,47 @@ export type UpdateAssistantPrefsResponses = {
 };
 
 export type UpdateAssistantPrefsResponse = UpdateAssistantPrefsResponses[keyof UpdateAssistantPrefsResponses];
+
+export type SetAssistantPresenceData = {
+    body: PresenceSet;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/presence';
+};
+
+export type SetAssistantPresenceErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetAssistantPresenceError = SetAssistantPresenceErrors[keyof SetAssistantPresenceErrors];
+
+export type SetAssistantPresenceResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SetAssistantPresenceResponse = SetAssistantPresenceResponses[keyof SetAssistantPresenceResponses];
 
 export type ListAssistantPromptHistoryData = {
     body?: never;

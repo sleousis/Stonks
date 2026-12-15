@@ -778,6 +778,13 @@ class PrefsUpdate(CamelIn):
     time_zone: str | None = Field(default=None, max_length=64)
 
 
+class PresenceSet(CamelIn):
+    """One tab of the console came into sight or left it (CHAT-PHONE-10)."""
+
+    client_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    visible: bool
+
+
 class RemoteModelAccept(CamelIn):
     host: str = Field(min_length=1, max_length=255)
 

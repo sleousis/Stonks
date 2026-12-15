@@ -25,6 +25,7 @@ import {
   sendAssistantMessage,
   setAssistantActiveVersion,
   setAssistantFeedback,
+  setAssistantPresence,
   stopAssistantTurn,
   updateAssistantConversation,
   updateAssistantQueueItem,
@@ -139,6 +140,11 @@ export class AssistantChatService {
   /** What happened since you last saw the chat (CHAT-FAIL-25); null when nothing did. */
   away(conversationId: string) {
     return unwrap(getAssistantConversationAway({ path: { conversation_id: conversationId } }));
+  }
+
+  /** This tab came into sight or left it (CHAT-PHONE-10). */
+  setPresence(clientId: string, visible: boolean) {
+    return unwrap(setAssistantPresence({ body: { clientId, visible } }));
   }
 
   markSeen(conversationId: string, seq: number) {

@@ -8,6 +8,7 @@ import {
   inject,
   input,
   output,
+  viewChild,
 } from '@angular/core';
 
 import type { Figure, SuggestedOrder } from '../../../api/assistant-events';
@@ -24,6 +25,7 @@ import {
   openingLines,
   quietLines,
 } from './grounding/figure-marks';
+import { LongPress } from './long-press';
 import { type FeedbackChoice, type MessageAction, MessageActions } from './message-actions';
 import { MessageTime, shortTime } from './message-time';
 import { NoticeLine } from './notice-line';
@@ -71,6 +73,7 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
     ToolGroup,
     VersionNav,
     WidgetHost,
+    LongPress,
   ],
   template: `
     @let m = message();
@@ -79,7 +82,7 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
       <!-- Stale data and a past day open the answer (CHAT-GRND-5, CHAT-GRND-9). -->
       <p class="opener">{{ line }}</p>
     }
-    <div class="answer" [attr.aria-busy]="m.streaming">
+    <div class="answer" [attr.aria-busy]="m.streaming" (appLongPress)="openActions()">
       @for (p of m.parts; track $index) {
         @if (p.kind === 'text') {
           <!-- dir="auto": a right-to-left answer reads right to left; code stays ltr (CHAT-A11Y-11). -->
@@ -295,6 +298,12 @@ export class MessageAnswer {
   readonly versionBlocked = output<void>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly actions = viewChild(MessageActions);
+
+  /** A long press on the answer opens its actions sheet (CHAT-PHONE-8). */
+  protected openActions(): void {
+    this.actions()?.openSheet();
+  }
   /** Expiries and figure age move every 10 s, never on the live tick (F18). */
   protected readonly coarseNow = inject(LiveClock).coarse;
   /** "Answered in 1 m 3 s · 4 steps · 2.1k tokens · 38 tok/s" (C-LIVE-2). */
