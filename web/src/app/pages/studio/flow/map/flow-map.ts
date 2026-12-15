@@ -86,7 +86,12 @@ export class FlowMap {
   protected readonly down = computed(() => this.direction() === 'down');
   protected readonly map = computed(() =>
     this.down()
-      ? layoutFlowDown(this.doc(), this.catalogue(), this.frameWidth() || FALLBACK_WIDTH)
+      ? layoutFlowDown(
+          this.doc(),
+          this.catalogue(),
+          this.frameWidth() || FALLBACK_WIDTH,
+          (lane) => !this.readonly() && !!this.addLabel(lane),
+        )
       : layoutFlow(this.doc(), this.catalogue()),
   );
   protected readonly lanes = computed(() => {

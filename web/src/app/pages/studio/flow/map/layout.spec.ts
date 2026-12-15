@@ -263,6 +263,15 @@ describe('the phone map layout (REQ-FLOW-PHONE-1)', () => {
     }
   });
 
+  it('keeps no room for Add in a lane that takes no more blocks', () => {
+    const doc = dipFlow().document;
+    const all = layoutFlowDown(doc, CATALOGUE, 343);
+    const some = layoutFlowDown(doc, CATALOGUE, 343, (lane) => lane !== 'holdings');
+    const holdings = some.lanes.find((l) => l.lane === 'holdings')!;
+    expect(holdings.add.h).toBe(0);
+    expect(some.height).toBeLessThan(all.height);
+  });
+
   it('keeps blocks wide enough to read on the narrowest phone', () => {
     const map = layoutFlowDown(FLOWS.at(-1)!, CATALOGUE, 300);
     expect(Math.min(...map.nodes.map((n) => n.w))).toBeGreaterThanOrEqual(220);

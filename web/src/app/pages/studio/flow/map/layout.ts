@@ -249,13 +249,15 @@ const TURN = 6;
  * lanes, one under the other, read top to bottom in the order of the step
  * list. Each block takes the width there is, up to a limit, so nothing ever
  * scrolls sideways. Every wire runs in a gutter on the left and enters its
- * block from that side, so no wire crosses a block. A pure function of the
- * document and the width.
+ * block from that side, so no wire crosses a block. A lane that takes no
+ * more blocks keeps no room for its Add button. A pure function of the
+ * document, the width and which lanes can add.
  */
 export function layoutFlowDown(
   doc: FlowDocument | null,
   catalogue: BlockCatalogue | null,
   width: number,
+  hasAdd: (lane: Lane) => boolean = () => true,
 ): MapLayout {
   const lanes = stepLanes(doc, catalogue);
   const w = Math.max(0, Math.min(DOWN_MAX_W, Math.floor(width) - GUTTER - DOWN_PAD));
@@ -280,8 +282,9 @@ export function layoutFlowDown(
       row += 1;
       at += DOWN_NODE_H + DOWN_GAP;
     }
-    const add = { x: GUTTER, y: at, w, h: ADD_H };
-    at += ADD_H + DOWN_GAP;
+    // A lane that takes no more blocks keeps no room for an Add button.
+    const add = { x: GUTTER, y: at, w, h: hasAdd(l.lane) ? ADD_H : 0 };
+    if (add.h) at += ADD_H + DOWN_GAP;
     let foot: Rect | null = null;
     if (l.lane === 'decide') {
       foot = { x: GUTTER, y: at, w, h: DOWN_SELLS_H };
