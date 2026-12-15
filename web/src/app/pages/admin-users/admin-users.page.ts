@@ -34,6 +34,7 @@ import { PersonActions } from './person-actions';
 import { ResetPasswordSheet } from './reset-password-sheet';
 import { ROLES, roleLabel } from './roles';
 import { SignupsView } from './signups-view';
+import { AccessRequests } from './access-requests';
 
 /** "2 traders" for the standfirst, one and many per role. */
 const ROLE_COUNTS: Readonly<Record<Role, readonly [string, string]>> = {
@@ -59,6 +60,7 @@ export function roleLine(help: string): string {
   selector: 'app-admin-users-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AccessRequests,
     GuardedSection,
     ReactiveFormsModule,
     RouterLink,

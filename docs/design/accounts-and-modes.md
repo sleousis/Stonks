@@ -135,7 +135,7 @@ Which modes a strategy's status allows:
 
 | Strategy status | notify | paper | auto |
 |---|:-:|:-:|:-:|
-| shadow (incubating) | yes, labelled | yes | no |
+| shadow (incubating) | yes, labelled | yes. One that was approved and moved back opens nothing in the paper subscriptions that were running, only exits | no |
 | active | yes | yes | yes, after the checklist |
 | retired | no new signals | asks the owner first (REQ-STRAT-XA-2): holds the strategy's own holdings until the answer, then exits them or keeps them; the subscription ends once the book is flat | paused |
 

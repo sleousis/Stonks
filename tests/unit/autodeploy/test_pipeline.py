@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from stonks.autodeploy.contract import HOLD_FILE, STOP_FILE, Blocker, Migrations
 from stonks.autodeploy.pipeline import Deferred, DeployRequest, Done
 
@@ -183,6 +185,53 @@ def test_app_that_does_not_exit_is_left_to_exit_not_undrained_or_killed(tmp_path
     assert h.runner.force_stops == []
     assert h.current().sha == OLD
     assert not (h.home / HOLD_FILE).exists()
+
+
+def test_the_pointer_moves_only_after_the_process_has_exited(tmp_path: Path) -> None:
+    """REQ-OPS-CD-19: a free port is not an exit. The app closes its stores
+    after it stopped listening, and the state copy waits for that."""
+    h = make_harness(tmp_path)
+    h.builder.migrations[NEW] = STATE_MIGRATION
+    _state_db(tmp_path / "data" / "state.sqlite")
+    h.app.exit_lag = 20
+    phases: list[str] = []
+    real = h.pipeline._take_snapshot
+
+    def spy(run):
+        status = h.app.launcher_status()
+        phases.append(status.phase if status else "none")
+        return real(run)
+
+    h.pipeline._take_snapshot = spy  # type: ignore[method-assign]
+    done = _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
+    assert done.record.result == "deployed", done.record.reason
+    assert phases == ["exited"]
+
+
+def test_a_process_that_outlives_its_port_puts_the_deploy_off(tmp_path: Path) -> None:
+    """REQ-OPS-CD-19: the port is free but the process hangs in its shutdown."""
+    h = make_harness(tmp_path)
+    h.app.exit_lag = 600
+    outcome = h.pipeline.deploy(DeployRequest(sha=NEW))
+    assert isinstance(outcome, Deferred) and "still running 60 s after" in outcome.reason
+    assert outcome.exit_failed
+    assert h.current().sha == OLD
+    assert h.runner.force_stops == [] and "drain cancel" not in h.app.events
+
+
+def test_an_app_already_leaving_is_not_drained_again(tmp_path: Path) -> None:
+    """The next try meets an app still in its shutdown: it is put off at
+    once, without the ten minutes a drain may take."""
+    h = make_harness(tmp_path)
+    real = h.app.drain
+    h.app.drain = lambda request: real(request).model_copy(  # type: ignore[method-assign]
+        update={"state": "exiting"}
+    )
+    before = h.clock.now()
+    outcome = h.pipeline.deploy(DeployRequest(sha=NEW))
+    assert isinstance(outcome, Deferred) and "still shutting down" in outcome.reason
+    assert (h.clock.now() - before).total_seconds() < 60
+    assert "drain cancel" not in h.app.events
 
 
 def test_build_failure_leaves_the_running_app_alone(tmp_path: Path) -> None:
@@ -516,6 +565,119 @@ def test_cutover_installs_the_first_release_while_the_app_is_stopped(tmp_path: P
     assert h.pipeline.swapper.pointers.previous() is None  # no dev checkout to go back to
     backup_env = next(c["env"] for c in h.shell.calls if c["args"][1:3] == ["backup", "backup"])
     assert backup_env["STONKS_DATA_DIR"] == str(tmp_path / "data")
+
+
+def _cutover_harness(tmp_path: Path, *, stored: str | None = '{"state": [1], "lake": [1]}'):
+    """The dev checkout's app was stopped, its task saved and repointed."""
+    from stonks.autodeploy.contract import CURRENT_POINTER
+    from stonks.autodeploy.system import RunResult
+
+    h = make_harness(tmp_path)
+    (h.home / CURRENT_POINTER).unlink()
+    h.app.up = False
+    h.builder.shell = h.shell  # type: ignore[attr-defined]
+    _state_db(tmp_path / "data" / "state.sqlite")
+    h.shell.on(
+        lambda a: len(a) > 2 and a[1] == "-c" and "schema_migrations" in a[2],
+        RunResult(0, stored, "") if stored else RunResult(1, "", "locked"),
+    )
+    h.shell.on(
+        lambda a: a[1:3] == ["backup", "backup"],
+        RunResult(0, "backup b-cut written to D:/backups/b-cut\n", ""),
+    )
+
+    def serve_checkout() -> None:
+        h.app.up = True
+        h.app.sha = "devcheckout"
+        h.app.events.append("start checkout")
+
+    h.runner.original = serve_checkout
+    return h
+
+
+def test_a_first_release_that_fails_its_gate_hands_back_to_the_dev_checkout(
+    tmp_path: Path,
+) -> None:
+    """REQ-OPS-CD-36: until the first release passes, the dev checkout is
+    the way back. Its own task is restored and it serves again."""
+    h = _cutover_harness(tmp_path)
+    h.app.behaviours[NEW] = ReleaseBehaviour(mode="crash")
+    done = _done(h.pipeline.cutover(NEW, "owner", "first release"))
+    assert done.record.result == "rolled_back", done.record.reason
+    assert "dev checkout" in (done.record.reason or "")
+    assert h.app.up and h.app.sha == "devcheckout" and h.runner.restored == 1
+    assert h.current() is None, "no release runs, so the cutover can be tried again"
+    assert h.swapper.pointers.previous() is None
+    assert not (h.home / HOLD_FILE).exists() and not (h.home / STOP_FILE).exists()
+    assert h.runner.force_stops == []
+    assert h.app.notices[-1].kind == "rolled_back"
+    h.app.up = False
+    h.runner.original = None
+    h.app.behaviours.clear()
+    h.runner.restored = 0
+    assert _done(h.pipeline.cutover(NEW, "owner", "again")).record.result == "deployed"
+
+
+def test_a_failed_first_release_that_still_serves_leaves_through_its_drain(tmp_path: Path) -> None:
+    """REQ-OPS-CD-36, CD-55: never two apps on one lake, and nothing killed."""
+    h = _cutover_harness(tmp_path)
+    h.app.behaviours[NEW] = ReleaseBehaviour(sha_override="e" * 40)
+    done = _done(h.pipeline.cutover(NEW, "owner", "first release"))
+    assert done.record.result == "rolled_back", done.record.reason
+    events = h.app.events
+    assert events.index("exit requested") < events.index("start checkout")
+
+
+def test_a_first_release_that_changed_the_database_never_goes_back(tmp_path: Path) -> None:
+    """REQ-OPS-CD-22: the dev checkout cannot run on a migrated store."""
+    h = _cutover_harness(tmp_path)
+    h.builder.migrations[NEW] = STATE_MIGRATION
+    h.app.behaviours[NEW] = ReleaseBehaviour(mode="crash")
+    done = _done(h.pipeline.cutover(NEW, "owner", "first release"))
+    assert done.record.result == "failed_down" and done.record.migrations_applied
+    assert h.runner.restored == 0 and (h.home / STOP_FILE).exists()
+
+
+def test_unreadable_stores_count_as_changed(tmp_path: Path) -> None:
+    h = _cutover_harness(tmp_path, stored=None)
+    h.app.behaviours[NEW] = ReleaseBehaviour(mode="crash")
+    done = _done(h.pipeline.cutover(NEW, "owner", "first release"))
+    assert done.record.result == "failed_down" and h.runner.restored == 0
+
+
+def test_a_failed_cutover_without_a_saved_task_says_so(tmp_path: Path) -> None:
+    h = _cutover_harness(tmp_path)
+    h.runner.original = None
+    h.app.behaviours[NEW] = ReleaseBehaviour(mode="crash")
+    done = _done(h.pipeline.cutover(NEW, "owner", "first release"))
+    assert done.record.result == "failed_down"
+    assert "no release to roll back to" in (done.record.reason or "")
+
+
+def test_the_dev_checkout_is_no_way_back_once_the_first_release_passed(tmp_path: Path) -> None:
+    h = _cutover_harness(tmp_path)
+    done = _done(h.pipeline.cutover(NEW, "owner", "first release"))
+    assert done.record.result == "deployed" and done.record.from_sha is None
+    assert h.swapper.pointers.previous() is None
+    refused = h.pipeline.manual_rollback("owner", "x")
+    assert isinstance(refused, Deferred) and refused.reason == "no previous release"
+
+
+def test_a_cutover_cut_short_at_its_gate_still_hands_back(tmp_path: Path) -> None:
+    """REQ-OPS-CD-34, CD-36: the journal remembers where it came from."""
+    h = _cutover_harness(tmp_path)
+    h.app.behaviours[NEW] = ReleaseBehaviour(mode="crash")
+
+    def power_cut(*_a, **_k):
+        raise KeyboardInterrupt
+
+    real, h.pipeline._after_swap = h.pipeline._after_swap, power_cut  # type: ignore[method-assign]
+    with pytest.raises(KeyboardInterrupt):
+        h.pipeline.cutover(NEW, "owner", "first release")
+    h.pipeline._after_swap = real  # type: ignore[method-assign]
+    done = h.pipeline.recover()
+    assert done is not None and done.record.result == "rolled_back", done
+    assert h.runner.restored == 1 and h.app.sha == "devcheckout"
 
 
 def test_cutover_refuses_while_the_app_runs(tmp_path: Path) -> None:

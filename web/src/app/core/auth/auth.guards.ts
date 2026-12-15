@@ -99,12 +99,16 @@ export function leaveLostAdminPage(router: Router, session: SessionService): voi
   }
 }
 
-/** The sign-in page: someone already signed in goes where they were heading. */
+/**
+ * The sign-in page: someone already signed in goes where they were heading.
+ * Not from the consent step: `consentGuard` sends signed-in people there, so
+ * sending them back would loop. The page itself moves on when nothing is due.
+ */
 export const guestGuard: CanActivateFn = async (route) => {
   const session = inject(SessionService);
   const router = inject(Router);
   const status = await session.load();
-  if (status !== 'signed-in') return true;
+  if (status !== 'signed-in' || route.queryParamMap.get('step') === 'consent') return true;
   return router.parseUrl(safeNext(route.queryParamMap.get('next')));
 };
 

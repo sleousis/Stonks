@@ -66,6 +66,7 @@ export class UniversesPage {
 
   /** Creating universes and importing index history (lab work). */
   protected readonly canEdit = computed(() => this.session.can('lab.run'));
+  protected readonly adminTools = msg('Index history and symbol changes');
   /** Admins see the Advanced parts: index history and the definition as JSON. */
   protected readonly isAdmin = computed(() => this.session.can('operations.run'));
 

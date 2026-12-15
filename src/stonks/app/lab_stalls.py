@@ -18,6 +18,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from stonks.app.degraded import LAB_JOB_KINDS
 from stonks.app.jobs import JobStore, StalledJob
@@ -67,7 +68,7 @@ def stall_events(stalled: list[StalledJob], now: datetime) -> list[Any]:
                 body=body,
                 audience=audience,
                 dedupe_key=f"lab_stall:{job.id}",
-                deep_link="/ops/jobs",
+                deep_link=f"/ops/jobs?job={quote(str(job.id), safe='')}",
             )
             for audience in audiences
         )

@@ -287,3 +287,46 @@ def test_github_outage_keeps_the_app_running(tmp_path: Path) -> None:
     state = read_model(h.home / STATE_FILE, DeployState)
     assert state.github_problem and "GitHub unreachable" in state.github_problem
     assert h.app.up and h.app.events == []
+
+
+def _told(h) -> list[tuple[str, str, str]]:
+    """What the deployer told admins: (how it went, kind, reason). The app
+    is closing, so a notice goes by Telegram or waits in the outbox."""
+    told: list[tuple[str, str, str]] = []
+    real = h.parts.notifier.send
+
+    def spy(notice):
+        how = real(notice)
+        told.append((how, notice.kind, notice.reason or ""))
+        return how
+
+    h.parts.notifier.send = spy
+    return told
+
+
+def test_an_app_stuck_in_its_exit_alerts_admins(tmp_path: Path) -> None:
+    """REQ-OPS-CD-19: told at once, whatever notice went out before."""
+    h = make_harness(tmp_path)
+    agent = h.agent()
+    told = _told(h)
+    h.app.exit_lag = 86_400
+    h.remote.value = NEW
+    h.checks.green(NEW)
+    _ticks(agent, h, 60, seconds=60)
+    stuck = [(how, kind) for how, kind, why in told if "still running 60 s after" in why]
+    assert stuck and set(stuck) == {("queued", "deferred")}
+    assert h.current().sha == OLD and h.runner.force_stops == []
+
+
+def test_a_restart_stuck_in_its_exit_alerts_admins(tmp_path: Path) -> None:
+    """REQ-OPS-CD-19: the person who pressed Restart is not the only one told."""
+    h = make_harness(tmp_path)
+    agent = h.agent()
+    told = _told(h)
+    h.app.exit_lag = 86_400
+    command = new_command("restart", "ana", "x", h.clock.now())
+    h.parts.inbox.submit(command)
+    agent.tick()
+    assert h.parts.inbox.outcome(command.id).outcome == "refused"
+    assert [(how, kind) for how, kind, _ in told] == [("queued", "deferred")]
+    assert "still running 60 s after" in told[0][2]

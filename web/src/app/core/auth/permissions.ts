@@ -102,6 +102,11 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   'platform.read': { roles: ADMINS, scopes: ['admin'], sessionOnly: true },
 };
 
+/** Being a trader would be enough for this: a viewer can ask for that role. */
+export function traderMay(permission: Permission): boolean {
+  return POLICY[permission].roles.includes('trader');
+}
+
 /** True when `me` holds `permission` (false when nobody is signed in). */
 export function allowed(me: MeView | null, permission: Permission): boolean {
   return denial(me, permission) === null;
