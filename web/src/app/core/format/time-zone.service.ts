@@ -13,7 +13,8 @@ import { FormatService } from './format.service';
  * - An account with no zone yet gets this device's, once. The server only
  *   fills in an empty one, so a second device never replaces a choice.
  *   It waits until the notices are accepted: the server refuses every
- *   change before that (REQ-ACCT-REG-6).
+ *   change before that (REQ-ACCT-REG-6). It also waits for a first password
+ *   an admin set to be replaced (REQ-ACCT-AUTH-12).
  * - Signed out (or with an API token) the choice stays on this device.
  *
  * Instantiated at startup (app.config).
@@ -36,7 +37,9 @@ export class TimeZoneService {
     effect(() => {
       const due = this.session.consentDue();
       const me = this.session.me();
-      if (!due || due.length || !me || this.waiting !== me.user_id) return;
+      if (!me || this.waiting !== me.user_id || me.password_change_due) return;
+      // Still waiting for the notices; unknown (null) after a password change.
+      if (due?.length) return;
       this.waiting = null;
       untracked(() => void this.fillIn(me.user_id));
     });
@@ -79,6 +82,10 @@ export class TimeZoneService {
   }
 
   private async fillIn(userId: string): Promise<void> {
+    if (this.session.me()?.password_change_due) {
+      this.waiting = userId;
+      return;
+    }
     try {
       if ((await this.session.loadConsents()).length) {
         this.waiting = userId;

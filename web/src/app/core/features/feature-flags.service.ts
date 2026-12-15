@@ -34,7 +34,8 @@ export class FeatureFlagsService {
 
   constructor() {
     effect(() => {
-      const id = this.session.me()?.user_id ?? null;
+      // Not before the API answers (a first password waits to be replaced).
+      const id = this.session.canRead() ? (this.session.me()?.user_id ?? null) : null;
       untracked(() => {
         if (!id) {
           this.loadedFor = null;

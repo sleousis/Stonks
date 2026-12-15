@@ -194,6 +194,9 @@ export class SessionService {
   loadConsents(force = false): Promise<ConsentItem[]> {
     const me = this.meSignal();
     if (!me || me.via !== 'session') return Promise.resolve([]);
+    // The server opens nothing before the first password is replaced
+    // (REQ-ACCT-AUTH-12): ask after it, and remember nothing meanwhile.
+    if (me.password_change_due) return Promise.resolve([]);
     if ((me as { consent_due?: boolean }).consent_due === false && !force) {
       this.consentDueSignal.set([]);
       return Promise.resolve([]);

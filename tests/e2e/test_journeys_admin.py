@@ -403,8 +403,9 @@ def test_health_fails_the_scheduler_check_and_links_to_the_schedule(browse, stac
 
 
 def test_an_invited_person_chooses_their_password_with_the_link(browse, stack, viewport):
-    """REQ-UX-HELP-8: no password changes hands. This server sends no email,
-    so the admin gets the link once and passes it on."""
+    """REQ-UX-HELP-8: no password changes hands. The stack sends email, so
+    the link goes to the person (the sheet that shows it once to the admin
+    without email is in admin-users.page.spec.ts)."""
     admin = sign_in(browse, stack.admin)
     allow_step_up(admin)
     page = admin.go("/admin/users")
@@ -415,16 +416,13 @@ def test_an_invited_person_chooses_their_password_with_the_link(browse, stack, v
     form.get_by_label("Email").fill(email)
     admin.check_page("users-invite")
     form.get_by_role("button", name="Invite person").click()
-    sheet = page.get_by_role("dialog", name="Send this link to Ida Invited")
-    answer_step_up_if_asked(admin, stack.admin, sheet)
-    link = sheet.locator("code").inner_text()
-    assert "/password/invite#t=" in link
-    sheet.get_by_role("button", name="Done").click()
+    answer_step_up_if_asked(
+        admin, stack.admin, toast(page, "An invite is on its way to Ida Invited")
+    )
     expect(_row(admin, email)).to_contain_text("Invited")
 
     ida = browse()
-    path = link[link.index("/password/invite") :]
-    them = ida.go(path)
+    them = ida.go(f"/password/invite#t={stack.email_link(email, 'invite')}")
     expect(them.get_by_role("heading", level=1)).to_have_text("Choose your password")
     ida.check_page("invite")
     own = f"a phrase only Ida knows {viewport}"

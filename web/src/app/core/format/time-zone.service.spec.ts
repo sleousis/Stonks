@@ -94,6 +94,17 @@ describe('TimeZoneService (REQ-ACCT-ID-9)', () => {
     await vi.waitFor(() => expect(filled).toEqual([browser]));
   });
 
+  it('waits for a first password an admin set to be replaced (REQ-ACCT-AUTH-12)', async () => {
+    signIn(null, { password_change_due: true });
+    TestBed.inject(TimeZoneService).followAccount();
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(filled).toEqual([]);
+    signIn(null, { password_change_due: false }); // changed
+    TestBed.tick();
+    await vi.waitFor(() => expect(filled).toEqual([browser]));
+  });
+
   it('follows the account when another device was first', async () => {
     kept = 'Asia/Tokyo';
     signIn(null);
