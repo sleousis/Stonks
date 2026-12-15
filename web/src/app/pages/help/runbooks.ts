@@ -147,11 +147,7 @@ export interface ItemLink {
  * `?tick=`, `?halt=`), or null when it names none. Only these three pages
  * are ever opened: the link never carries a path of its own.
  */
-export function itemLink(names: {
-  order?: string;
-  tick?: string;
-  halt?: string;
-}): ItemLink | null {
+export function itemLink(names: { order?: string; tick?: string; halt?: string }): ItemLink | null {
   if (names.order) {
     return {
       section: ['refused-order'],
