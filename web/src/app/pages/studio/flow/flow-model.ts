@@ -539,16 +539,3 @@ export function ruleEdits(rule: FlowBlock, form: 'all' | 'any' | 'not', rows: Pa
   }
   return edits;
 }
-
-/** The block a side of a row names, through the rule's connections. */
-export function sideBlock(rule: FlowBlock, side: string | number): string | null {
-  return typeof side === 'string' ? source(rule, side) : null;
-}
-
-/**
- * A side picked as a block: the input name already connected to that block,
- * or the block's own id as a new input name.
- */
-export function sideFor(rule: FlowBlock, blockId: string): string {
-  return inputsOf(rule).find(([, from]) => from === blockId)?.[0] ?? blockId;
-}
