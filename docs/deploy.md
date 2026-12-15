@@ -140,7 +140,7 @@ Terraform state contains the Tailscale key and server details. Keep it on your m
 ```bash
 ssh admin@stonks          # over Tailscale (MagicDNS name)
 cloud-init status         # "done"
-docker version && ls -ld /srv/stonks/data /opt/stonks/deploy
+docker version && gh --version && ls -ld /srv/stonks/data /opt/stonks/deploy
 ```
 
 ## 2. Set the secrets
@@ -244,7 +244,9 @@ Every release deploys itself. What `deploy.sh` does, in order:
 
 ```mermaid
 flowchart TD
-  P[Pull new image] --> St[Stop api, scheduler, lab-worker]
+  V{Provenance verifies?} -- no --> X[Refuse, nothing stopped,<br/>alert]
+  V -- yes --> P[Pull new image]
+  P --> St[Stop api, scheduler, lab-worker]
   St --> Sn[Local snapshot of /data]
   Sn --> Bk[Off-server restic backup]
   Bk --> M[stonks db init<br/>migrations]
@@ -255,6 +257,7 @@ flowchart TD
   M -- fails --> R
 ```
 
+- First `deploy.sh` pulls the image and checks its build provenance with `gh attestation verify` against the digest the registry gave. An image that no GitHub workflow of the expected owner built never runs, and nothing is stopped. The owner is the `<owner>` of `ghcr.io/<owner>/...`, or `STONKS_PROVENANCE_OWNER` in `deploy/.env`. The server needs the GitHub CLI (`gh`). The Deploy workflow hands it a read-only job token. On the server by hand, set `GH_TOKEN` if `gh` asks to sign in. `STONKS_VERIFY_PROVENANCE=false` skips the check with a warning, for an image you built yourself. `rollback.sh` checks the older image the same way.
 - Downtime is the length of the snapshot plus migrations, usually under a minute. Deploy outside the daily loop (22:30 to 23:00 UTC).
 - Tags with a suffix (`v1.3.0-rc.1`) are published as pre-releases and are not deployed automatically. Deploy them with **Actions > Deploy > Run workflow**.
 - Dependabot opens grouped update PRs every Monday (Python, npm, Docker, Compose, Actions, Terraform). CI must pass before merge.

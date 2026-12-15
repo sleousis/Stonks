@@ -4,7 +4,8 @@ name: Deploy
 #
 #   Release succeeded (stable tag) ─┐
 #   or "Run workflow" with a tag ───┴─> join tailnet (optional) ─> rsync deploy/
-#       ─> docker login (job token) ─> deploy/scripts/deploy.sh <tag> ─> health check
+#       ─> docker login (job token) ─> deploy/scripts/deploy.sh <tag> (checks the
+#       image's provenance first) ─> health check
 #
 # deploy.sh takes a snapshot, runs migrations, starts the new tag and rolls
 # back to the previous tag by itself if the health check fails.
@@ -28,6 +29,8 @@ on:
 permissions:
   contents: read
   packages: read
+  # deploy.sh checks the image's provenance with gh (REQ-OPS-CI-12).
+  attestations: read
 
 concurrency:
   group: deploy-production
@@ -133,10 +136,14 @@ jobs:
           # shellcheck disable=SC2029 # the user name expands on the runner on purpose
           printf '%s' "$GHCR_TOKEN" | ssh stonks "docker login ghcr.io -u '${GHCR_USER}' --password-stdin"
 
-      - name: Deploy (snapshot, migrate, start, health check, auto rollback)
+      - name: Deploy (provenance, snapshot, migrate, start, health check, auto rollback)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # The job token reaches deploy.sh on stdin, never on a command line,
+          # so gh on the server can read the image's attestation.
           # shellcheck disable=SC2029 # expand on the runner on purpose; TAG is validated above
-          ssh stonks "${DEPLOY_DIR}/scripts/deploy.sh '${TAG}'"
+          printf '%s' "$GH_TOKEN" | ssh stonks "GH_TOKEN=\"\$(cat)\" ${DEPLOY_DIR}/scripts/deploy.sh '${TAG}'"
 
       - name: Log the server out of GHCR
         if: always()

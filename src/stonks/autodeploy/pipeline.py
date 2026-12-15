@@ -36,7 +36,7 @@ from stonks.autodeploy.contract import (
     Trigger,
 )
 from stonks.autodeploy.control import DeployLock, LockBusy
-from stonks.autodeploy.files import write_json
+from stonks.autodeploy.files import links_in_home, write_json
 from stonks.autodeploy.gate import GateResult, HealthGate, new_migrations
 from stonks.autodeploy.guards import HeavyLockTimeout, resource_blockers
 from stonks.autodeploy.history import History
@@ -467,6 +467,18 @@ class Pipeline:
         if not s.env_file.is_file():
             self._step(run, "plan", "fail", sha=run.ref.sha)
             reason = f"the env file {s.env_file} is missing or unreadable"
+            self._notice(run, "failed", reason, critical=True)
+            return Done(self._record(run, "aborted", reason))
+        links = links_in_home(self.home)
+        if links:
+            # A recursive delete (pruning) could follow a link into a live
+            # folder, so a home that holds one installs nothing (CD-37).
+            self._step(run, "plan", "fail", sha=run.ref.sha)
+            names = ", ".join(str(p) for p in links[:3])
+            reason = (
+                f"the deploy home holds a link ({names}); replace it with a plain"
+                " folder or file, never a junction or symlink"
+            )
             self._notice(run, "failed", reason, critical=True)
             return Done(self._record(run, "aborted", reason))
         self._step(
