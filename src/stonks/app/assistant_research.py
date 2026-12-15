@@ -322,6 +322,7 @@ class ServiceLabExecutor(LabExecutor):
             reports=[
                 {"test_id": r.test_id, "passed": r.passed, "notes": r.notes}
                 for r in view.survival_reports
+                if not r.not_needed
             ],
         )
 

@@ -269,6 +269,11 @@ const NOTE_WORDS: readonly [RegExp, (m: RegExpExecArray) => string][] = [
   [/^matrix/, () => t('It did not hold up across different retest lengths.')],
 ];
 
+/** The tests that judged a run: one that was not needed neither passes nor fails. */
+export function neededReports<T extends { not_needed?: boolean }>(reports: readonly T[]): T[] {
+  return reports.filter((r) => !r.not_needed);
+}
+
 /** Why a test passed, when its notes say nothing plain. */
 const PASS_WORDS: Readonly<Record<string, string>> = {
   oos: msg('It did well on data the search never saw.'),
@@ -295,7 +300,14 @@ const FAIL_WORDS: Readonly<Record<string, string>> = {
  * notes when the engine wrote a known reason, else from the test's id.
  * Raw notes ("window=val", "insufficient trades: 5 < 20") never show.
  */
-export function testReason(report: { test_id: string; passed: boolean; notes: string }): string {
+export function testReason(report: {
+  test_id: string;
+  passed: boolean;
+  notes: string;
+  not_needed?: boolean;
+}): string {
+  if (report.not_needed)
+    return t('Not needed: the strategy has one setting, so nothing was picked from many.');
   const tickers = /universe has (\d+) tickers?; .*needs at least (\d+)/.exec(report.notes ?? '');
   if (tickers)
     return t('It needs at least {need} tickers, this run had {n}.', {

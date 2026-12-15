@@ -116,6 +116,26 @@ class TrialMatrix:
 
 
 @dataclass(frozen=True)
+class LookSeries:
+    """The daily returns one earlier look showed (REQ-FLOW-HONEST-17).
+    ``per_year`` is how many of its returns make a year."""
+
+    returns: np.ndarray
+    per_year: float = 252.0
+
+
+@dataclass(frozen=True)
+class LineageEvidence:
+    """What its maker already saw of this strategy and of its earlier
+    versions (REQ-FLOW-HONEST-4), without the result being judged now:
+    ``n_before`` distinct looks and trials, and the returns of those that
+    kept them."""
+
+    n_before: int = 0
+    series: tuple[LookSeries, ...] = ()
+
+
+@dataclass(frozen=True)
 class LabRunSpec:
     """What a lab run commits to before it sees any result."""
 
@@ -159,6 +179,10 @@ class LabRunContext:
     n_trials_searched: int = 0
     #: The run's research family (roadmap 22.9), else None.
     family: str | None = None
+    #: Nothing was left to tune: the run tried one setting.
+    one_setting: bool = False
+    #: The earlier looks at this strategy, else None (nobody counts them).
+    lineage: LineageEvidence | None = None
 
 
 class TrialLedger:
