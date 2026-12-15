@@ -4796,7 +4796,7 @@ A bar run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what
 | `indicators` | list[string] | no |  |
 | `interval` | string \| null | no |  |
 | `intraday_since` | date \| null | no |  |
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "aggregate" \| "all_intervals" \| "statement_audit" | yes |  |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "statement_audit" | yes |  |
 | `markets` | list[string] | no |  |
 | `pairs` | list[string] | no |  |
 | `reason` | string \| null | no | Why, kept in the audit log. Required when a person asks, 422 without it. |

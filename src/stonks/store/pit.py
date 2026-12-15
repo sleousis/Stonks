@@ -157,6 +157,7 @@ _READERS: Mapping[str, str] = {
     "get_insider_transactions": "get_insider_transactions",
     "get_corporate_filings": "get_corporate_filings",
     "get_institutional_holdings": "get_institutional_holdings",
+    "get_filed_facts": "get_filed_facts",
     "get_earnings_calendar": "get_earnings_calendar",
     "members_as_of": "members_between",
     "members_between": "members_between",
@@ -446,6 +447,25 @@ class PointInTimeLake:
         key = ("holdings", repr(sorted(kwargs.items())))
         full = self._cached(key, lambda: self._lake.get_institutional_holdings(**kwargs))
         return full if full.empty else _rows(full, self._accepted(full))
+
+    def _read_get_filed_facts(self, tickers: Any = None, *, line_items: Any = None) -> pd.DataFrame:
+        """Filed statement figures whose filing was accepted by the
+        decision's close, or whose filing date is before the decision's day
+        when no acceptance time is stored (``known_at`` is then the day
+        after it, REQ-LEAD-HIST-9)."""
+        key = (
+            "filed_facts",
+            tuple(tickers) if tickers is not None else None,
+            tuple(line_items) if line_items is not None else None,
+        )
+        full = self._cached(key, lambda: self._lake.get_filed_facts(tickers, line_items=line_items))
+        if full.empty:
+            return full
+        dated = full["known_at_basis"] == "filing_date"
+        by_filing = dated & _on_or_before(
+            pd.Series(full["filing_date"]), self._filed_by - timedelta(days=1)
+        )
+        return _rows(full, (~dated & self._accepted(full)) | by_filing)
 
     # ---- earnings reports -------------------------------------------------------
 
