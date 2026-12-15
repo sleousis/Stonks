@@ -275,6 +275,11 @@ def restore(
             f"halted {halt.portfolio_id} (halt #{halt.halt_id}): run a reconcile, then an admin"
             " clears it with a reason"
         )
+    if secured.health_halt_id is not None:
+        typer.echo(
+            f"new buys held (halt #{secured.health_halt_id}) until a health check passes:"
+            " run stonks health"
+        )
     if result.lake_migrations_applied or result.state_migrations_applied:
         typer.echo(
             f"migrations applied: lake {result.lake_migrations_applied}, "
@@ -366,6 +371,11 @@ def restore_snapshot_cmd(
         typer.echo(
             f"halted {halt.portfolio_id} (halt #{halt.halt_id}): run a reconcile, then an admin"
             " clears it with a reason"
+        )
+    if secured.health_halt_id is not None:
+        typer.echo(
+            f"new buys held (halt #{secured.health_halt_id}) until a health check passes:"
+            " run stonks health"
         )
 
 

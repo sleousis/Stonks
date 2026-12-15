@@ -9158,6 +9158,46 @@ export type GroupStatsView = {
 };
 
 /**
+ * HaltCancelView
+ *
+ * What became of one broker order Stop trading set out to cancel.
+ */
+export type HaltCancelView = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Client Id
+     */
+    client_id: string;
+    /**
+     * Next Step
+     */
+    next_step: 'again' | 'by_hand' | null;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Quantity
+     */
+    quantity: number | null;
+    /**
+     * Side
+     */
+    side: 'buy' | 'sell' | null;
+    /**
+     * Status
+     */
+    status: 'waiting' | 'sent' | 'confirmed' | 'filled' | 'failed';
+    /**
+     * Ticker
+     */
+    ticker: string | null;
+};
+
+/**
  * HaltView
  */
 export type HaltView = {
@@ -9165,6 +9205,10 @@ export type HaltView = {
      * Active
      */
     active: boolean;
+    /**
+     * Cancels
+     */
+    cancels?: Array<HaltCancelView>;
     /**
      * Cancels Pending
      */

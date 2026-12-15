@@ -215,6 +215,159 @@ def test_a_broker_that_cannot_be_reached_reports_every_working_order(
     assert sorted(json.loads(row["details_json"])["failed"]) == ["b1", "s1"]
 
 
+# ---- each cancel's result (REQ-PORT-HALT-9) --------------------------------------------
+
+
+def _by_id(view) -> dict[str, tuple[str, str | None]]:
+    return {c.client_id: (c.status, c.next_step) for c in view.cancels}
+
+
+def test_the_first_cancel_goes_out_within_five_seconds_and_is_timed(
+    services, people, settings, gateway
+):
+    from stonks.production.halt_cancels import FIRST_CANCEL_SECONDS
+
+    assert FIRST_CANCEL_SECONDS == 5.0
+    sent: list[float] = []
+    cancel = gateway.cancel_order
+
+    def timed(client_id: str) -> bool:
+        sent.append(time.monotonic())
+        return cancel(client_id)
+
+    gateway.cancel_order = timed
+    for i in range(20):
+        _pending_order(settings, f"b{i:02}")
+        gateway.set(f"b{i:02}", "pending", 0.0, None)
+    halts = HaltService(services.context, brokers=_lookup(gateway))
+    pressed = time.monotonic()
+    view = halts.engage_kill(people["owner"], KillSwitchRequest(scope="global", reason="now"))
+    assert sent[0] - pressed < FIRST_CANCEL_SECONDS
+    assert set(_by_id(view).values()) == {("confirmed", None)} and len(view.cancels) == 20
+    [row] = _audit(settings, "kill_switch.cancel_orders")
+    assert 0 <= json.loads(row["details_json"])["first_cancel_seconds"] < FIRST_CANCEL_SECONDS
+
+
+def test_the_kill_switch_tries_a_dead_gateway_once(services, settings, monkeypatch):
+    """No two minutes of reconnects while a person waits for the answer."""
+    from stonks.app.halts import settings_brokers
+
+    seen = {}
+    monkeypatch.setattr(
+        "stonks.execution.brokers.make_broker",
+        lambda settings, _pf, **kw: seen.update(settings=settings, **kw),
+    )
+    settings.brokers.kind = "ibkr"
+    kept = settings.brokers.ibkr.reconnect_deadline_seconds
+    settings_brokers(services.context)("pf_default")
+    assert seen["ibkr_role"] == "api"
+    assert seen["settings"].brokers.ibkr.reconnect_deadline_seconds == 0.0
+    assert services.context.settings.brokers.ibkr.reconnect_deadline_seconds == kept > 0
+
+
+def test_each_result_shows_while_the_next_cancel_still_runs(services, people, settings, gateway):
+    for cid in ("b1", "b2"):
+        _pending_order(settings, cid)
+        gateway.set(cid, "pending", 0.0, None)
+    halts = HaltService(services.context, brokers=_lookup(gateway))
+    cancel = gateway.cancel_order
+    midway: list[dict] = []
+
+    def watched(client_id: str) -> bool:
+        [view] = halts.list(people["owner"])  # another open console reads now
+        midway.append(_by_id(view))
+        return cancel(client_id)
+
+    gateway.cancel_order = watched
+    halts.engage_kill(people["owner"], KillSwitchRequest(scope="global", reason="x"))
+    assert midway == [
+        {"b1": ("waiting", None), "b2": ("waiting", None)},
+        {"b1": ("confirmed", None), "b2": ("waiting", None)},
+    ]
+
+
+def test_sent_filled_and_failed_cancels_say_so_with_the_next_step(
+    services, people, settings, gateway
+):
+    for cid in ("sent", "filled", "failed", "gone"):
+        _pending_order(settings, cid)
+    gateway.set("sent", "pending", 0.0, None)
+    gateway.set("filled", "filled", 5.0, 10.0)
+    gateway.set("failed", "pending", 0.0, None)
+    gateway.cancel_errors.add("failed")
+    cancel = gateway.cancel_order
+
+    def slow_to_confirm(client_id: str) -> bool:
+        if client_id == "sent":
+            return True  # taken, and still working at the broker
+        return cancel(client_id)
+
+    gateway.cancel_order = slow_to_confirm
+    halts = HaltService(services.context, brokers=_lookup(gateway))
+    view = halts.engage_kill(people["owner"], KillSwitchRequest(scope="global", reason="x"))
+    assert _by_id(view) == {
+        "sent": ("sent", None),
+        "filled": ("filled", None),
+        "failed": ("failed", "again"),
+        "gone": ("failed", "by_hand"),
+    }
+    one = next(c for c in view.cancels if c.client_id == "sent")
+    assert (one.ticker, one.side, one.quantity) == ("UP.US", "buy", 5.0)
+
+    # the broker confirms later: the ledger says so, and so does the halt
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE orders SET status = 'cancelled' WHERE client_id = 'sent'")
+    assert _by_id(halts.get(people["owner"], view.id))["sent"] == ("confirmed", None)
+
+
+def test_a_broker_that_cannot_cancel_sends_the_person_to_it(services, people, settings):
+    _pending_order(settings, "b1")
+    halts = HaltService(services.context, brokers=lambda p: object() if p == "pf_default" else None)
+    view = halts.engage_kill(people["owner"], KillSwitchRequest(scope="global", reason="x"))
+    assert _by_id(view) == {"b1": ("failed", "by_hand")}
+    assert view.cancels_pending == []  # Stonks does not promise to try again
+
+
+def test_a_run_that_died_before_its_end_is_tried_again(services, people, settings, gateway):
+    from datetime import timedelta
+
+    from stonks.accounts.audit import AuditLog
+    from stonks.production.halt_cancels import START_ACTION, retry_pending_cancels
+    from stonks.production.halts import trip_halt
+
+    _pending_order(settings, "b1")
+    gateway.set("b1", "pending", 0.0, None)
+    halts = HaltService(services.context, brokers=_lookup(gateway))
+    with SqliteState(settings.state.path) as state:
+        halt, _ = trip_halt(state, "kill", reason="x", actor="a", scope="global", halt="all")
+
+        def started(minutes: int) -> None:
+            AuditLog(state).record(
+                "a", START_ACTION, "risk_halt", str(halt.id), portfolio_id="pf_default",
+                details={"orders": ["b1"]}, at=datetime.now(UTC) - timedelta(minutes=minutes),
+            )  # fmt: skip
+
+        started(1)  # still running, for all anyone knows
+        assert retry_pending_cancels(state, _lookup(gateway)).portfolios == 0
+        assert _by_id(halts.get(people["owner"], halt.id)) == {"b1": ("waiting", None)}
+        started(6)
+        assert _by_id(halts.get(people["owner"], halt.id)) == {"b1": ("failed", "again")}
+        assert retry_pending_cancels(state, _lookup(gateway)).cancelled == 1
+    assert _by_id(halts.get(people["owner"], halt.id)) == {"b1": ("confirmed", None)}
+
+
+def test_a_global_stop_shows_a_trader_no_orders_of_others(services, people, settings, gateway):
+    _pending_order(settings, "b1")
+    gateway.set("b1", "pending", 0.0, None)
+    gateway.down = True
+    halts = HaltService(services.context, brokers=_lookup(gateway))
+    view = halts.engage_kill(people["owner"], KillSwitchRequest(scope="global", reason="x"))
+    assert view.cancels_pending == ["b1"] and len(view.cancels) == 1
+    for who in ("trader", "viewer"):
+        seen = halts.get(people[who], view.id)
+        assert seen.active and seen.cancels == [] and seen.cancels_pending == []
+
+
 def test_resuming_drops_the_queued_cancels(services, people, settings, gateway):
     from stonks.app.halts import ResumeRequest
     from stonks.production.halt_cancels import retry_pending_cancels

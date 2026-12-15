@@ -9,6 +9,9 @@ until it is shown to match the broker again.
   order on each portfolio at a broker (``broker_paper`` and up, or the
   default book when the system broker is live). It writes one
   ``restore.halt`` audit row per halt, which marks it as a restore halt.
+- :func:`hold_until_healthy` opens the global operational halt, so no book
+  buys until a health check has passed on the restored data
+  (REQ-PORT-CC-10). Every other halt stays as the backup had it.
 - :func:`restore_halt_blockers` says why such a halt may not be cleared
   yet: each portfolio it covers needs a ``clean`` or ``warn`` reconcile
   report taken after the restore, and no ticket from before the restore
@@ -106,6 +109,31 @@ def halt_live_books(
     return out
 
 
+def hold_until_healthy(state: SqliteState, *, backup_id: str) -> int | None:
+    """Keep the global operational halt on after a restore until a health
+    check passes (REQ-PORT-CC-10): the restored prices may be old, and a run
+    may have been cut off. One the backup already had stays as it was. The
+    halt's id, ``None`` without the halt table."""
+    if not halts_enabled(state):
+        return None
+    halt, created = trip_halt(
+        state,
+        "operational",
+        reason=f"restored from backup {backup_id}: waiting for a health check to pass",
+        actor=RESTORE_ACTOR,
+        scope="global",
+    )
+    AuditLog(state).record(
+        RESTORE_ACTOR,
+        RESTORE_HALT_ACTION,
+        "risk_halt",
+        str(halt.id),
+        details={"backup_id": backup_id},
+    )
+    _log.warning("restore.held_until_healthy", backup_id=backup_id, halt_id=halt.id, new=created)
+    return halt.id
+
+
 def restored_at(state: SqliteState, halt: Halt) -> datetime | None:
     """When a restore opened ``halt``, or ``None`` when no restore did."""
     rows = state.sql(
@@ -120,7 +148,11 @@ def restore_halt_blockers(state: SqliteState, halt: Halt) -> list[str]:
     """Why a halt a restore opened may not be cleared yet, in plain
     sentences. Empty for any other halt, and once the books match."""
     since = restored_at(state, halt)
-    if since is None or halt.portfolio_id is None:
+    if since is None:
+        return []
+    if halt.kind == "operational":
+        return ["Run a health check (stonks health). It closes by itself once the checks pass"]
+    if halt.portfolio_id is None:
         return []
     portfolio_id = halt.portfolio_id
     problems: list[str] = []

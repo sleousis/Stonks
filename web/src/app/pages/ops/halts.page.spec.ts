@@ -9,6 +9,7 @@ import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { BROKER_RUNBOOK_URL } from '../../core/halts/broker-runbook';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { StopTradingService } from '../../core/halts/stop-trading.service';
@@ -200,6 +201,51 @@ describe('HaltsPage', () => {
       expect(past.textContent).toContain('Automatic, ');
       expect(past.textContent).not.toContain('service:health');
       expect(past.textContent).toContain('health passed');
+    });
+
+    it('says what each past halt stopped (REQ-EXEC-HALT-11)', () => {
+      const past = el.querySelector('[aria-labelledby="past-title"]')!;
+      const heads = [...past.querySelectorAll('thead th')].map((th) => th.textContent?.trim());
+      expect(heads).toContain('Stops');
+      expect(past.textContent).toContain('All new orders');
+    });
+
+    it('links to stopping at the broker when Stonks is down (REQ-PORT-HALT-24)', () => {
+      const link = el.querySelector<HTMLAnchorElement>(`a[href="${BROKER_RUNBOOK_URL}"]`)!;
+      expect(link.textContent).toContain('How to stop at your broker');
+    });
+
+    it('shows each cancel at the broker with its result and next step (REQ-PORT-HALT-9)', async () => {
+      const cancel = (client_id: string, status: string, next_step: string | null) => ({
+        client_id,
+        portfolio_id: 'pf_default',
+        ticker: 'AAPL.US',
+        side: 'sell',
+        quantity: 5,
+        at: '2026-09-26T09:00:01Z',
+        status,
+        next_step,
+      });
+      const kill = halt({
+        cancels: [
+          cancel('a', 'confirmed', null),
+          cancel('b', 'failed', 'by_hand'),
+        ] as HaltView['cancels'],
+      });
+      TestBed.inject(HaltStateService).add(kill);
+      TestBed.tick();
+      await flushAll([kill, BREAKER, OLD]);
+      const list = el.querySelector('app-halt-cancels')!;
+      expect(list.querySelector('.sum')!.textContent).toBe(
+        '1 order at your broker is NOT cancelled. 1 order at your broker is cancelled.',
+      );
+      const rows = [...list.querySelectorAll('li')].map((li) =>
+        li.textContent!.replace(/\s+/g, ' ').trim(),
+      );
+      expect(rows[0]).toContain('Sell 5 AAPL.US');
+      expect(rows[0]).toContain('Not cancelled');
+      expect(rows[0]).toContain('Cancel it at your broker.');
+      expect(rows[1]).toContain('Cancelled');
     });
 
     it('folds Stop trading to a small link while a kill switch covers everything (AO-18)', () => {

@@ -155,7 +155,12 @@ def test_clear_a_breaker_halt_and_list_all(runner, workdir):
     result = runner.invoke(app, ["halts", "clear", str(halt.id), "--reason", "reviewed"])
     assert result.exit_code == 0, result.output
     assert runner.invoke(app, ["halts", "list"]).output.count("drawdown") == 0
-    assert "drawdown" in runner.invoke(app, ["halts", "list", "--all"]).output
+    past = runner.invoke(app, ["halts", "list", "--all"], env={"COLUMNS": "400"}).output
+    assert "drawdown" in past
+    # When it ended, who ended it and why (REQ-EXEC-HALT-11).
+    when = _rows(workdir, "SELECT substr(cleared_at, 1, 10) FROM risk_halts")[0][0]
+    assert f"cleared {when}" in past
+    assert ": reviewed" in past
 
 
 def test_clear_refuses_the_kill_switch(runner, workdir):

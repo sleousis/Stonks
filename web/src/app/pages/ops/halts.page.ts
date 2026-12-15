@@ -15,6 +15,7 @@ import type { HaltView, KillSwitchRequest } from '../../api/models';
 import type { Permission } from '../../core/auth/permissions';
 import { SessionService } from '../../core/auth/session.service';
 import { formatDateTime, parseInstant } from '../../core/format/format';
+import { BROKER_RUNBOOK_URL } from '../../core/halts/broker-runbook';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { startedText } from '../../core/halts/halt-view';
 import { KillResumeService } from '../../core/halts/kill-resume.service';
@@ -34,6 +35,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { DataHoldsPanel } from '../data/data-holds-panel';
+import { HaltCancels } from './halt-cancels';
 import { HALT_KIND_LABEL, HALT_STOPS_LABEL, haltAction } from './halt-labels';
 import { endedText } from './halt-people';
 import { LinkedHalt } from './linked-halt';
@@ -94,6 +96,7 @@ export function sortHalts<H extends Pick<HaltView, 'kind' | 'halt' | 'tripped_at
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DataHoldsPanel,
+    HaltCancels,
     LinkedHalt,
     GuardedSection,
     ModeStamp,
@@ -182,11 +185,14 @@ export class HaltsPage {
     this.halts.hasValue() ? this.halts.value().filter((h) => !h.active) : [],
   );
 
-  /** Reload when the app-wide halt state changes (a halt tripped or ended elsewhere). */
+  /**
+   * Reload when the app-wide halt state changes (a halt tripped or ended
+   * elsewhere, or a cancel at the broker got its answer).
+   */
   private readonly activeKey = computed(() =>
     this.state
       .active()
-      .map((h) => `${h.id}:${h.halt}`)
+      .map((h) => `${h.id}:${h.halt}:${(h.cancels ?? []).map((c) => c.status).join()}`)
       .join(','),
   );
   protected readonly auto = autoRefresh(() => [this.halts], { triggers: [this.activeKey] });
@@ -232,6 +238,7 @@ export class HaltsPage {
     () => this.portfolios.current()?.name ?? t('all your portfolios'),
   );
 
+  protected readonly runbookUrl = BROKER_RUNBOOK_URL;
   protected readonly kindLabel = HALT_KIND_LABEL;
   protected readonly stopsLabel = HALT_STOPS_LABEL;
   protected readonly action = haltAction;
@@ -294,6 +301,8 @@ export class HaltsPage {
       mobile: 'figure',
     },
     { key: 'scope', label: msg('Scope'), value: this.scopeText, facet: true },
+    // All new orders, or new buys only (REQ-EXEC-HALT-11).
+    { key: 'halt', label: msg('Stops'), value: (h) => t(HALT_STOPS_LABEL[h.halt]), facet: true },
     // OPS-XC-7: a halt on real money carries the LIVE stamp, as the server recorded it.
     {
       key: 'real_money',
