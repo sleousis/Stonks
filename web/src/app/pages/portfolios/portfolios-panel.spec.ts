@@ -204,6 +204,79 @@ describe('PortfoliosPanel', () => {
     expect(ctx.options().map((p) => p.id)).toEqual(['pf_1', 'pf_2']);
   });
 
+  it('says what a portfolio is and offers to open one when you have none (PF-11)', async () => {
+    const el = await render([]);
+    const empty = el.querySelector('app-empty-state')!;
+    expect(empty.textContent).toContain('No portfolio yet');
+    expect(empty.textContent).toContain('A portfolio holds the money strategies trade.');
+    expect(rows(el).length).toBe(0);
+    button(empty, 'Open a paper portfolio').click();
+    expect(document.activeElement?.id).toBe('new-portfolio-name');
+  });
+
+  it('shows a retry, never a blank list, when the list fails to load (PF-11)', async () => {
+    fixture = TestBed.createComponent(PortfoliosPanel);
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/portfolios')).flush(
+      { title: 'x', status: 500 },
+      { status: 500, statusText: 'x' },
+    );
+    await tick();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Could not load your portfolios');
+    expect(el.querySelector('app-empty-state')).toBeNull();
+    expect(el.querySelector('form.new')).toBeNull();
+    button(el, 'Try again').click();
+    await flushLists([MAIN]);
+    expect(rows(el).length).toBe(1);
+  });
+
+  it('pauses a portfolio with a reason (PF-5)', async () => {
+    const el = await render();
+    openDetail(el, 'Main');
+    expect(button(el, 'Resume')).toBeUndefined();
+    button(el, 'Pause').click();
+    fixture.detectChanges();
+    const sheet = el.querySelector('#portfolio-status-form')!;
+    expect(sheet.textContent).toContain('Pause Main?');
+    // no reason, no change
+    expect(button(sheet, 'Pause').disabled).toBe(true);
+    type(el, '#portfolio-status-reason', '  away for a week ');
+    fixture.detectChanges();
+    button(sheet, 'Pause').click();
+    const req = await nextRequest(controller, '/api/portfolios/pf_1/status', 'PUT');
+    expect(req.request.body).toEqual({ status: 'paused', reason: 'away for a week' });
+    const paused = { ...MAIN, status: 'paused' as const };
+    req.flush(paused);
+    await flushLists([paused, LIVE]);
+    expect(el.querySelector('#portfolio-status-form')).toBeNull();
+    expect([...rows(el)[0].querySelectorAll('.tag')].map((t) => t.textContent?.trim())).toEqual([
+      'Default',
+      'Paused',
+    ]);
+  });
+
+  it('keeps an archived portfolio read-only until it is resumed (PF-5)', async () => {
+    const archived = { ...MAIN, is_default: false, status: 'archived' as const };
+    const el = await render([archived, LIVE]);
+    expect(rows(el)[0].querySelector('.tag')?.textContent?.trim()).toBe('In the archive');
+    openDetail(el, 'Main');
+    expect(button(el, 'Rename').disabled).toBe(true);
+    expect(button(el, 'What it may trade').disabled).toBe(true);
+    expect(button(el, 'Pause')).toBeUndefined();
+    expect(button(el, 'Archive')).toBeUndefined();
+    button(el, 'Resume').click();
+    fixture.detectChanges();
+    type(el, '#portfolio-status-reason', 'need it again');
+    fixture.detectChanges();
+    button(el.querySelector('#portfolio-status-form')!, 'Resume').click();
+    const req = await nextRequest(controller, '/api/portfolios/pf_1/status', 'PUT');
+    expect(req.request.body).toEqual({ status: 'active', reason: 'need it again' });
+    req.flush({ ...archived, status: 'active' });
+    await flushLists([{ ...archived, status: 'active' }, LIVE]);
+  });
+
   it("an invalid field's describedby resolves to the error (UX-61)", async () => {
     const el = await render();
     type(el, '#new-portfolio-cash', '-5');

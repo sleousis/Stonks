@@ -22,9 +22,10 @@ from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.cost_basis import FillLot, SplitEvent, average_costs
-from stonks.app.errors import NotFoundError, ValidationError
+from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.option_marks import option_marks
 from stonks.app.pagination import Page
+from stonks.app.reasons import Reason
 from stonks.app.serialize import UtcDatetime, UtcText, finite
 from stonks.app.strategy_names import strategy_names
 from stonks.auth.policy import Permission, require
@@ -311,6 +312,18 @@ class PortfolioRename(BaseModel):
     name: PortfolioName
 
 
+class PortfolioStatusUpdate(BaseModel):
+    """Pause, resume or archive one of your portfolios (REQ-ACCT-PF-5)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["active", "paused", "archived"] = Field(
+        description="active: trades. paused: trades nothing, syncs and values go on. "
+        "archived: as paused, and read-only until it is active again."
+    )
+    reason: Reason
+
+
 class TradingModeView(BookStamped):
     """Whether a portfolio trades paper or live money, and through what."""
 
@@ -562,6 +575,40 @@ class PortfolioService:
                 PortfolioRepository(state).rename(principal.scope, portfolio_id, body.name)
             except NotFound as exc:
                 raise NotFoundError(str(exc)) from None
+            except AccountsError as exc:  # an archived book is read-only
+                raise ConflictError(str(exc)) from None
+        return self._summary(principal, portfolio_id)
+
+    def set_status(
+        self, principal: Principal, portfolio_id: str, body: PortfolioStatusUpdate
+    ) -> PortfolioSummaryView:
+        """Pause, resume or archive one of your portfolios (REQ-ACCT-PF-5).
+        A paused book trades nothing while its syncs and values go on, an
+        archived one is read-only. Leaving active pauses its approve and
+        auto follows, and a resume never restarts them by itself. The reason
+        goes to the audit log. A broker portfolio needs the trader role, and
+        opening an archived book again counts against the portfolio quota."""
+        require(principal, Permission.PAPER_MANAGE)
+        with self._ctx.state() as state:
+            try:
+                book = PortfolioRepository(state).get(principal.scope, portfolio_id)
+            except NotFound as exc:
+                raise NotFoundError(str(exc)) from None
+        if book.kind == "broker":
+            require(principal, Permission.PORTFOLIO_MANAGE)
+        if book.status == "archived" and body.status != "archived":
+            from stonks.quotas.service import quotas_for
+
+            quotas_for(self._ctx).check(principal.user_id, "portfolios_active")
+        with self._ctx.state() as state:
+            try:
+                PortfolioRepository(state).set_status(
+                    principal.scope, portfolio_id, body.status, reason=body.reason
+                )
+            except NotFound as exc:
+                raise NotFoundError(str(exc)) from None
+            except AccountsError as exc:  # an archive with business still open
+                raise ConflictError(str(exc)) from None
         return self._summary(principal, portfolio_id)
 
     def _summary(self, principal: Principal, portfolio_id: str) -> PortfolioSummaryView:

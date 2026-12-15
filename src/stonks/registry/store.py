@@ -331,6 +331,7 @@ class StrategyRegistry:
         """
         if status not in _ALLOWED_STATUSES:
             raise ValueError(f"status must be one of {_ALLOWED_STATUSES}, got {status!r}")
+        paused: list[str] = []
         with self._state.transaction():
             current = self._get_handle(strategy_id).status
             if current == status:
@@ -366,8 +367,21 @@ class StrategyRegistry:
                 # the registry sits below production.
                 from stonks.production.auto_pause import pause_auto_for_strategy
 
-                pause_auto_for_strategy(self._state, strategy_id, status)
-            return change
+                paused = pause_auto_for_strategy(self._state, strategy_id, status, notify=False)
+        # REQ-STRAT-XA-3, REQ-ACCT-SUB-14: every follower hears of it once,
+        # with the pause of their live follows in the same notice.
+        from stonks.production.status_notices import tell_followers
+
+        tell_followers(
+            self._state,
+            change_id=change.id,
+            strategy_id=strategy_id,
+            from_status=current,
+            to_status=status,
+            reason=change.reason,
+            paused=paused,
+        )
+        return change
 
     def record_intervention(
         self,

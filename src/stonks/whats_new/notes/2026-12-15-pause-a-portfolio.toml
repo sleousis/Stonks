@@ -1,0 +1,10 @@
+kind = "new"
+link = "/portfolios"
+
+[title]
+en = "Pause or archive a portfolio"
+el = "Παύση ή αρχειοθέτηση χαρτοφυλακίου"
+
+[body]
+en = "You can now pause a portfolio so it places no orders, then resume it when you are ready. A portfolio you no longer use can go in the archive, where it stays as it is. You give a short reason each time. You also hear once whenever a strategy you follow changes status, with the reason."
+el = "Μπορείτε πλέον να βάλετε ένα χαρτοφυλάκιο σε παύση ώστε να μη στέλνει εντολές, και να το συνεχίσετε όταν είστε έτοιμοι. Ένα χαρτοφυλάκιο που δεν χρησιμοποιείτε πια μπορεί να πάει στο αρχείο, όπου μένει όπως είναι. Κάθε φορά γράφετε μια σύντομη αιτία. Επίσης ενημερώνεστε μία φορά όταν μια στρατηγική που ακολουθείτε αλλάζει κατάσταση, μαζί με την αιτία."

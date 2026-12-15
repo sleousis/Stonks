@@ -48,6 +48,10 @@ BROKER_ERROR = "broker_error"
 STRATEGY_NOT_ACTIVE = "strategy_not_active"
 #: ``paused_reason`` prefix of a pause on reconciliation drift (roadmap 19.5).
 BROKER_DRIFT = "broker_drift"
+#: ``paused_reason`` prefixes of a pause because the owner paused or
+#: archived the portfolio (REQ-ACCT-PF-5).
+PORTFOLIO_PAUSED = "portfolio_paused"
+PORTFOLIO_ARCHIVED = "portfolio_archived"
 _REASON_MAX = 300
 
 #: ``outage``: the broker did not answer, skip the day. ``fault``: pause.
@@ -83,6 +87,13 @@ def strategy_not_active_reason(status: str) -> str:
     return f"{STRATEGY_NOT_ACTIVE}: {status}"
 
 
+def portfolio_reason(status: str, reason: str | None) -> str:
+    """The ``paused_reason`` of a follow whose portfolio its owner paused
+    or archived, with the owner's reason."""
+    prefix = PORTFOLIO_ARCHIVED if status == "archived" else PORTFOLIO_PAUSED
+    return f"{prefix}: {reason}"[:_REASON_MAX] if reason else prefix
+
+
 def pause_auto(
     state: SqliteState,
     portfolio_id: str,
@@ -91,10 +102,12 @@ def pause_auto(
     *,
     tick_id: str | None,
     as_of: date,
+    notify: bool = True,
 ) -> list[str]:
     """Pause the running auto subscriptions among ``subscription_ids`` of
     ``portfolio_id``. Returns the ids paused now (already paused ones are
-    left alone, so a re-run changes nothing)."""
+    left alone, so a re-run changes nothing). ``notify=False`` when the
+    caller tells the owner itself."""
     ids = list(subscription_ids)
     if not ids:
         return []
@@ -124,7 +137,8 @@ def pause_auto(
     if paused:
         _log.warning("tick.auto_paused", portfolio_id=portfolio_id, subscriptions=paused,
                      reason=reason)  # fmt: skip
-        _notify_owner(state, portfolio_id, reason, as_of)
+        if notify:
+            _notify_owner(state, portfolio_id, reason, as_of)
     return paused
 
 
@@ -142,20 +156,27 @@ def auto_subscription_ids(state: SqliteState, portfolio_id: str) -> list[str]:
 
 
 def pause_portfolio_auto(
-    state: SqliteState, portfolio_id: str, reason: str, *, as_of: date
+    state: SqliteState, portfolio_id: str, reason: str, *, as_of: date, notify: bool = True
 ) -> list[str]:
     """Pause every running auto and approve subscription of ``portfolio_id``."""
     ids = auto_subscription_ids(state, portfolio_id)
-    return pause_auto(state, portfolio_id, ids, reason, tick_id=None, as_of=as_of)
+    return pause_auto(state, portfolio_id, ids, reason, tick_id=None, as_of=as_of, notify=notify)
 
 
 def pause_auto_for_strategy(
-    state: SqliteState, strategy_id: str, status: str, *, as_of: date | None = None
+    state: SqliteState,
+    strategy_id: str,
+    status: str,
+    *,
+    as_of: date | None = None,
+    notify: bool = True,
 ) -> list[str]:
     """Pause every running auto subscription to ``strategy_id``, which just
     left ``active`` for ``status``. Joins an open transaction (the status
-    change's), so both commit together; the owners are told after. Returns
-    the paused ids (none on a schema without subscriptions)."""
+    change's), so both commit together. Returns the paused ids (none on a
+    schema without subscriptions). The registry passes ``notify=False``:
+    its one status notice per follower names the pause
+    (:mod:`stonks.production.status_notices`)."""
     if not state.sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'subscriptions'"):
         return []
     rows = state.sql(
@@ -170,7 +191,13 @@ def pause_auto_for_strategy(
     paused: list[str] = []
     for portfolio_id, ids in by_portfolio.items():
         paused += pause_auto(
-            state, portfolio_id, ids, strategy_not_active_reason(status), tick_id=None, as_of=day
+            state,
+            portfolio_id,
+            ids,
+            strategy_not_active_reason(status),
+            tick_id=None,
+            as_of=day,
+            notify=notify,
         )
     return paused
 

@@ -9791,5 +9791,18 @@
   "Open orders cancelled": "Ακυρώθηκαν οι ανοιχτές εντολές",
   "Trading stopped after a restore": "Οι συναλλαγές σταμάτησαν μετά από επαναφορά",
   "Currency converted at the broker": "Έγινε μετατροπή νομίσματος στον χρηματιστή",
-  "Order sent for the day instead of the open": "Η εντολή στάλθηκε για όλη την ημέρα αντί για το άνοιγμα"
+  "Order sent for the day instead of the open": "Η εντολή στάλθηκε για όλη την ημέρα αντί για το άνοιγμα",
+  "Pause {name}": "Παύση {name}",
+  "Pause {name}?": "Παύση {name};",
+  "It places no orders until you resume it. Holdings stay and are still valued. Strategies that trade it for you stop and wait for you.": "Δεν στέλνει εντολές μέχρι να το συνεχίσετε. Οι θέσεις μένουν και αποτιμώνται κανονικά. Οι στρατηγικές που το συναλλάσσουν για εσάς σταματούν και σας περιμένουν.",
+  "Paused {name}. It places no orders until you resume it.": "Το {name} είναι σε παύση. Δεν στέλνει εντολές μέχρι να το συνεχίσετε.",
+  "Resume {name}": "Συνέχιση {name}",
+  "It trades again from the next run. Strategies that were stopped stay stopped until you turn each one back on.": "Συναλλάσσεται ξανά από την επόμενη εκτέλεση. Οι στρατηγικές που σταμάτησαν μένουν σταματημένες μέχρι να ενεργοποιήσετε ξανά την καθεμία.",
+  "Resumed {name}. It trades again from the next run.": "Το {name} συνεχίζει. Συναλλάσσεται ξανά από την επόμενη εκτέλεση.",
+  "Archive {name}?": "Αρχειοθέτηση {name};",
+  "It places no orders and nothing about it can change until you resume it. Its history stays.": "Δεν στέλνει εντολές και τίποτα σε αυτό δεν αλλάζει μέχρι να το συνεχίσετε. Το ιστορικό του μένει.",
+  "Archived {name}. Resume it to use it again.": "Το {name} αρχειοθετήθηκε. Συνεχίστε το για να το χρησιμοποιήσετε ξανά.",
+  "A portfolio holds the money strategies trade. Start with practice money, then follow a strategy on it.": "Ένα χαρτοφυλάκιο κρατά τα χρήματα που συναλλάσσουν οι στρατηγικές. Ξεκινήστε με εικονικά χρήματα και μετά ακολουθήστε μια στρατηγική σε αυτό.",
+  "In the archive": "Στο αρχείο",
+  "Kept in your activity history.": "Μένει στο ιστορικό ενεργειών σας."
 }

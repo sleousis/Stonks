@@ -757,9 +757,12 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/portfolios/{portfolio_id}/cash-flows` | List Cash Flows | sign-in |  | [Page_CashFlowView_](#page_cashflowview_) |
 | POST | `/api/portfolios/{portfolio_id}/cash-flows` | Record Cash Flow | `portfolio.manage` | [CashFlowCreate](#cashflowcreate) | [CashFlowView](#cashflowview) |
 | POST | `/api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse` | Reverse Cash Flow | `portfolio.manage` | [CashFlowReverse](#cashflowreverse) | [CashFlowView](#cashflowview) |
+| GET | `/api/portfolios/{portfolio_id}/risk-limits` | Get Portfolio Risk Limits | `data.read` |  | [PortfolioLimitsView](#portfoliolimitsview) |
+| PUT | `/api/portfolios/{portfolio_id}/risk-limits` | Set Portfolio Risk Limits | `paper.manage` | [PortfolioLimitsUpdate](#portfoliolimitsupdate) | [PortfolioLimitsView](#portfoliolimitsview) |
 | GET | `/api/portfolios/{portfolio_id}/shares` | List Shares | `data.read` |  | [Page_PortfolioShareView_](#page_portfolioshareview_) |
 | POST | `/api/portfolios/{portfolio_id}/shares` | Share Portfolio | `paper.manage` | [PortfolioShareCreate](#portfoliosharecreate) | [PortfolioShareView](#portfolioshareview) |
 | DELETE | `/api/portfolios/{portfolio_id}/shares/{share_id}` | Unshare Portfolio | `paper.manage` |  |  |
+| PUT | `/api/portfolios/{portfolio_id}/status` | Set Portfolio Status | `paper.manage` | [PortfolioStatusUpdate](#portfoliostatusupdate) | [PortfolioSummaryView](#portfoliosummaryview) |
 | GET | `/api/portfolios/{portfolio_id}/trading-scope` | Get Trading Scope | `data.read` |  | [TradingScopeView](#tradingscopeview) |
 | PUT | `/api/portfolios/{portfolio_id}/trading-scope` | Set Trading Scope | `paper.manage` | [TradingScopeUpdate](#tradingscopeupdate) | [TradingScopeView](#tradingscopeview) |
 
@@ -8232,6 +8235,26 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | `unknown` | list[string] | yes | Positions left out: no price, no quote, no usable vol or no FX rate. |
 | `vega` | number | yes | Gain when implied vol rises by one point. |
 
+### PortfolioLimitsUpdate
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `limits` | object | yes |  |
+| `reason` | string | yes | Why, kept in the audit log. |
+
+### PortfolioLimitsView
+
+One portfolio's own limits (REQ-ACCT-PF-6).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `effective` | [RiskPolicy](#riskpolicy) | yes |  |
+| `ignored` | list[string] | yes |  |
+| `mine` | object | yes |  |
+| `owner` | object | yes |  |
+| `portfolio_id` | string | yes |  |
+| `system` | [RiskPolicy](#riskpolicy) | yes |  |
+
 ### PortfolioRefView
 
 | Field | Type | Required | Description |
@@ -8260,6 +8283,15 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | `created_at` | date-time | yes |  |
 | `email` | string | yes |  |
 | `id` | string | yes |  |
+
+### PortfolioStatusUpdate
+
+Pause, resume or archive one of your portfolios (REQ-ACCT-PF-5).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string | yes | Why, kept in the audit log. |
+| `status` | "active" \| "paused" \| "archived" | yes | active: trades. paused: trades nothing, syncs and values go on. archived: as paused, and read-only until it is active again. |
 
 ### PortfolioSubmitView
 
