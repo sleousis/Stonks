@@ -276,9 +276,10 @@ class CalendarService:
                 " WHERE kind = 'calendars' AND tickers_ok > 0"
             )
         last = rows.iloc[0]["last"] if len(rows) else None
-        if last is None or pd.isna(last):
+        stamp = pd.Timestamp(last) if last is not None else None
+        if not isinstance(stamp, datetime) or pd.isna(stamp):
             return None
-        return pd.Timestamp(last).to_pydatetime().replace(tzinfo=UTC)
+        return stamp.to_pydatetime().replace(tzinfo=UTC)
 
     # ---- reads -------------------------------------------------------------------
 
