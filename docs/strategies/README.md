@@ -167,7 +167,7 @@ These and the chart patterns below each trade one `ticker` (BTC-USD.CC or ETH-US
 
 ## Wrappers
 
-A wrapper gates an inner strategy. It takes the inner strategy's asset classes. The strategy page says the chain in words, for example "Momentum, only when the market is above its 200-day average": each wrapper writes its own part in `clause_words`.
+A wrapper gates an inner strategy. It takes the inner strategy's asset classes. A strategy sits inside at most 3 wrappers, and a wrapper never sits inside a copy of itself: a deeper or looping chain is refused with a plain message before anything runs. The strategy page says the chain in words, for example "Momentum, only when the market is above its 200-day average": each wrapper writes its own part in `clause_words`.
 
 | Id | What it does |
 |----|--------------|
@@ -205,11 +205,13 @@ uv run stonks options backtest covered_call --underlyings AAPL.US --start 2025-0
 
 ## Add your own
 
-The lab grows one module at a time. No list is edited anywhere.
+The lab grows one module at a time. No list is edited anywhere. A test fails when a catalog id is missing from the reference tables above, so add a row with one plain sentence for every new id.
 
 | To add | Write | It is found by |
 |---|---|---|
 | A strategy | a `BaseStrategy` subclass with an `id` in `strategies/examples/` | `lab/catalog.py` |
+| A wrapper | an `InnerStrategyWrapper` subclass with an `id` in a new `strategies/` module | `lab/catalog.py` |
+| A Studio template | a module in `strategies/rules/templates/` with `TEMPLATE = RuleTemplate(...)` | `strategies/rules/templates/__init__.py` |
 | An objective | a class with `@register_objective("name")` in `lab/objectives.py` (or any module it imports). `cv=True` also offers `cv_name`, the same score on purged folds | `lab/objectives.py` |
 | A tuner | a class with `@register_tuner("name")` in a new `lab/tuning/` module, with an `Options` model for its settings | `lab/tuning/registry.py` |
 | A survival test | a class with an `id` and a `run` method in a new `lab/survival/` module | `lab/survival/registry.py` |

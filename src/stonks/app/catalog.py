@@ -16,6 +16,7 @@ Discovery imports modules, so its result is cached until
 
 from __future__ import annotations
 
+import functools
 import importlib
 import inspect
 import pkgutil
@@ -174,6 +175,10 @@ class StrategyClassInfo(BaseModel):
     alpha_family: str = "other"
     #: A wrapper runs another strategy and only filters or exits its trades.
     is_wrapper: bool = False
+    #: Bars of history the strategy needs, with its default settings, before
+    #: it can act (REQ-STRAT-CAT-16). A wrapper counts its default inner
+    #: strategy.
+    required_history_bars: int = 0
 
 
 class IntervalInfo(BaseModel):
@@ -254,7 +259,6 @@ def plain_summary(cls: type) -> str:
 
 def _describe(cls: type, source: str) -> StrategyClassInfo:
     from stonks.lab.catalog import is_wrapper
-    from stonks.strategies._wrapping import InnerStrategyWrapper
 
     params = parameter_infos(cls)
     return StrategyClassInfo(
@@ -266,5 +270,24 @@ def _describe(cls: type, source: str) -> StrategyClassInfo:
         parameters=params,
         title=plain_title(cls),
         alpha_family=str(getattr(cls, "alpha_family", "other")),
-        is_wrapper=is_wrapper(cls) or issubclass(cls, InnerStrategyWrapper),
+        is_wrapper=is_wrapper(cls),
+        required_history_bars=default_required_history(cls),
     )
+
+
+@functools.lru_cache(maxsize=512)
+def default_required_history(cls: type) -> int:
+    """The ``required_history_bars`` of ``cls`` built with its default
+    params, which counts params that change it. A code strategy is never
+    built here (its code runs only in the sandbox), and a class that
+    cannot be built with its defaults reports its class value."""
+    from stonks.strategies._wrapping import runs_user_code
+
+    own = int(getattr(cls, "required_history_bars", 0) or 0)
+    if runs_user_code(cls):
+        return own
+    try:
+        built = cls({})
+    except Exception:  # a class that needs params given: keep the class value
+        return own
+    return max(0, int(getattr(built, "required_history_bars", own) or 0))

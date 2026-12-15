@@ -220,6 +220,11 @@ class SmokeCheck(BaseModel):
     evaluations: int
     signals: int
     errors: list[str]
+    #: Bars of history the strategy needs before it can act (REQ-STRAT-CAT-16).
+    required_history_bars: int = 0
+    #: Plain sentences that do not fail the check: a lake ticker with fewer
+    #: bars than the strategy needs, so a run on it would wait or never act.
+    warnings: list[str] = Field(default_factory=list)
 
 
 class DraftValidation(BaseModel):
@@ -853,6 +858,7 @@ class StudioService:
         self, factory: Callable[[], Any], request: ValidateRequest
     ) -> tuple[SmokeCheck, str | None]:
         errors: list[str] = []
+        warnings: list[str] = []
         details: list[str] = []
         evaluations = signals = 0
         try:
@@ -861,6 +867,7 @@ class StudioService:
             return _failed_smoke("lake", list(request.tickers), exc)
         interval = Interval.parse(strategy.spec.interval)
         end = request.as_of or date(2200, 1, 1)
+        needed = _required_history(strategy)
         with self._ctx.lake() as lake:
             # the same point-in-time view the backtest and the tick use (P12)
             session = PitSession(lake)
@@ -869,6 +876,12 @@ class StudioService:
                 if bars is None or bars.empty:
                     errors.append(f"{ticker}: no {interval.code} bars in the lake")
                     continue
+                if len(bars) < needed:
+                    warnings.append(
+                        f"{ticker} has {len(bars)} {interval.code} bars, and these rules need "
+                        f"{needed} before they can act. Load more history or use shorter "
+                        "indicators."
+                    )
                 for ts in bars["timestamp"].iloc[-request.bars :]:
                     try:
                         at = _as_datetime(ts)
@@ -888,6 +901,8 @@ class StudioService:
             evaluations=evaluations,
             signals=signals,
             errors=errors,
+            required_history_bars=needed,
+            warnings=warnings,
         )
         return check, "; ".join(details) or None
 
@@ -1031,8 +1046,16 @@ def _smoke_sample(
         evaluations=evaluations,
         signals=signals,
         errors=errors,
+        required_history_bars=_required_history(strategy),
     )
     return check, detail
+
+
+def _required_history(strategy: Any) -> int:
+    try:
+        return max(0, int(getattr(strategy, "required_history_bars", 0) or 0))
+    except (TypeError, ValueError):
+        return 0
 
 
 def _failed_smoke(
