@@ -52,6 +52,7 @@ import {
   withUnsentRows,
 } from './chat-state';
 import { COPY } from './copy';
+import { ORDER_POLL_MS, orderStatusEvents, watchedDraftIds } from './order-status-watch';
 import { COPY as KEYS_COPY } from '../shell/copy';
 import { FrameBatcher, type FrameScheduler, animationFrame } from './frame-batcher';
 import { quoteBlock } from './ask-about';
@@ -293,6 +294,8 @@ export class ChatSession {
   private stopTimer: ReturnType<typeof setTimeout> | null = null;
   private stallTimer: ReturnType<typeof setTimeout> | null = null;
   private stallAttempt = 0;
+  private orderPoll: ReturnType<typeof setInterval> | null = null;
+  private orderReading = false;
 
   constructor() {
     const onVisible = () => {
@@ -316,6 +319,12 @@ export class ChatSession {
       this.listeners.push(() => window.removeEventListener('online', onOnline));
     }
     inject(DestroyRef, { optional: true })?.onDestroy(() => this.dispose());
+    // A suggested order's card follows its ticket while the chat is open, whoever
+    // decides it and on whichever device (CHAT-GENUI-19).
+    effect(() => {
+      const live = watchedDraftIds(this._state().orders).length > 0;
+      untracked(() => this.watchOrders(live));
+    });
     // The live watchdog runs exactly while a run is set (spec 4.6). A send starts
     // the run before any frame, so a stream that never delivers still ends quiet.
     effect(() => {
@@ -394,6 +403,32 @@ export class ChatSession {
         void this.model.pick(after);
       });
     });
+  }
+
+  private watchOrders(on: boolean): void {
+    if (on && !this.orderPoll && !this.disposed) {
+      this.orderPoll = setInterval(() => void this.readOrders(), ORDER_POLL_MS);
+    } else if (!on && this.orderPoll) {
+      clearInterval(this.orderPoll);
+      this.orderPoll = null;
+    }
+  }
+
+  /** One read of the chat's suggested orders; a failed read waits for the next. */
+  private async readOrders(): Promise<void> {
+    const id = this.conversationId;
+    if (!id || this.orderReading) return;
+    this.orderReading = true;
+    try {
+      const fresh = await this.api.suggestedStatuses(id);
+      if (this.conversationId !== id) return;
+      const events = orderStatusEvents(this._state().orders, fresh, Date.now());
+      if (events.length) this._state.update((s) => events.reduce(reduce, s));
+    } catch {
+      // the stream still pushes decisions; the next read tries again
+    } finally {
+      this.orderReading = false;
+    }
   }
 
   private releaseModelHolds(ready: boolean): void {
@@ -1738,5 +1773,7 @@ export class ChatSession {
     this.offlineTimers.forEach((t) => clearTimeout(t));
     if (this.stopTimer) clearTimeout(this.stopTimer);
     if (this.uploadWatch) clearInterval(this.uploadWatch);
+    if (this.orderPoll) clearInterval(this.orderPoll);
+    this.orderPoll = null;
   }
 }

@@ -17,7 +17,10 @@ def test_shapers_are_discovered_with_fallbacks_last():
 def test_bars_become_a_price_chart_with_its_caption():
     result = {
         "ticker": "AAPL.US",
-        "bars": [{"date": f"2026-01-{d:02d}", "close": 100 + d} for d in range(1, 31)],
+        "bars": [
+            {"date": f"2026-01-{d:02d}", "close": 100 + d, "adj_close": 100 + d}
+            for d in range(1, 31)
+        ],
     }
     w = widgets.shape(
         "get_bars", {"ticker": "AAPL.US", "interval": "1d"}, result, tool_call_id="c", rows=5

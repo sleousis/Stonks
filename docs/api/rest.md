@@ -86,6 +86,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | DELETE | `/api/assistant/conversations/{conversation_id}/queue/{item_id}/hold` | Release Queue Item | `data.read` |  |  |
 | POST | `/api/assistant/conversations/{conversation_id}/restore` | Restore Conversation | `data.read` |  | [ConversationView](#conversationview) |
 | PUT | `/api/assistant/conversations/{conversation_id}/seen` | Mark Seen | `data.read` | [SeenSet](#seenset) |  |
+| GET | `/api/assistant/conversations/{conversation_id}/suggested-orders` | Suggested Order Statuses | `data.read` |  | list[[SuggestedOrderStatusView](#suggestedorderstatusview)] |
 | POST | `/api/assistant/conversations/{conversation_id}/summarize` | Summarize | `data.read` | [SummarizeRequest](#summarizerequest) \| null |  |
 | GET | `/api/assistant/conversations/{conversation_id}/turns` | List Turns | sign-in |  | [Page_TurnView_](#page_turnview_) |
 | GET | `/api/assistant/export` | Export All | sign-in |  | `application/zip` |
@@ -10937,6 +10938,15 @@ What this server lets the Studio do.
 | `strategy_status` | string \| null | yes |  |
 | `updated_at` | date-time | yes |  |
 | `weight` | number | yes |  |
+
+### SuggestedOrderStatusView
+
+A suggested order's card status now (CHAT-GENUI-19): the draft's, or once approved its order's.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `draftId` | string | yes |  |
+| `status` | "pending" \| "needs_recheck" \| "approved" \| "rejected" \| "expired" \| "withdrawn" \| "voided" \| "submitted" \| "working" \| "filled" \| "cancelled" | yes |  |
 
 ### SummarizeRequest
 

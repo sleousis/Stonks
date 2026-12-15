@@ -21,6 +21,7 @@ from typing import Any
 
 import anyio
 
+from stonks.app import assistant_previews
 from stonks.app.assistant_chat_admin import ChatAdminMixin
 from stonks.app.assistant_chat_build import (
     conversation_view,
@@ -63,6 +64,7 @@ from stonks.app.assistant_views import (
     SendResult,
     StarterView,
     StatusWarningView,
+    SuggestedOrderStatusView,
     ToolCatalogView,
     ToolCategoryView,
     ToolRefView,
@@ -107,6 +109,7 @@ from stonks.assistant.tools import ToolBridge
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.logging import get_logger
+from stonks.production.order_drafts import withdraw_for_conversation
 
 _log = get_logger("stonks.app.assistant_chat")
 
@@ -762,6 +765,16 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             all_messages=all_messages,
         )
 
+    def suggested_statuses(
+        self, principal: Principal, conversation_id: str
+    ) -> list[SuggestedOrderStatusView]:
+        """Each suggested order of a chat with its card status now, read by
+        an open chat every few seconds (CHAT-GENUI-19)."""
+        conv = self._owned(principal, conversation_id)
+        with self._ctx.state() as state:
+            rows = suggested.live_statuses(state, principal.user_id, conv.id)
+        return [SuggestedOrderStatusView(draft_id=r["draftId"], status=r["status"]) for r in rows]
+
     def draft_changed(self, draft_id: str, status: str, reason: str | None = None) -> None:
         """A suggested order was approved, rejected or voided: tell its chat
         (an order_status event) and keep the new status on the card."""
@@ -977,6 +990,15 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             await self.runtime.stop(running.id)
         for item in self.store.queued(conv.id):
             self.store.set_queue_state(item.id, "dropped", reason="deleted")
+        if discard_orders:  # CHAT-GENUI-22: the person chose to discard its drafts too
+            with self._ctx.state() as state, state.transaction():
+                withdraw_for_conversation(
+                    state,
+                    principal.user_id,
+                    conv.id,
+                    actor=principal.actor,
+                    note="Withdrawn with its conversation",
+                )
         days = self.config.deleted_retention_days
         self.store.update(
             conv.id,
@@ -1542,6 +1564,19 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                     sources=sources,
                 )
 
+        def confirm_details(name: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
+            """The server's preview on a confirm card (CHAT-GENUI-15, 21)."""
+            with self._ctx.state() as state:
+                if name == "create_price_alert":  # a change keeps its own argument lines
+                    return assistant_previews.price_alert_preview(
+                        state, principal.user_id, arguments, lake=self._ctx.lake
+                    )
+                if name in catalog.HEAVY_JOBS:
+                    return assistant_previews.heavy_job_preview(
+                        state, name, arguments, research_max_trials=cfg.research.max_trials
+                    )
+            return None
+
         turn = ChatTurn(
             TurnInput(
                 conversation_id=plan.conversation_id,
@@ -1575,6 +1610,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             images_for=images_for,
             suggest=suggest,
             write_check=write_check,
+            confirm_details=confirm_details,
         )
         return turn, bridge.aclose
 

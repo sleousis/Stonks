@@ -20,6 +20,7 @@ confirmation in the chat.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -79,6 +80,8 @@ CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
                 "get_catalog",
                 "get_chart",
                 "get_watchlist",
+                "create_watchlist",
+                "update_watchlist",
                 "list_sources",
                 "get_stream_status",
             }
@@ -225,6 +228,36 @@ NEVER: frozenset[str] = frozenset(
     }
 )
 
+#: Registry changes the chat never makes: it offers a link instead (CHAT-GENUI-14).
+REGISTRY_CHANGES: frozenset[str] = frozenset(
+    {
+        "register_draft",
+        "promote_strategy",
+        "shadow_strategy",
+        "retire_strategy",
+        "enable_draft",
+        "disable_draft",
+        "swap_model_version",
+        "reject_model_version",
+    }
+)
+
+_LINK_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:\-]{0,119}$")
+
+
+def registry_link(arguments: Mapping[str, Any]) -> str:
+    """Where the person registers, promotes or retires by hand: the lab run
+    when its id is known (that page carries Register), else the strategy,
+    else the run ledger (CHAT-GENUI-14). Ids that are not plain are left out."""
+    run_id = str(arguments.get("run_id") or "")
+    if _LINK_ID.match(run_id) and ".." not in run_id:
+        return f"/lab/ledger/{run_id}"
+    strategy_id = str(arguments.get("strategy_id") or "")
+    if _LINK_ID.match(strategy_id) and ".." not in strategy_id:
+        return f"/strategies/{strategy_id}"
+    return "/lab/ledger"
+
+
 #: Arguments of offered tools that would register a strategy or load vendor
 #: data. The model never sees them, and a call that sets one is refused.
 HELD_BACK_ARGUMENTS: frozenset[str] = frozenset(
@@ -243,22 +276,24 @@ def refused_argument(arguments: Mapping[str, Any]) -> str | None:
 #: ``update_draft`` and ``cancel_job`` (an admin reaches other people's
 #: drafts and jobs), ``update_price_alert`` (it can switch alerts off) and
 #: ``mark_notifications_read`` (an instruction hidden in tool data could mark
-#: every alert read, halt and risk alerts included).
+#: every alert read, halt and risk alerts included), ``create_price_alert``
+#: (it waits on a preview of the instrument, level and channels,
+#: CHAT-GENUI-15) and the heavy jobs in :data:`HEAVY_JOBS` (CHAT-GENUI-21).
 RESEARCH_WRITES: frozenset[str] = frozenset(
     {
         "create_draft",
         "validate_draft",
         "run_draft_backtest",
-        "run_draft_lab",
         "run_backtest",
-        "run_lab",
-        "run_sweep",
         "run_signal_ic",
-        "start_research",
-        "create_price_alert",
         "draft_order",
     }
 )
+
+#: Writes that start a heavy job on the machine that hosts the model: a lab
+#: run, a sweep or a research session always waits on a preview with the
+#: trial budget and an estimated duration (CHAT-GENUI-21).
+HEAVY_JOBS: frozenset[str] = frozenset({"run_lab", "run_sweep", "start_research", "run_draft_lab"})
 
 
 def runs_without_asking(name: str, arguments: Mapping[str, Any]) -> bool:
@@ -354,6 +389,8 @@ LABELS: dict[str, str] = {
     "get_chart": "Read a chart",
     "list_watchlists": "List your watchlists",
     "get_watchlist": "Read a watchlist",
+    "create_watchlist": "Create a watchlist",
+    "update_watchlist": "Change a watchlist",
     "list_sources": "List data providers",
     "get_stream_status": "Read the intraday engine status",
     "list_option_underlyings": "List option underlyings",
@@ -640,11 +677,18 @@ def why_not_offered(
     research_only: bool = False,
     known: bool = True,
     read_only: bool = True,
+    arguments: Mapping[str, Any] | None = None,
 ) -> str:
     """Why the chat does not offer ``name``, in one plain sentence that says
     what would turn it on (2026-12-12: a model was told only "not available"
     and guessed at a server setting)."""
     on = set(categories)
+    if name in REGISTRY_CHANGES:
+        link = registry_link(arguments or {})
+        return (
+            f"the tool {name!r} is never offered in the chat: the person registers, promotes"
+            f" and retires strategies themselves. Offer them this link: [Open in Stonks]({link})"
+        )
     if name in NEVER:
         return (
             f"the tool {name!r} is never offered in the chat. The person does this in the"
@@ -781,23 +825,51 @@ _VERBS: dict[str, str] = {
     "mark_notifications_read": "Mark read",
     "update_draft": "Change draft",
     "cancel_job": "Cancel job",
+    "create_watchlist": "Create watchlist",
+    "update_watchlist": "Change watchlist",
+    "run_lab": "Start lab run",
+    "run_sweep": "Start sweep",
+    "start_research": "Start research",
+    "run_draft_lab": "Start lab run",
 }
 
 
-def confirm_payload(name: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
-    """The confirm card: kind, label, verb and the argument lines."""
+def confirm_payload(
+    name: str, arguments: Mapping[str, Any], preview: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """The confirm card: kind, label, verb and the argument lines. A server
+    ``preview`` (CHAT-GENUI-15, CHAT-GENUI-21) replaces the lines with
+    resolved values and adds the job's trial budget and duration."""
     lines = [
         {"label": str(k).replace("_", " ").capitalize(), "value": _short(v), "mono": _mono(v)}
         for k, v in arguments.items()
         if k not in ("confirm", "retry_key")
     ]
-    return {
+    out: dict[str, Any] = {
         "kind": _CONFIRM_KINDS.get(name, "generic"),
         "tool": name,
         "label": label(name),
         "verb": _VERBS.get(name, label(name)),
         "lines": lines[:12],
     }
+    if preview:
+        if preview.get("lines"):
+            out["lines"] = [
+                {
+                    "label": str(line.get("label", ""))[:60],
+                    "value": _short(line.get("value", "")),
+                    "mono": bool(line.get("mono", False)),
+                }
+                for line in preview["lines"][:12]
+                if isinstance(line, Mapping)
+            ]
+        job = preview.get("job")
+        if isinstance(job, Mapping):
+            out["job"] = {
+                "trials": int(job.get("trials") or 0),
+                "estimatedSeconds": job.get("estimatedSeconds"),
+            }
+    return out
 
 
 def _short(value: Any) -> str:
@@ -831,6 +903,8 @@ _CHANGES: dict[str, tuple[str, str | None, str | None]] = {
     "set_event_alerts": ("Changed event alerts", "/alerts", None),
     "set_screen_alert": ("Set a screen alert", "/screener", None),
     "mark_notifications_read": ("Marked notifications read", "/alerts", None),
+    "create_watchlist": ("Created watchlist {name}", "/watchlists", None),
+    "update_watchlist": ("Changed a watchlist", "/watchlists", None),
     "draft_order": ("Suggested an order for {ticker}", "/tickets", None),
 }
 
