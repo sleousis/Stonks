@@ -20122,6 +20122,12 @@ export type PriceAlertCreate = {
      */
     expires_on?: string | null;
     /**
+     * If No Prices
+     *
+     * When the ticker has no daily closes in Stonks yet: refuse (the default), fetch them in a job and save, or save anyway.
+     */
+    if_no_prices?: 'refuse' | 'fetch' | 'save';
+    /**
      * Level
      *
      * The price to watch (crossings).
@@ -20137,6 +20143,12 @@ export type PriceAlertCreate = {
      * Percent move, either way (moves_pct).
      */
     pct?: number | null;
+    /**
+     * Rearm Pct
+     *
+     * Percent the price must move back past the level before a crossing fires again; null for the default 0.5.
+     */
+    rearm_pct?: number | null;
     /**
      * Ticker
      */
@@ -20198,6 +20210,38 @@ export type PriceAlertEventView = {
 };
 
 /**
+ * PriceAlertQuote
+ *
+ * The last daily close of a ticker, shown next to an alert's level.
+ */
+export type PriceAlertQuote = {
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Has Prices
+     */
+    has_prices: boolean;
+    /**
+     * Known
+     */
+    known?: boolean;
+    /**
+     * Last Close
+     */
+    last_close?: number | null;
+    /**
+     * Last Close On
+     */
+    last_close_on?: string | null;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * PriceAlertRunRequest
  */
 export type PriceAlertRunRequest = {
@@ -20205,6 +20249,10 @@ export type PriceAlertRunRequest = {
      * As Of
      */
     as_of?: string | null;
+    /**
+     * Intraday
+     */
+    intraday?: boolean;
 };
 
 /**
@@ -20232,6 +20280,18 @@ export type PriceAlertRunView = {
      */
     fired: number;
     /**
+     * Flagged No Price
+     */
+    flagged_no_price?: number;
+    /**
+     * Intraday
+     */
+    intraday?: boolean;
+    /**
+     * No Price Tickers
+     */
+    no_price_tickers?: Array<string>;
+    /**
      * Published
      */
     published: number;
@@ -20239,6 +20299,10 @@ export type PriceAlertRunView = {
      * Rules
      */
     rules: number;
+    /**
+     * Skipped
+     */
+    skipped?: string | null;
     /**
      * Skipped No Price
      */
@@ -20286,6 +20350,12 @@ export type PriceAlertUpdate = {
      */
     pct?: number | null;
     /**
+     * Rearm Pct
+     *
+     * Percent the price must move back past the level before a crossing fires again; null for the default 0.5.
+     */
+    rearm_pct?: number | null;
+    /**
      * Trigger Mode
      */
     trigger_mode?: 'once' | 'every' | null;
@@ -20330,6 +20400,10 @@ export type PriceAlertView = {
      */
     expires_on?: string | null;
     /**
+     * Fetch Job Id
+     */
+    fetch_job_id?: string | null;
+    /**
      * Id
      */
     id: string;
@@ -20350,13 +20424,29 @@ export type PriceAlertView = {
      */
     level: number | null;
     /**
+     * Missing Prices
+     */
+    missing_prices?: boolean;
+    /**
      * Name
      */
     name: string | null;
     /**
+     * No Price Runs
+     */
+    no_price_runs?: number;
+    /**
+     * No Price Tickers
+     */
+    no_price_tickers?: Array<string>;
+    /**
      * Pct
      */
     pct: number | null;
+    /**
+     * Rearm Pct
+     */
+    rearm_pct?: number;
     /**
      * Target Kind
      */
@@ -52523,6 +52613,52 @@ export type ListPriceAlertEventsResponses = {
 };
 
 export type ListPriceAlertEventsResponse = ListPriceAlertEventsResponses[keyof ListPriceAlertEventsResponses];
+
+export type GetPriceAlertQuoteData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Ticker
+         */
+        ticker: string;
+    };
+    url: '/api/price-alerts/quote';
+};
+
+export type GetPriceAlertQuoteErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPriceAlertQuoteError = GetPriceAlertQuoteErrors[keyof GetPriceAlertQuoteErrors];
+
+export type GetPriceAlertQuoteResponses = {
+    /**
+     * Successful Response
+     */
+    200: PriceAlertQuote;
+};
+
+export type GetPriceAlertQuoteResponse = GetPriceAlertQuoteResponses[keyof GetPriceAlertQuoteResponses];
 
 export type DeletePriceAlertData = {
     body?: never;

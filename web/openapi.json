@@ -36548,6 +36548,17 @@
             "description": "The last day the alert is checked; null for no end.",
             "title": "Expires On"
           },
+          "if_no_prices": {
+            "default": "refuse",
+            "description": "When the ticker has no daily closes in Stonks yet: refuse (the default), fetch them in a job and save, or save anyway.",
+            "enum": [
+              "refuse",
+              "fetch",
+              "save"
+            ],
+            "title": "If No Prices",
+            "type": "string"
+          },
           "level": {
             "anyOf": [
               {
@@ -36586,6 +36597,20 @@
             ],
             "description": "Percent move, either way (moves_pct).",
             "title": "Pct"
+          },
+          "rearm_pct": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Percent the price must move back past the level before a crossing fires again; null for the default 0.5.",
+            "title": "Rearm Pct"
           },
           "ticker": {
             "anyOf": [
@@ -36696,6 +36721,64 @@
         "title": "PriceAlertEventView",
         "type": "object"
       },
+      "PriceAlertQuote": {
+        "description": "The last daily close of a ticker, shown next to an alert's level.",
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "has_prices": {
+            "title": "Has Prices",
+            "type": "boolean"
+          },
+          "known": {
+            "default": true,
+            "title": "Known",
+            "type": "boolean"
+          },
+          "last_close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Close"
+          },
+          "last_close_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Close On"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "has_prices"
+        ],
+        "title": "PriceAlertQuote",
+        "type": "object"
+      },
       "PriceAlertRunRequest": {
         "additionalProperties": false,
         "properties": {
@@ -36710,6 +36793,11 @@
               }
             ],
             "title": "As Of"
+          },
+          "intraday": {
+            "default": false,
+            "title": "Intraday",
+            "type": "boolean"
           }
         },
         "title": "PriceAlertRunRequest",
@@ -36740,6 +36828,23 @@
             "title": "Fired",
             "type": "integer"
           },
+          "flagged_no_price": {
+            "default": 0,
+            "title": "Flagged No Price",
+            "type": "integer"
+          },
+          "intraday": {
+            "default": false,
+            "title": "Intraday",
+            "type": "boolean"
+          },
+          "no_price_tickers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "No Price Tickers",
+            "type": "array"
+          },
           "published": {
             "title": "Published",
             "type": "integer"
@@ -36747,6 +36852,17 @@
           "rules": {
             "title": "Rules",
             "type": "integer"
+          },
+          "skipped": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped"
           },
           "skipped_no_price": {
             "title": "Skipped No Price",
@@ -36844,6 +36960,20 @@
             ],
             "description": "Percent move, either way (moves_pct).",
             "title": "Pct"
+          },
+          "rearm_pct": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Percent the price must move back past the level before a crossing fires again; null for the default 0.5.",
+            "title": "Rearm Pct"
           },
           "trigger_mode": {
             "anyOf": [
@@ -36943,6 +37073,17 @@
             ],
             "title": "Expires On"
           },
+          "fetch_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetch Job Id"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -36978,6 +37119,11 @@
             ],
             "title": "Level"
           },
+          "missing_prices": {
+            "default": false,
+            "title": "Missing Prices",
+            "type": "boolean"
+          },
           "name": {
             "anyOf": [
               {
@@ -36989,6 +37135,18 @@
             ],
             "title": "Name"
           },
+          "no_price_runs": {
+            "default": 0,
+            "title": "No Price Runs",
+            "type": "integer"
+          },
+          "no_price_tickers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "No Price Tickers",
+            "type": "array"
+          },
           "pct": {
             "anyOf": [
               {
@@ -36999,6 +37157,11 @@
               }
             ],
             "title": "Pct"
+          },
+          "rearm_pct": {
+            "default": 0.5,
+            "title": "Rearm Pct",
+            "type": "number"
           },
           "target_kind": {
             "enum": [
@@ -100137,7 +100300,7 @@
         ]
       },
       "post": {
-        "description": "A new rule: crosses_above or crosses_below a level, or moves_pct by a\npercent over window_days, on a ticker or on one of your watchlists.",
+        "description": "A new rule: crosses_above or crosses_below a level, or moves_pct by a\npercent over window_days, on a ticker or on one of your watchlists. A\nticker with no daily closes yet is a 422 unless ``if_no_prices`` asks to\nfetch them (``fetch_job_id`` names the job) or to save the rule anyway.",
         "operationId": "createPriceAlert",
         "requestBody": {
           "content": {
@@ -100439,6 +100602,96 @@
           }
         ],
         "summary": "List Price Alert Events",
+        "tags": [
+          "price-alerts"
+        ]
+      }
+    },
+    "/api/price-alerts/quote": {
+      "get": {
+        "description": "The ticker's last daily close with its day and currency, shown next to\nan alert's level. ``has_prices`` false: Stonks has no close of it yet,\nso an alert on it could never fire until its prices are fetched.",
+        "operationId": "getPriceAlertQuote",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "minLength": 1,
+              "title": "Ticker",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceAlertQuote"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Price Alert Quote",
         "tags": [
           "price-alerts"
         ]

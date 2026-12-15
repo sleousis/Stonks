@@ -237,6 +237,13 @@ describe('PriceAlertsPage', () => {
     const el = await render();
     button(details(el, rows(el)[0]), 'Change').click();
     fixture.detectChanges();
+    (await nextRequest(http, '/api/price-alerts/quote')).flush({
+      ticker: 'AAA.US',
+      has_prices: true,
+      last_close: 240,
+      last_close_on: '2026-09-25',
+      currency: 'USD',
+    });
     expect(el.querySelector('#alert-editor-title')?.textContent).toContain('Change the alert');
     const level = el.querySelector<HTMLInputElement>('#pa-level')!;
     level.value = '260';
@@ -247,6 +254,16 @@ describe('PriceAlertsPage', () => {
     (await nextRequest(http, '/api/price-alerts')).flush(page([alert({ level: 260 })]));
     await settle();
     expect(el.querySelector('#alert-editor-title')?.textContent).toContain('New price alert');
+  });
+
+  it('flags an alert that has had no prices for a while', async () => {
+    const el = await render([
+      alert({ missing_prices: true, no_price_runs: 5, no_price_tickers: ['AAA.US'] }),
+    ]);
+    const [row] = rows(el);
+    expect(row.querySelector('.rule.warn')?.textContent).toContain(
+      'No prices for AAA.US in the last 5 checks',
+    );
   });
 
   it('filters the firings to one alert', async () => {

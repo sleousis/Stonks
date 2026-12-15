@@ -49,6 +49,7 @@ def test_default_jobs_build():
         "universes_refresh",
         "ingest_metadata",
         "price_alerts",
+        "price_alerts_intraday",
         "screen_alerts",
         "broker_health",
         "ibkr_reauth_reminder",

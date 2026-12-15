@@ -9568,5 +9568,12 @@
   "1 portfolio": "1 χαρτοφυλάκιο",
   "{n} portfolios": "{n} χαρτοφυλάκια",
   "Open the lab run": "Άνοιγμα της εκτέλεσης στο εργαστήριο",
-  "Recorded": "Καταγεγραμμένη"
+  "Recorded": "Καταγεγραμμένη",
+  "All price alerts": "Όλες οι ειδοποιήσεις τιμής",
+  "No price alerts on {ticker}.": "Δεν υπάρχουν ειδοποιήσεις τιμής για το {ticker}.",
+  "This alert fired": "Αυτή η ειδοποίηση ενεργοποιήθηκε",
+  "Saved the alert: {rule}. Fetching the prices of {ticker} now.": "Η ειδοποίηση αποθηκεύτηκε: {rule}. Φέρνουμε τώρα τις τιμές του {ticker}.",
+  "Last close {price} on {day}": "Τελευταίο κλείσιμο {price} στις {day}",
+  "Stonks has no prices for {ticker} yet, so this alert could not fire. Saving it also fetches the last year of prices.": "Το Stonks δεν έχει ακόμη τιμές για το {ticker}, οπότε αυτή η ειδοποίηση δεν θα μπορούσε να ενεργοποιηθεί. Με την αποθήκευση φέρνουμε και τις τιμές του τελευταίου έτους.",
+  "No prices for {tickers} in the last {runs} checks. This alert cannot fire until they come in.": "Καμία τιμή για {tickers} στους τελευταίους {runs} ελέγχους. Η ειδοποίηση δεν μπορεί να ενεργοποιηθεί μέχρι να έρθουν τιμές."
 }

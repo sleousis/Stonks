@@ -116,12 +116,13 @@ describe('ChartPage', () => {
     await loading;
   });
 
-  // The instrument facts and the forecast fan load on their own; their
-  // panels have their own specs.
+  // The instrument facts, the forecast fan and your price alerts load on
+  // their own; their panels have their own specs.
   afterEach(() => {
     http.match(
       (r) =>
         r.url.startsWith('/api/market/instruments/') ||
+        r.url.split('?')[0] === '/api/price-alerts' ||
         r.url.split('?')[0].endsWith('/forecast') ||
         r.url === '/api/charts/forecast-models',
     );

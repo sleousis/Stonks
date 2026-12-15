@@ -752,6 +752,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/price-alerts` | Create Price Alert | `notifications.manage` | [PriceAlertCreate](#pricealertcreate) | [PriceAlertView](#pricealertview) |
 | POST | `/api/price-alerts/evaluate` | Evaluate Price Alerts | `operations.run` | [PriceAlertRunRequest](#pricealertrunrequest) \| null | [PriceAlertRunView](#pricealertrunview) |
 | GET | `/api/price-alerts/events` | List Price Alert Events | sign-in |  | [Page_PriceAlertEventView_](#page_pricealerteventview_) |
+| GET | `/api/price-alerts/quote` | Get Price Alert Quote | sign-in |  | [PriceAlertQuote](#pricealertquote) |
 | GET | `/api/price-alerts/{alert_id}` | Get Price Alert | sign-in |  | [PriceAlertView](#pricealertview) |
 | PATCH | `/api/price-alerts/{alert_id}` | Update Price Alert | `notifications.manage` | [PriceAlertUpdate](#pricealertupdate) | [PriceAlertView](#pricealertview) |
 | DELETE | `/api/price-alerts/{alert_id}` | Delete Price Alert | `notifications.manage` |  |  |
@@ -8342,9 +8343,11 @@ A rule on one ticker (``ticker``) or on one of your watchlists (``watchlist_id``
 | `cooldown_hours` | integer \| null | no | Hours an `every` alert waits after firing before it fires again. |
 | `enabled` | boolean | no |  |
 | `expires_on` | date \| null | no | The last day the alert is checked; null for no end. |
+| `if_no_prices` | "refuse" \| "fetch" \| "save" | no | When the ticker has no daily closes in Stonks yet: refuse (the default), fetch them in a job and save, or save anyway. |
 | `level` | number \| null | no | The price to watch (crossings). |
 | `name` | string \| null | no |  |
 | `pct` | number \| null | no | Percent move, either way (moves_pct). |
+| `rearm_pct` | number \| null | no | Percent the price must move back past the level before a crossing fires again; null for the default 0.5. |
 | `ticker` | string \| null | no |  |
 | `trigger_mode` | "once" \| "every" | no | once (the default) turns the alert off after it fires; every fires on each crossing after a cooldown. |
 | `watchlist_id` | string \| null | no |  |
@@ -8363,11 +8366,25 @@ A rule on one ticker (``ticker``) or on one of your watchlists (``watchlist_id``
 | `rule_id` | string | yes |  |
 | `ticker` | string | yes |  |
 
+### PriceAlertQuote
+
+The last daily close of a ticker, shown next to an alert's level.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string \| null | no |  |
+| `has_prices` | boolean | yes |  |
+| `known` | boolean | no |  |
+| `last_close` | number \| null | no |  |
+| `last_close_on` | date \| null | no |  |
+| `ticker` | string | yes |  |
+
 ### PriceAlertRunRequest
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `as_of` | date \| null | no |  |
+| `intraday` | boolean | no |  |
 
 ### PriceAlertRunView
 
@@ -8378,8 +8395,12 @@ A rule on one ticker (``ticker``) or on one of your watchlists (``watchlist_id``
 | `cooled_down` | integer | no |  |
 | `expired` | integer | no |  |
 | `fired` | integer | yes |  |
+| `flagged_no_price` | integer | no |  |
+| `intraday` | boolean | no |  |
+| `no_price_tickers` | list[string] | no |  |
 | `published` | integer | yes |  |
 | `rules` | integer | yes |  |
+| `skipped` | string \| null | no |  |
 | `skipped_no_price` | integer | yes |  |
 
 ### PriceAlertUpdate
@@ -8394,6 +8415,7 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | `level` | number \| null | no | The price to watch (crossings). |
 | `name` | string \| null | no |  |
 | `pct` | number \| null | no | Percent move, either way (moves_pct). |
+| `rearm_pct` | number \| null | no | Percent the price must move back past the level before a crossing fires again; null for the default 0.5. |
 | `trigger_mode` | "once" \| "every" \| null | no |  |
 | `window_days` | integer \| null | no | Calendar days the move is measured over. |
 
@@ -8408,12 +8430,17 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | `currency` | string \| null | no |  |
 | `enabled` | boolean | yes |  |
 | `expires_on` | date \| null | no |  |
+| `fetch_job_id` | string \| null | no |  |
 | `id` | string | yes |  |
 | `last_fired_at` | date-time \| null | no |  |
 | `last_seen` | dict[str, object] | no |  |
 | `level` | number \| null | yes |  |
+| `missing_prices` | boolean | no |  |
 | `name` | string \| null | yes |  |
+| `no_price_runs` | integer | no |  |
+| `no_price_tickers` | list[string] | no |  |
 | `pct` | number \| null | yes |  |
+| `rearm_pct` | number | no |  |
 | `target_kind` | "ticker" \| "watchlist" | yes |  |
 | `ticker` | string \| null | yes |  |
 | `times_fired` | integer | no |  |

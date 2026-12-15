@@ -10,6 +10,7 @@ from stonks.price_alerts.evaluate import (
     RunSummary,
     check,
     run_price_alerts,
+    run_price_alerts_from,
 )
 
 __all__ = [
@@ -20,4 +21,5 @@ __all__ = [
     "RunSummary",
     "check",
     "run_price_alerts",
+    "run_price_alerts_from",
 ]

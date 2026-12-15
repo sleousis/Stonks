@@ -495,18 +495,27 @@ def restore_drill_action(ctx: RunContext) -> JobOutcome:
 @register_action("price_alerts")
 def price_alerts_action(ctx: RunContext) -> JobOutcome:
     """Every person's price alert rules against the latest closes, sent
-    through the notification router (roadmap 20.2)."""
+    through the notification router (roadmap 20.2). ``intraday`` checks
+    the latest 1m bars instead, and skips while streaming is off. The lake
+    is opened read only and closed before the run writes
+    (REQ-NOTIF-PRICE-16)."""
+    from stonks.app.price_alerts import STREAMING_OFF, streaming_on
     from stonks.notify.router import configured_router
-    from stonks.price_alerts import run_price_alerts
-    from stonks.store.lake import DuckDBLake
+    from stonks.price_alerts import run_price_alerts_from
     from stonks.store.state import SqliteState
 
+    intraday = bool(ctx.params.get("intraday"))
+    if intraday and not streaming_on(ctx.settings):
+        return JobOutcome("skipped", {"reason": STREAMING_OFF})
     state = SqliteState(ctx.settings.state.path)
     try:
-        with DuckDBLake(ctx.settings.lake.path) as lake:
-            out = run_price_alerts(
-                state, lake, as_of=ctx.fire.as_of, publish=configured_router(state).publish
-            )
+        out = run_price_alerts_from(
+            state,
+            lambda: _open_lake_for_reading(ctx),
+            as_of=ctx.fire.as_of,
+            publish=configured_router(state).publish,
+            intraday=intraday,
+        )
     finally:
         state.close()
     return JobOutcome("succeeded", out.as_dict())

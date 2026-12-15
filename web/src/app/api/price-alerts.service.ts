@@ -5,6 +5,7 @@ import {
   createPriceAlert,
   deletePriceAlert,
   getPriceAlert,
+  getPriceAlertQuote,
   listPriceAlertEvents,
   listPriceAlerts,
   updatePriceAlert,
@@ -28,6 +29,11 @@ export class PriceAlertsService {
 
   update(id: string, body: PriceAlertUpdate) {
     return unwrap(updatePriceAlert({ path: { alert_id: id }, body }));
+  }
+
+  /** The ticker's last daily close, its day and currency, next to a level. */
+  quote(ticker: string) {
+    return unwrap(getPriceAlertQuote({ query: { ticker } }));
   }
 
   delete(id: string) {

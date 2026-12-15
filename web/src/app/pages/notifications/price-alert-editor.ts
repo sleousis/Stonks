@@ -6,15 +6,22 @@ import {
   inject,
   input,
   output,
+  resource,
   signal,
   untracked,
   viewChildren,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import type { PriceAlertCreate, PriceAlertView, WatchlistView } from '../../api/models';
+import type {
+  PriceAlertCreate,
+  PriceAlertQuote,
+  PriceAlertView,
+  WatchlistView,
+} from '../../api/models';
 import { PriceAlertsService } from '../../api/price-alerts.service';
 import { SessionService } from '../../core/auth/session.service';
+import { formatDate, formatPrice } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
@@ -189,6 +196,21 @@ const TARGETS: SegmentOption<Target>[] = [
           </div>
         }
 
+        @if (quote.hasValue() && quote.value(); as q) {
+          @if (q.has_prices && q.last_close !== null && q.last_close !== undefined) {
+            <p class="quote">
+              {{ 'Last close {price} on {day}' | t: { price: closeText(q), day: dayText(q) } }}
+            </p>
+          } @else if (!q.has_prices) {
+            <p class="quote warn" role="status">
+              {{
+                'Stonks has no prices for {ticker} yet, so this alert could not fire. Saving it also fetches the last year of prices.'
+                  | t: { ticker: q.ticker }
+              }}
+            </p>
+          }
+        }
+
         <div class="field">
           <span class="label">{{ 'How often' | t }}</span>
           <app-segmented [label]="'How often' | t" [options]="triggers" [(value)]="trigger" />
@@ -284,6 +306,14 @@ const TARGETS: SegmentOption<Target>[] = [
       gap: var(--space-1);
       overflow-wrap: anywhere;
     }
+    .quote {
+      margin: 0;
+      font-size: var(--text-sm);
+      overflow-wrap: anywhere;
+    }
+    .quote.warn {
+      color: var(--warn);
+    }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -325,6 +355,33 @@ export class PriceAlertEditor {
   protected readonly tried = signal(false);
 
   protected readonly canManage = computed(() => this.session.can('notifications.manage'));
+
+  /** The ticker the alert watches, when it watches one. */
+  private readonly watchedTicker = computed(() => {
+    const a = this.editing();
+    if (a) return a.target_kind === 'ticker' ? (a.ticker ?? '') : '';
+    return this.target() === 'ticker' ? this.ticker().trim().toUpperCase() : '';
+  });
+
+  /** The last close next to the level, or that there is none (REQ-NOTIF-PRICE-14, -15). */
+  protected readonly quote = resource({
+    params: () => this.watchedTicker() || undefined,
+    loader: async ({ params }) => {
+      try {
+        return await this.api.quote(params);
+      } catch {
+        return null; // the quote is a hint: the form works without it
+      }
+    },
+  });
+
+  protected closeText(q: PriceAlertQuote): string {
+    return formatPrice(q.last_close, q.currency);
+  }
+
+  protected dayText(q: PriceAlertQuote): string {
+    return formatDate(q.last_close_on);
+  }
 
   constructor() {
     // Load the alert being edited into the form (and clear it after).
@@ -409,15 +466,25 @@ export class PriceAlertEditor {
         result = await this.api.update(editing.id, thresholds);
         this.toasts.success(t('Saved the alert. It starts fresh from the next price.'));
       } else {
+        const q = this.quote.hasValue() ? this.quote.value() : null;
         const body: PriceAlertCreate = {
           ...thresholds,
           condition: this.condition(),
           ticker: this.target() === 'ticker' ? this.ticker().trim().toUpperCase() : null,
           watchlist_id: this.target() === 'watchlist' ? this.watchlist() : null,
           enabled: true,
+          // The person was told above: no prices yet means fetch them too.
+          if_no_prices: q && !q.has_prices ? 'fetch' : 'refuse',
         };
         result = await this.api.create(body);
-        this.toasts.success(t('Saved the alert: {rule}.', { rule: conditionText(result) }));
+        this.toasts.success(
+          result.fetch_job_id
+            ? t('Saved the alert: {rule}. Fetching the prices of {ticker} now.', {
+                rule: conditionText(result),
+                ticker: result.ticker ?? '',
+              })
+            : t('Saved the alert: {rule}.', { rule: conditionText(result) }),
+        );
         this.load(null);
       }
       this.saved.emit(result);

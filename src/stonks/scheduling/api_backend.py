@@ -396,10 +396,17 @@ def api_backup(ctx: RunContext) -> JobOutcome:
 def api_price_alerts(ctx: RunContext) -> JobOutcome:
     """The server holds the lake, so it checks the rules
     (``POST /api/price-alerts/evaluate``)."""
-    view = _executor(ctx).client.post(
-        "/api/price-alerts/evaluate", {"as_of": ctx.fire.as_of.isoformat()}
-    )
-    keys = ("rules", "checked", "fired", "published", "skipped_no_price")
+    from stonks.app.price_alerts import STREAMING_OFF, streaming_on
+
+    body: dict[str, Any] = {"as_of": ctx.fire.as_of.isoformat()}
+    if ctx.params.get("intraday"):
+        if not streaming_on(ctx.settings):
+            return JobOutcome("skipped", {"reason": STREAMING_OFF})
+        body["intraday"] = True
+    view = _executor(ctx).client.post("/api/price-alerts/evaluate", body)
+    if view.get("skipped"):
+        return JobOutcome("skipped", {"reason": view["skipped"]})
+    keys = ("rules", "checked", "fired", "published", "skipped_no_price", "flagged_no_price")
     return JobOutcome("succeeded", {k: view.get(k) for k in keys})
 
 

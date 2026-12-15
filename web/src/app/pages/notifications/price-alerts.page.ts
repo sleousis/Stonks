@@ -119,6 +119,9 @@ import {
                   {{ condition(a) }}
                 </span>
                 <span class="rule muted">{{ frequency(a) }}</span>
+                @if (a.missing_prices) {
+                  <span class="rule warn">{{ missingText(a) }}</span>
+                }
               </span>
             </ng-template>
             <ng-template appCell="last_fired" [appCellOf]="alerts.value()" let-a>
@@ -216,6 +219,9 @@ import {
       font-size: var(--text-sm);
       color: var(--ink-2);
       overflow-wrap: anywhere;
+    }
+    .rule.warn {
+      color: var(--warn);
     }
     /* Words in a figure column stay in the body face. */
     .words {
@@ -373,6 +379,17 @@ export class PriceAlertsPage {
   protected condition(a: PriceAlertView): string {
     return conditionText(a);
   }
+  /** REQ-NOTIF-PRICE-13: an alert whose ticker had no close for 5 checks cannot fire. */
+  protected missingText(a: PriceAlertView): string {
+    return t(
+      'No prices for {tickers} in the last {runs} checks. This alert cannot fire until they come in.',
+      {
+        tickers: (a.no_price_tickers ?? []).join(', '),
+        runs: a.no_price_runs ?? 0,
+      },
+    );
+  }
+
   protected frequency(a: PriceAlertView): string {
     return frequencyText(a);
   }

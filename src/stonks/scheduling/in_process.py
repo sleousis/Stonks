@@ -363,8 +363,14 @@ def in_process_backup(ctx: RunContext) -> JobOutcome:
 
 @IN_PROCESS_ACTIONS.register("price_alerts")
 def in_process_price_alerts(ctx: RunContext) -> JobOutcome:
-    """Every person's price alert rules against the latest closes."""
-    out = _executor(ctx).services.price_alerts.evaluate(as_of=ctx.fire.as_of)
+    """Every person's price alert rules against the latest closes, or the
+    latest 1m bars (``intraday``, skipped while streaming is off)."""
+    from stonks.app.price_alerts import STREAMING_OFF, streaming_on
+
+    intraday = bool(ctx.params.get("intraday"))
+    if intraday and not streaming_on(ctx.settings):
+        return JobOutcome("skipped", {"reason": STREAMING_OFF})
+    out = _executor(ctx).services.price_alerts.evaluate(as_of=ctx.fire.as_of, intraday=intraday)
     return JobOutcome("succeeded", out.as_dict())
 
 

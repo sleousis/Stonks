@@ -13,15 +13,21 @@ with your quiet hours and preferences.
   ``notifications.manage`` (like your other notification settings).
 - Running the check by hand (``evaluate``) is an operator action
   (``operations.run``), used by the scheduler's API backend.
+- A rule on a ticker with no daily closes in the lake can never fire, so
+  creating one is refused unless you ask to fetch its prices (a
+  ``price_alert_prices`` job on the lake writer lane) or to save it anyway
+  (REQ-NOTIF-PRICE-14). ``quote`` shows the last close, its day and
+  currency next to the level (REQ-NOTIF-PRICE-15).
 """
 
 from __future__ import annotations
 
+import json
 import re
 import secrets
 import sqlite3
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -29,22 +35,36 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from stonks.accounts.audit import iso_now
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
+from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.pagination import Page
 from stonks.app.price_currency import quoted_currencies
 from stonks.app.serialize import UtcDatetime, UtcText
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.ingest.ensure import EnsureReport
+from stonks.logging import get_logger
 from stonks.notify.events import Event
-from stonks.price_alerts import RunSummary, run_price_alerts
+from stonks.price_alerts import RunSummary, run_price_alerts_from
+from stonks.price_alerts.evaluate import DEFAULT_REARM_PCT, NO_PRICE_FLAG_RUNS
 from stonks.store.state import SqliteState
+
+_log = get_logger("app.price_alerts")
 
 #: Most rules one person may keep.
 MAX_RULES = 200
+#: The job that fetches a new alert's missing daily closes (REQ-NOTIF-PRICE-14).
+PRICE_ALERT_PRICES_JOB = "price_alert_prices"
+#: How far back that job fetches daily closes.
+FETCH_DAYS = 365
+#: Lake writers share one lane (see :mod:`stonks.app.jobs`).
+_LAKE_WRITE_LANE = "lake_write"
 
 _TICKER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-_^=]{0,39}$")
 
 Condition = Literal["crosses_above", "crosses_below", "moves_pct"]
 TriggerMode = Literal["once", "every"]
+#: What creating a rule does when its ticker has no daily closes yet.
+NoPrices = Literal["refuse", "fetch", "save"]
 #: The cooldown of an ``every`` rule when none is given: one firing a day.
 DEFAULT_COOLDOWN_HOURS = 24
 
@@ -78,6 +98,17 @@ class PriceAlertView(BaseModel):
     #: Alerts read daily closes, not live prices: the check runs this many
     #: minutes after the session close, or ``None`` when no such job is on.
     check_minutes_after_close: int | None = None
+    #: Percent the price must move back past the level before a crossing
+    #: fires again (REQ-NOTIF-PRICE-9).
+    rearm_pct: float = DEFAULT_REARM_PCT
+    #: Daily checks in a row in which a ticker of the rule had no close.
+    no_price_runs: int = 0
+    #: Those tickers, as of the last check.
+    no_price_tickers: list[str] = Field(default_factory=list)
+    #: No close for 5 checks in a row: the rule cannot fire (REQ-NOTIF-PRICE-13).
+    missing_prices: bool = False
+    #: The job fetching the ticker's daily closes, when creating asked for it.
+    fetch_job_id: str | None = None
     created_at: UtcDatetime
     updated_at: UtcDatetime
 
@@ -101,6 +132,13 @@ class _RuleFields(BaseModel):
     expires_on: date | None = Field(
         default=None, description="The last day the alert is checked; null for no end."
     )
+    rearm_pct: float | None = Field(
+        default=None,
+        ge=0,
+        le=50,
+        description="Percent the price must move back past the level before a crossing fires"
+        f" again; null for the default {DEFAULT_REARM_PCT:g}.",
+    )
 
 
 class PriceAlertCreate(_RuleFields):
@@ -116,6 +154,11 @@ class PriceAlertCreate(_RuleFields):
         default="once",
         description="once (the default) turns the alert off after it fires; every fires on"
         " each crossing after a cooldown.",
+    )
+    if_no_prices: NoPrices = Field(
+        default="refuse",
+        description="When the ticker has no daily closes in Stonks yet: refuse (the default),"
+        " fetch them in a job and save, or save anyway.",
     )
 
     @field_validator("ticker")
@@ -167,6 +210,28 @@ class PriceAlertRunView(BaseModel):
     skipped_no_price: int
     cooled_down: int = 0
     expired: int = 0
+    #: Tickers of a checked rule without a close in this run (the first 50).
+    no_price_tickers: list[str] = Field(default_factory=list)
+    #: Rules without a close for 5 daily checks in a row or more.
+    flagged_no_price: int = 0
+    #: Checked on the latest 1m bars instead of the daily closes.
+    intraday: bool = False
+    #: Why nothing was checked (intraday while streaming is off).
+    skipped: str | None = None
+
+
+class PriceAlertQuote(BaseModel):
+    """The last daily close of a ticker, shown next to an alert's level."""
+
+    ticker: str
+    #: False: Stonks has no daily close of the ticker, so an alert cannot fire.
+    has_prices: bool
+    last_close: float | None = None
+    last_close_on: date | None = None
+    #: The unit ``last_close`` and a level are quoted in (``GBX`` for pence).
+    currency: str | None = None
+    #: False when the data store could not be read just now.
+    known: bool = True
 
 
 def _cooldown(trigger: str, hours: int | None) -> int | None:
@@ -214,6 +279,10 @@ def _view(
         trigger_mode=r["trigger_mode"],
         cooldown_hours=r["cooldown_hours"],
         expires_on=date.fromisoformat(r["expires_on"]) if r["expires_on"] else None,
+        rearm_pct=DEFAULT_REARM_PCT if r["rearm_pct"] is None else float(r["rearm_pct"]),
+        no_price_runs=int(r["no_price_runs"] or 0),
+        no_price_tickers=json.loads(r["no_price_tickers_json"] or "[]"),
+        missing_prices=int(r["no_price_runs"] or 0) >= NO_PRICE_FLAG_RUNS,
         last_seen=seen,
         last_fired_at=fired[0],
         times_fired=fired[1],
@@ -221,6 +290,32 @@ def _view(
         created_at=_aware(r["created_at"]),
         updated_at=_aware(r["updated_at"]),
     )
+
+
+#: Why an intraday check did nothing.
+STREAMING_OFF = "[streaming] enabled = false"
+
+
+def streaming_on(settings: Any) -> bool:
+    """Intraday price alerts run only while streaming is on (owner NOTIF6)."""
+    streaming = getattr(settings, "streaming", None)
+    return bool(getattr(streaming, "enabled", False))
+
+
+def _last_close(lake: Any, ticker: str) -> tuple[date, float] | None:
+    """The day and close of ``ticker``'s latest daily bar, or ``None``."""
+    from stonks.store.bars import prices_relation
+
+    df = lake.sql(
+        f"SELECT date, close FROM {prices_relation(lake, [ticker])}"
+        " WHERE ticker = ? ORDER BY date DESC LIMIT 1",
+        [ticker],
+    )
+    if df.empty:
+        return None
+    row = df.iloc[0]
+    day = row["date"]
+    return (day.date() if hasattr(day, "date") else day), float(row["close"])
 
 
 def _priced(context: AppContext, views: list[PriceAlertView]) -> list[PriceAlertView]:
@@ -238,10 +333,23 @@ class PriceAlertService:
         *,
         publisher: Callable[[SqliteState], Callable[[Event], Any]] | None = None,
         clock: Callable[[], datetime] | None = None,
+        runner: JobRunner | None = None,
     ) -> None:
         self._ctx = context
         self._publisher = publisher
         self._clock = clock or (lambda: datetime.now(UTC))
+        self._runner = runner
+        if runner is not None:
+            # A person's data fetch on the lake writer lane, like a universe
+            # ensure: it parks between two tickers on a restart.
+            runner.register(
+                PRICE_ALERT_PRICES_JOB,
+                self._handle_fetch,
+                lock=_LAKE_WRITE_LANE,
+                operation=False,
+                restart="checkpoint",
+                fair_share=True,
+            )
 
     # ---- rules -------------------------------------------------------------------------
 
@@ -280,6 +388,9 @@ class PriceAlertService:
 
         quotas_for(self._ctx).check(principal.user_id, "price_alerts_active")
         self._check_end(body.expires_on)
+        fetch = body.ticker is not None and self._needs_prices(body.ticker, body.if_no_prices)
+        if fetch:
+            self._check_fetch(principal)
         now = iso_now()
         rid = f"pal_{secrets.token_hex(6)}"
         after = self.check_after()  # may read a settings file: not inside the write
@@ -302,8 +413,8 @@ class PriceAlertService:
             state.execute(
                 "INSERT INTO price_alert_rules (id, owner_id, name, target_kind, ticker,"
                 " watchlist_id, condition, level, pct, window_days, enabled, created_at,"
-                " updated_at, trigger_mode, cooldown_hours, expires_on)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " updated_at, trigger_mode, cooldown_hours, expires_on, rearm_pct)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     rid,
                     principal.user_id,
@@ -321,9 +432,12 @@ class PriceAlertService:
                     body.trigger_mode,
                     _cooldown(body.trigger_mode, body.cooldown_hours),
                     body.expires_on.isoformat() if body.expires_on else None,
+                    body.rearm_pct,
                 ],
             )
             view = _view(self._owned(state, principal, rid), {}, check_after=after)
+        if fetch and body.ticker is not None:
+            view.fetch_job_id = self._submit_fetch(principal, body.ticker).id
         return _priced(self._ctx, [view])[0]
 
     def update(self, principal: Principal, alert_id: str, body: PriceAlertUpdate) -> PriceAlertView:
@@ -343,6 +457,7 @@ class PriceAlertService:
             enabled = row["enabled"] if body.enabled is None else int(body.enabled)
             trigger = body.trigger_mode or row["trigger_mode"]
             hours = body.cooldown_hours if "cooldown_hours" in fields else row["cooldown_hours"]
+            band = body.rearm_pct if "rearm_pct" in fields else row["rearm_pct"]
             if "expires_on" in fields:
                 self._check_end(body.expires_on)
                 ends = body.expires_on.isoformat() if body.expires_on else None
@@ -351,7 +466,7 @@ class PriceAlertService:
             state.execute(
                 "UPDATE price_alert_rules SET name = ?, level = ?, pct = ?, window_days = ?,"
                 " enabled = ?, trigger_mode = ?, cooldown_hours = ?, expires_on = ?,"
-                " updated_at = ? WHERE id = ?",
+                " rearm_pct = ?, updated_at = ? WHERE id = ?",
                 [
                     name,
                     level,
@@ -361,6 +476,7 @@ class PriceAlertService:
                     trigger,
                     _cooldown(trigger, hours),
                     ends,
+                    band,
                     iso_now(),
                     alert_id,
                 ],
@@ -417,20 +533,139 @@ class PriceAlertService:
 
     # ---- the check ---------------------------------------------------------------------
 
-    def evaluate(self, principal: Principal | None = None, as_of: date | None = None) -> RunSummary:
+    def evaluate(
+        self,
+        principal: Principal | None = None,
+        as_of: date | None = None,
+        *,
+        intraday: bool = False,
+    ) -> RunSummary:
         """Check every enabled rule of every person now (the scheduler job,
-        or an operator). ``principal=None`` is in-process."""
+        or an operator). ``principal=None`` is in-process. ``intraday``
+        checks the latest 1m bars instead of the daily closes. The lake is
+        read first and closed before anything is written."""
         if principal is not None:
             require(principal, Permission.OPERATIONS_RUN)
         now = self._clock()
         day = as_of or now.date()
-        with self._ctx.state() as state, self._ctx.lake() as lake:
-            return run_price_alerts(state, lake, as_of=day, publish=self._publish(state), now=now)
+        with self._ctx.state() as state:
+            return run_price_alerts_from(
+                state,
+                self._ctx.lake,
+                as_of=day,
+                publish=self._publish(state),
+                now=now,
+                intraday=intraday,
+            )
 
-    def evaluate_view(self, principal: Principal, as_of: date | None = None) -> PriceAlertRunView:
+    def evaluate_view(
+        self, principal: Principal, as_of: date | None = None, *, intraday: bool = False
+    ) -> PriceAlertRunView:
+        require(principal, Permission.OPERATIONS_RUN)
         day = as_of or self._clock().date()
-        out = self.evaluate(principal, day)
-        return PriceAlertRunView(as_of=day, **out.as_dict())
+        if intraday and not streaming_on(self._ctx.settings):
+            return PriceAlertRunView(
+                as_of=day,
+                rules=0,
+                checked=0,
+                fired=0,
+                published=0,
+                skipped_no_price=0,
+                intraday=True,
+                skipped=STREAMING_OFF,
+            )
+        out = self.evaluate(principal, day, intraday=intraday)
+        return PriceAlertRunView(as_of=day, intraday=intraday, **out.as_dict())
+
+    # ---- prices for a new rule ---------------------------------------------------------
+
+    def quote(self, principal: Principal, ticker: str) -> PriceAlertQuote:
+        """The last daily close of ``ticker`` with its day and currency
+        (REQ-NOTIF-PRICE-15); ``has_prices`` false when there is none."""
+        require(principal, Permission.READ)
+        symbol = ticker.strip().upper()
+        if not _TICKER.match(symbol):
+            raise ValidationError(f"{ticker!r} is not an instrument id")
+        try:
+            with self._ctx.lake() as lake:
+                last = _last_close(lake, symbol)
+        except Exception as exc:  # a busy lake never takes the editor down
+            _log.warning("price_alerts.quote_unavailable", error=type(exc).__name__)
+            return PriceAlertQuote(ticker=symbol, has_prices=True, known=False)
+        currency = quoted_currencies(self._ctx, [symbol]).get(symbol)
+        if last is None:
+            return PriceAlertQuote(ticker=symbol, has_prices=False, currency=currency)
+        return PriceAlertQuote(
+            ticker=symbol,
+            has_prices=True,
+            last_close=last[1],
+            last_close_on=last[0],
+            currency=currency,
+        )
+
+    def _needs_prices(self, ticker: str, choice: NoPrices) -> bool:
+        """Whether the new rule's ticker needs a fetch first. No closes and
+        ``refuse`` is a 422 that offers the fetch (REQ-NOTIF-PRICE-14). A
+        lake that cannot be read now never blocks the rule."""
+        if choice == "save":
+            return False
+        try:
+            with self._ctx.lake() as lake:
+                has = _last_close(lake, ticker) is not None
+        except Exception as exc:
+            _log.warning("price_alerts.coverage_unavailable", error=type(exc).__name__)
+            return False
+        if has:
+            return False
+        if choice == "refuse":
+            raise ValidationError(
+                f"Stonks has no daily prices for {ticker} yet, so this alert could never fire."
+                " Ask to fetch them (if_no_prices=fetch) or save it anyway (if_no_prices=save)."
+            )
+        return True
+
+    def _check_fetch(self, principal: Principal) -> None:
+        """Fail before the rule is saved when the fetch cannot be queued."""
+        if self._runner is None:
+            raise ValidationError("fetching prices is not available here; save it anyway instead")
+        self._ctx.build_source(None)  # fails fast when no data source is configured
+        self._runner.check_submit(PRICE_ALERT_PRICES_JOB, principal.user_id)
+
+    def _submit_fetch(self, principal: Principal, ticker: str) -> Job:
+        assert self._runner is not None
+        from stonks.quotas.service import estimate_credits, quotas_for
+
+        quotas_for(self._ctx).charge(
+            principal.user_id, "vendor_credits_per_day", estimate_credits("1d", 1)
+        )
+        end = self._clock().date()
+        params = {"ticker": ticker, "start": (end - timedelta(days=FETCH_DAYS)).isoformat()}
+        return self._runner.submit(
+            PRICE_ALERT_PRICES_JOB,
+            {**params, "end": end.isoformat()},
+            owner_id=principal.user_id,
+        )
+
+    def _handle_fetch(self, params: dict[str, Any], ctx: JobContext) -> EnsureReport:
+        """Fetch one ticker's daily closes over the last year."""
+        from stonks.app.ensure_parts import ensure_in_parts
+        from stonks.app.lab import build_data_ensurer, vendor_budget_errors
+        from stonks.app.part_cursor import park_asked
+        from stonks.core.interval import Interval
+
+        ticker = str(params["ticker"])
+        start, end = date.fromisoformat(params["start"]), date.fromisoformat(params["end"])
+        source = self._ctx.build_source(None)
+        with self._ctx.lake() as lake:
+            ensurer = build_data_ensurer(
+                self._ctx.settings, lake, source, on_demand=True, stop=park_asked(ctx)
+            )
+            with vendor_budget_errors():
+                return ensure_in_parts(
+                    ctx,
+                    ensurer,
+                    lambda: ensurer.ensure([ticker], start, end, Interval.parse("1d")),
+                )
 
     def _publish(self, state: SqliteState) -> Callable[[Event], Any]:
         if self._publisher is not None:

@@ -683,6 +683,24 @@
             "description": "the last day checked, YYYY-MM-DD",
             "title": "Expires On"
           },
+          "if_no_prices": {
+            "anyOf": [
+              {
+                "enum": [
+                  "refuse",
+                  "fetch",
+                  "save"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "a ticker with no daily prices yet: refuse (default), fetch them in a job, or save anyway",
+            "title": "If No Prices"
+          },
           "level": {
             "anyOf": [
               {
