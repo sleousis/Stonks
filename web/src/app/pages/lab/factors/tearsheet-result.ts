@@ -224,7 +224,7 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
     @if (r.spread_after_costs; as net) {
       <section aria-labelledby="ts-costs-title">
         <h3 id="ts-costs-title">{{ 'After costs' | t }}</h3>
-        <p class="muted small">
+        <p class="muted small prose">
           {{
             'The book that buys the best bucket and sells the worst, held {bars} at a time. Each time it swaps {long} of the names it buys and {short} of the names it sells, at {cost} a trade in spread and fees. The first three figures are the average of one hold. The price move from large orders is left out.'
               | t
