@@ -580,13 +580,14 @@ class StudioService:
                         name=new.get("name"),
                         spec=body.spec if "spec_json" in new else None,
                     )
-                    return self.get_draft(draft_id)
-                columns = ", ".join(f"{column} = ?" for column in new)
-                state.execute(
-                    f"UPDATE strategy_drafts SET {columns}, updated_at = ?,"
-                    " revision = revision + 1 WHERE id = ?",
-                    [*new.values(), _now(), draft_id],
-                )
+                else:
+                    columns = ", ".join(f"{column} = ?" for column in new)
+                    state.execute(
+                        f"UPDATE strategy_drafts SET {columns}, updated_at = ?,"
+                        " revision = revision + 1 WHERE id = ?",
+                        [*new.values(), _now(), draft_id],
+                    )
+        # Read after the transaction ends, so the answer is what was saved.
         return self.get_draft(draft_id)
 
     def delete_draft(self, draft_id: str) -> Draft:

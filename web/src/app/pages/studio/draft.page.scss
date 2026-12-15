@@ -366,8 +366,11 @@
 
 .undo-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
+  // A phone gives it half the header: a long word for Saved goes under the arrows.
+  min-width: 0;
 
   .btn {
     gap: var(--space-1);
