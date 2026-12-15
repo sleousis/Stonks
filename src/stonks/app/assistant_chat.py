@@ -1552,21 +1552,22 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 raise SessionRevoked()
 
         pinned: str | None = None
+        pin_note = ""
         if conv.portfolio_id:
             pin = self._portfolio_ref(conv.owner_id, conv.portfolio_id)
             if not pin.gone:  # CHAT-CONV-16: tools default to the pinned book
                 pinned = pin.id
+                pin_note = (
+                    f"\nThis chat is pinned to the portfolio {pin.name} ({pin.id}, {pin.stamp})."
+                    " Tools that take a portfolio id use it unless the person names another."
+                )
         system_extra, skill = self.turn_context(
             principal.user_id,
             conv.skill_id,
             portfolio_id=pinned,
             memory=not conv.memory_off,
         )
-        if pinned is not None:
-            system_extra += (
-                f"\nThis chat is pinned to the portfolio {pin.name} ({pin.id}, {pin.stamp})."
-                " Tools that take a portfolio id use it unless the person names another."
-            )
+        system_extra += pin_note
         context_tokens = effective_context(
             cfg.num_ctx, info.loaded_context if info is not None else None
         )
