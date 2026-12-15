@@ -1034,13 +1034,42 @@ def seed_minute_lake(path: Path, names: Sequence[str]) -> list[datetime]:
     return stamps
 
 
+def _minute_momentum() -> Any:
+    """A cross-sectional minute momentum strategy: every ticker's return over
+    the last 30 closed minute bars, read through the decision's point-in-time
+    view (the shape of an engine strategy's work per ticker)."""
+    from stonks.core.interval import Interval
+    from stonks.strategies.base import BaseStrategy
+
+    class MinuteMomentum(BaseStrategy):
+        id = "bench_minute_momentum"
+        applicable_asset_classes = ("equity",)
+
+        @classmethod
+        def parameter_spec(cls) -> list[Any]:
+            return []
+
+        def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
+            bars = lake.get_bars(ticker, Interval.MIN_1, as_of - timedelta(hours=2), None)
+            if bars is None or len(bars) <= 30:
+                return None
+            closes = bars["close"].astype(float).to_numpy()
+            return float(closes[-1] / closes[-31] - 1.0)
+
+        def decide(self, my_picks: Any, portfolio: Any, prices: Any, as_of: Any) -> list[Any]:
+            return []
+
+    return MinuteMomentum({})
+
+
 def bench_engine(
     n_tickers: int = 500, *, books: int = 3, closes: int = 60, keep: Path | None = None
 ) -> dict[str, Any]:
     """Seconds of every book's decision step for one minute bar close, over
-    the last ``closes`` closes of the second session (when the example
-    intraday momentum strategy enters and exits). The step reads the lake
-    afresh per close, as a live run does (REQ-ADV-ENGINE-13)."""
+    the last ``closes`` closes of the second session. Every ticker is scored
+    by a minute momentum strategy and each book builds its orders through
+    the construction pipeline. The step reads the lake afresh per close, as
+    a live run does (REQ-ADV-ENGINE-13)."""
     from stonks.core.interval import Interval
     from stonks.core.stream import StreamBar
     from stonks.core.types import Portfolio
@@ -1048,7 +1077,6 @@ def bench_engine(
     from stonks.engine.step import DecisionStep, StepBook
     from stonks.portfolio.settings import ConstructionSettings
     from stonks.store.lake import DuckDBLake
-    from stonks.strategies.examples.intraday_momentum import IntradayMomentum
 
     names = tickers(n_tickers)
     one = timedelta(minutes=1)
@@ -1064,7 +1092,7 @@ def bench_engine(
                 [stamps[-closes]],
             ).df()
             step = DecisionStep(
-                {IntradayMomentum.id: IntradayMomentum({})},
+                {"minute_momentum": _minute_momentum()},
                 [
                     StepBook(
                         id=f"book{i}",

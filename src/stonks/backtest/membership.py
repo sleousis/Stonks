@@ -41,7 +41,7 @@ def _as_date(value: Any) -> date:
         return value.date()
     if isinstance(value, date):
         return value
-    return pd.Timestamp(value).date()
+    return cast(date, pd.Timestamp(value).date())
 
 
 def load_membership(

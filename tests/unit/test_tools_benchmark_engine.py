@@ -11,6 +11,7 @@ def test_the_engine_section_times_every_books_step_per_bar_close(tmp_path):
     out = benchmark.bench_engine(12, books=2, closes=5, keep=tmp_path)
     assert out["tickers"] == 12 and out["books"] == 2 and out["closes"] == 5
     assert out["decisions"] == 10  # one per book per close
+    assert out["orders"] > 0  # the books trade, so the pipeline runs
     assert out["p95_seconds"] >= out["p50_seconds"] > 0
     assert out["max_seconds"] >= out["p95_seconds"]
     assert out["budget_seconds"] == 5.0

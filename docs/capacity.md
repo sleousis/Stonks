@@ -30,6 +30,7 @@ uv run python -m tools.benchmark actions              # kill switch, ticket appr
 uv run python -m tools.load_jobs                      # reads while lab runs work
 uv run python -m tools.benchmark_gate                 # the CI slowdown gate
 uv run python -m tools.page_reads --url URL --token TOKEN   # the options and engine pages' reads against 500 ms (warns only)
+uv run python -m tools.benchmark engine                 # every engine book's decision step per minute bar close, 500 tickers, against 5 s (warns only)
 ```
 
 - **Storage**: random-walk daily bars for N tickers over Y years, stored in the DuckDB bar table, then moved to Parquet. Bytes divided by ticker-years.
@@ -52,6 +53,16 @@ Machine: AMD Ryzen 9 9950X (16 cores, 32 threads), 31 GB RAM, Windows 11, Python
 So 5,000 tickers over 20 years (100,000 ticker-years) take about 1.2 GB in Parquet or 2.3 GB in DuckDB. Hourly bars have about 7 rows per trading day, so expect about 7 times more per ticker-year (estimate).
 
 The state DB grows by 2 to 4 KB per strategy per tick, plus about 2 KB per extra portfolio. 20 portfolios following 5 strategies added about 70 KB per tick, under 20 MB a year.
+
+### Engine decision step
+
+Every book's decision step for one minute bar close, the budget of `[engine] decision_budget_seconds` (REQ-ADV-ENGINE-13). 500 tickers on two sessions of random-walk minute bars, a minute momentum strategy that reads each ticker through the decision's point-in-time view, and 3 books that build orders through the construction pipeline. 60 bar closes timed, the lake read afresh at each one as a live run does.
+
+| Tickers | Books | p50 | p95 | Max | Budget |
+|---------|-------|-----|-----|-----|--------|
+| 500 | 3 | 1.50 s | 1.67 s | 1.75 s | 5 s |
+
+Measured on the home PC on 2026-12-15. Over the budget the section prints a warning and still exits 0.
 
 ### Tick
 
