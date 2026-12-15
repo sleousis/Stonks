@@ -1,0 +1,2 @@
+{"model":"qwen3.5:9b-q4_K_M","message":{"role":"assistant","content":"Hello."},"done":false}
+{"model":"qwen3.5:9b-q4_K_M","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","load_duration":1200000000,"prompt_eval_count":812,"eval_count":9,"eval_duration":1500000000}

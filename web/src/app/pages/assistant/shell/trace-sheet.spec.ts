@@ -1,7 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 
 import type { TurnView } from '../../../api/models';
-import { TraceSheet, toolWords, traceRow, turnMeta, turnStatusText } from './trace-sheet';
+import {
+  TraceSheet,
+  toolWords,
+  traceRow,
+  turnMeta,
+  turnStatusText,
+  turnVersions,
+} from './trace-sheet';
 
 describe('TraceSheet', () => {
   const TURN: TurnView = {
@@ -29,6 +36,31 @@ describe('TraceSheet', () => {
     expect(traceRow(TURN.trace[2])).toEqual({ tool: 'Get bars', outcome: 'Failed' });
     expect(toolWords('get_portfolio', new Map([['get_portfolio', 'Read your portfolio']]))).toBe(
       'Read your portfolio',
+    );
+  });
+
+  it('CHAT-OBS-2: shows the digest, skill, instruction and tool versions, the figure check and files', () => {
+    const full: TurnView = {
+      ...TURN,
+      model_digest: 'sha256:0123456789abcdef',
+      skill_id: 'sk_brief',
+      skill_version: 3,
+      prefs_version: 7,
+      catalog_version: '2026-12-14.1',
+      grounding_outcome: 'flagged',
+      attachment_hashes: ['aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb'],
+    };
+    expect(turnVersions(full)).toBe(
+      'model build 0123456789ab, skill sk_brief version 3, your instructions version 7, ' +
+        'tools version 2026-12-14.1, some figures came from no tool, 2 files aaaaaaaaaaaa bbbbbbbbbbbb',
+    );
+    expect(turnVersions(TURN)).toBe('');
+    const fixture = TestBed.createComponent(TraceSheet);
+    fixture.componentRef.setInput('open', true);
+    fixture.componentRef.setInput('turns', [full]);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'skill sk_brief version 3',
     );
   });
 

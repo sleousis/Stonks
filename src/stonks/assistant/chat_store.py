@@ -625,6 +625,7 @@ class ChatStore:
         skill_id: str | None = None,
         skill_version: int | None = None,
         catalog_version: str | None = None,
+        prefs_version: int | None = None,
     ) -> str:
         tid = f"trn_{secrets.token_hex(8)}"
         try:
@@ -632,8 +633,8 @@ class ChatStore:
                 state.execute(
                     "INSERT INTO assistant_turns (id, conversation_id, owner_id, model,"
                     " prompt_version, status, started_at, kind, user_message_id, parent_turn_id,"
-                    " thinking, skill_id, skill_version, catalog_version)"
-                    " VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?)",
+                    " thinking, skill_id, skill_version, catalog_version, prefs_version)"
+                    " VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     [
                         tid,
                         conversation_id,
@@ -648,11 +649,31 @@ class ChatStore:
                         skill_id,
                         skill_version,
                         catalog_version,
+                        prefs_version,
                     ],
                 )
         except sqlite3.IntegrityError as exc:
             raise TurnBusy(owner_id) from exc
         return tid
+
+    def attachment_hashes(self, attachment_ids: Sequence[str]) -> list[str]:
+        """The SHA-256 of each attachment, in order (gone ones left out)."""
+        ids = [str(i) for i in attachment_ids]
+        if not ids:
+            return []
+        marks = ", ".join("?" * len(ids))
+        with self._open() as state:
+            rows = state.sql(
+                f"SELECT id, sha256 FROM assistant_attachments WHERE id IN ({marks})", ids
+            )
+        by_id = {r["id"]: r["sha256"] for r in rows}
+        return [by_id[i] for i in ids if by_id.get(i)]
+
+    def queue_depth(self) -> int:
+        """Messages waiting in any chat's queue (CHAT-OBS-4)."""
+        with self._open() as state:
+            rows = state.sql("SELECT COUNT(*) AS n FROM assistant_queue WHERE state = 'queued'")
+        return int(rows[0]["n"]) if rows else 0
 
     def finish_turn(
         self,

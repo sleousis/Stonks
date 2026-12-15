@@ -326,6 +326,8 @@ class OpenAICompatibleModel(ChatModel):
             "model": self.name,
             "messages": to_openai_messages(messages),
             "stream": True,
+            # The usage chunk comes only when asked for (CHAT-OBS-1).
+            "stream_options": {"include_usage": True},
             "max_tokens": max_tokens,
             "temperature": temperature,
         }

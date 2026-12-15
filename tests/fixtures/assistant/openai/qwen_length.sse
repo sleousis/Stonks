@@ -1,0 +1,8 @@
+data: {"model":"qwen3.5:9b-q4_K_M","choices":[{"index":0,"delta":{"content":"A long answer that"},"finish_reason":null}]}
+
+data: {"model":"qwen3.5:9b-q4_K_M","choices":[{"index":0,"delta":{"content":" runs out"},"finish_reason":"length"}]}
+
+data: {"model":"qwen3.5:9b-q4_K_M","choices":[],"usage":{"prompt_tokens":812,"completion_tokens":9,"total_tokens":821}}
+
+data: [DONE]
+

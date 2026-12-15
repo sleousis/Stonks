@@ -362,12 +362,16 @@ def known_values(tools: Sequence[ToolData], user_texts: Sequence[str] = ()) -> l
 
 def grounding_metrics(grounding: Mapping[str, Any]) -> dict[str, Any]:
     """The turn's ``unverified_share`` and ``grounding_outcome`` columns
-    (admin metrics)."""
+    (admin metrics, CHAT-OBS-2): ``ok``, ``flagged`` (some figure came from
+    no tool), ``timed_out`` (the check did not finish) or ``no_figures``
+    (nothing to check, no share)."""
     figures = list(grounding.get("figures") or [])
     if grounding.get("state") != "checked":
         return {"unverified_share": None, "grounding_outcome": "timed_out"}
+    if not figures:
+        return {"unverified_share": None, "grounding_outcome": "no_figures"}
     bad = sum(1 for f in figures if f.get("status") != "verified")
-    share = bad / len(figures) if figures else 0.0
+    share = bad / len(figures)
     return {"unverified_share": share, "grounding_outcome": "flagged" if bad else "ok"}
 
 

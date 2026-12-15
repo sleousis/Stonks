@@ -988,6 +988,12 @@ export type AssistantStatusView = {
      * Contexttokens
      */
     contextTokens?: number | null;
+    /**
+     * Effectivecontext
+     *
+     * The context the loaded model really has, else the configured one.
+     */
+    effectiveContext?: number | null;
     envelope: EnvelopeView;
     eval?: EvalStatusView;
     /**
@@ -3082,6 +3088,71 @@ export type CaptchaConfigView = {
      * Site Key
      */
     site_key: string;
+};
+
+/**
+ * CaseDetailView
+ *
+ * A shared answer for review: the frozen path with personal data
+ * scrubbed, the model, the prompt version and the skill (CHAT-OBS-6).
+ */
+export type CaseDetailView = {
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Messageid
+     */
+    messageId: number | null;
+    /**
+     * Messages
+     */
+    messages: Array<CaseMessageView>;
+    /**
+     * Model
+     */
+    model?: string | null;
+    /**
+     * Promptversion
+     */
+    promptVersion?: string | null;
+    /**
+     * Skillid
+     */
+    skillId?: string | null;
+    /**
+     * Skillversion
+     */
+    skillVersion?: number | null;
+    /**
+     * Status
+     */
+    status: 'new' | 'stripped' | 'promoted' | 'dismissed';
+};
+
+/**
+ * CaseMessageView
+ */
+export type CaseMessageView = {
+    /**
+     * Content
+     */
+    content: string;
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Toolcalls
+     *
+     * Tool names only.
+     */
+    toolCalls?: Array<string>;
 };
 
 /**
@@ -7303,6 +7374,42 @@ export type EquityPointView = {
      * Value
      */
     value: number;
+};
+
+/**
+ * EvalCandidateView
+ *
+ * A model with a recorded eval (CHAT-OBS-8), best passing first.
+ */
+export type EvalCandidateView = {
+    /**
+     * Current
+     *
+     * The default model now.
+     */
+    current: boolean;
+    /**
+     * Model
+     */
+    model: string;
+    /**
+     * Passrate
+     */
+    passRate: number;
+    /**
+     * Passes
+     *
+     * Scores no lower than the current default.
+     */
+    passes: boolean;
+    /**
+     * Runat
+     */
+    runAt: string;
+    /**
+     * Toolcallvalidity
+     */
+    toolCallValidity: number;
 };
 
 /**
@@ -29975,6 +30082,12 @@ export type TurnStopView = {
  */
 export type TurnTraceView = {
     /**
+     * Attachmenthashes
+     *
+     * SHA-256 of each file sent with the turn.
+     */
+    attachmentHashes?: Array<string>;
+    /**
      * Catalogversion
      */
     catalogVersion?: string | null;
@@ -29982,6 +30095,10 @@ export type TurnTraceView = {
      * Completiontokens
      */
     completionTokens?: number | null;
+    /**
+     * Edited
+     */
+    edited?: boolean;
     /**
      * Errorcode
      */
@@ -29996,6 +30113,12 @@ export type TurnTraceView = {
      * Finishedat
      */
     finishedAt?: string | null;
+    /**
+     * Groundingoutcome
+     *
+     * grounded, ungrounded or no_figures (CHAT-OBS-2).
+     */
+    groundingOutcome?: string | null;
     /**
      * Kind
      */
@@ -30021,6 +30144,12 @@ export type TurnTraceView = {
      */
     outcome?: string | null;
     /**
+     * Prefsversion
+     *
+     * The version of the person's own instructions the turn used.
+     */
+    prefsVersion?: number | null;
+    /**
      * Prompttokens
      */
     promptTokens?: number | null;
@@ -30028,6 +30157,10 @@ export type TurnTraceView = {
      * Promptversion
      */
     promptVersion: string;
+    /**
+     * Regenerated
+     */
+    regenerated?: boolean;
     /**
      * Skillid
      */
@@ -30044,6 +30177,10 @@ export type TurnTraceView = {
      * Steps
      */
     steps?: Array<TraceStepView>;
+    /**
+     * Stopped
+     */
+    stopped?: boolean;
     /**
      * Thinking
      */
@@ -30064,6 +30201,12 @@ export type TurnTraceView = {
      * Turnid
      */
     turnId: string;
+    /**
+     * Unverifiedshare
+     *
+     * Share of the answer's figures no tool returned.
+     */
+    unverifiedShare?: number | null;
 };
 
 /**
@@ -30073,6 +30216,18 @@ export type TurnTraceView = {
  * result, and the drafts it made.
  */
 export type TurnView = {
+    /**
+     * Attachment Hashes
+     *
+     * SHA-256 of each file sent with the turn.
+     */
+    attachment_hashes?: Array<string>;
+    /**
+     * Catalog Version
+     *
+     * The tool catalog's version.
+     */
+    catalog_version?: string | null;
     /**
      * Draft Ids
      */
@@ -30094,6 +30249,12 @@ export type TurnView = {
      */
     first_answer_seconds?: number | null;
     /**
+     * Grounding Outcome
+     *
+     * grounded, ungrounded or no_figures.
+     */
+    grounding_outcome?: string | null;
+    /**
      * Id
      */
     id: string;
@@ -30102,11 +30263,23 @@ export type TurnView = {
      */
     model: string;
     /**
+     * Model Digest
+     *
+     * The model's digest (CHAT-OBS-2).
+     */
+    model_digest?: string | null;
+    /**
      * Model Id
      *
      * The catalog id of the model.
      */
     model_id?: string | null;
+    /**
+     * Prefs Version
+     *
+     * The version of your own instructions the turn used.
+     */
+    prefs_version?: number | null;
     /**
      * Prompt Version
      */
@@ -30127,6 +30300,14 @@ export type TurnView = {
      * Thinking chunks, about one token each.
      */
     reasoning_tokens?: number;
+    /**
+     * Skill Id
+     */
+    skill_id?: string | null;
+    /**
+     * Skill Version
+     */
+    skill_version?: number | null;
     /**
      * Started At
      */
@@ -32750,6 +32931,52 @@ export type ListAssistantCasesResponses = {
 
 export type ListAssistantCasesResponse = ListAssistantCasesResponses[keyof ListAssistantCasesResponses];
 
+export type GetAssistantCaseData = {
+    body?: never;
+    path: {
+        /**
+         * Case Id
+         */
+        case_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/admin/cases/{case_id}';
+};
+
+export type GetAssistantCaseErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAssistantCaseError = GetAssistantCaseErrors[keyof GetAssistantCaseErrors];
+
+export type GetAssistantCaseResponses = {
+    /**
+     * Successful Response
+     */
+    200: CaseDetailView;
+};
+
+export type GetAssistantCaseResponse = GetAssistantCaseResponses[keyof GetAssistantCaseResponses];
+
 export type PromoteAssistantCaseData = {
     body?: never;
     path: {
@@ -32836,6 +33063,49 @@ export type SetAssistantDefaultModelResponses = {
 };
 
 export type SetAssistantDefaultModelResponse = SetAssistantDefaultModelResponses[keyof SetAssistantDefaultModelResponses];
+
+export type ListAssistantEvalCandidatesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/admin/eval-candidates';
+};
+
+export type ListAssistantEvalCandidatesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListAssistantEvalCandidatesError = ListAssistantEvalCandidatesErrors[keyof ListAssistantEvalCandidatesErrors];
+
+export type ListAssistantEvalCandidatesResponses = {
+    /**
+     * Response Listassistantevalcandidates
+     *
+     * Successful Response
+     */
+    200: Array<EvalCandidateView>;
+};
+
+export type ListAssistantEvalCandidatesResponse = ListAssistantEvalCandidatesResponses[keyof ListAssistantEvalCandidatesResponses];
 
 export type GetAssistantMetricsData = {
     body?: never;

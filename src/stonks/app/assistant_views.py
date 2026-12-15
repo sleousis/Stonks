@@ -191,6 +191,10 @@ class AssistantStatusView(Camel):
     )
     gpu_share: float | None = Field(default=None, description="size_vram / size, 0 to 1.")
     context_tokens: int | None = None
+    effective_context: int | None = Field(
+        default=None,
+        description="The context the loaded model really has, else the configured one.",
+    )
     context_floor_ok: bool = True
     capabilities: CapabilitiesView = Field(default_factory=CapabilitiesView)
     vision_models_installed: list[str] = Field(default_factory=list[str])
@@ -681,6 +685,21 @@ class TurnTraceView(Camel):
     skill_id: str | None = None
     skill_version: int | None = None
     catalog_version: str | None = None
+    prefs_version: int | None = Field(
+        default=None, description="The version of the person's own instructions the turn used."
+    )
+    grounding_outcome: str | None = Field(
+        default=None, description="ok, flagged, timed_out or no_figures (CHAT-OBS-2)."
+    )
+    unverified_share: float | None = Field(
+        default=None, description="Share of the answer's figures no tool returned."
+    )
+    attachment_hashes: list[str] = Field(
+        default_factory=list[str], description="SHA-256 of each file sent with the turn."
+    )
+    regenerated: bool = False
+    edited: bool = False
+    stopped: bool = False
     ttft_ms: int | None = None
     load_ms: int | None = None
     prompt_tokens: int | None = None
@@ -783,6 +802,34 @@ class CaseView(Camel):
     message_id: int | None
     status: Literal["new", "stripped", "promoted", "dismissed"]
     created_at: UtcDatetime
+
+
+class CaseMessageView(Camel):
+    role: str
+    content: str
+    tool_calls: list[str] = Field(default_factory=list[str], description="Tool names only.")
+
+
+class CaseDetailView(CaseView):
+    """A shared answer for review: the frozen path with personal data
+    scrubbed, the model, the prompt version and the skill (CHAT-OBS-6)."""
+
+    messages: list[CaseMessageView]
+    model: str | None = None
+    prompt_version: str | None = None
+    skill_id: str | None = None
+    skill_version: int | None = None
+
+
+class EvalCandidateView(Camel):
+    """A model with a recorded eval (CHAT-OBS-8), best passing first."""
+
+    model: str
+    pass_rate: float
+    tool_call_validity: float
+    run_at: str
+    passes: bool = Field(description="Scores no lower than the current default.")
+    current: bool = Field(description="The default model now.")
 
 
 class DefaultModelSet(CamelIn):

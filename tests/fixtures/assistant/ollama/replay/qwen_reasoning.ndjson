@@ -1,0 +1,5 @@
+{"model":"qwen3.5:9b-q4_K_M","message":{"role":"assistant","content":"","thinking":"The person asks about cash."},"done":false}
+{"model":"qwen3.5:9b-q4_K_M","message":{"role":"assistant","content":"","thinking":" I know it from the last tool."},"done":false}
+{"model":"qwen3.5:9b-q4_K_M","message":{"role":"assistant","content":"You have "},"done":false}
+{"model":"qwen3.5:9b-q4_K_M","message":{"role":"assistant","content":"1,000 EUR."},"done":false}
+{"model":"qwen3.5:9b-q4_K_M","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","load_duration":1200000000,"prompt_eval_count":900,"eval_count":21,"eval_duration":1500000000}

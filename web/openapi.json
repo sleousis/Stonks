@@ -1624,6 +1624,18 @@
             ],
             "title": "Contexttokens"
           },
+          "effectiveContext": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The context the loaded model really has, else the configured one.",
+            "title": "Effectivecontext"
+          },
           "envelope": {
             "$ref": "#/components/schemas/EnvelopeView"
           },
@@ -5548,6 +5560,127 @@
           "site_key"
         ],
         "title": "CaptchaConfigView",
+        "type": "object"
+      },
+      "CaseDetailView": {
+        "description": "A shared answer for review: the frozen path with personal data\nscrubbed, the model, the prompt version and the skill (CHAT-OBS-6).",
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "messageId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Messageid"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/CaseMessageView"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "promptVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Promptversion"
+          },
+          "skillId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skillid"
+          },
+          "skillVersion": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skillversion"
+          },
+          "status": {
+            "enum": [
+              "new",
+              "stripped",
+              "promoted",
+              "dismissed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "messageId",
+          "status",
+          "createdAt",
+          "messages"
+        ],
+        "title": "CaseDetailView",
+        "type": "object"
+      },
+      "CaseMessageView": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "toolCalls": {
+            "description": "Tool names only.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Toolcalls",
+            "type": "array"
+          }
+        },
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "CaseMessageView",
         "type": "object"
       },
       "CaseView": {
@@ -13562,6 +13695,47 @@
           "value"
         ],
         "title": "EquityPointView",
+        "type": "object"
+      },
+      "EvalCandidateView": {
+        "description": "A model with a recorded eval (CHAT-OBS-8), best passing first.",
+        "properties": {
+          "current": {
+            "description": "The default model now.",
+            "title": "Current",
+            "type": "boolean"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "passRate": {
+            "title": "Passrate",
+            "type": "number"
+          },
+          "passes": {
+            "description": "Scores no lower than the current default.",
+            "title": "Passes",
+            "type": "boolean"
+          },
+          "runAt": {
+            "title": "Runat",
+            "type": "string"
+          },
+          "toolCallValidity": {
+            "title": "Toolcallvalidity",
+            "type": "number"
+          }
+        },
+        "required": [
+          "model",
+          "passRate",
+          "toolCallValidity",
+          "runAt",
+          "passes",
+          "current"
+        ],
+        "title": "EvalCandidateView",
         "type": "object"
       },
       "EvalStatusView": {
@@ -54837,6 +55011,14 @@
       "TurnTraceView": {
         "description": "Trace metadata of one turn: never message text or tool payloads.",
         "properties": {
+          "attachmentHashes": {
+            "description": "SHA-256 of each file sent with the turn.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Attachmenthashes",
+            "type": "array"
+          },
           "catalogVersion": {
             "anyOf": [
               {
@@ -54858,6 +55040,11 @@
               }
             ],
             "title": "Completiontokens"
+          },
+          "edited": {
+            "default": false,
+            "title": "Edited",
+            "type": "boolean"
           },
           "errorCode": {
             "anyOf": [
@@ -54893,6 +55080,18 @@
               }
             ],
             "title": "Finishedat"
+          },
+          "groundingOutcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "grounded, ungrounded or no_figures (CHAT-OBS-2).",
+            "title": "Groundingoutcome"
           },
           "kind": {
             "title": "Kind",
@@ -54940,6 +55139,18 @@
             ],
             "title": "Outcome"
           },
+          "prefsVersion": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version of the person's own instructions the turn used.",
+            "title": "Prefsversion"
+          },
           "promptTokens": {
             "anyOf": [
               {
@@ -54954,6 +55165,11 @@
           "promptVersion": {
             "title": "Promptversion",
             "type": "string"
+          },
+          "regenerated": {
+            "default": false,
+            "title": "Regenerated",
+            "type": "boolean"
           },
           "skillId": {
             "anyOf": [
@@ -54988,6 +55204,11 @@
             },
             "title": "Steps",
             "type": "array"
+          },
+          "stopped": {
+            "default": false,
+            "title": "Stopped",
+            "type": "boolean"
           },
           "thinking": {
             "default": false,
@@ -55024,6 +55245,18 @@
           "turnId": {
             "title": "Turnid",
             "type": "string"
+          },
+          "unverifiedShare": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Share of the answer's figures no tool returned.",
+            "title": "Unverifiedshare"
           }
         },
         "required": [
@@ -55039,6 +55272,26 @@
       "TurnView": {
         "description": "One recorded turn: the model, the prompt version, every tool call and\nresult, and the drafts it made.",
         "properties": {
+          "attachment_hashes": {
+            "description": "SHA-256 of each file sent with the turn.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Attachment Hashes",
+            "type": "array"
+          },
+          "catalog_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tool catalog's version.",
+            "title": "Catalog Version"
+          },
           "draft_ids": {
             "items": {
               "type": "string"
@@ -55076,6 +55329,18 @@
             "description": "Seconds from the turn's start to the first answer token.",
             "title": "First Answer Seconds"
           },
+          "grounding_outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "grounded, ungrounded or no_figures.",
+            "title": "Grounding Outcome"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -55083,6 +55348,18 @@
           "model": {
             "title": "Model",
             "type": "string"
+          },
+          "model_digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model's digest (CHAT-OBS-2).",
+            "title": "Model Digest"
           },
           "model_id": {
             "anyOf": [
@@ -55095,6 +55372,18 @@
             ],
             "description": "The catalog id of the model.",
             "title": "Model Id"
+          },
+          "prefs_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version of your own instructions the turn used.",
+            "title": "Prefs Version"
           },
           "prompt_version": {
             "title": "Prompt Version",
@@ -55116,6 +55405,28 @@
             "description": "Thinking chunks, about one token each.",
             "title": "Reasoning Tokens",
             "type": "integer"
+          },
+          "skill_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skill Id"
+          },
+          "skill_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skill Version"
           },
           "started_at": {
             "format": "date-time",
@@ -59021,6 +59332,95 @@
         "x-permission": "settings.manage"
       }
     },
+    "/api/assistant/admin/cases/{case_id}": {
+      "get": {
+        "description": "One shared answer to review, personal data scrubbed.",
+        "operationId": "getAssistantCase",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseDetailView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Case",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "settings.manage"
+      }
+    },
     "/api/assistant/admin/cases/{case_id}/promote": {
       "post": {
         "description": "Strip personal data and add the case to the eval set.",
@@ -59185,6 +59585,88 @@
           }
         ],
         "summary": "Set Default Model",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "settings.manage"
+      }
+    },
+    "/api/assistant/admin/eval-candidates": {
+      "get": {
+        "description": "Models with a recorded eval, the best passing one first.",
+        "operationId": "listAssistantEvalCandidates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EvalCandidateView"
+                  },
+                  "title": "Response Listassistantevalcandidates",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Eval Candidates",
         "tags": [
           "assistant"
         ],

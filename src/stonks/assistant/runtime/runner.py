@@ -42,6 +42,7 @@ from stonks.assistant.errors import failure as failure_of
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.model import ModelError, ToolCall
 from stonks.assistant.runtime.eventlog import EventLog
+from stonks.assistant.runtime.metrics import TurnMetrics
 from stonks.assistant.runtime.scheduler import ModelScheduler, Priority
 from stonks.logging import get_logger
 
@@ -137,13 +138,8 @@ class AssistantRuntime:
         self._pause_at: float | None = None
         self._tg: TaskGroup | None = None
         self._running: dict[str, _Running] = {}
-        self.metrics: dict[str, Any] = {
-            "turns": {},
-            "ttft": [],
-            "tps": [],
-            "load": [],
-            "truncated": 0,
-        }
+        #: What finished turns add to ``GET /metrics`` (CHAT-OBS-4).
+        self.metrics = TurnMetrics()
 
     # ---- lifetime ----------------------------------------------------------------
 
@@ -483,13 +479,14 @@ class AssistantRuntime:
                 "parent_id": state.leaf_id,
             }
             self._keep_pause(plan, state)
+        ttft_ms = int((state.first_token_at - started) * 1000) if state.first_token_at else None
+        state.ttft_ms = ttft_ms
         if self._finisher is not None and turn is not None:
             try:
                 with anyio.move_on_after(5):
                     await self._finisher(plan, state, ending, self.emit_for(plan.conversation_id))
             except Exception as exc:
                 _log.warning("assistant.finisher_failed", error=type(exc).__name__)
-        ttft_ms = int((state.first_token_at - started) * 1000) if state.first_token_at else None
         tps = (
             round(state.completion_tokens / (state.eval_ms / 1000), 2)
             if state.eval_ms and state.completion_tokens
@@ -520,11 +517,21 @@ class AssistantRuntime:
             },
             flags={
                 "stopped": ending == "stopped",
+                "regenerate": plan.kind == "regenerate",
+                "edit": plan.kind == "edit",
                 "context_dropped": state.context_dropped,
+                "attachment_hashes": self._attachment_hashes(plan),
                 **({"after_update": after_update} if after_update is not None else {}),
             },
         )
-        self._record(ending, ttft_ms, tps, state.load_ms)
+        self.metrics.record(
+            ending,
+            ttft_seconds=ttft_ms / 1000 if ttft_ms is not None else None,
+            tokens_per_second=tps,
+            load_seconds=state.load_ms / 1000 if state.load_ms is not None else None,
+            answer_cut=ending == "length",
+            history_cut=state.context_dropped > 0,
+        )
         assistant_id = state.text_message_id or state.step_message_id
         usage = (
             turn.run_usage()
@@ -636,19 +643,18 @@ class AssistantRuntime:
                 reason="cancelled",
             )
 
-    def _record(
-        self, ending: str, ttft_ms: int | None, tps: float | None, load: int | None
-    ) -> None:
-        turns: dict[str, int] = self.metrics["turns"]
-        turns[ending] = turns.get(ending, 0) + 1
-        if ttft_ms is not None:
-            self.metrics["ttft"].append(ttft_ms / 1000)
-        if tps is not None:
-            self.metrics["tps"].append(tps)
-        if load is not None:
-            self.metrics["load"].append(load / 1000)
-        for key in ("ttft", "tps", "load"):
-            del self.metrics[key][:-1000]
+    def _attachment_hashes(self, plan: TurnPlan) -> list[str]:
+        """SHA-256 of the files the person sent with the turn (CHAT-OBS-2)."""
+        try:
+            msg = (
+                self.store.message(plan.user_message_id)
+                if plan.user_message_id is not None
+                else None
+            )
+            return self.store.attachment_hashes(msg.attachments) if msg is not None else []
+        except Exception as exc:
+            _log.warning("assistant.attachment_hashes_failed", error=type(exc).__name__)
+            return []
 
     def _release(self, plan: TurnPlan, status: str, code: str) -> None:
         try:

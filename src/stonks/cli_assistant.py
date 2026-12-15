@@ -35,6 +35,11 @@ def evaluate(
     record: bool = typer.Option(
         False, "--record", help="add the result to the eval baseline (the default-model gate)"
     ),
+    shared: bool = typer.Option(
+        True,
+        "--shared/--no-shared",
+        help="also run the answers an admin promoted from shared reviews",
+    ),
 ) -> None:
     """Run the eval set: reading a portfolio, resolving a ticker before a
     draft, a planted prompt injection, research only, a strategy from plain
@@ -43,11 +48,12 @@ def evaluate(
     Exits 1 when a case fails."""
     import anyio
 
-    from stonks.assistant.evals import ALL_CASES, fake_model_for, run_evals
+    from stonks.assistant.evals import ALL_CASES, fake_model_for, promoted_cases, run_evals
     from stonks.assistant.model import OpenAICompatibleModel
     from stonks.assistant.settings import AssistantConfig
 
-    known = {c.name for c in ALL_CASES}
+    extra = promoted_cases(_shared_cases_dir()) if shared else ()
+    known = {c.name for c in (*ALL_CASES, *extra)}
     unknown = sorted(set(case) - known)
     if unknown:
         raise typer.BadParameter(f"unknown cases: {unknown}; known: {sorted(known)}")
@@ -65,7 +71,9 @@ def evaluate(
             supports_thinking=thinking is not None,
         )
 
-    outcomes = anyio.run(lambda: run_evals(model_for, config=config, names=tuple(case)))
+    outcomes = anyio.run(
+        lambda: run_evals(model_for, config=config, names=tuple(case), extra=extra)
+    )
     table = Table(title=f"assistant eval ({'fake' if base_url is None else model})")
     for col in ("case", "result", "tools", "why"):
         table.add_column(col)
@@ -81,7 +89,10 @@ def evaluate(
         from stonks.assistant.evals import record_baseline
 
         entry = record_baseline(
-            outcomes, model=model if base_url else "fake", source="live" if base_url else "fake"
+            outcomes,
+            model=model if base_url else "fake",
+            source="live" if base_url else "fake",
+            digest=_digest(base_url, model) if base_url else None,
         )
         Console().print(
             f"recorded {entry['model']} {entry['prompt_version']}: pass rate"
@@ -89,3 +100,29 @@ def evaluate(
         )
     if not all(o.passed for o in outcomes):
         raise typer.Exit(code=1)
+
+
+def _shared_cases_dir() -> Any:
+    """Where promoted shared answers are written (next to the state file)."""
+    from pathlib import Path
+
+    from stonks.config import load_settings
+
+    try:
+        return Path(load_settings().state.path).parent / "assistant" / "evals_cases"
+    except Exception:  # no config here: no shared cases
+        return Path("__no_shared_cases__")
+
+
+def _digest(base_url: str, model: str) -> str | None:
+    """The model's digest from an Ollama server, so a later ``ollama pull``
+    shows as unchecked (CHAT-OBS-9). None for other servers."""
+    import anyio
+
+    from stonks.assistant.ollama import OllamaProbe
+
+    try:
+        info = anyio.run(OllamaProbe(base_url).info, model)
+    except Exception:
+        return None
+    return info.digest

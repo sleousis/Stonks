@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "See what each answer was built on"
+el = "Δείτε σε τι βασίστηκε κάθε απάντηση"
+
+[body]
+en = "The answer's info now says how fast the first words came. How the assistant got there also lists the skill and the version of your own instructions it used, and whether every figure came from Stonks itself."
+el = "Οι πληροφορίες μιας απάντησης δείχνουν πλέον πόσο γρήγορα ήρθαν οι πρώτες λέξεις. Το πώς έφτασε εκεί ο βοηθός δείχνει επίσης ποια δεξιότητα και ποια έκδοση των οδηγιών σας χρησιμοποίησε, και αν κάθε αριθμός ήρθε από το ίδιο το Stonks."

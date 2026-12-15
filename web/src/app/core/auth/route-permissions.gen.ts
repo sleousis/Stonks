@@ -86,6 +86,8 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/account/exports/{export_id}/download': 'account.export',
   'GET /api/account/quotas': 'data.read',
   'GET /api/assistant/admin/cases': 'settings.manage',
+  'GET /api/assistant/admin/cases/{case_id}': 'settings.manage',
+  'GET /api/assistant/admin/eval-candidates': 'settings.manage',
   'GET /api/assistant/admin/metrics': 'settings.read',
   'GET /api/assistant/conversations/{conversation_id}/suggested-orders': 'data.read',
   'GET /api/assistant/prompt-history': 'data.read',

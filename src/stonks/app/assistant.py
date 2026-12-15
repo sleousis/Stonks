@@ -199,6 +199,19 @@ class TurnView(BaseModel):
     switch_id: str | None = Field(
         default=None, description="The model switch this turn waited for."
     )
+    model_digest: str | None = Field(default=None, description="The model's digest (CHAT-OBS-2).")
+    skill_id: str | None = None
+    skill_version: int | None = None
+    prefs_version: int | None = Field(
+        default=None, description="The version of your own instructions the turn used."
+    )
+    catalog_version: str | None = Field(default=None, description="The tool catalog's version.")
+    grounding_outcome: str | None = Field(
+        default=None, description="ok, flagged, timed_out or no_figures."
+    )
+    attachment_hashes: list[str] = Field(
+        default_factory=list[str], description="SHA-256 of each file sent with the turn."
+    )
 
 
 class TurnChoice(BaseModel):
@@ -646,6 +659,13 @@ class AssistantService:
                 think_limit=t["think_limit"],
                 first_answer_seconds=t["first_answer_seconds"],
                 switch_id=t["switch_id"],
+                model_digest=t.get("model_digest"),
+                skill_id=t.get("skill_id"),
+                skill_version=t.get("skill_version"),
+                prefs_version=t.get("prefs_version"),
+                catalog_version=t.get("catalog_version"),
+                grounding_outcome=t.get("grounding_outcome"),
+                attachment_hashes=t.get("attachment_hashes") or [],
             )
             for t in self._store.turns(conversation_id)
         ]
