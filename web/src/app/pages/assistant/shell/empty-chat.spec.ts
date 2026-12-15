@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
+import { activeLanguage } from '../../../core/i18n/language';
+import { loadGreek } from '../../../core/i18n/translate';
 import { COPY } from './copy';
 import { EmptyChat } from './empty-chat';
 
@@ -46,6 +48,32 @@ describe('EmptyChat', () => {
     fixture.componentInstance.pick.subscribe((t) => (picked = t));
     rows[1].click();
     expect(picked).toBe('How do approvals work?');
+  });
+
+  it('CHAT-CONV-9: a starter built from your own data shows and sends your names, in Greek too', async () => {
+    const starters = [
+      {
+        id: 'portfolio',
+        text: 'How is Growth doing this month?',
+        template: 'How is {portfolio} doing this month?',
+        params: { portfolio: 'Growth' },
+      },
+    ];
+    let { el, fixture } = render({ starters });
+    let picked = '';
+    fixture.componentInstance.pick.subscribe((t) => (picked = t));
+    el.querySelector<HTMLButtonElement>('.starter')!.click();
+    expect(picked).toBe('How is Growth doing this month?');
+    await loadGreek();
+    activeLanguage.set('el');
+    try {
+      ({ el, fixture } = render({ starters }));
+      fixture.componentInstance.pick.subscribe((t) => (picked = t));
+      el.querySelector<HTMLButtonElement>('.starter')!.click();
+      expect(picked).toBe('Πώς πάει το Growth αυτόν τον μήνα;');
+    } finally {
+      activeLanguage.set('en');
+    }
   });
 
   it('CHAT-FAIL-2: with the model offline the starters are disabled with the reason', () => {

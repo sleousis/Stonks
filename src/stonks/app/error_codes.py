@@ -68,6 +68,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Check the API reference for the right method."),
     _E("conflict", 409, "The item is not in a state that allows this.",
        "Reload to see its current state, then try again."),
+    _E("draft_moved", 409, "The draft was changed somewhere else since you opened it.",
+       "Open the newer one, or keep yours as a copy."),
     _E("needs_job", 409, "This takes longer than a request may.",
        "Start it as a background job. The detail names the route."),
     _E("too_large", 413, "The request body or file is over the size limit.",
@@ -205,6 +207,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Approve the draft again when trading resumes."),
     _E("window_closed", 409, "The live book's submit window is closed.",
        "Approve the draft again after the window opens at opens_at."),
+    _E("draft_not_recheckable", 409, "Only an expired draft, or one whose price moved, can "
+       "be checked again.", "Review the draft in Approvals."),
     # ---- requests and jobs ------------------------------------------------------
     _E("idempotency_key_required", 400, "This write needs an Idempotency-Key header.",
        "Send a fresh key with the request."),

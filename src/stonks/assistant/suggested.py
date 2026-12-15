@@ -12,6 +12,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
+from stonks.production.order_drafts import expire_drafts
 from stonks.store.state import SqliteState
 
 #: Draft statuses as the card names them.
@@ -48,6 +49,20 @@ def _first_execution(iso: str | None, ticker: str, user_zone: str | None) -> dic
     return describe_open(opens, exchange_zone(ticker), user_zone).as_card()
 
 
+#: The card's risk line when the pre-trade checks could not run: a red
+#: line that says so, never a pass (CHAT-GENUI-8, CHAT-GENUI-9).
+NOT_CHECKED: dict[str, Any] = {
+    "passed": False,
+    "checks": [
+        {
+            "name": "risk_checks",
+            "ok": False,
+            "reason": "The risk checks could not run now. They run again when you approve.",
+        }
+    ],
+}
+
+
 def _ms(iso: str | None) -> int | None:
     return int(datetime.fromisoformat(iso).timestamp() * 1000) if iso else None
 
@@ -79,11 +94,16 @@ def card(
     tool_call_id: str,
     max_order_notional: float | None,
     max_day_notional: float | None,
+    risk: dict[str, Any] | None = None,
+    sources: list[str] | None = None,
     user_zone: str | None = None,
     submit_window: Callable[[datetime], datetime | None] | None = None,
 ) -> dict[str, Any] | None:
-    """The card of one draft. ``submit_window`` says when a live book's
-    submit window opens next after a moment (CHAT-MKT-9)."""
+    """The card of one stored draft. ``risk`` is the pre-trade check result
+    (CHAT-GENUI-8): every rule run as a preview, nothing placed. Without it
+    the card says the checks have not run, never that they passed.
+    ``submit_window`` says when a live book's submit window opens next
+    after a moment (CHAT-MKT-9)."""
     rows = state.sql(
         "SELECT d.*, p.name AS portfolio_name, p.base_currency AS pf_currency,"
         " p.live_stage AS live_stage FROM order_drafts d"
@@ -139,16 +159,47 @@ def card(
         "portfolioName": d["portfolio_name"],
         "expiresAt": _ms(d["expires_at"]),
         "firstExecution": _first_execution(d["first_execution_at"], d["ticker"], user_zone),
-        # the full check runs again on approval; the card shows the draft-time checks
-        "risk": {"passed": True, "checks": [{"name": "envelope", "ok": True}]},
+        # the full check runs again on approval; the card shows the draft-time result
+        "risk": risk if risk is not None else NOT_CHECKED,
         "haltStatus": "halted" if halted else _halt(d["halt_status"]),
         "sessionWarning": d["session_note"] if d["session_note"] in SESSION_WARNINGS else None,
         "waitingForTradingRun": bool(running),
         "submitWindowOpensAt": int(opens_at.timestamp() * 1000) if opens_at else None,
         "status": CARD_STATUS.get(d["status"], "pending"),
         **({"voidReason": d["void_reason"]} if d["void_reason"] else {}),
-        "sources": [tool_call_id],
+        "sources": list(sources) if sources else [tool_call_id],
     }
+
+
+#: An order's status as the card names it once the draft was placed.
+ORDER_STATUS = {
+    "pending": "submitted",
+    "partially_filled": "working",
+    "filled": "filled",
+    "cancelled": "cancelled",
+    "rejected": "rejected",
+}
+
+
+def live_statuses(state: SqliteState, owner_id: str, conversation_id: str) -> list[dict[str, Any]]:
+    """Every suggested order of one chat with the status its card shows now:
+    the draft's, or once placed its order's (CHAT-GENUI-19). Expiry is
+    applied first, so a draft past its time reads expired without anyone
+    acting on it."""
+    expire_drafts(state)
+    rows = state.sql(
+        "SELECT d.id, d.status, d.client_id, o.status AS order_status FROM order_drafts d"
+        " LEFT JOIN orders o ON o.client_id = d.client_id"
+        " WHERE d.owner_id = ? AND d.conversation_id = ? ORDER BY d.created_at",
+        [owner_id, conversation_id],
+    )
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        status = CARD_STATUS.get(r["status"], r["status"])
+        if r["status"] == "placed" and r["order_status"]:
+            status = ORDER_STATUS.get(r["order_status"], status)
+        out.append({"draftId": r["id"], "status": status})
+    return out
 
 
 def status_event(draft_id: str, status: str, *, reason: str | None = None) -> dict[str, Any]:

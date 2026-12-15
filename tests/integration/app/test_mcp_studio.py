@@ -109,6 +109,15 @@ async def test_backtest_and_lab_run_a_draft(mcp):
     tried = await call(mcp, "list_draft_backtests", {"draft_id": draft["id"]})
     assert [r["job_id"] for r in tried["items"]] == [job["id"]]
     assert tried["n_tries"] == 1
+    # the result carries its check, and the draft its count (REQ-FLOW-HONEST-14)
+    assert done["result"]["checks"]["n_checks"] == 1
+    # and leads with its summary, without the curves nobody reads
+    assert next(iter(done["result"])) == "summary"
+    assert done["result"]["summary"]["verdict"]["message"]
+    assert "equity" not in done["result"]["summary"]
+    assert all("equity" not in c for c in done["result"]["summary"]["comparisons"])
+    checks = await call(mcp, "get_draft_checks", {"draft_id": draft["id"]})
+    assert (checks["n_checks"], checks["n_checks_person"]) == (1, 1)
 
     args = {"draft_id": draft["id"], **WINDOW, "budget": 1, "survival_tests": ["oos"]}
     assert "write a hypothesis" in await call_error(mcp, "lab_run_draft", args)
@@ -126,6 +135,7 @@ async def test_register_enable_disable_are_guarded(mcp):
 
     preview = await call(mcp, "register_draft", {"draft_id": did})
     assert preview["preview"] is True and preview["new_status"] == "shadow"
+    assert set(preview["daily_run"]) == {"n_names", "n_untraded", "untraded", "n_traded_daily"}
     assert (await call(mcp, "get_draft", {"draft_id": did}))["status"] == "draft"
     assert (await call(mcp, "list_strategies", {"status": "shadow"}))["total"] == 1
 
@@ -180,6 +190,7 @@ async def test_code_drafts_disabled_surface_the_403(mcp, settings):
         ("update_draft", {"name": "x"}),
         ("validate_draft", {}),
         ("list_draft_backtests", {}),
+        ("get_draft_checks", {}),
         ("backtest_draft", WINDOW),
         ("lab_run_draft", WINDOW),
         ("register_draft", {"confirm": True}),

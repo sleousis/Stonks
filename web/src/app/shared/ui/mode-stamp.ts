@@ -58,6 +58,21 @@ import { paperStampLabel } from '../live-stages';
       background: var(--brass-fill);
       color: var(--on-brass);
     }
+    /* Forced colours drop the brass fill: LIVE keeps a thick solid frame, PAPER its dashes (CHAT-A11Y-17). */
+    @media (forced-colors: active) {
+      .stamp {
+        border-style: dashed;
+        border-color: CanvasText;
+        color: CanvasText;
+      }
+      .stamp[data-mode='read-only'] {
+        border-style: solid;
+      }
+      .stamp[data-mode='live'] {
+        border: 2px solid CanvasText;
+        color: CanvasText;
+      }
+    }
   `,
 })
 export class ModeStamp {
