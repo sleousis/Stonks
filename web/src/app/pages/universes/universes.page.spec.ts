@@ -261,7 +261,11 @@ describe('UniversesPage', () => {
       expect(button('New universe')!.disabled).toBe(true);
       expect(el.textContent).toContain('Traders and admins only.');
       expect(button('Import history')).toBeUndefined();
-      expect(el.textContent).not.toContain('Index history');
+      expect(el.querySelector('app-symbol-changes')).toBeNull();
+      const last = [...el.querySelectorAll('.permission-note')].at(-1)!;
+      expect(last.textContent?.replace(/\s+/g, ' ')).toContain(
+        'Index history and symbol changes: Admins only.',
+      );
     });
   });
 });

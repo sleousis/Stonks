@@ -6,7 +6,7 @@ Read from the environment so secrets never land in a TOML file:
   ``STONKS_VAPID_SUBJECT`` (``mailto:`` or ``https:`` contact the push
   services require). Generate a pair with ``python -m stonks.notify vapid-keygen``.
 - ``STONKS_SMTP_HOST`` / ``_PORT`` / ``_USERNAME`` / ``_PASSWORD`` /
-  ``_FROM`` / ``_SECURITY`` (``starttls``, ``ssl`` or ``none``). Email is an
+  ``_FROM`` / ``_DKIM_SELECTOR`` / ``_SECURITY`` (``starttls``, ``ssl`` or ``none``). Email is an
   optional fallback channel; it is off unless a host and sender are set.
 - ``STONKS_NOTIFY_*`` for outbox tuning (retries, dedupe window, ...).
 
@@ -70,6 +70,9 @@ class SmtpSettings(BaseSettings):
     sender: str | None = Field(default=None, validation_alias="STONKS_SMTP_FROM")
     security: Literal["starttls", "ssl", "none"] = "starttls"
     timeout_seconds: float = Field(default=10.0, gt=0)
+    #: The selector of the sending domain's DKIM key, from the mail provider.
+    #: Only the check of the DNS records uses it (``signup/mail_domain.py``).
+    dkim_selector: str | None = None
 
     @property
     def configured(self) -> bool:

@@ -59,7 +59,7 @@ from stonks.autodeploy.planner import (
 from stonks.autodeploy.rehearsal import Rehearsal
 from stonks.autodeploy.release import BuildFailed, Mirror, ReleaseBuilder
 from stonks.autodeploy.rollback import Rollback
-from stonks.autodeploy.runner import AppRunner, ScheduledTaskRunner
+from stonks.autodeploy.runner import SAVED_TASK_FILE, AppRunner, ScheduledTaskRunner
 from stonks.autodeploy.selfupdate import SelfUpdate
 from stonks.autodeploy.settings import DeploySettings, read_env_file
 from stonks.autodeploy.swap import Swapper
@@ -113,7 +113,9 @@ def build_parts(
     env = _env(settings)
     clock, shell, probe = machine.clock, machine.shell, machine.probe
     app = AppClient(http, settings.app_url, env.get(DEPLOY_TOKEN_ENV), settings.app_timeout_seconds)
-    runner = runner or ScheduledTaskRunner(shell, settings.task_name)
+    runner = runner or ScheduledTaskRunner(
+        shell, settings.task_name, saved_task=home / SAVED_TASK_FILE
+    )
     mirror = Mirror(shell, home / MIRROR_DIR, settings.repo_url, settings.branch)
     swapper = Swapper(
         home=home,
@@ -668,6 +670,7 @@ class Agent:
             manual = self.watch.deploy_now
             if (outcome.drain_tried or any(b.kind not in ("lock",) for b in outcome.blockers)) and (
                 manual
+                or outcome.exit_failed  # an app stuck in its shutdown always alerts (CD-19)
                 or self.p.notifier.due(f"defer:{key}", timedelta(hours=self.s.notice_repeat_hours))
             ):
                 self._notify_simple(
@@ -794,3 +797,6 @@ class Agent:
             self._after(outcome)
         else:
             self.p.inbox.complete(command, "refused", outcome.reason, now)
+            if outcome.exit_failed:
+                ref = CommitRef(sha=outcome.sha) if outcome.sha else None
+                self._notify_simple(f"exit-{command.id}", "deferred", ref, outcome.reason)
