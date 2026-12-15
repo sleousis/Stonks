@@ -60,6 +60,33 @@ Each setup is also a screener metric, `setup_<id>`, for example `setup_nr7`. Exp
 
 A formula uses the fields `$open`, `$high`, `$low`, `$close` and `$volume` and functions such as `Ref`, `Mean`, `Std`, `Sum`, `Max`, `Min`, `Rank`, `CSRank`, `Corr`, `Slope`, `Rsquare`, `Resi`, `Quantile`, `IdxMax`, `IdxMin`, `Delta`, `Log`, `Abs`, `Sign`, `Greater`, `Less` and `If`. It compiles to DuckDB window SQL.
 
+### Across names on each date
+
+These work on each date's members (REQ-LEAD-RANK-3):
+
+| Function | What it gives |
+|---|---|
+| `CSRank(x)` | Percentile rank, 0 to 1 |
+| `CSZScore(x)` | Distance from the mean in standard deviations |
+| `CSDemean(x)` | `x` minus the mean |
+| `CSWinsorize(x, lo, hi)` | `x` clipped to its `lo` and `hi` quantiles, such as 0.05 and 0.95 |
+| `Mask(x, cond)` | `x` where `cond` is not 0, else empty |
+
+Each cross-section function takes an optional last argument, a group:
+
+- `sector`: the sector known on that date, from the sector versions (P12).
+- `size`: small, mid or large, by the mean dollar volume of the last 20 bars, split into three equal groups each date.
+
+```bash
+uv run stonks factors check 'CSRank($close / Ref($close, 20), sector)'
+```
+
+A name with no group, or whose group has fewer than 10 names with a value that date, is compared with the whole universe instead. The engine flags those cells (`group_fallbacks` in `factors/engine.py`) and logs how many there were.
+
+An empty cell is left out of every cross-section. So `CSZScore(Mask(x, cond))` uses the mean and spread of the names that pass `cond` only, and the rest stay empty. `CSDemean` and `CSWinsorize` need a value without units, such as a ratio, because each name's price level is in its own adjusted units.
+
+The names follow zipline's grouped `rank`, `zscore`, `demean` and `winsorize`. They were rebuilt from the idea, and no code was copied.
+
 ```bash
 uv run stonks factors check '$close / Ref($close, 20) - 1'
 ```

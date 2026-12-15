@@ -13,7 +13,20 @@ Operators (see :func:`operators`):
   ``Max``, ``Rank`` (percentile of today's value in the window),
   ``Quantile(x, N, q)``, ``Slope``, ``Rsquare``, ``Resi`` (a regression on
   time), ``IdxMax``, ``IdxMin`` and ``Corr(x, y, N)``;
-- across tickers on each date: ``CSRank(x)`` (percentile rank, 0 to 1).
+- across tickers on each date (REQ-LEAD-RANK-3): ``CSRank(x)``
+  (percentile rank, 0 to 1), ``CSZScore(x)`` (distance from the mean in
+  standard deviations), ``CSDemean(x)`` (minus the mean) and
+  ``CSWinsorize(x, lo, hi)`` (clipped to the ``lo`` and ``hi`` quantiles).
+  Each takes an optional last argument, a group: ``sector`` (the sector
+  known on the date) or ``size`` (small, mid or large by trailing dollar
+  volume), as in ``CSRank($close / Ref($close, 20), sector)``. A group
+  with fewer than 10 names on a date uses the whole universe instead
+  (:mod:`stonks.factors.sql`). The names follow zipline's ``rank``,
+  ``zscore``, ``demean`` and ``winsorize`` (rebuilt from the idea, no code
+  copied);
+- ``Mask(x, cond)``: ``x`` where ``cond`` is non-zero, else empty. An empty
+  cell is left out of every cross-section, so ``CSRank(Mask(x, c))`` ranks
+  only the names that pass ``c`` (zipline's ``mask``).
 
 Text is parsed with Python's own parser into a small tree of
 :class:`Field`, :class:`Const` and :class:`Call` nodes, and only the names
@@ -47,6 +60,8 @@ from typing import Any, Literal
 __all__ = [
     "DIMLESS",
     "FIELDS",
+    "GROUPS",
+    "SIZE_WINDOW",
     "Call",
     "Const",
     "Dim",
@@ -55,6 +70,7 @@ __all__ = [
     "Node",
     "OpSpec",
     "dims",
+    "groups_of",
     "lead",
     "lookback",
     "next_open_label",
@@ -71,6 +87,12 @@ FIELDS: dict[str, tuple[int, int]] = {
     "close": (1, 0),
     "volume": (0, 1),
 }
+
+#: Groups a cross-section operator may work within (REQ-LEAD-RANK-3).
+GROUPS: tuple[str, ...] = ("sector", "size")
+#: Bars of trailing dollar volume behind the ``size`` group (the tear
+#: sheet's size fallback uses the same window).
+SIZE_WINDOW = 20
 
 MAX_LENGTH = 4000
 MAX_NODES = 250
@@ -110,9 +132,15 @@ class Const:
 class Call:
     op: str
     args: tuple[Node, ...]
+    #: The group a cross-section operator works within (``GROUPS``), or
+    #: ``None`` for the whole universe.
+    group: str | None = None
 
     def __str__(self) -> str:
-        return f"{self.op}({','.join(str(a) for a in self.args)})"
+        parts = [str(a) for a in self.args]
+        if self.group is not None:
+            parts.append(self.group)
+        return f"{self.op}({','.join(parts)})"
 
     @property
     def spec(self) -> OpSpec:
@@ -148,12 +176,20 @@ class OpSpec:
     #: Fewest bars in a rolling window.
     min_window: int = 1
 
+    @property
+    def grouped(self) -> bool:
+        """True when a last ``group`` argument is allowed."""
+        return self.kind == "cross"
+
     def to_dict(self) -> dict[str, Any]:
         params = ["x", "y", "z"][: self.n_series]
         if self.kind == "rolling":
             params.append("N")
             if self.n_params == 2:
                 params.append("q")
+        if self.kind == "cross":
+            params.extend(["lo", "hi"][: self.n_params])
+            params.append("[group]")
         return {
             "name": self.name,
             "kind": self.kind,
@@ -186,6 +222,7 @@ OPS: dict[str, OpSpec] = _ops(
     OpSpec("If", "scalar", 3, 0, "y when x is non-zero, else z"),
     OpSpec("Greater", "scalar", 2, 0, "the larger of x and y"),
     OpSpec("Less", "scalar", 2, 0, "the smaller of x and y"),
+    OpSpec("Mask", "scalar", 2, 0, "x where y is non-zero, else empty (left out of CS operators)"),
     OpSpec("Ref", "rolling", 1, 1, "x N bars ago (a negative N reads the future: label only)"),
     OpSpec("Delta", "rolling", 1, 1, "x minus x N bars ago"),
     OpSpec("Mean", "rolling", 1, 1, "mean of the last N bars"),
@@ -202,6 +239,15 @@ OPS: dict[str, OpSpec] = _ops(
     OpSpec("IdxMin", "rolling", 1, 1, "position of the lowest of the last N bars (1 = oldest)"),
     OpSpec("Corr", "rolling", 2, 1, "correlation of x and y over the last N bars", 2),
     OpSpec("CSRank", "cross", 1, 0, "percentile rank across tickers on each date"),
+    OpSpec("CSZScore", "cross", 1, 0, "standard deviations from the mean across tickers"),
+    OpSpec("CSDemean", "cross", 1, 0, "x minus its mean across tickers (x must have no units)"),
+    OpSpec(
+        "CSWinsorize",
+        "cross",
+        1,
+        2,
+        "x clipped to its lo and hi quantiles across tickers (x must have no units)",
+    ),
 )
 
 
@@ -263,6 +309,7 @@ def parse_factor(text: str) -> Node:
 
 
 def check_factor(node: Node) -> None:
+    _check_cross_units(node)
     if lead(node) > 0:
         raise ExpressionError(
             "a negative Ref offset reads the future; only the evaluation label may do that"
@@ -272,6 +319,25 @@ def check_factor(node: Node) -> None:
             "this formula compares or mixes a price or volume level with something of "
             "another scale, so its value would change with later splits and dividends; "
             "use a ratio such as $close / Ref($close, 20) or divide by $close or $volume"
+        )
+
+
+#: Cross-section operators whose output keeps the input's units.
+_UNIT_KEEPING = ("CSDemean", "CSWinsorize")
+
+
+def _check_cross_units(node: Node) -> None:
+    """A mean or quantile of price or volume levels mixes names in their
+    own adjusted units, so it would change with later splits: refused."""
+    if not isinstance(node, Call):
+        return
+    for arg in node.series:
+        _check_cross_units(arg)
+    if node.op in _UNIT_KEEPING and dims(node.series[0]).is_scaled:
+        raise ExpressionError(
+            f"{node.op} needs a value without units, such as a ratio like "
+            "$close / Ref($close, 20); a price or volume level would change with "
+            "later splits and dividends"
         )
 
 
@@ -358,11 +424,25 @@ def _build_call(node: ast.Call, counter: list[int]) -> Node:
     if node.keywords:
         raise ExpressionError(f"{name} takes no keyword arguments")
     want = spec.n_series + spec.n_params
-    if len(node.args) != want:
-        raise ExpressionError(f"{name} takes {want} arguments, got {len(node.args)}")
-    series = tuple(_build(a, counter) for a in node.args[: spec.n_series])
-    params = tuple(_param(spec, i, a) for i, a in enumerate(node.args[spec.n_series :]))
-    return Call(name, series + params)
+    args = list(node.args)
+    group: str | None = None
+    if spec.grouped and len(args) == want + 1:
+        group = _group(name, args.pop())
+    if len(args) != want:
+        allowed = f"{want} or {want + 1}" if spec.grouped else str(want)
+        raise ExpressionError(f"{name} takes {allowed} arguments, got {len(node.args)}")
+    series = tuple(_build(a, counter) for a in args[: spec.n_series])
+    params = tuple(_param(spec, i, a) for i, a in enumerate(args[spec.n_series :]))
+    if spec.name == "CSWinsorize" and params[0].value >= params[1].value:
+        raise ExpressionError("CSWinsorize's lo must be lower than its hi")
+    return Call(name, series + params, group)
+
+
+def _group(op: str, node: ast.AST) -> str:
+    if not isinstance(node, ast.Name) or node.id not in GROUPS:
+        shown = node.id if isinstance(node, ast.Name) else ast.unparse(node)
+        raise ExpressionError(f"unknown group {shown!r} for {op}; use one of {', '.join(GROUPS)}")
+    return node.id
 
 
 def _literal(node: ast.AST) -> float | None:
@@ -380,6 +460,10 @@ def _literal(node: ast.AST) -> float | None:
 
 def _param(spec: OpSpec, index: int, node: ast.AST) -> Const:
     value = _literal(node)
+    if spec.kind == "cross":  # CSWinsorize's lo and hi
+        if value is None or not 0.0 < value < 1.0:
+            raise ExpressionError(f"{spec.name}'s {('lo', 'hi')[index]} must be between 0 and 1")
+        return Const(value)
     if index == 1:  # Quantile's q
         if value is None or not 0.0 < value < 1.0:
             raise ExpressionError(f"{spec.name}'s q must be a number between 0 and 1")
@@ -400,10 +484,13 @@ def _param(spec: OpSpec, index: int, node: ast.AST) -> Const:
 
 
 def lookback(node: Node) -> int:
-    """Bars before the date the formula reads (its warm-up)."""
+    """Bars before the date the formula reads (its warm-up). A ``size``
+    group reads :data:`SIZE_WINDOW` bars of dollar volume."""
     if not isinstance(node, Call):
         return 0
     inner = max((lookback(a) for a in node.series), default=0)
+    if node.group == "size":
+        inner = max(inner, SIZE_WINDOW - 1)
     if node.spec.kind != "rolling":
         return inner
     n = int(node.params[0])
@@ -420,6 +507,16 @@ def lead(node: Node) -> int:
     if node.op == "Ref" and node.params[0] < 0:
         return inner + int(-node.params[0])
     return inner
+
+
+def groups_of(node: Node) -> set[str]:
+    """The groups the formula's cross-section operators work within."""
+    if not isinstance(node, Call):
+        return set()
+    out = {node.group} if node.group is not None else set()
+    for arg in node.series:
+        out |= groups_of(arg)
+    return out
 
 
 @dataclass(frozen=True)
@@ -523,6 +620,9 @@ def dims(node: Node) -> Dim:
         if ds[0] not in (DIMLESS, ANY):
             return MIXED
         return _same(ds[1], ds[2], node.series[1], node.series[2])
+    if op == "Mask":
+        # whether a value is non-zero does not change when it is scaled
+        return ds[0] if ds[1].kind in ("pow", "any") else MIXED
     if op == "Log":
         d = ds[0]
         if d.kind == "any":
@@ -562,8 +662,11 @@ def _mul(op: str, a: Dim, b: Dim, series: tuple[Node, ...]) -> Dim:
 
 def _rolling_dims(node: Call, ds: list[Dim]) -> Dim:
     op, d = node.op, ds[0]
-    if op == "CSRank":
+    if op in ("CSRank", "CSZScore"):
         return ANY if d.kind == "any" else DIMLESS
+    if op in _UNIT_KEEPING:
+        # a scaled input is refused (check_factor); the rest have no units
+        return d if not d.is_scaled else MIXED
     if op in ("Rank", "Rsquare", "IdxMax", "IdxMin", "Corr"):
         return ANY if all(x.kind == "any" for x in ds) else DIMLESS
     if d.kind == "any":

@@ -20,7 +20,13 @@ How a panel is built:
    ticker counts only on dates it was a member. History outside the spans
    still feeds rolling windows (it was known), but ``CSRank`` and the
    output skip it.
-4. **Evaluate** the compiled SQL in a private in-memory DuckDB and pivot.
+4. **Group** (REQ-LEAD-RANK-3): a formula with a ``sector`` group gets
+   each row's sector as known on its date
+   (:func:`~stonks.factors.groups.sector_labels`, P12). The ``size`` group
+   is computed by the SQL from the bars themselves.
+5. **Evaluate** the compiled SQL in a private in-memory DuckDB and pivot.
+   :func:`group_fallbacks` gives the rows where a group was too small and
+   the whole universe was used.
 
 :class:`FactorEngine` adds the panel cache (:mod:`stonks.factors.cache`).
 """
@@ -38,8 +44,9 @@ import pandas as pd
 
 from stonks.core.interval import Interval
 from stonks.core.timeutil import day_end, day_start
-from stonks.factors.expression import Node, lookback
-from stonks.factors.sql import compile_sql
+from stonks.factors.expression import SIZE_WINDOW, Node, groups_of, lookback
+from stonks.factors.groups import sector_labels
+from stonks.factors.sql import MIN_GROUP_NAMES, SIZE_GROUPS, compile_sql
 from stonks.features.price_adjustment import SeriesAdjustment
 from stonks.logging import get_logger
 from stonks.store.bars import bars_relation
@@ -49,9 +56,13 @@ from stonks.store.pit import PointInTimeLake
 from stonks.strategies._common import as_datetime, visible_cutoff
 
 __all__ = [
+    "MIN_GROUP_NAMES",
+    "SIZE_GROUPS",
+    "SIZE_WINDOW",
     "PanelRequest",
     "evaluate",
     "evaluate_long",
+    "group_fallbacks",
     "latest_values",
     "membership_frame",
     "membership_spans",
@@ -170,14 +181,19 @@ def prepare_bars(
     bars: pd.DataFrame,
     actions: Any = None,
     membership: pd.DataFrame | None = None,
+    sectors: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """The engine's input relation (see :mod:`stonks.factors.sql`) from raw
-    bars: fields in fully adjusted units, ``pf``, ``vf`` and ``member``.
-    ``actions`` is a :class:`~stonks.core.corporate_actions.CorporateActions`
-    (or ``None`` for the ``adj_close`` fallback)."""
+    bars: fields in fully adjusted units, ``pf``, ``vf``, ``member`` and
+    ``grp_sector``. ``actions`` is a
+    :class:`~stonks.core.corporate_actions.CorporateActions` (or ``None``
+    for the ``adj_close`` fallback). ``sectors`` is a days by tickers frame
+    of the sector known on each day (:func:`sector_labels`); without it
+    every sector is empty."""
     if bars.empty:
         out = pd.DataFrame(columns=["ticker", "timestamp", *_FIELDS, "volume", "pf", "vf"])
         out["member"] = pd.Series(dtype=bool)
+        out["grp_sector"] = pd.Series(dtype=object)
         return out
     frames = []
     for ticker, rows in bars.groupby("ticker", sort=False):
@@ -198,15 +214,41 @@ def prepare_bars(
         frames.append(frame)
     out = pd.concat(frames, ignore_index=True)
     out["member"] = _membership_mask(out, membership, list(out["ticker"].unique()))
+    out["grp_sector"] = _sector_column(out, sectors)
     return out
+
+
+def _sector_column(rows: pd.DataFrame, sectors: pd.DataFrame | None) -> pd.Series:
+    """Each row's sector on its day from a days by tickers frame."""
+    empty = pd.Series([None] * len(rows), index=rows.index, dtype=object)
+    if sectors is None or sectors.empty:
+        return empty
+    long = sectors.copy()
+    long.index = pd.DatetimeIndex(pd.to_datetime(long.index)).normalize()
+    long = long.loc[~long.index.duplicated(keep="last")]
+    stacked = long.stack(future_stack=True)
+    keys = pd.MultiIndex.from_arrays(
+        [pd.to_datetime(rows["timestamp"]).dt.normalize(), rows["ticker"].astype(str)]
+    )
+    picked = stacked.reindex(keys).to_numpy(dtype=object)
+    out = [v if isinstance(v, str) and v else None for v in picked]
+    return pd.Series(out, index=rows.index, dtype=object)
+
+
+def _sectors_for(node: Node, lake: Any, tickers: Sequence[str], raw: pd.DataFrame) -> Any:
+    """The sector labels a formula needs, on each day of ``raw``."""
+    if "sector" not in groups_of(node) or raw.empty:
+        return None
+    days = pd.DatetimeIndex(sorted(pd.to_datetime(raw["timestamp"]).dt.normalize().unique()))
+    return sector_labels(lake, tickers, days)
 
 
 # ---- evaluating -----------------------------------------------------------------------
 
 
 def evaluate_long(node: Node, prepared: pd.DataFrame) -> pd.DataFrame:
-    """``ticker, timestamp, value`` of ``node`` for every member row of a
-    :func:`prepare_bars` frame."""
+    """``ticker, timestamp, value, group_fallback`` of ``node`` for every
+    member row of a :func:`prepare_bars` frame."""
     con = connect_memory()
     try:
         with registered(con, "factor_bars", prepared):
@@ -229,7 +271,14 @@ def evaluate(
     empty = pd.DataFrame(index=pd.DatetimeIndex([], name="timestamp"), columns=list(columns))
     if prepared.empty:
         return empty.astype(float)
-    long = evaluate_long(node, prepared)
+    return _wide(evaluate_long(node, prepared), prepared, columns, start=start)
+
+
+def _wide(
+    long: pd.DataFrame, prepared: pd.DataFrame, columns: Sequence[str], *, start: Any
+) -> pd.DataFrame:
+    """The panel of an :func:`evaluate_long` frame over a non-empty
+    :func:`prepare_bars` frame."""
     if start is not None:
         long = long[long["timestamp"] >= pd.Timestamp(start)]
     wide = long.pivot_table(
@@ -244,6 +293,34 @@ def evaluate(
     return wide
 
 
+def group_fallbacks(
+    node: Node,
+    prepared: pd.DataFrame,
+    columns: Sequence[str],
+    *,
+    start: Any = None,
+) -> pd.DataFrame:
+    """Dates by ``columns``: true where a grouped operator of ``node`` used
+    the whole universe because the name's group was missing or had fewer
+    than :data:`MIN_GROUP_NAMES` names on the date (REQ-LEAD-RANK-3)."""
+    empty = pd.DataFrame(index=pd.DatetimeIndex([], name="timestamp"), columns=list(columns))
+    if prepared.empty:
+        return empty.astype(bool)
+    long = evaluate_long(node, prepared)
+    if start is not None:
+        long = long[long["timestamp"] >= pd.Timestamp(start)]
+    wide = long.pivot_table(
+        index="timestamp", columns="ticker", values="group_fallback", aggfunc="max"
+    )
+    stamps = pd.DatetimeIndex(sorted(prepared["timestamp"].unique()))
+    if start is not None:
+        stamps = stamps[stamps >= pd.Timestamp(start)]
+    wide = wide.reindex(index=stamps, columns=list(columns)).fillna(False).astype(bool)
+    wide.index.name = "timestamp"
+    wide.columns.name = None
+    return wide
+
+
 def panel_from_lake(node: Node, lake: Any, request: PanelRequest) -> pd.DataFrame:
     """The panel of ``node`` for ``request``, read from ``lake``. Nothing
     after ``request.end`` is read, so a label's future reads stop there."""
@@ -252,11 +329,29 @@ def panel_from_lake(node: Node, lake: Any, request: PanelRequest) -> pd.DataFram
     hi = day_end(request.end)
     raw = read_bars(lake, request.universe, request.interval, lo, hi)
     actions = LakeCorporateActions(lake).load(list(request.universe))
-    prepared = prepare_bars(raw, actions, request.membership)
+    sectors = _sectors_for(node, lake, request.universe, raw)
+    prepared = prepare_bars(raw, actions, request.membership, sectors)
     _log.debug(
         "factor.panel", expression=str(node), tickers=len(request.universe), rows=len(prepared)
     )
-    return evaluate(node, prepared, request.universe, start=day_start(request.start))
+    start = day_start(request.start)
+    if prepared.empty or not groups_of(node):
+        return evaluate(node, prepared, request.universe, start=start)
+    long = evaluate_long(node, prepared)
+    _say_fallbacks(node, long)
+    return _wide(long, prepared, request.universe, start=start)
+
+
+def _say_fallbacks(node: Node, long: pd.DataFrame) -> None:
+    flagged = long["group_fallback"].fillna(False).astype(bool)
+    if bool(flagged.any()):
+        _log.info(
+            "factor.group_fallback",
+            expression=str(node),
+            rows=int(flagged.sum()),
+            share=round(float(flagged.mean()), 4),
+            min_group_names=MIN_GROUP_NAMES,
+        )
 
 
 def latest_values(
@@ -283,7 +378,8 @@ def latest_values(
     if raw.empty:
         return {}
     actions = LakeCorporateActions(lake).load(list(tickers))
-    long = evaluate_long(node, prepare_bars(raw, actions))
+    sectors = _sectors_for(node, lake, tickers, raw)
+    long = evaluate_long(node, prepare_bars(raw, actions, sectors=sectors))
     if long.empty:
         return {}
     last = long.sort_values("timestamp").groupby("ticker", sort=False).tail(1)
