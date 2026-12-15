@@ -231,7 +231,8 @@ def _with_chat(state: Any, views: list[OrderDraftView]) -> list[OrderDraftView]:
     marks = ", ".join("?" * len(ids))
     rows = state.sql(
         "SELECT d.id, d.message_id, d.void_reason, m.content AS quote, m.created_at AS at,"
-        " c.deleted_at AS deleted FROM order_drafts d"
+        # purged chats have no row left: they count as deleted (CHAT-PRIV-3)
+        " (c.id IS NULL OR c.deleted_at IS NOT NULL) AS deleted FROM order_drafts d"
         " LEFT JOIN assistant_messages m ON m.id = d.user_message_id"
         " LEFT JOIN assistant_conversations c ON c.id = d.conversation_id"
         f" WHERE d.id IN ({marks})",

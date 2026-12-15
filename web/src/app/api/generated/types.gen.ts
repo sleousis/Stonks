@@ -22666,6 +22666,10 @@ export type RestoreRequest = {
      */
     confirmation: string;
     /**
+     * Keep Purged Chats
+     */
+    keep_purged_chats?: boolean;
+    /**
      * Reason
      *
      * Why, kept in the audit log.
@@ -22701,6 +22705,14 @@ export type RestoreResultView = {
      * Next Steps
      */
     next_steps: Array<string>;
+    /**
+     * Purged Chats Back
+     */
+    purged_chats_back?: number;
+    /**
+     * Purged Chats Kept
+     */
+    purged_chats_kept?: boolean;
     /**
      * Sessions Ended
      */

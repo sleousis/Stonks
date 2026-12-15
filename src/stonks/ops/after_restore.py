@@ -21,6 +21,10 @@ come back to life:
 - **Revoked API tokens.** A token revoked after the backup is revoked
   again, and each person gets a notice saying which of their tokens still
   work (:mod:`stonks.ops.restored_tokens`, REQ-API-OPS-10).
+- **Purged chats.** An assistant chat purged after the backup (its
+  tombstone is in ``assistant_purges`` of the replaced state) is purged
+  again, unless the admin confirms keeping them. The report counts them
+  either way (CHAT-PRIV-11).
 
 :func:`secure_restored_state` does all of it on the restored state DB.
 :func:`stonks.ops.restore.restore_backup` calls it after migrations.
@@ -61,6 +65,10 @@ class AfterRestore:
     tokens_working: int = 0
     tokens_revoked: int = 0
     people_told: int = 0
+    #: Chats purged after the backup that the backup holds (CHAT-PRIV-11),
+    #: and whether the admin chose to keep them.
+    purged_chats_back: int = 0
+    purged_chats_kept: bool = False
 
 
 def secure_restored_state(
@@ -72,11 +80,13 @@ def secure_restored_state(
     data_dir: Path | None = None,
     now: datetime | None = None,
     backup_at: datetime | None = None,
+    keep_purged_chats: bool = False,
 ) -> AfterRestore:
-    """End sessions, replay deletions and token revocations from
-    ``deletions_from`` (a state DB file, read only), halt the books at a
-    broker and tell each person which API tokens still work. ``backup_at``:
-    when the backup was taken."""
+    """End sessions, replay deletions, token revocations and chat purges
+    from ``deletions_from`` (a state DB file, read only), halt the books at
+    a broker and tell each person which API tokens still work.
+    ``backup_at``: when the backup was taken. ``keep_purged_chats``: the
+    admin confirmed bringing purged chats back."""
     stamp = (now or datetime.now(UTC)).astimezone(UTC)
     out = AfterRestore()
     out.sessions_ended = end_sessions(state, now=stamp)
@@ -90,6 +100,10 @@ def secure_restored_state(
         AccountDeletion(state, clock=lambda: stamp, data_dir=data_dir).carry_over(
             pending_deletions(deletions_from) if deletions_from is not None else None
         )
+    if deletions_from is not None:
+        out.purged_chats_back, out.purged_chats_kept = replay_chat_purges(
+            state, purged_chats(deletions_from), keep=keep_purged_chats
+        )
     out.halted = halt_live_books(state, backup_id=backup_id, settings=settings)
     _settle_tokens(state, out, deletions_from, backup_id=backup_id, backup_at=backup_at, now=stamp)
     _log.warning(
@@ -101,6 +115,8 @@ def secure_restored_state(
         tokens_working=out.tokens_working,
         tokens_revoked=out.tokens_revoked,
         people_told=out.people_told,
+        purged_chats_back=out.purged_chats_back,
+        purged_chats_kept=out.purged_chats_kept,
     )
     return out
 
@@ -208,6 +224,71 @@ def replay_deletions(
             continue
         done.append(uid)
     return done
+
+
+def purged_chats(path: Path) -> list[tuple[str, str, str, str]]:
+    """The chat purge tombstones ``(conversation, owner, purged_at, counts)``
+    the state DB at ``path`` holds. A missing, unreadable or older file holds
+    none."""
+    path = Path(path)
+    if not path.is_file() or path.stat().st_size == 0:
+        return []
+    con = sqlite3.connect(path)
+    try:
+        con.execute("PRAGMA query_only = 1")
+        rows = con.execute(
+            "SELECT conversation_id, owner_id, purged_at, counts_json FROM assistant_purges"
+        ).fetchall()
+    except sqlite3.DatabaseError as exc:
+        _log.warning("restore.purges_unreadable", path=str(path), error=type(exc).__name__)
+        return []
+    finally:
+        with contextlib.suppress(sqlite3.Error):
+            con.close()
+    return [(str(c), str(o), str(at), str(n)) for c, o, at, n in rows]
+
+
+#: Chat ids asked about per query (well under SQLite's parameter limit).
+_ID_CHUNK = 500
+
+
+def replay_chat_purges(
+    state: SqliteState, tombstones: list[tuple[str, str, str, str]], *, keep: bool
+) -> tuple[int, bool]:
+    """Purge again the chats in ``tombstones`` that the restored state holds,
+    unless ``keep``. Returns how many came back and whether they were kept.
+    The files on disk are not in a backup: only their rows go, and a file
+    another chat still uses stays."""
+    from stonks.assistant.chat_retention import chat_files
+
+    if not tombstones or not _has_table(state, "assistant_purges"):
+        return 0, keep
+    ids = [t[0] for t in tombstones]
+    back: set[str] = set()
+    for start in range(0, len(ids), _ID_CHUNK):
+        part = ids[start : start + _ID_CHUNK]
+        marks = ", ".join("?" * len(part))
+        back.update(
+            str(r["id"])
+            for r in state.sql(
+                f"SELECT id FROM assistant_conversations WHERE id IN ({marks})", part
+            )
+        )
+    if keep or not back:
+        return len(back), keep
+    with state.transaction():
+        for cid, owner, at, counts in tombstones:
+            state.execute(
+                "INSERT OR IGNORE INTO assistant_purges (conversation_id, owner_id, purged_at,"
+                " counts_json) VALUES (?, ?, ?, ?)",
+                [cid, owner, at, counts],
+            )
+            if cid not in back:
+                continue
+            for file_id in chat_files(state, cid):
+                state.execute("DELETE FROM assistant_attachments WHERE id = ?", [file_id])
+            state.execute("DELETE FROM assistant_conversations WHERE id = ?", [cid])
+    return len(back), False
 
 
 def _has_table(state: SqliteState, name: str) -> bool:
