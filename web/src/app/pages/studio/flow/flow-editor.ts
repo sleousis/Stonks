@@ -4,7 +4,7 @@ import type { BlockCatalogue, DraftFlow, FlowProblem } from '../../../api/models
 import { StudioService } from '../../../api/studio.service';
 import { ApiError, errorMessage } from '../../../core/http/api-error';
 import { t } from '../../../core/i18n/translate';
-import type { FlowEdit } from './flow-model';
+import { type FlowEdit, applyLocally } from './flow-model';
 
 /** Undo keeps at least this many steps of this session (REQ-FLOW-MAP-6). */
 export const UNDO_DEPTH = 200;
@@ -66,7 +66,24 @@ export class FlowEditor {
   readonly redoLabel = computed(() => this.redoStack().at(-1)?.label ?? '');
   readonly undoDepth = computed(() => this.undoStack().length);
 
-  readonly document = computed(() => this.flow()?.document ?? null);
+  /** Changes sent and not answered yet, in order. */
+  private readonly pending = signal<{ id: number; edits: FlowEdit[] }[]>([]);
+  private nextPending = 0;
+  /**
+   * The document as the server last returned it with the changes still on
+   * their way laid over it, so a second change made before the first is
+   * answered builds on the first instead of undoing it.
+   */
+  readonly document = computed(() => {
+    const doc = this.flow()?.document ?? null;
+    const waiting = this.pending();
+    return doc && waiting.length
+      ? applyLocally(
+          doc,
+          waiting.flatMap((p) => p.edits),
+        )
+      : doc;
+  });
   readonly check = computed(() => this.flow()?.check ?? null);
   /** Problems that stop a test, not warnings. */
   readonly blocking = computed(() =>
@@ -105,7 +122,11 @@ export class FlowEditor {
   /** Sends one change. Resolves true when it is saved. */
   apply(edits: FlowEdit[], options: ApplyOptions = {}): Promise<boolean> {
     if (!edits.length) return Promise.resolve(true);
-    const run = this.queue.then(() => this.send(edits, options, 'do'));
+    const id = this.nextPending++;
+    this.pending.update((p) => [...p, { id, edits }]);
+    const run = this.queue
+      .then(() => this.send(edits, options, 'do'))
+      .finally(() => this.pending.update((p) => p.filter((x) => x.id !== id)));
     this.queue = run.catch(() => undefined);
     return run;
   }

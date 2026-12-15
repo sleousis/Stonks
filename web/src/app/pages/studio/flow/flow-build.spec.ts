@@ -284,4 +284,26 @@ describe('FlowBuild, the step list', () => {
     expect(form.contains(document.activeElement)).toBe(true);
     expect(document.activeElement?.textContent).toContain('Remove “is not”');
   });
+
+  it('a second change to a rule before the first is answered keeps the first (no lost edit)', async () => {
+    await setup();
+    const form = await open('Buy when');
+    const left = form.querySelector<HTMLSelectElement>('[aria-label="Left side of condition 1"]')!;
+    change(left, 'sma50');
+    await settle();
+    const op = form.querySelector<HTMLSelectElement>('[aria-label="Comparison of condition 1"]')!;
+    change(op, '>=');
+    const first = await sent();
+    const second = await sent();
+    expect((first[0] as unknown as { set: { all: unknown[] } }).set.all[0]).toEqual([
+      'sma50',
+      '<',
+      30,
+    ]);
+    expect((second[0] as unknown as { set: { all: unknown[] } }).set.all[0]).toEqual([
+      'sma50',
+      '>=',
+      30,
+    ]);
+  });
 });

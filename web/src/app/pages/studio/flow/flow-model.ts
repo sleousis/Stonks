@@ -539,3 +539,79 @@ export function ruleEdits(rule: FlowBlock, form: 'all' | 'any' | 'not', rows: Pa
   }
   return edits;
 }
+
+/**
+ * Edits laid over a document in the browser, the way the server applies
+ * them: a setting or connection set to null goes, a removed block takes its
+ * connections with it. Only for showing a change before its answer comes;
+ * the server's answer always replaces it.
+ */
+export function applyLocally(doc: FlowDocument, edits: readonly FlowEdit[]): FlowDocument {
+  const out = structuredClone(doc);
+  const blocks = (out.blocks ??= []);
+  const merge = (part: Record<string, unknown> | undefined, values: Record<string, unknown>) => {
+    const merged = { ...(part ?? {}), ...values };
+    for (const k of Object.keys(merged)) if (merged[k] === null) delete merged[k];
+    return Object.keys(merged).length ? merged : undefined;
+  };
+  const find = (id: string) => blocks.find((b) => b.id === id);
+  for (const edit of edits) {
+    switch (edit.op) {
+      case 'add_block': {
+        const nb = edit.block;
+        if (!nb.id || find(nb.id)) break;
+        const block: FlowBlock = { id: nb.id, kind: nb.kind, v: nb.v ?? 1 };
+        const set = merge(undefined, (nb.set ?? {}) as Record<string, unknown>);
+        const inputs = merge(undefined, (nb.in ?? {}) as Record<string, unknown>);
+        if (set) block.set = set;
+        if (inputs) block.in = inputs;
+        blocks.splice(edit.at ?? blocks.length, 0, block);
+        break;
+      }
+      case 'remove_block': {
+        const at = blocks.findIndex((b) => b.id === edit.id);
+        if (at >= 0) blocks.splice(at, 1);
+        for (const b of blocks) {
+          const gone = Object.fromEntries(
+            inputsOf(b)
+              .filter(([, f]) => f === edit.id)
+              .map(([n]) => [n, null]),
+          );
+          b.in = merge(b.in, gone);
+        }
+        break;
+      }
+      case 'set_fields': {
+        const b = find(edit.id);
+        if (b) b.set = merge(b.set, edit.set);
+        break;
+      }
+      case 'connect': {
+        const b = find(edit.to);
+        if (b) b.in = merge(b.in, { [edit.input]: edit.from });
+        break;
+      }
+      case 'disconnect': {
+        const b = find(edit.to);
+        if (b) b.in = merge(b.in, { [edit.input]: null });
+        break;
+      }
+      case 'set_text':
+        for (const k of ['name', 'description', 'hypothesis'] as const) {
+          const v = edit[k];
+          if (typeof v === 'string') out[k] = v;
+        }
+        break;
+      case 'set_interval':
+        out.decides = { interval: edit.interval };
+        break;
+      default:
+        break;
+    }
+  }
+  for (const b of blocks) {
+    if (b.set === undefined) delete b.set;
+    if (b.in === undefined) delete b.in;
+  }
+  return out;
+}

@@ -167,4 +167,17 @@ describe('FlowEditor', () => {
     expect(editor.retryable()).toBeNull();
     expect(editor.undoLabel()).toBe('length');
   });
+
+  it('shows a change at once and builds the next on it before the answer comes', async () => {
+    void editor.apply([SET]);
+    const rsi = () => editor.document()!.blocks!.find((b) => b.id === 'rsi14')!;
+    expect(rsi().set).toEqual({ period: 10 });
+    void editor.apply([{ op: 'set_fields', id: 'rsi14', set: { period: null } }]);
+    expect(rsi().set).toBeUndefined();
+    await answer([BACK]);
+    await answer([SET]);
+    await editor.settled();
+    // The server's answer wins once every change is answered.
+    expect(rsi().set).toEqual({ period: 14 });
+  });
 });
