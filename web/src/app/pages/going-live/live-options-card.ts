@@ -35,9 +35,9 @@ export const LEVEL_OPTIONS: SegmentOption<OptionsLevel>[] = [
   { value: 'naked', label: msg('Naked') },
 ];
 
-/** "Options live: off" or "Options live: on", the card's headline. */
+/** "Real-money options: off" or "Real-money options: on", the card's headline. */
 export function optionsHeadline(view: Pick<OptionsLiveView, 'allowed'>): string {
-  return view.allowed ? t('Options live: on') : t('Options live: off');
+  return view.allowed ? t('Real-money options: on') : t('Real-money options: off');
 }
 
 /** The label of a level. */
@@ -48,7 +48,7 @@ export function levelLabel(level: string): string {
 
 /**
  * Live options of one real-money portfolio (roadmap 17.8). Off by default.
- * The card says "Options live: off" with every reason (the admin's switch,
+ * The card says "Real-money options: off" with every reason (the admin's switch,
  * the stage, the approval level), what each approval level allows, and
  * lets the owner set the level with a reason and a fresh code. Setting a
  * level never turns options on by itself. Every option order waits for

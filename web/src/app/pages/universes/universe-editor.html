@@ -166,8 +166,11 @@
               <p id="u-exchange-hint" class="hint">
                 @if (exchanges.hasValue() && exchanges.value().length) {
                   {{
-                    'In our data: {n} exchanges. Type another code the source lists if yours is missing.'
-                      | t: { n: exchanges.value().length }
+                    exchanges.value().length === 1
+                      ? ('In our data: 1 exchange. Type another code the source lists if yours is missing.'
+                        | t)
+                      : ('In our data: {n} exchanges. Type another code the source lists if yours is missing.'
+                        | t: { n: exchanges.value().length })
                   }}
                 } @else {
                   {{ exchangeCodeHint | t }}

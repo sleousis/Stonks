@@ -69,7 +69,7 @@ TOOLSET_COPY: dict[str, tuple[str, str]] = {
         "See your portfolios and follows, and change a follow after a confirm.",
     ),
     "insights": ("Insights", "Read what your portfolios hold and how they did."),
-    "risk": ("Risk", "Read the live risk of your portfolios."),
+    "risk": ("Risk", "Read the current risk of your portfolios."),
     "decisions": ("Trade decisions", "Read why a stock did or did not trade."),
     "notifications": (
         "Notifications",

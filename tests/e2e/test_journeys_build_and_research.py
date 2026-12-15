@@ -272,6 +272,7 @@ def test_a_sweep_lands_in_lab_history_and_lab_verify_reruns_it(browse, stack, vi
     results = page.locator("app-sweep-result")
     expect(results).to_be_visible(timeout=LAB_TIMEOUT)
     expect(results.get_by_role("table", name=re.compile("Sweep results"))).to_be_attached()
+    v.check_touch_targets("sweep-result")
     v.check_page("sweep-result")
 
     # Lab history keeps every run; open one and read the settings it tried.
@@ -280,6 +281,7 @@ def test_a_sweep_lands_in_lab_history_and_lab_verify_reruns_it(browse, stack, vi
     ledger = page.locator("app-data-table")
     first_run = ledger.locator("a[href^='/lab/ledger/']").first
     expect(first_run).to_be_visible()
+    v.check_touch_targets("lab-history")
     v.check_page("lab-history")
     href = first_run.get_attribute("href") or ""
     run_id = href.rsplit("/", 1)[-1]
@@ -359,6 +361,7 @@ def test_signal_check_refuses_a_small_basket_and_opens_a_finished_check(browse, 
     form.get_by_role("button", name="Measure signal").click()
     expect(form).to_contain_text("Needs at least 10 tickers.")
     expect(form.locator("p.summary")).to_contain_text("highlighted")
+    v.check_touch_targets("signal-check-refused")
     v.check_page("signal-check-refused")
 
     # The canned market has five tickers, so a finished check comes from the

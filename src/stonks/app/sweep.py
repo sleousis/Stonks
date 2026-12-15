@@ -23,9 +23,9 @@ from __future__ import annotations
 import csv
 import json
 import math
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal, Self
@@ -40,6 +40,7 @@ from stonks.lab.catalog import is_wrapper, load_strategy_class, resolve_strategy
 from stonks.lab.dataset import data_tickers
 from stonks.lab.governance import hypothesis_problem
 from stonks.lab.parallel import LakeSnapshot, ParallelSettings, planned_workers, run_tasks
+from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
 from stonks.production.universe import window_tickers
 from stonks.store.lake import DuckDBLake
@@ -63,10 +64,13 @@ class SweepTask:
 class SweepRow:
     strategy: str
     ticker: str | None
-    verdict: str  # "pass" | "fail" | "error"
+    verdict: str  # "pass" | "fail" | "error" | "cancelled"
     best_score: float | None = None
     best_params: dict[str, Any] = field(default_factory=dict)
     n_trials: int = 0
+    #: Trials of the strategy across every recorded run, this sweep's
+    #: included (P2); :func:`with_class_counts` sets it.
+    n_trials_class: int = 0
     run_id: str = ""
     #: ``test_id -> {"passed": bool, "metrics": {...}}``.
     survival: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -264,6 +268,32 @@ def run_sweep(
             worker.state.close()
 
 
+def class_trial_counts(settings: Any, tasks: Iterable[SweepTask]) -> dict[str, int]:
+    """Strategy id -> trials recorded for its class over every lab run."""
+    paths = {task.strategy_id: task.class_path for task in tasks}
+    with SqliteState(settings.state.path) as state:
+        state.migrate()
+        ledger = TrialLedger(state, settings.registry.artifacts_dir)
+        return {strategy: ledger.n_trials(path) for strategy, path in paths.items()}
+
+
+def with_class_counts(rows: Iterable[SweepRow], counts: Mapping[str, int]) -> list[SweepRow]:
+    """``rows`` with how many settings were ever tried for each strategy, so
+    a score never stands without it (P2, REQ-LAB-LEDG-8)."""
+    return [replace(row, n_trials_class=counts.get(row.strategy, 0)) for row in rows]
+
+
+def stopped_rows(tasks: Sequence[SweepTask], rows: Iterable[SweepRow]) -> list[SweepRow]:
+    """The rows of a sweep that stopped early, in task order: the finished
+    ones as they are, the rest ``cancelled`` (REQ-LAB-SWEEP-7)."""
+    done = {(row.strategy, row.ticker): row for row in rows}
+    return [
+        done.get((t.strategy_id, t.ticker))
+        or SweepRow(strategy=t.strategy_id, ticker=t.ticker, verdict="cancelled")
+        for t in tasks
+    ]
+
+
 # ---- output ---------------------------------------------------------------------
 
 
@@ -277,6 +307,7 @@ def row_record(row: SweepRow) -> dict[str, Any]:
         "best_score": row.best_score,
         "best_params": json.dumps(row.best_params, sort_keys=True, default=str),
         "n_trials": row.n_trials,
+        "n_trials_class": row.n_trials_class,
         "run_id": row.run_id,
         "error": row.error or "",
     }
@@ -350,10 +381,14 @@ class SweepRowView(BaseModel):
     strategy: str
     #: ``None`` for a basket-wide run.
     ticker: str | None
-    verdict: Literal["pass", "fail", "error"]
+    #: ``cancelled``: the sweep was stopped before this run ended.
+    verdict: Literal["pass", "fail", "error", "cancelled"]
     best_score: float | None = None
     best_params: dict[str, Any] = Field(default_factory=dict)
+    #: Settings this run tried.
     n_trials: int = 0
+    #: Settings tried for the strategy across every recorded run (P2).
+    n_trials_class: int = 0
     run_id: str = ""
     #: ``test_id -> {"passed": bool, "metrics": {...}}``.
     survival: dict[str, dict[str, Any]] = Field(default_factory=dict)
@@ -367,6 +402,38 @@ class SweepResultView(BaseModel):
     passed: int
     failed: int
     errors: int
+    #: Runs that had not ended when the sweep was stopped.
+    cancelled: int = 0
+    #: The sweep was cancelled, or stopped by the app, before its last run.
+    stopped: bool = False
+    #: The window every run read.
+    start: date | None = None
+    end: date | None = None
+
+    @classmethod
+    def of(
+        cls,
+        request: SweepRequest,
+        basket: Sequence[str],
+        rows: Sequence[SweepRow],
+        *,
+        stopped: bool = False,
+    ) -> SweepResultView:
+        def count(verdict: str) -> int:
+            return sum(r.verdict == verdict for r in rows)
+
+        return cls(
+            universe=list(basket),
+            universe_id=request.universe_id,
+            rows=[SweepRowView(**asdict(r)) for r in rows],
+            passed=count("pass"),
+            failed=count("fail"),
+            errors=count("error"),
+            cancelled=count("cancelled"),
+            stopped=stopped,
+            start=request.start,
+            end=request.end,
+        )
 
 
 def execute_sweep(
@@ -375,16 +442,29 @@ def execute_sweep(
     *,
     lake: DuckDBLake,
     parallel: ParallelSettings | None = None,
+    on_plan: Callable[[Callable[[Iterable[SweepRow]], SweepResultView]], None] | None = None,
     **parts: Any,
 ) -> SweepResultView:
     """Plan and run ``request`` on ``lake`` (the API's sweep job). ``parts``
-    are :func:`run_sweep`'s restart hooks (``done``, ``on_row``, ...)."""
+    are :func:`run_sweep`'s restart hooks (``done``, ``on_row``, ...).
+
+    ``on_plan`` gets, before the first run, a function that turns the rows
+    finished so far into the result of a sweep stopped there."""
     basket = list(request.universe) or window_tickers(
         lake, request.universe_id or [], request.start, request.end
     )
     tasks = plan_sweep(basket, request.strategies, request.exclude)
     if not tasks:
         raise ValueError("no strategies left to sweep")
+    if on_plan is not None:
+
+        def stopped(rows: Iterable[SweepRow]) -> SweepResultView:
+            counted = with_class_counts(
+                stopped_rows(tasks, rows), class_trial_counts(settings, tasks)
+            )
+            return SweepResultView.of(request, basket, counted, stopped=True)
+
+        on_plan(stopped)
     options = request.model_dump(exclude={"strategies", "exclude", "universe", "universe_id"})
     lab_request = LabRunRequest(
         **options,
@@ -393,11 +473,5 @@ def execute_sweep(
         universe_id=request.universe_id,
     )
     rows = run_sweep(settings, tasks, lab_request, lake=lake, parallel=parallel, **parts)
-    return SweepResultView(
-        universe=basket,
-        universe_id=request.universe_id,
-        rows=[SweepRowView(**asdict(r)) for r in rows],
-        passed=sum(r.verdict == "pass" for r in rows),
-        failed=sum(r.verdict == "fail" for r in rows),
-        errors=sum(r.verdict == "error" for r in rows),
-    )
+    rows = with_class_counts(rows, class_trial_counts(settings, tasks))
+    return SweepResultView.of(request, basket, rows)

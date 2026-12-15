@@ -17,7 +17,7 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def get_live_risk(portfolio_id: str | None = None) -> dict[str, Any]:
-        """One of your portfolios on its latest tick day: one-day 95% and
+        """One of your portfolios on its latest trading day: one-day 95% and
         99% VaR and expected shortfall (fractions of value, loss positive),
         the rolling VaR violation ratio (1.0 is right, outside 0.5 to 1.5
         means the risk model is off) with its Kupiec p-value, and per
@@ -74,7 +74,7 @@ def register(t: ToolContext) -> None:
     ) -> dict[str, Any]:
         """Intraday P&L and risk snapshots of one of your portfolios for one
         day, newest first, one every few minutes of the session: realised
-        and unrealised P&L from live marks, fees, the day's return, the
+        and unrealised P&L at the latest prices, fees, the day's return, the
         drawdown from the day's high, gross and net exposure, and how many
         held names had a stale or missing mark. `note` says so in one
         sentence while intraday P&L is turned off."""

@@ -155,7 +155,7 @@ def _paper_days(subs: Sequence[Any], need: int, passed: bool) -> PathItem:
             title,
             "done" if passed else "todo",
             "No follow in this portfolio yet.",
-            None if passed else "Follow a promoted strategy here on Paper.",
+            None if passed else "Follow an approved strategy here on Paper.",
             None if passed else "strategies",
             value=0,
             required=need,
@@ -200,14 +200,14 @@ def _replay(report: GateReport) -> PathItem:
 
 
 def _go_live(subs: Sequence[Any]) -> PathItem:
-    title = "Go-live check"
+    title = "Approval check"
     if not subs:
         return PathItem(
             "go_live",
             title,
             "todo",
             "No followed strategy to check yet.",
-            "Follow a strategy that passed its go-live check.",
+            "Follow a strategy that passed its approval check.",
             "strategies",
         )
     inactive = sorted(r["strategy_id"] for r in subs if r["status"] != "active")
@@ -216,12 +216,12 @@ def _go_live(subs: Sequence[Any]) -> PathItem:
             "go_live",
             title,
             "todo",
-            f"Not promoted yet: {', '.join(inactive)}.",
-            "Run the go-live check and promote the strategy, or stop following it.",
+            f"Not approved yet: {', '.join(inactive)}.",
+            "Run the approval check and approve the strategy, or stop following it.",
             "strategies",
         )
     return PathItem(
-        "go_live", title, "done", "Every followed strategy passed its go-live check.", None, None
+        "go_live", title, "done", "Every followed strategy passed its approval check.", None, None
     )
 
 
@@ -328,7 +328,7 @@ def _paper_sessions(
 
 
 def _drill(check: GateCheck, passed_gate: bool) -> PathItem:
-    title = "Kill switch drill"
+    title = "Stop trading drill"
     if passed_gate or check.passed:
         detail = check.detail if check.passed else "Passed at the gate into real money."
         return PathItem(
@@ -339,7 +339,7 @@ def _drill(check: GateCheck, passed_gate: bool) -> PathItem:
         title,
         "waiting",
         f"{check.detail[:1].upper()}{check.detail[1:]}.",
-        "Your admin runs the kill switch drill (stonks halts drill).",
+        "Your admin runs the Stop trading drill (stonks halts drill).",
         "admin",
         value=check.value,
         required=check.required,

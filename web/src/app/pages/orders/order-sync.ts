@@ -2,9 +2,10 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { RouterLink } from '@angular/router';
 
 import type { OrderSyncView, UnknownOrderView } from '../../api/models';
-import { formatAgo, formatDateTime, formatQuantity } from '../../core/format/format';
+import { formatAgo, formatQuantity } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { AsOf } from '../../shared/ui/states';
 
 /**
  * Whether the orders below are what the broker has now (REQ-EXEC-ORD-13):
@@ -15,7 +16,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 @Component({
   selector: 'app-order-sync',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TranslatePipe],
+  imports: [AsOf, RouterLink, TranslatePipe],
   template: `
     @if (sync()) {
       @if (unknown().length) {
@@ -36,8 +37,14 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
           </ul>
         </div>
       }
-      @if (stale(); as line) {
-        <p class="stale" role="status">{{ line }}</p>
+      @if (sync()?.stale) {
+        @if (sync()?.last_sync_at; as at) {
+          <app-as-of class="sync" [day]="at" time [stale]="true" [why]="late()" />
+        } @else {
+          <p class="sync never" role="status">
+            {{ 'Stonks has not read this broker account yet, so fills may be missing here.' | t }}
+          </p>
+        }
       }
     }
   `,
@@ -61,8 +68,10 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
       align-items: center;
       min-height: 44px;
     }
-    .stale {
+    .sync {
       margin: 0 0 var(--space-3);
+    }
+    .never {
       color: var(--ink-2);
       font-size: var(--text-md);
     }
@@ -80,16 +89,12 @@ export class OrderSync {
       : t('{n} orders have an unknown state at the broker', { n });
   });
 
-  protected readonly stale = computed(() => {
-    const s = this.sync();
-    if (!s?.stale) return null;
-    return s.last_sync_at
-      ? t('Last broker sync: {time}, {age}. Fills since then are not shown yet.', {
-          time: formatDateTime(s.last_sync_at),
-          age: formatAgo(s.last_sync_at),
-        })
-      : t('Stonks has not read this broker account yet, so fills may be missing here.');
-  });
+  /** A broker sync older than its limit (REQ-UX-STATE-2). */
+  protected readonly late = computed(() =>
+    t('Last broker sync {age}. Fills since then are not shown yet.', {
+      age: formatAgo(this.sync()?.last_sync_at),
+    }),
+  );
 
   protected what(o: UnknownOrderView): string {
     const values = { quantity: formatQuantity(o.quantity), ticker: o.ticker };

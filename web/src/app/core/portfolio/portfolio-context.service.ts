@@ -3,6 +3,7 @@ import { DestroyRef, Injectable, computed, inject, linkedSignal, signal } from '
 import { type PortfolioRef, PortfoliosService } from '../../api/portfolios.service';
 import { SessionService } from '../auth/session.service';
 import { ApiError } from '../http/api-error';
+import { t } from '../i18n/translate';
 import { readStored, stringCodec, writeStored } from '../storage/stored';
 
 const STORAGE_KEY = 'stonks.portfolio';
@@ -65,6 +66,10 @@ export class PortfolioContextService {
       (list.length === 1 ? list[0] : null)
     );
   });
+  /** A portfolio's name; just "Portfolio" for one this person does not see. Never its id. */
+  nameOf(id: string): string {
+    return this.optionsSignal().find((p) => p.id === id)?.name ?? t('Portfolio');
+  }
   /** Real money: the shown portfolio trades live. Brass is for this only. */
   readonly live = computed(() => this.current()?.trading === 'live');
   /** Worth showing a picker: more than one portfolio to choose from. */

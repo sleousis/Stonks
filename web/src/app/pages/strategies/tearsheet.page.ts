@@ -18,6 +18,7 @@ import { STATUS_WORDS } from '../../shared/governance-labels';
 import { splitMetrics } from '../../shared/metrics';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { PrintService } from '../../shared/print.service';
+import { Disclaimer } from '../../shared/ui/disclaimer';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { MonthlyReturns } from '../../shared/ui/monthly-returns';
@@ -67,6 +68,7 @@ import { strategyDisplayName, strategyKindName } from '../../shared/strategy-nam
     LoadingState,
     EmptyState,
     ErrorState,
+    Disclaimer,
   ],
   templateUrl: './tearsheet.page.html',
   styleUrl: './tearsheet.page.scss',

@@ -136,11 +136,12 @@ import { FactorTearsheetResult } from './tearsheet-result';
         </div>
       </div>
       <div class="actions">
-        <button class="btn" type="submit" [disabled]="starting() || !canRun() || !factor()">
-          {{ starting() ? ('Starting' | t) : ('Run tear sheet' | t) }}
-        </button>
-        @if (!canRun()) {
-          <app-permission-note permission="lab.run" />
+        @if (canRun()) {
+          <button class="btn" type="submit" [disabled]="starting() || !factor()">
+            {{ starting() ? ('Starting' | t) : ('Run tear sheet' | t) }}
+          </button>
+        } @else {
+          <app-permission-note permission="lab.run" instead />
         }
       </div>
     </form>

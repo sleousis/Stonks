@@ -26,6 +26,7 @@ from datetime import date, timedelta
 
 from stonks.core.combos import ComboLeg, ComboOrder
 from stonks.core.options import OptionContract, is_option_id, parse_contract_id
+from stonks.core.progress import counted
 from stonks.logging import get_logger
 from stonks.options.chain import OptionQuote
 from stonks.options.live.settings import ExpirySettings
@@ -134,7 +135,7 @@ def plan_expiry(
                 structure="expiry_roll",
                 effect="open",
                 decided_at=as_of,
-                reason=f"roll {instrument} to {target.contract_id}: {left} session(s) left",
+                reason=f"roll {instrument} to {target.contract_id}: {counted(left, 'session')} left",
             )
         else:
             combo = ComboOrder(
@@ -144,7 +145,7 @@ def plan_expiry(
                 structure="expiry_close",
                 effect="close",
                 decided_at=as_of,
-                reason=f"close {instrument}: {left} session(s) left before expiry",
+                reason=f"close {instrument}: {counted(left, 'session')} left before expiry",
             )
         items.append(ExpiryItem(contract, qty, left, combo))
     return items

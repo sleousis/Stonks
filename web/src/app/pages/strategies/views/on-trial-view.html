@@ -99,14 +99,12 @@
               }}
             }
           </p>
-          @if (failedSeries().length) {
-            <p class="chart-note warn callout" data-tone="warn" role="status">
-              {{
-                'Could not load {names}. It tries again within a minute.'
-                  | t: { names: failedNames() }
-              }}
-            </p>
-          }
+          <app-partial-note
+            class="chart-note"
+            [missing]="failedNames()"
+            [total]="strategyIds()?.length ?? 0"
+            [note]="'It tries again within a minute.' | t"
+          />
         }
       </div>
     </section>
