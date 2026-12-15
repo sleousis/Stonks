@@ -997,9 +997,10 @@ class ChatTurn:
         """The refusal for a tool this step does not offer, with the reason
         and what turns it on (find_tools and the refusal agree)."""
         conv = self._store.get(self.input.owner_id, self.input.conversation_id)
+        on = catalog.effective_categories(conv.tool_categories, order_tools=self._gate.order_tools)
         hidden = self._all_infos.get(name)
         category = catalog.category_of(name)
-        if hidden is None and category is not None and category in conv.tool_categories:
+        if hidden is None and category is not None and category in on:
             # the category is on, yet the bridge never listed the tool: say so in
             # the log, with what the turn saw (2026-12-12, cnv_a556)
             _log.warning(
@@ -1012,7 +1013,7 @@ class ChatTurn:
             )
         why = catalog.why_not_offered(
             name,
-            conv.tool_categories,
+            on,
             order_tools=self._gate.order_tools,
             research_only=self._research_only(),
             known=hidden is not None,
@@ -1075,13 +1076,23 @@ class ChatTurn:
         conv = self._store.get(self.input.owner_id, self.input.conversation_id)
         if name == catalog.ENABLE_CATEGORY:
             category = str(args.get("category", ""))
-            if category not in catalog.CATEGORIES:
+            if category not in catalog.categories():
                 return ToolOutcome(ok=False, error=f"no tool category {category!r}")
-            current = list(conv.tool_categories)
-            if category not in current:
-                current.append(category)
+            # turned on again: it becomes the newest, so the request budget keeps it
+            current = [c for c in conv.tool_categories if c != category] + [category]
             self._store.update(self.input.conversation_id, tool_categories_json=json.dumps(current))
-            return ToolOutcome(ok=True, content={"enabled": current})
+            on = catalog.effective_categories(current, order_tools=self._gate.order_tools)
+            content: dict[str, Any] = {"enabled": list(on)}
+            set_aside = [c for c in current if c not in on]
+            if set_aside:
+                content["set_aside"] = set_aside
+                content["hint"] = (
+                    "To keep the tool list short, these older categories are off for now."
+                    " Turn one on again when you need it."
+                )
+            return ToolOutcome(ok=True, content=content)
+        if name == catalog.SEARCH_CHATS:
+            return ToolOutcome(ok=True, content=self._search_chats(str(args.get("query", ""))))
         if name == compute.COMPUTE_TOOL:
             return self._compute(args)
         if name == "find_tools":
@@ -1091,13 +1102,15 @@ class ChatTurn:
                 offered_now=self._offered_names,
             )
             return ToolOutcome(ok=True, content=found)
-        enabled = set(conv.tool_categories)
+        enabled = set(
+            catalog.effective_categories(conv.tool_categories, order_tools=self._gate.order_tools)
+        )
         return ToolOutcome(
             ok=True,
             content={
                 "categories": [
                     {"name": c, "about": about, "on": c in enabled, "tools": sorted(tools)}
-                    for c, (about, tools) in sorted(catalog.CATEGORIES.items())
+                    for c, (about, tools) in sorted(catalog.categories().items())
                 ]
             },
         )
@@ -1135,6 +1148,61 @@ class ChatTurn:
         if spec is not None:
             arguments["model"] = spec.id
 
+    def _bring_back(self, name: str) -> ToolInfo | None:
+        """A tool whose category is on but was set aside to keep the request
+        short (CHAT-MCP-2): its category becomes the newest again and the
+        call runs, so a category the person turned on keeps working."""
+        conv = self._store.get(self.input.owner_id, self.input.conversation_id)
+        category = catalog.category_of(name)
+        if category is None or category not in conv.tool_categories:
+            return None
+        on = catalog.effective_categories(conv.tool_categories, order_tools=self._gate.order_tools)
+        if category in on:
+            return None
+        current = [c for c in conv.tool_categories if c != category] + [category]
+        self._store.update(self.input.conversation_id, tool_categories_json=json.dumps(current))
+        offered = self._offered(self._all_infos)
+        self._offered_names = frozenset(offered)
+        return offered.get(name)
+
+    def _search_chats(self, query: str) -> dict[str, Any]:
+        """The person's own earlier chats that match ``query``, each with a
+        link the answer can cite (CHAT-MCP-7). This chat is left out."""
+        try:
+            rows = self._store.search(
+                self.input.owner_id,
+                query[:100],
+                before_id=None,
+                limit=catalog.SEARCH_CHATS_LIMIT * 3,
+            )
+        except Exception as exc:  # a bad search never breaks the turn
+            _log.warning("assistant.search_chats_failed", error=type(exc).__name__)
+            rows = []
+        matches: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for row in rows:
+            cid = str(row["conversation_id"])
+            if cid == self.input.conversation_id or cid in seen:
+                continue
+            seen.add(cid)
+            snippet = str(row.get("snip") or "").replace("\x02", "").replace("\x03", "")
+            matches.append(
+                {
+                    "conversation_id": cid,
+                    "title": str(row.get("title") or ""),
+                    "snippet": " ".join(snippet.split())[:200],
+                    "link": f"/assistant/{cid}?m={row['id']}",
+                }
+            )
+            if len(matches) == catalog.SEARCH_CHATS_LIMIT:
+                break
+        hint = (
+            "Cite a chat you use as a markdown link with its link."
+            if matches
+            else "No earlier chat matched. Say so plainly."
+        )
+        return {"matches": matches, "hint": hint}
+
     async def _handle(self, call: ToolCall, infos: dict[str, ToolInfo], parent: int) -> bool:
         """Run or refuse one call; True when it waits for the person."""
         s = self.state
@@ -1157,6 +1225,8 @@ class ChatTurn:
             },
         )
         info = infos.get(name)
+        if info is None and name not in META_TOOLS:
+            info = self._bring_back(name)
         writes = info is not None and not info.read_only
         badge = "changes" if writes else "reads"
         key = name + ":" + arguments_hash(arguments)
