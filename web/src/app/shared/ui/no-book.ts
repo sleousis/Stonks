@@ -13,6 +13,7 @@ import type { PortfolioContextService } from '../../core/portfolio/portfolio-con
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { IMPORT_CSV_LINK } from './first-trade';
+import { PermissionNote } from './permission-note';
 import { EmptyState } from './states';
 
 /** Where "Open a paper portfolio" goes: the first-run guide, portfolio step open. */
@@ -42,7 +43,7 @@ export function bookState(ctx: PortfolioContextService): 'pending' | 'none' | 'r
 @Component({
   selector: 'app-no-book',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, EmptyState, TranslatePipe],
+  imports: [RouterLink, EmptyState, PermissionNote, TranslatePipe],
   template: `
     <app-empty-state [title]="title() | t" [message]="message() | t">
       <a [routerLink]="link" [queryParams]="query" class="btn btn-primary">{{
@@ -50,6 +51,8 @@ export function bookState(ctx: PortfolioContextService): 'pending' | 'none' | 'r
       }}</a>
       @if (canImport()) {
         <a [routerLink]="importLink" class="btn">{{ 'Import a CSV' | t }}</a>
+      } @else if (importCsv()) {
+        <app-permission-note permission="portfolio.manage" [action]="importAction" />
       }
     </app-empty-state>
   `,
@@ -73,6 +76,7 @@ export class NoBook {
     () => this.importCsv() && this.session.can('portfolio.manage'),
   );
   protected readonly importLink = IMPORT_CSV_LINK;
+  protected readonly importAction = msg('Import a CSV');
   protected readonly link = OPEN_PORTFOLIO_LINK;
   protected readonly query = OPEN_PORTFOLIO_QUERY;
 }
