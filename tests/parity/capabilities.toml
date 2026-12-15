@@ -2550,6 +2550,15 @@ cli = "stonks price-alerts events"
 mcp = "list_price_alert_events"
 
 [[capability]]
+id = "price_alerts.quote"
+domain = "notifications"
+title = "The last close of a ticker, its day and currency, next to an alert's level"
+routes = ["GET /api/price-alerts/quote"]
+console = "getPriceAlertQuote"
+cli = { limited = "a hint for the console editor; the CLI refuses a ticker with no closes on create" }
+mcp = { limited = "a hint for the console editor; create_price_alert refuses a ticker with no closes" }
+
+[[capability]]
 id = "price_alerts.run"
 domain = "operations"
 title = "Check every price alert now (the scheduler's price_alerts job)"
