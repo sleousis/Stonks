@@ -15,6 +15,7 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 
+import type { Figure } from '../../../api/assistant-events';
 import { ConfirmService } from '../../../core/confirm/confirm.service';
 import { ANNOUNCER, type AttachmentRef, STATUS_PORT } from '../contracts';
 import { ChatSession } from './chat-session';
@@ -127,6 +128,8 @@ export function stepMessage(current: number, count: number, key: string): number
               (recheckOrder)="recheckOrder.emit($event)"
               (undo)="undo.emit($event)"
               (showStep)="showStep($event)"
+              (compute)="computeFigure($event)"
+              (openLink)="openLink($event)"
             />
           }
         </article>
@@ -441,6 +444,20 @@ export class Transcript {
 
   protected feedback(m: ChatMessage, f: FeedbackChoice): void {
     if (m.id !== null) void this.session.feedback(m.id, f.rating, f.note, f.share ?? false);
+  }
+
+  /** "Compute it": ask the assistant to work the figure out from Stonks data (CHAT-GRND-15). */
+  protected computeFigure(f: Figure): void {
+    void this.session.send({
+      text: COPY['C-GRND-18'](f.text),
+      attachmentIds: [],
+      contextRefs: [],
+    });
+  }
+
+  /** "See why" on a data-quality mark: the page that shows the reason (CHAT-GRND-17). */
+  protected openLink(link: string): void {
+    if (link.startsWith('/')) void this.router?.navigateByUrl(link);
   }
 
   protected showStep(toolCallId: string): void {

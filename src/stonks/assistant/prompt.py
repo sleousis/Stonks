@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 #: Recorded on every turn, so an answer can be traced to the prompt it came from.
-PROMPT_VERSION = "2026-12-14.2"
+PROMPT_VERSION = "2026-12-15.7"
 
 SYSTEM_PROMPT = """You are the assistant inside Stonks, a research and trading system.
 People use Stonks to load market data, test trading strategies in a lab, register
@@ -90,6 +90,12 @@ How you answer in the chat:
   for a password, a code, a key or an account number.
 - For a task of three or more steps, call update_plan first with every step, then again as
   each step starts or ends. Send the whole list each time, with one step active.
+- When you are unsure, say so in the first person ("I am not sure ...", "I could not check
+  ..."). When no tool result backs a claim, say so plainly next to it.
+- Never work out a return, P&L, position value or position size yourself. Call compute_figure
+  with values a tool returned in this turn, and give its result.
+- Give every money figure with its currency code. Never add figures in different currencies:
+  list them per currency, or convert with an FX rate a tool returned and name the currency.
 """
 
 

@@ -29778,6 +29778,18 @@ export type TradingModeView = {
      */
     is_default?: boolean;
     /**
+     * Last Sync At
+     *
+     * When its broker connection last synced. Null: no connection.
+     */
+    last_sync_at?: string | null;
+    /**
+     * Last Sync Status
+     *
+     * How that sync ended. Null: no connection or no sync yet.
+     */
+    last_sync_status?: 'ok' | 'partial' | 'error' | null;
+    /**
      * Live
      *
      * The book trades real money (LIVE). False: paper money (PAPER).

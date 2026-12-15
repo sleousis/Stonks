@@ -24,6 +24,7 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from stonks.assistant import compute
 from stonks.assistant.model import ToolSpec
 
 #: Tools every conversation starts with.
@@ -333,6 +334,7 @@ META_TOOLS: tuple[str, ...] = (
     "find_tools",
     "ask_user",
     UPDATE_PLAN,
+    compute.COMPUTE_TOOL,
 )
 #: Meta tools that never show as a tool row (the plan shows as its own card).
 HIDDEN_TOOLS: frozenset[str] = frozenset({UPDATE_PLAN})
@@ -635,6 +637,7 @@ def meta_specs() -> tuple[ToolSpec, ...]:
                 "required": ["prompt", "kind"],
             },
         ),
+        compute.spec(),
     )
 
 

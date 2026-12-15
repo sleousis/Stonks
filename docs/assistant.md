@@ -100,6 +100,24 @@ that turn.
 - Backtest results carry "Backtest, not a promise" and forecasts "Model
   forecast".
 - Figures written as 1.234,56 or 12,5 % are read as well as 1,234.56.
+- A figure marked "Not from Stonks data" offers "Compute it". It asks the
+  assistant to work the figure out with `compute_figure`, which does the sum
+  in Stonks over values a tool returned in that turn.
+- When more than a third of the numbers are not checked, the answer opens
+  with "Most numbers here are not checked against Stonks data".
+- A figure of a ticker with prices set aside by the data checks, or of a lab
+  run whose data check found a gap, says "Data quality issue" with the
+  reason, and "See why" opens the list of set-aside prices.
+- Figures in different currencies are never added up. A figure written with
+  the wrong currency, or with none while the answer mixes currencies, is
+  flagged.
+- A backtest or lab answer says whether its test window starts after the
+  model's training cutoff. A window that starts before it is not clean
+  evidence, because the model may remember those prices. A research session
+  started from the chat uses the chat's model and its cutoff.
+- Figures from a broker-synced portfolio state the last sync time. A sync
+  that failed, or that is older than the last market close, opens the
+  answer with a warning.
 
 ## Never stuck
 

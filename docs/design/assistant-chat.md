@@ -148,10 +148,29 @@ the console marks every figure as not checked. The value is kept as
 | `unverified` | No tool value matches, or it is the length of a cut or paged list. |
 | `not_from_stonks` | No match, and it is money or a return: a currency sign or a money word before it. |
 | `mixed_modes` | No match, and it equals a PAPER figure plus a LIVE figure. |
+| `mixed_currency` | It adds figures of two currencies, or it matches a figure of another currency than it is written with, or it names no currency while the turn's data mixes currencies. |
+| `data_quality` | It matches a figure of a ticker the turn shows with set-aside bars, or of a tool call whose preflight reported a warning or an error. It carries `reason` and `link`. |
+
+A `not_from_stonks` figure carries `computable` (`return`, `pnl`,
+`position_value` or `position_size`). "Compute it" sends a message that asks
+for `compute_figure`, a meta tool the loop answers itself (`assistant/compute.py`).
+It refuses an input that no tool result of the turn or message of the
+person holds, so its result is a tool value the check can match.
+
+`cutoff` lists each backtest or lab window of the turn against the model's
+training cutoff. A window that starts before it opens the answer with a
+warning, one after it is stated under the answer. `start_research` called
+from the chat gets the chat's catalog model, so the research loop applies
+that model's cutoff.
+
+`brokerSync` is the oldest broker sync the data rests on. Trading modes and
+so every MCP `book` stamp carry `last_sync_at` and `last_sync_status`. A
+sync is stale when it failed or a US session closed after it (24 h when no
+calendar answers).
 
 Prices are stale when a ticker's newest bar is older than its exchange's
 last closed session, unless the call asked for history (`end`, `as_of`).
-A broker sync is stale after 24 h or when it failed. When the question
+A broker sync is stale when it failed or a session closed since. When the question
 names a past day, the turn passes it as `as_of` to every read tool that
 takes one. Numbers read in English and European forms (`1.234,56`).
 

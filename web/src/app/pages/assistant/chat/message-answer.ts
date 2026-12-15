@@ -10,7 +10,7 @@ import {
   output,
 } from '@angular/core';
 
-import type { SuggestedOrder } from '../../../api/assistant-events';
+import type { Figure, SuggestedOrder } from '../../../api/assistant-events';
 import { MarkdownView } from '../../../shared/markdown/markdown-view';
 import { type ChatMessage, type ToolRow, type VersionInfo, answerText } from './chat-state';
 import { type EndingAction, EndingLine } from './ending-line';
@@ -21,6 +21,7 @@ import {
   markFigures,
   marksOf,
   openingLines,
+  quietLines,
 } from './grounding/figure-marks';
 import { type FeedbackChoice, type MessageAction, MessageActions } from './message-actions';
 import { MessageTime, shortTime } from './message-time';
@@ -132,11 +133,15 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
       @if (summaryLine(); as line) {
         <p class="summary">{{ line }}</p>
       }
-      @if (figuresNote() || showInfo()) {
+      @if (figuresNote() || showInfo() || quiet().length) {
         <!-- One line: the figures note, then the "About this answer" button. -->
         <div class="meta">
           @if (figuresNote(); as g) {
             <p class="grnd">{{ g }}</p>
+          }
+          @for (line of quiet(); track $index) {
+            <!-- A fresh broker sync and a test after the model's cutoff (CHAT-GRND-19, 20). -->
+            <p class="grnd">{{ line }}</p>
           }
           @if (showInfo()) {
             <app-answer-info [grounding]="m.grounding" [facts]="m.info" [timeZone]="timeZone()" />
@@ -274,6 +279,10 @@ export class MessageAnswer {
   readonly recheckOrder = output<string>();
   readonly undo = output<string>();
   readonly showStep = output<string>();
+  /** "Compute it" on a figure not from Stonks data (CHAT-GRND-15). */
+  readonly compute = output<Figure>();
+  /** "See why" on a data-quality mark (CHAT-GRND-17): an in-app link. */
+  readonly openLink = output<string>();
   readonly switchVersion = output<number>();
   readonly versionBlocked = output<void>();
 
@@ -306,6 +315,11 @@ export class MessageAnswer {
     if (m.streaming || !this.hasText()) return [];
     return openingLines(m.grounding, this.timeZone(), this.coarseNow());
   });
+  protected readonly quiet = computed(() => {
+    const m = this.message();
+    if (m.streaming || !this.hasText()) return [];
+    return quietLines(m.grounding, this.timeZone(), this.coarseNow());
+  });
   protected readonly figuresNote = computed(() => {
     const m = this.message();
     if (!this.hasText() || m.error || m.ending === 'stopped') return null;
@@ -324,7 +338,16 @@ export class MessageAnswer {
         this.host.nativeElement.querySelectorAll<HTMLElement>('app-markdown.text'),
       );
       const last = texts.at(-1);
-      if (last) markFigures(last, marksOf(m.grounding), tz);
+      if (last)
+        markFigures(
+          last,
+          marksOf(m.grounding),
+          tz,
+          (f) => {
+            if (f.source) this.showStep.emit(f.source.toolCallId);
+          },
+          { onCompute: (f) => this.compute.emit(f), onLink: (link) => this.openLink.emit(link) },
+        );
     });
   }
 
