@@ -1286,6 +1286,27 @@ class ChatStore:
             rows = state.sql("SELECT status FROM users WHERE id = ?", [user_id])
         return bool(rows) and rows[0]["status"] == "active"
 
+    def credential_active(self, credential_id: str | None) -> bool:
+        """Whether the session or API token a turn came in on is still valid
+        (CHAT-SAFE-24). Only a stored revocation counts: a principal with no
+        credential (the shell, a test) or one not stored here stays valid."""
+        if not credential_id:
+            return True
+        with self._open() as state:
+            for table, key in (("sessions", "id_hash"), ("api_tokens", "id")):
+                exists = state.sql(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [table]
+                )
+                if not exists:
+                    continue
+                rows = state.sql(
+                    f"SELECT revoked_at FROM {table} WHERE {key} = ?",
+                    [credential_id],
+                )
+                if rows and rows[0]["revoked_at"] is not None:
+                    return False
+        return True
+
     def user_role(self, user_id: str) -> str | None:
         """The person's role as stored now (None: no such user)."""
         with self._open() as state:

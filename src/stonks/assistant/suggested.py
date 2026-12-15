@@ -87,8 +87,8 @@ def card(
         return None
     d = rows[0]
     used = state.sql(
-        "SELECT COALESCE(SUM(notional), 0) FROM order_drafts WHERE owner_id = ?"
-        " AND source = 'assistant' AND status IN ('pending', 'placed')"
+        "SELECT COALESCE(SUM(COALESCE(converted_notional, notional)), 0) FROM order_drafts"
+        " WHERE owner_id = ? AND source = 'assistant' AND status IN ('pending', 'placed')"
         " AND substr(created_at, 1, 10) = substr(?, 1, 10)",
         [d["owner_id"], d["created_at"]],
     )[0][0]

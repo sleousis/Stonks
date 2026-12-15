@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 
 import { CodeBlock } from './code-block';
+import { LinkGuard } from './link-guard';
 import { MARKDOWN_RENDERER } from './markdown-renderer';
 import { MdTable } from './md-table';
 
@@ -8,11 +9,14 @@ import { MdTable } from './md-table';
  * Renders markdown through the MarkdownRenderer seam: sanitized HTML blocks
  * bound with [innerHTML] (Angular's sanitizer runs second), code blocks and
  * tables as components. Blocks keep their element while text streams.
+ * Every link click goes through LinkGuard: an in-app path uses the router
+ * and another site opens only after one confirm (CHAT-SAFE-15, CHAT-SAFE-16).
  */
 @Component({
   selector: 'app-markdown',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CodeBlock, MdTable],
+  hostDirectives: [LinkGuard],
   template: `
     @for (b of blocks(); track b.key; let last = $last) {
       @switch (b.kind) {

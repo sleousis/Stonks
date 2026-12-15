@@ -111,6 +111,9 @@ from stonks.logging import get_logger
 _log = get_logger("stonks.app.assistant_chat")
 
 HEARTBEAT_SECONDS = 15.0
+#: Why queued messages were dropped when the account was disabled or the
+#: session revoked (CHAT-SAFE-24).
+QUEUE_DROP_REVOKED = "session_revoked"
 #: How long a queued row open for editing holds its chat's queue (CHAT-QUEUE-2).
 QUEUE_EDIT_HOLD_SECONDS = 300
 #: CHAT-MEM-1: the chat needs at least this much context.
@@ -197,6 +200,9 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             pause_data=self.pause_data,
         )
         self.runtime.gate = self._model_gate
+        self.runtime.session_alive = lambda plan: self._may_run(
+            plan.owner_id, plan.extra.get("principal")
+        )
         #: Set by ``Services.create``: the ASGI app the tools call in process.
         self.app_getter: Callable[[], Any] = lambda: None
         #: Set by ``Services.create``: a draft's pre-trade risk result for its
@@ -1437,7 +1443,9 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 state,
                 principal.user_id,
                 cfg.envelope,
-                research_only=conv.research_only,
+                # a viewer gets no write tool at all, research writes included,
+                # whatever mode the chat was left in (CHAT-SAFE-25)
+                research_only=conv.research_only or principal.role.value == "viewer",
                 mode=conv.mode,
             )
         bridge = self._bridge(principal)
@@ -1634,11 +1642,23 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         if ending == "answered":
             self.maybe_title(plan.conversation_id, plan.owner_id)
 
+    def _may_run(self, owner_id: str, principal: Principal | None) -> bool:
+        """The person's account is active and the session or token their
+        turn came in on is not revoked (CHAT-SAFE-24)."""
+        credential = principal.credential_id if principal is not None else None
+        return self.store.user_active(owner_id) and self.store.credential_active(credential)
+
     def _dispatch(self, owner_id: str) -> None:
         """The person's slot is free: go on with a turn an update paused,
         else start their oldest queued message. While the app prepares to
-        restart one of them is kept as paused, and the rest wait behind it."""
+        restart one of them is kept as paused, and the rest wait behind it.
+        A disabled account or a revoked session drops every queued message
+        with that reason instead (CHAT-SAFE-24)."""
         if self.store.running_turn(owner_id) is not None:
+            return
+        if not self._may_run(owner_id, self._principals.get(owner_id)):
+            for cid in self.store.drop_queue_of(owner_id, QUEUE_DROP_REVOKED):
+                self.runtime.emit_queue(cid)
             return
         if self.store.paused_for_update(owner_id) and (
             self.runtime.draining or self.continue_paused(owner_id)

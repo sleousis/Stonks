@@ -4,11 +4,12 @@ On 2026-12-06 the owner answered all 158 earlier questions, and [decisions.md](d
 
 A new open question goes into this file with the next free number in its area, and the PR that applies its answer moves it to [decisions.md](decisions.md).
 
-## CHAT: Assistant chat (1)
+## CHAT: Assistant chat (2)
 
 From [assistant-chat.md](assistant-chat.md).
 
 - CHAT6. On the shared GPU, should requests run strictly first in, first out (the default in CHAT-MODEL-25: fair, but two people on different models can make it switch on every turn), or be grouped by the loaded model (fewer switches, but one person can wait behind several turns)?
+- CHAT7. **May an admin still change the model server address and the default model in the console?** CHAT-SAFE-17 says the model base_url and name must not be editable through console settings overrides, because a changed address sends every chat to another server. Since #114 an admin can change both in Settings, with a fresh second factor and a reason, the change is audited, and a server outside this network waits for an admin's acceptance before any chat runs. Recommendation: keep the default model editable, since it only picks among the models the server already has, and move the server address back to the TOML and the environment, so a stolen admin session cannot point the chat at another server. Until you answer, both stay editable and CHAT-SAFE-17 stays partial.
 
 ## LEAD: Beyond the competitors (10)
 

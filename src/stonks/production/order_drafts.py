@@ -11,8 +11,9 @@ only proposes:
   notional, never the caller;
 - a limit price must sit inside the price band around the reference;
 - an :class:`Envelope` limits what a source may draft: an optional ticker
-  allowlist, a notional cap per order and per day, and how long a draft
-  stays approvable;
+  allowlist, a notional cap per order and per day (in the envelope's cap
+  currency: a draft in another currency is converted at the latest stored
+  FX rate first, CHAT-SAFE-23), and how long a draft stays approvable;
 - the same retry key returns the draft already made, so a retried write
   never makes two;
 - Stop trading (the kill switch) holds the pending drafts it covers: they
@@ -65,6 +66,10 @@ class Envelope:
     price_band: float = 0.05
     ttl: timedelta = timedelta(hours=24)
     max_price_staleness_days: int = 5
+    #: The currency the notional caps are in (CHAT-SAFE-23). A draft quoted
+    #: in another currency is converted at the latest stored FX rate before
+    #: the caps are checked. None: the caps take the draft's own amount.
+    cap_currency: str | None = None
 
 
 @dataclass(frozen=True)
@@ -160,24 +165,28 @@ def create_draft(
     elif request.limit_price is not None:
         raise DraftRefused("a market order takes no limit price")
     notional = float(request.quantity) * float(reference)
-    if envelope.max_order_notional is not None and notional > envelope.max_order_notional:
+    capped = _in_cap_currency(lake, ticker, notional, envelope, now)
+    checked = capped.amount if capped is not None else notional
+    unit = f" {envelope.cap_currency}" if capped is not None else ""
+    if envelope.max_order_notional is not None and checked > envelope.max_order_notional:
         raise DraftRefused(
-            f"notional {notional:,.2f} is above the per-order cap "
-            f"{envelope.max_order_notional:,.2f}"
+            f"notional {checked:,.2f}{unit} is above the per-order cap "
+            f"{envelope.max_order_notional:,.2f}{unit}"
         )
     if envelope.max_day_notional is not None:
         used = _day_notional(state, request.owner_id, request.source, now)
-        if used + notional > envelope.max_day_notional:
+        if used + checked > envelope.max_day_notional:
             raise DraftRefused(
-                f"today's drafts would reach {used + notional:,.2f}, above the daily cap "
-                f"{envelope.max_day_notional:,.2f}"
+                f"today's drafts would reach {used + checked:,.2f}{unit}, above the daily cap "
+                f"{envelope.max_day_notional:,.2f}{unit}"
             )
     draft_id = f"od_{secrets.token_hex(8)}"
     state.execute(
         "INSERT INTO order_drafts (id, owner_id, portfolio_id, source, conversation_id,"
         " retry_key, ticker, side, quantity, order_type, limit_price, reason, reference_price,"
-        " notional, status, created_at, expires_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
+        " notional, status, created_at, expires_at, instrument_currency, cap_currency, fx_rate,"
+        " fx_rate_date, converted_notional)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)",
         [
             draft_id,
             request.owner_id,
@@ -195,6 +204,11 @@ def create_draft(
             notional,
             _iso(now),
             _iso(now + envelope.ttl),
+            capped.currency if capped is not None else None,
+            envelope.cap_currency if capped is not None else None,
+            capped.rate if capped is not None else None,
+            capped.rate_day if capped is not None else None,
+            capped.amount if capped is not None else None,
         ],
     )
     _log.info(
@@ -207,9 +221,52 @@ def create_draft(
     return get_draft(state, request.owner_id, draft_id), True
 
 
+@dataclass(frozen=True)
+class _Capped:
+    """A draft's notional in the cap currency (CHAT-SAFE-23)."""
+
+    currency: str
+    amount: float
+    #: Cap currency units per unit of ``currency``; None when they are one.
+    rate: float | None
+    #: The day of the stored rate used (ISO), None when no rate was needed.
+    rate_day: str | None
+
+
+def _in_cap_currency(
+    lake: DuckDBLake, ticker: str, notional: float, envelope: Envelope, now: datetime
+) -> _Capped | None:
+    """The notional in the envelope's cap currency, or None when the
+    envelope has no caps or no cap currency, or the instrument's currency is
+    not stored. Raises :class:`DraftRefused` when no dated rate converts it,
+    since the caps cannot be checked then."""
+    cap = envelope.cap_currency
+    if cap is None or (envelope.max_order_notional is None and envelope.max_day_notional is None):
+        return None
+    from stonks.fx.rates import load_fx_rates
+    from stonks.fx.units import instrument_currencies
+
+    currency = instrument_currencies(lake, [ticker]).get(ticker)
+    if currency is None:
+        return None
+    cap = cap.upper()
+    if currency == cap:
+        return _Capped(currency, notional, None, None)
+    rates = load_fx_rates(lake, [currency, cap], end=now.date())
+    rate = rates.rate(currency, cap, now.date())
+    day = rates.rate_day(currency, cap, now.date())
+    if rate is None or day is None:
+        raise DraftRefused(
+            f"no FX rate from {currency} to {cap} is stored, so the {cap} caps cannot be "
+            "checked: load FX rates first"
+        )
+    return _Capped(currency, notional * rate, rate, day.isoformat())
+
+
 def _day_notional(state: SqliteState, owner_id: str, source: str, now: datetime) -> float:
     rows = state.sql(
-        "SELECT COALESCE(SUM(notional), 0) AS n FROM order_drafts WHERE owner_id = ?"
+        "SELECT COALESCE(SUM(COALESCE(converted_notional, notional)), 0) AS n"
+        " FROM order_drafts WHERE owner_id = ?"
         " AND source = ? AND substr(created_at, 1, 10) = ? AND status IN ('pending', 'placed')",
         [owner_id, source, now.date().isoformat()],
     )
