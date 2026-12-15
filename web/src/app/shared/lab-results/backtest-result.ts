@@ -71,7 +71,8 @@ export function chartTime(timestamp: string, interval: string): string {
         {{ strategyName(r.strategy_id) }} · {{ '{interval} bars' | t: { interval: r.interval } }} ·
         <span class="num-text">{{ '{start} to {end}' | t: { start: r.start, end: r.end } }}</span>
         @if (r.data_as_of; as day) {
-          · <span class="num-text data-day">{{ 'Prices up to {day}.' | t: { day: date(day) } }}</span>
+          ·
+          <span class="num-text data-day">{{ 'Prices up to {day}.' | t: { day: date(day) } }}</span>
         }
       </p>
       <app-flow-result
@@ -102,7 +103,8 @@ export function chartTime(timestamp: string, interval: string): string {
         {{ strategyName(r.strategy_id) }} · {{ '{interval} bars' | t: { interval: r.interval } }} ·
         <span class="num-text">{{ '{start} to {end}' | t: { start: r.start, end: r.end } }}</span>
         @if (r.data_as_of; as day) {
-          · <span class="num-text data-day">{{ 'Prices up to {day}.' | t: { day: date(day) } }}</span>
+          ·
+          <span class="num-text data-day">{{ 'Prices up to {day}.' | t: { day: date(day) } }}</span>
         }
       </p>
       @if (r.checks; as c) {
