@@ -1,14 +1,30 @@
 """Factor tools (roadmap 22.2, 22.3, 22.8): read the factor library, check
-a formula, read factor values at a date (all read only), and queue a factor
-tear sheet (a research job that writes nothing)."""
+a formula, read factor values at a date (all read only), queue a factor
+tear sheet (a research job that writes nothing), and keep your own ranking
+systems (REQ-LEAD-RANK-1). Deleting a ranking system needs
+``confirm=true``; without it the tool returns a preview."""
 
 # No ``from __future__ import annotations`` (see common.py).
 
 from typing import Annotated, Any, Literal
 
+from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from stonks.mcp.tools.common import JOB, READ, IsoDate, ToolContext, drop_none, iso, seg
+from stonks.mcp.guards import applied, preview
+from stonks.mcp.tools.common import (
+    EDIT,
+    JOB,
+    READ,
+    WRITE,
+    Confirm,
+    IsoDate,
+    ToolContext,
+    drop_none,
+    iso,
+    items,
+    seg,
+)
 
 FactorRef = Annotated[
     str,
@@ -23,6 +39,20 @@ Universe = Annotated[
     list[str] | None, Field(description="instrument ids; or name a stored universe_id")
 ]
 UniverseId = Annotated[str | None, Field(description="a stored universe id (or give universe)")]
+RankingTree = Annotated[
+    dict[str, Any],
+    Field(
+        description='the tree: {"root": {"children": [...]}, "missing": "middle" or "lowest"}. '
+        'A child is a factor {"factor": "mom_12_1", "weight": 2, "direction": "higher" or '
+        '"lower"} or a group {"kind": "group", "name": "Value", "weight": 1, "children": '
+        "[...]}. At most 50 factors"
+    ),
+]
+#: Removes one of your ranking systems.
+RANKING_DELETE = ToolAnnotations(
+    read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False
+)
+_RANKINGS = "/api/factors/rankings"
 
 
 def register(t: ToolContext) -> None:
@@ -110,3 +140,60 @@ def register(t: ToolContext) -> None:
             }
         )
         return await t.post("/api/factors/tearsheets", body)
+
+    @server.tool(annotations=READ)
+    async def list_ranking_systems() -> dict[str, Any]:
+        """Your ranking systems, oldest first: weighted trees of factors."""
+        return items(await t.get(_RANKINGS, params={"limit": 500}))
+
+    @server.tool(annotations=READ)
+    async def get_ranking_system(ranking_id: str) -> dict[str, Any]:
+        """One of your ranking systems with its tree."""
+        return await t.get(f"{_RANKINGS}/{seg(ranking_id)}")
+
+    @server.tool(annotations=WRITE)
+    async def create_ranking_system(
+        name: Annotated[str, Field(min_length=1, max_length=80)], spec: RankingTree
+    ) -> dict[str, Any]:
+        """Save a ranking system under a name, unique per person: up to 50
+        factors or formulas with weights, groups and directions."""
+        return await t.post(_RANKINGS, {"name": name, "spec": spec})
+
+    @server.tool(annotations=EDIT)
+    async def update_ranking_system(
+        ranking_id: str,
+        name: Annotated[str | None, Field(min_length=1, max_length=80)] = None,
+        spec: RankingTree | None = None,
+    ) -> dict[str, Any]:
+        """Rename one of your ranking systems, replace its tree, or both."""
+        body = drop_none({"name": name, "spec": spec})
+        return await t.patch(f"{_RANKINGS}/{seg(ranking_id)}", body)
+
+    @server.tool(annotations=RANKING_DELETE)
+    async def delete_ranking_system(ranking_id: str, confirm: Confirm = False) -> dict[str, Any]:
+        """Delete one of your ranking systems. Without confirm=true returns
+        a preview."""
+        rid = seg(ranking_id)
+        if not confirm:
+            current = await t.get(f"{_RANKINGS}/{rid}")
+            return preview(
+                action="delete_ranking_system",
+                target=current,
+                warnings=["the ranking system is removed for good"],
+            )
+        await t.delete(f"{_RANKINGS}/{rid}")
+        return applied(deleted=ranking_id)
+
+    @server.tool(annotations=READ)
+    async def get_ranking_scores(
+        ranking_id: str,
+        as_of: IsoDate,
+        universe: Universe = None,
+        universe_id: UniverseId = None,
+    ) -> dict[str, Any]:
+        """Each universe name's score from 0 (worst) to 100 (best) with one
+        of your ranking systems, known at the close of as_of, best first,
+        with how many of its factors each name lacked. Research only, not a
+        signal."""
+        body = drop_none({"as_of": iso(as_of), "universe": universe, "universe_id": universe_id})
+        return await t.post(f"{_RANKINGS}/{seg(ranking_id)}/scores", body)

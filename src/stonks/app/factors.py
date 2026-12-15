@@ -36,6 +36,7 @@ from stonks.factors.registry import (
 )
 from stonks.factors.settings import make_panel_cache
 from stonks.factors.tearsheet import FactorTearSheet, TearSheetOptions, factor_tearsheet
+from stonks.lab.rank_gap import RankGapComparison
 from stonks.lab.research_trials import record_factor_tearsheet
 from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
@@ -209,6 +210,32 @@ class FactorBenchRequest(_UniverseMixin):
     def _window(self) -> Self:
         if self.start >= self.end:
             raise ValueError("start must be before end")
+        return self
+
+
+class RankGapRequest(_UniverseMixin):
+    """Trade one factor with and without a separate sell rank
+    (REQ-LEAD-RANK-12)."""
+
+    #: A library factor id or a formula.
+    factor: str = Field(min_length=1, max_length=2000)
+    start: date
+    end: date
+    #: Buy names in this top fraction of the ranked universe.
+    top_pct: float = Field(default=0.2, gt=0.0, le=0.5)
+    #: Sell a held name once it falls out of this top fraction.
+    sell_pct: float = Field(default=0.4, gt=0.0, le=0.8)
+    #: Cost per unit of turnover, in basis points.
+    cost_bps: float = Field(default=10.0, ge=0.0, le=500.0)
+    #: Count both runs in the trial ledger.
+    record: bool = True
+
+    @model_validator(mode="after")
+    def _window(self) -> Self:
+        if self.start >= self.end:
+            raise ValueError("start must be before end")
+        if self.sell_pct <= self.top_pct:
+            raise ValueError("sell_pct must be above top_pct: the sell rank is lower")
         return self
 
 
@@ -538,6 +565,45 @@ class FactorService:
             ledger = TrialLedger(state, self._ctx.settings.registry.artifacts_dir)
             return record_bench(ledger, result)
 
+    # ---- separate sell rank --------------------------------------------------------
+
+    def rank_gap(self, request: RankGapRequest) -> tuple[RankGapComparison, str | None]:
+        """The factor traded monthly with the sell rank and without it, with
+        turnover, cost and return for each, and the ledger run that counts
+        both (``None`` with ``record`` off)."""
+        from stonks.lab.rank_gap import compare_rank_gap, record_rank_gap
+        from stonks.lab.vectorized import load_closes
+        from stonks.strategies.examples.factor_strategy import FactorStrategy
+
+        factor = _resolve(request.factor)
+        with self._ctx.lake() as lake:
+            panel_request = self._panel_request(lake, request, Interval.DAY_1)
+            values = FactorEngine(lake, self.cache).panel(factor, panel_request)
+            closes = load_closes(lake, list(panel_request.universe), request.end)
+        if closes.empty or values.empty:
+            raise ValidationError("no prices or factor values in the window")
+        closes = closes.loc[pd.Timestamp(request.start) : pd.Timestamp(request.end)]
+        result = compare_rank_gap(
+            closes,
+            values * float(factor.direction),
+            buy_pct=request.top_pct,
+            sell_pct=request.sell_pct,
+            cost_bps=request.cost_bps,
+        )
+        if not request.record:
+            return result, None
+        with self._ctx.state() as state:
+            state.migrate()  # idempotent: a fresh install may not have the ledger yet
+            ledger = TrialLedger(state, self._ctx.settings.registry.artifacts_dir)
+            run_id = record_rank_gap(
+                ledger,
+                result,
+                strategy_class=f"{FactorStrategy.__module__}:{FactorStrategy.__name__}",
+                params={"factor": factor.id},
+                universe_id=request.universe_id,
+            )
+        return result, run_id
+
     # ---- datasets ------------------------------------------------------------------
 
     def dataset(self, request: FactorDatasetRequest) -> pd.DataFrame:
@@ -578,7 +644,10 @@ class FactorService:
     def _panel_request(
         self,
         lake: Any,
-        request: FactorTearSheetRequest | FactorDatasetRequest | FactorBenchRequest,
+        request: FactorTearSheetRequest
+        | FactorDatasetRequest
+        | FactorBenchRequest
+        | RankGapRequest,
         interval: Interval,
     ) -> PanelRequest:
         if request.universe is not None:

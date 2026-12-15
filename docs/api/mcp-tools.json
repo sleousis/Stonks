@@ -800,6 +800,39 @@
         "open_world": false,
         "read_only": false
       },
+      "description": "Save a ranking system under a name, unique per person: up to 50\nfactors or formulas with weights, groups and directions.",
+      "input_schema": {
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "spec": {
+            "additionalProperties": true,
+            "description": "the tree: {\"root\": {\"children\": [...]}, \"missing\": \"middle\" or \"lowest\"}. A child is a factor {\"factor\": \"mom_12_1\", \"weight\": 2, \"direction\": \"higher\" or \"lower\"} or a group {\"kind\": \"group\", \"name\": \"Value\", \"weight\": 1, \"children\": [...]}. At most 50 factors",
+            "title": "Spec",
+            "type": "object"
+          }
+        },
+        "required": [
+          "name",
+          "spec"
+        ],
+        "title": "create_ranking_systemArguments",
+        "type": "object"
+      },
+      "name": "create_ranking_system",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": false,
+        "open_world": false,
+        "read_only": false
+      },
       "description": "Save a screen under a name, unique per person. Needs a trading token.",
       "input_schema": {
         "properties": {
@@ -1029,6 +1062,36 @@
         "type": "object"
       },
       "name": "delete_price_alert",
+      "needs_confirm": true
+    },
+    {
+      "annotations": {
+        "destructive": true,
+        "idempotent": false,
+        "open_world": false,
+        "read_only": false
+      },
+      "description": "Delete one of your ranking systems. Without confirm=true returns\na preview.",
+      "input_schema": {
+        "properties": {
+          "confirm": {
+            "default": false,
+            "description": "must be true to apply; false (default) returns a preview only",
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "ranking_id": {
+            "title": "Ranking Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ranking_id"
+        ],
+        "title": "delete_ranking_systemArguments",
+        "type": "object"
+      },
+      "name": "delete_ranking_system",
       "needs_confirm": true
     },
     {
@@ -3554,6 +3617,90 @@
         "open_world": false,
         "read_only": true
       },
+      "description": "Each universe name's score from 0 (worst) to 100 (best) with one\nof your ranking systems, known at the close of as_of, best first,\nwith how many of its factors each name lacked. Research only, not a\nsignal.",
+      "input_schema": {
+        "properties": {
+          "as_of": {
+            "description": "YYYY-MM-DD",
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "ranking_id": {
+            "title": "Ranking Id",
+            "type": "string"
+          },
+          "universe": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "instrument ids; or name a stored universe_id",
+            "title": "Universe"
+          },
+          "universe_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "a stored universe id (or give universe)",
+            "title": "Universe Id"
+          }
+        },
+        "required": [
+          "ranking_id",
+          "as_of"
+        ],
+        "title": "get_ranking_scoresArguments",
+        "type": "object"
+      },
+      "name": "get_ranking_scores",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "One of your ranking systems with its tree.",
+      "input_schema": {
+        "properties": {
+          "ranking_id": {
+            "title": "Ranking Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ranking_id"
+        ],
+        "title": "get_ranking_systemArguments",
+        "type": "object"
+      },
+      "name": "get_ranking_system",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
       "description": "One reconcile report: every unexplained drift item, what the check\nexplained itself, and the owner's own positions and orders it kept\napart (never drift).",
       "input_schema": {
         "properties": {
@@ -5896,6 +6043,22 @@
         "type": "object"
       },
       "name": "list_quarantined_bars",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "Your ranking systems, oldest first: weighted trees of factors.",
+      "input_schema": {
+        "properties": {},
+        "title": "list_ranking_systemsArguments",
+        "type": "object"
+      },
+      "name": "list_ranking_systems",
       "needs_confirm": false
     },
     {
@@ -10977,6 +11140,58 @@
         "type": "object"
       },
       "name": "update_price_alert",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": true,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": false
+      },
+      "description": "Rename one of your ranking systems, replace its tree, or both.",
+      "input_schema": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Name"
+          },
+          "ranking_id": {
+            "title": "Ranking Id",
+            "type": "string"
+          },
+          "spec": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "description": "the tree: {\"root\": {\"children\": [...]}, \"missing\": \"middle\" or \"lowest\"}. A child is a factor {\"factor\": \"mom_12_1\", \"weight\": 2, \"direction\": \"higher\" or \"lower\"} or a group {\"kind\": \"group\", \"name\": \"Value\", \"weight\": 1, \"children\": [...]}. At most 50 factors",
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Spec"
+          }
+        },
+        "required": [
+          "ranking_id"
+        ],
+        "title": "update_ranking_systemArguments",
+        "type": "object"
+      },
+      "name": "update_ranking_system",
       "needs_confirm": false
     },
     {

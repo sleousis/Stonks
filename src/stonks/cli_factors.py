@@ -354,3 +354,10 @@ def dataset(
     frame = call(run)
     write_dataset(frame, target)
     console.print(f"wrote {len(frame)} rows x {len(frame.columns)} columns to {target}")
+
+
+from stonks.cli_rankings import app as ranking_app  # noqa: E402
+from stonks.cli_rankings import rank_gap  # noqa: E402
+
+app.add_typer(ranking_app, name="ranking")
+app.command("rank-gap")(rank_gap)

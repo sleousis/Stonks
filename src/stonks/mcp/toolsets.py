@@ -63,7 +63,7 @@ TOOLSET_COPY: dict[str, tuple[str, str]] = {
     "journal": ("Journal", "Read your round trips and their reviews."),
     "tax": ("Tax", "Read your tax settings, lot picks and FX rates."),
     "cash_flows": ("Cash flows", "Read your deposits and withdrawals."),
-    "factors": ("Factors", "Read factors and queue a factor report."),
+    "factors": ("Factors", "Read factors, keep ranking systems and queue a factor report."),
     "subscriptions": (
         "Follows",
         "See your portfolios and follows, and change a follow after a confirm.",

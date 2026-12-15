@@ -20,11 +20,13 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`confirm_rebalance`](#confirm_rebalance) | guarded | yes |
 | [`create_draft`](#create_draft) | job | no |
 | [`create_price_alert`](#create_price_alert) | job | no |
+| [`create_ranking_system`](#create_ranking_system) | job | no |
 | [`create_screen`](#create_screen) | job | no |
 | [`create_universe`](#create_universe) | guarded | yes |
 | [`create_watchlist`](#create_watchlist) | job | no |
 | [`delete_draft`](#delete_draft) | guarded | yes |
 | [`delete_price_alert`](#delete_price_alert) | guarded | yes |
+| [`delete_ranking_system`](#delete_ranking_system) | guarded | yes |
 | [`delete_screen`](#delete_screen) | guarded | yes |
 | [`delete_screen_alert`](#delete_screen_alert) | guarded | yes |
 | [`delete_universe`](#delete_universe) | guarded | yes |
@@ -88,6 +90,8 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_portfolio_greeks`](#get_portfolio_greeks) | read | no |
 | [`get_portfolio_totals`](#get_portfolio_totals) | read | no |
 | [`get_price_check`](#get_price_check) | read | no |
+| [`get_ranking_scores`](#get_ranking_scores) | read | no |
+| [`get_ranking_system`](#get_ranking_system) | read | no |
 | [`get_reconcile_report`](#get_reconcile_report) | read | no |
 | [`get_research_session`](#get_research_session) | read | no |
 | [`get_risk_policy`](#get_risk_policy) | read | no |
@@ -149,6 +153,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`list_price_alert_events`](#list_price_alert_events) | read | no |
 | [`list_price_alerts`](#list_price_alerts) | read | no |
 | [`list_quarantined_bars`](#list_quarantined_bars) | read | no |
+| [`list_ranking_systems`](#list_ranking_systems) | read | no |
 | [`list_reconcile_reports`](#list_reconcile_reports) | read | no |
 | [`list_research_sessions`](#list_research_sessions) | read | no |
 | [`list_risk_snapshots`](#list_risk_snapshots) | read | no |
@@ -214,6 +219,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`trade_journal`](#trade_journal) | read | no |
 | [`update_draft`](#update_draft) | job | no |
 | [`update_price_alert`](#update_price_alert) | job | no |
+| [`update_ranking_system`](#update_ranking_system) | job | no |
 | [`update_screen`](#update_screen) | job | no |
 | [`update_subscription`](#update_subscription) | guarded | yes |
 | [`update_universe`](#update_universe) | guarded | yes |
@@ -959,6 +965,32 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 No inputs.
 
+### `get_ranking_scores`
+
+Each universe name's score from 0 (worst) to 100 (best) with one
+of your ranking systems, known at the close of as_of, best first,
+with how many of its factors each name lacked. Research only, not a
+signal.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `ranking_id` | string | yes |  |  |
+| `as_of` | date | yes |  | YYYY-MM-DD |
+| `universe` | list[string] \| null | no | `null` | instrument ids; or name a stored universe_id |
+| `universe_id` | string \| null | no | `null` | a stored universe id (or give universe) |
+
+### `get_ranking_system`
+
+One of your ranking systems with its tree.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `ranking_id` | string | yes |  |  |
+
 ### `get_reconcile_report`
 
 One reconcile report: every unexplained drift item, what the check
@@ -1649,6 +1681,14 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | `limit` | integer | no | `50` | page size |
 | `offset` | integer | no | `0` | rows to skip |
 
+### `list_ranking_systems`
+
+Your ranking systems, oldest first: weighted trees of factors.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+No inputs.
+
 ### `list_reconcile_reports`
 
 The latest checks of your live portfolios against their brokers,
@@ -2248,6 +2288,18 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 | `cooldown_hours` | integer \| null | no | `null` | every: hours between firings (default 24) |
 | `expires_on` | string \| null | no | `null` | the last day checked, YYYY-MM-DD |
 
+### `create_ranking_system`
+
+Save a ranking system under a name, unique per person: up to 50
+factors or formulas with weights, groups and directions.
+
+Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `name` | string | yes |  |  |
+| `spec` | object | yes |  | the tree: {"root": {"children": [...]}, "missing": "middle" or "lowest"}. A child is a factor {"factor": "mom_12_1", "weight": 2, "direction": "higher" or "lower"} or a group {"kind": "group", "name": "Value", "weight": 1, "children": [...]}. At most 50 factors |
+
 ### `create_screen`
 
 Save a screen under a name, unique per person. Needs a trading token.
@@ -2559,6 +2611,18 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
 | `cooldown_hours` | integer \| null | no | `null` | every: hours between firings (default 24) |
 | `expires_on` | string \| null | no | `null` | the last day checked, YYYY-MM-DD |
 
+### `update_ranking_system`
+
+Rename one of your ranking systems, replace its tree, or both.
+
+Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `ranking_id` | string | yes |  |  |
+| `name` | string \| null | no | `null` |  |
+| `spec` | object \| null | no | `null` | the tree: {"root": {"children": [...]}, "missing": "middle" or "lowest"}. A child is a factor {"factor": "mom_12_1", "weight": 2, "direction": "higher" or "lower"} or a group {"kind": "group", "name": "Value", "weight": 1, "children": [...]}. At most 50 factors |
+
 ### `update_screen`
 
 Rename one of your saved screens, replace its spec, or both.
@@ -2721,6 +2785,18 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `alert_id` | string | yes |  |  |
+| `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
+
+### `delete_ranking_system`
+
+Delete one of your ranking systems. Without confirm=true returns
+a preview.
+
+Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes**.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `ranking_id` | string | yes |  |  |
 | `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
 
 ### `delete_screen`

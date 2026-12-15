@@ -16,6 +16,17 @@ expression language (``$close / Ref($close, 20) - 1``). On each decision:
 4. **Rebalance** equal weight on the last session of each month in
    ``rebalance_months`` (every month by default), holding in between.
 
+**Separate sell rank** (REQ-LEAD-RANK-12). With ``sell_pct`` above
+``top_pct`` the strategy still buys only names in the top ``top_pct``, but
+:meth:`decide` keeps a held name until it falls out of the wider top
+``sell_pct``. Names near the edge then stop being sold and bought back every
+month. Only the top slice has an ``estimate_return``, so a book that sizes
+from the scores alone (several strategies in one portfolio) never buys a
+name from the band, and there a held name leaves with the top slice as
+before. ``0`` (the default) sells a name as soon as it leaves the top
+slice. ``stonks factors rank-gap`` shows the turnover, cost and return with
+and without the gap and counts both as trials.
+
 A formula has no stated hypothesis of its own: write one in the lab trial
 before you trust it (P1).
 
@@ -91,6 +102,10 @@ class FactorStrategy(BaseStrategy):
             raise ValueError(f"factor {name!r}: {exc}") from None
         if not 0.0 < float(self.params["top_pct"]) <= 1.0:
             raise ValueError("top_pct must be in (0, 1]")
+        if not 0.0 <= float(self.params["sell_pct"]) <= 1.0:
+            raise ValueError("sell_pct must be in [0, 1]")
+        #: The names inside the sell band on the latest scored day.
+        self._band_names: tuple[Any, frozenset[str]] | None = None
         self.applicable_asset_classes = tuple(self._factor.asset_classes)  # type: ignore[assignment]
         self._memo = CrossSectionMemo()
 
@@ -123,6 +138,15 @@ class FactorStrategy(BaseStrategy):
                 description="Fraction of the scored universe held.",
             ),
             ParameterSpec(
+                name="sell_pct",
+                kind="float",
+                default=0.0,
+                bounds=(0.0, 0.8),
+                description="A held name is sold only once it falls out of this top fraction "
+                "(the sell rank). 0 or a value under top_pct sells it as soon as it leaves "
+                "the top slice.",
+            ),
+            ParameterSpec(
                 name="rebalance_months",
                 kind="categorical",
                 default=_MONTHLY,
@@ -149,10 +173,20 @@ class FactorStrategy(BaseStrategy):
 
     # ---- signals -----------------------------------------------------------------
 
+    def _band(self) -> float:
+        """The fraction a held name may fall to before it is sold."""
+        return max(float(self.params["top_pct"]), float(self.params["sell_pct"]))
+
     def score_universe(self, tickers: Sequence[str], as_of: Any, lake: Any) -> dict[str, float]:
-        """``{ticker: percentile}`` for the names held from ``tickers``."""
+        """``{ticker: percentile}`` for the names held from ``tickers``. Also
+        notes the names inside the sell band for :meth:`decide`."""
         values = self._factor.values_at(lake, list(dict.fromkeys(tickers)), as_of)
-        return select_top(values, self._factor.direction, float(self.params["top_pct"]))
+        top = select_top(values, self._factor.direction, float(self.params["top_pct"]))
+        if self._band() > float(self.params["top_pct"]):
+            day, _ = session_cutoff(as_of)
+            band = select_top(values, self._factor.direction, self._band())
+            self._band_names = (day, frozenset(band))
+        return top
 
     def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
         if lake is None:
@@ -174,7 +208,7 @@ class FactorStrategy(BaseStrategy):
         months = [int(m) for m in str(self.params["rebalance_months"]).split(",")]
         if not is_quarter_rebalance_day(day, months):
             return []
-        signals = {t: 1.0 for r, t in my_picks if r > 0}
+        signals = {t: 1.0 for _, t in self._kept(my_picks, portfolio, day)}
         inp = ConstructionInput(
             signals={self.id: signals}, portfolio=portfolio, prices=prices, as_of=day
         )
@@ -182,6 +216,18 @@ class FactorStrategy(BaseStrategy):
         return orders_from_constructor(constructor, inp, strategy_id=self.id)
 
     # ---- internals ---------------------------------------------------------------
+
+    def _kept(
+        self, my_picks: Sequence[tuple[float, str]], portfolio: Portfolio, day: Any
+    ) -> list[tuple[float, str]]:
+        """The picks, plus each held name still inside the sell band."""
+        kept = [(r, t) for r, t in my_picks if r > 0]
+        if self._band_names is None or self._band_names[0] != day:
+            return kept
+        band = self._band_names[1]
+        picked = {t for _, t in kept}
+        held = sorted(t for t, q in portfolio.positions.items() if q > 0)
+        return kept + [(0.0, t) for t in held if t in band and t not in picked]
 
     def _universe(self, lake: Any) -> list[str]:
         explicit = parse_universe(str(self.params["universe"]))

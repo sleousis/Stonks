@@ -179,6 +179,11 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
     ("screener save cheap --spec {}", [("POST", "/api/screener/screens", {"name": "cheap"})]),
     ("screener delete scr_1", [("DELETE", "/api/screener/screens/scr_1", None)]),
     (
+        'factors ranking save top --spec {"root":{"children":[{"factor":"$close"}]}}',
+        [("POST", "/api/factors/rankings", {"name": "top"})],
+    ),
+    ("factors ranking delete rks_1", [("DELETE", "/api/factors/rankings/rks_1", None)]),
+    (
         "screener universe cheap --screen scr_1 --mode snapshot",
         [("POST", "/api/screener/universes", {"screen_id": "scr_1", "refresh": True})],
     ),
@@ -248,6 +253,7 @@ def answers(app, tmp_path) -> FakeApp:
         "/api/universes/mine": _UNIVERSE,
         "/api/universes/index-history": {"constituents": 1, "changes": 0},
         "/api/screener/screens": {"id": "scr_1", "name": "cheap"},
+        "/api/factors/rankings": {"id": "rks_1", "name": "top", "factor_count": 1},
         "/api/screener/universes": {"universe": _UNIVERSE, "warnings": [], "refresh_job": _JOB},
         "/api/price-alerts/evaluate": alerts,
         "/api/orders/manual": _ORDER,
@@ -339,7 +345,8 @@ def test_pinned_lab_params_go_along(app):
 READS = {
     "calendars earnings-check", "calendars news", "calendars show", "data quarantine list",
     "db info", "factors bench", "factors check", "factors dataset", "factors list",
-    "factors show", "factors tearsheet", "factors values", "ingest exchanges", "lab ic",
+    "factors show", "factors tearsheet", "factors values", "factors ranking list", "factors rank-gap",
+    "factors ranking show", "factors ranking scores", "ingest exchanges", "lab ic",
     "lab importance", "lab objectives", "lab tuners", "live preview", "options backtest",
     "options chain", "options covered-calls", "options strategies", "options stress",
     "options surface", "orders list", "orders preview", "plan preview", "pnl",

@@ -1,0 +1,111 @@
+"""Ranking systems (REQ-LEAD-RANK-1): keep your own trees of factors or
+formulas with weights, groups and directions, and score a universe with one
+from 0 to 100. Another person's system is a 404, admins included."""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Path, Response
+
+from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
+from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.safe_json import SafeJSONRoute
+from stonks.app.pagination import Page, page_of
+from stonks.app.ranking import (
+    RankingScoresRequest,
+    RankingScoresView,
+    RankingSystemCreate,
+    RankingSystemUpdate,
+    RankingSystemView,
+)
+from stonks.auth import Permission
+
+router = APIRouter(
+    route_class=SafeJSONRoute,
+    prefix="/api/factors/rankings",
+    tags=["factors"],
+    responses=PROBLEM_RESPONSES,
+)
+
+RankingId = Annotated[str, Path(max_length=64)]
+
+
+@router.get("", response_model=Page[RankingSystemView], operation_id="listRankingSystems")
+def list_rankings(
+    services: ServicesDep, principal: PrincipalDep, page: PageDep
+) -> Page[RankingSystemView]:
+    """Your ranking systems, oldest first."""
+    return page_of(services.ranking.list(principal), page)
+
+
+@router.post(
+    "",
+    status_code=201,
+    response_model=RankingSystemView,
+    operation_id="createRankingSystem",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def create_ranking(
+    body: RankingSystemCreate, services: ServicesDep, principal: PrincipalDep
+) -> RankingSystemView:
+    """Save a ranking system: up to 50 factors or formulas in weighted
+    groups. Names are unique per person (409). A factor that is neither a
+    library id nor a valid formula is a 422."""
+    return services.ranking.create(principal, body)
+
+
+@router.get("/{ranking_id}", response_model=RankingSystemView, operation_id="getRankingSystem")
+def get_ranking(
+    ranking_id: RankingId, services: ServicesDep, principal: PrincipalDep
+) -> RankingSystemView:
+    return services.ranking.get(principal, ranking_id)
+
+
+@router.patch(
+    "/{ranking_id}",
+    response_model=RankingSystemView,
+    operation_id="updateRankingSystem",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def update_ranking(
+    ranking_id: RankingId,
+    body: RankingSystemUpdate,
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> RankingSystemView:
+    """Rename a ranking system, replace its tree, or both."""
+    return services.ranking.update(principal, ranking_id, body)
+
+
+@router.delete(
+    "/{ranking_id}",
+    status_code=204,
+    response_class=Response,
+    operation_id="deleteRankingSystem",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def delete_ranking(
+    ranking_id: RankingId, services: ServicesDep, principal: PrincipalDep
+) -> Response:
+    services.ranking.delete(principal, ranking_id)
+    return Response(status_code=204)
+
+
+@router.post(
+    "/{ranking_id}/scores",
+    response_model=RankingScoresView,
+    operation_id="getRankingScores",
+    dependencies=needs(Permission.READ),
+)
+def ranking_scores(
+    ranking_id: RankingId,
+    body: RankingScoresRequest,
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> RankingScoresView:
+    """Each universe name's score from 0 (worst) to 100 (best) known at the
+    close of ``as_of``, best first, with how many of the system's factors
+    each name lacked. Once it takes longer than a request may, a 409
+    ``needs_job``."""
+    return services.ranking.scores(principal, ranking_id, body)

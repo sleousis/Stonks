@@ -483,6 +483,39 @@ cli = "stonks factors tearsheet"
 mcp = "run_factor_tearsheet"
 
 [[capability]]
+id = "factors.rankings"
+domain = "lab"
+title = "Keep your own ranking systems: weighted trees of up to 50 factors or formulas (REQ-LEAD-RANK-1)"
+routes = [
+  "GET /api/factors/rankings",
+  "POST /api/factors/rankings",
+  "GET /api/factors/rankings/{ranking_id}",
+  "PATCH /api/factors/rankings/{ranking_id}",
+  "DELETE /api/factors/rankings/{ranking_id}",
+]
+console = { limited = "the ranked list page is REQ-LEAD-RANK-17, a later row, so ranking systems are kept from the shell, the API and MCP until then" }
+cli = ["stonks factors ranking list", "stonks factors ranking show", "stonks factors ranking save", "stonks factors ranking delete"]
+mcp = ["list_ranking_systems", "get_ranking_system", "create_ranking_system", "update_ranking_system", "delete_ranking_system"]
+
+[[capability]]
+id = "factors.ranking_scores"
+domain = "lab"
+title = "Score a universe from 0 to 100 with one of your ranking systems on a day"
+routes = ["POST /api/factors/rankings/{ranking_id}/scores"]
+console = { limited = "the ranked list page is REQ-LEAD-RANK-17, a later row" }
+cli = "stonks factors ranking scores"
+mcp = "get_ranking_scores"
+
+[[capability]]
+id = "factors.rank_gap"
+domain = "lab"
+title = "Trade a factor with and without a separate sell rank, compare turnover, cost and return, and count both as trials (REQ-LEAD-RANK-12)"
+routes = []
+console = { limited = "a research comparison run from the shell until the rank test page (REQ-LEAD-RANK-17)" }
+cli = "stonks factors rank-gap"
+mcp = { limited = "a research comparison run from the shell until the rank test page (REQ-LEAD-RANK-17)" }
+
+[[capability]]
 id = "factors.dataset"
 domain = "lab"
 title = "Export a factor dataset (features and a next-open label) for a model"

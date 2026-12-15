@@ -1,0 +1,9 @@
+kind = "new"
+
+[title]
+en = "Rank stocks with your own mix of measures"
+el = "Κατατάξτε μετοχές με το δικό σας μείγμα κριτηρίων"
+
+[body]
+en = "Save a ranking of up to 50 measures, each with its own weight, and every stock gets a score from 0 to 100. A strategy can keep a stock until it falls well down the list, and you see what that saves in costs. Ask the assistant to use it."
+el = "Αποθηκεύστε μια κατάταξη με έως 50 κριτήρια, το καθένα με δικό του βάρος, και κάθε μετοχή παίρνει βαθμό από 0 έως 100. Μια στρατηγική μπορεί να κρατά μια μετοχή μέχρι να πέσει αρκετά στη λίστα, και βλέπετε πόσο κόστος γλιτώνει. Ζητήστε το από τον βοηθό."

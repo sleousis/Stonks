@@ -41,7 +41,7 @@ from stonks.factors.expression import Node, lookback, parse_factor
 
 __all__ = ["ExpressionFactor", "Factor", "FactorKind", "Period", "Provenance"]
 
-FactorKind = Literal["expression", "fundamental"]
+FactorKind = Literal["expression", "fundamental", "ranking"]
 #: Where a date falls against a paper: before its sample, inside it, after
 #: the sample but before publication, or after publication.
 Period = Literal["pre_sample", "in_sample", "post_sample", "post_publication"]
