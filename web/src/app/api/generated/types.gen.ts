@@ -1246,6 +1246,34 @@ export type AuthCheck = {
 };
 
 /**
+ * AwayItemView
+ *
+ * One thing that happened in or for a chat while you were away (CHAT-FAIL-25).
+ */
+export type AwayItemView = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Kind
+     */
+    kind: 'answer_finished' | 'answer_failed' | 'draft_expired' | 'draft_approved' | 'draft_rejected' | 'lab_finished' | 'lab_failed' | 'halt_opened';
+    /**
+     * Label
+     *
+     * What it was about: a ticker, a strategy or a halt's scope.
+     */
+    label?: string | null;
+    /**
+     * Ref
+     *
+     * The turn, draft, lab run or halt id.
+     */
+    ref?: string | null;
+};
+
+/**
  * BackfillDayView
  */
 export type BackfillDayView = {
@@ -20138,6 +20166,10 @@ export type PnlSeries = {
      */
     fx_missing?: Array<string>;
     /**
+     * Live
+     */
+    live?: boolean | null;
+    /**
      * Mwr
      */
     mwr?: number | null;
@@ -32090,28 +32122,32 @@ export type WhatsNewView = {
 
 /**
  * WhileAwayView
+ *
+ * What happened since you last saw this chat (CHAT-FAIL-25), oldest first.
  */
 export type WhileAwayView = {
     /**
-     * Answers
+     * Aftermessageid
+     *
+     * The last message you saw: the lines show after it. None: before the first.
      */
-    answers?: number;
+    afterMessageId?: number | null;
     /**
-     * Failed
+     * Items
      */
-    failed?: number;
+    items?: Array<AwayItemView>;
+    /**
+     * Seenat
+     *
+     * When you last saw the chat.
+     */
+    seenAt: string;
     /**
      * Sinceseq
+     *
+     * The last event you saw.
      */
     sinceSeq: number;
-    /**
-     * Suggestedorders
-     */
-    suggestedOrders?: number;
-    /**
-     * Waiting
-     */
-    waiting?: number;
 };
 
 /**
@@ -32277,7 +32313,23 @@ export type StonksAppAssistantViewsStarterView = {
      */
     kind: string;
     /**
+     * Params
+     *
+     * The values the template takes.
+     */
+    params?: {
+        [key: string]: string;
+    };
+    /**
+     * Template
+     *
+     * The English catalogue text with {named} values, for translation.
+     */
+    template?: string;
+    /**
      * Text
+     *
+     * The starter in English, values filled in.
      */
     text: string;
 };
@@ -34415,6 +34467,54 @@ export type AnswerAssistantNowResponses = {
 };
 
 export type AnswerAssistantNowResponse = AnswerAssistantNowResponses[keyof AnswerAssistantNowResponses];
+
+export type GetAssistantConversationAwayData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/away';
+};
+
+export type GetAssistantConversationAwayErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAssistantConversationAwayError = GetAssistantConversationAwayErrors[keyof GetAssistantConversationAwayErrors];
+
+export type GetAssistantConversationAwayResponses = {
+    /**
+     * Response Getassistantconversationaway
+     *
+     * Successful Response
+     */
+    200: WhileAwayView | null;
+};
+
+export type GetAssistantConversationAwayResponse = GetAssistantConversationAwayResponses[keyof GetAssistantConversationAwayResponses];
 
 export type GetAssistantBranchImpactData = {
     body?: never;
@@ -51649,6 +51749,52 @@ export type ApproveOrderDraftResponses = {
 };
 
 export type ApproveOrderDraftResponse = ApproveOrderDraftResponses[keyof ApproveOrderDraftResponses];
+
+export type RecheckOrderDraftData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/orders/drafts/{draft_id}/recheck';
+};
+
+export type RecheckOrderDraftErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RecheckOrderDraftError = RecheckOrderDraftErrors[keyof RecheckOrderDraftErrors];
+
+export type RecheckOrderDraftResponses = {
+    /**
+     * Successful Response
+     */
+    201: OrderDraftView;
+};
+
+export type RecheckOrderDraftResponse = RecheckOrderDraftResponses[keyof RecheckOrderDraftResponses];
 
 export type RejectOrderDraftData = {
     body: OrderDraftDecision;

@@ -2620,6 +2620,7 @@ routes = [
   "POST /api/assistant/conversations/{conversation_id}/restore",
   "POST /api/assistant/conversations/{conversation_id}/purge",
   "PUT /api/assistant/conversations/{conversation_id}/seen",
+  "GET /api/assistant/conversations/{conversation_id}/away",
   "GET /api/assistant/search",
   "POST /api/assistant/conversations/{conversation_id}/messages",
   "GET /api/assistant/conversations/{conversation_id}/branch-impact",
@@ -2672,6 +2673,7 @@ console = [
   "deleteAssistantConversation",
   "restoreAssistantConversation",
   "markAssistantConversationSeen",
+  "getAssistantConversationAway",
   "searchAssistantMessages",
   "sendAssistantMessage",
   "getAssistantBranchImpact",
@@ -2890,14 +2892,15 @@ mcp = "list_books_history"
 [[capability]]
 id = "orders.drafts"
 domain = "trading"
-title = "Order drafts: propose an order, list, reject, and approve it with a fresh second factor"
+title = "Order drafts: propose an order, list, reject, check an expired one again, and approve it with a fresh second factor"
 routes = [
   "GET /api/orders/drafts",
   "POST /api/orders/drafts",
   "POST /api/orders/drafts/{draft_id}/approve",
   "POST /api/orders/drafts/{draft_id}/reject",
+  "POST /api/orders/drafts/{draft_id}/recheck",
 ]
-console = ["listOrderDrafts", "createOrderDraft", "approveOrderDraft", "rejectOrderDraft"]
+console = ["listOrderDrafts", "createOrderDraft", "approveOrderDraft", "rejectOrderDraft", "recheckOrderDraft"]
 cli = { limited = "drafts come from the assistant and MCP, the shell places orders directly" }
 mcp = ["draft_order", "list_order_drafts"]
 

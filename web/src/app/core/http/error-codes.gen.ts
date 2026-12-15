@@ -139,6 +139,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  draft_not_recheckable: {
+    status: 409,
+    meaning: 'Only an expired draft, or one whose price moved, can be checked again.',
+    action: 'Review the draft in Approvals.',
+    refusal: false,
+    generic: false,
+  },
   draft_voided: {
     status: 409,
     meaning: 'This order draft is no longer valid.',
