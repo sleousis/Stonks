@@ -314,6 +314,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  looks_like_a_key: {
+    status: 422,
+    meaning: 'The text looks like a key, so it was not saved.',
+    action: 'Write only where the key is kept, in words.',
+    refusal: false,
+    generic: false,
+  },
   method_not_allowed: {
     status: 405,
     meaning: 'This path does not take this method.',

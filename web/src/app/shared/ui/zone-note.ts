@@ -24,6 +24,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
     a {
       display: inline-flex;
       align-items: center;
+      min-height: 24px;
       color: inherit;
     }
     @include bp.coarse {

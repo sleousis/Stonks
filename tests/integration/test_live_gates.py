@@ -331,7 +331,7 @@ def test_the_live_small_report_says_when_paper_could_not_prove_the_auction(state
 def test_gate_two_counts_clean_sessions_in_broker_paper(state):
     _promote(state, "broker_paper")
     settings = StageGateSettings(min_broker_paper_sessions=5, broker_paper_clean_sessions=5)
-    facts = GateFacts(broker_linked=True, allocation_set=True, profile_set=True)
+    facts = GateFacts(broker_linked=True, allocation_set=True, profile_set=True, stops_on=True)
     _clean_days(state, 4, "broker_paper")
     early = gate_report(state, PF, facts=facts, settings=settings, clock=CLOCK)
     assert early.target == "live_small" and not early.passed
@@ -353,7 +353,31 @@ def test_gate_two_needs_the_allocation_and_profile(state):
     _passing_drill(state, datetime.now(UTC).date())
     report = gate_report(state, PF, facts=GateFacts(broker_linked=True), settings=settings)
     failed = {c.name for c in report.checks if c.passed is False}
-    assert failed == {"allocation_set", "account_profile_set"}
+    assert failed == {"allocation_set", "account_profile_set", "protective_stops"}
+
+
+@pytest.mark.parametrize("stage", ["broker_paper", "live_small"])
+def test_real_money_needs_stops_or_the_owners_written_word(state, stage):
+    """REQ-EXEC-DOWN-2: before live_small and again before live_scale."""
+    from stonks.accounts.scope import Scope
+    from stonks.production.live.stop_choice import accept_stop_risk, turn_stops_on
+
+    _promote(state, *(["broker_paper"] if stage == "broker_paper" else ["broker_paper", stage]))
+
+    def check(**facts):
+        report = gate_report(state, PF, facts=GateFacts(**facts))
+        return next(c for c in report.checks if c.name == "protective_stops")
+
+    missing = check()
+    assert missing.passed is False and "accept in writing" in missing.detail
+    on = check(stops_on=True)
+    assert on.passed is True and on.value == "on"
+    accept_stop_risk(state, Scope.service("t"), PF)
+    accepted = check()
+    assert accepted.passed is True and accepted.value == "risk_accepted"
+    assert "accepted in writing" in accepted.detail
+    turn_stops_on(state, Scope.service("t"), PF)  # takes the acceptance back
+    assert check().passed is False
 
 
 def test_gate_three_needs_fills_and_the_tca_interval(state):
@@ -362,7 +386,8 @@ def test_gate_three_needs_fills_and_the_tca_interval(state):
                                  min_live_fills=6)  # fmt: skip
     _clean_days(state, 3, "live_small")
     _passing_drill(state)
-    report = gate_report(state, PF, settings=settings, clock=CLOCK)
+    facts = GateFacts(stops_on=True)
+    report = gate_report(state, PF, facts=facts, settings=settings, clock=CLOCK)
     by = {c.name: c for c in report.checks}
     assert by["filled_orders"].passed and by["filled_orders"].value == 6
     assert by["tca_gap"].passed is None  # no orders with a cost estimate

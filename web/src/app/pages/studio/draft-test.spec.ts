@@ -553,7 +553,7 @@ describe('DraftTest', () => {
     fixture.detectChanges();
     expect(buttonNamed('Run backtest').disabled).toBe(true);
     expect(buttonNamed('Run lab').disabled).toBe(true);
-    expect(el.querySelectorAll('app-permission-note p')).toHaveLength(2);
+    expect(el.querySelectorAll('.permission-note')).toHaveLength(2);
     expect(el.textContent).toContain('Traders and admins only.');
   });
 });

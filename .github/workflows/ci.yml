@@ -477,6 +477,13 @@ jobs:
             [ -n "$id" ] && ignores+=(--ignore-vuln "$id")
           done <<< "$accepted"
           uvx pip-audit --disable-pip --require-hashes -r requirements-audit.txt "${ignores[@]}"
+      # REQ-QUAL-SEC-14: the switches live in the repository settings, where no
+      # review sees them go off. Nightly only: a pull request cannot change them.
+      - name: Dependabot alerts are still on
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m tools.dependabot_check --repo "$GITHUB_REPOSITORY"
 
   audit-npm:
     needs: changes

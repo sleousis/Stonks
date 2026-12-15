@@ -105,6 +105,8 @@ from stonks.production.risk import (
     needs_risk_context,
 )
 from stonks.production.rules import RiskContext
+from stonks.production.rules._common import settings_of
+from stonks.production.rules.tradable_scope import outside_scope
 from stonks.production.tca import expected_cost_bps
 from stonks.production.tick import (
     TickSettings,
@@ -341,6 +343,7 @@ def place_manual_order(
         marker = _snapshot_marker(state, book.portfolio_id)
         portfolio = _load_or_seed_portfolio(state, book.initial_cash, book.portfolio_id)
 
+    _check_scope(order, book, portfolio, _asset_classes(lake, [order.ticker]))
     held = [t for t, q in portfolio.positions.items() if abs(q) > _QTY_EPS]
     priced = load_prices(
         lake, [order.ticker], held, as_of, max_staleness_days=tick.max_price_staleness_days
@@ -610,6 +613,21 @@ def _check_trigger(order: ManualOrder, price: float) -> None:
 
 def _kind(order_type: str) -> str:
     return order_type.replace("_", "-")
+
+
+def _check_scope(
+    order: ManualOrder, book: ManualBook, portfolio: Portfolio, asset_classes: Mapping[str, str]
+) -> None:
+    """A ticker outside the book's asset classes or markets is refused at
+    once, before its price is read (REQ-EXEC-MAN-16). An order that only
+    closes a position passes: a book can always leave what it holds."""
+    held = float(portfolio.positions.get(order.ticker, 0.0))
+    left = held if order.side == "sell" else -held
+    if order.quantity <= left + _QTY_EPS:
+        return
+    why = outside_scope(order.ticker, asset_classes, settings_of(book.risk, "tradable_scope"))
+    if why is not None:
+        raise ManualOrderRefused(why, field="ticker")
 
 
 def _no_price(ticker: str, last: date | None, tick: TickSettings) -> ManualOrderRefused:

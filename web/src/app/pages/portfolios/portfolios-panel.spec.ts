@@ -89,6 +89,25 @@ describe('PortfoliosPanel', () => {
     expect(new Set(notes)).toEqual(new Set(['Prices from 2026-12-01']));
   });
 
+  it('opens what a portfolio may trade and who reads its approvals from its detail', async () => {
+    const el = await render();
+    openDetail(el, 'Main');
+    button(el, 'What it may trade').click();
+    (await nextRequest(controller, '/api/portfolios/pf_1/trading-scope')).flush({
+      portfolio_id: 'pf_1',
+      asset_classes: null,
+      markets: null,
+    });
+    await tick();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('What Main may trade');
+    button(el, 'Share approvals').click();
+    (await nextRequest(controller, '/api/portfolios/pf_1/shares')).flush(page([]));
+    await tick();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('You share it with nobody.');
+  });
+
   it('lists your portfolios with a paper or live stamp', async () => {
     const el = await render();
     const list = rows(el);
