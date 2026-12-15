@@ -2,6 +2,7 @@ import type { Figure, Grounding } from '../../../../api/assistant-events';
 import { activeFormat, browserFormat } from '../../../../core/format/format';
 import { COPY } from '../copy';
 import {
+  FIGURE_STYLES,
   GROUNDING_WAIT_MS,
   clearMarks,
   figureLabel,
@@ -107,6 +108,15 @@ describe('figure marks', () => {
     expect(figureLabel({ text: 'x', occurrence: 0, status: 'mixed_modes' }, 'Europe/Berlin')).toBe(
       COPY['C-GRND-11'],
     );
+  });
+
+  it('CHAT-A11Y-17: a data problem is underlined in another shape than an unverified figure, not only another colour', () => {
+    const rule = (cls: string) =>
+      FIGURE_STYLES.split('}')
+        .filter((r) => r.includes(`.fig-${cls}`) && /text-decoration(-style)?:/.test(r))
+        .join('}');
+    expect(rule('unverified')).toMatch(/dotted/);
+    expect(rule('data_quality')).toMatch(/text-decoration-style:\s*wavy/);
   });
 
   it('CHAT-GRND-1: marking twice is idempotent and clearMarks restores the text', () => {

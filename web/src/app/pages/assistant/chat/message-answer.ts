@@ -13,6 +13,7 @@ import {
 import type { Figure, SuggestedOrder } from '../../../api/assistant-events';
 import { MarkdownView } from '../../../shared/markdown/markdown-view';
 import { type ChatMessage, type ToolRow, type VersionInfo, answerText } from './chat-state';
+import { answerLang } from './answer-lang';
 import { type EndingAction, EndingLine } from './ending-line';
 import { AnswerInfo } from './grounding/answer-info';
 import {
@@ -38,6 +39,7 @@ import { SuggestedOrderCard } from './widgets/suggested-order-card';
 import { WidgetHost } from './widgets/widget-host';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { personZone } from '../../../core/format/format';
+import { activeLanguage } from '../../../core/i18n/language';
 
 /** The tool rows, widgets and orders of one tools part, in call order. */
 export function partTools(ids: readonly string[], tools: Record<string, ToolRow>): ToolRow[] {
@@ -81,7 +83,13 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
       @for (p of m.parts; track $index) {
         @if (p.kind === 'text') {
           <!-- dir="auto": a right-to-left answer reads right to left; code stays ltr (CHAT-A11Y-11). -->
-          <app-markdown class="text" dir="auto" [markdown]="p.text" [streaming]="p.streaming" />
+          <app-markdown
+            class="text"
+            dir="auto"
+            [markdown]="p.text"
+            [streaming]="p.streaming"
+            [attr.lang]="p.streaming ? null : langOf(p.text)"
+          />
         } @else if (p.kind === 'thinking') {
           <app-thinking-block [part]="p" [streaming]="m.streaming" />
         } @else {
@@ -353,5 +361,16 @@ export class MessageAnswer {
 
   protected rowsOf(ids: readonly string[]): ToolRow[] {
     return partTools(ids, this.tools());
+  }
+
+  /** Detected languages of this answer's finished texts, so a check runs once per text. */
+  private readonly langs = new Map<string, string | null>();
+
+  /** The text's language when it differs from the console's (CHAT-A11Y-20). */
+  protected langOf(text: string): string | null {
+    const ui = activeLanguage();
+    const key = `${ui}\u0000${text}`;
+    if (!this.langs.has(key)) this.langs.set(key, answerLang(text, ui));
+    return this.langs.get(key) ?? null;
   }
 }

@@ -602,6 +602,20 @@ type Popover = 'palette' | 'mention' | 'history' | 'btw' | null;
     .send.stopping {
       cursor: progress;
     }
+    /* Forced colours drop the fill: a frame keeps the button, dashes and grey text its waiting state (CHAT-A11Y-17). */
+    @media (forced-colors: active) {
+      .send {
+        border: 1px solid ButtonText;
+      }
+      .send[aria-disabled='true'] {
+        border-color: GrayText;
+        color: GrayText;
+      }
+      .send.guard,
+      .send.stopping {
+        border-style: dashed;
+      }
+    }
     .send:focus-visible,
     .tool:focus-visible {
       outline: 2px solid var(--accent);

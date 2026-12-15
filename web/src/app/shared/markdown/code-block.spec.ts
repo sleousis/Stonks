@@ -26,6 +26,21 @@ describe('CodeBlock', () => {
     expect(el.querySelector('.copy')!.textContent).toContain('Copied');
   });
 
+  it('CHAT-A11Y-21: Copy is always shown, never hover-only, and comes before the code in Tab order', () => {
+    const { el } = render('print(1)', 'python', true);
+    const focusable = Array.from(el.querySelectorAll<HTMLElement>('button, [tabindex]')).filter(
+      (n) => n.getAttribute('tabindex') !== '-1',
+    );
+    expect(focusable.map((n) => n.tagName)).toEqual(['BUTTON', 'PRE']);
+    const css = Array.from(document.querySelectorAll('style'))
+      .map((s) => s.textContent ?? '')
+      .join('\n');
+    expect(css).not.toMatch(
+      /\.copy[^{]*\{[^}]*(opacity:\s*0[;\s]|visibility:\s*hidden|display:\s*none)/,
+    );
+    expect(css).not.toMatch(/:hover[^{]*\.copy/);
+  });
+
   it('CHAT-MSG-14: Copied lasts 2 s and is announced', async () => {
     vi.useFakeTimers();
     try {

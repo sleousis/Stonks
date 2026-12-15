@@ -77,6 +77,19 @@ describe('Composer', () => {
     expect(send.dataset['mode']).toBe('send');
   });
 
+  it('CHAT-A11Y-17: in forced colours Send and Stop keep a frame, and the waiting Stop looks inactive', () => {
+    setup();
+    const css = Array.from(document.querySelectorAll('style'))
+      .map((s) => s.textContent ?? '')
+      .join('\n')
+      .replace(/\[_ng(content|host)-[^\]]*\]/g, '')
+      .replace(/["']/g, '');
+    const forced = css.split('forced-colors: active').slice(1).join('');
+    expect(forced).toMatch(/\.send[^{]*\{[^}]*border:\s*1px solid ButtonText/);
+    expect(forced).toMatch(/\.send\[aria-disabled=true\][^{]*\{[^}]*GrayText/);
+    expect(forced).toMatch(/\.send\.(guard|stopping)[^{]*\{[^}]*border-style:\s*dashed/);
+  });
+
   it('CHAT-CONV-3, CHAT-QUEUE-4: streamed events never restart the Stop guard, so Stop works mid-answer', async () => {
     const { f, send, session } = setup({ liveClock: true });
     session.state.update((s) => ({
