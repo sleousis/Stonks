@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 
 import { OptionsService } from '../../api/options.service';
-import { formatDate, formatPrice } from '../../core/format/format';
+import { formatDate, formatPercent, formatPrice } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { HelpTip } from '../../shared/ui/help-tip';
@@ -78,7 +78,12 @@ import { SKEW_BOX, expectedMoveText, skewGeometry, volText } from './options-vie
                     <td class="num">{{ p.days }}</td>
                     <td class="num">{{ volPct(p.atm_iv) }}</td>
                     <td class="num">
-                      {{ move(p.expected_move, p.expected_move_pct, v.currency) }}
+                      <span class="move">
+                        <span>{{ move(p.expected_move, null, v.currency) }}</span>
+                        @if (p.expected_move !== null && p.expected_move_pct !== null) {
+                          <span class="pct">{{ movePct(p.expected_move_pct) }}</span>
+                        }
+                      </span>
                     </td>
                   </tr>
                 }
@@ -188,6 +193,8 @@ import { SKEW_BOX, expectedMoveText, skewGeometry, volText } from './options-vie
       white-space: nowrap;
     }
     thead th {
+      white-space: normal;
+      vertical-align: bottom;
       color: var(--muted);
       font-size: var(--text-xs);
       font-weight: var(--weight-medium);
@@ -210,6 +217,14 @@ import { SKEW_BOX, expectedMoveText, skewGeometry, volText } from './options-vie
     tbody th.num {
       text-align: left;
       font-weight: var(--weight-regular);
+    }
+    .move {
+      display: grid;
+      justify-items: end;
+    }
+    .move .pct {
+      color: var(--muted);
+      font-size: var(--text-xs);
     }
     tr.picked th,
     tr.picked td {
@@ -323,6 +338,10 @@ export class VolTermCard {
 
   protected volPct(iv: number | null | undefined): string {
     return volText(iv);
+  }
+
+  protected movePct(pct: number | null | undefined): string {
+    return pct === null || pct === undefined ? '' : `(±${formatPercent(pct, { digits: 1 })})`;
   }
 
   protected move(

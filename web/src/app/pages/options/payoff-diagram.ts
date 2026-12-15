@@ -177,6 +177,11 @@ import { HelpTip } from '../../shared/ui/help-tip';
       font-weight: var(--weight-medium);
       overflow-wrap: anywhere;
     }
+    @include bp.phone {
+      .value {
+        font-size: var(--text-md);
+      }
+    }
     .gain {
       color: var(--up);
     }

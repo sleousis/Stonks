@@ -51,7 +51,7 @@ def test_a_trader_researches_options(browse, stack, viewport):
     show.get_by_role("radio", name="Put options").click()
     expect(show.get_by_role("radio", name="Put options")).to_have_attribute("aria-checked", "true")
 
-    page.get_by_label("Structure").select_option(label="Bull call spread")
+    page.get_by_label("Structure", exact=True).select_option(label="Bull call spread")
     page.get_by_label("Days to expiry").fill("30")
     page.get_by_role("button", name="Draw payoff").click()
     diagram = page.locator("app-payoff-diagram")

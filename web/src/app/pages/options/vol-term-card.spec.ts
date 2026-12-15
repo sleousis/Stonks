@@ -55,7 +55,7 @@ describe('VolTermCard', () => {
     expect(rows).toHaveLength(2);
     expect(rows[0][1]).toBe('17');
     expect(rows[0][2]).toBe('25.2%');
-    expect(rows[0][3]).toMatch(/^±(US)?\$4\.70 \(±4\.6%\)$/);
+    expect(rows[0][3]).toMatch(/^±(US)?\$4\.70\s*\(±4\.6%\)$/);
     expect(el.querySelector('tbody tr.picked th')!.textContent).toContain('2026');
     expect(el.textContent).toContain('A rough guide, not a forecast.');
     // OPTVIEW-11: the volatility words explain themselves on tap.
