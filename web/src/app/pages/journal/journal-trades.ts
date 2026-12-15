@@ -20,6 +20,7 @@ import {
   type TableColumn,
 } from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
+import { FirstTrade } from '../../shared/ui/first-trade';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import {
   exitLabel,
@@ -52,6 +53,7 @@ type TradeQuery = NonNullable<ListJournalTradesData['query']>;
     DataTable,
     TableCell,
     JournalFilterBar,
+    FirstTrade,
     EmptyState,
     ErrorState,
     LoadingState,
@@ -84,15 +86,12 @@ type TradeQuery = NonNullable<ListJournalTradesData['query']>;
           [message]="'Change or clear the filters to see more trades.' | t"
         />
       } @else if (page.items.length === 0) {
-        <app-empty-state
-          [title]="'No trades yet' | t"
+        <app-first-trade
           [message]="
             'Each trade runs from the fill that opened it to the fill that closed it, and shows here once an order fills. R is the result in the risk you took to your first stop: +2R made twice what you risked.'
               | t
           "
-        >
-          <a class="btn" routerLink="/orders">{{ 'See orders' | t }}</a>
-        </app-empty-state>
+        />
       } @else {
         <app-data-table
           [caption]="'Your trades. A partial exit is its own line.' | t"
@@ -128,7 +127,7 @@ export class JournalTrades {
   readonly status = computed(() => this.filters.filters().status ?? 'all');
   /** Any filter beyond All narrows the list. */
   protected readonly filtered = computed(
-    () => Object.keys(filterQuery(this.filters.filters())).length > 0,
+    () => this.status() !== 'all' || Object.keys(filterQuery(this.filters.filters())).length > 0,
   );
   /** The server sort: the order holds across every page. */
   readonly sort = signal<SortState | null>(null);

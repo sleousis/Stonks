@@ -119,6 +119,30 @@ def _safe_name(name: str) -> str:
     return "".join(ch for ch in base if ch.isprintable())[:120]
 
 
+def _size_words(size: int) -> str:
+    if size < 1024:
+        return f"{size} B"
+    if size < 1024 * 1024:
+        return f"{size / 1024:.0f} KB"
+    return f"{size / (1024 * 1024):.1f} MB"
+
+
+def _stand_in(att: Attachment, name: str) -> str:
+    """What a model without vision reads for an image or video (CHAT-ATT-10):
+    the name and size, and a video's length, never the pixels."""
+    size = _size_words(int(att.meta.get("uploadBytes") or att.size_bytes))
+    if att.kind == "video":
+        seconds = float(att.meta.get("durationSeconds") or 0)
+        return (
+            f'[The person attached the video "{name}" ({seconds:.0f} s, {size}). This model'
+            " cannot see video frames, so only the length and size are sent.]"
+        )
+    return (
+        f'[The person attached the image "{name}" ({size}). This model cannot see images,'
+        " so only the name and size are sent.]"
+    )
+
+
 class AttachmentStore:
     def __init__(
         self,
@@ -334,7 +358,13 @@ class AttachmentStore:
             "image/jpeg",
             clean,
             ".jpg",
-            extra={"width": width, "height": height, "extra_bytes": len(model_copy) + len(thumb)},
+            extra={
+                "width": width,
+                "height": height,
+                "extra_bytes": len(model_copy) + len(thumb),
+                # the size the person chose, named to a model without vision
+                "meta": {"uploadBytes": len(data)},
+            },
         )
         model_rel = f"{owner_id}/{att.id}.model.jpg"
         thumb_rel = f"{owner_id}/{att.id}.thumb.jpg"
@@ -356,7 +386,8 @@ class AttachmentStore:
         if not frames or len(frames) > s.max_frames:
             raise AttachmentError(f"Send between 1 and {s.max_frames} frames.")
         try:
-            seconds = float(meta.get("durationSeconds") or 0)
+            # the console's VideoMeta says durationS; durationSeconds is the stored name
+            seconds = float(meta.get("durationS") or meta.get("durationSeconds") or 0)
         except (TypeError, ValueError):
             raise AttachmentError("durationSeconds must be a number.") from None
         if seconds > s.max_video_seconds:
@@ -416,9 +447,7 @@ class AttachmentStore:
                     f'<attachment trust="untrusted" name="{name}">\n{body}{more}\n</attachment>'
                 )
             elif not vision:
-                parts.append(
-                    f'[The person attached the {att.kind} "{name}", but this model cannot see images.]'
-                )
+                parts.append(_stand_in(att, name))
             elif att.kind == "image" and att.model_rel_path:
                 images.append(self.path(att.model_rel_path).read_bytes())
             elif att.kind == "video":

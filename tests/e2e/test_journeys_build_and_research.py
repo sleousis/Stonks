@@ -16,6 +16,7 @@ Each test runs on desktop and on a 375px phone (the ``viewport`` fixture).
 
 from __future__ import annotations
 
+import json
 import re
 import time
 from typing import Any
@@ -59,6 +60,17 @@ def _catalog(v: Visit, key: str) -> dict[str, Any]:
 def _window(stack) -> tuple[str, str]:
     start = stack.market_end.replace(year=stack.market_end.year - 1)
     return start.isoformat(), stack.market_end.isoformat()
+
+
+def _language(v: Visit, language: str) -> None:
+    """The console language of the signed-in person, as Profile sets it."""
+    resp = v.api(
+        "PUT",
+        "/api/auth/me/language",
+        data=json.dumps({"language": language}),
+        headers={"Content-Type": "application/json"},
+    )
+    assert resp.ok, resp.text()
 
 
 def _more_tool(v: Visit, name: str) -> None:
@@ -168,13 +180,32 @@ def test_a_trader_writes_a_rule_strategy_tests_it_and_runs_it_in_the_lab(browse,
     expect(result).to_be_visible(timeout=LAB_TIMEOUT)
     expect(result).to_contain_text(re.compile(r"Held up\.|Did not hold up\."))
     expect(result.locator(".plain-verdict")).to_have_count(1)
-    expect(result.get_by_role("heading", name=re.compile(r"^Robustness tests"))).to_be_visible()
+    # A rule strategy's result leads with one answer, and the robustness
+    # tests wait under More figures (REQ-FLOW-TEST-8).
+    expect(result.locator("[data-part=verdict]")).to_be_visible()
+    tests_heading = result.get_by_role("heading", name=re.compile(r"^Robustness tests"))
+    expect(tests_heading).to_be_hidden()
+    result.locator("app-flow-result > details.more > summary").click()
+    expect(tests_heading).to_be_visible()
     v.check_page("studio-lab-run")
 
     # A reload, or another device, shows the same two finished runs (REQ-STRAT-STATE-8).
     v.go(f"/studio/{stored['id']}?tab=test")
     expect(result).to_be_visible()
     expect(page.locator("#t-hypothesis")).to_have_value(HYPOTHESIS)
+
+    # The same results in Greek, whose words are longer: still no sideways
+    # scroll on a phone and nothing axe finds (REQ-FLOW-TEST-8).
+    _language(v, "el")
+    v.go(f"/studio/{stored['id']}?tab=test")
+    expect(page.locator("html")).to_have_attribute("lang", "el")
+    expect(result).to_be_visible()
+    result.locator("app-flow-result > details.more > summary").click()
+    expect(result.locator("app-flow-result > details.more")).to_have_attribute("open", "")
+    v.check_page("studio-results-greek")
+    _language(v, "en")
+    v.go(f"/studio/{stored['id']}?tab=test")
+    expect(page.locator("html")).to_have_attribute("lang", "en")
 
     # Ship: put it on trial; the strategy page sends you back to the draft to test.
     page.get_by_role("tab", name=re.compile(r"Ship")).click()
