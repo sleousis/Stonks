@@ -36,12 +36,13 @@ from typing import Any
 import anyio
 from anyio import to_thread
 
-from stonks.assistant import catalog, honesty, widgets
+from stonks.assistant import catalog, compute, honesty, widgets
 from stonks.assistant.chat_grounding import (
     ToolData,
     asked_date,
     build_grounding,
     grounding_metrics,
+    known_values,
     timed_out,
 )
 from stonks.assistant.chat_store import ChatStore, MessageRow
@@ -1031,6 +1032,8 @@ class ChatTurn:
                 current.append(category)
             self._store.update(self.input.conversation_id, tool_categories_json=json.dumps(current))
             return ToolOutcome(ok=True, content={"enabled": current})
+        if name == compute.COMPUTE_TOOL:
+            return self._compute(args)
         if name == "find_tools":
             found = catalog.find_tools(
                 str(args.get("query", "")),
@@ -1048,6 +1051,39 @@ class ChatTurn:
                 ]
             },
         )
+
+    def _compute(self, args: dict[str, Any]) -> ToolOutcome:
+        """``compute_figure``: the sum in Stonks code, over inputs this
+        turn's tool data or the person's messages hold (CHAT-GRND-15)."""
+        kind = str(args.get("kind", ""))
+        raw = args.get("inputs")
+        inputs: dict[str, Any] = dict(raw) if isinstance(raw, dict) else {}  # pyright: ignore[reportUnknownArgumentType]
+        try:
+            result = compute.compute(kind, inputs)
+        except compute.ComputeError as exc:
+            return ToolOutcome(ok=False, error=str(exc))
+        tools, users = self._turn_data()
+        missing = compute.unknown_inputs(result["inputs"], known_values(tools, users))
+        if missing:
+            return ToolOutcome(
+                ok=False,
+                error=f"{', '.join(missing)} not found in this turn's Stonks data or the "
+                "person's messages: read the values with a tool first",
+            )
+        return ToolOutcome(ok=True, content=result)
+
+    def _research_model(self, info: ToolInfo, arguments: dict[str, Any]) -> None:
+        """A research session the chat starts runs on the chat's model, so
+        the research loop's training-cutoff rule is that model's
+        (CHAT-GRND-19). A model outside the catalog keeps the default."""
+        props = info.parameters.get("properties") or {}
+        if info.name != "start_research" or not isinstance(props, dict) or "model" not in props:
+            return
+        if arguments.get("model"):
+            return
+        spec = self._cfg.find(getattr(self._model, "name", "") or self._cfg.model)
+        if spec is not None:
+            arguments["model"] = spec.id
 
     async def _handle(self, call: ToolCall, infos: dict[str, ToolInfo], parent: int) -> bool:
         """Run or refuse one call; True when it waits for the person."""
@@ -1127,6 +1163,7 @@ class ChatTurn:
                 badge=badge,
             )
             return False
+        self._research_model(info, arguments)
         if writes and self._needs_confirm(name, arguments, destructive=info.destructive):
             self._confirm(call, info, arguments)
             return True

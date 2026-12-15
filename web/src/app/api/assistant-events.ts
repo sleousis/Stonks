@@ -391,6 +391,17 @@ export interface Figure {
     args: Record<string, string>;
   };
   reason?: string;
+  /** Where the data-quality reason is shown (CHAT-GRND-17). */
+  link?: string;
+}
+
+/** A backtest or lab window against the model's training cutoff (CHAT-GRND-19). */
+export interface CutoffNote {
+  tool: string;
+  start: string;
+  end: string | null;
+  cutoff: string;
+  after: boolean;
 }
 
 export interface Grounding {
@@ -405,6 +416,10 @@ export interface Grounding {
   mostlyUnverified: boolean;
   /** The past day the question asked about (YYYY-MM-DD, CHAT-GRND-9). */
   asKnownOn?: string;
+  /** Backtest windows against the model's training cutoff (CHAT-GRND-19). */
+  cutoff?: CutoffNote[];
+  /** The oldest broker sync the answer rests on (CHAT-GRND-20). */
+  brokerSync?: { at: number; failed: boolean; stale: boolean } | null;
 }
 
 export type NoticeKind =

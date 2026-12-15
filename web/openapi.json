@@ -53574,6 +53574,35 @@
             "title": "Is Default",
             "type": "boolean"
           },
+          "last_sync_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When its broker connection last synced. Null: no connection.",
+            "title": "Last Sync At"
+          },
+          "last_sync_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ok",
+                  "partial",
+                  "error"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How that sync ended. Null: no connection or no sync yet.",
+            "title": "Last Sync Status"
+          },
           "live": {
             "description": "The book trades real money (LIVE). False: paper money (PAPER).",
             "title": "Live",

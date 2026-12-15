@@ -18,6 +18,16 @@ value the console draws:
   tools that could only use today's data (CHAT-GRND-9).
 - ``memoryClaims``: dates and named events no tool result or message holds,
   and years after the model's training cutoff (CHAT-GRND-10).
+- A ``not_from_stonks`` figure names the ``computable`` kind the console's
+  "Compute it" asks for (CHAT-GRND-15). A figure of a ticker with quarantined
+  bars, or of a tool whose preflight found a gap, is ``data_quality`` with
+  the reason and a link (CHAT-GRND-17). A sum across currencies, or a figure
+  labelled with the wrong currency or none while currencies mix, is
+  ``mixed_currency`` (CHAT-GRND-18).
+- ``cutoff``: each backtest or lab window and whether it lies after the
+  model's training cutoff (CHAT-GRND-19).
+- ``brokerSync``: the oldest broker sync the data rests on, whether one
+  failed and whether a session closed since (CHAT-GRND-20).
 
 Nothing here calls a tool or the model: it is a pure function of the text.
 """
@@ -34,6 +44,8 @@ from typing import Any
 
 from stonks.assistant import catalog
 from stonks.assistant.grounding import GroundingSettings, NumberMention, extract_numbers
+from stonks.assistant.widgets import BACKTEST_TOOLS
+from stonks.ingest.quality_config import QUARANTINE_REASONS
 
 #: Keys whose value says when a row's figures were true.
 AS_OF_KEYS: tuple[str, ...] = (
@@ -78,8 +90,26 @@ MONEY_WORDS = re.compile(
     r"(?i)\b(?:p&l|pnl|profit|loss|gain|return|returns|returned|worth|value|valued|notional|"
     r"equity|cash|balance|cost|costs|sizing|size|exposure|position value)\b|p&l"
 )
-#: A broker sync this old is stale (CHAT-GRND-5).
+#: A broker sync this old is stale when no exchange calendar can say
+#: whether a session closed since (CHAT-GRND-5, CHAT-GRND-20).
 SYNC_MAX_AGE = timedelta(hours=24)
+#: Sync statuses that mean the last sync failed.
+SYNC_FAILED = ("failed", "error")
+#: The exchange whose sessions date a broker sync (CHAT-GRND-20).
+SYNC_EXCHANGE = "US"
+#: Words that pick the compute tool's kind for a derived figure (CHAT-GRND-15).
+_COMPUTE_KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("return", re.compile(r"(?i)\breturn(?:s|ed)?\b")),
+    ("pnl", re.compile(r"(?i)p&l|\b(?:pnl|profit|loss|gain)\b")),
+    ("position_size", re.compile(r"(?i)\b(?:size|sizing)\b")),
+)
+#: Currency signs the number reader knows, and three-letter codes next to a figure.
+_SIGNS = {"$": "USD", "€": "EUR", "£": "GBP"}
+_CODE_BEFORE = re.compile(r"\b([A-Z]{3})\s?$")
+_CODE_AFTER = re.compile(r"^\s?([A-Z]{3})\b")
+#: Arguments and result keys that bound a backtest's window (CHAT-GRND-19).
+_WINDOW_START = ("start", "test_start", "start_date")
+_WINDOW_END = ("end", "test_end", "end_date")
 #: A share of non-verified figures above this opens the answer with a warning.
 MOSTLY_UNVERIFIED = 1 / 3
 
@@ -121,6 +151,8 @@ _SENTENCE_END = re.compile(r"[.!?](?:\s|$)|\n")
 
 #: ``(ticker, day, now)`` -> closed sessions after ``day`` up to now, or None.
 SessionsBehind = Callable[[str, date, datetime], int | None]
+#: ``(at, now)`` -> sessions that closed after ``at`` up to now, or None.
+SessionsSince = Callable[[datetime, datetime], int | None]
 
 
 @dataclass(frozen=True)
@@ -140,6 +172,19 @@ class _Point:
     tool: int
     as_of: int | None
     mode: str | None
+    ticker: str | None = None
+    currency: str | None = None
+
+
+@dataclass(frozen=True)
+class _Issue:
+    """A data-quality finding in the turn's data (CHAT-GRND-17)."""
+
+    tool: int
+    #: The ticker it is about; None covers every figure of the tool call.
+    ticker: str | None
+    reason: str
+    link: str
 
 
 @dataclass
@@ -154,6 +199,7 @@ class _Walk:
     )
     #: ``(time, failed)`` of each broker sync stamp.
     syncs: list[tuple[datetime, bool]] = field(default_factory=list[tuple[datetime, bool]])
+    issues: list[_Issue] = field(default_factory=list[_Issue])
 
 
 # ---- public ---------------------------------------------------------------------------
@@ -172,6 +218,7 @@ def build_grounding(
     pit: Sequence[Mapping[str, Any]] = (),
     not_checked: Sequence[Mapping[str, str]] = (),
     sessions_behind: SessionsBehind | None = None,
+    sessions_since: SessionsSince | None = None,
 ) -> dict[str, Any]:
     """The ``stonks.grounding`` value for one answer."""
     cfg = settings or GroundingSettings()
@@ -186,6 +233,11 @@ def build_grounding(
     values = [p.value for p in points]
     paper = sorted({p.value for p in walk.points if p.mode == "PAPER" and p.value})[:500]
     live = sorted({p.value for p in walk.points if p.mode == "LIVE" and p.value})
+    by_currency: dict[str, list[float]] = {}
+    for p in walk.points:
+        if p.currency and p.value:
+            by_currency.setdefault(p.currency, []).append(p.value)
+    currencies = sorted(by_currency)
 
     dates = _date_spans(visible)
     blanked = _blank_spans(visible, [(s, e) for s, e, _ in dates])
@@ -202,13 +254,40 @@ def build_grounding(
             "text": mention.text,
             "occurrence": _occurrence(visible, mention.text, mention.start),
         }
+        money = _money(visible, mention, clause_from)
         if point is not None:
             figure["status"] = "verified"
             figure["source"] = _source(tools[point.tool], point)
+            issue = _issue_of(point, walk.issues)
+            label = _currency_label(visible, mention)
+            if issue is not None:
+                figure.update(status="data_quality", reason=issue.reason, link=issue.link)
+            elif point.currency and label and label != point.currency:
+                figure.update(
+                    status="mixed_currency",
+                    reason=f"Labelled {label}, the Stonks figure is in {point.currency}.",
+                )
+            elif (
+                point.currency
+                and not label
+                and money
+                and not mention.percent
+                and len(currencies) > 1
+            ):
+                figure.update(
+                    status="mixed_currency",
+                    reason=f"Currency not stated: this answer mixes {', '.join(currencies)}.",
+                )
         elif _sums_modes(paper, live, mention):
             figure["status"] = "mixed_modes"
-        elif _money(visible, mention, clause_from):
+        elif _sums_currencies(by_currency, mention):
+            figure.update(status="mixed_currency", reason="Not added up: different currencies.")
+        elif money:
             figure["status"] = "not_from_stonks"
+            figure["computable"] = {
+                "kind": _compute_kind(visible, mention, clause_from),
+                "args": {"figure": mention.text},
+            }
         else:
             figure["status"] = "unverified"
         figures.append(figure)
@@ -224,6 +303,7 @@ def build_grounding(
                 }
                 if entry not in checked:
                     checked.append(entry)
+    sync = _broker_sync(walk, now, sessions_since or default_sessions_since)
     return {
         "messageId": message_id,
         "state": "checked",
@@ -233,9 +313,11 @@ def build_grounding(
         "asOf": ({"oldest": min(walk.stamps), "newest": max(walk.stamps)} if walk.stamps else None),
         "stale": None
         if asked_on is not None
-        else _stale(walk, tools, now, sessions_behind or default_sessions_behind),
+        else _stale(walk, tools, now, sessions_behind or default_sessions_behind, sync),
         "notChecked": checked,
         "mostlyUnverified": bool(figures) and unverified / len(figures) > MOSTLY_UNVERIFIED,
+        "cutoff": _cutoff_notes(tools, model_cutoff),
+        "brokerSync": sync,
         **({"asKnownOn": asked_on.isoformat()} if asked_on is not None else {}),
     }
 
@@ -253,7 +335,20 @@ def timed_out(message_id: int) -> dict[str, Any]:
         "stale": None,
         "notChecked": [],
         "mostlyUnverified": False,
+        "cutoff": [],
+        "brokerSync": None,
     }
+
+
+def known_values(tools: Sequence[ToolData], user_texts: Sequence[str] = ()) -> list[float]:
+    """Every number the turn's tool data and the person's messages hold:
+    what the compute tool accepts as inputs (CHAT-GRND-15)."""
+    walk = _Walk()
+    for index, data in enumerate(tools):
+        _walk_value(data.result, index, None, None, data.arguments, walk, partial=False)
+    for text in user_texts:
+        _walk_value(text, -1, None, None, {}, walk, partial=False)
+    return [p.value for p in walk.points]
 
 
 def grounding_metrics(grounding: Mapping[str, Any]) -> dict[str, Any]:
@@ -297,6 +392,24 @@ def default_sessions_behind(ticker: str, day: date, now: datetime) -> int | None
         return None
 
 
+def default_sessions_since(at: datetime, now: datetime) -> int | None:
+    """Sessions of the ``SYNC_EXCHANGE`` calendar that closed after ``at``
+    and at or before ``now`` (CHAT-GRND-20). None when unknown."""
+    from stonks.scheduling.calendar import (
+        CalendarRangeError,
+        UnknownCalendarError,
+        calendar_for_exchange,
+    )
+
+    if now <= at:
+        return 0
+    try:
+        sessions = calendar_for_exchange(SYNC_EXCHANGE).sessions(at.date(), now.date())
+    except (UnknownCalendarError, CalendarRangeError, ValueError):
+        return None
+    return sum(1 for s in sessions if at < s.close <= now)
+
+
 # ---- walking the tool data -----------------------------------------------------------
 
 
@@ -310,20 +423,31 @@ def _walk_value(
     *,
     partial: bool,
     ticker: str | None = None,
+    currency: str | None = None,
 ) -> None:
     if isinstance(item, bool) or item is None:
         return
     if isinstance(item, int | float):
-        out.points.append(_Point(abs(float(item)), tool, as_of, mode))
+        out.points.append(_Point(abs(float(item)), tool, as_of, mode, ticker, currency))
         return
     if isinstance(item, str):
         parsed = _json(item)
         if parsed is not None:
-            _walk_value(parsed, tool, as_of, mode, arguments, out, partial=partial, ticker=ticker)
+            _walk_value(
+                parsed,
+                tool,
+                as_of,
+                mode,
+                arguments,
+                out,
+                partial=partial,
+                ticker=ticker,
+                currency=currency,
+            )
             return
         for mention in extract_numbers(item):
             for value, _ in mention.targets():
-                out.points.append(_Point(abs(value), tool, as_of, mode))
+                out.points.append(_Point(abs(value), tool, as_of, mode, ticker, currency))
         return
     if isinstance(item, list | tuple):
         rows: list[Any] = list(item)  # pyright: ignore[reportUnknownArgumentType]
@@ -331,7 +455,17 @@ def _walk_value(
         if not cut:
             out.points.append(_Point(float(len(rows)), tool, as_of, mode))
         for row in rows:
-            _walk_value(row, tool, as_of, mode, arguments, out, partial=False, ticker=ticker)
+            _walk_value(
+                row,
+                tool,
+                as_of,
+                mode,
+                arguments,
+                out,
+                partial=False,
+                ticker=ticker,
+                currency=currency,
+            )
         return
     if isinstance(item, dict):
         row: dict[str, Any] = dict(item)  # pyright: ignore[reportUnknownArgumentType]
@@ -349,15 +483,57 @@ def _walk_value(
         named = row.get("ticker") or row.get("symbol")
         if isinstance(named, str):
             ticker = named
+        currency = _row_currency(row) or currency
+        _row_issues(row, tool, ticker or _arg_ticker(arguments), out)
         if stamp is not None and any(_number(row.get(k)) for k in PRICE_KEYS):
             out.prices.append((tool, ticker or _arg_ticker(arguments), stamp.date()))
         sync = _parse_time(row.get("last_sync_at"))
         if sync is not None:
             status = str(row.get("last_sync_status") or "").lower()
-            out.syncs.append((sync, status in ("failed", "error")))
+            out.syncs.append((sync, status in SYNC_FAILED))
         cut_here = any(bool(row.get(k)) for k in PARTIAL_FLAGS)
         for value in row.values():
-            _walk_value(value, tool, as_of, mode, arguments, out, partial=cut_here, ticker=ticker)
+            _walk_value(
+                value,
+                tool,
+                as_of,
+                mode,
+                arguments,
+                out,
+                partial=cut_here,
+                ticker=ticker,
+                currency=currency,
+            )
+
+
+def _row_currency(row: Mapping[str, Any]) -> str | None:
+    for key in ("currency", "base_currency"):
+        value = row.get(key)
+        if isinstance(value, str) and len(value) == 3 and value.isalpha():
+            return value.upper()
+    return None
+
+
+def _row_issues(row: Mapping[str, Any], tool: int, ticker: str | None, out: _Walk) -> None:
+    """Quarantined bars and preflight findings in one row (CHAT-GRND-17)."""
+    reasons = row.get("reasons")
+    found = reasons if isinstance(reasons, list) else [row.get("reason")]
+    held = [str(r) for r in found if r in QUARANTINE_REASONS]  # pyright: ignore[reportUnknownVariableType]
+    if held and ticker:
+        words = ", ".join(r.replace("_", " ") for r in held)
+        out.issues.append(
+            _Issue(tool, ticker, f"{ticker} has bars set aside ({words})", f"/data?aside={ticker}")
+        )
+    issues = row.get("issues")
+    if not isinstance(issues, list):
+        return
+    for item in issues:  # pyright: ignore[reportUnknownVariableType]
+        if not isinstance(item, dict) or "code" not in item:
+            continue
+        finding: dict[str, Any] = dict(item)  # pyright: ignore[reportUnknownArgumentType]
+        if finding.get("severity") in ("warning", "error"):
+            message = str(finding.get("message") or finding["code"])
+            out.issues.append(_Issue(tool, None, message, "/data"))
 
 
 def _is_marker(value: Any) -> bool:
@@ -493,6 +669,50 @@ def _money(text: str, mention: NumberMention, clause_from: int) -> bool:
     return MONEY_WORDS.search(clause) is not None
 
 
+def _compute_kind(text: str, mention: NumberMention, clause_from: int) -> str:
+    """The compute tool's kind for a derived money figure (CHAT-GRND-15)."""
+    clause = text[clause_from : mention.start]
+    for kind, words in _COMPUTE_KINDS:
+        if words.search(clause):
+            return kind
+    return "position_value"
+
+
+def _issue_of(point: _Point, issues: Sequence[_Issue]) -> _Issue | None:
+    """The data-quality finding a matched figure rests on (CHAT-GRND-17):
+    one about its ticker anywhere in the turn, or one about its tool call."""
+    for issue in issues:
+        if issue.ticker is None and issue.tool == point.tool:
+            return issue
+        if issue.ticker is not None and issue.ticker == point.ticker:
+            return issue
+    return None
+
+
+def _currency_label(text: str, mention: NumberMention) -> str | None:
+    """The currency a figure is written with: a sign, or a three-letter
+    code just before or after it (CHAT-GRND-18)."""
+    for sign, code in _SIGNS.items():
+        if sign in mention.text:
+            return code
+    before = _CODE_BEFORE.search(text[max(0, mention.start - 4) : mention.start])
+    end = mention.start + len(mention.text)
+    after = _CODE_AFTER.search(text[end : end + 4])
+    found = before or after
+    return found.group(1) if found else None
+
+
+def _sums_currencies(by_currency: Mapping[str, Sequence[float]], mention: NumberMention) -> bool:
+    """Whether the figure adds figures of two currencies (CHAT-GRND-18)."""
+    codes = sorted(by_currency)
+    for i, a in enumerate(codes):
+        left = sorted(set(by_currency[a]))[:500]
+        for b in codes[i + 1 :]:
+            if _sums_modes(left, sorted(set(by_currency[b])), mention):
+                return True
+    return False
+
+
 def _source(data: ToolData, point: _Point) -> dict[str, Any]:
     return {
         "toolCallId": data.tool_call_id,
@@ -517,7 +737,11 @@ def _key(data: ToolData) -> str:
 
 
 def _stale(
-    walk: _Walk, tools: Sequence[ToolData], now: datetime, behind: SessionsBehind
+    walk: _Walk,
+    tools: Sequence[ToolData],
+    now: datetime,
+    behind: SessionsBehind,
+    sync: Mapping[str, Any] | None,
 ) -> dict[str, Any] | None:
     newest: dict[str, date] = {}
     for index, ticker, day in walk.prices:
@@ -535,9 +759,70 @@ def _stale(
             worst = (sessions, day)
     if worst is not None:
         return {"kind": "prices", "day": worst[1].isoformat(), "sessions": worst[0]}
-    for at, failed in sorted(walk.syncs, key=lambda s: s[0]):
-        if failed or now - at > SYNC_MAX_AGE:
-            return {"kind": "broker_sync", "at": int(at.timestamp() * 1000)}
+    if sync is not None and sync["stale"]:
+        return {"kind": "broker_sync", "at": sync["at"]}
+    return None
+
+
+def _broker_sync(walk: _Walk, now: datetime, since: SessionsSince) -> dict[str, Any] | None:
+    """The oldest broker sync the turn's data rests on (CHAT-GRND-20): it is
+    stale when it failed or a session closed after it."""
+    if not walk.syncs:
+        return None
+    oldest = min(at for at, _ in walk.syncs)
+    failed = any(f for _, f in walk.syncs)
+    try:
+        closed = since(oldest, now)
+    except Exception:  # a calendar problem never breaks the answer
+        closed = None
+    old = now - oldest > SYNC_MAX_AGE if closed is None else closed > 0
+    return {"at": int(oldest.timestamp() * 1000), "failed": failed, "stale": failed or old}
+
+
+# ---- the model's training cutoff -----------------------------------------------------
+
+
+def _cutoff_notes(tools: Sequence[ToolData], cutoff: date | None) -> list[dict[str, Any]]:
+    """Each backtest or lab window of the turn against the model's training
+    cutoff (CHAT-GRND-19): a window that starts after it is clean of what the
+    model remembers, one that starts before is not."""
+    if cutoff is None:
+        return []
+    notes: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for data in tools:
+        if data.tool not in BACKTEST_TOOLS and "backtest" not in data.tool:
+            continue
+        result = data.result.get("result") if isinstance(data.result, dict) else None  # pyright: ignore[reportUnknownMemberType]
+        found = result if isinstance(result, dict) else {}  # pyright: ignore[reportUnknownVariableType]
+        sources: tuple[Mapping[str, Any], ...] = (data.arguments, found)  # pyright: ignore[reportUnknownVariableType]
+        start = _first_day(sources, _WINDOW_START)
+        if start is None:
+            continue
+        end = _first_day(sources, _WINDOW_END)
+        key = (start.isoformat(), end.isoformat() if end else "")
+        if key in seen:
+            continue
+        seen.add(key)
+        notes.append(
+            {
+                "tool": catalog.label(data.tool),
+                "start": key[0],
+                "end": key[1] or None,
+                "cutoff": cutoff.isoformat(),
+                "after": start > cutoff,
+            }
+        )
+    return notes
+
+
+def _first_day(sources: Sequence[Mapping[str, Any]], keys: Sequence[str]) -> date | None:
+    """The first day any of ``keys`` holds, arguments before the result."""
+    for source in sources:
+        for key in keys:
+            found = _parse_time(source.get(key))
+            if found is not None:
+                return found.date()
     return None
 
 
