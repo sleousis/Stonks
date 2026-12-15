@@ -130,25 +130,28 @@ export function picksError(
               <ul>
                 @for (lot of lots(); track lot.id) {
                   <li>
-                    <label [for]="'lot-' + lot.id">
+                    <label [attr.for]="canManage() ? 'lot-' + lot.id : null">
                       <span class="num">{{ when(lot.filled_at) }}</span>
                       <span class="muted num-text">{{
                         '{n} at {price}' | t: { n: num(lot.quantity), price: money(lot.price) }
                       }}</span>
                     </label>
-                    <input
-                      class="input num"
-                      type="number"
-                      inputmode="decimal"
-                      min="0"
-                      [max]="lot.quantity"
-                      [id]="'lot-' + lot.id"
-                      [disabled]="!canManage()"
-                      [value]="picked()[lot.id] ?? ''"
-                      [attr.aria-invalid]="wrongPick(lot) ? true : null"
-                      aria-describedby="lot-picks-total"
-                      (input)="setQty(lot.id, $any($event.target).value)"
-                    />
+                    @if (canManage()) {
+                      <input
+                        class="input num"
+                        type="number"
+                        inputmode="decimal"
+                        min="0"
+                        [max]="lot.quantity"
+                        [id]="'lot-' + lot.id"
+                        [value]="picked()[lot.id] ?? ''"
+                        [attr.aria-invalid]="wrongPick(lot) ? true : null"
+                        aria-describedby="lot-picks-total"
+                        (input)="setQty(lot.id, $any($event.target).value)"
+                      />
+                    } @else {
+                      <span class="num picked">{{ picked()[lot.id] || '0' }}</span>
+                    }
                   </li>
                 }
               </ul>
@@ -157,22 +160,19 @@ export function picksError(
               {{ error() ?? totalText() }}
             </p>
             <div class="actions">
-              <button
-                type="button"
-                class="btn"
-                [disabled]="!canManage() || busy()"
-                (click)="clear()"
-              >
-                {{ 'Use oldest first' | t }}
-              </button>
-              <button
-                type="submit"
-                class="btn btn-primary"
-                [disabled]="!canManage() || busy() || !!error()"
-                [attr.aria-busy]="busy()"
-              >
-                {{ 'Save picks' | t }}
-              </button>
+              @if (canManage()) {
+                <button type="button" class="btn" [disabled]="busy()" (click)="clear()">
+                  {{ 'Use oldest first' | t }}
+                </button>
+                <button
+                  type="submit"
+                  class="btn btn-primary"
+                  [disabled]="busy() || !!error()"
+                  [attr.aria-busy]="busy()"
+                >
+                  {{ 'Save picks' | t }}
+                </button>
+              }
               <app-permission-note permission="portfolio.manage" />
             </div>
             <app-write-error [message]="failed()" />
@@ -219,6 +219,9 @@ export function picksError(
       gap: 2px;
       min-width: 0;
       font-size: var(--text-sm);
+    }
+    .picked {
+      text-align: right;
     }
     .total {
       margin: var(--space-2) 0;

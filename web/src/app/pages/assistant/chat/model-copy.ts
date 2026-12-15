@@ -111,6 +111,16 @@ export const MODEL_COPY = {
   get thinkingAdminOff() {
     return t('Thinking is turned off by your admin');
   },
+  // Capability badges in the picker (CHAT-CONV-15)
+  get badgeTools() {
+    return t('Tools');
+  },
+  get badgeImages() {
+    return t('Images');
+  },
+  get badgeThinking() {
+    return t('Thinking');
+  },
 };
 
 /** The short reason for "Model switch failed: ..." and the away line (CHAT-MODEL-24, -32). */

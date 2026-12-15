@@ -31,10 +31,18 @@ WORKER_EXECUTOR = "worker"
 #: trims its own to 64 KB; this guards the server against a broken one).
 _MAX_TREE_CHARS = 256 * 1024
 
-#: A job a worker without the server's artifacts can run: it names no
-#: registered strategy (``LabRunRequest.strategy.strategy_id``). Sweeps name
-#: catalog classes only.
-_PORTABLE_SQL = "json_extract(q.params_json, '$.strategy.strategy_id') IS NULL"
+#: Where the rule strategy lives, as a job's params name it.
+RULE_MODULE = "stonks.strategies.rule_based:"
+
+#: A job another machine may run: not one of a registered strategy (its
+#: artifact is on the server), nor of a rule strategy (its earlier checks are
+#: on the server, and the run adds one, REQ-FLOW-HONEST-14). A Studio rule
+#: draft's lab run names no class, only ``kind = 'rule'`` and its spec.
+_PORTABLE_SQL = (
+    "(json_extract(q.params_json, '$.strategy.strategy_id') IS NULL"
+    f" AND instr(q.params_json, '{RULE_MODULE}') = 0"
+    " AND COALESCE(json_extract(q.params_json, '$.kind'), '') != 'rule')"
+)
 
 Outcome = Literal["succeeded", "failed", "cancelled"]
 _OUTCOME_COLUMNS: dict[str, str] = {
@@ -91,7 +99,8 @@ class LabQueue:
         ``worker_id``; its id, or ``None`` when nothing waits.
 
         ``portable_only`` (a remote worker) skips jobs that name a registered
-        strategy: its artifact lives on the server, not on the worker.
+        strategy (its artifact lives on the server, not on the worker) or a
+        rule strategy (so do its earlier checks).
         ``max_running_per_owner`` (the fairness cap, REQ-LAB-PAR-5) skips
         the jobs of a person who already runs that many lab jobs; admins,
         service accounts and ownerless jobs are exempt."""

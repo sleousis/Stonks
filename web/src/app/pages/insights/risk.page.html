@@ -7,6 +7,7 @@
 
 @if (book() === 'none') {
   <app-no-book
+    importCsv
     [message]="'How close your portfolio is to its limits shows here once you have one.' | t"
   />
 } @else {
@@ -61,14 +62,22 @@
           <p class="section-body mine">
             @if (anyYours()) {
               {{ yoursText | t }}
-              <a class="touch-link" routerLink="/going-live" fragment="limits">{{
-                'Change your limits' | t
-              }}</a>
+              @if (canManage()) {
+                <a class="touch-link" routerLink="/going-live" fragment="limits">{{
+                  'Change your limits' | t
+                }}</a>
+              } @else {
+                <app-permission-note permission="portfolio.manage" [action]="changeAction" />
+              }
             } @else {
               {{ 'You have set none of your own.' | t }}
-              <a class="touch-link" routerLink="/going-live" fragment="limits">{{
-                'Set a stricter limit' | t
-              }}</a>
+              @if (canManage()) {
+                <a class="touch-link" routerLink="/going-live" fragment="limits">{{
+                  'Set a stricter limit' | t
+                }}</a>
+              } @else {
+                <app-permission-note permission="portfolio.manage" [action]="setAction" />
+              }
             }
           </p>
           <p class="hint">
