@@ -8,6 +8,8 @@ import { GuardedSection } from '../../shared/ui/guarded-section';
 import { NotificationPrefs } from '../../shared/ui/notification-prefs';
 import { NotificationSettings } from '../../shared/ui/notification-settings';
 import { PageHeader } from '../../shared/ui/page-header';
+import { StrategyMutes } from '../../shared/ui/strategy-mutes';
+import { ChannelHealth } from './channel-health';
 import { DailySummary } from './daily-summary';
 import { FailedDeliveries } from './failed-deliveries';
 import { NotificationsTabs } from './notifications-tabs';
@@ -25,6 +27,7 @@ import { TelegramLink } from './telegram-link';
   selector: 'app-alert-settings-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ChannelHealth,
     GuardedSection,
     RouterLink,
     PageHeader,
@@ -35,6 +38,7 @@ import { TelegramLink } from './telegram-link';
     FailedDeliveries,
     NotificationSettings,
     PushDevices,
+    StrategyMutes,
     TelegramLink,
     TranslatePipe,
   ],
@@ -52,12 +56,14 @@ import { TelegramLink } from './telegram-link';
         <app-notification-settings />
         <app-push-devices />
         <app-notification-prefs [only]="['webhook']" />
+        <app-channel-health />
         <app-failed-deliveries />
       </section>
 
       <section *appSection class="group" aria-labelledby="what-group">
         <h2 id="what-group" class="group-title">{{ 'What reaches you, and when' | t }}</h2>
         <app-notification-prefs [only]="['channels', 'events', 'quiet']" />
+        <app-strategy-mutes />
         <app-daily-summary />
         @if (briefingsOn()) {
           <app-briefing-prefs />

@@ -3063,6 +3063,31 @@ export type ChannelDefaultView = {
 };
 
 /**
+ * ChannelHealthView
+ *
+ * The last delivery that went and the last that failed on one channel,
+ * with a plain reason (REQ-NOTIF-OPS-4).
+ */
+export type ChannelHealthView = {
+    /**
+     * Channel
+     */
+    channel: string;
+    /**
+     * Last Failed At
+     */
+    last_failed_at: string | null;
+    /**
+     * Last Failed Reason
+     */
+    last_failed_reason: string | null;
+    /**
+     * Last Sent At
+     */
+    last_sent_at: string | null;
+};
+
+/**
  * ChannelStateView
  */
 export type ChannelStateView = {
@@ -7802,6 +7827,12 @@ export type FeedItemView = {
      * Title
      */
     title: string;
+    /**
+     * Urgent
+     *
+     * High urgency: the console announces a new one to screen readers.
+     */
+    urgent?: boolean;
 };
 
 /**
@@ -14334,6 +14365,20 @@ export type MonthlyReturn = {
 };
 
 /**
+ * MutedStrategyView
+ */
+export type MutedStrategyView = {
+    /**
+     * Strategy Id
+     */
+    strategy_id: string;
+    /**
+     * Until
+     */
+    until: string;
+};
+
+/**
  * NetExposureSettings
  */
 export type NetExposureSettings = {
@@ -15833,6 +15878,28 @@ export type OutagesView = {
      * Outages
      */
     outages: Array<OutageView>;
+};
+
+/**
+ * OutsideChannelView
+ *
+ * Whether this server can send on one outside channel, and what an
+ * admin must set when it cannot (REQ-NOTIF-PREF-14). Names settings,
+ * never their values.
+ */
+export type OutsideChannelView = {
+    /**
+     * Available
+     */
+    available: boolean;
+    /**
+     * Channel
+     */
+    channel: string;
+    /**
+     * Needs
+     */
+    needs: string;
 };
 
 /**
@@ -17739,6 +17806,20 @@ export type PauseInfo = {
      * Reason
      */
     reason: string;
+};
+
+/**
+ * PauseUpdate
+ *
+ * Pause alerts that are not high urgency (REQ-NOTIF-PREF-10): for an
+ * hour, eight hours, until the next market open after today, or until
+ * you resume. ``null`` resumes now.
+ */
+export type PauseUpdate = {
+    /**
+     * Pause
+     */
+    pause?: '1h' | '8h' | 'next_open' | 'until_resumed' | null;
 };
 
 /**
@@ -19813,6 +19894,18 @@ export type PreferencesView = {
      */
     hide_amounts?: boolean;
     /**
+     * Muted Strategies
+     */
+    muted_strategies?: Array<MutedStrategyView>;
+    /**
+     * Outside Channels
+     */
+    outside_channels?: Array<OutsideChannelView>;
+    /**
+     * Paused Until
+     */
+    paused_until?: string | null;
+    /**
      * Preferences
      */
     preferences: Array<PreferenceItem>;
@@ -19824,6 +19917,10 @@ export type PreferencesView = {
      * Quiet Start
      */
     quiet_start: string | null;
+    /**
+     * Show Setup
+     */
+    show_setup?: boolean;
     /**
      * Timezone
      */
@@ -25950,6 +26047,19 @@ export type StrategyMetadataView = {
      * Required History Bars
      */
     required_history_bars: number;
+};
+
+/**
+ * StrategyMuteUpdate
+ *
+ * Mute or unmute one strategy's alerts on push, Telegram, email and
+ * the webhook (REQ-NOTIF-PREF-2). The Inbox still gets them.
+ */
+export type StrategyMuteUpdate = {
+    /**
+     * Muted
+     */
+    muted: boolean;
 };
 
 /**
@@ -47925,6 +48035,12 @@ export type ListNotificationsData = {
          * page: ids below this
          */
         before_id?: number | null;
+        /**
+         * Category
+         *
+         * only these categories
+         */
+        category?: Array<'signal' | 'order' | 'risk' | 'system' | 'price_alert' | 'event_alert' | 'screen_alert' | 'briefing' | 'fill' | 'deploy'> | null;
     };
     url: '/api/notifications';
 };
@@ -48044,6 +48160,49 @@ export type SetAlertEmailResponses = {
 };
 
 export type SetAlertEmailResponse = SetAlertEmailResponses[keyof SetAlertEmailResponses];
+
+export type GetNotificationChannelHealthData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/notifications/channels/health';
+};
+
+export type GetNotificationChannelHealthErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetNotificationChannelHealthError = GetNotificationChannelHealthErrors[keyof GetNotificationChannelHealthErrors];
+
+export type GetNotificationChannelHealthResponses = {
+    /**
+     * Response Getnotificationchannelhealth
+     *
+     * Successful Response
+     */
+    200: Array<ChannelHealthView>;
+};
+
+export type GetNotificationChannelHealthResponse = GetNotificationChannelHealthResponses[keyof GetNotificationChannelHealthResponses];
 
 export type ClearNotificationsData = {
     body?: never;
@@ -48270,6 +48429,47 @@ export type ResendNotificationResponses = {
 
 export type ResendNotificationResponse = ResendNotificationResponses[keyof ResendNotificationResponses];
 
+export type SetNotificationPauseData = {
+    body: PauseUpdate;
+    path?: never;
+    query?: never;
+    url: '/api/notifications/pause';
+};
+
+export type SetNotificationPauseErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetNotificationPauseError = SetNotificationPauseErrors[keyof SetNotificationPauseErrors];
+
+export type SetNotificationPauseResponses = {
+    /**
+     * Successful Response
+     */
+    200: PreferencesView;
+};
+
+export type SetNotificationPauseResponse = SetNotificationPauseResponses[keyof SetNotificationPauseResponses];
+
 export type GetNotificationPreferencesData = {
     body?: never;
     path?: never;
@@ -48474,6 +48674,93 @@ export type MarkNotificationsReadResponses = {
 };
 
 export type MarkNotificationsReadResponse = MarkNotificationsReadResponses[keyof MarkNotificationsReadResponses];
+
+export type DismissNotificationSetupData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/notifications/setup/dismiss';
+};
+
+export type DismissNotificationSetupErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DismissNotificationSetupError = DismissNotificationSetupErrors[keyof DismissNotificationSetupErrors];
+
+export type DismissNotificationSetupResponses = {
+    /**
+     * Successful Response
+     */
+    200: PreferencesView;
+};
+
+export type DismissNotificationSetupResponse = DismissNotificationSetupResponses[keyof DismissNotificationSetupResponses];
+
+export type SetStrategyMuteData = {
+    body: StrategyMuteUpdate;
+    path: {
+        /**
+         * Strategy Id
+         */
+        strategy_id: string;
+    };
+    query?: never;
+    url: '/api/notifications/strategies/{strategy_id}/mute';
+};
+
+export type SetStrategyMuteErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetStrategyMuteError = SetStrategyMuteErrors[keyof SetStrategyMuteErrors];
+
+export type SetStrategyMuteResponses = {
+    /**
+     * Successful Response
+     */
+    200: PreferencesView;
+};
+
+export type SetStrategyMuteResponse = SetStrategyMuteResponses[keyof SetStrategyMuteResponses];
 
 export type SendTestNotificationData = {
     body?: never;

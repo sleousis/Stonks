@@ -7,7 +7,24 @@ import {
   NOTIFICATION_POLL_MS,
   NotificationFeedService,
   appLink,
+  urgentAnnouncement,
 } from './notification-feed.service';
+import type { FeedItemView } from '../../api/models';
+
+function row(id: number, extra: Partial<FeedItemView> = {}): FeedItemView {
+  return {
+    id,
+    category: 'risk',
+    level: 'warning',
+    title: `Halt ${id}`,
+    message: '',
+    deep_link: null,
+    created_at: '2026-01-05T15:00:00Z',
+    read_at: null,
+    urgent: false,
+    ...extra,
+  };
+}
 import { ToastService } from './toast.service';
 
 const FEED = '/api/notifications';
@@ -75,7 +92,7 @@ describe('NotificationFeedService', () => {
     const { ref, destroy } = fakeDestroyRef();
     feed.watch(ref);
     const first = await read();
-    expect(first.request.urlWithParams).toContain('limit=1');
+    expect(first.request.urlWithParams).toContain('limit=5');
     first.flush({ items: [], unread_count: 3 });
     await pass();
     expect(feed.unread()).toBe(3);
@@ -84,6 +101,35 @@ describe('NotificationFeedService', () => {
     await pass();
     expect(feed.unread()).toBe(4);
     destroy();
+  });
+
+  // REQ-NOTIF-FEED-8: a new urgent row is said in the bell's polite live region.
+  it('announces a new unread urgent row, never the rows of the first read', async () => {
+    setup(POLL_MS);
+    const { ref, destroy } = fakeDestroyRef();
+    feed.watch(ref);
+    (await read()).flush({ items: [row(3, { urgent: true })], unread_count: 1 });
+    await pass();
+    expect(feed.announcement()).toBe('');
+
+    (await read(POLL_MS)).flush({ items: [row(4), row(3, { urgent: true })], unread_count: 2 });
+    await pass();
+    expect(feed.announcement()).toBe('');
+
+    (await read(POLL_MS)).flush({
+      items: [row(6, { urgent: true, read_at: '2026-01-05T15:01:00Z' }), row(5, { urgent: true })],
+      unread_count: 3,
+    });
+    await pass();
+    expect(feed.announcement()).toBe('Urgent notification: Halt 5');
+    destroy();
+  });
+
+  it('words several urgent rows as a count', () => {
+    expect(urgentAnnouncement([])).toBe('');
+    expect(urgentAnnouncement([row(1), row(2)])).toBe(
+      '2 urgent notifications. Open the Inbox to read them.',
+    );
   });
 
   it('pauses while the tab is hidden and reads again on return', async () => {

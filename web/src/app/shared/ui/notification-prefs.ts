@@ -110,6 +110,25 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
               {{ 'Everything always shows in the Inbox. These choose what else reaches you.' | t }}
             </p>
             <app-permission-note permission="notifications.manage" />
+            <!-- REQ-NOTIF-PREF-14: say why the list is short, and what the admin sets. -->
+            @if (inboxOnly(); as missing) {
+              <div class="note" role="note" data-testid="inbox-only">
+                <p>
+                  {{
+                    'Only the Inbox works on this server for now, plus a webhook if you add one. Push, email and Telegram are not set up, so alerts cannot reach your phone or mail yet.'
+                      | t
+                  }}
+                </p>
+                <p>{{ 'To turn them on, an admin sets these on the server:' | t }}</p>
+                <ul class="needs">
+                  @for (n of missing; track n.channel) {
+                    <li>
+                      {{ channelLabel(n.channel) }}: <code class="num">{{ n.needs }}</code>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
             @if (offered().length === 0) {
               <p class="note">
                 {{ 'This server has no push, email or webhook delivery set up yet.' | t }}
@@ -123,7 +142,7 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
               </p>
             } @else {
               <div class="grid-scroll">
-                <table class="grid">
+                <table class="grid" data-testid="prefs-grid">
                   <caption class="visually-hidden">
                     {{
                       'Alert types by channel' | t
@@ -153,6 +172,10 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                         @for (c of channels(); track c) {
                           <td>
                             <label class="cell">
+                              <!-- Shown only when the grid stacks on a narrow phone. -->
+                              <span class="cell-channel" aria-hidden="true">{{
+                                channelLabel(c)
+                              }}</span>
                               <input
                                 type="checkbox"
                                 role="switch"
@@ -644,6 +667,52 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
       height: 22px;
       accent-color: var(--accent);
     }
+    .cell-channel {
+      display: none;
+    }
+    .needs {
+      margin: var(--space-1) 0 0;
+      padding-left: var(--space-5);
+    }
+    /* REQ-NOTIF-PREF-15: at 320px the grid stacks to one column. Each alert
+       is a block, each channel a row of its own with its name beside the switch. */
+    @media (max-width: 30rem) {
+      .grid,
+      .grid tbody,
+      .grid tr,
+      .grid th,
+      .grid td {
+        display: block;
+        width: 100%;
+      }
+      .grid thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .grid tr {
+        padding: var(--space-2) 0;
+        border-bottom: 1px solid var(--rule);
+      }
+      .grid th,
+      .grid td {
+        padding: 0;
+        border-bottom: 0;
+        text-align: left;
+      }
+      .cell {
+        display: flex;
+        justify-content: space-between;
+        width: 100%;
+      }
+      .cell-channel {
+        display: inline;
+        color: var(--ink-2);
+      }
+    }
     .more-fold > summary {
       cursor: pointer;
       list-style: none;
@@ -775,6 +844,15 @@ export class NotificationPrefs {
   protected readonly offered = computed(
     () => this.view()?.channels.filter((c) => !HIDDEN.has(c)) ?? [],
   );
+  /**
+   * The outside channels this server cannot send on, when it can send on
+   * none of them: only the Inbox works (REQ-NOTIF-PREF-14). Null otherwise.
+   */
+  protected readonly inboxOnly = computed(() => {
+    const outside = this.view()?.outside_channels ?? [];
+    if (!outside.length || outside.some((c) => c.available)) return null;
+    return outside;
+  });
   /** Your Telegram link, read only when the grid could show a Telegram column. */
   private readonly telegramLink = resource({
     params: () =>

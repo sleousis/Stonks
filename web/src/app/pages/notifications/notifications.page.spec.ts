@@ -13,7 +13,7 @@ import {
 } from '../../core/notify/notification-feed.service';
 import { nextRequest, tick } from '../../../testing/http';
 import { componentCss, rulesFor } from '../../../testing/styles';
-import { FEED_PAGE, NotificationFeed } from './notification-feed';
+import { FEED_PAGE, NotificationFeed, kindCategories } from './notification-feed';
 import { NotificationsPage, inboxStandfirst } from './notifications.page';
 
 @Component({ template: '' })
@@ -71,11 +71,19 @@ describe('NotificationsPage', () => {
 
   afterEach(() => http.verify());
 
-  async function render(feed: FeedView = FEED) {
+  const OUTSIDE = [
+    { channel: 'webpush', available: true, needs: 'STONKS_VAPID_PUBLIC_KEY' },
+    { channel: 'email', available: false, needs: 'STONKS_SMTP_HOST' },
+    { channel: 'telegram', available: true, needs: 'STONKS_TELEGRAM_BOT_TOKEN' },
+  ];
+
+  async function render(feed: FeedView = FEED, prefs: object = { show_setup: false }) {
     fixture = TestBed.createComponent(NotificationsPage);
     fixture.detectChanges();
     const req = await nextRequest(http, '/api/notifications');
     req.flush(feed);
+    // The setup card reads the preferences of anyone who may set their own.
+    if (allowed) (await nextRequest(http, '/api/notifications/preferences')).flush(prefs);
     await tick();
     fixture.detectChanges();
     return { el: fixture.nativeElement as HTMLElement, req };
@@ -246,6 +254,87 @@ describe('NotificationsPage', () => {
     expect(el.textContent).toContain('Fresh unread');
     expect(el.textContent).not.toContain('Stale older');
     expect(items(el).length).toBe(1);
+  });
+
+  // REQ-NOTIF-FEED-6
+  it('filters by kind, and orders take fills with them', async () => {
+    const { el } = await render();
+    const select = el.querySelector<HTMLSelectElement>('[data-testid=feed-kind]')!;
+    expect([...select.options].map((o) => o.textContent?.trim())).toEqual([
+      'All kinds',
+      'Signals',
+      'Orders and fills',
+      'Risk alerts',
+      'System',
+      'Price alerts',
+      'Upcoming events',
+      'Screen alerts',
+    ]);
+    select.value = 'order';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const req = await nextRequest(http, '/api/notifications');
+    expect(req.request.urlWithParams).toContain('category=order');
+    expect(req.request.urlWithParams).toContain('category=fill');
+    req.flush({ items: [], unread_count: 1 });
+    await settle();
+    expect(el.textContent).toContain('None of this kind');
+    button(el, 'Show all kinds')!.click();
+    fixture.detectChanges();
+    const all = await nextRequest(http, '/api/notifications');
+    expect(all.request.urlWithParams).not.toContain('category=');
+    all.flush(FEED);
+    await settle();
+  });
+
+  it('maps each kind to its categories', () => {
+    expect(kindCategories('all')).toBeUndefined();
+    expect(kindCategories('system')).toEqual(['system', 'briefing', 'deploy']);
+    expect(kindCategories('price')).toEqual(['price_alert']);
+  });
+
+  // REQ-NOTIF-FEED-13: a category is a word, never only a glyph or a colour,
+  // and every action is a native button or link.
+  it('names each category in words and keeps actions keyboard reachable', async () => {
+    const { el } = await render();
+    for (const li of items(el)) {
+      expect(li.querySelector('app-category-glyph')?.getAttribute('aria-hidden')).toBe('true');
+      expect(li.querySelector('.category')?.textContent?.trim()).toMatch(/^(Order|Risk)$/);
+    }
+    const actions = el.querySelectorAll('.feed .buttons > *');
+    expect(actions.length).toBeGreaterThan(0);
+    actions.forEach((a) => expect(['BUTTON', 'A']).toContain(a.tagName));
+    // The unread state is a word too, not only the tint.
+    expect(items(el)[0].querySelector('.unread-tag')?.textContent?.trim()).toBe('Unread');
+  });
+
+  // REQ-NOTIF-PREF-13
+  it('shows the setup card with the channels this server has, and skips it for good', async () => {
+    const { el } = await render(FEED, { show_setup: true, outside_channels: OUTSIDE });
+    const card = el.querySelector<HTMLElement>('[data-testid=setup-card]')!;
+    expect(card.textContent).toContain('Everything always lands here in your Inbox');
+    const steps = [...card.querySelectorAll('a')].map((a) => a.textContent?.trim());
+    expect(steps).toEqual(['Turn on push on this device', 'Link Telegram']);
+    expect(card.querySelector('a')!.getAttribute('href')).toBe(
+      '/notifications/settings#notify-title',
+    );
+    button(card, 'Skip for now')!.click();
+    (await nextRequest(http, '/api/notifications/setup/dismiss', 'POST')).flush({
+      show_setup: false,
+    });
+    await settle();
+    expect(el.querySelector('[data-testid=setup-card]')).toBeNull();
+  });
+
+  it('shows no setup card once a channel is set', async () => {
+    const { el } = await render(FEED, { show_setup: false, outside_channels: OUTSIDE });
+    expect(el.querySelector('[data-testid=setup-card]')).toBeNull();
+  });
+
+  it('shows no setup card when the server has no outside channel', async () => {
+    const none = OUTSIDE.map((c) => ({ ...c, available: false }));
+    const { el } = await render(FEED, { show_setup: true, outside_channels: none });
+    expect(el.querySelector('[data-testid=setup-card]')).toBeNull();
   });
 
   it('shows the filter as a radio group', async () => {

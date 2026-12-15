@@ -71,7 +71,11 @@ def test_writes_outbox_alert_and_one_delivery_per_device(state, users, router):
     [alert] = state.sql("SELECT * FROM alerts WHERE id = ?", [row["alert_id"]])
     assert alert["user_id"] == alice and alert["category"] == "order"
     assert alert["title"] == "Order filled" and alert["read_at"] is None
-    assert json.loads(alert["context_json"]) == {"deep_link": "/orders", "notification_id": nid}
+    assert json.loads(alert["context_json"]) == {
+        "deep_link": "/orders",
+        "notification_id": nid,
+        "urgency": "normal",
+    }
     ds = _deliveries(state, alice)
     assert [(d["channel"], d["target_id"], d["status"]) for d in ds] == [
         ("webpush", "psh_1", "pending"),

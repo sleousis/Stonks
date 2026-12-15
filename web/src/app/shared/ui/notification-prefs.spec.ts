@@ -9,6 +9,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { nextRequest, tick } from '../../../testing/http';
 import { NotificationPrefs } from './notification-prefs';
+import { componentCss } from '../../../testing/styles';
 import { provideFakeCalendars } from '../../../testing/fake-calendars';
 
 const VIEW: PreferencesView = {
@@ -561,5 +562,66 @@ describe('NotificationPrefs', () => {
     expect(error).not.toHaveBeenCalled();
     fixture.detectChanges();
     expect(button(el, 'Send a test notification')!.disabled).toBe(false);
+  });
+
+  // REQ-NOTIF-PREF-15: each switch names alert and channel; its on or off
+  // state is the switch's own (role switch, checked), read with the name.
+  it('names every switch by alert and channel, with its state as a switch', async () => {
+    const el = await render();
+    const inputs = [...el.querySelectorAll<HTMLInputElement>('label.cell input')];
+    expect(inputs.length).toBeGreaterThan(0);
+    for (const input of inputs) {
+      expect(input.getAttribute('role')).toBe('switch');
+      const label = input.closest('label')!;
+      // The visible channel word is for the stacked phone layout only.
+      expect(label.querySelector('.cell-channel')?.getAttribute('aria-hidden')).toBe('true');
+      expect(label.querySelector('.visually-hidden')?.textContent).toMatch(/^.+ by Push$/);
+    }
+    expect(box(el, 'Orders by Push').checked).toBe(false);
+  });
+
+  it('stacks the grid to one column on a narrow phone', () => {
+    const css = componentCss(NotificationPrefs);
+    expect(css).toMatch(/@media \(max-width: ?30rem\)/);
+    const narrow = css.slice(css.search(/@media \(max-width: ?30rem\)/));
+    expect(narrow).toMatch(/\.grid tr[^{]*\{[^}]*display: ?block/);
+    expect(narrow).toMatch(/\.cell-channel\s*\{[^}]*display: ?inline/);
+  });
+
+  // REQ-NOTIF-PREF-14
+  it('says only the Inbox works and names what the admin sets when no outside channel can send', async () => {
+    const el = await render({
+      ...VIEW,
+      outside_channels: [
+        {
+          channel: 'webpush',
+          available: false,
+          needs: 'STONKS_VAPID_PUBLIC_KEY and STONKS_VAPID_PRIVATE_KEY',
+        },
+        { channel: 'email', available: false, needs: 'STONKS_SMTP_HOST and STONKS_SMTP_FROM' },
+        { channel: 'telegram', available: false, needs: 'STONKS_TELEGRAM_BOT_TOKEN' },
+      ],
+    });
+    const note = el.querySelector('[data-testid=inbox-only]')!;
+    expect(note.textContent).toContain('Only the Inbox works on this server');
+    const needs = [...note.querySelectorAll('li')].map((li) =>
+      li.textContent?.replace(/\s+/g, ' ').trim(),
+    );
+    expect(needs).toEqual([
+      'Push: STONKS_VAPID_PUBLIC_KEY and STONKS_VAPID_PRIVATE_KEY',
+      'Email: STONKS_SMTP_HOST and STONKS_SMTP_FROM',
+      'Telegram: STONKS_TELEGRAM_BOT_TOKEN',
+    ]);
+  });
+
+  it('says nothing about setup when one outside channel can send', async () => {
+    const el = await render({
+      ...VIEW,
+      outside_channels: [
+        { channel: 'webpush', available: true, needs: 'x' },
+        { channel: 'email', available: false, needs: 'y' },
+      ],
+    });
+    expect(el.querySelector('[data-testid=inbox-only]')).toBeNull();
   });
 });

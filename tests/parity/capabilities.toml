@@ -1622,6 +1622,24 @@ cli = { limited = "personal settings stay in the console" }
 mcp = { limited = "an agent must never redirect or silence alerts" }
 
 [[capability]]
+id = "notifications.pause"
+domain = "notifications"
+title = "Pause alerts that are not urgent, mute one strategy, skip the first-time setup card"
+routes = ["PUT /api/notifications/pause", "PUT /api/notifications/strategies/{strategy_id}/mute", "POST /api/notifications/setup/dismiss"]
+console = ["setNotificationPause", "setStrategyMute", "dismissNotificationSetup"]
+cli = { limited = "personal settings stay in the console" }
+mcp = { limited = "an agent must never delay or silence alerts" }
+
+[[capability]]
+id = "notifications.health"
+domain = "notifications"
+title = "The last delivery and the last failure per channel"
+routes = ["GET /api/notifications/channels/health"]
+console = "getNotificationChannelHealth"
+cli = { limited = "a personal list lives in the console" }
+mcp = { limited = "checking a channel works is a person's check" }
+
+[[capability]]
 id = "notifications.digest"
 domain = "notifications"
 title = "Daily summary per category and the 7 day counts"

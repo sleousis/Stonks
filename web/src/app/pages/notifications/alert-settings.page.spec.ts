@@ -6,7 +6,7 @@ import type { PreferencesView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { DEVICE_INFO, NOTIFICATION_API } from '../../core/pwa/notification-permission.service';
-import { page, tick } from '../../../testing/http';
+import { nextRequest, page, tick } from '../../../testing/http';
 import { provideFakeCalendars } from '../../../testing/fake-calendars';
 import { AlertSettingsPage } from './alert-settings.page';
 
@@ -19,6 +19,25 @@ const VIEW: PreferencesView = {
   webhook: null,
   event_alerts: [{ topic: 'earnings', label: 'Earnings coming up', enabled: true }],
 };
+
+const HEALTH = [
+  {
+    channel: 'email',
+    last_sent_at: null,
+    last_failed_at: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+    last_failed_reason: 'The service refused the message.',
+  },
+  {
+    channel: 'webpush',
+    last_sent_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+    last_failed_at: null,
+    last_failed_reason: null,
+  },
+];
+const SUBS = [
+  { id: 'sub_1', strategy_id: 'momentum', strategy_name: 'Momentum', portfolio_id: 'pf_1' },
+  { id: 'sub_2', strategy_id: 'momentum', strategy_name: 'Momentum', portfolio_id: 'pf_2' },
+];
 
 describe('AlertSettingsPage', () => {
   let http: HttpTestingController;
@@ -68,6 +87,14 @@ describe('AlertSettingsPage', () => {
       )) {
         req.flush({ send_time: '18:00', timezone: 'UTC', categories: [] });
       }
+      for (const req of http.match((r) =>
+        r.url.split('?')[0].endsWith('/api/notifications/channels/health'),
+      )) {
+        req.flush(HEALTH);
+      }
+      for (const req of http.match((r) => r.url.split('?')[0].endsWith('/api/subscriptions'))) {
+        req.flush(page(SUBS));
+      }
       for (const req of http.match((r) => r.url.split('?')[0].endsWith('/api/telegram/link'))) {
         req.flush({ bot_configured: false, bot_enabled: false, linked: false });
       }
@@ -93,9 +120,11 @@ describe('AlertSettingsPage', () => {
       'Push on this device',
       'Your devices',
       'More channels',
+      'Last deliveries',
       'Which alerts go where',
       'Upcoming events',
       'Quiet hours',
+      'Strategies you follow',
       'Daily summary',
       'Price alerts',
     ]);
@@ -113,5 +142,35 @@ describe('AlertSettingsPage', () => {
     const el = await render();
     const tabs = [...el.querySelectorAll('.tabs a')].map((a) => a.textContent?.trim());
     expect(tabs).toEqual(['Inbox', 'Price alerts', 'Delivery']);
+  });
+
+  // REQ-NOTIF-OPS-4
+  it('shows the last delivery and the last failure per channel in plain words', async () => {
+    const el = await render();
+    const rows = [...el.querySelectorAll('[data-testid=channel-health]')].map((li) =>
+      li.textContent?.replace(/\s+/g, ' ').trim(),
+    );
+    expect(rows[0]).toContain('Email');
+    expect(rows[0]).toContain('Nothing sent yet');
+    expect(rows[0]).toContain('Last failed 2h ago: The service refused the message.');
+    expect(rows[1]).toContain('Last sent 5m ago');
+    expect(rows[1]).not.toContain('failed');
+  });
+
+  // REQ-NOTIF-PREF-2
+  it('mutes a followed strategy from the alert settings, once per strategy', async () => {
+    const el = await render();
+    const switches = [...el.querySelectorAll<HTMLInputElement>('app-strategy-mutes input')];
+    expect(switches.length).toBe(1);
+    expect(switches[0].closest('label')?.textContent).toContain('Mute Momentum');
+    switches[0].checked = true;
+    switches[0].dispatchEvent(new Event('change'));
+    const req = await nextRequest(http, '/api/notifications/strategies/momentum/mute', 'PUT');
+    expect(req.request.body).toEqual({ muted: true });
+    req.flush({
+      ...VIEW,
+      muted_strategies: [{ strategy_id: 'momentum', until: '9999-12-31T00:00:00Z' }],
+    });
+    await tick();
   });
 });

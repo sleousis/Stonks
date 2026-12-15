@@ -1,7 +1,10 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Injectable, InjectionToken, inject, signal } from '@angular/core';
 
+import type { FeedItemView } from '../../api/models';
 import { NotificationsService } from '../../api/notifications.service';
+import { t } from '../i18n/translate';
+import { privateText } from '../privacy/amounts';
 
 /** How often the bell re-reads the unread count while the tab is visible. 0 turns polling off. */
 export const NOTIFICATION_POLL_MS = new InjectionToken<number>('NOTIFICATION_POLL_MS', {
@@ -14,11 +17,27 @@ export function appLink(link: string | null | undefined): string | null {
   return link && link.startsWith('/') && !link.startsWith('//') ? link : null;
 }
 
+/** How many of the newest rows each poll reads, to spot new urgent ones. */
+export const NOTIFICATION_PEEK = 5;
+
+/**
+ * What the live region says about new urgent rows (REQ-NOTIF-FEED-8): the
+ * title of one, or how many when several came at once. Empty for none.
+ */
+export function urgentAnnouncement(rows: readonly FeedItemView[]): string {
+  if (rows.length === 0) return '';
+  if (rows.length === 1) {
+    return t('Urgent notification: {title}', { title: privateText(t(rows[0].title)) });
+  }
+  return t('{n} urgent notifications. Open the Inbox to read them.', { n: rows.length });
+}
+
 /**
  * The unread notification count, shared by the bell (top bar and sidebar)
  * and the notifications page. Polls quietly (no error toasts) while the tab
  * is visible, pauses while it is hidden, and refreshes on return and after
- * any mark-read.
+ * any mark-read. A poll that finds a new unread urgent row puts a line in
+ * `announcement` for the bell's polite live region, without moving focus.
  */
 @Injectable({ providedIn: 'root' })
 export class NotificationFeedService {
@@ -28,6 +47,9 @@ export class NotificationFeedService {
 
   private readonly count = signal(0);
   private readonly lastOpened = signal<number | null>(null);
+  private readonly said = signal('');
+  /** The newest row id seen; null until the first read, which only sets it. */
+  private newestSeen: number | null = null;
   private watchers = 0;
   /** Numbers each read; a count set after a read started wins over it. */
   private sequence = 0;
@@ -38,6 +60,8 @@ export class NotificationFeedService {
   readonly unread = this.count.asReadonly();
   /** The notification a link outside the console opened last. */
   readonly opened = this.lastOpened.asReadonly();
+  /** The live region's line about new urgent notifications (REQ-NOTIF-FEED-8). */
+  readonly announcement = this.said.asReadonly();
 
   /**
    * Keep the count fresh until `destroyRef` goes. Several watchers (two
@@ -61,9 +85,10 @@ export class NotificationFeedService {
   async refresh(): Promise<void> {
     const mine = ++this.sequence;
     try {
-      const unread = (await this.api.feed({ limit: 1 }, true)).unread_count;
+      const page = await this.api.feed({ limit: NOTIFICATION_PEEK }, true);
+      this.notice(page.items);
       // A newer read or a mark-read since this one started knows better.
-      if (mine === this.sequence) this.count.set(unread);
+      if (mine === this.sequence) this.count.set(page.unread_count);
     } catch {
       // Offline or signed out: keep what we had, say nothing.
     }
@@ -94,6 +119,16 @@ export class NotificationFeedService {
     } catch {
       // Offline or signed out: the row stays unread.
     }
+  }
+
+  /** Announce unread urgent rows newer than the newest seen before. */
+  private notice(items: readonly FeedItemView[]): void {
+    const newest = items.reduce((max, n) => Math.max(max, n.id), 0);
+    const before = this.newestSeen;
+    this.newestSeen = Math.max(before ?? 0, newest);
+    if (before === null) return; // the first read: nothing is new yet
+    const fresh = items.filter((n) => n.id > before && n.urgent && !n.read_at);
+    if (fresh.length) this.said.set(urgentAnnouncement(fresh));
   }
 
   private visible(): boolean {

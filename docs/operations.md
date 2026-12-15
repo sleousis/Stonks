@@ -804,6 +804,10 @@ Quiet hours hold everything but high urgency. Only halts, rejected orders, drift
 
 Anyone can get a category as one **daily summary** (Alert settings, 18:00 in their time zone until they pick a time). The router writes the feed row at once and holds the rest for the `notification_digest` job, which sends one summary per category. High urgency is never held. The same panel counts what each category sent in the last 7 days. **Mute this strategy for a day** (a Telegram button) stops one strategy's alerts on every channel, again with the feed row kept and high urgency let through.
 
+**Pause alerts** (the bell menu) holds everything but high urgency for 1 hour, 8 hours, until the next NYSE open after today, or until the person resumes (`PUT /api/notifications/pause`, `notification_settings.paused_until`). While paused, an alert writes its feed row only. **Mute** on a strategy's Follow panel or under Alert settings, Strategies you follow, mutes one strategy until it is unmuted (`PUT /api/notifications/strategies/{id}/mute`), the same mute the Telegram button sets for a day.
+
+A person no outside channel reaches yet (no push device, Telegram link, webhook, alert address or email switch) sees one setup card on the Inbox until they set one or skip it. When the server can send on none of push, email and Telegram, Which alerts go where says so and names the settings an admin must set. Alert settings, Last deliveries, shows per channel the last alert that went and the last that failed, with a plain reason. The raw error stays in the logs.
+
 A delivery that went dead shows under Alert settings, Not delivered, for 30 days. **Send again** queues it as a fresh message on the same channel, once a minute per person.
 
 Alert mail carries the RFC 8058 one-click unsubscribe headers when `[notify.outbox] public_base_url` is an `https` address and `STONKS_SECRET_KEYS` is set. The link turns email off for that category only, with no sign-in. The mail client must be able to reach the address, so a private install offers the header but only clients on its network can use it.

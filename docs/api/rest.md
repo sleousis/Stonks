@@ -609,16 +609,20 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/notifications` | List Notifications | sign-in |  | [FeedView](#feedview) |
 | PUT | `/api/notifications/alert-email` | Set Alert Email | `notifications.self` | [AlertEmailUpdate](#alertemailupdate) | [PreferencesView](#preferencesview) |
 | DELETE | `/api/notifications/alert-email` | Clear Alert Email | `notifications.self` |  | [PreferencesView](#preferencesview) |
+| GET | `/api/notifications/channels/health` | Channel Health | sign-in |  | list[[ChannelHealthView](#channelhealthview)] |
 | POST | `/api/notifications/clear` | Clear Notifications | `data.read` |  | [MarkReadView](#markreadview) |
 | GET | `/api/notifications/digest` | Get Digest | sign-in |  | [DigestView](#digestview) |
 | PUT | `/api/notifications/digest` | Set Digest | `notifications.self` | [DigestUpdate](#digestupdate) | [DigestView](#digestview) |
 | GET | `/api/notifications/failed` | List Failed | sign-in |  | [Page_FailedDeliveryView_](#page_faileddeliveryview_) |
 | POST | `/api/notifications/failed/{delivery_id}/resend` | Resend Failed | `data.read` |  | [ResendView](#resendview) |
+| PUT | `/api/notifications/pause` | Set Pause | `notifications.self` | [PauseUpdate](#pauseupdate) | [PreferencesView](#preferencesview) |
 | GET | `/api/notifications/preferences` | Get Preferences | sign-in |  | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/preferences` | Update Preferences | `notifications.manage` | [PreferencesUpdate](#preferencesupdate) | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/privacy` | Set Notification Privacy | `notifications.self` | [PrivacyUpdate](#privacyupdate) | [PreferencesView](#preferencesview) |
 | PUT | `/api/notifications/quiet-hours` | Set Quiet Hours | `notifications.self` | [QuietHoursUpdate](#quiethoursupdate) | [PreferencesView](#preferencesview) |
 | POST | `/api/notifications/read` | Mark Read | `data.read` | [MarkReadRequest](#markreadrequest) | [MarkReadView](#markreadview) |
+| POST | `/api/notifications/setup/dismiss` | Dismiss Setup | `notifications.self` |  | [PreferencesView](#preferencesview) |
+| PUT | `/api/notifications/strategies/{strategy_id}/mute` | Set Strategy Mute | `notifications.self` | [StrategyMuteUpdate](#strategymuteupdate) | [PreferencesView](#preferencesview) |
 | POST | `/api/notifications/test` | Send Test | `data.read` |  | [TestNotificationView](#testnotificationview) |
 | POST | `/api/notifications/unsubscribe` | Unsubscribe Email | `public` |  |  |
 | PUT | `/api/notifications/webhook` | Set Webhook | `notifications.manage` | [WebhookUpdate](#webhookupdate) | [PreferencesView](#preferencesview) |
@@ -2305,6 +2309,17 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | `channel` | string | yes |  |
 | `default_enabled` | boolean | yes |  |
 | `fallback` | boolean | yes |  |
+
+### ChannelHealthView
+
+The last delivery that went and the last that failed on one channel, with a plain reason (REQ-NOTIF-OPS-4).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `channel` | string | yes |  |
+| `last_failed_at` | date-time \| null | yes |  |
+| `last_failed_reason` | string \| null | yes |  |
+| `last_sent_at` | date-time \| null | yes |  |
 
 ### ChannelStateView
 
@@ -4062,6 +4077,7 @@ One go-live check that failed (``GoLiveCheck`` without ``passed``).
 | `portfolio_id` | string \| null | no | The portfolio the notification is about, if any. |
 | `read_at` | date-time \| null | yes |  |
 | `title` | string | yes |  |
+| `urgent` | boolean | no | High urgency: the console announces a new one to screen readers. |
 
 ### FeedView
 
@@ -6268,6 +6284,13 @@ The admin's model block (CHAT-MODEL-33).
 | `start_day` | date \| null | no | The first date the return covers; null without a return. |
 | `value` | number \| null | yes |  |
 
+### MutedStrategyView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `strategy_id` | string | yes |  |
+| `until` | date-time | yes |  |
+
 ### NetExposureSettings
 
 | Field | Type | Required | Description |
@@ -6796,6 +6819,16 @@ What is down now that a signed-in person should know about.
 |-------|------|----------|-------------|
 | `checked_at` | date-time | yes |  |
 | `outages` | list[[OutageView](#outageview)] | yes |  |
+
+### OutsideChannelView
+
+Whether this server can send on one outside channel, and what an admin must set when it cannot (REQ-NOTIF-PREF-14). Names settings, never their values.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `available` | boolean | yes |  |
+| `channel` | string | yes |  |
+| `needs` | string | yes |  |
 
 ### OvertradingView
 
@@ -7564,6 +7597,14 @@ An earlier return series of the portfolio, kept readable after a move between pa
 | `by` | string | yes |  |
 | `reason` | string | yes |  |
 
+### PauseUpdate
+
+Pause alerts that are not high urgency (REQ-NOTIF-PREF-10): for an hour, eight hours, until the next market open after today, or until you resume. ``null`` resumes now.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `pause` | "1h" \| "8h" \| "next_open" \| "until_resumed" \| null | no |  |
+
 ### PausedBookView
 
 | Field | Type | Required | Description |
@@ -8236,9 +8277,13 @@ Only what is given changes.
 | `economic_alerts` | [EconomicAlertsView](#economicalertsview) \| null | no |  |
 | `event_alerts` | list[[EventAlertSwitchView](#eventalertswitchview)] | no |  |
 | `hide_amounts` | boolean | no |  |
+| `muted_strategies` | list[[MutedStrategyView](#mutedstrategyview)] | no |  |
+| `outside_channels` | list[[OutsideChannelView](#outsidechannelview)] | no |  |
+| `paused_until` | date-time \| null | no |  |
 | `preferences` | list[[PreferenceItem](#preferenceitem)] | yes |  |
 | `quiet_end` | string \| null | yes |  |
 | `quiet_start` | string \| null | yes |  |
+| `show_setup` | boolean | no |  |
 | `timezone` | string | yes |  |
 | `webhook` | string \| null | yes |  |
 | `webhook_signed` | boolean | no |  |
@@ -10524,6 +10569,14 @@ The strategy's hypothesis card and capability hooks (BL-26).
 | `label_horizon_bars` | integer | yes |  |
 | `premise` | "trend" \| "mean_reversion" \| "none" | yes |  |
 | `required_history_bars` | integer | yes |  |
+
+### StrategyMuteUpdate
+
+Mute or unmute one strategy's alerts on push, Telegram, email and the webhook (REQ-NOTIF-PREF-2). The Inbox still gets them.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `muted` | boolean | yes |  |
 
 ### StrategyProvenance
 
