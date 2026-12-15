@@ -172,10 +172,38 @@ def render_factor_section(sheet: Any) -> str:
     )
     return (
         f'<section>{head}<div class="tiles">{tiles}</div>'
-        f"<h3>IC per horizon</h3>{ic_table}"
+        f"<h3>IC per horizon</h3>{ic_table}{_costs_section(sheet)}"
         f"<h3>Mean forward return per bucket (Q1 lowest values)</h3>{q_table}"
         f"{_provenance_section(sheet)}"
         f"{_curves(sheet)}{alpha}{_group_tables(sheet)}{_monthly_section(sheet)}</section>"
+    )
+
+
+def _costs_section(sheet: Any) -> str:
+    """The long-short book before and after the cost model (REQ-UNIV-FAC-9)."""
+    net = getattr(sheet, "spread_after_costs", None)
+    if net is None:
+        return ""
+    rows = [
+        [
+            e(net.period_bars),
+            e(_p(net.gross_mean)),
+            e(_p(net.cost_mean)),
+            e(_p(net.net_mean)),
+            e(_f(net.net_t, "{:+.2f}")),
+            e(_p(net.net_annual)),
+        ]
+    ]
+    return (
+        "<h3>Best minus worst bucket after costs</h3>"
+        f'<p class="muted">Held {e(net.period_bars)} bars at a time. Each period both legs '
+        f"replace {e(_f(net.long_turnover, '{:.0%}'))} and "
+        f"{e(_f(net.short_turnover, '{:.0%}'))} of their names at "
+        f"{e(_f(net.one_way_cost_bps, '{:.1f}'))} bps a trade ({e(net.asset_class)} spread "
+        "and fees, impact left out).</p>"
+        + table(
+            ["bars", "before costs", "costs", "after costs", "t", "after costs a year"], rows, ""
+        )
     )
 
 

@@ -52,6 +52,24 @@ export function bucketLabel(i: number, n: number): string {
   return `Q${i + 1}`;
 }
 
+/** One curve of the cumulative chart, told in figures. */
+export interface CurveRow {
+  label: string;
+  end: number | null;
+  low: number | null;
+  high: number | null;
+}
+
+function curveRow(label: string, values: readonly (number | null)[]): CurveRow {
+  const known = values.filter((v): v is number => v != null && Number.isFinite(v));
+  return {
+    label,
+    end: known.at(-1) ?? null,
+    low: known.length ? Math.min(...known) : null,
+    high: known.length ? Math.max(...known) : null,
+  };
+}
+
 /** Colours of the bucket curves: bottom loss, top gain, the rest muted. */
 function bucketColor(i: number, n: number): ChartSeries['color'] {
   if (i === 0) return 'loss';
@@ -102,6 +120,14 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
         [value]="pct(r.alpha_beta?.alpha_annual, true)"
       />
       <app-stat-tile label="Beta" [value]="num(r.alpha_beta?.beta)" />
+      @if (r.spread_after_costs; as net) {
+        <app-stat-tile
+          [label]="'After costs a year' | t"
+          [help]="false"
+          [value]="pct(net.net_annual, true)"
+          [detail]="'Best minus worst bucket' | t"
+        />
+      }
     </div>
     <p class="explain prose">
       {{ directionLine() }}
@@ -195,6 +221,46 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
       </section>
     }
 
+    @if (r.spread_after_costs; as net) {
+      <section aria-labelledby="ts-costs-title">
+        <h3 id="ts-costs-title">{{ 'After costs' | t }}</h3>
+        <p class="muted small">
+          {{
+            'The book that buys the best bucket and sells the worst, held {bars} at a time. Each time it swaps {long} of the names it buys and {short} of the names it sells, at {cost} a trade in spread and fees. The first three figures are the average of one hold. The price move from large orders is left out.'
+              | t
+                : {
+                    bars: bars(net.period_bars),
+                    long: pct(net.long_turnover),
+                    short: pct(net.short_turnover),
+                    cost: bps(net.one_way_cost_bps),
+                  }
+          }}
+        </p>
+        <dl class="facts">
+          <div>
+            <dt>{{ 'Before costs' | t }}</dt>
+            <dd class="num"><app-value [text]="pct(net.gross_mean, true)" /></dd>
+          </div>
+          <div>
+            <dt>{{ 'Costs' | t }}</dt>
+            <dd class="num"><app-value [text]="pct(negate(net.cost_mean), true)" /></dd>
+          </div>
+          <div>
+            <dt>{{ 'After costs' | t }}</dt>
+            <dd class="num"><app-value [text]="pct(net.net_mean, true)" /></dd>
+          </div>
+          <div>
+            <dt>{{ 'After costs a year' | t }}</dt>
+            <dd class="num"><app-value [text]="pct(net.net_annual, true)" /></dd>
+          </div>
+          <div>
+            <dt>{{ 'After costs t-stat' | t }}</dt>
+            <dd class="num"><app-value [text]="num(net.net_t)" /></dd>
+          </div>
+        </dl>
+      </section>
+    }
+
     @if (curves().length) {
       <section aria-labelledby="ts-curves-title">
         <h3 id="ts-curves-title">{{ 'Cumulative return per bucket' | t }}</h3>
@@ -211,6 +277,29 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
           <span class="swatch muted"></span>
           {{ 'Buckets in between' | t }}
         </p>
+        <details class="as-table">
+          <summary>
+            <span class="disclosure-chev" aria-hidden="true"></span
+            >{{ 'Show the curves as a table' | t }}
+          </summary>
+          <app-data-table
+            [caption]="'Cumulative return per bucket' | t"
+            [rows]="curveRows()"
+            [columns]="curveColumns"
+            [rowKey]="curveKey"
+            [pageSize]="0"
+          >
+            <ng-template appCell="end" [appCellOf]="curveRows()" let-row>
+              <span class="num"><app-value [text]="pct(row.end, true)" /></span>
+            </ng-template>
+            <ng-template appCell="low" [appCellOf]="curveRows()" let-row>
+              <span class="num"><app-value [text]="pct(row.low, true)" /></span>
+            </ng-template>
+            <ng-template appCell="high" [appCellOf]="curveRows()" let-row>
+              <span class="num"><app-value [text]="pct(row.high, true)" /></span>
+            </ng-template>
+          </app-data-table>
+        </details>
       </section>
     }
 
@@ -220,9 +309,9 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
         <p class="muted small">
           {{
             r.size_basis === 'market_cap'
-              ? ('Does it work everywhere, or only in one corner? Sectors and asset classes are today’s labels. Size is market cap.'
+              ? ('Does it work everywhere, or only in one corner? Sectors are the ones known on each date. Asset classes are today’s labels. Size is market cap.'
                 | t)
-              : ('Does it work everywhere, or only in one corner? Sectors and asset classes are today’s labels. Size is dollar volume.'
+              : ('Does it work everywhere, or only in one corner? Sectors are the ones known on each date. Asset classes are today’s labels. Size is dollar volume.'
                 | t)
           }}
         </p>
@@ -255,7 +344,10 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
       <section aria-labelledby="ts-monthly-title">
         <h3 id="ts-monthly-title">{{ 'Monthly IC' | t }}</h3>
         <p class="muted small">
-          {{ 'Is the edge steady, or a few good months? Green is above 0.' | t }}
+          {{
+            'Is the edge steady, or a few good months? Each cell shows the IC of its month. Green cells are above 0 and red cells below.'
+              | t
+          }}
         </p>
         <div
           class="scroll"
@@ -444,6 +536,26 @@ function bucketColor(i: number, n: number): ChartSeries['color'] {
         background: repeating-linear-gradient(90deg, var(--down) 0 4px, transparent 4px 6px);
       }
     }
+    .as-table {
+      font-size: var(--text-sm);
+      color: var(--ink-2);
+      summary {
+        cursor: pointer;
+        min-height: 32px;
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        @include bp.coarse {
+          min-height: var(--touch-min);
+        }
+        @include bp.phone {
+          min-height: var(--touch-min);
+        }
+      }
+      app-data-table {
+        margin-top: var(--space-2);
+      }
+    }
     .groups {
       display: grid;
       gap: var(--space-4);
@@ -562,6 +674,15 @@ export class FactorTearsheetResult {
     return series;
   });
 
+  /** Each curve's end, lowest and highest point: the chart as words (WCAG 1.1.1). */
+  protected readonly curveRows = computed<CurveRow[]>(() => {
+    const q = this.result().quantile_curves;
+    const n = q?.series?.length ?? 0;
+    const rows = (q?.series ?? []).map((values, i) => curveRow(bucketLabel(i, n), values));
+    if (q?.spread?.length) rows.push(curveRow(t('Top minus bottom'), q.spread));
+    return rows;
+  });
+
   protected readonly curveSummary = computed(() => {
     const curves = this.result().quantile_curves;
     const end = (values?: readonly (number | null)[]) =>
@@ -591,6 +712,14 @@ export class FactorTearsheetResult {
   );
 
   protected readonly horizonKey = (h: HorizonSummaryView) => String(h.horizon);
+  protected readonly curveKey = (c: CurveRow) => c.label;
+
+  protected readonly curveColumns: TableColumn<CurveRow>[] = [
+    { key: 'label', label: msg('Curve'), mobile: 'title', help: false },
+    { key: 'end', label: msg('Ended at'), align: 'end', help: false },
+    { key: 'low', label: msg('Lowest point'), align: 'end', help: false },
+    { key: 'high', label: msg('Highest point'), align: 'end', help: false },
+  ];
   protected readonly groupKey = (g: GroupIcView) => g.group;
 
   protected readonly horizonColumns: TableColumn<HorizonSummaryView>[] = [
@@ -634,6 +763,14 @@ export class FactorTearsheetResult {
 
   protected pct(v: number | null | undefined, signed = false): string {
     return pctOrNa(v, signed);
+  }
+
+  protected bps(v: number | null | undefined): string {
+    return this.na(v) ? numOrNa(v) : t('{n} bps', { n: numOrNa(v, 1) });
+  }
+
+  protected negate(v: number | null | undefined): number | null {
+    return typeof v === 'number' ? -v : null;
   }
 
   protected count(n: number): string {

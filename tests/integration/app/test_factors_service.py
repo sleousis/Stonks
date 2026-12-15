@@ -93,6 +93,19 @@ def test_check_expression(service):
     assert not mixed.ok
 
 
+def test_a_repeated_check_is_answered_from_the_cache(service):
+    """REQ-UNIV-FAC-18: the answer depends on the text alone, so typing the
+    same formula again costs no parse, and each caller gets its own copy."""
+    from stonks.app.factors import _checked
+
+    _checked.cache_clear()
+    request = ExpressionCheckRequest(expression="Mean($close, 10) / $close")
+    first = service.check_expression(request)
+    second = service.check_expression(request)
+    assert first == second and first is not second
+    assert _checked.cache_info().hits == 1
+
+
 def test_values_rank_in_the_factor_direction(service):
     view = service.values(
         FactorValuesRequest(factor="low_vol_60", universe=TICKERS, as_of=date(2026, 3, 2))
@@ -138,6 +151,12 @@ def test_tearsheet_through_the_panel_cache(service):
     assert [h.horizon for h in view.horizons] == [1, 5]
     assert set(view.ic_by_group) == {"sector", "asset_class", "size"}
     assert view.monthly_ic and len(view.monthly_ic[0].months) == 12
+    # REQ-UNIV-FAC-9: the spread after the configured cost model
+    net = view.spread_after_costs
+    costs = service._ctx.settings.backtest.costs
+    assert net is not None and net.period_bars == 5 and net.asset_class == "equity"
+    assert net.one_way_cost_bps == pytest.approx(costs.one_way_cost_bps("equity"))
+    assert net.net_mean == pytest.approx(net.gross_mean - net.cost_mean)
     misses = service.cache.misses
     again = service.run_tearsheet(request)
     assert service.cache.hits >= 1 and service.cache.misses == misses

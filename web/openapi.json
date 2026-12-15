@@ -14332,6 +14332,16 @@
             "title": "Size Basis",
             "type": "string"
           },
+          "spread_after_costs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpreadAfterCostsView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -47233,6 +47243,129 @@
           "spec"
         ],
         "title": "SpecValidateRequest",
+        "type": "object"
+      },
+      "SpreadAfterCostsView": {
+        "description": "The long-short book per holding period before and after the cost\nmodel's estimate for its turnover (REQ-UNIV-FAC-9).",
+        "properties": {
+          "asset_class": {
+            "title": "Asset Class",
+            "type": "string"
+          },
+          "cost_mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Mean"
+          },
+          "gross_mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gross Mean"
+          },
+          "long_turnover": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Long Turnover"
+          },
+          "n_periods": {
+            "default": 0,
+            "title": "N Periods",
+            "type": "integer"
+          },
+          "net_annual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Annual"
+          },
+          "net_mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Mean"
+          },
+          "net_t": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net T"
+          },
+          "one_way_cost_bps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "One Way Cost Bps"
+          },
+          "period_bars": {
+            "title": "Period Bars",
+            "type": "integer"
+          },
+          "periods_per_year": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periods Per Year"
+          },
+          "short_turnover": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short Turnover"
+          }
+        },
+        "required": [
+          "period_bars",
+          "asset_class"
+        ],
+        "title": "SpreadAfterCostsView",
         "type": "object"
       },
       "SqueezeGuardSettings": {

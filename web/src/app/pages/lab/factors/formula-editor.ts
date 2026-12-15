@@ -19,6 +19,8 @@ import { ValueText } from '../../../shared/ui/value-text';
 
 /** How long typing must pause before the formula is checked. */
 export const CHECK_DELAY_MS = 350;
+/** The least time between two checks sent, so typing sends at most two a second. */
+export const MIN_CHECK_GAP_MS = 500;
 
 /** The fields and functions of the expression language, for the help line. */
 export const FORMULA_FIELDS = ['$open', '$high', '$low', '$close', '$volume'] as const;
@@ -201,6 +203,8 @@ export class FormulaEditor {
 
   private timer: ReturnType<typeof setTimeout> | null = null;
   private seq = 0;
+  /** When the last check was sent (`performance.now()`), or never. */
+  private lastSent: number | null = null;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.clearTimer());
@@ -229,10 +233,13 @@ export class FormulaEditor {
       return;
     }
     this.checking.set(true);
-    this.timer = setTimeout(() => void this.run(expression, seq), delay);
+    const sinceLast = this.lastSent === null ? Infinity : performance.now() - this.lastSent;
+    const wait = Math.max(delay, MIN_CHECK_GAP_MS - sinceLast);
+    this.timer = setTimeout(() => void this.run(expression, seq), wait);
   }
 
   private async run(expression: string, seq: number): Promise<void> {
+    this.lastSent = performance.now();
     try {
       const result = await this.factors.check(expression);
       if (seq !== this.seq) return; // typed on since

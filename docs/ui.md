@@ -544,16 +544,20 @@ Factors (`pages/lab/factors/`, `api/factors.service.ts`):
   work, direction, warm-up and its formula, with "Edit as a formula".
 - `/lab/factors/formula?expression=` is the formula workbench.
   `<app-formula-editor>` checks the formula with `POST /api/factors/check`
-  as you type (a short pause first, and only the last edit counts). It
-  shows the canonical form and the warm-up, or why the formula is refused.
+  as you type (a short pause first, at most two checks a second, and only
+  the last edit counts). It shows the canonical form and the warm-up, or
+  why the formula is refused.
 - Below either one sit three tools. Each picks its names with
   `<app-basket-picker>`: a stored universe, a watchlist or typed tickers.
   - Values on a date: `POST /api/factors/values`, best first. On 409
     `needs_job` the same request runs as a job with progress and Cancel.
   - Tear sheet: a job followed over SSE, then
     `<app-factor-tearsheet-result>`. It shows tiles, IC per horizon, a bar
-    per bucket, cumulative returns per bucket and top minus bottom, IC by
-    group, a monthly IC heatmap, and alpha and beta.
+    per bucket, the best minus worst bucket after costs, cumulative returns
+    per bucket and top minus bottom (with a table of where each curve ended,
+    its lowest and its highest point), IC by group with the sector known on
+    each date, a monthly IC heatmap with the IC written in each cell, and
+    alpha and beta.
   - Test as a strategy: a lab run of the `factor` strategy with
     `strategy.params.factor` set. The API keeps a class ref's params fixed
     for the whole search, so the tuner only moves the slice held. A

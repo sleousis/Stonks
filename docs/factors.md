@@ -71,6 +71,8 @@ Two rules keep a formula honest:
 
 Anywhere a factor id is accepted, a formula works too.
 
+In the console the formula editor checks as you type. It waits for a pause in typing and sends at most two checks a second. The server answers a formula it has seen before from memory, so typing the same text again costs nothing. Only the API's safety ceiling of 600 requests a minute applies on the server, with no per-person limit (owner decision API3).
+
 ## Point in time
 
 - A value on date `t` uses only data known at the close of `t` (P12). An intraday decision sees only closed daily bars.
@@ -107,9 +109,12 @@ A tear sheet shows, for any factor:
 | Returns per quantile | Mean forward return of each bucket, the top minus bottom spread, and cumulative returns. |
 | Alpha and beta | The long-short book on the equal-weight universe. |
 | Monthly IC heatmap | Is the edge steady, or a few good months? |
-| Turnover | How fast the ranking and the top bucket change, a proxy for cost. |
+| Turnover | How fast the ranking and the top bucket change. |
+| After costs | The book that buys the best bucket and sells the worst, held `every_bars` bars at a time, before and after the cost of its turnover. |
 
-Returns start at the next open and never read past the window end. Universes under 10 tickers come back `n/a`. Values are raw: a `-1` factor that works shows a negative IC. Sector and asset class are today's labels, not point in time.
+Returns start at the next open and never read past the window end. Universes under 10 tickers come back `n/a`. Values are raw: a `-1` factor that works shows a negative IC. The sector of each name is the one known on each date, read from `instrument_sector_versions` (P12). Asset class is today's label: it has no history.
+
+**After costs.** Each period both legs of the book replace a share of their names. Selling the old ones and buying the new ones is two trades, so a period costs `2 x (long turnover + short turnover) x one-way cost`. The one-way cost is the half spread plus the fees in bps of `[backtest.costs]` for the universe's most common asset class. Market impact and flat fees per trade are left out, because a tear sheet has no book size. The section shows the mean per period before and after costs, its t-stat and the yearly figure. The HTML report and the console show it.
 
 For a factor with a source, the tear sheet adds **Source and decay**: the IC and the top minus bottom spread split into the paper's sample, the years after it and before publication, and the years after publication. McLean and Pontiff found returns about a third lower after publication.
 
@@ -170,6 +175,8 @@ uv run stonks factors dataset alpha158 --universe-id sp500 \
 ```
 
 One row per date and ticker, one column per factor, and a `label` column: the return from the next open over `--label-horizon` bars (`O[t+1+h] / O[t+1] - 1`), the way the backtest fills.
+
+`--normalize rank` or `--normalize zscore` rescales each factor across the names of each date. `rank` is the percentile rank, from just above 0 to 1. `zscore` is `(x - mean) / std` of that date, and 0 on a date where every name has the same value. Each date uses only its own values, so nothing from a later date leaks in. The label is never rescaled.
 
 ## Factor risk model
 

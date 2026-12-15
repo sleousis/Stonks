@@ -11,8 +11,10 @@ For any :class:`~stonks.factors.base.Factor` over a universe and window:
   a Newey-West t-stat with ``ceil(h / k) - 1`` lags.
 - **IC by group** at the main horizon: within each sector, asset class and
   size bucket. Size is the market cap known on each date when the lake has
-  it for most names, else the trailing 20-bar mean dollar volume. Sector and
-  asset class are today's classification, not point in time.
+  it for most names, else the trailing 20-bar mean dollar volume. The
+  sector is the one known on each date (``instrument_sector_versions``,
+  through :func:`stonks.factors.style.sector_labels`, P12). Asset class is
+  today's classification: it has no versions.
 - **Returns per quantile**: mean forward return of each equal-count bucket
   per horizon, the top-minus-bottom spread, and cumulative returns of each
   bucket held ``every_bars`` bars at a time.
@@ -22,6 +24,15 @@ For any :class:`~stonks.factors.base.Factor` over a universe and window:
 - **Monthly IC heatmap**: mean IC per calendar month at the main horizon.
 - **Turnover**: one minus the rank autocorrelation of factor values, and
   the share of the top bucket replaced between sampled dates.
+- **Spread after costs** (REQ-UNIV-FAC-9, P18, P19): with a cost model,
+  the long-short book held ``every_bars`` bars at a time (long the best
+  bucket in the factor's direction, short the worst) less what its
+  turnover costs. Each leg sells and buys the share of names it replaces,
+  so a period costs ``2 * (long turnover + short turnover)`` one-way
+  trades of the cost model's half spread and fees in bps for the universe's
+  most common asset class. Market impact and flat fees per trade are left
+  out: they depend on the size of the book, which a tear sheet does not
+  have.
 - **Periods** (roadmap 23.13): for a factor with a
   :class:`~stonks.factors.base.Provenance`, the IC and top-minus-bottom
   spread at the main horizon split into the paper's sample, the years after
@@ -42,6 +53,7 @@ from typing import Any, Literal, cast, get_args
 import numpy as np
 import pandas as pd
 
+from stonks.backtest.costs import CostModelSettings
 from stonks.core.cancel import checkpoint
 from stonks.core.timeutil import day_end, day_start
 from stonks.core.types import AssetClass
@@ -49,6 +61,7 @@ from stonks.factors.base import Factor
 from stonks.factors.engine import PanelRequest, evaluate, prepare_bars, read_bars
 from stonks.factors.expression import next_open_label
 from stonks.factors.panels import FactorEngine
+from stonks.factors.style import sector_labels
 from stonks.features.volatility import periods_per_year
 from stonks.lab.signal_eval import (
     MIN_UNIVERSE,
@@ -69,6 +82,7 @@ __all__ = [
     "MonthlyIC",
     "PeriodIC",
     "QuantileCurves",
+    "SpreadAfterCosts",
     "TearSheetOptions",
     "factor_tearsheet",
 ]
@@ -158,6 +172,30 @@ class AlphaBeta:
 
 
 @dataclass(frozen=True)
+class SpreadAfterCosts:
+    """The long-short book per holding period, before and after the cost
+    model's estimate for its turnover (module doc). Returns are per
+    period of ``period_bars`` bars, in the factor's direction."""
+
+    period_bars: int
+    #: The asset class whose costs apply (the universe's most common one).
+    asset_class: str
+    #: Half spread plus fees of one small trade, in bps of its notional.
+    one_way_cost_bps: float
+    #: Mean share of the long and of the short leg replaced each period.
+    long_turnover: float
+    short_turnover: float
+    n_periods: int
+    gross_mean: float
+    cost_mean: float
+    net_mean: float
+    net_t: float
+    periods_per_year: float
+    #: ``net_mean`` times the periods in a year.
+    net_annual: float
+
+
+@dataclass(frozen=True)
 class MonthlyIC:
     year: int
     #: January to December; ``None`` where the month has no IC.
@@ -207,6 +245,8 @@ class FactorTearSheet:
     top_quantile_turnover: float = math.nan
     #: The IC by period against the factor's paper; empty without one.
     periods: list[PeriodIC] = field(default_factory=list)
+    #: The long-short book after costs; ``None`` without a cost model.
+    spread_after_costs: SpreadAfterCosts | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Plain JSON types; NaN and infinities become ``None``."""
@@ -256,6 +296,24 @@ def _classification(lake: Any, tickers: Sequence[str], column: str) -> dict[str,
         _log.warning("factor.tearsheet.classification_failed", column=column, error=str(exc))
         return {}
     return {str(i): str(v) for i, v in zip(rows["id"], rows["value"], strict=True) if v is not None}
+
+
+def _sectors_by_date(
+    lake: Any, request: PanelRequest, dates: pd.DatetimeIndex
+) -> Callable[[int], list[str | None]]:
+    """Each name's sector known on each sampled date (P12); ``unknown``
+    where no label is known, as for the other groups."""
+    names = list(request.universe)
+    try:
+        known = sector_labels(lake, names, dates).reindex(columns=names)
+        rows: list[list[str | None]] = [
+            [v if isinstance(v, str) and v else "unknown" for v in known.iloc[t].tolist()]
+            for t in range(len(known))
+        ]
+    except Exception as exc:  # a lake without instruments
+        _log.warning("factor.tearsheet.sectors_failed", error=str(exc))
+        rows = [list[str | None](["unknown"] * len(names)) for _ in range(len(dates))]
+    return lambda t: rows[t]
 
 
 def _market_caps(lake: Any, request: PanelRequest, dates: pd.DatetimeIndex) -> pd.DataFrame | None:
@@ -512,12 +570,54 @@ def _dated(series: pd.Series) -> list[tuple[str, float]]:
     ]
 
 
-def _bars_per_year(lake: Any, request: PanelRequest) -> float:
-    """Bars a year for the universe's most common asset class."""
+def _common_asset_class(lake: Any, request: PanelRequest) -> AssetClass:
+    """The universe's most common asset class (``equity`` when unknown)."""
     classes = list(_classification(lake, request.universe, "asset_class").values())
-    common = max(set(classes), key=classes.count) if classes else "equity"
-    asset_class = common if common in get_args(AssetClass) else "equity"
-    return periods_per_year(cast(AssetClass, asset_class), request.interval)
+    common = max(sorted(set(classes)), key=classes.count) if classes else "equity"
+    return cast(AssetClass, common if common in get_args(AssetClass) else "equity")
+
+
+def _spread_after_costs(
+    scores: pd.DataFrame,
+    period: pd.DataFrame,
+    opts: TearSheetOptions,
+    direction: int,
+    costs: CostModelSettings,
+    asset_class: AssetClass,
+    bars_per_year: float,
+) -> SpreadAfterCosts | None:
+    """The book held ``every_bars`` bars at a time less its turnover's cost
+    (module doc); ``None`` when no period has enough names."""
+    s, f = scores.to_numpy(float), period.to_numpy(float)
+    q = _quantile_returns(s, f, opts.n_quantiles, opts.min_names)
+    book = direction * (q[:, -1] - q[:, 0])
+    book = book[np.isfinite(book)]
+    if book.size == 0:
+        return None
+    _, top = _turnover(s, opts.n_quantiles, opts.min_names)
+    _, bottom = _turnover(-s, opts.n_quantiles, opts.min_names)
+    long_leg, short_leg = (top, bottom) if direction > 0 else (bottom, top)
+    one_way = costs.one_way_cost_bps(asset_class)
+    replaced = sum(x for x in (long_leg, short_leg) if math.isfinite(x))
+    cost = 2.0 * replaced * one_way / 10_000.0
+    net = book - cost
+    gross_mean = float(book.mean())
+    net_mean, _, _, se = _mean_se(net, 0)
+    per_year = bars_per_year / opts.every_bars
+    return SpreadAfterCosts(
+        period_bars=opts.every_bars,
+        asset_class=asset_class,
+        one_way_cost_bps=one_way,
+        long_turnover=long_leg,
+        short_turnover=short_leg,
+        n_periods=int(book.size),
+        gross_mean=gross_mean,
+        cost_mean=cost,
+        net_mean=net_mean,
+        net_t=_ratio(net_mean, se),
+        periods_per_year=per_year,
+        net_annual=net_mean * per_year,
+    )
 
 
 def _monthly(ic: pd.Series) -> list[MonthlyIC]:
@@ -546,9 +646,11 @@ def factor_tearsheet(
     options: TearSheetOptions | None = None,
     *,
     engine: FactorEngine | None = None,
+    costs: CostModelSettings | None = None,
 ) -> FactorTearSheet:
     """The tear sheet of ``factor`` over ``request`` (module doc). ``engine``
-    brings a panel cache; without one the panel is computed directly."""
+    brings a panel cache; without one the panel is computed directly.
+    ``costs`` adds the spread after costs; without it that part is ``None``."""
     opts = options or TearSheetOptions()
     engine = engine or FactorEngine(lake)
     base = {
@@ -589,13 +691,16 @@ def factor_tearsheet(
     lags = _hac_lags(main, opts.every_bars)
 
     by_group: dict[str, list[GroupIC]] = {}
-    for column in ("sector", "asset_class"):
-        checkpoint()
-        classes = _classification(lake, request.universe, column)
-        row = [classes.get(t, "unknown") for t in request.universe]
-        by_group[column] = _group_ics(
-            scores, main_fwd, lambda _t, r=row: r, None, lags, opts.min_names
-        )
+    checkpoint()
+    by_group["sector"] = _group_ics(
+        scores, main_fwd, _sectors_by_date(lake, request, sampled), None, lags, opts.min_names
+    )
+    checkpoint()
+    classes = _classification(lake, request.universe, "asset_class")
+    row = [classes.get(t, "unknown") for t in request.universe]
+    by_group["asset_class"] = _group_ics(
+        scores, main_fwd, lambda _t: row, None, lags, opts.min_names
+    )
     size, basis = _size_panel(lake, request, sampled)
     if size is not None:
         names = _SIZE_LABELS.get(opts.size_buckets)
@@ -608,9 +713,14 @@ def factor_tearsheet(
             max(2, min(opts.min_names, len(request.universe) // opts.size_buckets)),
         )
 
-    bars_year = _bars_per_year(lake, request)
-    curves, alpha = _curves_and_alpha(
-        scores, labels[opts.every_bars].reindex(sampled), opts, factor.direction, bars_year
+    asset_class = _common_asset_class(lake, request)
+    bars_year = periods_per_year(asset_class, request.interval)
+    period = labels[opts.every_bars].reindex(sampled)
+    curves, alpha = _curves_and_alpha(scores, period, opts, factor.direction, bars_year)
+    net = (
+        _spread_after_costs(scores, period, opts, factor.direction, costs, asset_class, bars_year)
+        if costs is not None
+        else None
     )
     score_turnover, top_turnover = _turnover(
         scores.to_numpy(float), opts.n_quantiles, opts.min_names
@@ -632,4 +742,5 @@ def factor_tearsheet(
         score_turnover=score_turnover,
         top_quantile_turnover=top_turnover,
         periods=_periods(factor, scores, main_fwd, main_ic, opts, lags),
+        spread_after_costs=net,
     )

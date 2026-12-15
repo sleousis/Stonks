@@ -4071,6 +4071,7 @@ The owner's own holdings and hand-placed orders: never drift.
 | `quantile_curves` | [QuantileCurvesView](#quantilecurvesview) | no |  |
 | `score_turnover` | number \| null | no |  |
 | `size_basis` | string | no |  |
+| `spread_after_costs` | [SpreadAfterCostsView](#spreadaftercostsview) \| null | no |  |
 | `status` | string | yes |  |
 | `top_quantile_turnover` | number \| null | no |  |
 | `universe_id` | string \| null | no |  |
@@ -10496,6 +10497,25 @@ A lake snapshot by folder name; fetch it from ``GET /api/lab/worker/snapshots/{n
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `spec` | object | yes |  |
+
+### SpreadAfterCostsView
+
+The long-short book per holding period before and after the cost model's estimate for its turnover (REQ-UNIV-FAC-9).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asset_class` | string | yes |  |
+| `cost_mean` | number \| null | no |  |
+| `gross_mean` | number \| null | no |  |
+| `long_turnover` | number \| null | no |  |
+| `n_periods` | integer | no |  |
+| `net_annual` | number \| null | no |  |
+| `net_mean` | number \| null | no |  |
+| `net_t` | number \| null | no |  |
+| `one_way_cost_bps` | number \| null | no |  |
+| `period_bars` | integer | yes |  |
+| `periods_per_year` | number \| null | no |  |
+| `short_turnover` | number \| null | no |  |
 
 ### SqueezeGuardSettings
 

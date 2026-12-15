@@ -54,6 +54,7 @@ __all__ = [
     "safe_style_exposures",
     "sector_labels",
     "sectors_of",
+    "sectors_on",
     "style_exposures",
     "style_factor_returns",
     "uses_style_model",
@@ -127,6 +128,18 @@ def sector_labels(lake: Any, tickers: Sequence[str], days: pd.DatetimeIndex) -> 
         for ticker, label in sectors_of(lake, rest).items():
             out[ticker] = label
     return out
+
+
+def sectors_on(lake: Any, tickers: Sequence[str], day: date | datetime) -> dict[str, str]:
+    """Each ticker's sector known on ``day`` (P12, REQ-UNIV-XC-4): the one
+    point-in-time sector read for a single date, through
+    :func:`sector_labels`. Names with no label are left out."""
+    names = list(dict.fromkeys(tickers))
+    if not names:
+        return {}
+    stamp = pd.Timestamp(day.date() if isinstance(day, datetime) else day)
+    row = sector_labels(lake, names, pd.DatetimeIndex([stamp])).iloc[0]
+    return {str(t): s for t, s in row.items() if isinstance(s, str) and s}
 
 
 def style_exposures(

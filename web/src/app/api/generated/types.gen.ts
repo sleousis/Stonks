@@ -7761,6 +7761,7 @@ export type FactorTearSheetView = {
      * Size Basis
      */
     size_basis?: string;
+    spread_after_costs?: SpreadAfterCostsView | null;
     /**
      * Status
      */
@@ -25805,6 +25806,63 @@ export type SpecValidateRequest = {
     spec: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * SpreadAfterCostsView
+ *
+ * The long-short book per holding period before and after the cost
+ * model's estimate for its turnover (REQ-UNIV-FAC-9).
+ */
+export type SpreadAfterCostsView = {
+    /**
+     * Asset Class
+     */
+    asset_class: string;
+    /**
+     * Cost Mean
+     */
+    cost_mean?: number | null;
+    /**
+     * Gross Mean
+     */
+    gross_mean?: number | null;
+    /**
+     * Long Turnover
+     */
+    long_turnover?: number | null;
+    /**
+     * N Periods
+     */
+    n_periods?: number;
+    /**
+     * Net Annual
+     */
+    net_annual?: number | null;
+    /**
+     * Net Mean
+     */
+    net_mean?: number | null;
+    /**
+     * Net T
+     */
+    net_t?: number | null;
+    /**
+     * One Way Cost Bps
+     */
+    one_way_cost_bps?: number | null;
+    /**
+     * Period Bars
+     */
+    period_bars: number;
+    /**
+     * Periods Per Year
+     */
+    periods_per_year?: number | null;
+    /**
+     * Short Turnover
+     */
+    short_turnover?: number | null;
 };
 
 /**

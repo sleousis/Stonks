@@ -7,6 +7,7 @@ panel cache (``[factors]``).
 
 from __future__ import annotations
 
+import functools
 from contextlib import nullcontext
 from datetime import date, datetime, time
 from typing import Any, Self
@@ -23,7 +24,7 @@ from stonks.core.progress import step
 from stonks.core.timebox import TimeLimitExceeded, time_limit
 from stonks.factors.base import Factor
 from stonks.factors.bench import BenchResult, factor_bench, record_bench
-from stonks.factors.dataset import factor_dataset
+from stonks.factors.dataset import Normalization, factor_dataset
 from stonks.factors.engine import PanelRequest
 from stonks.factors.expression import ExpressionError
 from stonks.factors.panels import FactorEngine
@@ -177,6 +178,9 @@ class FactorDatasetRequest(_UniverseMixin):
     interval: str = "1d"
     #: Bars of the next-open label; ``None`` leaves it out.
     label_horizon: int | None = Field(default=1, ge=1, le=MAX_HORIZON_BARS)
+    #: Rescale each factor across the names of each date: ``rank`` (percentile)
+    #: or ``zscore``, fitted on that date alone (REQ-UNIV-FAC-13).
+    normalize: Normalization = "none"
 
     @model_validator(mode="after")
     def _window(self) -> Self:
@@ -250,6 +254,24 @@ class AlphaBetaView(BaseModel):
     benchmark: str = "equal_weight"
 
 
+class SpreadAfterCostsView(BaseModel):
+    """The long-short book per holding period before and after the cost
+    model's estimate for its turnover (REQ-UNIV-FAC-9)."""
+
+    period_bars: int
+    asset_class: str
+    one_way_cost_bps: float | None = None
+    long_turnover: float | None = None
+    short_turnover: float | None = None
+    n_periods: int = 0
+    gross_mean: float | None = None
+    cost_mean: float | None = None
+    net_mean: float | None = None
+    net_t: float | None = None
+    periods_per_year: float | None = None
+    net_annual: float | None = None
+
+
 class MonthlyICView(BaseModel):
     year: int
     months: list[float | None]
@@ -295,6 +317,9 @@ class FactorTearSheetView(BaseModel):
     #: The IC per period against the factor's paper (in sample, after the
     #: sample, after publication); empty for a factor without one.
     periods: list[PeriodICView] = Field(default_factory=list)
+    #: The long-short book after the configured ``[backtest.costs]`` for its
+    #: turnover; ``null`` when it could not be measured.
+    spread_after_costs: SpreadAfterCostsView | None = None
 
 
 # ---- helpers -------------------------------------------------------------------------
@@ -320,6 +345,16 @@ def _resolve(text: str) -> Factor:
         return resolve_factor(text)
     except ExpressionError as exc:
         raise ValidationError(f"not a library factor or a valid formula: {exc}") from None
+
+
+@functools.lru_cache(maxsize=512)
+def _checked(expression: str) -> ExpressionCheckView:
+    try:
+        factor = resolve_factor(expression)
+    except ExpressionError as exc:
+        return ExpressionCheckView(ok=False, error=str(exc))
+    canonical = getattr(factor, "expression", None) or factor.id
+    return ExpressionCheckView(ok=True, canonical=canonical, lookback_bars=factor.lookback_bars)
 
 
 class FactorService:
@@ -372,13 +407,10 @@ class FactorService:
         return factor_view(factor, _set_of().get(factor.id))
 
     def check_expression(self, request: ExpressionCheckRequest) -> ExpressionCheckView:
-        """Whether a formula parses and is point in time, and its warm-up."""
-        try:
-            factor = resolve_factor(request.expression)
-        except ExpressionError as exc:
-            return ExpressionCheckView(ok=False, error=str(exc))
-        canonical = getattr(factor, "expression", None) or factor.id
-        return ExpressionCheckView(ok=True, canonical=canonical, lookback_bars=factor.lookback_bars)
+        """Whether a formula parses and is point in time, and its warm-up.
+        The answer depends on the text alone, so a repeated formula is not
+        parsed again (REQ-UNIV-FAC-18)."""
+        return _checked(request.expression).model_copy()
 
     # ---- values --------------------------------------------------------------------
 
@@ -479,7 +511,12 @@ class FactorService:
                 panel_request = self._panel_request(lake, request, interval)
             with step("tearsheet", "Building the tearsheet", weight=9, detail=request.factor):
                 return factor_tearsheet(
-                    factor, lake, panel_request, options, engine=FactorEngine(lake, self.cache)
+                    factor,
+                    lake,
+                    panel_request,
+                    options,
+                    engine=FactorEngine(lake, self.cache),
+                    costs=self._ctx.settings.backtest.costs,
                 )
 
     def run_tearsheet(
@@ -556,6 +593,7 @@ class FactorService:
                 panel_request,
                 label_horizon=request.label_horizon,
                 engine=FactorEngine(lake, self.cache),
+                normalize=request.normalize,
             )
 
     # ---- universes -----------------------------------------------------------------

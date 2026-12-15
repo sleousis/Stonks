@@ -4,7 +4,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { tick } from '../../../../testing/http';
 import type { ExpressionCheckView } from '../../../api/models';
 import { provideApi } from '../../../api/provide-api';
-import { CHECK_DELAY_MS, FormulaEditor } from './formula-editor';
+import { CHECK_DELAY_MS, FormulaEditor, MIN_CHECK_GAP_MS } from './formula-editor';
 
 describe('FormulaEditor', () => {
   let fixture: ComponentFixture<FormulaEditor>;
@@ -78,6 +78,19 @@ describe('FormulaEditor', () => {
     await tick(CHECK_DELAY_MS + 20);
     expect(await answer({ ok: true, canonical: '$close', lookback_bars: 0 })).toEqual({
       expression: '$close',
+    });
+  });
+
+  it('sends at most two checks a second, however you type (REQ-UNIV-FAC-18)', async () => {
+    expect(MIN_CHECK_GAP_MS).toBeGreaterThanOrEqual(500);
+    await typeFormula('$close');
+    await answer({ ok: true, canonical: '$close', lookback_bars: 0 });
+    // the next pause in typing comes sooner than the gap allows
+    await typeFormula('$close / 2');
+    controller.expectNone('/api/factors/check');
+    await tick(MIN_CHECK_GAP_MS - CHECK_DELAY_MS + 40);
+    expect(await answer({ ok: true, canonical: 'Div($close,2)', lookback_bars: 0 })).toEqual({
+      expression: '$close / 2',
     });
   });
 });
