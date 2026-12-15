@@ -50180,6 +50180,38 @@
         "title": "SubscriptionView",
         "type": "object"
       },
+      "SuggestedOrderStatusView": {
+        "description": "A suggested order's card status now (CHAT-GENUI-19): the draft's, or\nonce approved its order's.",
+        "properties": {
+          "draftId": {
+            "title": "Draftid",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "needs_recheck",
+              "approved",
+              "rejected",
+              "expired",
+              "withdrawn",
+              "voided",
+              "submitted",
+              "working",
+              "filled",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "draftId",
+          "status"
+        ],
+        "title": "SuggestedOrderStatusView",
+        "type": "object"
+      },
       "SummarizeRequest": {
         "additionalProperties": false,
         "description": "Rewind's summaries; no body summarises the oldest half.",
@@ -55240,6 +55272,35 @@
             "description": "The portfolio reads use when no portfolio_id is sent.",
             "title": "Is Default",
             "type": "boolean"
+          },
+          "last_sync_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When its broker connection last synced. Null: no connection.",
+            "title": "Last Sync At"
+          },
+          "last_sync_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ok",
+                  "partial",
+                  "error"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How that sync ended. Null: no connection or no sync yet.",
+            "title": "Last Sync Status"
           },
           "live": {
             "description": "The book trades real money (LIVE). False: paper money (PAPER).",
@@ -63436,6 +63497,99 @@
           }
         ],
         "summary": "Mark Seen",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/assistant/conversations/{conversation_id}/suggested-orders": {
+      "get": {
+        "description": "Each suggested order of the conversation with the status its card\nshows now: the draft's, or once approved its order's (submitted,\nworking, filled, cancelled). An open chat reads it every few seconds,\nso a change made on another device shows within 5 s.",
+        "operationId": "listAssistantSuggestedOrderStatuses",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SuggestedOrderStatusView"
+                  },
+                  "title": "Response Listassistantsuggestedorderstatuses",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Suggested Order Statuses",
         "tags": [
           "assistant"
         ],
