@@ -82,6 +82,32 @@ def is_link(path: Path) -> bool:
     return bool(attrs & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400))
 
 
+def links_in_home(home: Path) -> list[Path]:
+    """Links in the deploy home's own layout (REQ-OPS-CD-37): the home
+    itself, its pointers, history and folders, and the entries one level
+    inside those folders (``releases/<sha>``, ``control/inbox``). The inside
+    of a release is its own business: a virtualenv may hold links. Empty
+    when everything is a plain file or folder."""
+    if is_link(home):
+        return [home]
+    found: list[Path] = []
+    try:
+        entries = sorted(home.iterdir())
+    except OSError:
+        return found
+    for entry in entries:
+        if is_link(entry):
+            found.append(entry)
+            continue
+        if not entry.is_dir():
+            continue
+        try:
+            found.extend(child for child in sorted(entry.iterdir()) if is_link(child))
+        except OSError:
+            continue
+    return found
+
+
 class UnsafeDelete(RuntimeError):
     """A delete outside its root or through a link was refused."""
 

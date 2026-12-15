@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -849,3 +851,66 @@ def test_the_owner_restores_a_state_snapshot_and_rolls_back(tmp_path: Path) -> N
     assert list((tmp_path / "data").glob("state.sqlite.pre-restore-*"))
     assert not any(c["args"][1:3] == ["backup", "restore"] for c in h.shell.calls)
     assert h.app.up and h.app.sha == OLD
+
+
+# ---- disk, pruning and plain files (CD-14, CD-37) -------------------------------------------
+
+
+def test_too_little_disk_defers_before_the_build(tmp_path: Path) -> None:
+    """REQ-OPS-CD-14: a build needs 10 GB free on the release drive."""
+    h = make_harness(tmp_path)
+    h.probe.disk_gb = 9.5
+    outcome = h.pipeline.deploy(DeployRequest(sha=NEW))
+    assert isinstance(outcome, Deferred)
+    assert outcome.blockers[0].kind == "disk"
+    assert "9.5 GB free" in outcome.blockers[0].label
+    assert h.builder.builds == []
+    assert h.builder.pruned == []
+
+
+def test_prune_keeps_the_running_previous_and_deployer_releases(tmp_path: Path) -> None:
+    """REQ-OPS-CD-14: the last 5 releases plus the running, previous and
+    deployer releases stay."""
+    from stonks.autodeploy.contract import DEPLOYER_POINTER, DeployerPointer, ReleasePointer
+    from stonks.autodeploy.files import write_json
+
+    deployer, fallback = "e" * 40, "f" * 40
+    h = make_harness(tmp_path)
+    write_json(
+        h.home / DEPLOYER_POINTER,
+        DeployerPointer(
+            sha=deployer,
+            path=str(h.home / "releases" / deployer),
+            previous=ReleasePointer(sha=fallback, path=str(h.home / "releases" / fallback)),
+        ),
+    )
+    _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
+    keep, count = h.builder.pruned[-1]
+    assert {NEW, OLD, deployer, fallback} <= keep
+    assert count == 5
+
+
+def _link(target: Path, link: Path) -> None:
+    """A junction on Windows (no admin needed), a symlink elsewhere."""
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        os.symlink(target, link, target_is_directory=True)
+
+
+def test_a_link_in_the_deploy_home_stops_the_deploy(tmp_path: Path) -> None:
+    """REQ-OPS-CD-37: the deploy home, its pointers and its history are
+    plain files and folders. A junction there is named and nothing is built."""
+    h = make_harness(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (h.home / "releases").mkdir(exist_ok=True)
+    _link(elsewhere, h.home / "releases" / ("9" * 40))
+    done = _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
+    assert done.record.result == "aborted"
+    assert "9999999" in (done.record.reason or "") and "link" in (done.record.reason or "")
+    assert h.builder.builds == []
+    assert h.app.notices[-1].critical
+    assert elsewhere.is_dir()

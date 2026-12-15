@@ -264,6 +264,57 @@ notify() {
 		log "webhook failed"
 }
 
+# Check an image's build provenance before it runs (REQ-OPS-CI-12): pull
+# it, take the digest the registry gave, and ask `gh attestation verify`
+# whether a GitHub workflow of the expected owner built exactly those
+# bytes. The owner is STONKS_PROVENANCE_OWNER, else the <owner> of a
+# ghcr.io/<owner>/... image. STONKS_VERIFY_PROVENANCE=false (in the
+# environment or deploy/.env) skips the check with a warning, for an image
+# built by hand or a rollback while GitHub is down.
+# verify_provenance IMAGE:TAG -> 0 verified (or skipped), 1 refused.
+verify_provenance() {
+	local ref="$1" switch owner digest
+	switch="${STONKS_VERIFY_PROVENANCE:-$(env_get STONKS_VERIFY_PROVENANCE true)}"
+	if [ "$switch" = false ]; then
+		notify warning "provenance check skipped for $ref (STONKS_VERIFY_PROVENANCE=false)"
+		return 0
+	fi
+	owner="$(env_get STONKS_PROVENANCE_OWNER)"
+	if [ -z "$owner" ]; then
+		case "$ref" in
+		ghcr.io/*/*)
+			owner="${ref#ghcr.io/}"
+			owner="${owner%%/*}"
+			;;
+		esac
+	fi
+	if [ -z "$owner" ]; then
+		log "cannot check the provenance of $ref: set STONKS_PROVENANCE_OWNER in deploy/.env"
+		return 1
+	fi
+	if ! command -v gh >/dev/null 2>&1; then
+		log "cannot check the provenance of $ref: install the GitHub CLI (gh) on this server"
+		return 1
+	fi
+	if ! docker pull -q "$ref" >/dev/null; then
+		log "cannot pull $ref"
+		return 1
+	fi
+	digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$ref" 2>/dev/null || true)"
+	case "$digest" in
+	*@sha256:*) ;;
+	*)
+		log "$ref has no registry digest, so its provenance cannot be checked"
+		return 1
+		;;
+	esac
+	if ! gh attestation verify "oci://$digest" --owner "$owner" --bundle-from-oci >/dev/null; then
+		log "the provenance of $digest does not verify for owner $owner"
+		return 1
+	fi
+	log "provenance verified: $digest built by a workflow of $owner"
+}
+
 # Tar the whole data volume into snapshots/<name>.tar.gz (services must be stopped).
 snapshot_create() {
 	local name="$1" dir
