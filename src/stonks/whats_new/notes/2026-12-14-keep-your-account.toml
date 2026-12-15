@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "We ask before we keep your account"
+el = "Σας ρωτάμε πριν κρατήσουμε τον λογαριασμό σας"
+
+[body]
+en = "If you asked us to delete your account and then sign in again, we show you the day it goes and ask whether you want to keep it. Before, signing in kept it without asking."
+el = "Αν ζητήσατε να διαγραφεί ο λογαριασμός σας και μετά συνδεθείτε ξανά, σας δείχνουμε την ημέρα της διαγραφής και σας ρωτάμε αν θέλετε να τον κρατήσετε. Πριν, η σύνδεση τον κρατούσε χωρίς να σας ρωτήσει."

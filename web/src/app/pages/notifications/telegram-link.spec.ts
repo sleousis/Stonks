@@ -7,7 +7,7 @@ import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
 import { nextRequest, tick } from '../../../testing/http';
-import { TelegramLink, botLink } from './telegram-link';
+import { TelegramLink, botLink, startLink } from './telegram-link';
 
 function link(over: Partial<TelegramLinkView> = {}): TelegramLinkView {
   return {
@@ -85,7 +85,9 @@ describe('TelegramLink', () => {
     await settle();
     expect(el.querySelector('app-one-time-secret code')?.textContent).toBe('/link K7Q2ZP');
     expect(el.textContent).toContain('Shown once');
-    expect(el.querySelector('a[href="https://t.me/stonks_bot"]')).not.toBeNull();
+    // One tap opens the chat with the code in it: nothing to copy or type.
+    const open = el.querySelector('a[href="https://t.me/stonks_bot?start=K7Q2ZP"]');
+    expect(open?.textContent?.trim()).toBe('Open Telegram');
     button(el, 'Check the link').click();
     (await nextRequest(http, '/api/telegram/link')).flush(
       link({ linked: true, username: 'tess', linked_at: '2026-09-27T10:02:00Z' }),
@@ -94,6 +96,27 @@ describe('TelegramLink', () => {
     expect(el.textContent).toContain('@tess');
     expect(el.textContent).toContain('2026-09-27');
     expect(el.querySelector('app-one-time-secret')).toBeNull();
+  });
+
+  it('sees the link by itself when you come back from Telegram', async () => {
+    const el = await render(link());
+    window.dispatchEvent(new Event('focus'));
+    await settle(); // No code made yet: nothing to look for.
+    http.expectNone('/api/telegram/link');
+    button(el, 'Get a link code').click();
+    (await nextRequest(http, '/api/telegram/link-code', 'POST')).flush({
+      code: 'K7Q2ZP',
+      expires_at: '2026-09-27T10:10:00Z',
+      bot_username: 'stonks_bot',
+    });
+    await settle();
+    document.dispatchEvent(new Event('visibilitychange'));
+    (await nextRequest(http, '/api/telegram/link')).flush(link({ linked: true, username: 'tess' }));
+    await settle();
+    expect(el.textContent).toContain('@tess');
+    window.dispatchEvent(new Event('focus'));
+    await settle(); // Linked: it stops looking.
+    http.expectNone('/api/telegram/link');
   });
 
   it('tells the setup guide once the chat is linked', async () => {
@@ -147,5 +170,7 @@ describe('TelegramLink', () => {
     expect(botLink('@stonks_bot')).toBe('https://t.me/stonks_bot');
     expect(botLink('bad name')).toBeNull();
     expect(botLink(null)).toBeNull();
+    expect(startLink('https://t.me/stonks_bot', 'A B')).toBe('https://t.me/stonks_bot?start=A%20B');
+    expect(startLink(null, 'K7Q2ZP')).toBeNull();
   });
 });
