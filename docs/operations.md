@@ -71,6 +71,16 @@ A command never waits for an answer nobody can give. With no terminal it ends wi
 - Typed words for real money and trading (`PLACE LIVE ORDER`, `RESUME TRADING`, `APPROVE TICKETS`, the stage name) need a person. No option skips them.
 - A new password comes from `STONKS_AUTH_PASSWORD`.
 
+### What a command prints
+
+- Results go to stdout. Errors, questions, log lines and progress go to stderr, so `stonks registry list > list.txt` holds only the list.
+- Every list and show command takes `--json`. It prints JSON on stdout and nothing else.
+- Color is only for a terminal. Set `NO_COLOR=1` to turn it off there too. A status is always a word, so nothing is lost.
+- A command that takes longer than a few seconds prints a line on stderr every 8 seconds with its current step.
+- Ctrl+C stops a command with code 130 and one line on what is kept and how to go on.
+
+[Shell commands and API routes](cli-parity.md) lists which route does the same work as each command.
+
 ### Commands while the app runs
 
 DuckDB lets one process write the lake. While `stonks serve` holds it, a command that writes the lake sends its work to the app and says so. Long work becomes a job on the Jobs page.

@@ -13,24 +13,16 @@ from __future__ import annotations
 from typing import Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_common
-from stonks.cli_common import call, typed_phrase
+from stonks.cli_common import JSON_FLAG, call, console, print_json, typed_phrase
 from stonks.core.progress import counted
 
 app = typer.Typer(
     help="Order tickets: what live books decided, approve or reject", no_args_is_help=True
 )
 
-
-class _LazyConsole:
-    def print(self, *args: Any, **kwargs: Any) -> None:
-        Console().print(*args, **kwargs)
-
-
-console = _LazyConsole()
 
 _USER = typer.Option(
     None, "--user", help="act as this user (email or id); default: the operator (service:cli)"
@@ -72,6 +64,7 @@ def list_(
     ),
     portfolio: str | None = typer.Option(None, "--portfolio", help="only this portfolio id"),
     user: str | None = _USER,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Order tickets, newest first."""
     if status is not None and status not in _STATUSES:
@@ -79,6 +72,9 @@ def list_(
     context, service = _service()
     who = _who(context, user)
     views = call(lambda: service.list(who, status=status, portfolio_id=portfolio))
+    if as_json:
+        print_json(views)
+        return
     if not views:
         console.print("no tickets")
         return
@@ -102,11 +98,15 @@ def list_(
 def show(
     ticket_id: str = typer.Argument(..., help="the ticket id (tkt_...)"),
     user: str | None = _USER,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """One ticket: the order, why it waits, the rules that touched it."""
     context, service = _service()
     who = _who(context, user)
     t = call(lambda: service.get(who, ticket_id))
+    if as_json:
+        print_json(t)
+        return
     price = f"limit {t.limit_price:g}" if t.limit_price is not None else "at the open"
     console.print(f"[bold]{t.id}[/bold] {t.side} {t.quantity:g} {t.ticker} ({price})")
     console.print(f"  portfolio   {t.portfolio_name} ({t.portfolio_id})")

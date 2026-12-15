@@ -8,14 +8,13 @@ when any result moved.
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 import typer
-from rich.console import Console
 
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common
+from stonks.cli_common import JSON_FLAG, console, err_console, print_json
 from stonks.cli_forward import through_app
 from stonks.core.progress import counted
 
@@ -46,22 +45,21 @@ def register(app: typer.Typer) -> None:
             None, "--tolerance", min=0.0, help="allowed score drift (\\[lab.verify] tolerance)"
         ),
         alert: bool = typer.Option(False, "--alert", help="raise an operator alert on a move"),
-        as_json: bool = typer.Option(False, "--json", help="print the result as JSON"),
+        as_json: bool = JSON_FLAG,
     ) -> None:
         """Rerun lab results from their stored manifests and report drift."""
         from stonks.app.errors import AppError
         from stonks.app.lab_verify import VerifyRequest
 
-        console = Console()
         try:
             result = _service().verify(
                 VerifyRequest(targets=list(targets or []), tolerance=tolerance, alert=alert)
             )
         except AppError as exc:
-            console.print(f"[red]{exc}[/red]")
+            err_console.print(f"[red]{exc}[/red]")
             raise typer.Exit(code=1) from None
         if as_json:
-            typer.echo(json.dumps(result.model_dump(mode="json"), indent=2))
+            print_json(result)
         else:
             for r in result.reports:
                 verdict = "[red]MOVED[/red]" if r.moved else "[green]same[/green]"

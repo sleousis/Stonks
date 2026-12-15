@@ -9,11 +9,11 @@ from datetime import datetime
 from typing import Annotated, Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common
+from stonks.cli_common import JSON_FLAG, console, print_json
 from stonks.cli_forward import through_app
 
 retention_app = typer.Typer(
@@ -30,14 +30,17 @@ def _context() -> Any:
 
 
 @retention_app.command("show")
-def show() -> None:
+def show(as_json: bool = JSON_FLAG) -> None:
     """Print the retention table with the current settings."""
     from stonks.app.data_rules import retention_table
 
+    if as_json:
+        print_json(retention_table(_context().settings))
+        return
     table = Table("rule", "records", "kept", "removed by")
     for row in retention_table(_context().settings):
         table.add_row(row.rule, ", ".join(row.tables), row.keep, row.removed_by)
-    Console().print(table)
+    console.print(table)
 
 
 @retention_app.command("run")
@@ -58,7 +61,6 @@ def run(
     if not dry_run:
         details = {**retention_details(report), "reason": reason or NO_REASON}
         audit_shell(settings.state.path, RETENTION_ACTION, "retention", None, details)
-    console = Console()
     for o in report.outcomes:
         counts = ", ".join(f"{k} {v}" for k, v in o.counts.items())
         console.print(f"{o.rule:<24} {o.status:<8} {counts}{'  ' + o.error if o.error else ''}")
@@ -80,6 +82,7 @@ def quarantine_list(
     ] = None,
     reason: str | None = typer.Option(None, "--reason", help="a reason code, e.g. price_spike"),
     limit: int = typer.Option(50, "--limit"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Quarantined bars, newest first."""
     from stonks.ingest.quality_config import QUARANTINE_REASONS
@@ -96,6 +99,9 @@ def quarantine_list(
             reason=reason,
             limit=limit,
         )
+    if as_json:
+        print_json(frame.to_dict("records"))
+        return
     table = Table("id", "ticker", "bar", "interval", "close", "reasons", "released")
     for r in frame.to_dict("records"):
         table.add_row(
@@ -107,7 +113,7 @@ def quarantine_list(
             str(r["reasons"]),
             "" if r["released_by"] is None else str(r["released_by"]),
         )
-    Console().print(table)
+    console.print(table)
 
 
 @quarantine_app.command("release")
@@ -126,4 +132,4 @@ def quarantine_release(
         view = release_quarantined(_context(), cli_common.shell_actor(), bar_id, reason.strip())
     except AppError as exc:
         raise typer.BadParameter(str(exc)) from None
-    Console().print(f"released {view.ticker} {view.timestamp} ({view.interval})")
+    console.print(f"released {view.ticker} {view.timestamp} ({view.interval})")

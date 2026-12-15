@@ -620,7 +620,7 @@ def _run_tick(
                 plan=plan,
                 order_sink=order_sink if dry_run else None,
             )
-    except Exception as exc:
+    except (Exception, KeyboardInterrupt) as exc:  # Ctrl+C in the shell closes it too
         log.error("tick.error", error=str(exc), error_type=type(exc).__name__)
         try:
             _close_tick(

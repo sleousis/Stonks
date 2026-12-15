@@ -1,0 +1,269 @@
+"""The one table of shell commands and API routes (REQ-API-CLI-12).
+
+    uv run python -m tools.cli_parity            # check docs/cli-parity.md
+    uv run python -m tools.cli_parity --write    # write it again
+
+Every command is in one of three groups here: it changes data and names the
+routes that make the same service call (:data:`ROUTES`), it changes data and
+only makes sense on the server (:data:`SHELL_ONLY`, with the reason), or it
+only reads (:data:`READS`). ``tests/unit/test_cli_parity.py`` fails when a
+command is in none or in two, when a route is not in ``web/openapi.json``, and
+when the page is old.
+
+The page also lists the other direction: every route that writes, with its
+command, or a dash when only the console, MCP or another program calls it.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from collections import defaultdict
+from collections.abc import Iterator, Sequence
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+PAGE = ROOT / "docs" / "cli-parity.md"
+CONTRACT = ROOT / "web" / "openapi.json"
+
+_INGEST = "POST /api/ingest/runs"
+_SCHEDULE = "POST /api/schedule/{job}/run-now"
+_USER = "PATCH /api/auth/users/{user_id}"
+
+#: Commands that change data, and the routes for the same service call.
+ROUTES: dict[str, tuple[str, ...]] = {
+    "schedule": (_SCHEDULE,),
+    "tick": ("POST /api/ticks",),
+    "health": ("POST /api/health/run",),
+    "ingest prices": (_INGEST,),
+    "ingest fundamentals": (_INGEST,),
+    "ingest metadata": (_INGEST,),
+    "ingest intraday": (_INGEST,),
+    "ingest macro": (_INGEST,),
+    "ingest tvl": (_INGEST,),
+    "ingest fx": (_INGEST,),
+    "ingest borrow": (_INGEST,),
+    "ingest funds": (_INGEST,),
+    "ingest edgar": (_INGEST,),
+    "ingest aggregate": (_INGEST,),
+    "ingest all-intervals": (_INGEST,),
+    "ingest backfill run": ("POST /api/ingest/backfill/start",),
+    "ingest backfill start": ("POST /api/ingest/backfill/start",),
+    "ingest backfill pause": ("POST /api/ingest/backfill/pause",),
+    "ingest backfill resume": ("POST /api/ingest/backfill/resume",),
+    "ingest backfill retry": ("POST /api/ingest/backfill/retry",),
+    "audit statements": (_INGEST,),
+    "options ingest": (_INGEST,),
+    "calendars refresh": ("POST /api/calendars/refresh",),
+    "registry promote": ("POST /api/strategies/{strategy_id}/promote",),
+    "registry shadow": ("POST /api/strategies/{strategy_id}/shadow",),
+    "registry retire": ("POST /api/strategies/{strategy_id}/retire",),
+    "registry retrain": ("POST /api/model-versions/retrain",),
+    "registry swap": ("POST /api/strategies/{strategy_id}/versions/{version}/swap",),
+    "registry reject": ("POST /api/strategies/{strategy_id}/versions/{version}/reject",),
+    "backup backup": ("POST /api/backups",),
+    "backup verify": ("POST /api/backups/{backup_id}/verify",),
+    "backup restore": ("POST /api/backups/{backup_id}/restore",),
+    "backup prune": ("POST /api/backups",),
+    "backup offsite push": (_SCHEDULE,),
+    "backup offsite drill": (_SCHEDULE,),
+    "universe create": ("POST /api/universes",),
+    "universe update": ("PUT /api/universes/{universe_id}",),
+    "universe delete": ("DELETE /api/universes/{universe_id}",),
+    "universe refresh": ("POST /api/universes/{universe_id}/refresh",),
+    "universe ensure": ("POST /api/universes/{universe_id}/ensure",),
+    "universe import-index": ("POST /api/universes/index-history",),
+    "users create": ("POST /api/auth/users",),
+    "users reset-password": ("POST /api/auth/users/{user_id}/password",),
+    "users set-role": (_USER,),
+    "users disable": (_USER,),
+    "users enable": (_USER,),
+    "users reset-2fa": ("DELETE /api/auth/users/{user_id}/mfa",),
+    "users deploy-token": ("POST /api/auth/tokens",),
+    "users approve": ("POST /api/auth/users/{user_id}/approve",),
+    "users delete": ("DELETE /api/auth/users/{user_id}",),
+    "users export": ("POST /api/account/exports",),
+    "lab run": ("POST /api/lab/runs",),
+    "lab sweep": ("POST /api/lab/sweeps",),
+    "lab verify": ("POST /api/lab/verify",),
+    "halts kill": ("POST /api/halts/kill",),
+    "halts resume": ("POST /api/halts/{halt_id}/resume",),
+    "halts clear": ("POST /api/halts/{halt_id}/clear",),
+    "reconcile run": (_SCHEDULE,),
+    "tca note": ("POST /api/tca/orders/{client_id}/notes",),
+    "tca edit-note": ("PUT /api/tca/notes/{note_id}",),
+    "tca refresh": ("POST /api/ticks",),
+    "journal review": ("PUT /api/journal/trades/{trade_id}/review",),
+    "journal playbook-add": ("POST /api/journal/playbooks",),
+    "journal playbook-edit": ("PATCH /api/journal/playbooks/{playbook_id}",),
+    "screener save": ("POST /api/screener/screens",),
+    "screener delete": ("DELETE /api/screener/screens/{screen_id}",),
+    "screener universe": ("POST /api/screener/universes",),
+    "screener alert": ("PUT /api/screener/screens/{screen_id}/alert",),
+    "screener alert-delete": ("DELETE /api/screener/screens/{screen_id}/alert",),
+    "screener alerts-run": ("POST /api/screener/alerts/evaluate",),
+    "orders place": ("POST /api/orders/manual",),
+    "orders change": ("POST /api/orders/{client_id}/change",),
+    "orders cancel": ("POST /api/orders/{client_id}/cancel",),
+    "tickets approve": ("POST /api/tickets/approve",),
+    "tickets reject": ("POST /api/tickets/{ticket_id}/reject",),
+    "algos set": ("PUT /api/portfolios/{portfolio_id}/execution-algos",),
+    "algos clear": ("DELETE /api/portfolios/{portfolio_id}/execution-algos",),
+    "plan confirm": ("POST /api/planner/confirm",),
+    "price-alerts create": ("POST /api/price-alerts",),
+    "price-alerts delete": ("DELETE /api/price-alerts/{alert_id}",),
+    "price-alerts run": ("POST /api/price-alerts/evaluate",),
+    "telegram link-code": ("POST /api/telegram/link-code",),
+    "telegram unlink": ("DELETE /api/telegram/link",),
+    "tax settings": ("PUT /api/tax/settings",),
+    "cash-flows record": ("POST /api/portfolios/{portfolio_id}/cash-flows",),
+    "cash-flows reverse": ("POST /api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse",),
+    "imports commit": ("POST /api/statement-imports",),
+    "imports undo": ("POST /api/statement-imports/{import_id}/undo",),
+    "imports save-mapping": ("POST /api/statement-imports/mappings",),
+    "imports delete-mapping": ("DELETE /api/statement-imports/mappings/{mapping_id}",),
+    "imports map": ("POST /api/statement-imports/symbols",),
+    "live stage promote": ("POST /api/portfolios/{portfolio_id}/live/stage/promote",),
+    "live stage demote": ("POST /api/portfolios/{portfolio_id}/live/stage/demote",),
+    "settings set": ("PUT /api/settings/system/{key}",),
+    "settings reset": ("POST /api/settings/system/{key}/reset",),
+    "starter install": ("POST /api/starter/install",),
+    "ops restart": ("POST /api/ops/drain",),
+    "ops drain": ("POST /api/ops/drain",),
+    "ops cancel": ("POST /api/ops/drain/cancel",),
+    "retention run": ("POST /api/ops/retention",),
+    "data quarantine release": ("POST /api/data/quarantine/{bar_id}/release",),
+}
+
+#: Commands that change something and have no route on purpose.
+SHELL_ONLY: dict[str, str] = {
+    "db init": "The app migrates both databases itself when it starts.",
+    "users bootstrap": "It runs before anyone can sign in.",
+    "security rewrap": "It needs the old and the new master key, which only the server has.",
+    "backup restore-snapshot": "It fills a new data folder on the server before an app runs there.",
+    "backup offsite fetch": "It writes a backup to a folder on the server.",
+    "halts drill": "It works on a scratch copy and a simulated broker, so nothing real stops.",
+    "live reconcile": "The app does it by itself before it sends orders.",
+    "factors bench": "It only counts its trials in the ledger. The app has no bench job yet.",
+    "assistant eval": "It is a developer check. `--record` writes a file of the source code.",
+    "serve": "It is the app.",
+    "mcp": "It is a client of the app.",
+    "telegram poll": "The app runs the bot itself.",
+}
+
+#: Commands that only read or work something out.
+READS: frozenset[str] = frozenset({
+    "pnl", "report", "db info", "ingest exchanges", "ingest backfill status",
+    "ingest backfill failed", "registry list", "registry show", "registry history",
+    "registry versions", "registry version-history", "registry candidates", "registry swap-check",
+    "registry calibration", "backup list", "backup check-restore", "backup offsite keygen",
+    "backup offsite list", "backup offsite status", "universe list", "universe show",
+    "universe history", "universe listed", "universe members", "users list", "users signups",
+    "lab ic", "lab importance", "lab objectives", "lab tuners", "halts list", "reconcile list",
+    "reconcile show", "tca summary", "tca journal", "tca order", "tca intraday", "tca calibrate",
+    "journal trades", "journal show", "journal calendar", "journal breakdown", "journal mistakes",
+    "journal playbooks", "journal labels", "options chain", "options strategies",
+    "options backtest", "options covered-calls", "options stress", "options surface",
+    "factors list", "factors show", "factors check", "factors values", "factors tearsheet",
+    "factors dataset", "calendars show", "calendars news", "calendars earnings-check",
+    "screener metrics", "screener run", "screener list", "screener alerts",
+    "screener alert-events", "golive check", "orders preview", "orders list", "tickets list",
+    "tickets show", "algos list", "algos show", "algos parents", "plan preview",
+    "price-alerts list", "price-alerts events", "telegram status", "tax gains", "tax dividends",
+    "tax lots", "tax pack", "cash-flows list", "imports preview", "imports presets",
+    "imports list", "imports mappings", "live soak-report", "live journal", "live preview",
+    "live stage show", "live stage report", "live stage path", "settings list", "starter list",
+    "ops status", "retention show", "data quarantine list",
+})  # fmt: skip
+
+
+def commands() -> dict[str, Any]:
+    """Every command of the real tree by its full name."""
+    import typer
+
+    from stonks import cli
+
+    def walk(command: Any, path: tuple[str, ...] = ()) -> Iterator[tuple[str, Any]]:
+        children = getattr(command, "commands", None)
+        if children is None:
+            yield " ".join(path), command
+            return
+        for name, child in children.items():
+            yield from walk(child, (*path, name))
+
+    return dict(walk(typer.main.get_command(cli.app)))
+
+
+def write_routes(contract: Path = CONTRACT) -> list[str]:
+    """``POST /api/ticks`` and every other route that is not a read."""
+    spec = json.loads(contract.read_text(encoding="utf-8"))
+    return sorted(
+        (
+            f"{method.upper()} {path}"
+            for path, methods in spec["paths"].items()
+            for method in methods
+            if method in ("post", "put", "patch", "delete")
+        ),
+        key=lambda route: (route.split(" ", 1)[1], route),
+    )
+
+
+def render(routes: Sequence[str]) -> str:
+    """The page: command to route, shell only, then route to command."""
+    by_route: dict[str, list[str]] = defaultdict(list)
+    for command, named in ROUTES.items():
+        for route in named:
+            by_route[route].append(command)
+    lines = [
+        "# Shell commands and API routes",
+        "",
+        "Generated by `uv run python -m tools.cli_parity --write`. Do not edit by hand.",
+        "",
+        "The shell and the API are two ways to the same work. This page says which command and "
+        "which route do the same thing.",
+        "",
+        "## Commands that change data",
+        "",
+        "| Command | Route |",
+        "|---|---|",
+        *(
+            f"| `stonks {command}` | {', '.join(f'`{r}`' for r in named)} |"
+            for command, named in sorted(ROUTES.items())
+        ),
+        "",
+        "## Commands that only exist in the shell",
+        "",
+        "| Command | Why there is no route |",
+        "|---|---|",
+        *(f"| `stonks {command}` | {why} |" for command, why in sorted(SHELL_ONLY.items())),
+        "",
+        "## Routes that write",
+        "",
+        "A dash means no command: the console, MCP or another program calls the route.",
+        "",
+        "| Route | Command |",
+        "|---|---|",
+        *(
+            f"| `{route}` | {', '.join(f'`stonks {c}`' for c in by_route[route]) or '-'} |"
+            for route in routes
+        ),
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    text = render(write_routes())
+    if "--write" in (sys.argv[1:] if argv is None else argv):
+        PAGE.write_text(text, encoding="utf-8", newline="\n")
+        print(f"wrote {PAGE}")
+        return 0
+    if not PAGE.is_file() or PAGE.read_text(encoding="utf-8") != text:
+        print(f"{PAGE} is old: run `uv run python -m tools.cli_parity --write`")
+        return 1
+    print("the page is current")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

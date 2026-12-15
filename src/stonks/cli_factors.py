@@ -11,27 +11,24 @@ from pathlib import Path
 from typing import Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_common
-from stonks.cli_common import call, check_tickers, require_day
+from stonks.cli_common import (
+    JSON_FLAG,
+    call,
+    check_tickers,
+    console,
+    err_console,
+    print_json,
+    require_day,
+)
 
 app = typer.Typer(
     help="Factors: the library, formula checks, values, tear sheets and datasets",
     no_args_is_help=True,
 )
 
-
-class _LazyConsole:
-    """A fresh rich console per call, so the terminal width is read when a
-    command prints, not at import."""
-
-    def print(self, *args: Any, **kwargs: Any) -> None:
-        Console().print(*args, **kwargs)
-
-
-console = _LazyConsole()
 
 _TICKERS = typer.Option(None, "--tickers", callback=check_tickers, help="comma-separated tickers")
 _UNIVERSE = typer.Option(None, "--universe-id", help="a stored universe (point-in-time members)")
@@ -70,9 +67,13 @@ def list_factors(
         None, "--set", help="alpha158, classic, fundamentals, published or setups"
     ),
     kind: str | None = typer.Option(None, "--kind", help="expression or fundamental"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Every library factor, or one family, set or kind."""
     view = call(lambda: _service().catalog(family=family, set=set_name, kind=kind))
+    if as_json:
+        print_json(view)
+        return
     table = Table(title=f"{len(view.factors)} factors")
     for col in ("id", "set", "family", "dir", "warm-up", "description"):
         table.add_column(col)
@@ -90,9 +91,14 @@ def list_factors(
 
 
 @app.command("show")
-def show(factor_id: str = typer.Argument(..., help="a library factor id")) -> None:
+def show(
+    factor_id: str = typer.Argument(..., help="a library factor id"), as_json: bool = JSON_FLAG
+) -> None:
     """One factor: formula, family, direction, hypothesis and warm-up."""
     f = call(lambda: _service().get(factor_id))
+    if as_json:
+        print_json(f)
+        return
     console.print(f"[bold]{f.id}[/bold] ({f.set}, {f.family}, {f.kind})")
     console.print(f.description)
     if f.expression:
@@ -115,13 +121,19 @@ def show(factor_id: str = typer.Argument(..., help="a library factor id")) -> No
 @app.command("check")
 def check(
     expression: str = typer.Argument(..., help="a formula, e.g. '$close/Ref($close,20)-1'"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Check a formula: it must parse and be point in time."""
     from stonks.app.factors import ExpressionCheckRequest
 
     view = call(lambda: _service().check_expression(ExpressionCheckRequest(expression=expression)))
+    if as_json:
+        print_json(view)
+        if not view.ok:
+            raise typer.Exit(code=1)
+        return
     if not view.ok:
-        console.print(f"[red]not a valid factor:[/red] {view.error}")
+        err_console.print(f"[red]not a valid factor:[/red] {view.error}")
         raise typer.Exit(code=1)
     console.print(f"ok: {view.canonical} (warm-up {view.lookback_bars} bars)")
 
@@ -133,7 +145,7 @@ def values(
     tickers: str | None = _TICKERS,
     universe_id: str | None = _UNIVERSE,
     top: int = typer.Option(20, "--top", min=1, help="rows to print"),
-    as_json: bool = typer.Option(False, "--json", help="print JSON instead of a table"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Factor values across a universe at a date, best first."""
     from stonks.app.factors import FactorValuesRequest
@@ -146,7 +158,7 @@ def values(
 
     view = call(run)
     if as_json:
-        typer.echo(json.dumps(view.model_dump(mode="json"), indent=2))
+        print_json(view)
         return
     table = Table(title=f"{view.factor_id} on {view.as_of}")
     for col in ("rank", "ticker", "value"):

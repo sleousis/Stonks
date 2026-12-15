@@ -10,8 +10,9 @@ from __future__ import annotations
 from typing import Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
+
+from stonks.cli_common import console
 
 app = typer.Typer(help="The in-app AI assistant", no_args_is_help=True)
 
@@ -76,14 +77,14 @@ def evaluate(
             ", ".join(o.tool_calls) or "-",
             o.reason or "",
         )
-    Console().print(table)
+    console.print(table)
     if record:
         from stonks.assistant.evals import record_baseline
 
         entry = record_baseline(
             outcomes, model=model if base_url else "fake", source="live" if base_url else "fake"
         )
-        Console().print(
+        console.print(
             f"recorded {entry['model']} {entry['prompt_version']}: pass rate"
             f" {entry['pass_rate']:.0%}, tool calls valid {entry['tool_call_validity']:.0%}"
         )

@@ -10,10 +10,9 @@ import json
 from typing import Any
 
 import typer
-from rich.console import Console
 
 from stonks import cli_common
-from stonks.cli_common import call
+from stonks.cli_common import JSON_FLAG, call, console, print_json
 
 app = typer.Typer(help="System settings the admin console can change", no_args_is_help=True)
 
@@ -40,9 +39,14 @@ def _parse(raw: str) -> Any:
 
 
 @app.command("list")
-def list_settings(group: str | None = typer.Option(None, "--group")) -> None:
+def list_settings(
+    group: str | None = typer.Option(None, "--group"), as_json: bool = JSON_FLAG
+) -> None:
     """Every editable setting: the value in effect and the TOML value."""
     view = call(lambda: _service().list(_operator()))
+    if as_json:
+        print_json([s for s in view.items if not group or s.group == group])
+        return
     for s in view.items:
         if group and s.group != group:
             continue
@@ -61,7 +65,7 @@ def set_setting(key: str, value: str, reason: str = _REASON) -> None:
 
     body = SystemSettingChange(value=_parse(value), reason=reason)
     view = call(lambda: _service().change(_operator(), key, body))
-    Console().print(f"{view.key} = {json.dumps(view.value)} (applies: {view.applies})")
+    console.print(f"{view.key} = {json.dumps(view.value)} (applies: {view.applies})")
 
 
 @app.command("reset")
@@ -70,4 +74,4 @@ def reset_setting(key: str, reason: str = _REASON) -> None:
     from stonks.app.system_settings import SystemSettingReset
 
     view = call(lambda: _service().reset(_operator(), key, SystemSettingReset(reason=reason)))
-    Console().print(f"{view.key} = {json.dumps(view.value)} (from the config file)")
+    console.print(f"{view.key} = {json.dumps(view.value)} (from the config file)")
