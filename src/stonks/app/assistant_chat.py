@@ -33,7 +33,7 @@ from stonks.app.assistant_chat_build import (
 )
 from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
 from stonks.app.assistant_chat_update import ChatUpdateMixin
-from stonks.app.assistant_starters import build_starters
+from stonks.app.assistant_starters import GENERIC, MAX_STARTERS, build_starters
 from stonks.app.assistant_views import (
     AssistantResumeRequest,
     AssistantStatusView,
@@ -121,12 +121,9 @@ BTW_SECONDS = 60.0
 #: The newest sent prompts the history endpoint pages through.
 PROMPT_HISTORY_CAP = 1000
 #: The plain starters when the person's state cannot be read (CHAT-CONV-9):
-#: reads only, nothing about approvals, none proposes a trade.
-STARTERS: tuple[tuple[str, str, str], ...] = (
-    ("portfolio", "How is my portfolio doing this month?", "portfolio"),
-    ("halts", "Is trading stopped anywhere right now?", "portfolio"),
-    ("coverage", "Which tickers in my watchlists have stale prices?", "data"),
-)
+#: reads that need no account data (CHAT-STATE-2), nothing about approvals,
+#: none proposes a trade.
+STARTERS: tuple[tuple[str, str, str], ...] = GENERIC[:MAX_STARTERS]
 
 
 def _capable(setting: Any, name: str, reported: frozenset[str]) -> bool:

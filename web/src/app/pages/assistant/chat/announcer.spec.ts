@@ -172,4 +172,43 @@ describe('announcer', () => {
     const spoken = values.filter((v, i) => v && values[i - 1] !== v).length;
     expect(spoken).toBe(2);
   });
+
+  it('CHAT-STATE-7: a draft, an alert or a run started is announced with its confirmation line', () => {
+    let s = initialState('cnv_1');
+    const said: string[] = [];
+    const script = answerScript('trn_1', 1, 2, ['Done.']);
+    const outcome = (changes: { summary: string; link?: string }[], suggestedOrders: number) =>
+      ev({
+        type: 'CUSTOM',
+        name: 'stonks.outcome',
+        runId: 'trn_1',
+        value: {
+          runId: 'trn_1',
+          changes: changes.map((c, i) => ({ ...c, toolCallId: `c${i}`, undo: false })),
+          suggestedOrders,
+          ordersPlaced: 0,
+        },
+      } as never);
+    const finish = script[script.length - 1];
+    const events = [
+      ...script.slice(0, -1),
+      outcome([{ summary: 'Created price alert for AAPL.US', link: '/alerts' }], 0),
+      finish,
+    ];
+    for (const e of events) {
+      const before = s;
+      s = reduce(s, e);
+      const text = announcementFor(e, before, s);
+      if (text) said.push(text);
+    }
+    expect(said).toContain(COPY['C-OUT-2'](1, 'Created price alert for AAPL.US'));
+    expect(said[said.length - 1]).toBe(COPY['C-A11Y-3']);
+
+    // A suggested order is said too; a turn that changed nothing says nothing extra.
+    const before = s;
+    const drafted = reduce(s, outcome([], 1));
+    expect(announcementFor(outcome([], 1), before, drafted)).toBe(COPY['C-OUT-3'](1));
+    const none = reduce(s, outcome([], 0));
+    expect(announcementFor(outcome([], 0), s, none)).toBeNull();
+  });
 });

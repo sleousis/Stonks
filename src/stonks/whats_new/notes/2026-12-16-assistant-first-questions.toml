@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "Good first questions for the assistant"
+el = "Καλές πρώτες ερωτήσεις για τον βοηθό"
+
+[body]
+en = "If you are new to Stonks, the assistant now suggests questions that work before you have a portfolio, such as what a ratio means or how a strategy is tested. When it sets a price alert, suggests an order or starts a test, a screen reader now hears it too."
+el = "Αν είστε νέοι στο Stonks, ο βοηθός προτείνει πλέον ερωτήσεις που δουλεύουν πριν έχετε χαρτοφυλάκιο, όπως τι σημαίνει ένας δείκτης ή πώς δοκιμάζεται μια στρατηγική. Όταν ορίζει ειδοποίηση τιμής, προτείνει εντολή ή ξεκινά μια δοκιμή, το ακούει πλέον και ο αναγνώστης οθόνης."
