@@ -280,7 +280,13 @@ def _strategies(client: TestClient, owner: dict) -> tuple[str, str]:
     and approve the catalog one. Returns (catalog id, Studio rule id)."""
     # Prices only: the price ingest records each ticker's minimal profile,
     # so the trading run knows its asset class with no metadata run.
-    body = {"kind": "prices", "source": "yahoo", "tickers": TICKERS, "since": START.isoformat()}
+    body = {
+        "reason": "first load",
+        "kind": "prices",
+        "source": "yahoo",
+        "tickers": TICKERS,
+        "since": START.isoformat(),
+    }
     _job(client, owner, "/api/ingest/runs", body)
 
     # A Studio rule draft, backtested, then put on trial.

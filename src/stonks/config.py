@@ -373,6 +373,8 @@ class LoggingConfig(BaseModel):
     max_mb: int = Field(default=50, ge=1, le=1024)
     #: Files kept, the live one included.
     files: int = Field(default=10, ge=1, le=100)
+    #: No line in the file is older than this (REQ-QUAL-PRIV-5).
+    max_age_days: int = Field(default=90, ge=1, le=90)
 
 
 class RiskPolicy(BaseModel):
@@ -447,6 +449,10 @@ class HealthConfig(BaseModel):
     # probably slept.
     late_fire_minutes: int = Field(default=30, ge=1)
     late_fire_lookback_hours: int = Field(default=24, ge=1)
+    # REQ-QUAL-PORT-7: the machine should have a UPS the system can see. Off
+    # by default: a cloud server has its own. ``STONKS_EXPECT_POWER_BACKUP``
+    # turns it on for a home PC. Running on the battery always warns.
+    expect_power_backup: bool = False
     # REQ-QUAL-OBS-6: this many failed sign-ins in 24 hours is a warning.
     failed_signin_warn_per_day: int = Field(default=50, ge=1)
     # REQ-NOTIF-OPS-2: the report fails when a notification is due for longer
@@ -1229,6 +1235,12 @@ def _overlay_env(data: dict) -> None:
     if log_file is not None and log_file.strip():
         # REQ-OPS-OBS-7: the local PC launchers point serve at app.log.
         data.setdefault("logging", {})["file"] = log_file.strip()
+
+    power_backup = os.environ.get("STONKS_EXPECT_POWER_BACKUP")
+    if power_backup is not None and power_backup.strip():
+        # REQ-QUAL-PORT-7: a home PC should have a UPS the system can see.
+        health = data.setdefault("production", {}).setdefault("health", {})
+        health["expect_power_backup"] = power_backup.strip()
 
     data_dir = os.environ.get("STONKS_DATA_DIR")
     if data_dir:

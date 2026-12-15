@@ -377,6 +377,9 @@ min_free_disk_gb = 20
 # Unhealthy when a notification waits longer than this to go out
 # (REQ-NOTIF-OPS-2). Never halts trading.
 delivery_waiting_minutes = 5
+# A warning when the machine has no UPS the system can see. On for a home PC
+# (STONKS_EXPECT_POWER_BACKUP=true). Running on the battery always warns.
+expect_power_backup = false
 # Unhealthy when a running backfill stored nothing for this long.
 stalled_backfill_minutes = 90
 # A warning when a scheduled data job last succeeded longer ago than this.

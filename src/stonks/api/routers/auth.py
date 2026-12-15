@@ -897,7 +897,9 @@ def legal_document(kind: LegalKind, signup: SignupDep) -> LegalDocumentView:
     """The current text and version of the Terms, the Privacy notice or the
     risk notice."""
     return LegalDocumentView(
-        kind=kind, version=signup.settings.versions[kind], text=legal_text(kind)
+        kind=kind,
+        version=signup.settings.versions[kind],
+        text=legal_text(kind, contact_email=signup.settings.contact_email),
     )
 
 

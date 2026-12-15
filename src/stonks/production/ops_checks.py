@@ -10,6 +10,8 @@
   ``late_fire_lookback_hours``. The usual cause is a machine that slept.
 - ``outside_watch`` (REQ-OPS-HLT-10): warns while a scheduler runs here and
   nothing outside the machine is told that it lives.
+- ``power`` (REQ-QUAL-PORT-7): warns while the machine runs on its battery
+  or UPS, and when ``expect_power_backup`` is on and there is none.
 - ``access_rates`` (REQ-QUAL-OBS-6): sign-ups and failed sign-ins in the
   last 24 hours. Warns at ``failed_signin_warn_per_day`` failures.
 - ``vendor_budget`` (REQ-QUAL-OBS-6): vendor calls left today under the
@@ -25,6 +27,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from stonks.config import HealthConfig
+from stonks.ops.power import PowerReader, read_power
 from stonks.production.health import HealthCheck
 from stonks.store.state import SqliteState
 
@@ -112,6 +115,35 @@ def outside_watch_check(
             "nothing outside this machine notices when it is off."
             " Set HC_PING_SCHEDULER (docs/deploy.md, Outside check)"
         ),
+    )
+
+
+def power_check(config: HealthConfig, read: PowerReader = read_power) -> HealthCheck | None:
+    """``None`` when there is nothing to say: no battery, and none expected."""
+    name = "power"
+    status = read()
+    if status is not None and not status.on_mains:
+        return HealthCheck(
+            name=name,
+            ok=False,
+            warning=True,
+            detail=(
+                f"the machine runs on backup power with {status.percent}% left."
+                " Trading stops when it runs out"
+            ),
+            alert_key="on battery",
+        )
+    if status is not None and status.backup:
+        return HealthCheck(
+            name=name, ok=True, detail=f"on mains, with backup power at {status.percent}%"
+        )
+    if not config.expect_power_backup:
+        return None
+    return HealthCheck(
+        name=name,
+        ok=False,
+        warning=True,
+        detail="the system sees no UPS. Connect one by USB, so a power cut does not stop trading",
     )
 
 

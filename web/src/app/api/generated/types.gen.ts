@@ -1506,9 +1506,11 @@ export type BackfillStatusView = {
 };
 
 /**
- * BackfillTopupRequest
+ * BackfillTopupStart
+ *
+ * ``POST /api/ingest/backfill/topup``: what to top up, and why.
  */
-export type BackfillTopupRequest = {
+export type BackfillTopupStart = {
     /**
      * Exchanges
      */
@@ -1521,6 +1523,12 @@ export type BackfillTopupRequest = {
      * Phases
      */
     phases?: Array<string> | null;
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log. Required when a person asks, 422 without it.
+     */
+    reason?: string | null;
 };
 
 /**
@@ -1733,6 +1741,20 @@ export type BackupResultView = {
      * Pruned
      */
     pruned: Array<string>;
+};
+
+/**
+ * BackupStart
+ *
+ * ``POST /api/backups``: why. A signed-in browser session has to say.
+ */
+export type BackupStart = {
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log. Required when a person asks, 422 without it.
+     */
+    reason?: string | null;
 };
 
 /**
@@ -8873,6 +8895,10 @@ export type HealthConfig = {
      */
     delivery_waiting_minutes?: number;
     /**
+     * Expect Power Backup
+     */
+    expect_power_backup?: boolean;
+    /**
      * Failed Signin Warn Per Day
      */
     failed_signin_warn_per_day?: number;
@@ -9631,72 +9657,6 @@ export type IngestQualityView = {
 };
 
 /**
- * IngestRequest
- */
-export type IngestRequest = {
-    /**
-     * Chains
-     */
-    chains?: Array<string>;
-    /**
-     * Countries
-     */
-    countries?: Array<string>;
-    /**
-     * Exchange
-     */
-    exchange?: string | null;
-    /**
-     * Filers
-     */
-    filers?: Array<string>;
-    /**
-     * Indicators
-     */
-    indicators?: Array<string>;
-    /**
-     * Interval
-     */
-    interval?: string | null;
-    /**
-     * Intraday Since
-     */
-    intraday_since?: string | null;
-    /**
-     * Kind
-     */
-    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options' | 'funds' | 'macro' | 'tvl' | 'fx' | 'filings' | 'insiders' | 'holdings' | 'aggregate' | 'all_intervals' | 'statement_audit';
-    /**
-     * Markets
-     */
-    markets?: Array<string>;
-    /**
-     * Pairs
-     */
-    pairs?: Array<string>;
-    /**
-     * Since
-     */
-    since?: string | null;
-    /**
-     * Source
-     */
-    source?: 'eodhd' | 'yahoo' | 'defillama';
-    /**
-     * Target Interval
-     */
-    target_interval?: string | null;
-    /**
-     * Tickers
-     */
-    tickers?: Array<string>;
-    /**
-     * Until
-     */
-    until?: string | null;
-};
-
-/**
  * IngestResultView
  */
 export type IngestResultView = {
@@ -9768,6 +9728,80 @@ export type IngestRunView = {
      * Tickers Ok
      */
     tickers_ok: number | null;
+};
+
+/**
+ * IngestStart
+ *
+ * ``POST /api/ingest/runs``: what to load, and why.
+ */
+export type IngestStart = {
+    /**
+     * Chains
+     */
+    chains?: Array<string>;
+    /**
+     * Countries
+     */
+    countries?: Array<string>;
+    /**
+     * Exchange
+     */
+    exchange?: string | null;
+    /**
+     * Filers
+     */
+    filers?: Array<string>;
+    /**
+     * Indicators
+     */
+    indicators?: Array<string>;
+    /**
+     * Interval
+     */
+    interval?: string | null;
+    /**
+     * Intraday Since
+     */
+    intraday_since?: string | null;
+    /**
+     * Kind
+     */
+    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options' | 'funds' | 'macro' | 'tvl' | 'fx' | 'filings' | 'insiders' | 'holdings' | 'aggregate' | 'all_intervals' | 'statement_audit';
+    /**
+     * Markets
+     */
+    markets?: Array<string>;
+    /**
+     * Pairs
+     */
+    pairs?: Array<string>;
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log. Required when a person asks, 422 without it.
+     */
+    reason?: string | null;
+    /**
+     * Since
+     */
+    since?: string | null;
+    /**
+     * Source
+     */
+    source?: 'eodhd' | 'yahoo' | 'defillama';
+    /**
+     * Target Interval
+     */
+    target_interval?: string | null;
+    /**
+     * Tickers
+     */
+    tickers?: Array<string>;
+    /**
+     * Until
+     */
+    until?: string | null;
 };
 
 /**
@@ -22651,6 +22685,12 @@ export type RetentionRequest = {
      * Dry Run
      */
     dry_run?: boolean;
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log. Required when a person asks, 422 without it.
+     */
+    reason?: string | null;
 };
 
 /**
@@ -39611,7 +39651,10 @@ export type ListBackupsResponses = {
 export type ListBackupsResponse = ListBackupsResponses[keyof ListBackupsResponses];
 
 export type StartBackupData = {
-    body?: never;
+    /**
+     * Body
+     */
+    body?: BackupStart | null;
     path?: never;
     query?: never;
     url: '/api/backups';
@@ -44605,7 +44648,7 @@ export type GetBackfillStatusResponses = {
 export type GetBackfillStatusResponse = GetBackfillStatusResponses[keyof GetBackfillStatusResponses];
 
 export type StartBackfillTopupData = {
-    body: BackfillTopupRequest;
+    body: BackfillTopupStart;
     path?: never;
     query?: never;
     url: '/api/ingest/backfill/topup';
@@ -44844,7 +44887,7 @@ export type ListIngestRunsResponses = {
 export type ListIngestRunsResponse = ListIngestRunsResponses[keyof ListIngestRunsResponses];
 
 export type StartIngestData = {
-    body: IngestRequest;
+    body: IngestStart;
     path?: never;
     query?: never;
     url: '/api/ingest/runs';

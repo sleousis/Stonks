@@ -316,6 +316,18 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
       'Whether automatic updates of the app work: none failed, waited too long or went silent.',
     ),
   },
+  mail_domain: {
+    title: msg('Mail address setup'),
+    meaning: msg(
+      'Whether the domain that account emails come from is set up so mail providers trust it (SPF, DKIM and DMARC).',
+    ),
+  },
+  power: {
+    title: msg('Power'),
+    meaning: msg(
+      'Whether the computer runs on mains power, and has a battery or UPS for a power cut.',
+    ),
+  },
   notification_backlog: {
     title: msg('Notifications waiting'),
     meaning: msg('Alerts go out within minutes. A backlog means a channel or the sender is stuck.'),

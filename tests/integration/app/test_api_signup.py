@@ -154,6 +154,40 @@ def test_every_notice_is_readable_without_signing_in(client, kind):
     assert resp.status_code == 200 and resp.json()["text"]
 
 
+def test_the_privacy_notice_says_what_the_law_asks_for(client, cfg):
+    """REQ-QUAL-PRIV-1: basis, retention, processors, rights, controller."""
+    text = client.get("/api/auth/legal/privacy").json()["text"]
+    for heading in (
+        "Who is responsible",
+        "What we keep",
+        "Why, and the legal basis",
+        "How long we keep it",
+        "Who else gets data",
+        "Your rights",
+    ):
+        assert f"## {heading}\n" in text
+    for word in ("data controller", "Article 6(1)(b)", "Article 6(1)(f)", "90 days", "10 years"):
+        assert word in text
+    for processor in ("Email provider", "Push service", "Telegram", "broker", "Data vendors"):
+        assert processor in text
+    assert "{contact}" not in text and "@" not in text
+    cfg.contact_email = "help@example.com"
+    named = client.get("/api/auth/legal/privacy").json()["text"]
+    assert "Write to them at help@example.com." in named
+
+
+def test_the_notice_names_the_retention_periods_in_the_settings():
+    from stonks.retention.settings import RetentionSettings
+    from stonks.signup.legal import legal_text
+
+    keep, text = RetentionSettings(), legal_text("privacy")
+    assert f"for {keep.dormant_months} months gets a warning" in text
+    assert f"deleted {keep.dormant_grace_days} days later" in text
+    assert f"log files: {keep.log_days} days" in text
+    assert f"ended sessions: {keep.sign_in_days} days" in text
+    assert f"at least {keep.records_years} years" in text
+
+
 def test_sign_up_confirm_then_sign_in(client, mailer):
     resp = client.post("/api/auth/signup", json=_body())
     assert resp.status_code == 202 and resp.json() == {"status": "check_email"}

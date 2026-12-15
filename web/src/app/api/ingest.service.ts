@@ -13,7 +13,7 @@ import {
   retryBackfill,
   startIngest,
 } from './generated/sdk.gen';
-import type { IngestRequest, ListBackfillFailedUnitsData, ListIngestRunsData } from './models';
+import type { IngestStart, ListBackfillFailedUnitsData, ListIngestRunsData } from './models';
 
 /**
  * Ingest runs, data sources, triggering an ingest (a background job), and
@@ -25,7 +25,7 @@ export class IngestService {
     return unwrap(listIngestRuns({ query }));
   }
 
-  start(body: IngestRequest) {
+  start(body: IngestStart) {
     return unwrap(startIngest({ body }));
   }
 

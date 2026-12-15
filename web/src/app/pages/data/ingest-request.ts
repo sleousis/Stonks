@@ -1,8 +1,8 @@
-import type { IngestRequest } from '../../api/models';
+import type { IngestStart } from '../../api/models';
 import { KIND_LABELS, kindLabel, sourceLabel } from './data-labels';
 import { t } from '../../core/i18n/translate';
 
-export type IngestKind = IngestRequest['kind'];
+export type IngestKind = IngestStart['kind'];
 /**
  * A source id from GET /api/sources. Kept as a string: the server lists its
  * sources at runtime, and the generated union can lag behind it.
@@ -51,9 +51,9 @@ export function parseTickers(text: string): string[] {
  * The request body, with only the fields that apply: `exchange` for prices,
  * `interval` for intraday, dates only when set.
  */
-export function buildIngestRequest(v: IngestFormValue): IngestRequest {
-  const request: IngestRequest = {
-    source: v.source as IngestRequest['source'],
+export function buildIngestRequest(v: IngestFormValue): IngestStart {
+  const request: IngestStart = {
+    source: v.source as IngestStart['source'],
     kind: v.kind,
     tickers: parseTickers(v.tickers),
   };
@@ -102,7 +102,7 @@ export function failingField(v: IngestFormValue): string {
 const MAX_LISTED = 5;
 
 /** One sentence for the confirm dialog: what, for which tickers, from where and when. */
-export function describeIngest(r: IngestRequest): string {
+export function describeIngest(r: IngestStart): string {
   const what =
     r.kind === 'intraday'
       ? t('{interval} intraday bars', { interval: r.interval ?? '' }).trim()
