@@ -464,7 +464,7 @@ class StrategyRegistry:
                 passed=bool(row["passed"]),
                 metrics=json.loads(row["metrics_json"]),
                 notes=row["notes"] or "",
-                # a state DB from before migration 118 has no such column
+                # a state DB from before migration 121 has no such column
                 not_needed="not_needed" in row.keys() and bool(row["not_needed"]),  # noqa: SIM118
             )
             for row in rows

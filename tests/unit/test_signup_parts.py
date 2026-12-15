@@ -16,7 +16,6 @@ from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.signup import mailer as mails
 from stonks.signup.captcha import (
     PROVIDER_ORIGINS,
-    HCaptchaVerifier,
     NoCaptcha,
     TurnstileVerifier,
     build_verifier,
@@ -147,8 +146,8 @@ def test_no_captcha_passes():
     assert NoCaptcha().verify(None, None)
 
 
-@pytest.mark.parametrize("cls", [TurnstileVerifier, HCaptchaVerifier])
-def test_site_verify_fails_closed(cls):
+def test_site_verify_fails_closed():
+    cls = TurnstileVerifier
     calls = []
 
     def ok(url, data):
@@ -168,11 +167,17 @@ def test_a_provider_without_its_secret_refuses_every_check():
     verifier = build_verifier(SignupSettings(captcha="turnstile"), environ={})
     assert not verifier.verify("tok", None)
     built = build_verifier(
-        SignupSettings(captcha="hcaptcha"),
+        SignupSettings(captcha="turnstile"),
         environ={"STONKS_CAPTCHA_SECRET": "s"},
         http_post=lambda u, d: {"success": True},
     )
-    assert isinstance(built, HCaptchaVerifier) and built.verify("tok", None)
+    assert isinstance(built, TurnstileVerifier) and built.verify("tok", None)
+
+
+def test_no_bot_check_that_shows_a_puzzle_can_be_turned_on():
+    """REQ-QUAL-A11Y-7: hCaptcha can ask people to solve a picture puzzle."""
+    with pytest.raises(ValueError, match="turnstile"):
+        SignupSettings.model_validate({"captcha": "hcaptcha"})
 
 
 def test_csp_allows_the_captcha_provider_only_when_on():

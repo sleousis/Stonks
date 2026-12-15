@@ -620,6 +620,7 @@ ALL_RULES_POLICY: dict[str, Any] = {
         "intraday_order_rate": {"max_orders_per_minute": 1000},
         "intraday_stale_data": {"max_bar_age_seconds": 3600},
         "manual_discipline": {"enabled": True},
+        "tradable_scope": {"asset_classes": ["equity", "crypto", "commodity", "bond"]},
     },
 }
 

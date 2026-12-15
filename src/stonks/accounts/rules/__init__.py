@@ -40,6 +40,7 @@ from datetime import date
 from typing import Any, ClassVar, Literal
 
 from stonks.core.discovery import import_once, register_into
+from stonks.core.instruments import market_of
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.core.types import Order
 from stonks.execution.brokers.base import AccountType, LiveAccountState, MarginPreview
@@ -333,11 +334,6 @@ class AccountRule(ABC):
         if allowed <= EPS:
             return self.verdict(view, "drop", 0.0, why, limit=allowed, observed=qty)
         return self.verdict(view, "clip", allowed, why, limit=allowed, observed=qty)
-
-
-def market_of(ticker: str) -> str:
-    """The market code of an EODHD-style ticker (``AAPL.US`` -> ``US``)."""
-    return ticker.rsplit(".", 1)[-1].upper() if "." in ticker else "US"
 
 
 # ---- the engine ---------------------------------------------------------------------

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Path, Query, Response
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
@@ -20,6 +20,12 @@ from stonks.app.portfolio import (
     PortfolioRename,
     PortfolioSummaryView,
     TradingModeView,
+)
+from stonks.app.portfolio_access import (
+    PortfolioShareCreate,
+    PortfolioShareView,
+    TradingScopeUpdate,
+    TradingScopeView,
 )
 from stonks.app.subscriptions import SubscribeRequest, SubscriptionUpdate, SubscriptionView
 from stonks.auth import Permission
@@ -39,6 +45,7 @@ subscriptions_router = APIRouter(
 
 SubscriptionId = Annotated[str, Path(max_length=64)]
 PortfolioId = Annotated[str, Path(max_length=64)]
+ShareId = Annotated[str, Path(max_length=64)]
 
 
 @router.get(
@@ -100,6 +107,84 @@ def list_trading_modes(
     """For each of your portfolios: does it trade paper or live money, and
     through which broker."""
     return page_of(services.portfolio.trading_modes(principal), page)
+
+
+@router.get(
+    "/{portfolio_id}/trading-scope",
+    response_model=TradingScopeView,
+    operation_id="getPortfolioTradingScope",
+    dependencies=needs(Permission.READ),
+)
+def get_trading_scope(
+    portfolio_id: PortfolioId, services: ServicesDep, principal: PrincipalDep
+) -> TradingScopeView:
+    """The asset classes and markets one of your portfolios may open
+    positions in. A null list is no limit."""
+    return services.portfolio_access.scope(principal, portfolio_id)
+
+
+@router.put(
+    "/{portfolio_id}/trading-scope",
+    response_model=TradingScopeView,
+    operation_id="setPortfolioTradingScope",
+    dependencies=needs(Permission.PAPER_MANAGE),
+)
+def set_trading_scope(
+    portfolio_id: PortfolioId,
+    body: TradingScopeUpdate,
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> TradingScopeView:
+    """Choose what one of your portfolios may open. It holds for strategies,
+    orders you place yourself and rebalance plans. Closing a position always
+    passes. Needs a ``reason``. A broker portfolio needs the trader role."""
+    return services.portfolio_access.set_scope(principal, portfolio_id, body)
+
+
+@router.get(
+    "/{portfolio_id}/shares",
+    response_model=Page[PortfolioShareView],
+    operation_id="listPortfolioShares",
+    dependencies=needs(Permission.READ),
+)
+def list_shares(
+    portfolio_id: PortfolioId, services: ServicesDep, principal: PrincipalDep, page: PageDep
+) -> Page[PortfolioShareView]:
+    """The people who may read the order tickets of one of your portfolios."""
+    return page_of(services.portfolio_access.shares(principal, portfolio_id), page)
+
+
+@router.post(
+    "/{portfolio_id}/shares",
+    status_code=201,
+    response_model=PortfolioShareView,
+    operation_id="sharePortfolio",
+    dependencies=needs(Permission.PAPER_MANAGE),
+)
+def share_portfolio(
+    portfolio_id: PortfolioId,
+    body: PortfolioShareCreate,
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> PortfolioShareView:
+    """Let the person who signs in with this email read the portfolio's
+    order tickets. They never approve or reject one. The answer is the same
+    whether or not the address has an account."""
+    return services.portfolio_access.share(principal, portfolio_id, body)
+
+
+@router.delete(
+    "/{portfolio_id}/shares/{share_id}",
+    status_code=204,
+    operation_id="unsharePortfolio",
+    dependencies=needs(Permission.PAPER_MANAGE),
+)
+def unshare_portfolio(
+    portfolio_id: PortfolioId, share_id: ShareId, services: ServicesDep, principal: PrincipalDep
+) -> Response:
+    """Stop sharing. The person sees the tickets no more from their next request."""
+    services.portfolio_access.unshare(principal, portfolio_id, share_id)
+    return Response(status_code=204)
 
 
 @subscriptions_router.get(

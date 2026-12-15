@@ -44,7 +44,11 @@
       testAgainLabel()
     }}</a>
   }
-  @if (actions().length && !canPromote()) {
+  @if (!canLab()) {
+    <span actions class="action-note"
+      ><app-permission-note permission="lab.run" [action]="testAction"
+    /></span>
+  } @else if (actions().length && !canPromote()) {
     <span actions class="action-note"><app-permission-note permission="strategy.go_live" /></span>
   } @else if (detail()?.status === 'retired' && !canManage()) {
     <span actions class="action-note quiet">{{ managersOnly | t }}</span>
@@ -58,6 +62,7 @@
 }
 @if (!detail() && strategy.error()) {
   <app-error-state
+    item
     [title]="'Could not load this strategy' | t"
     [error]="strategy.error()"
     (retry)="strategy.reload()"
@@ -371,6 +376,8 @@
                       [ghost]="true"
                     />
                   </span>
+                } @else {
+                  <app-permission-note permission="audit.read" [action]="historyAction" />
                 }
               </header>
               @if (historyShown() && history.error()) {

@@ -116,6 +116,7 @@
           </p>
         } @else if (!enabled()) {
           <p class="hint">{{ 'A trader approves it after the approval check.' | t }}</p>
+          <app-permission-note permission="strategy.go_live" />
         }
         <div class="links">
           <a
