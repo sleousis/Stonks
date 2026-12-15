@@ -21,7 +21,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.options.risk import OptionRiskView, book_requirement
-from stonks.production.rules import RiskContext, register_rule
+from stonks.production.rules import Breach, RiskContext, register_rule
 from stonks.production.rules._options import (
     OptionRiskRule,
     Unit,
@@ -56,11 +56,11 @@ class OptionMargin(OptionRiskRule):
         ctx: RiskContext,
         view: OptionRiskView,
         settings: Any,
-    ) -> str | None:
+    ) -> Breach | None:
         s: OptionMarginSettings = settings
         cost = unit_cost(unit, view)
         if cost is None:
-            return "no mark to price the unit"
+            return Breach("no mark to price the unit")
         after = dict(book)
         apply_unit(after, unit)
         groups = [*view.groups, unit_positions(unit)]
@@ -69,9 +69,14 @@ class OptionMargin(OptionRiskRule):
         cash_after = ctx.portfolio.cash - _spent(book, ctx, view) - cost
         room = cash_after - s.cash_buffer * equity(ctx)
         if cash_after < -1e-6:
-            return f"premium {cost:.2f} exceeds cash {cash_after + cost:.2f}"
+            cash = cash_after + cost
+            return Breach(f"premium {cost:.2f} exceeds cash {cash:.2f}", limit=cash, observed=cost)
         if after_req > room + 1e-6 and after_req > before_req + 1e-6:
-            return f"{s.method} requirement {after_req:.2f} over free cash {room:.2f}"
+            return Breach(
+                f"{s.method} requirement {after_req:.2f} over free cash {room:.2f}",
+                limit=room,
+                observed=after_req,
+            )
         return None
 
 

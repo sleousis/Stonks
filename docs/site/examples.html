@@ -50,6 +50,7 @@ export TOKEN=stk_...</code></pre>
     <li><a href="#insights">insights</a></li>
     <li><a href="#jobs">jobs</a></li>
     <li><a href="#journal">journal</a></li>
+    <li><a href="#key-locations">key locations</a></li>
     <li><a href="#lab">lab</a></li>
     <li><a href="#lab-worker">lab-worker</a></li>
     <li><a href="#live">live</a></li>
@@ -252,6 +253,11 @@ export TOKEN=stk_...</code></pre>
   <h3>List Journal Day Notes</h3>
   <p><code>GET /api/journal/days</code>. Any signed-in user may call it.</p>
   <pre tabindex="0"><code>curl -s "$STONKS/api/journal/days" \
+  -H "Authorization: Bearer $TOKEN"</code></pre>
+  <h2 id="key-locations">key locations</h2>
+  <h3>Get Key Locations</h3>
+  <p><code>GET /api/key-locations</code>. It needs the <code>settings.read</code> permission.</p>
+  <pre tabindex="0"><code>curl -s "$STONKS/api/key-locations" \
   -H "Authorization: Bearer $TOKEN"</code></pre>
   <h2 id="lab">lab</h2>
   <h3>Start a backtest and follow it</h3>

@@ -47,14 +47,20 @@ Below the problems are the last sign-ins with their devices, failed jobs with th
 | Approve a new account | as in New sign-ups | as in New sign-ups |
 | Send the confirmation email again | no | the email itself |
 | Send a test notification | no | the test itself |
+| Make a viewer who asked a trader | yes | yes |
+| Decline a request for trader access, with a reason | no | yes |
 
 Every action is written to the audit log. An unlock keeps the failed tries on record. When other people's failed tries lock a shared address, the unlock opens that address for everyone there, and their own accounts stay as locked as they were. The notice about a disabled account goes out to the devices and chats the person has, and it waits in their feed until the account is enabled again. Admins change their own sign-in in Profile, not here. A new confirmation email counts toward the same limits as the person's own requests.
+
+## Requests for trader access
+
+A viewer can press "Request trader access" next to anything only a trader may do, or in their profile. Every admin gets a notification, and the request waits on top of People until it is answered or the person's role changes. The answer shows in the person's profile, and they also get a notification. A person can ask once a week. Asking again while a request waits sends the same request again, it never makes a second one.
 
 ## What it never shows
 
 Admins see totals only. The portal never shows a person's positions, orders, profit and loss, balances, broker account numbers, chats or secrets. It also leaves out IP addresses, session ids, the name a person gave a connection, raw errors and job settings. There is no way to sign in as someone else, and nothing about real money: that is each trader's own business.
 
-Each opening of a person's page writes a `people.opened` audit row with the admin and the person. Each read of the list writes an `admin.read.users` and an `admin.read.attention` row.
+Each opening of a person's page writes a `people.opened` audit row with the admin and the person. Each read of the list writes an `admin.read.users` and an `admin.read.attention` row. Each read of the waiting requests writes an `admin.read.access_requests` row.
 
 ## Settings
 
