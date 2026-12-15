@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 
 import { ChartsService } from '../../api/charts.service';
-import type { ChartView, JournalTradeDetailView } from '../../api/models';
+import type { ChartView, JournalTradeDetailView, JournalTradeView } from '../../api/models';
 import { formatMoney } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -106,6 +106,17 @@ export function tradeChartSummary(trade: JournalTradeDetailView): string {
         })
       : t('{side} {ticker} from {entry}, still open.', { side, ticker: trade.ticker, entry }),
   ];
+  const priced = (l: JournalTradeView, price: number) =>
+    formatMoney(price, { currency: l.currency });
+  const lastExit = legs.filter((l) => l.exit_at && l.exit_price != null).at(-1);
+  parts.push(
+    lastExit
+      ? t('In at {in}, out at {out}.', {
+          in: priced(legs[0], legs[0].entry_price),
+          out: priced(lastExit, lastExit.exit_price as number),
+        })
+      : t('In at {in}.', { in: priced(legs[0], legs[0].entry_price) }),
+  );
   if (stop) {
     parts.push(
       t('First stop {stop}.', {

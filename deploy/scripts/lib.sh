@@ -178,6 +178,61 @@ start_writers() {
 	compose start "${svcs[@]}"
 }
 
+# read_override --override REASON: sets override_reason for deploy.sh and
+# rollback.sh. Returns 2 without a reason.
+read_override() {
+	# shellcheck disable=SC2034 # read by the caller
+	override_reason="${2:-}"
+	if [ -z "${override_reason//[[:space:]]/}" ]; then
+		log "--override needs a reason, for example: --override \"the app hangs\""
+		return 2
+	fi
+}
+
+# Before api is stopped for a deploy or a rollback: ask the running app to
+# drain (REQ-OPS-DEP-17). drain_app WHAT [OVERRIDE_REASON]. The app refuses
+# while approved tickets are in or near their submit window, a trading run is
+# due or the intraday engine runs. Lab runs park after their current trial.
+# Runs `stonks ops drain` inside the api container, with STONKS_CLI_TOKEN from
+# .env, like the nightly backup.
+#
+# Returns 0 when the app is drained, or when the api does not run at all.
+# Returns 1 when the app refused or could not answer, unless a person gave an
+# override reason. The app keeps that reason in its audit log when it answers,
+# and deploy-overrides.log next to the data folder always gets it.
+drain_app() {
+	local what="$1" override="${2:-}" running args
+	if ! running="$(compose ps --status running --services)"; then
+		log "docker did not say what runs"
+		running=unknown
+	elif ! grep -qx api <<<"$running"; then
+		log "the api does not run, so there is nothing to drain"
+		return 0
+	fi
+	if [ -n "$override" ]; then
+		printf '%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$what" "${override//[$'\n\r\t']/ }" \
+			>>"$(dirname "$(data_path)")/deploy-overrides.log"
+	fi
+	if [ "$running" != unknown ]; then
+		if compose exec -T api python -c \
+			"import stonks.cli_ops as c; raise SystemExit(not hasattr(c, 'drain'))" >/dev/null 2>&1; then
+			args=(--reason "$what" --checkpoint-jobs --server http://127.0.0.1:8000)
+			[ -z "$override" ] || args+=(--override-reason "$override")
+			if compose exec -T api stonks ops drain "${args[@]}" >&2; then
+				return 0
+			fi
+		else
+			log "the running version cannot say whether trading runs"
+		fi
+	fi
+	if [ -n "$override" ]; then
+		notify warning "$what goes on without a drain: override by an admin, see deploy-overrides.log"
+		return 0
+	fi
+	log "refused: $what did not start and nothing was stopped. Wait until the trading run, the submit window or the intraday engine is over and run it again, or add --override \"why it cannot wait\""
+	return 1
+}
+
 # Prints the expected services that are not running (empty = all fine).
 missing_services() {
 	local running svc

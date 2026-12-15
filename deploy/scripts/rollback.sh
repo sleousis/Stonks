@@ -6,6 +6,12 @@
 #   deploy/scripts/rollback.sh --with-data   # also restore the snapshot taken
 #                                            # before the current tag was deployed
 #   deploy/scripts/rollback.sh v1.2.2        # a specific tag
+#   ... --override "the app hangs"           # past the trading guard
+#
+# Like deploy.sh it refuses (exit 4) while the running app has approved
+# tickets in their submit window, a trading run due or the intraday engine
+# running, or does not answer (REQ-OPS-DEP-17). An api that does not run at
+# all needs no override.
 #
 # --with-data throws away everything written since that deploy (ticks, orders,
 # ingests). Use it only when the newer version's migrations broke the old one.
@@ -20,15 +26,25 @@ cd "$DEPLOY_DIR"
 
 with_data=0
 target=""
-for arg in "$@"; do
-	case "$arg" in
+override_reason=""
+while [ $# -gt 0 ]; do
+	case "$1" in
 	--with-data) with_data=1 ;;
 	-h | --help)
-		sed -n '2,12p' "$0"
+		sed -n '2,19p' "$0"
 		exit 0
 		;;
-	*) target="$arg" ;;
+	--override)
+		read_override "$@" || exit 2
+		shift
+		;;
+	-*)
+		log "unknown argument $1"
+		exit 2
+		;;
+	*) target="$1" ;;
 	esac
+	shift
 done
 
 current="$(cat .deployed-tag 2>/dev/null || true)"
@@ -40,10 +56,11 @@ current="$(cat .deployed-tag 2>/dev/null || true)"
 
 # The older image is checked like a new one before it runs (REQ-OPS-CI-12).
 if ! verify_provenance "$(env_get STONKS_IMAGE):$target"; then
-	notify error "rollback to $target refused: its build provenance did not verify"
+	notify error "rollback to $target refused: its image could not be pulled or its build provenance did not verify; nothing was stopped"
 	exit 1
 fi
 log "rolling back ${current:-unknown} -> $target"
+drain_app "rollback to $target" "$override_reason" || exit 4
 stop_writers
 
 if [ "$with_data" = 1 ]; then

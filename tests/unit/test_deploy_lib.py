@@ -91,8 +91,15 @@ FAKE_DOCKER = """#!/usr/bin/env bash
 printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$*" in
 *"exec -T api python -m stonks.ops backup"*) [ -z "${FAKE_BACKUP_FAIL:-}" ] || exit 1 ;;
+*"stonks ops drain"*) [ -z "${FAKE_DRAIN_FAIL:-}" ] || { echo "2 approved order ticket(s)" >&2; exit 2; } ;;
+*"'drain'"*) [ -z "${FAKE_NO_DRAIN:-}" ] || exit 1 ;;
+*" pull"*) printf 'pull-tag %s\n' "${STONKS_IMAGE_TAG:-}" >> "$FAKE_LOG"; [ -z "${FAKE_PULL_FAIL:-}" ] || exit 1 ;;
 *" up "*) [ -z "${FAKE_BROKEN:-}" ] || exit 1 ;;
-*" ps --status running --services"*) printf 'api\ncaddy\nscheduler\n' ;;
+*" ps --status running --services"*)
+	[ -z "${FAKE_PS_FAIL:-}" ] || exit 1
+	[ -n "${FAKE_API_DOWN:-}" ] || echo api
+	printf 'caddy\nscheduler\n'
+	;;
 *" ps -q api"*) echo cid ;;
 "image inspect"*) echo "ghcr.io/example/stonks@sha256:feed" ;;
 inspect*) [ -z "${FAKE_BROKEN:-}" ] || exit 1; echo healthy ;;
@@ -143,14 +150,15 @@ def _server(tmp_path: Path, deployed: str, previous: str | None = None) -> Path:
 
 def _deploy(
     deploy_dir: Path,
-    tag: str,
+    *args: str,
     broken: bool = False,
     gh_fail: bool = False,
     script: str = "deploy.sh",
+    **fake: str,
 ) -> subprocess.CompletedProcess:
     root = deploy_dir.parent
     return subprocess.run(
-        [BASH, str(deploy_dir / "scripts" / script), tag],
+        [BASH, str(deploy_dir / "scripts" / script), *args],
         env={
             "PATH": f"{root / 'bin'}:/usr/bin:/bin",
             "FAKE_LOG": str(root / "docker.log"),
@@ -158,6 +166,7 @@ def _deploy(
             "FAKE_BROKEN": "1" if broken else "",
             "FAKE_GH_FAIL": "1" if gh_fail else "",
             "HOME": str(root),
+            **fake,
         },
         capture_output=True,
         text=True,
@@ -186,6 +195,106 @@ def test_a_good_deploy_records_the_tags(tmp_path):
     assert out.returncode == 0, out.stderr
     assert (deploy_dir / ".deployed-tag").read_text(encoding="utf-8").strip() == "v1.1.0"
     assert (deploy_dir / ".previous-tag").read_text(encoding="utf-8").strip() == "v1.0.0"
+
+
+# ---- the trading guard of a deploy, an upgrade and a rollback (REQ-OPS-DEP-17) --------
+
+
+def _calls(tmp_path: Path) -> list[str]:
+    log = tmp_path / "docker.log"
+    return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+
+
+def _index(calls: list[str], part: str) -> int:
+    return next(i for i, c in enumerate(calls) if part in f"{c} ")
+
+
+@needs_bash
+def test_a_deploy_drains_the_running_app_before_it_stops_anything(tmp_path):
+    deploy_dir = _server(tmp_path, deployed="v1.0.0")
+    out = _deploy(deploy_dir, "v1.1.0")
+    assert out.returncode == 0, out.stderr
+    calls = _calls(tmp_path)
+    assert "pull-tag v1.1.0" in calls
+    assert _index(calls, " pull ") < _index(calls, "stonks ops drain") < _index(calls, " stop ")
+    assert "--override-reason" not in "\n".join(calls)
+
+
+@needs_bash
+@pytest.mark.parametrize(
+    ("script", "args"), [("deploy.sh", ["v1.1.0"]), ("rollback.sh", ["v0.9.0"])]
+)
+def test_a_refused_drain_stops_the_deploy_and_changes_nothing(tmp_path, script, args):
+    """Approved tickets in their submit window, or the intraday engine: the
+    app refuses the drain, so nothing is stopped and the old tag stays."""
+    deploy_dir = _server(tmp_path, deployed="v1.0.0")
+    out = _deploy(deploy_dir, *args, script=script, FAKE_DRAIN_FAIL="1")
+    assert out.returncode == 4
+    assert "2 approved order ticket(s)" in out.stderr and "--override" in out.stderr
+    assert not any(" stop " in f"{c} " or " up " in f"{c} " for c in _calls(tmp_path))
+    assert "STONKS_IMAGE_TAG=v1.0.0" in (deploy_dir / ".env").read_text(encoding="utf-8")
+    assert (deploy_dir / ".deployed-tag").read_text(encoding="utf-8").strip() == "v1.0.0"
+
+
+@needs_bash
+@pytest.mark.parametrize("script", ["deploy.sh", "rollback.sh"])
+def test_an_override_needs_a_reason_and_reaches_the_audit_log(tmp_path, script):
+    deploy_dir = _server(tmp_path, deployed="v1.0.0")
+    for args in (["--override"], ["--override", "  "], ["--overide", "x"]):
+        assert _deploy(deploy_dir, "v1.1.0", *args, script=script).returncode == 2, args
+    assert _calls(tmp_path) == []
+    out = _deploy(deploy_dir, "v1.1.0", "--override", "the broker's down", script=script)
+    assert out.returncode == 0, out.stderr
+    drain = _calls(tmp_path)[_index(_calls(tmp_path), "stonks ops drain")]
+    assert "--override-reason the broker's down" in drain
+    record = (tmp_path / "srv" / "deploy-overrides.log").read_text(encoding="utf-8")
+    assert "v1.1.0" in record and "the broker's down" in record
+
+
+@needs_bash
+@pytest.mark.parametrize("broken", ["FAKE_NO_DRAIN", "FAKE_DRAIN_FAIL"])
+def test_an_app_that_cannot_answer_needs_the_override(tmp_path, broken):
+    """An older image without the drain, or an app that hangs: nobody knows
+    whether trading runs, so only a person with a reason goes on."""
+    deploy_dir = _server(tmp_path, deployed="v1.0.0")
+    assert _deploy(deploy_dir, "v1.1.0", **{broken: "1"}).returncode == 4
+    out = _deploy(deploy_dir, "v1.1.0", "--override", "hung since noon", **{broken: "1"})
+    assert out.returncode == 0, out.stderr
+    assert "hung since noon" in (tmp_path / "srv" / "deploy-overrides.log").read_text("utf-8")
+
+
+@needs_bash
+def test_a_server_whose_api_is_down_has_nothing_to_drain(tmp_path):
+    deploy_dir = _server(tmp_path, deployed="v1.0.0")
+    out = _deploy(deploy_dir, "v1.1.0", script="rollback.sh", FAKE_API_DOWN="1")
+    assert not any("ops drain" in c for c in _calls(tmp_path)), out.stderr
+    assert any(" stop " in f"{c} " for c in _calls(tmp_path))
+
+
+@needs_bash
+def test_docker_not_answering_is_not_an_app_that_is_down(tmp_path):
+    deploy_dir = _server(tmp_path, deployed="v1.0.0")
+    assert _deploy(deploy_dir, "v1.1.0", FAKE_PS_FAIL="1").returncode == 4
+    assert not any(" stop " in f"{c} " for c in _calls(tmp_path))
+
+
+@needs_bash
+def test_a_missing_image_leaves_the_running_app_alone(tmp_path):
+    """The old trap answered a failed pull with a rollback, which stopped the
+    app that was running fine."""
+    deploy_dir = _server(tmp_path, deployed="v1.0.0")
+    out = _deploy(deploy_dir, "v1.1.0", FAKE_PULL_FAIL="1")
+    assert out.returncode == 1 and "nothing was stopped" in out.stderr
+    assert not any(" stop " in f"{c} " or "ops drain" in c for c in _calls(tmp_path))
+    assert "STONKS_IMAGE_TAG=v1.0.0" in (deploy_dir / ".env").read_text(encoding="utf-8")
+
+
+def test_the_deploy_workflow_passes_an_override_reason():
+    text = (LIB.parents[2] / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
+    inputs = yaml.safe_load(text)[True]["workflow_dispatch"]["inputs"]
+    assert inputs["override_reason"]["required"] is False
+    # Quoted for the server's shell, never pasted into the script.
+    assert "printf '%q " in text and text.count("inputs.override_reason") == 1
 
 
 @needs_bash

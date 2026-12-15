@@ -25,6 +25,10 @@ on:
         description: "Release tag to deploy (e.g. v1.2.3); an older tag rolls back"
         required: true
         type: string
+      override_reason:
+        description: "Only when it cannot wait: deploy past an open submit window or the intraday engine. Say why, it is kept in the audit log"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -136,14 +140,18 @@ jobs:
           # shellcheck disable=SC2029 # the user name expands on the runner on purpose
           printf '%s' "$GHCR_TOKEN" | ssh stonks "docker login ghcr.io -u '${GHCR_USER}' --password-stdin"
 
-      - name: Deploy (provenance, snapshot, migrate, start, health check, auto rollback)
+      - name: Deploy (provenance, drain, snapshot, migrate, start, health check, auto rollback)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OVERRIDE_REASON: ${{ inputs.override_reason }}
         run: |
+          cmd=("${DEPLOY_DIR}/scripts/deploy.sh" "$TAG")
+          [ -z "$OVERRIDE_REASON" ] || cmd+=(--override "$OVERRIDE_REASON")
           # The job token reaches deploy.sh on stdin, never on a command line,
           # so gh on the server can read the image's attestation.
-          # shellcheck disable=SC2029 # expand on the runner on purpose; TAG is validated above
-          printf '%s' "$GH_TOKEN" | ssh stonks "GH_TOKEN=\"\$(cat)\" ${DEPLOY_DIR}/scripts/deploy.sh '${TAG}'"
+          # printf %q quotes each part for the server's shell.
+          # shellcheck disable=SC2029 # expand on the runner on purpose
+          printf '%s' "$GH_TOKEN" | ssh stonks "GH_TOKEN=\"\$(cat)\" $(printf '%q ' "${cmd[@]}")"
 
       - name: Log the server out of GHCR
         if: always()

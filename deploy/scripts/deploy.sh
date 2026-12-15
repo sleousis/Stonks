@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
 # Deploy one image tag to this server (Phase 14.4).
 #
-#   verify provenance -> pull -> stop -> snapshot (+ off-server backup) -> migrate -> start -> health
-#                                   \-- any failure: restore snapshot, start previous tag
+#   verify provenance -> pull -> drain -> stop -> snapshot (+ off-server backup) -> migrate -> start -> health
+#                                                \-- any failure: restore snapshot, start previous tag
 #
-# Usage (on the VM, from anywhere):  deploy/scripts/deploy.sh v1.2.3
+# Usage (on the VM, from anywhere):
+#   deploy/scripts/deploy.sh v1.2.3
+#   deploy/scripts/deploy.sh v1.2.3 --override "why it cannot wait"
+#
+# It refuses (exit 4, nothing stopped) while the running app has approved
+# tickets in their submit window, a trading run due or the intraday engine
+# running, or cannot say so. --override goes on anyway, and its reason is kept
+# in the audit log (REQ-OPS-DEP-17).
 # The GitHub "Deploy" workflow runs exactly this over SSH.
 set -Eeuo pipefail
 
@@ -15,7 +22,16 @@ LOG_TAG=deploy
 . "$DEPLOY_DIR/scripts/lib.sh"
 cd "$DEPLOY_DIR"
 
-tag="${1:?usage: deploy.sh <tag, e.g. v1.2.3>}"
+tag="${1:?usage: deploy.sh <tag, e.g. v1.2.3> [--override REASON]}"
+override_reason=""
+case "${2:-}" in
+"") ;;
+--override) read_override "${@:2}" || exit 2 ;;
+*)
+	log "unknown argument $2"
+	exit 2
+	;;
+esac
 [ -f .env ] || {
 	log ".env missing: cp .env.example .env and fill it in"
 	exit 2
@@ -38,7 +54,7 @@ snapshot="pre-${tag}-${ts}.tar.gz"
 image="$(env_get STONKS_IMAGE)"
 # Nothing is stopped or changed before the image's provenance checks out.
 if ! verify_provenance "$image:$tag"; then
-	notify error "deploy of $tag refused: its build provenance did not verify (REQ-OPS-CI-12)"
+	notify error "deploy of $tag refused: its image could not be pulled or its build provenance did not verify; nothing was stopped (REQ-OPS-CI-12)"
 	exit 1
 fi
 # The containers run as uid 10001; make sure it owns the data folder.
@@ -46,6 +62,17 @@ docker run --rm -v "$(dirname "$(data_path)"):/srv" "$ALPINE_IMAGE" \
 	sh -c "mkdir -p /srv/$(basename "$(data_path)") && chown 10001:10001 /srv/$(basename "$(data_path)")"
 
 log "deploying $image:$tag (previous: ${previous:-none})"
+
+# 1. Pull first: a missing image fails before anything changes. The shell's
+#    value wins over the tag in .env, which still names the running version.
+if ! STONKS_IMAGE_TAG="$tag" compose pull; then
+	notify error "deploy of $tag failed: its image could not be pulled; nothing was stopped"
+	exit 1
+fi
+
+# 2. Trading comes first: the running app drains, or the deploy is refused.
+drain_app "deploy of $tag" "$override_reason" || exit 4
+
 env_set STONKS_IMAGE_TAG "$tag"
 
 rollback() {
@@ -73,23 +100,20 @@ rollback() {
 }
 trap 'rollback "command failed at line $LINENO"' ERR
 
-# 1. Pull first: a missing image fails before anything is stopped.
-compose pull
-
-# 2. Stop writers so the snapshot and migrations see a quiet lake.
+# 3. Stop writers so the snapshot and migrations see a quiet lake.
 stop_writers
 
-# 3. Local snapshot for instant rollback, plus the off-server backup if set up.
+# 4. Local snapshot for instant rollback, plus the off-server backup if set up.
 snapshot_create "${snapshot%.tar.gz}"
 if [ -n "$(backup_env_get RESTIC_REPOSITORY)" ]; then
 	"$DEPLOY_DIR/backup/backup.sh" --services-stopped --tag "pre-deploy-$tag" ||
 		notify warning "pre-deploy off-server backup failed; local snapshot $snapshot kept"
 fi
 
-# 4. Migrations (both stores). Idempotent.
+# 5. Migrations (both stores). Idempotent.
 compose run --rm --no-deps api stonks db init
 
-# 5. Start the new version and check it.
+# 6. Start the new version and check it.
 compose up -d --remove-orphans
 if ! wait_healthy 180; then
 	rollback "health check timed out"

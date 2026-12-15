@@ -27,7 +27,7 @@ from stonks.core.options import is_option_id
 from stonks.core.types import Order
 from stonks.options.orders import combo_id_of
 from stonks.options.risk import OptionRiskView, current_value
-from stonks.production.rules import EPS, RiskAdjustment, RiskContext, RiskRule
+from stonks.production.rules import EPS, Breach, RiskAdjustment, RiskContext, RiskRule
 from stonks.production.rules._common import settings_of
 
 Unit = list[Order]
@@ -111,7 +111,7 @@ class OptionRiskRule(RiskRule):
         ctx: RiskContext,
         view: OptionRiskView,
         settings: Any,
-    ) -> str | None:
+    ) -> Breach | None:
         """Why the opening ``unit`` is refused, or ``None`` to keep it.
         ``book`` holds the positions after the units kept so far."""
         raise NotImplementedError
@@ -143,10 +143,10 @@ class OptionRiskRule(RiskRule):
                 apply_unit(book, unit)
                 continue
             if view is None:
-                reason: str | None = "no option market data to measure the risk"
+                breach: Breach | None = Breach("no option market data to measure the risk")
             else:
-                reason = self.check_unit(unit, book, ctx, view, settings)
-            if reason is None:
+                breach = self.check_unit(unit, book, ctx, view, settings)
+            if breach is None:
                 kept.extend(unit)
                 apply_unit(book, unit)
                 continue
@@ -158,7 +158,9 @@ class OptionRiskRule(RiskRule):
                         rule=self.name,
                         original_quantity=order.quantity,
                         adjusted_quantity=0.0,
-                        reason=reason,
+                        reason=breach.reason,
+                        limit=breach.limit,
+                        observed=breach.observed,
                     )
                 )
         return kept, adjustments
