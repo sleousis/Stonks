@@ -210,16 +210,17 @@ export function registerShellCommands(): void {
   }
 
   async function backUpNow(): Promise<void> {
-    const ok = await confirm.confirm({
+    const reason = await confirm.confirmWithReason({
       title: msg('Back up now?'),
       message: msg(
         'Stonks copies the lake, the state and the artifacts to a new backup, checks it and prunes old ones. Trading carries on.',
       ),
       confirmLabel: msg('Back up now'),
+      reason: { hint: msg('Kept in the audit log.') },
     });
-    if (!ok) return;
+    if (reason === null) return;
     try {
-      const job = await operations.startBackup();
+      const job = await operations.startBackup(reason);
       toasts.info(msg('See it on the Schedule page when it is done.'), msg('Backup started'));
       const last = await jobs.track(job.id, destroyRef).finished;
       if (last?.status === 'succeeded')

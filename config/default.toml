@@ -131,6 +131,9 @@ schedule = [[0.10, 0.5], [0.20, 0.0]]
 # [production.risk.rules.sector_cap]
 # max_weight_per_sector = 0.3
 # look_through = true              # count a held fund's sectors too (23.14)
+# [production.risk.rules.tradable_scope]
+# asset_classes = ["equity"]       # open only these (a portfolio sets its own in the console)
+# markets = ["US", "LSE"]          # the code after the dot of a ticker
 # [production.risk.rules.liquidity]
 # max_pct_adv = 0.05               # buys up to 5% of 20-day average volume
 # [production.risk.rules.portfolio_vol]
@@ -378,10 +381,16 @@ min_free_disk_gb = 20
 # Unhealthy when a notification waits longer than this to go out
 # (REQ-NOTIF-OPS-2). Never halts trading.
 delivery_waiting_minutes = 5
+# A warning when the machine has no UPS the system can see. On for a home PC
+# (STONKS_EXPECT_POWER_BACKUP=true). Running on the battery always warns.
+expect_power_backup = false
 # Unhealthy when a running backfill stored nothing for this long.
 stalled_backfill_minutes = 90
 # A warning when a scheduled data job last succeeded longer ago than this.
 max_data_job_age_days = 4
+# A warning when nobody confirmed for this long where the keys are kept
+# (REQ-OPS-ABS-4).
+key_location_confirm_days = 365
 
 [backtest.costs]
 # Transaction costs for lab runs, backtests and simulated tick fills
@@ -997,7 +1006,7 @@ reset_link_minutes = 30.0
 recovery_link_hours = 24.0         # link that confirms a lost second factor reset
 recovery_wait_hours = 72.0         # the reset waits this long, cancellable when signed in
 unverified_days = 7                # unconfirmed accounts are deleted after this
-captcha = "none"                   # none | turnstile | hcaptcha; secret in STONKS_CAPTCHA_SECRET
+captcha = "none"                   # none | turnstile; secret in STONKS_CAPTCHA_SECRET
 captcha_site_key = ""
 notify_admins = "approval_only"    # approval_only | every_account
 terms_version = 1                  # raise a version to make everyone accept again

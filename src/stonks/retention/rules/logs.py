@@ -1,5 +1,7 @@
-"""Log files kept 90 days (Owner ACCT11, REQ-QUAL-PRIV-2). Stonks logs to
-stdout; the Compose deploy rotates container logs by size, and files that
+"""Log files kept 90 days (Owner ACCT11, REQ-QUAL-PRIV-2). The app's own log
+file drops old lines itself (``stonks.logging.RotatingLogFile``). In a
+container Stonks logs to stdout: Docker rotates by size and
+``deploy/scripts/prune-container-logs.sh`` clears lines by age. Files that
 a local install writes (``*.log`` in the log folders, the engine's
 ``engine.log``) are deleted here once older than ``log_days``."""
 
@@ -26,7 +28,7 @@ class LogFilesRule(RetentionRule):
     store = "files"
     tables = ("*.log",)
     personal = True
-    removed_by = "the daily retention job (container logs: Docker rotation, 10 MB x 5)"
+    removed_by = "the daily retention job (container logs: deploy/scripts/prune-container-logs.sh)"
     order = 20
 
     def keep(self, settings: RetentionSettings) -> str:

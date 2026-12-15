@@ -31,8 +31,8 @@ export function restoreConfirmation(backupId: string): string {
 @Injectable({ providedIn: 'root' })
 export class OperationsService {
   /** Starts a backup job (verify and prune included); follow it, then read `backupResult`. */
-  startBackup() {
-    return unwrap(startBackup());
+  startBackup(reason: string) {
+    return unwrap(startBackup({ body: { reason } }));
   }
 
   backupResult(jobId: string) {

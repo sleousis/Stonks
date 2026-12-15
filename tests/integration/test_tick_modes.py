@@ -326,9 +326,9 @@ def test_be01_a_demotion_pauses_auto_and_the_tick_places_nothing_at_the_broker(w
     world.tick(DAY1)
     assert world.book.orders == {}
     assert world.orders(world.live) == []
-    # a paper subscription on a shadow strategy keeps trading
-    [alice_order] = world.orders(world.sim)
-    assert alice_order["strategy_id"] == "bh_up"
+    # the paper follow that ran while it was approved opens nothing either
+    # (REQ-EXEC-X-11)
+    assert world.orders(world.sim) == []
 
 
 def test_be01_the_tick_refuses_and_pauses_an_auto_subscription_on_an_inactive_strategy(world):

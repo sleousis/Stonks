@@ -156,6 +156,7 @@ MEMORY_PAGED: dict[str, tuple[str, str]] = {
         "ORDER BY created_at DESC, id DESC",
     ),
     "services.portfolio.list_mine": ("accounts/portfolios.py", "ORDER BY p.created_at, p.id"),
+    "services.portfolio_access.shares": ("accounts/shares.py", "ORDER BY created_at, id"),
     "services.portfolio.trading_modes": ("accounts/portfolios.py", "ORDER BY p.created_at, p.id"),
     "services.subscriptions.list": ("accounts/subscriptions.py", "ORDER BY s.created_at, s.id"),
     "services.price_alerts.list": ("app/price_alerts.py", "ORDER BY created_at, id"),
@@ -175,6 +176,7 @@ MEMORY_PAGED: dict[str, tuple[str, str]] = {
     # PRIMARY KEY (old_symbol, valid_to, source). The bundled list follows,
     # sorted by the same day and symbol.
     "changes.list": ("store/lake.py", "FROM symbol_changes ORDER BY valid_to, old_symbol, source"),
+    "waiting": ("accounts/access_requests.py", "ORDER BY r.sent_at, r.id"),
     # One call: GET /api/people reads it before it pages (people.attention).
     "found": ("app/people.py", "key=lambda a: (not a.blocked, -a.problems, a.user_id)"),
     # PRIMARY KEY (sell_fill_id, buy_fill_id).

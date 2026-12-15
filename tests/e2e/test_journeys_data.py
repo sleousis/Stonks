@@ -75,7 +75,9 @@ def test_an_admin_updates_data_and_reads_the_backfill_and_universes(browse, stac
     v.check_page("data-form")
     v.check_touch_targets("data")
     panel.get_by_role("button", name="Update data").click()
-    page.get_by_role("dialog").get_by_role("button", name="Update data").click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_label("Reason").fill("e2e update")
+    dialog.get_by_role("button", name="Update data").click()
     expect(panel.locator(".job-result")).to_be_visible(timeout=120_000)
     v.check_page("data-after-update")
 
