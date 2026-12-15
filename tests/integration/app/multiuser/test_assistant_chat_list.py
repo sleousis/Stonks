@@ -120,7 +120,8 @@ def test_a_chip_to_an_archived_or_deleted_thing_reads_gone_and_never_fails_the_t
         {"kind": "portfolio", "id": kept},
         {"kind": "portfolio", "id": archived},
         {"kind": "strategy", "id": "never-registered"},
-        {"kind": "ticker", "id": "AAPL.US"},
+        # a kind with no owner record (factor) is never marked when the chat is read
+        {"kind": "factor", "id": "BETA20"},
     ]
     sent = _send(client, headers, cid, "look at these", "c-00000001", contextRefs=refs)
     assert sent.status_code == 202, sent.text
@@ -130,7 +131,7 @@ def test_a_chip_to_an_archived_or_deleted_thing_reads_gone_and_never_fails_the_t
 
     detail = client.get(f"{API}/{cid}", headers=headers).json()
     chips = {r["id"]: r["gone"] for r in detail["messages"][0]["contextRefs"]}
-    assert chips == {kept: False, archived: True, "never-registered": True, "AAPL.US": False}
+    assert chips == {kept: False, archived: True, "never-registered": True, "BETA20": False}
 
     # a second message naming the archived book still runs to its answer
     again = _send(client, headers, cid, "and now", "c-00000002", contextRefs=[refs[1]])
