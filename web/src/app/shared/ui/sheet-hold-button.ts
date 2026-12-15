@@ -38,6 +38,8 @@ let nextId = 0;
   selector: 'app-hold-button',
   imports: [TranslatePipe, TypedConfirm],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // Enter in the typed field confirms, and never submits a form around it.
+  host: { '(keydown.enter)': 'onTypedEnter($event)' },
   template: `
     <button
       type="button"
@@ -79,7 +81,7 @@ let nextId = 0;
       {{ "Can't hold? Type instead" | t }}
     </button>
     @if (typing()) {
-      <div class="typed" [id]="typedId" (keydown.enter)="submitTyped($event)">
+      <div class="typed" [id]="typedId">
         <app-typed-confirm [inputId]="typedId + '-field'" [phrase]="phrase()" [(value)]="typed" />
         <button
           type="button"
@@ -219,8 +221,14 @@ export class HoldButton {
     this.typed.set('');
   }
 
-  protected submitTyped(event?: Event): void {
-    event?.preventDefault();
+  protected onTypedEnter(event: Event): void {
+    const field = event.target as HTMLElement | null;
+    if (field?.id !== `${this.typedId}-field`) return;
+    event.preventDefault();
+    this.submitTyped();
+  }
+
+  protected submitTyped(): void {
     if (!this.typedOk()) return;
     this.typing.set(false);
     this.typed.set('');
