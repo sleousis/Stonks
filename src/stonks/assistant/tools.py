@@ -56,6 +56,8 @@ class ToolInfo:
     destructive: bool
     #: The tool takes ``confirm`` (a guarded write that previews without it).
     takes_confirm: bool
+    #: The MCP toolset (tool module) it belongs to, when known.
+    group: str | None = None
 
     def spec(self) -> ToolSpec:
         """What the model sees. ``confirm`` is hidden: only the person
@@ -168,43 +170,40 @@ class McpToolBridge(ToolBridge):
 
     def __init__(self, app: Any, principal: Principal, *, timeout: float = 120.0) -> None:
         from stonks.mcp.client import ApiClient
-        from stonks.mcp.server import build_server
 
         transport = httpx2.ASGITransport(app=_AsPrincipal(app, assistant_principal(principal)))
         self._api = ApiClient(
             IN_PROCESS_URL, token=IN_PROCESS_TOKEN, timeout=timeout, transport=transport
         )
-        # a token limited to some MCP toolsets keeps the same limit here (23.8)
-        self._server = build_server(
-            self._api,
-            max_wait_seconds=min(timeout, 60.0),
-            toolsets=principal.toolsets,
-            caller=lambda: principal.user_id,
-        )
-        self._tools: list[ToolInfo] | None = None
+        self._max_wait = min(timeout, 60.0)
+        self._toolsets = principal.toolsets
+        self._user_id = principal.user_id
+        self._server_obj: Any = None
+
+    @property
+    def _server(self) -> Any:
+        """The MCP server that runs calls, built on the first call only."""
+        if self._server_obj is None:
+            from stonks.mcp.server import build_server
+
+            # a token limited to some MCP toolsets keeps the same limit here (23.8)
+            self._server_obj = build_server(
+                self._api,
+                max_wait_seconds=self._max_wait,
+                toolsets=self._toolsets,
+                caller=lambda: self._user_id,
+            )
+        return self._server_obj
 
     async def tools(self) -> list[ToolInfo]:
-        if self._tools is None:
-            from stonks.mcp.tools.common import ALIASES
+        """The shared tool list (CHAT-MCP-6), cut to the token's toolsets."""
+        import anyio.to_thread
 
-            out: list[ToolInfo] = []
-            for tool in await self._server.list_tools():
-                if tool.name in ALIASES:
-                    continue
-                notes = tool.annotations
-                schema = dict(tool.input_schema or {"type": "object", "properties": {}})
-                out.append(
-                    ToolInfo(
-                        name=tool.name,
-                        description=tool.description or "",
-                        parameters=schema,
-                        read_only=bool(notes and notes.read_only_hint),
-                        destructive=bool(notes and notes.destructive_hint),
-                        takes_confirm="confirm" in (schema.get("properties") or {}),
-                    )
-                )
-            self._tools = out
-        return self._tools
+        from stonks.assistant.tool_index import tool_index
+
+        # the first build takes a moment: off the event loop, so nothing stalls
+        index = await anyio.to_thread.run_sync(tool_index, self._max_wait)
+        return index.for_toolsets(self._toolsets)
 
     async def call(
         self, name: str, arguments: dict[str, Any], progress: Progress | None = None

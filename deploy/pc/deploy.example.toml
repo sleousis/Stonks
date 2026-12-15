@@ -45,6 +45,9 @@ long_jobs = "wait"
 # update tries another one for backup_retry_minutes, doubling each time.
 backup_stall_seconds = 1200
 backup_timeout_seconds = 3600
+# The deployer's own check of that backup, for an app too old to confirm it
+# at once. The app stays drained meanwhile.
+backup_verify_timeout_seconds = 21600
 backup_retry_minutes = 60
 exit_wait_seconds = 60
 health_timeout_seconds = 60
