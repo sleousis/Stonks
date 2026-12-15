@@ -29311,6 +29311,26 @@ export type ToolResultView = {
 };
 
 /**
+ * ToolUndoView
+ *
+ * A change the assistant made, undone by its inverse (CHAT-TOOL-9).
+ */
+export type ToolUndoView = {
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Toolcallid
+     */
+    toolCallId: string;
+    /**
+     * Undone
+     */
+    undone: boolean;
+};
+
+/**
  * ToolView
  */
 export type ToolView = {
@@ -34559,6 +34579,56 @@ export type SummarizeAssistantConversationResponses = {
 };
 
 export type SummarizeAssistantConversationResponse = SummarizeAssistantConversationResponses[keyof SummarizeAssistantConversationResponses];
+
+export type UndoAssistantToolCallData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+        /**
+         * Tool Call Id
+         */
+        tool_call_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/tool-calls/{tool_call_id}/undo';
+};
+
+export type UndoAssistantToolCallErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type UndoAssistantToolCallError = UndoAssistantToolCallErrors[keyof UndoAssistantToolCallErrors];
+
+export type UndoAssistantToolCallResponses = {
+    /**
+     * Successful Response
+     */
+    200: ToolUndoView;
+};
+
+export type UndoAssistantToolCallResponse = UndoAssistantToolCallResponses[keyof UndoAssistantToolCallResponses];
 
 export type ListAssistantTurnsData = {
     body?: never;

@@ -639,6 +639,14 @@ class ToolResultView(Camel):
     total_chars: int
 
 
+class ToolUndoView(Camel):
+    """A change the assistant made, undone by its inverse (CHAT-TOOL-9)."""
+
+    tool_call_id: str
+    undone: bool
+    summary: str
+
+
 class TraceStepView(Camel):
     tool: str
     arguments_sha256: str

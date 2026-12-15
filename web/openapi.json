@@ -53711,6 +53711,30 @@
         "title": "ToolResultView",
         "type": "object"
       },
+      "ToolUndoView": {
+        "description": "A change the assistant made, undone by its inverse (CHAT-TOOL-9).",
+        "properties": {
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "toolCallId": {
+            "title": "Toolcallid",
+            "type": "string"
+          },
+          "undone": {
+            "title": "Undone",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "toolCallId",
+          "undone",
+          "summary"
+        ],
+        "title": "ToolUndoView",
+        "type": "object"
+      },
       "ToolView": {
         "properties": {
           "badge": {
@@ -62722,6 +62746,104 @@
           }
         ],
         "summary": "Summarize",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/assistant/conversations/{conversation_id}/tool-calls/{tool_call_id}/undo": {
+      "post": {
+        "description": "Undo a change the assistant made without asking (a price alert, a\nstarted job) by running its inverse as you, once. 409 when the change\nhas no inverse, was already undone or the inverse failed.",
+        "operationId": "undoAssistantToolCall",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tool_call_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Call Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolUndoView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Undo Tool Call",
         "tags": [
           "assistant"
         ],
@@ -119718,6 +119840,14 @@
       "status": 409
     },
     {
+      "action": "Reload the chat to see it.",
+      "code": "already_undone",
+      "generic": false,
+      "meaning": "This change was already undone.",
+      "refusal": false,
+      "status": 409
+    },
+    {
       "action": "Read the detail and try again.",
       "code": "assistant",
       "generic": false,
@@ -119764,6 +119894,14 @@
       "meaning": "The assistant cannot remember this.",
       "refusal": false,
       "status": 422
+    },
+    {
+      "action": "Change it on its own page instead.",
+      "code": "cannot_undo",
+      "generic": false,
+      "meaning": "This change has nothing that undoes it.",
+      "refusal": false,
+      "status": 409
     },
     {
       "action": "Try the check again.",
@@ -120444,6 +120582,14 @@
       "meaning": "The request has no valid sign-in.",
       "refusal": false,
       "status": 401
+    },
+    {
+      "action": "Read the reason, then try again or change it on its own page.",
+      "code": "undo_failed",
+      "generic": false,
+      "meaning": "The change could not be undone.",
+      "refusal": false,
+      "status": 409
     },
     {
       "action": "Point the items listed in used_by at another universe, then delete it.",

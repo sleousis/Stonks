@@ -957,6 +957,39 @@ export function startSentRun(
   };
 }
 
+/**
+ * A change the person undid (CHAT-TOOL-9): its row and the turn's change list
+ * stop offering Undo and say it was undone. The server stored the same.
+ */
+export function markUndone(s: ChatState, toolCallId: string): ChatState {
+  const row = s.tools[toolCallId];
+  const change = row?.meta?.change;
+  const tools =
+    row?.meta && change
+      ? {
+          ...s.tools,
+          [toolCallId]: {
+            ...row,
+            meta: { ...row.meta, change: { ...change, undo: false, undone: true } },
+          },
+        }
+      : s.tools;
+  const messages = s.messages.map((m) =>
+    m.outcome?.changes.some((c) => c.toolCallId === toolCallId)
+      ? {
+          ...m,
+          outcome: {
+            ...m.outcome,
+            changes: m.outcome.changes.map((c) =>
+              c.toolCallId === toolCallId ? { ...c, undo: false, undone: true } : c,
+            ),
+          },
+        }
+      : m,
+  );
+  return { ...s, tools, messages };
+}
+
 export function removeLocal(s: ChatState, clientMessageId: string): ChatState {
   return {
     ...s,

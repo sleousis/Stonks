@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "Undo what the assistant just did, and it asks which portfolio"
+el = "Αναιρέστε ό,τι μόλις έκανε ο βοηθός, και ρωτά ποιο χαρτοφυλάκιο"
+
+[body]
+en = "When the assistant sets a price alert or starts a test for you, press Undo to take it back. If you have more than one portfolio and did not say which one, it now asks you to pick instead of guessing."
+el = "Όταν ο βοηθός ορίζει μια ειδοποίηση τιμής ή ξεκινά μια δοκιμή για εσάς, πατήστε Αναίρεση για να την ακυρώσετε. Αν έχετε πολλά χαρτοφυλάκια και δεν είπατε ποιο, τώρα σας ζητά να διαλέξετε αντί να μαντέψει."

@@ -106,6 +106,7 @@ export function recallScroll(key: string): number | null {
           [timeZone]="timeZone()"
           [(editingId)]="editingId"
           (discardOrder)="discard($event)"
+          (undo)="undoChange($event)"
           (recheckOrder)="recheck($event)"
           (focusComposer)="composer()?.focus()"
         />
@@ -592,6 +593,12 @@ export class ChatView {
           : t('Cannot check it again right now. Try again.'),
       );
     }
+  }
+
+  /** Undo on a change the assistant made (CHAT-TOOL-9): the result is spoken. */
+  protected async undoChange(toolCallId: string): Promise<void> {
+    const problem = await this.session.undoChange(toolCallId);
+    this.announcer.announce(problem ?? COPY['C-TOOL-26']);
   }
 
   protected async discard(draftId: string): Promise<void> {

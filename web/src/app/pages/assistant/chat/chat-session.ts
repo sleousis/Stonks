@@ -42,6 +42,7 @@ import {
   addLocalUser,
   fromDetail,
   initialState,
+  markUndone,
   prependPage,
   reduce,
   removeLocal,
@@ -1491,6 +1492,28 @@ export class ChatSession {
     } catch {
       // Feedback is best effort; the thumb stays as pressed.
     }
+  }
+
+  /**
+   * Undo a change the assistant made without asking (CHAT-TOOL-9). Returns
+   * null when it was undone, else the plain reason to say. A change that was
+   * already undone elsewhere reads as undone here too.
+   */
+  async undoChange(toolCallId: string): Promise<string | null> {
+    const id = this.conversationId;
+    if (!id) return t('Cannot undo right now. Try again.');
+    try {
+      await withTimeout(this.api.undoToolCall(id, toolCallId));
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : null;
+      if (code !== 'already_undone') {
+        return err instanceof ApiError && err.status === 409
+          ? err.message
+          : t('Cannot undo right now. Try again.');
+      }
+    }
+    this._state.update((s) => markUndone(s, toolCallId));
+    return null;
   }
 
   async toolResult(toolCallId: string): Promise<string | null> {

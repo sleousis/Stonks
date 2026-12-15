@@ -223,6 +223,8 @@ def harness(
                 continue_text=plan.extra.get("continue_text"),
                 extra_steps=int(plan.extra.get("extra_steps", 0)),
                 carried=plan.extra.get("carried"),
+                portfolio_id=plan.extra.get("portfolio_id"),
+                portfolio_choices=tuple(tuple(p) for p in plan.extra.get("portfolios", ())),
             ),
             store=store,
             model=box[0],

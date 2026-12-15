@@ -20,7 +20,7 @@ confirmation in the chat.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from stonks.assistant.model import ToolSpec
@@ -835,6 +835,38 @@ _CHANGES: dict[str, tuple[str, str | None, str | None]] = {
 }
 
 
+#: The words the MCP ``PortfolioId`` argument uses for "no portfolio named
+#: means the person's own book" (``stonks.mcp.tools.common``). A tool whose
+#: omitted portfolio means every portfolio says nothing of the kind.
+DEFAULT_BOOK_PHRASE = "default: your own book"
+
+
+def defaults_to_own_book(prop: Any) -> bool:
+    """Whether a ``portfolio_id`` schema falls back to one book when omitted,
+    so a call that names none would guess for a person with several."""
+    return isinstance(prop, Mapping) and DEFAULT_BOOK_PHRASE in str(prop.get("description", ""))
+
+
+#: How each inverse names the object it undoes, from the write's result id.
+_UNDO_ARGS: dict[str, Callable[[str], dict[str, Any]]] = {
+    "delete_price_alert": lambda oid: {"alert_id": oid, "confirm": True},
+    "cancel_job": lambda oid: {"job_id": oid},
+}
+
+
+def undo_call(name: str, result: Any) -> tuple[str, dict[str, Any]] | None:
+    """The call that undoes the write ``name`` given its result, or None
+    when it has no inverse or the result names nothing to undo (CHAT-TOOL-9)."""
+    entry = _CHANGES.get(name)
+    inverse = entry[2] if entry is not None else None
+    if inverse is None or inverse not in _UNDO_ARGS or not isinstance(result, Mapping):
+        return None
+    oid = result.get("id")
+    if not isinstance(oid, str) or not oid:
+        return None
+    return inverse, _UNDO_ARGS[inverse](oid)
+
+
 def change_summary(name: str, arguments: Mapping[str, Any], result: Any) -> dict[str, Any] | None:
     entry = _CHANGES.get(name)
     if entry is None:
@@ -852,7 +884,7 @@ def change_summary(name: str, arguments: Mapping[str, Any], result: Any) -> dict
 
     out: dict[str, Any] = {
         "summary": template.format_map(_Blank(values)),
-        "undo": inverse is not None,
+        "undo": inverse is not None and undo_call(name, result) is not None,
     }
     if link:
         out["link"] = link

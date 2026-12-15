@@ -33,4 +33,17 @@ describe('ChangesList', () => {
     buttons[0].click();
     expect(undo).toHaveBeenCalledWith('t1');
   });
+
+  it('CHAT-TOOL-9: an undone change says Undone and offers no Undo', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const f = TestBed.createComponent(ChangesList);
+    f.componentRef.setInput('changes', [
+      { summary: 'Created alert', toolCallId: 't1', undo: false, undone: true },
+    ]);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('.undone')?.textContent).toBe(COPY['C-TOOL-26']);
+    const labels = Array.from(el.querySelectorAll('button')).map((b) => b.textContent?.trim());
+    expect(labels).not.toContain('Undo');
+  });
 });

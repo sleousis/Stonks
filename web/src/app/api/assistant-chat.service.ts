@@ -24,6 +24,7 @@ import {
   setAssistantActiveVersion,
   setAssistantFeedback,
   stopAssistantTurn,
+  undoAssistantToolCall,
   updateAssistantConversation,
   updateAssistantQueueItem,
 } from './generated/sdk.gen';
@@ -121,6 +122,15 @@ export class AssistantChatService {
 
   toolResult(toolCallId: string) {
     return unwrap(getAssistantToolResult({ path: { tool_call_id: toolCallId } }));
+  }
+
+  /** Undo a change the assistant made, by its inverse, once (CHAT-TOOL-9). */
+  undoToolCall(conversationId: string, toolCallId: string) {
+    return unwrap(
+      undoAssistantToolCall({
+        path: { conversation_id: conversationId, tool_call_id: toolCallId },
+      }),
+    );
   }
 
   /** What happened since you last saw the chat (CHAT-FAIL-25); null when nothing did. */

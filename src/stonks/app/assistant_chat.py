@@ -13,6 +13,7 @@ event log's streams are not thread safe.
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
@@ -67,6 +68,7 @@ from stonks.app.assistant_views import (
     ToolCategoryView,
     ToolRefView,
     ToolResultView,
+    ToolUndoView,
     ToolView,
     TraceStepView,
     TurnAccepted,
@@ -99,11 +101,12 @@ from stonks.assistant.chat_store import (
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.model import ChatModel
 from stonks.assistant.ollama import ModelInfo, OllamaChatModel, OllamaProbe, version_tuple
+from stonks.assistant.privacy import arguments_hash
 from stonks.assistant.prompt import PROMPT_VERSION
 from stonks.assistant.runtime.eventlog import EventLog
 from stonks.assistant.runtime.runner import AssistantRuntime, TurnPlan
 from stonks.assistant.settings import AssistantConfig, loaded_placement, slow_mode
-from stonks.assistant.tools import ToolBridge
+from stonks.assistant.tools import ToolBridge, ToolOutcome
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.logging import get_logger
@@ -636,6 +639,22 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         except Exception as exc:
             _log.warning("assistant_chat.portfolio_ref_failed", error=str(exc))
             return PortfolioRefView(id=portfolio_id, name=portfolio_id, stamp="LIVE")
+
+    def _portfolio_choices(self, owner_id: str) -> tuple[tuple[str, str], ...]:
+        """The person's open portfolios as ``(id, name)``: with more than one,
+        a read that names none asks which (CHAT-TOOL-7). Empty when they
+        cannot be read, so the turn never stalls on it."""
+        try:
+            with self._ctx.state() as state:
+                rows = state.sql(
+                    "SELECT id, name FROM portfolios WHERE owner_id = ?"
+                    " AND status != 'archived' ORDER BY name, id",
+                    [owner_id],
+                )
+        except Exception as exc:
+            _log.warning("assistant_chat.portfolio_choices_failed", error=str(exc))
+            return ()
+        return tuple((str(r["id"]), str(r["name"])) for r in rows)
 
     def _check_portfolio(self, principal: Principal, portfolio_id: str) -> None:
         """A chat pins only the person's own portfolio: anything else reads
@@ -1486,6 +1505,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                     f"\nThis chat is pinned to the portfolio {pin.name} ({pin.id}, {pin.stamp})."
                     " Tools that take a portfolio id use it unless the person names another."
                 )
+        choices = () if pinned else self._portfolio_choices(principal.user_id)
         allowed = set(skill.allowed_tools) if skill is not None and skill.allowed_tools else None
         vision = info is not None and _capable(cfg.vision, "vision", info.capabilities)
         attachments = self.attachments
@@ -1555,6 +1575,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 research_only=conv.research_only or conv.mode == "research",
                 allowed_tools=self.store.allowed_tools(conv.id),
                 portfolio_id=pinned,
+                portfolio_choices=choices,
                 resume=plan.extra.get("resume"),
                 continue_text=plan.extra.get("continue_text"),
                 notes=tuple(plan.extra.get("notes", ())),
@@ -1818,6 +1839,85 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             tool_call_id=tool_call_id, content=content, shown_chars=shown, total_chars=total
         )
 
+    async def undo_tool_call(
+        self, principal: Principal, conversation_id: str, tool_call_id: str
+    ) -> ToolUndoView:
+        """Undo a change the assistant made, by running its inverse as the
+        person, once (CHAT-TOOL-9). The click is the person's own decision,
+        so it asks nothing more; the API still checks every permission."""
+        require(principal, Permission.READ)
+        self._owned(principal, conversation_id)
+        row = self.store.tool_message(conversation_id, tool_call_id)
+        if row is None:
+            raise ChatError("No such tool call.", code="not_found", status=404)
+        try:
+            payload = json.loads(row.content)
+        except ValueError:
+            payload = {}
+        stored = self.store.tool_result(tool_call_id)
+        result = stored[1].get("result") if stored and isinstance(stored[1], dict) else None
+        if result is None and isinstance(payload, dict):
+            result = payload.get("result")
+        ok = isinstance(payload, dict) and payload.get("ok") is True
+        inverse = catalog.undo_call(row.tool_name or "", result) if ok else None
+        if inverse is None:
+            raise ChatError("This change cannot be undone.", code="cannot_undo", status=409)
+        if not self.store.claim_undo(row.id):
+            raise ChatError("This change was already undone.", code="already_undone", status=409)
+        name, arguments = inverse
+        bridge = self._bridge(principal)
+        try:
+            outcome = await bridge.call(name, arguments)
+        except Exception as exc:  # a crashed tool is a failed undo, never a 500
+            outcome = ToolOutcome(ok=False, error=f"the tool failed ({type(exc).__name__})")
+        finally:
+            await bridge.aclose()
+        self.store.audit(
+            user_id=principal.user_id,
+            conversation_id=row.conversation_id,
+            turn_id=row.turn_id,
+            tool_call_id=tool_call_id,
+            tool=name,
+            arguments_sha256=arguments_hash(arguments),
+            status="done" if outcome.ok else "failed",
+            duration_ms=0,
+            write=True,
+            change_summary="Undo" if outcome.ok else None,
+        )
+        if not outcome.ok:
+            self.store.release_undo(row.id)
+            raise ChatError(
+                f"Not undone: {outcome.error or 'the tool failed'}",
+                code="undo_failed",
+                status=409,
+            )
+        summary = self._mark_undone(row.conversation_id, tool_call_id)
+        return ToolUndoView(tool_call_id=tool_call_id, undone=True, summary=summary)
+
+    def _mark_undone(self, conversation_id: str, tool_call_id: str) -> str:
+        """The change line and the turn's change list stop offering Undo."""
+        summary = ""
+        for m in self.store.all_messages(conversation_id):
+            if m.role != "assistant":
+                continue
+            tools = [t for t in m.meta.get("tools", []) if t.get("toolCallId") == tool_call_id]
+            if tools and isinstance(tools[-1].get("change"), dict):
+                change = {**tools[-1]["change"], "undo": False, "undone": True}
+                summary = str(change.get("summary") or "")
+                self.store.update_message(m.id, meta={"tools": [{**tools[-1], "change": change}]})
+            outcome = m.meta.get("outcome")
+            if isinstance(outcome, dict) and any(
+                c.get("toolCallId") == tool_call_id for c in outcome.get("changes", [])
+            ):
+                changes = [
+                    {**c, "undo": False, "undone": True}
+                    if c.get("toolCallId") == tool_call_id
+                    else c
+                    for c in outcome["changes"]
+                ]
+                self.store.update_message(m.id, meta={"outcome": {**outcome, "changes": changes}})
+        return summary
+
     # ---- stop and follow-ups -----------------------------------------------------------
 
     def _owned_turn(self, principal: Principal, turn_id: str) -> Any:
@@ -1931,6 +2031,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             "decision": decision,
             "answer": body.answer,
         }
+        if card.kind == "question" and payload.get("pick"):
+            resume["pick"] = payload["pick"]  # a portfolio chosen for a waiting read
         if not self.store.open_interrupts(conv.id):
             self.store.set_hold(conv.id, None)
         return self._begin(

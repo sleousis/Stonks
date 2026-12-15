@@ -3,8 +3,12 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal } f
 import type { Interrupt, QuestionPayload } from '../../../../api/assistant-events';
 import { COPY } from '../copy';
 import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
+import { msg, t } from '../../../../core/i18n/translate';
 
 const SECRET_FIELD = /pass|secret|token|code|otp|pin|key|iban/i;
+
+/** The question the server asks itself when a read names no portfolio (CHAT-TOOL-7). */
+const WHICH_PORTFOLIO = msg('Which portfolio?');
 
 export type QuestionAnswer =
   | { decision: 'accept'; answer: Record<string, unknown> }
@@ -28,7 +32,7 @@ export type QuestionAnswer =
       tabindex="-1"
       data-card
     >
-      <p class="prompt" [id]="'q-' + interrupt().id" dir="auto">{{ payload().prompt }}</p>
+      <p class="prompt" [id]="'q-' + interrupt().id" dir="auto">{{ prompt() }}</p>
       @if (payload().kind === 'choices') {
         <div class="chips">
           @for (c of payload().choices ?? []; track c.id) {
@@ -214,6 +218,10 @@ export class QuestionCard {
   protected readonly picked = signal<string | null>(null);
   private readonly values = signal<Record<string, string>>({});
   protected readonly payload = computed(() => this.interrupt().payload as QuestionPayload);
+  protected readonly prompt = computed(() => {
+    const p = this.payload().prompt;
+    return p === WHICH_PORTFOLIO ? t(WHICH_PORTFOLIO) : p;
+  });
   protected readonly fields = computed(() =>
     (this.payload().fields ?? []).filter(
       (f) => !SECRET_FIELD.test(f.id) && !SECRET_FIELD.test(f.label),

@@ -1172,6 +1172,37 @@ class ChatStore:
             int(r["total_chars"]),
         )
 
+    def tool_message(self, conversation_id: str, tool_call_id: str) -> MessageRow | None:
+        """The tool row that answered ``tool_call_id`` (the newest, should a
+        branch have answered it twice) in one conversation."""
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT * FROM assistant_messages WHERE conversation_id = ? AND role = 'tool'"
+                " AND tool_call_id = ? ORDER BY id DESC LIMIT 1",
+                [conversation_id, tool_call_id],
+            )
+        return _msg(rows[0]) if rows else None
+
+    def claim_undo(self, message_id: int) -> bool:
+        """Mark a tool row undone, once: False when it already was (CHAT-TOOL-9)."""
+        with self._open() as state:
+            cur = state.execute(
+                "UPDATE assistant_messages SET meta_json ="
+                " json_set(COALESCE(meta_json, '{}'), '$.undone', 1)"
+                " WHERE id = ? AND json_extract(COALESCE(meta_json, '{}'), '$.undone') IS NULL",
+                [message_id],
+            )
+            return cur.rowcount == 1
+
+    def release_undo(self, message_id: int) -> None:
+        """The inverse failed: the row can be undone again."""
+        with self._open() as state:
+            state.execute(
+                "UPDATE assistant_messages SET meta_json = json_remove(meta_json, '$.undone')"
+                " WHERE id = ?",
+                [message_id],
+            )
+
     # ---- feedback, seen, search ----------------------------------------------------------
 
     def set_feedback(self, message_id: int, rating: str | None, note: str | None) -> None:

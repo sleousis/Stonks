@@ -61,6 +61,7 @@ from stonks.app.assistant_views import (
     SummarizeRequest,
     ToolCatalogView,
     ToolResultView,
+    ToolUndoView,
     TurnAccepted,
     TurnStopView,
     TurnTraceView,
@@ -507,6 +508,21 @@ async def get_tool_result(
 ) -> ToolResultView:
     """A tool's full result (the model saw a shortened one)."""
     return services.assistant_chat.tool_result(principal, tool_call_id)
+
+
+@router.post(
+    "/conversations/{conversation_id}/tool-calls/{tool_call_id}/undo",
+    response_model=ToolUndoView,
+    operation_id="undoAssistantToolCall",
+    dependencies=READ,
+)
+async def undo_tool_call(
+    conversation_id: str, tool_call_id: str, services: ServicesDep, principal: PrincipalDep
+) -> ToolUndoView:
+    """Undo a change the assistant made without asking (a price alert, a
+    started job) by running its inverse as you, once. 409 when the change
+    has no inverse, was already undone or the inverse failed."""
+    return await services.assistant_chat.undo_tool_call(principal, conversation_id, tool_call_id)
 
 
 @router.post(

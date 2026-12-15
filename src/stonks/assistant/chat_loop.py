@@ -95,6 +95,12 @@ SUMMARY_REQUEST = (
     "still open. Do not call any tool."
 )
 LOOP_REPEATS = 3
+#: The argument a read names its portfolio by, and the question asked when
+#: it names none and the person has several (CHAT-TOOL-7).
+PICK_PORTFOLIO = "portfolio_id"
+WHICH_PORTFOLIO = "Which portfolio?"
+PORTFOLIO_CHIPS = 8
+NO_PORTFOLIO_CHOSEN = "Not run: the person did not choose one of their portfolios."
 SUMMARY_NOTE = "\nSummary of the earlier conversation (the originals are kept):\n"
 SUMMARY_LATER_NOTE = (
     "\nSummary of the later part of the conversation, after the messages you see"
@@ -180,6 +186,9 @@ class TurnInput:
     #: The portfolio the chat is pinned to (CHAT-CONV-16): a tool call that
     #: takes a portfolio id and names none gets this one.
     portfolio_id: str | None = None
+    #: The person's portfolios as ``(id, name)`` when the chat is not pinned:
+    #: with more than one, a call that names none asks which (CHAT-TOOL-7).
+    portfolio_choices: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass
@@ -1003,6 +1012,8 @@ class ChatTurn:
                 badge=badge,
             )
             return False
+        if not writes and self._portfolio_unclear(info, arguments):
+            return self._ask_portfolio(call, info, arguments)
         problem = _schema_problem(info.parameters, arguments)
         if problem is None and writes:
             problem = _unknown_arguments(info.parameters, arguments)
@@ -1119,6 +1130,80 @@ class ChatTurn:
             _interrupt_view(row.id, "question", call.id, row.expires_at, payload)
         )
         return True
+
+    def _portfolio_unclear(self, info: ToolInfo, arguments: dict[str, Any]) -> bool:
+        """A read that takes a portfolio, names none, in a chat with no pin,
+        for a person with more than one: the tool would pick one itself. A
+        tool that reads every portfolio when none is named never asks."""
+        if self.input.portfolio_id or arguments.get(PICK_PORTFOLIO):
+            return False
+        if len(self.input.portfolio_choices) < 2:
+            return False
+        properties = (info.parameters or {}).get("properties") or {}
+        return catalog.defaults_to_own_book(properties.get(PICK_PORTFOLIO))
+
+    def _ask_portfolio(self, call: ToolCall, info: ToolInfo, arguments: dict[str, Any]) -> bool:
+        """Ask which portfolio with chips instead of guessing (CHAT-TOOL-7).
+        The answer runs this same call with the chosen portfolio."""
+        payload: dict[str, Any] = {
+            "prompt": WHICH_PORTFOLIO,
+            "kind": "choices",
+            "choices": [
+                {"id": pid, "label": name[:120]}
+                for pid, name in self.input.portfolio_choices[:PORTFOLIO_CHIPS]
+            ],
+            "tool": info.name,
+            "arguments": arguments,
+            "pick": PICK_PORTFOLIO,
+        }
+        row = self._store.add_interrupt(
+            self.input.turn_id,
+            self.input.conversation_id,
+            "question",
+            call.id,
+            payload,
+            wait_seconds=self._cfg.structured_wait_seconds,
+        )
+        self.emit(
+            "tool_meta",
+            {
+                "toolCallId": call.id,
+                "tool": info.name,
+                "label": _label(info.name),
+                "badge": "reads",
+                "status": "waiting",
+            },
+        )
+        self.state.interrupts.append(
+            _interrupt_view(row.id, "question", call.id, row.expires_at, payload)
+        )
+        return True
+
+    async def _resume_pick(
+        self, call: ToolCall, r: dict[str, Any], infos: dict[str, ToolInfo]
+    ) -> None:
+        """The person chose a portfolio for a waiting read: run it with that one."""
+        answer = r.get("answer") if isinstance(r.get("answer"), dict) else {}
+        choice = answer.get("choice") if answer else None
+        allowed = {pid for pid, _name in self.input.portfolio_choices}
+        info = infos.get(call.name)
+        accepted = r["decision"] in ("accept", "confirm")
+        refused = not accepted or not isinstance(choice, str) or choice not in allowed
+        if refused or info is None or not info.read_only:
+            self._answer(
+                call,
+                {"ok": False, "error": NO_PORTFOLIO_CHOSEN},
+                status="not_run",
+                reason="declined",
+            )
+            return
+        arguments = {**call.arguments, str(r["pick"]): choice}
+        problem = _schema_problem(info.parameters, arguments)
+        if problem is not None:
+            msg = f"Not run: the arguments do not fit the tool: {problem}."
+            self._answer(call, {"ok": False, "error": msg}, status="not_run", reason=msg)
+            return
+        await self._execute(ToolCall(call.id, call.name, arguments), info, arguments, writes=False)
 
     def _with_pinned_portfolio(
         self, info: ToolInfo | None, arguments: dict[str, Any]
@@ -1457,6 +1542,9 @@ class ChatTurn:
         r = self.input.resume or {}
         call = ToolCall(r["toolCallId"], r["tool"], dict(r.get("arguments") or {}))
         decision = r["decision"]
+        if r["kind"] == "question" and r.get("pick") and call.name != "ask_user":
+            await self._resume_pick(call, r, all_infos)
+            return
         if r["kind"] == "question":
             if decision in ("accept", "confirm") and r.get("answer") is not None:
                 self._answer(call, {"ok": True, "result": {"answer": r["answer"]}}, status="done")

@@ -116,6 +116,7 @@ const EN = {
   'C-TOOL-24-show': msg('Show details'),
   'C-TOOL-24-hide': msg('Hide details'),
   'C-TOOL-25': (label: string, n: number) => t('{label} {n} times', { label, n }),
+  'C-TOOL-26': msg('Undone'),
   'C-PLAN-1': (done: number, total: number) => t('Plan · {done} of {total}', { done, total }),
   'C-PLAN-2': (n: number) => t('+{n} more', { n }),
   'C-PLAN-3': msg('skipped'),
