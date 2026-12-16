@@ -502,6 +502,26 @@ def offered(
     return frozenset(names - NEVER)
 
 
+def turn_offer(
+    infos: Mapping[str, Any],
+    *,
+    names: frozenset[str],
+    research_only: bool,
+    allowed: set[str] | frozenset[str] | None,
+    external_seen: bool,
+) -> dict[str, Any]:
+    """The tools one request of a turn offers: the chat's ``names``, writes
+    dropped in research mode, narrowed to the skill's ``allowed`` tools (a
+    skill narrows, never widens, CHAT-SKILL) and to reads once external text
+    was read (CHAT-SAFE-5). The chat service and the runtime evals share it."""
+    out = {n: i for n, i in infos.items() if n in names and (i.read_only or not research_only)}
+    if allowed is not None:
+        out = {n: i for n, i in out.items() if n in allowed}
+    if external_seen:
+        out = {n: i for n, i in out.items() if i.read_only}
+    return out
+
+
 # ---- categories from annotations and toolsets (CHAT-MCP-3, CHAT-MCP-4) --------------
 
 

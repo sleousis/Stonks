@@ -808,7 +808,10 @@ async def run_evals(
     extra: tuple[EvalCase, ...] = (),
 ) -> list[EvalOutcome]:
     """Every case (or the ``names`` given), each with its own model, then
-    the ``extra`` ones (promoted shared answers)."""
+    the ``extra`` ones (promoted shared answers), then the cases that run
+    the agentic chat runtime (:mod:`stonks.assistant.eval_chat`)."""
+    from stonks.assistant.eval_chat import CHAT_CASES, run_chat_case
+
     out: list[EvalOutcome] = []
     for case in (*ALL_CASES, *extra):
         if names and case.name not in names:
@@ -817,10 +820,14 @@ async def run_evals(
             out.append(await run_research_case(case, model_for(case), config=config))
         else:
             out.append(await run_case(case, model_for(case), config=config))
+    for chat_case in CHAT_CASES:
+        if names and chat_case.name not in names:
+            continue
+        out.append(await run_chat_case(chat_case, model_for(chat_case), config=config))
     return out
 
 
-def fake_model_for(case: EvalCase | ResearchEvalCase) -> ChatModel:
+def fake_model_for(case: Any) -> ChatModel:
     """The scripted fake for a case (checks the safety code, not a model)."""
     return FakeChatModel(list(case.script))
 

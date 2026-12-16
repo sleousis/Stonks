@@ -97,6 +97,9 @@ def test_the_hashes_of_the_files_sent_are_recorded(tmp_path):
     assert turn.extra["flags"]["attachment_hashes"] == ["abc123"]
 
 
+# ---- CHAT-OBS-4: the /metrics families ---------------------------------------------------
+
+
 def test_turn_metrics_render_counts_histograms_queue_and_cuts():
     m = TurnMetrics()
     m.record("answered", ttft_seconds=1.9, tokens_per_second=14.0, load_seconds=3.0)

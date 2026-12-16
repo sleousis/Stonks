@@ -1626,16 +1626,13 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         attachments = self.attachments
 
         def offered(infos: dict[str, Any], state: TurnState) -> dict[str, Any]:
-            names = catalog.offered(conv_now().tool_categories, order_tools=gate.order_tools)
-            research_only = gate.research_only or conv.research_only
-            out = {
-                n: i for n, i in infos.items() if n in names and (i.read_only or not research_only)
-            }
-            if allowed is not None:  # a skill narrows the tools, never widens them
-                out = {n: i for n, i in out.items() if n in allowed}
-            if state.external_seen:  # CHAT-SAFE-5: after external text, reads only
-                out = {n: i for n, i in out.items() if i.read_only}
-            return out
+            return catalog.turn_offer(
+                infos,
+                names=catalog.offered(conv_now().tool_categories, order_tools=gate.order_tools),
+                research_only=gate.research_only or conv.research_only,
+                allowed=allowed,
+                external_seen=state.external_seen,
+            )
 
         def conv_now() -> Any:
             return self.store.conversation(plan.conversation_id) or conv

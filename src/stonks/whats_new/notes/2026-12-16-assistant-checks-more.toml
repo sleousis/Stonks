@@ -1,0 +1,11 @@
+kind = "better"
+link = "/assistant"
+audience = "admins"
+
+[title]
+en = "The assistant's checks cover more"
+el = "Οι έλεγχοι του βοηθού καλύπτουν περισσότερα"
+
+[body]
+en = "The checks now also try the assistant with files, pictures and short videos that hide instructions, with skills, with an answer you stop while it saves something, with a question it asks you back and with a very long chat."
+el = "Οι έλεγχοι δοκιμάζουν πλέον τον βοηθό και με αρχεία, εικόνες και σύντομα βίντεο που κρύβουν οδηγίες, με δεξιότητες, με μια απάντηση που σταματάτε ενώ αποθηκεύει κάτι, με μια ερώτηση που σας κάνει και με μια πολύ μεγάλη συνομιλία."
