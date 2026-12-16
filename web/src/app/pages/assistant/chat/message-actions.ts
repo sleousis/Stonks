@@ -4,6 +4,8 @@ import {
   ElementRef,
   Injector,
   afterNextRender,
+  DestroyRef,
+  computed,
   inject,
   input,
   output,
@@ -14,10 +16,17 @@ import { plainText } from '../../../shared/markdown/marked-renderer';
 import { copyText } from '../../../shared/ui/copy-button';
 import { ANNOUNCER } from '../contracts';
 import { COPY } from './copy';
+import { ReadAloud } from './read-aloud';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
 
 export type MessageAction = 'retry' | 'regenerate' | 'branch' | 'edit';
+
+/** An installed model other than the chat's own, for Answer again with (CHAT-MSG-9). */
+export interface OtherModel {
+  id: string;
+  label: string;
+}
 
 export interface FeedbackChoice {
   rating: 'up' | 'down' | null;
@@ -26,10 +35,12 @@ export interface FeedbackChoice {
 }
 
 /**
- * Actions under a finished answer (CHAT-MSG-8, CHAT-MSG-9, CHAT-FB-1): Copy,
+ * Actions under a finished answer (CHAT-MSG-2, CHAT-MSG-3, CHAT-FB-1): Copy,
  * Copy as Markdown, feedback, and More. More opens a sheet with every action
- * in one column (copy, answer again, copy to a new chat, feedback), 44 px rows
- * on a touch screen (CHAT-PHONE-8). A long press on the answer opens the same
+ * in one column (copy, answer again, answer again with another model
+ * CHAT-MSG-9, read aloud CHAT-MSG-11, copy link CHAT-MSG-15, copy to a new
+ * chat, feedback), 44 px rows on a touch screen (CHAT-PHONE-8). While the
+ * answer is read aloud a Stop reading button sits in the row. A long press on the answer opens the same
  * sheet, and More is its visible button (CHAT-PHONE-13). Always reachable by
  * keyboard; Escape closes the sheet and returns to More.
  */
@@ -85,6 +96,11 @@ export interface FeedbackChoice {
           />
         </svg>
       </button>
+      @if (reading()) {
+        <button type="button" class="act" (click)="stopReading()">
+          {{ 'Stop reading' | t }}
+        </button>
+      }
       <button
         type="button"
         class="act more"
@@ -105,6 +121,21 @@ export interface FeedbackChoice {
         @if (canRegenerate()) {
           <button type="button" class="act row" (click)="pick('regenerate')">
             {{ 'Answer again' | t }}
+          </button>
+          @for (m of otherModels(); track m.id) {
+            <button type="button" class="act row" (click)="again(m.id)">
+              {{ 'Answer again with {model}' | t: { model: m.label } }}
+            </button>
+          }
+        }
+        @if (canRead() && !reading()) {
+          <button type="button" class="act row" (click)="readAloud()">
+            {{ 'Read aloud' | t }}
+          </button>
+        }
+        @if (link(); as href) {
+          <button type="button" class="act row" (click)="copyLink(href)">
+            {{ 'Copy link' | t }}
           </button>
         }
         <button type="button" class="act row" (click)="pick('branch')">
@@ -249,12 +280,28 @@ export class MessageActions {
   readonly markdown = input.required<string>();
   readonly rating = input<'up' | 'down' | null>(null);
   readonly canRegenerate = input(true);
+  /** Installed models other than the chat's own (CHAT-MSG-9). */
+  readonly otherModels = input<readonly OtherModel[]>([]);
+  /** Names this answer for Read aloud (CHAT-MSG-11); null: no Read aloud. */
+  readonly readKey = input<string | null>(null);
+  /** The answer's language when it differs from the console's, for the voice. */
+  readonly lang = input<string | null>(null);
+  /** A link that opens the chat at this answer (CHAT-MSG-15). */
+  readonly link = input<string | null>(null);
   readonly act = output<MessageAction>();
+  /** Answer again with this model id, for this one version (CHAT-MSG-9). */
+  readonly regenerateWith = output<string>();
   readonly feedback = output<FeedbackChoice>();
 
   private readonly announcer = inject(ANNOUNCER);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly reader = inject(ReadAloud);
+  protected readonly canRead = computed(() => this.readKey() !== null && this.reader.available);
+  protected readonly reading = computed(
+    () => this.readKey() !== null && this.reader.speaking() === this.readKey(),
+  );
+
   protected readonly fbLabel = COPY['C-FB-1'];
   protected readonly shareLabel = COPY['C-FB-1-share'];
   protected readonly noteId = `fb-${Math.random().toString(36).slice(2, 8)}`;
@@ -263,6 +310,13 @@ export class MessageActions {
   protected readonly asking = signal(false);
   protected readonly note = signal('');
   protected readonly share = signal(false);
+
+  constructor() {
+    // Leaving the chat stops its voice: an answer you no longer see never talks on.
+    inject(DestroyRef).onDestroy(() => {
+      if (this.reading()) this.reader.stop();
+    });
+  }
 
   async copy(asMarkdown: boolean): Promise<void> {
     const text = asMarkdown ? this.markdown() : plainText(this.markdown());
@@ -324,5 +378,29 @@ export class MessageActions {
   protected pick(a: MessageAction): void {
     this.more.set(false);
     this.act.emit(a);
+  }
+
+  protected again(modelId: string): void {
+    this.more.set(false);
+    this.regenerateWith.emit(modelId);
+  }
+
+  protected readAloud(): void {
+    const key = this.readKey();
+    this.more.set(false);
+    if (key === null) return;
+    if (!this.reader.speak(key, this.markdown(), this.lang())) {
+      this.announcer.announce(t('Nothing to read aloud in this answer.'));
+    }
+  }
+
+  protected stopReading(): void {
+    this.reader.stop();
+  }
+
+  protected async copyLink(href: string): Promise<void> {
+    this.more.set(false);
+    const ok = await copyText(href);
+    this.announcer.announce(ok ? t('Link copied') : t('Cannot copy. Select the text instead.'));
   }
 }

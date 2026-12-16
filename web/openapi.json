@@ -41116,6 +41116,18 @@
             "title": "Clientmessageid",
             "type": "string"
           },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
           "withdrawDraftIds": {
             "items": {
               "type": "string"

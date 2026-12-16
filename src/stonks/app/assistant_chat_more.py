@@ -27,6 +27,7 @@ from stonks.app.assistant_views import (
 from stonks.assistant import skills as skills_mod
 from stonks.assistant.attachments import Attachment, AttachmentError, AttachmentStore
 from stonks.assistant.events import ChatEvent
+from stonks.assistant.markup import plain_label
 from stonks.assistant.skills import Skill, SkillError, SkillStore
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -471,7 +472,8 @@ class ChatExtrasMixin:
 
                     tg.start_soon(give_way)
                     tg.start_soon(title_then_stop)
-            title = " ".join("".join(parts).replace('"', "").split())[:60].rstrip(".")
+            # plain words only, never markdown or HTML (CHAT-MSG-12)
+            title = plain_label("".join(parts), 60)
             fresh = self.store.conversation(conversation_id)
             if not title or fresh is None or fresh.title_source != "fallback":
                 return  # the person renamed it meanwhile: theirs wins

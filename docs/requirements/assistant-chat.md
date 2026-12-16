@@ -102,19 +102,19 @@ Note on CHAT-QUEUE-11: the queue moved from the client to the server, because su
 |---|---|---|---|
 | CHAT-MSG-1 | Answers render markdown: headings, lists, tables, links, inline code and fenced code with syntax highlighting. | must | existing, CM gap 1 |
 | CHAT-MSG-2 | Every message has a Copy action, and every code block has its own Copy button. | must | existing |
-| CHAT-MSG-3 | Copy on an answer offers Markdown and plain text. | should | W1-26 |
-| CHAT-MSG-4 | A code block shows its language label, renders as plain text first and gains colour once highlighted, keeps Copy disabled until its fence closes, and scrolls sideways inside the block. | should | RS 2.3, RS L9 |
+| CHAT-MSG-3 | Copy on an answer offers Markdown and plain text. | should | W1-26; existing: `web/src/app/pages/assistant/chat/message-actions.ts` (Copy gives plain text, Copy as Markdown the source). Test: `web/src/app/pages/assistant/chat/message-actions.spec.ts` |
+| CHAT-MSG-4 | A code block shows its language label, renders as plain text first and gains colour once highlighted, keeps Copy disabled until its fence closes, and scrolls sideways inside the block. | should | RS 2.3, RS L9; existing: `web/src/app/shared/markdown/code-block.ts` (language label, plain text first and colour once the fence closes and the browser is idle, Copy disabled until the fence closes, the body scrolls sideways inside itself). Tests: `web/src/app/shared/markdown/code-block.spec.ts`, `web/src/app/shared/markdown/stream-blocks.spec.ts` |
 | CHAT-MSG-5 | Regenerate creates a new version of the answer, keeps the old ones, and shows "2/3" style navigation between them. | must | existing |
 | CHAT-MSG-6 | Thumbs up and down on an answer take an optional note and are stored for the eval set. | must | existing |
 | CHAT-MSG-7 | Every message shows a timestamp in the user's time zone, with the full date on hover or tap. | must | existing |
-| CHAT-MSG-8 | A sent user message over 12 lines collapses with "Show more". | should | W1-34 |
-| CHAT-MSG-9 | Regenerate can pick another installed model for that one version. | could | W2-23 (NN/g) |
-| CHAT-MSG-10 | "Save to journal" stores an answer with its sources and as-of time as a journal note on the related ticker or playbook. | could | W1-43 |
-| CHAT-MSG-11 | Read aloud speaks an answer through browser speech synthesis, skips code blocks and tables, and can be stopped. | could | W1-47 |
-| CHAT-MSG-12 | The automatic title and any model-written label are shown as plain text, never as markdown or HTML, and are capped at 80 characters. | must | critic (injection through titles) |
-| CHAT-MSG-13 | Copying a table copies tab-separated values with unformatted numbers, and a CSV export escapes cells that start with =, +, - or @. | should | critic (OWASP CSV injection) |
-| CHAT-MSG-14 | Copy changes its label to "Copied" for 2 s, and the status region announces it. | should | VR (WCAG 4.1.3) |
-| CHAT-MSG-15 | Each message has a link that opens the chat scrolled to that message. | could | VR |
+| CHAT-MSG-8 | A sent user message over 12 lines collapses with "Show more". | should | W1-34; existing: `web/src/app/pages/assistant/chat/user-message.ts` (`isLong`, over 12 lines or about 12 wrapped lines clamps, Show more and Show less). Test: `web/src/app/pages/assistant/chat/edit-in-place.spec.ts` |
+| CHAT-MSG-9 | Regenerate can pick another installed model for that one version. | could | W2-23 (NN/g); built: More under an answer offers "Answer again with" each other installed model (`web/src/app/pages/assistant/chat/message-actions.ts`, the list in `web/src/app/pages/assistant/chat/transcript.ts`, none while an admin lock holds), `RegenerateRequest.model` in `src/stonks/app/assistant_views.py`, and `src/stonks/app/assistant_chat.py` runs only that turn on the model (the model slot loads it, the chat keeps its own choice, a model that is not installed falls back with the usual notice, a lock refuses it). Tests: `tests/integration/app/multiuser/test_model_switch_api.py`, `web/src/app/pages/assistant/chat/message-actions.spec.ts`, `web/src/app/pages/assistant/chat/transcript.spec.ts` |
+| CHAT-MSG-10 | "Save to journal" stores an answer with its sources and as-of time as a journal note on the related ticker or playbook. | could | W1-43; not built: the journal has notes on orders and trading days only, with no note on a ticker or a playbook to save an answer into. It needs a journal note store for tickers and playbooks (a state migration, a journal route and a place in the journal page to read them) before the answer action can be added |
+| CHAT-MSG-11 | Read aloud speaks an answer through browser speech synthesis, skips code blocks and tables, and can be stopped. | could | W1-47; built: `web/src/app/pages/assistant/chat/read-aloud.ts` (`speakableText` drops fenced code and tables and markdown marks, one answer speaks at a time through the browser's own speech synthesis, nothing leaves the device), Read aloud in More and a Stop reading button in the row while it speaks (`web/src/app/pages/assistant/chat/message-actions.ts`, hidden where the browser cannot speak, stopped when the answer leaves the screen). Tests: `web/src/app/pages/assistant/chat/read-aloud.spec.ts`, `web/src/app/pages/assistant/chat/message-actions.spec.ts` |
+| CHAT-MSG-12 | The automatic title and any model-written label are shown as plain text, never as markdown or HTML, and are capped at 80 characters. | must | critic (injection through titles); built: titles and labels render through text interpolation only (`web/src/app/pages/assistant/shell/chat-list.ts`), and a model title is stored as plain words by `plain_label` in `src/stonks/assistant/markup.py` (links keep their text, HTML tags and markdown marks go, at most 80 characters) from `src/stonks/app/assistant_chat_more.py`. Tests: `tests/unit/assistant/test_plain_label.py`, `tests/integration/app/multiuser/test_assistant_chat_extras.py`, `web/src/app/pages/assistant/shell/chat-list.spec.ts` |
+| CHAT-MSG-13 | Copying a table copies tab-separated values with unformatted numbers, and a CSV export escapes cells that start with =, +, - or @. | should | critic (OWASP CSV injection); existing: `web/src/app/shared/markdown/md-table.ts` (`toTsv` with unformatted numbers, `toCsv` escapes cells that start with =, +, - or @). Test: `web/src/app/shared/markdown/md-table.spec.ts` |
+| CHAT-MSG-14 | Copy changes its label to "Copied" for 2 s, and the status region announces it. | should | VR (WCAG 4.1.3); existing: Copy on an answer (`web/src/app/pages/assistant/chat/message-actions.ts`), a code block (`web/src/app/shared/markdown/code-block.ts`) and a table (`web/src/app/shared/markdown/md-table.ts`) reads Copied for 2 s and the status region announces it. Tests: `web/src/app/pages/assistant/chat/message-actions.spec.ts`, `web/src/app/shared/markdown/code-block.spec.ts` |
+| CHAT-MSG-15 | Each message has a link that opens the chat scrolled to that message. | could | VR; built: Copy link under every message (More under an answer, beside Edit on your own) copies the chat address with `?m=` that opens it scrolled to that message (`messageLink` in `web/src/app/pages/assistant/chat/transcript.ts`, `web/src/app/pages/assistant/chat/message-actions.ts`, `web/src/app/pages/assistant/chat/user-message.ts`, the opening in `web/src/app/pages/assistant/chat/chat-view.ts`). Tests: `web/src/app/pages/assistant/chat/transcript.spec.ts`, `web/src/app/pages/assistant/chat/message-actions.spec.ts`, `web/src/app/pages/assistant/chat/user-message.spec.ts` |
 
 The drafted order ticket (existing) is CHAT-GENUI-1.
 
@@ -771,7 +771,7 @@ Owner to confirm: items 2, 12 and 13, and the queue order in CHAT-MODEL-25. Item
 
 Large could-haves, kept for later:
 
-- Local voice dictation (CHAT-PHONE-11) and Read aloud (CHAT-MSG-11).
+- Local voice dictation (CHAT-PHONE-11). Read aloud (CHAT-MSG-11) is built.
 - Web Share Target from other phone apps (CHAT-PHONE-12).
 - Internal read-only share links (CHAT-LIST-9).
 - Explicit "remember this" memory store (CHAT-MEM-12).
@@ -781,7 +781,7 @@ Large could-haves, kept for later:
 - Watchlist editing from chat (CHAT-GENUI-17).
 - Admin usage page by user (CHAT-PRIV-10).
 - Slow mode on CPU offload (CHAT-FAIL-19).
-- Regenerate with another model (CHAT-MSG-9) and Save to journal (CHAT-MSG-10).
+- Save to journal (CHAT-MSG-10). Regenerate with another model (CHAT-MSG-9) is built.
 - Free-form generated UI with A2UI and third-party MCP Apps in sandboxed iframes (RS 2.4). The fixed widget catalog covers v1.
 
 Out of scope decisions (critic):
@@ -793,7 +793,7 @@ Out of scope decisions (critic):
 - CHAT-OOS-5: the owner-chosen defaults are marked "Owner to confirm" in this document.
 - Restarting the Ollama server from the app. It needs rights over the host's scheduled tasks, so v1 gives the steps (CHAT-MODEL-35) and the health fix line instead.
 - Two models loaded at once. The 10 GB GPU holds one (CHAT-PERF-8).
-- Also later: skill dry run (CHAT-SKILL-14), message links (CHAT-MSG-15), lang attributes (CHAT-A11Y-20), live-portfolio queue priority (CHAT-MKT-7).
+- Also later: skill dry run (CHAT-SKILL-14), lang attributes (CHAT-A11Y-20), live-portfolio queue priority (CHAT-MKT-7).
 
 ## Sources not confirmed by the sweeps
 

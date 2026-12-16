@@ -17,12 +17,12 @@ import { Router } from '@angular/router';
 
 import type { Figure } from '../../../api/assistant-events';
 import { ConfirmService } from '../../../core/confirm/confirm.service';
-import { ANNOUNCER, type AttachmentRef, STATUS_PORT } from '../contracts';
+import { ANNOUNCER, type AttachmentRef, MODEL_PORT, STATUS_PORT } from '../contracts';
 import { ChatSession } from './chat-session';
 import { type ChatMessage, type VersionInfo, versionOf } from './chat-state';
 import { COPY } from './copy';
 import type { EndingAction } from './ending-line';
-import type { FeedbackChoice, MessageAction } from './message-actions';
+import type { FeedbackChoice, MessageAction, OtherModel } from './message-actions';
 import { MessageAnswer } from './message-answer';
 import { ReturnLines } from './return-lines';
 import { StatusLine } from './status-line';
@@ -30,6 +30,15 @@ import { UserMessage } from './user-message';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
 import { personZone } from '../../../core/format/format';
+
+/**
+ * The address that opens a chat scrolled to one message (CHAT-MSG-15): the
+ * same ?m= a search hit uses, made absolute against the app's base.
+ */
+export function messageLink(conversationId: string, messageId: number): string {
+  const path = `assistant/${encodeURIComponent(conversationId)}?m=${messageId}`;
+  return new URL(path, document.baseURI).href;
+}
 
 /**
  * Alt+Up and Alt+Down move between messages (CHAT-KEY-10). Returns the index
@@ -125,6 +134,7 @@ export function messageActionEntry(message: HTMLElement): HTMLElement | null {
               (editFailed)="editFailed(m)"
               (cancelHeld)="cancelHeld(m)"
               [earlier]="m.key !== latestUserKey()"
+              [link]="linkTo(m)"
               (includeAgain)="includeAgain($event)"
             />
           } @else {
@@ -143,7 +153,10 @@ export function messageActionEntry(message: HTMLElement): HTMLElement | null {
               (switchVersion)="switchVersion($event)"
               (versionBlocked)="announceBlocked()"
               (endingAct)="ending(m, $event)"
+              [otherModels]="otherModels()"
+              [link]="linkTo(m)"
               (act)="action(m, $event)"
+              (regenerateWith)="action(m, 'regenerate', $event)"
               (feedback)="feedback(m, $event)"
               (discardOrder)="discardOrder.emit($event)"
               (recheckOrder)="recheckOrder.emit($event)"
@@ -226,6 +239,7 @@ export function messageActionEntry(message: HTMLElement): HTMLElement | null {
 export class Transcript {
   protected readonly session = inject(ChatSession);
   protected readonly status = inject(STATUS_PORT);
+  private readonly model = inject(MODEL_PORT);
   private readonly announcer = inject(ANNOUNCER);
   private readonly confirm = inject(ConfirmService, { optional: true });
   private readonly router = inject(Router, { optional: true });
@@ -249,6 +263,18 @@ export class Transcript {
   protected readonly versions = this.session.versions;
   protected readonly running = this.session.isRunning;
   protected readonly fetchFull = (id: string) => this.session.toolResult(id);
+  /**
+   * Installed models other than the chat's own, for Answer again with
+   * (CHAT-MSG-9). None while an admin keeps every chat on one model.
+   */
+  protected readonly otherModels = computed<readonly OtherModel[]>(() => {
+    if (this.model.lockToDefault()) return [];
+    const own = this.session.modelId() ?? this.model.defaultId();
+    return this.model
+      .models()
+      .filter((m) => m.id !== own && m.state !== 'not_installed' && m.state !== 'load_failed')
+      .map((m) => ({ id: m.id, label: m.label }));
+  });
   /** The running answer's key: the live line sits at its tail (spec 4.2). */
   protected readonly liveKey = computed(() => {
     const s = this.state();
@@ -437,7 +463,14 @@ export class Transcript {
     }
   }
 
-  protected async action(m: ChatMessage, a: MessageAction): Promise<void> {
+  /** A link that opens this chat scrolled to the message (CHAT-MSG-15). */
+  protected linkTo(m: ChatMessage): string | null {
+    const id = this.state().conversationId;
+    if (m.id === null || !id) return null;
+    return messageLink(id, m.id);
+  }
+
+  protected async action(m: ChatMessage, a: MessageAction, model?: string): Promise<void> {
     if (a === 'regenerate') {
       if (this.running()) {
         this.announcer.announce(COPY['C-EDIT-3']);
@@ -456,7 +489,7 @@ export class Transcript {
         });
         if (!ok) return;
       }
-      await this.session.regenerate(m, drafts);
+      await this.session.regenerate(m, drafts, model);
     } else if (a === 'branch' && m.id !== null) {
       const id = await this.session.branchToNew(m.id);
       if (id) void this.router?.navigate(['/assistant'], { queryParams: { c: id } });

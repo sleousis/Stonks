@@ -1,18 +1,37 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { ANNOUNCER } from '../contracts';
 import { COPY } from './copy';
 import { MessageActions } from './message-actions';
+import { ReadAloud } from './read-aloud';
 
-function mount() {
+function mount(inputs: Record<string, unknown> = {}, reader?: Partial<ReadAloud>) {
   const said: string[] = [];
   TestBed.configureTestingModule({
-    providers: [{ provide: ANNOUNCER, useValue: { announce: (t: string) => said.push(t) } }],
+    providers: [
+      { provide: ANNOUNCER, useValue: { announce: (t: string) => said.push(t) } },
+      ...(reader ? [{ provide: ReadAloud, useValue: reader }] : []),
+    ],
   });
   const f = TestBed.createComponent(MessageActions);
   f.componentRef.setInput('markdown', '**Bold** and `code`');
+  for (const [k, v] of Object.entries(inputs)) f.componentRef.setInput(k, v);
   f.detectChanges();
   return { f, el: f.nativeElement as HTMLElement, said };
+}
+
+function fakeReader(available = true) {
+  const speaking = signal<string | null>(null);
+  return {
+    speaking,
+    available,
+    speak: vi.fn((key: string) => {
+      speaking.set(key);
+      return true;
+    }),
+    stop: vi.fn(() => speaking.set(null)),
+  };
 }
 
 function button(el: HTMLElement, text: string): HTMLButtonElement {
@@ -128,5 +147,82 @@ describe('MessageActions', () => {
     const { f, said } = mount();
     await f.componentInstance.copy(false);
     expect(said[0]).toContain('Cannot copy');
+  });
+
+  it('CHAT-MSG-14: Copy says Copied for 2 s, then Copy again', async () => {
+    vi.useFakeTimers();
+    try {
+      const { f, el, said } = mount();
+      button(el, 'Copy').click();
+      await vi.advanceTimersByTimeAsync(0);
+      f.detectChanges();
+      expect(button(el, 'Copied')).toBeTruthy();
+      expect(said).toContain(COPY['C-A11Y-19']);
+      await vi.advanceTimersByTimeAsync(1999);
+      f.detectChanges();
+      expect(button(el, 'Copied')).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(1);
+      f.detectChanges();
+      expect(button(el, 'Copied')).toBeUndefined();
+      expect(button(el, 'Copy')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('CHAT-MSG-9: More offers Answer again with each other installed model', () => {
+    const { f, el } = mount({
+      otherModels: [
+        { id: 'qwen', label: 'Qwen3.5 9B' },
+        { id: 'mistral', label: 'Mistral 7B' },
+      ],
+    });
+    const spy = vi.fn();
+    f.componentInstance.regenerateWith.subscribe(spy);
+    button(el, 'More').click();
+    f.detectChanges();
+    button(el, 'Answer again with Qwen3.5 9B').click();
+    expect(spy).toHaveBeenCalledWith('qwen');
+    expect(f.componentInstance.more()).toBe(false);
+  });
+
+  it('CHAT-MSG-9: no other model while Answer again is off', () => {
+    const { f, el } = mount({ otherModels: [{ id: 'qwen', label: 'Qwen' }], canRegenerate: false });
+    button(el, 'More').click();
+    f.detectChanges();
+    expect(button(el, 'Answer again with Qwen')).toBeUndefined();
+  });
+
+  it('CHAT-MSG-11: Read aloud speaks the answer and a visible Stop reading stops it', () => {
+    const reader = fakeReader();
+    const { f, el } = mount({ readKey: 'm-7', lang: 'el' }, reader);
+    button(el, 'More').click();
+    f.detectChanges();
+    button(el, 'Read aloud').click();
+    f.detectChanges();
+    expect(reader.speak).toHaveBeenCalledWith('m-7', '**Bold** and `code`', 'el');
+    const stop = button(el, 'Stop reading');
+    expect(stop).toBeTruthy();
+    stop.click();
+    f.detectChanges();
+    expect(reader.stop).toHaveBeenCalled();
+    expect(button(el, 'Stop reading')).toBeUndefined();
+  });
+
+  it('CHAT-MSG-11: no Read aloud where the browser cannot speak', () => {
+    const { f, el } = mount({ readKey: 'm-7' }, fakeReader(false));
+    button(el, 'More').click();
+    f.detectChanges();
+    expect(button(el, 'Read aloud')).toBeUndefined();
+  });
+
+  it('CHAT-MSG-15: Copy link copies a link that opens the chat at this answer', async () => {
+    const { f, el, said } = mount({ link: 'https://stonks.example/assistant/c1?m=7' });
+    button(el, 'More').click();
+    f.detectChanges();
+    button(el, 'Copy link').click();
+    await f.whenStable();
+    expect(writes).toEqual(['https://stonks.example/assistant/c1?m=7']);
+    expect(said).toContain('Link copied');
   });
 });

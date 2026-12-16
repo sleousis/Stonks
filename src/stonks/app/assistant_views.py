@@ -633,6 +633,8 @@ class ActiveVersionSet(CamelIn):
 class RegenerateRequest(CamelIn):
     client_message_id: str = Field(min_length=8, max_length=64)
     withdraw_draft_ids: list[str] = Field(default_factory=list[str], max_length=20)
+    #: Another installed model for this one version (CHAT-MSG-9). None: the chat's own.
+    model: str | None = Field(default=None, max_length=120)
 
 
 class RetryRequest(CamelIn):
