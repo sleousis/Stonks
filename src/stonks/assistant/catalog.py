@@ -182,6 +182,7 @@ CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
                 "list_drafts",
                 "get_draft",
                 "list_draft_backtests",
+                "get_draft_checks",
                 "update_draft",
                 "validate_draft",
                 "run_draft_backtest",
@@ -662,6 +663,7 @@ LABELS: dict[str, str] = {
     "list_drafts": "List strategy drafts",
     "get_draft": "Read a strategy draft",
     "list_draft_backtests": "Compare a draft's backtests",
+    "get_draft_checks": "Count a strategy's checks",
     "update_draft": "Change a strategy draft",
     "validate_draft": "Check a strategy draft",
     "run_draft_backtest": "Backtest a draft",
@@ -936,7 +938,7 @@ def why_not_offered(
     if name in REGISTRY_CHANGES:
         link = registry_link(arguments or {})
         return (
-            f"the tool {name!r} is never offered in the chat: the person registers, promotes"
+            f"the tool {name!r} is never offered in the chat: the person registers, approves"
             f" and retires strategies themselves. Offer them this link: [Open in Stonks]({link})"
         )
     if name in NEVER:

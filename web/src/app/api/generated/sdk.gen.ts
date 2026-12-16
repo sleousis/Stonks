@@ -7397,6 +7397,10 @@ export const getDraft = <ThrowOnError extends boolean = false>(options: Options<
 
 /**
  * Update Draft
+ *
+ * Save a change. Send ``base_revision``, the ``revision`` of the draft you
+ * started from: when the draft moved on since, nothing is saved and the
+ * answer is a 409 with the code ``draft_moved``.
  */
 export const updateDraft = <ThrowOnError extends boolean = false>(options: Options<UpdateDraftData, ThrowOnError>): RequestResult<UpdateDraftResponses, UpdateDraftErrors, ThrowOnError> => (options.client ?? client).patch<UpdateDraftResponses, UpdateDraftErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -7435,6 +7439,19 @@ export const startDraftBacktest = <ThrowOnError extends boolean = false>(options
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Get Draft Checks
+ *
+ * How often the draft's strategy was checked, with its copies, and the
+ * last day its tests may read (422 for a code draft, which keeps no such
+ * count).
+ */
+export const getDraftChecks = <ThrowOnError extends boolean = false>(options: Options<GetDraftChecksData, ThrowOnError>): RequestResult<GetDraftChecksResponses, GetDraftChecksErrors, ThrowOnError> => (options.client ?? client).get<GetDraftChecksResponses, GetDraftChecksErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/studio/drafts/{draft_id}/checks',
+    ...options
 });
 
 /**
@@ -7502,6 +7519,23 @@ export const startDraftLabRun = <ThrowOnError extends boolean = false>(options: 
 });
 
 /**
+ * Move Draft Practice End
+ *
+ * Let the draft's tests read later months. The day only moves forward,
+ * to the day before the lab's lockbox at most, and the move cannot be
+ * undone: the months it releases count as seen.
+ */
+export const moveDraftPracticeEnd = <ThrowOnError extends boolean = false>(options: Options<MoveDraftPracticeEndData, ThrowOnError>): RequestResult<MoveDraftPracticeEndResponses, MoveDraftPracticeEndErrors, ThrowOnError> => (options.client ?? client).post<MoveDraftPracticeEndResponses, MoveDraftPracticeEndErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/studio/drafts/{draft_id}/practice-end',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Register Draft
  *
  * Put the draft's strategy On trial (``shadow``). Only the draft's owner
@@ -7510,6 +7544,18 @@ export const startDraftLabRun = <ThrowOnError extends boolean = false>(options: 
 export const registerDraft = <ThrowOnError extends boolean = false>(options: Options<RegisterDraftData, ThrowOnError>): RequestResult<RegisterDraftResponses, RegisterDraftErrors, ThrowOnError> => (options.client ?? client).post<RegisterDraftResponses, RegisterDraftErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/studio/drafts/{draft_id}/register',
+    ...options
+});
+
+/**
+ * Get Draft Trial Check
+ *
+ * How many of the draft's names the daily trading run does not trade, to
+ * read before it goes on trial: those test well and then never trade.
+ */
+export const getDraftTrialCheck = <ThrowOnError extends boolean = false>(options: Options<GetDraftTrialCheckData, ThrowOnError>): RequestResult<GetDraftTrialCheckResponses, GetDraftTrialCheckErrors, ThrowOnError> => (options.client ?? client).get<GetDraftTrialCheckResponses, GetDraftTrialCheckErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/studio/drafts/{draft_id}/trial-check',
     ...options
 });
 
@@ -7593,6 +7639,18 @@ export const subscribe = <ThrowOnError extends boolean = false>(options: Options
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Get Follow Notes
+ *
+ * What each of your portfolios does differently with a rule strategy,
+ * to read before you follow it. Empty when there is nothing to say.
+ */
+export const getFollowNotes = <ThrowOnError extends boolean = false>(options: Options<GetFollowNotesData, ThrowOnError>): RequestResult<GetFollowNotesResponses, GetFollowNotesErrors, ThrowOnError> => (options.client ?? client).get<GetFollowNotesResponses, GetFollowNotesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/subscriptions/notes',
+    ...options
 });
 
 /**

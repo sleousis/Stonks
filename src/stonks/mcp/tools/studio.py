@@ -146,6 +146,16 @@ def register(t: ToolContext) -> None:
         path = draft_path(draft_id, "backtests")
         return await t.get(path, {"limit": limit, "offset": offset}, hints=HINTS)
 
+    @server.tool(annotations=READ)
+    async def get_draft_checks(draft_id: str) -> dict[str, Any]:
+        """How often a rule draft's strategy was checked, with its copies, and
+        its practice end: the last day a backtest or lab run of it reads.
+        Later months are kept back for a final check, so a window past it is
+        cut. The more checks, the likelier a good result is luck: say the
+        count next to one. Only a person moves the practice end, in the
+        Studio."""
+        return await t.get(draft_path(draft_id, "checks"), hints=HINTS)
+
     @server.tool(annotations=JOB)
     async def create_draft(
         name: DraftName,
@@ -166,12 +176,18 @@ def register(t: ToolContext) -> None:
         name: Annotated[str | None, Field(min_length=1, max_length=100)] = None,
         spec: Annotated[dict[str, Any] | None, Field(description="replaces the spec")] = None,
         source_code: SourceCode = None,
+        base_revision: Annotated[
+            int | None,
+            Field(ge=1, description="revision of the draft you read; refused if it moved on"),
+        ] = None,
     ) -> dict[str, Any]:
-        """Overwrite fields of a draft (only the ones given). A registered
+        """Overwrite fields of a draft (only the ones given). Pass the revision
+        you read, so a change made meanwhile is never lost. A registered
         strategy keeps the version it was registered with."""
         body = drop_none({"name": name, "spec": spec, "source_code": source_code})
         if not body:
             raise ToolError("update_draft needs at least one of name, spec, source_code")
+        body |= drop_none({"base_revision": base_revision})
         return _shown(await t.patch(draft_path(draft_id), body, hints=HINTS))
 
     @server.tool(annotations=JOB)
@@ -317,6 +333,11 @@ def register(t: ToolContext) -> None:
             if action != "register" and sid:
                 strategy = await t.get(f"/api/strategies/{seg(sid)}")
             extra = {k: v for k, v in (body or {}).items() if k != "actor"}
+            if action == "register":  # names that test well and then never trade
+                try:
+                    extra["daily_run"] = await t.get(draft_path(draft_id, "trial-check"))
+                except ToolError as err:  # a preview needs no token, this check does
+                    extra["daily_run"] = {"not_checked": str(err)}
             return draft_preview(draft, action, strategy) | extra
         updated = await t.post(draft_path(draft_id, action), body, hints=HINTS | STATUS_HINTS)
         return applied(
@@ -328,7 +349,8 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=GUARDED_CREATE)
     async def register_draft(draft_id: str, confirm: Confirm = False) -> dict[str, Any]:
         """Put a draft's strategy on trial (a test book, never traded until
-        enabled). Without confirm=true returns a preview and changes nothing."""
+        enabled). Without confirm=true returns a preview and changes nothing:
+        its daily_run says which of its names the daily run does not trade."""
         return await guarded(draft_id, "register", confirm)
 
     @server.tool(annotations=STATUS_CHANGE)
