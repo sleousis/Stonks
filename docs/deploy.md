@@ -244,8 +244,8 @@ Every release deploys itself. What `deploy.sh` does, in order:
 
 ```mermaid
 flowchart TD
-  V{Provenance verifies?} -- no --> X[Refuse, nothing stopped,<br/>alert]
-  V -- yes --> P[Pull new image]
+  V{Image pulled and its<br/>provenance verifies?} -- no --> X[Refuse, nothing stopped,<br/>alert]
+  V -- yes --> P[Pull the other images]
   P --> Dr{App drained?}
   Dr -- "no: tickets, trading run, engine" --> X2[Refused, nothing stopped]
   Dr -- yes --> St[Stop api, scheduler, lab-worker]
