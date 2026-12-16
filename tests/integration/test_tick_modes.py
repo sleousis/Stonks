@@ -693,7 +693,9 @@ def test_xa3_a_demotion_tells_every_follower_once_with_the_status_and_reason(wor
     assert len(notices) == 3
     assert set(by_user) == {world.alice.user_id, world.bob.user_id, world.carol.user_id}
     for notice in notices:
-        assert "bh_up" in notice["title"]
+        # the plain name people read, never the registry key (UX-27)
+        assert notice["title"].startswith("Bh up is now")
+        assert "bh_up" not in notice["title"]
         assert "quit rule" in notice["body"]
         assert "on trial" in notice["body"].lower()
     # SUB-14: Bob's auto follow paused, and his one notice says so

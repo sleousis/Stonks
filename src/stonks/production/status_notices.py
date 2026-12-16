@@ -67,13 +67,16 @@ def tell_followers(
         _log.warning("status_notice.no_followers", strategy_id=strategy_id, error=str(exc))
         return []
     paused_ids = set(paused)
+    name = _name(state, strategy_id)
     follows: dict[str, list[Any]] = {}
     for row in rows:
         follows.setdefault(row["user_id"], []).append(row)
     told: list[str] = []
     for user_id, own in follows.items():
         stopped = [r for r in own if r["id"] in paused_ids]
-        event = _event(user_id, strategy_id, from_status, to_status, reason, change_id, stopped)
+        event = _event(
+            user_id, strategy_id, name, from_status, to_status, reason, change_id, stopped
+        )
         try:
             if publish is None:
                 from stonks.notify.router import configured_router
@@ -90,9 +93,20 @@ def tell_followers(
     return told
 
 
+def _name(state: SqliteState, strategy_id: str) -> str:
+    """The plain name people read (UX-27), the id in words at worst."""
+    from stonks.app.strategy_names import strategy_display_name, strategy_names
+
+    try:
+        return strategy_names(state, [strategy_id])[strategy_id]
+    except Exception:  # a name lookup never stops the notice
+        return strategy_display_name(strategy_id)
+
+
 def _event(
     user_id: str,
     strategy_id: str,
+    name: str,
     from_status: str | None,
     to_status: str,
     reason: str,
@@ -101,7 +115,7 @@ def _event(
 ) -> Any:
     from stonks.notify.events import Audience, Event
 
-    title = f"{strategy_id} is now {_word(to_status)}"
+    title = f"{name} is now {_word(to_status)}"
     # The reason goes last: a long one is cut, never the rest.
     moved = f"It moved from {_word(from_status)} to {_word(to_status)}. Why: {reason.strip()}"
     books = {r["portfolio_id"] for r in stopped if r["portfolio_id"]}
