@@ -44,7 +44,7 @@ from stonks.app.pagination import Page
 from stonks.app.serialize import UtcDatetime
 from stonks.assistant import guard
 from stonks.assistant.errors import ModelUnavailable
-from stonks.assistant.gpu import gpu_used_mb
+from stonks.assistant.gpu import gpu_free_bytes, gpu_used_mb
 from stonks.assistant.loop import ActionConflict, AgentLoop, AssistantEvent, EventKind
 from stonks.assistant.model import (
     ChatModel,
@@ -551,6 +551,7 @@ class AssistantService:
             slot = ModelSlot(
                 lambda: self.config,
                 SwitchStore(context.state),
+                free_gpu=gpu_free_bytes,
                 gpu_used=gpu_used_mb,
                 notify=_admin_notifier(context),
             )

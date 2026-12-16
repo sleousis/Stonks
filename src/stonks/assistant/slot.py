@@ -47,7 +47,7 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from stonks.assistant.gpu import others_mb
-from stonks.assistant.memory import free_gpu_bytes, free_ram_bytes
+from stonks.assistant.memory import free_ram_bytes
 from stonks.assistant.model_server import (
     InstalledModel,
     LoadedModel,
@@ -207,8 +207,8 @@ class ModelSlot:
         *,
         server_factory: ServerFactory | None = None,
         free_ram: Callable[[], int | None] = free_ram_bytes,
+        free_gpu: Callable[[], int | None] | None = None,
         gpu_used: Callable[[], int | None] | None = None,
-        free_gpu: Callable[[], int | None] = free_gpu_bytes,
         notify: Notify | None = None,
         monotonic: Callable[[], float] = time.monotonic,
         now: Callable[[], datetime] | None = None,
@@ -217,9 +217,10 @@ class ModelSlot:
         self._store = store
         self._server_factory: ServerFactory = server_factory or _ollama_server
         self._free_ram = free_ram
+        #: Bytes of GPU memory free now (CHAT-MODEL-16); None: never asked.
+        self._free_gpu = free_gpu
         #: MiB of GPU memory in use (CHAT-FAIL-22); None: never asked.
         self._gpu_used = gpu_used
-        self._free_gpu = free_gpu
         self._notify = notify
         self._mono = monotonic
         self._now = now or (lambda: datetime.now(UTC))
@@ -1656,8 +1657,11 @@ class ModelSlot:
     async def _gpu_after_unload(self, target: str, bound: float) -> int | None:
         """GPU memory free once the other models are unloaded: free now plus
         what they hold on the GPU, or None when no reading came in time."""
+        reader = self._free_gpu
+        if reader is None:
+            return None
         try:
-            free = await asyncio.wait_for(asyncio.to_thread(self._free_gpu), max(bound, 3.0))
+            free = await asyncio.wait_for(asyncio.to_thread(reader), max(bound, 3.0))
         except Exception as exc:  # no reading never blocks a switch (P49)
             _log.info("assistant.gpu_reading_failed", error=type(exc).__name__)
             return None
