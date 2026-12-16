@@ -59,12 +59,14 @@ from stonks.app.assistant_views import (
     SkillView,
     SkillWrite,
     StarterView,
+    SuggestedOrderStatusView,
     SummarizeRequest,
     ToolCatalogView,
     ToolResultView,
     TurnAccepted,
     TurnStopView,
     TurnTraceView,
+    WhileAwayView,
 )
 from stonks.app.pagination import Page
 from stonks.auth import Permission
@@ -237,6 +239,22 @@ async def delete_conversation(
     return Response(status_code=204)
 
 
+@router.get(
+    "/conversations/{conversation_id}/suggested-orders",
+    response_model=list[SuggestedOrderStatusView],
+    operation_id="listAssistantSuggestedOrderStatuses",
+    dependencies=READ,
+)
+def suggested_order_statuses(
+    conversation_id: str, services: ServicesDep, principal: PrincipalDep
+) -> list[SuggestedOrderStatusView]:
+    """Each suggested order of the conversation with the status its card
+    shows now: the draft's, or once approved its order's (submitted,
+    working, filled, cancelled). An open chat reads it every few seconds,
+    so a change made on another device shows within 5 s."""
+    return services.assistant_chat.suggested_statuses(principal, conversation_id)
+
+
 @router.post(
     "/conversations/{conversation_id}/restore",
     response_model=ConversationView,
@@ -280,6 +298,20 @@ async def mark_seen(
     """You have seen this conversation's events up to ``seq``."""
     services.assistant_chat.mark_seen(principal, conversation_id, body.seq)
     return Response(status_code=204)
+
+
+@router.get(
+    "/conversations/{conversation_id}/away",
+    response_model=WhileAwayView | None,
+    operation_id="getAssistantConversationAway",
+)
+async def while_away(
+    conversation_id: str, services: ServicesDep, principal: PrincipalDep
+) -> WhileAwayView | None:
+    """What happened since you last saw this conversation: answers, suggested
+    orders, lab runs and halts, oldest first. Null when nothing did or you
+    never saw it. Read it before marking the conversation seen."""
+    return services.assistant_chat.away(principal, conversation_id)
 
 
 @router.get("/search", response_model=SearchPage, operation_id="searchAssistantMessages")
