@@ -28,6 +28,12 @@ export interface ApplyOptions {
   join?: string;
 }
 
+/** A change kept for Retry, with how it was labelled. */
+interface Kept {
+  edits: FlowEdit[];
+  options: ApplyOptions;
+}
+
 /**
  * The one editor of a strategy made of blocks, shared by the step list and
  * the map (REQ-FLOW-MAP-6, REQ-FLOW-STEP-1). Every change is a list of typed
@@ -52,7 +58,7 @@ export class FlowEditor {
   /** Why the last change was not saved, in words, with the problems the server named. */
   readonly refusal = signal<{ message: string; problems: FlowProblem[] } | null>(null);
   /** A change that did not reach the server, or met a server fault: Retry sends it again. */
-  readonly retryable = signal<{ edits: FlowEdit[]; options: ApplyOptions } | null>(null);
+  readonly retryable = signal<Kept | null>(null);
   /** Said once after a change settles, for a screen reader (design section 15). */
   readonly announcement = signal('');
   /** The block a person last added or picked. */
@@ -122,7 +128,10 @@ export class FlowEditor {
     const id = this.nextPending++;
     this.pending.update((p) => [...p, { id, edits }]);
     const run = this.queue
-      .then(() => this.send(this.takeKept(id, edits), options, 'do'))
+      .then(() => {
+        const taken = this.takeKept(id, edits);
+        return this.send(taken.all, options, 'do', taken.kept);
+      })
       .finally(() => this.pending.update((p) => p.filter((x) => x.id !== id)));
     this.queue = run.catch(() => undefined);
     return run;
@@ -133,13 +142,13 @@ export class FlowEditor {
    * never dropped, even when that one was already waiting when the fault came.
    * It moves into the waiting change, so the page keeps showing it.
    */
-  private takeKept(id: number, edits: FlowEdit[]): FlowEdit[] {
+  private takeKept(id: number, edits: FlowEdit[]): { all: FlowEdit[]; kept: Kept | null } {
     const kept = this.retryable();
-    if (!kept) return edits;
+    if (!kept) return { all: edits, kept: null };
     const all = [...kept.edits, ...edits];
     this.retryable.set(null);
     this.pending.update((p) => p.map((x) => (x.id === id ? { id, edits: all } : x)));
-    return all;
+    return { all, kept };
   }
 
   undo(): Promise<boolean> {
@@ -178,6 +187,7 @@ export class FlowEditor {
     edits: FlowEdit[],
     options: ApplyOptions,
     way: 'do' | 'undo' | 'redo',
+    kept: Kept | null = null,
   ): Promise<boolean> {
     const id = this.draftId();
     const flow = this.flow();
@@ -210,8 +220,9 @@ export class FlowEditor {
     } catch (err) {
       if (this.draftId() !== id) return false;
       const fault = !(err instanceof ApiError) || err.status === 0 || err.status >= 500;
-      // An undo or redo that fails leaves a kept change as it was.
-      if (way === 'do') this.retryable.set(fault ? { edits, options } : null);
+      // An undo or redo that fails leaves a kept change as it was. A refused
+      // change saved nothing, so a kept change it carried stays kept.
+      if (way === 'do') this.retryable.set(fault ? { edits, options } : kept);
       await this.refused(err, id);
       return false;
     } finally {

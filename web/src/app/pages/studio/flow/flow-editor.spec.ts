@@ -212,6 +212,26 @@ describe('FlowEditor', () => {
     expect(editor.retryable()).toBeNull();
   });
 
+  it('a refused change sent with a kept one keeps the kept one for Retry', async () => {
+    const failed = editor.apply([SET], { label: 'length' });
+    (await nextRequest(controller, EDIT_URL, 'POST')).flush(
+      { title: 'Server error', status: 500, detail: 'down' },
+      { status: 500, statusText: 'Server Error' },
+    );
+    await failed;
+    const bad: FlowEdit = { op: 'set_fields', id: 'rsi14', set: { period: -1 } };
+    const refused = editor.apply([bad]);
+    (await nextRequest(controller, EDIT_URL, 'POST')).flush(
+      { title: 'The strategy has problems', status: 422, code: 'flow_refused', errors: [] },
+      { status: 422, statusText: 'Unprocessable Entity' },
+    );
+    expect(await refused).toBe(false);
+    // Nothing was saved, so the change that met the fault is still there to send.
+    expect(editor.retryable()?.edits).toEqual([SET]);
+    expect(editor.retryable()?.options.label).toBe('length');
+    expect(editor.document()!.blocks!.find((b) => b.id === 'rsi14')!.set).toEqual({ period: 10 });
+  });
+
   it('an undo keeps a change that met a fault for Retry', async () => {
     void editor.apply([{ op: 'set_text', name: 'X' }], { label: 'name' });
     await answer([{ op: 'set_text', name: 'Y' }]);
