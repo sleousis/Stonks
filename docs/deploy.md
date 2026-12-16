@@ -55,7 +55,7 @@ flowchart LR
 | `Dockerfile`, `.dockerignore` | Multi-stage build: Node builds the console, uv installs the package, slim runtime with a healthcheck on `/api/health/live`. Compose waits for `/api/health/ready` before Caddy and the scheduler start. |
 | `deploy/compose.yaml` | `api` and `caddy`, plus profiles for `scheduler`, `lab-worker`, `restic` (backup), the IB Gateways, the model server, `migrate`, `monitoring` and `dozzle`. |
 | `deploy/compose.pc.yaml` | The owner's PC overlay: loopback port 8001, Berlin time, init, limits, no Caddy and no scheduler service, the GPU for the model server. [Home PC with Compose](#home-pc-with-compose). |
-| `deploy/pc/` | The PC's `.wslconfig` and Compose settings examples, and the systemd timers for the nightly backup and the monthly restore test. |
+| `deploy/pc/` | The PC's `.wslconfig` and Compose settings examples, and the systemd timers for the nightly backup, the monthly restore test and the daily log pruning. |
 | `deploy/ibkr/` | The IB Gateway guide and the folder for its secret files (never committed). |
 | `deploy/compose.tailscale.yaml` | Lets Caddy get its `*.ts.net` certificate from Tailscale. |
 | `deploy/Caddyfile` | HTTPS, security headers (the Content-Security-Policy too, see [security.md](security.md#content-security-policy)), reverse proxy to the API. It passes the real `Host`, and the API answers only `STONKS_DOMAIN` (Compose sets `STONKS_API_ALLOWED_HOSTS`, see [security.md](security.md#allowed-hosts)). |
@@ -244,7 +244,9 @@ Every release deploys itself. What `deploy.sh` does, in order:
 
 ```mermaid
 flowchart TD
-  P[Pull new image] --> St[Stop api, scheduler, lab-worker]
+  P[Pull new image] --> Dr{App drained?}
+  Dr -- "no: tickets, trading run, engine" --> X[Refused, nothing stopped]
+  Dr -- yes --> St[Stop api, scheduler, lab-worker]
   St --> Sn[Local snapshot of /data]
   Sn --> Bk[Off-server restic backup]
   Bk --> M[stonks db init<br/>migrations]
@@ -255,6 +257,8 @@ flowchart TD
   M -- fails --> R
 ```
 
+- **Trading comes first** (REQ-OPS-DEP-17). Before anything stops, `deploy.sh` asks the running app to drain, with the admin token in `STONKS_CLI_TOKEN`. The app refuses while approved tickets are in or near their submit window, a trading run is due or the intraday engine runs. The script then ends with exit code 4 and the old version keeps running. Lab runs stop after their current trial and continue after the update. `rollback.sh` asks the same.
+- When it cannot wait, or the app hangs: `deploy.sh v1.2.3 --override "why it cannot wait"`, or the field **override_reason** of the Deploy workflow. The reason goes to the audit log (`app.drain_override`) when the app answers, and always to `deploy-overrides.log` next to the data folder. A version from before the drain cannot say whether trading runs, so the first upgrade from it needs the override too.
 - Downtime is the length of the snapshot plus migrations, usually under a minute. Deploy outside the daily loop (22:30 to 23:00 UTC).
 - Tags with a suffix (`v1.3.0-rc.1`) are published as pre-releases and are not deployed automatically. Deploy them with **Actions > Deploy > Run workflow**.
 - Dependabot opens grouped update PRs every Monday (Python, npm, Docker, Compose, Actions, Terraform). CI must pass before merge.
@@ -328,22 +332,41 @@ flowchart LR
   API[stonks alerts] -->|STONKS_NOTIFY_WEBHOOK_URL| W
 ```
 
-1. **Dead-man checks.** In [healthchecks.io](https://healthchecks.io) (free for 20 checks) or a self-hosted Uptime Kuma, create one check per job and put its ping URL in `backup.env` (the first three) or `.env` (the last three):
+1. **Dead-man checks.** In [healthchecks.io](https://healthchecks.io) (free for 20 checks) or a self-hosted Uptime Kuma, create one check per job and put its ping URL in `backup.env` (`HC_PING_HOST`, `HC_PING_BACKUP`, `HC_PING_RESTORE_TEST`) or `.env` (the others):
 
    | Variable | Schedule | Grace |
    |----------|----------|-------|
    | `HC_PING_HOST` | every 5 minutes | 15 minutes |
+   | `HC_PING_SCHEDULER` | every 5 minutes | 15 minutes |
    | `HC_PING_BACKUP` | daily 02:30 UTC | 2 hours |
    | `HC_PING_RESTORE_TEST` | monthly, 1st, 04:00 UTC | 1 day |
    | `HC_PING_INGEST`, `HC_PING_TICK`, `HC_PING_HEALTH` | weekdays after the close | 1 hour |
 
-   The first three are pinged by the scripts in `deploy/`. The last three are pinged by the default `ingest_prices`, `tick` and `health` jobs through their `ping_url_env`. Leave one empty to turn it off. Connect healthchecks.io to the same chat channel as `STONKS_NOTIFY_WEBHOOK_URL`.
+   The three in `backup.env` are pinged by the scripts in `deploy/`. `HC_PING_SCHEDULER` is pinged by the scheduler itself while it lives ([Outside check](#outside-check)). The last three are pinged by the default `ingest_prices`, `tick` and `health` jobs through their `ping_url_env`. Leave one empty to turn it off. Connect healthchecks.io to the same chat channel as `STONKS_NOTIFY_WEBHOOK_URL`.
 
 2. **Uptime check.** Public mode: point an external monitor (healthchecks.io does not do this; use UptimeRobot, Better Stack or Uptime Kuma) at `https://<domain>/api/health`. Tailscale mode: nothing outside can reach the server, so `HC_PING_HOST` doubles as the uptime signal. If the server dies, the pings stop and you get an alert.
 
 3. **Host limits.** `check-host.sh` alerts when disk passes 80 %, memory 90 %, or the 15-minute load 90 % of the cores, and when a container is down or the API unhealthy. Change the limits with `ALERT_*_PCT` in `.env`. Repeated alerts are sent at most once an hour.
 
 4. **Logs.** Docker keeps 10 x 50 MB of JSON logs per container (REQ-OPS-OBS-7). Read them with `docker compose logs -f api scheduler`. Stonks logs are structlog JSON, so `| jq` works.
+
+### Outside check
+
+Every install needs one, the home PC too. A machine that is off, asleep or crashed cannot send an alert itself, so a service outside must notice that it went silent (REQ-OPS-HLT-10).
+
+```mermaid
+flowchart LR
+  S["Stonks scheduler"] -->|"every 5 minutes"| H["healthchecks.io"]
+  H -->|"20 minutes of silence"| Y["You: email, Telegram, phone"]
+```
+
+1. Make a free account at [healthchecks.io](https://healthchecks.io), or use an Uptime Kuma on **another** machine. One on the same machine goes silent with it.
+2. Add a check: period 5 minutes, grace 15 minutes. Under Integrations add an address you read during the day.
+3. Put its ping URL in the env file the app reads (`.env` at the repo root on a local PC, `deploy/.env` with Compose): `HC_PING_SCHEDULER=https://hc-ping.com/...`. Keep the URL private, anyone who has it can fake a healthy Stonks.
+4. Restart the app (Operations, Deploys, Restart). Within a minute or two the check at healthchecks.io turns green, and the Health page shows **Outside check** as fine.
+5. Try it once: stop the app for 25 minutes when no trading run is due and see that the message arrives.
+
+The restarts of an update take a few minutes and stay inside the grace time. While no URL is set, the Health page shows a warning.
 
 ## 9. Size and cost
 
@@ -670,7 +693,7 @@ flowchart LR
 | Memory and CPU | api 14 GB and 12 CPUs, lab worker 6 GB and 8 CPUs | Start values. The rehearsal measures the peak; set `STONKS_API_MEMORY` to it plus 25 %. |
 | DuckDB | `STONKS_DUCKDB_MEMORY_LIMIT` (6 GB), temp files under `/data/tmp/duckdb` | DuckDB stays well under the container limit. |
 | `TMPDIR` | `/data/tmp` | `/tmp` is in memory and counts against the limit. |
-| Docker logs | api 50 MB x 5 | More history than the 10 MB default. |
+| Docker logs | api 50 MB x 10, no line older than 90 days | Docker cuts by size. `stonks-log-prune.timer` clears old lines daily. |
 | model-server | `gpus: all`, `127.0.0.1:11434`, one model loaded | Only after native Ollama is stopped. |
 | restic | repository at `/mnt/e/stonks-restic` | The second disk. Not off-site. |
 
@@ -690,7 +713,7 @@ The owner approved this `%UserProfile%\.wslconfig` (copy `deploy/pc/wslconfig.ex
 
 There is no `sparseVhd`. WSL 2.7.3 turns sparse disks off because they can corrupt data, and the lake lives on this disk.
 
-The PC never sleeps (power plan "Never"), and Windows Update has active hours set, so it does not restart during the trading day. A Windows restart stops the distro without a drain. Before a planned restart, stop the api first: `docker compose stop api` sends SIGTERM, and the app drains (finishes or parks running work) within the 12 minute grace. The backfill crash guard is the net when that is skipped.
+The PC never sleeps (power plan "Never"), and Windows Update has active hours set, so it does not restart during the trading day. Use a UPS, connect it by USB and set `STONKS_EXPECT_POWER_BACKUP=true`: the Health page then warns when the system sees no UPS, or when the PC runs on it. Windows shows a USB UPS as a battery. A Windows restart stops the distro without a drain. Before a planned restart, stop the api first: `docker compose stop api` sends SIGTERM, and the app drains (finishes or parks running work) within the 12 minute grace. The backfill crash guard is the net when that is skipped.
 
 There is no pre-logon start and no shutdown script: the stack starts after the owner signs in, as the native app does today. A hidden keep-alive task holds the distro up.
 
@@ -810,7 +833,7 @@ git checkout v1.0.0        # or: git pull on main
 uv sync
 ```
 
-Put the secrets (`EODHD_API_KEY`, `STONKS_SECRET_KEYS` and the rest from `.env.example`) in `.env` at the repo root. The CLI reads it at start. Never put them in the task or a script.
+Put the secrets (`EODHD_API_KEY`, `STONKS_SECRET_KEYS` and the rest from `.env.example`) in `.env` at the repo root, with the `HC_PING_SCHEDULER` URL of an [outside check](#outside-check), so you hear when the PC is off. The CLI reads it at start. Never put them in the task or a script.
 
 ### 2. The start script
 
@@ -831,7 +854,7 @@ uv run stonks serve --host 127.0.0.1 --port 8001 *>> C:\Git\Stonks\data\eodhd\ap
 
 - `STONKS_DATA_DIR` moves the lake, the state database and the artifacts together.
 - `STONKS_SCHEDULER_BACKEND = 'in_process'` makes `stonks serve` run the scheduler (trading run, health, backup and the other daily jobs). Without it nothing runs the jobs: the default `auto` expects a separate scheduler process, and the app logs `scheduler.none` at start.
-- `STONKS_LOG_FILE` makes the app write its own log and rotate it by size: 10 files of 50 MB at most (`[logging] max_mb` and `files`, REQ-OPS-OBS-7). Only what the app prints outside its log, such as a crash trace, lands in `app.log.console`.
+- `STONKS_LOG_FILE` makes the app write its own log and rotate it by size: 10 files of 50 MB at most (`[logging] max_mb` and `files`, REQ-OPS-OBS-7). No line is kept longer than 90 days (`max_age_days`). Only what the app prints outside its log, such as a crash trace, lands in `app.log.console`.
 - While the app runs the scheduler it keeps the PC awake from an hour before the open to two hours after the close of every exchange the scheduled jobs use (`[wake]`, REQ-OPS-DEP-20). It never stops the screen from turning off. The health report's `missed_fires` check warns when a scheduled run still started more than 30 minutes late.
 - Port 8001 leaves 8000 free for a development server.
 - The app is the lake's only writer. The backfill runs on its own thread and writes through the app's `lake_write` lane, so the console and the lab work while it runs. See [backfill.md](backfill.md#running-it-inside-the-app). Never run `stonks ingest backfill run` against the same folder while the app runs.
@@ -1085,14 +1108,14 @@ The env file (`C:\Git\Stonks\.env`) and the data folder (`C:\Git\Stonks\data\eod
 3. Install the newest green `main` commit while the app is stopped: `stonks-deploy cutover --reason "first release"`. It builds and rehearses the release, reads (read only) which migrations the stopped stores hold, backs up what the release would change (a state snapshot when only state migrations are new, otherwise a full verified backup), writes `current.json` and starts the task. The health gate then checks it like any update. The backfill resumes by itself (its saved wish).
 4. Resume automatic deploys: `stonks-deploy resume` (or Resume on the Deploys page).
 
-The dev checkout is never a release and never a rollback target.
+If that first release fails its health check and changed no database, the deployer goes back to the dev checkout by itself: the failed release stops, the `Stonks app` task gets its saved action back and starts, and you can try the cutover again from step 2. If it did change the database, the app stays stopped as after any such update. Once the first release passed, the dev checkout is never a release and never a rollback target.
 
 After the cutover, agent work in `C:\Git\Stonks` (edits, branch switches, `uv sync`) never changes the running app.
 
 **One update, step by step.** The deployer polls `main` every 30 s and waits 2 minutes with no newer merge, so a burst of merges is one update. It waits for the checks `test`, `ui` and `e2e` on the `main` commit itself. A docs-only change restarts nothing. Then:
 
 1. Checks memory and disk (10 GB). The new release needs 8 GB once the old one has exited. The old app's own memory comes back then, so it counts, less a 1 GB margin. The build runs beside the old app, so the memory free right now must also cover the build (about 3 GB) plus 2 GB that always stays free. The waiting message names every figure.
-2. Builds the release while the app keeps serving. The console build takes the shared heavy-job lock and runs at low priority.
+2. Builds the release while the app keeps serving. The console build takes the shared heavy-job lock (the folder `%TEMP%\stonks-heavy.lock`) and runs at low priority. A lock older than 45 minutes is taken over, also when another tool left it as a plain file.
 3. Rehearses it: migrations on a copy of the latest state backup, then a serve on port 8011 with a scratch data folder. No secret is passed to the rehearsal.
 4. Asks the app whether it is safe. A trading run due within 15 minutes, a submit window, the intraday engine or a restore puts the update off. A running lab run puts it off too, unless an admin pressed Deploy now. An app that is still starting (after a reboot its `db init` can take minutes, and `serve` needs a moment more before it answers) also puts the update off: the deployer never switches `current.json` under it, because the launcher only reads it again once that app exits. Before the build the update just waits. At the drain step it waits up to the db init plus health limits (11 minutes by default) for the app to serve, then drains and restarts it as usual. The reason shows on the Deploys page and in the journal.
 5. Drains the app: new jobs are held, running work reaches a safe point, nothing is killed. If the drain is not done in 10 minutes it is lifted and the update put off.
@@ -1100,8 +1123,10 @@ After the cutover, agent work in `C:\Git\Stonks` (edits, branch switches, `uv sy
 
    The deployer watches how far the backup is. One that stands still for 20 minutes (`backup_stall_seconds`) has failed. One that moves may go on, up to 1 hour while the app is drained (`backup_timeout_seconds`) and up to 6 hours before the drain (`backup_prepare_timeout_seconds`).
 
+   Then the backup is checked. A version from 2026-12-14 on confirms the check its backup job made before it kept the backup, at once. An older version would check again inside one request, and the app ends every request after 120 s, too short for a large lake. So for an older version the deployer runs that version's own `stonks backup verify <id>` itself, hidden, while the app stays drained. It may take up to 6 hours (`backup_verify_timeout_seconds`). Its output goes to `logs\backup-verify.log` in the deploy home. A failed check fails the backup.
+
    After a failed backup the running version goes on, and no update tries another backup for 1 hour, then 2, 4 and at most 12 (`backup_retry_minutes`, `backup_retry_max_minutes`), also when something new is merged. The reason and the time of the next try show on the Deploys page. Deploy now does not wait. Each figure can be set in `deploy.toml`.
-7. The drained app exits by itself (code 75). The deployer switches `current.json`, and the launcher starts the new release.
+7. The drained app exits by itself (code 75). The deployer waits until the port is free and the process has ended. If the app still runs 60 s later nothing is killed: it finishes its shutdown, the update is put off and admins are told. Then the deployer switches `current.json`, and the launcher starts the new release.
 8. Health gate: `/api/health` answers within 60 s, the app reports the new commit with every migration applied, and stays healthy for 2 minutes. Then held and parked work resumes and admins get a notice listing it.
 
 If the gate fails and the release changed no database, the previous release starts again by itself. When the app already serves the previous release and is healthy (the new one never started), the rollback only moves the pointers back and leaves the app running. If the previous release fails its health gate too, admins get an alert and the deployer tries it again after 5, 10, 20 and then at most 60 minutes, until it passes or a newer version installs (`rollback_retry_minutes` and `rollback_retry_max_minutes` in `deploy.toml`). If it did change one, the app stays stopped and admins get a Telegram alert with two ways out: merge a fix (it installs by itself), or restore the backup taken before the update:

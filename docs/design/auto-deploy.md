@@ -200,7 +200,7 @@ Old code on a migrated store can corrupt data or crash in ways the gate does not
 Done once, in the Ship phase, at a quiet time. It never touches the data folder except through the app (CD-36).
 
 1. `deploy\pc\install.ps1` (no admin): creates the deploy home and `deploy.toml` (env file and data folder point at today's paths), clones `mirror.git`, copies `supervisor.ps1` and `run-app.ps1` to `bin\`, adds `STONKS_DEPLOY_TOKEN` to the env file only if missing (it creates the machine token through the running app and never prints it), and registers `Stonks deployer` paused.
-2. Records the dev checkout as release `devcheckout` in `previous.json`, so the first rollback target is today's working app.
+2. The dev checkout is the way back until the first release passes its gate. The journal names it (`devcheckout`, with the migrations the stores held), never `previous.json`.
 3. Builds and rehearses the newest green `main` commit while the old app serves.
 4. Runs the normal drain (section 12) and backup. The old app exits by itself through `POST /api/ops/drain/exit` (so this first stop is graceful too), and `data\run-app.ps1`, which has no loop, ends the task. The swap then repoints the `Stonks app` task action from `data\run-app.ps1` to `bin\run-app.ps1` and starts it. `data\run-app.ps1` itself is not edited. Port 8001 stays, so `tailscale serve` needs no change. This needs the drain (lane B) merged and running in the dev checkout first: the cutover is the second restart, and the first is a plain one done through Prepare for restart, after which the owner (or the Ship phase) stops the task only once it shows Drained.
 5. Gate passes: unpause the deployer. Gate fails: the task goes back to `data\run-app.ps1` and the dev checkout serves again.
@@ -422,7 +422,7 @@ The deployer side follows the review of 2026-12-06. Its findings and the fixes:
 | A put-off drain is tried again every poll | Drains back off 5, 10, 20 up to 60 minutes; one notice per blocker set |
 | A drained app could expire while its backup runs | Every backup status call renews the drain |
 | A down app was deployed over without a backup | Only a launcher in `waiting_stop` (failed-down) or `backoff` (crash loop) is deployed over; an app stopped on purpose (exit code 0) is left alone |
-| The dev checkout was a rollback target | It never is; the cutover records no release for it |
+| The dev checkout was a rollback target | Only until the first release passes its gate: a cutover that fails without a database change puts the saved task back and starts it (CD-36). It is never in `previous.json`, so no later rollback reaches it |
 | Main renumbered two state migrations (two `072` files, PR #144) after the home PC's database ran them | Rows 72 to 74 are set from the schema (`SqliteState._reconcile_renumbered_072`, PR #152) and their old names cleared, so the chat migrations are recorded as 073 and 074 and the gateway migration that never ran now runs |
 | Any branch could be built, or an older commit | The mirror holds `main` only; an older commit, a missing migration or a migration number another file took is refused |
 | The app could be undrained after its exit was asked | The app refuses it, and the deployer never asks |

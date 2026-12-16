@@ -97,3 +97,45 @@ def test_run_refuses_an_unlisted_portfolio_and_a_bad_kind(runner, workdir):
     assert out.exit_code == 1 and "no IB Gateway lists" in out.output
     bad = runner.invoke(app, ["reconcile", "run", "--portfolio", "pf_default", "--kind", "x"])
     assert bad.exit_code == 2
+
+
+def _lost_stop(workdir) -> None:
+    with SqliteState(workdir / "data" / "state.sqlite") as state:
+        for cid, side, status, protective in (
+            ("e1", "buy", "filled", 0),
+            ("e1:stop", "sell", "pending", 1),
+        ):
+            state.execute(
+                "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status, state,"
+                " portfolio_id, protective, created_at, updated_at) VALUES"
+                " (?, 'AAPL.US', ?, 10, 'market', ?, ?, 'pf_default', ?, '2026-03-17T14:00:00+00:00',"
+                " '2026-03-17T14:00:00+00:00')",
+                [cid, side, status, "accepted" if protective else status, protective],
+            )
+        state.execute(
+            "INSERT INTO fills (order_client_id, ticker, quantity, price, fee, filled_at,"
+            " portfolio_id) VALUES ('e1', 'AAPL.US', 10, 200, 0, '2026-03-17T14:00:00+00:00',"
+            " 'pf_default')"
+        )
+
+
+def test_settle_stop_books_the_fill_a_person_read_at_the_broker(runner, workdir):
+    _lost_stop(workdir)
+    base = ["reconcile", "settle-stop", "e1:stop", "--reason", "seen in the app"]
+    assert runner.invoke(app, base).exit_code != 0  # neither a price nor --not-filled
+    assert runner.invoke(app, [*base, "--price", "180"]).exit_code != 0  # no day
+    done = runner.invoke(app, [*base, "--price", "180", "--on", "2026-03-18"])
+    assert done.exit_code == 0, done.output
+    with SqliteState(workdir / "data" / "state.sqlite") as state:
+        [fill] = state.sql("SELECT price, quantity FROM fills WHERE order_client_id = 'e1:stop'")
+    assert (fill["price"], fill["quantity"]) == (180, 10)
+    again = runner.invoke(app, [*base, "--not-filled"])
+    assert again.exit_code == 1 and "already ended" in again.output
+
+
+def test_settle_stop_marks_a_stop_that_never_filled(runner, workdir):
+    _lost_stop(workdir)
+    done = runner.invoke(
+        app, ["reconcile", "settle-stop", "e1:stop", "--not-filled", "--reason", "expired there"]
+    )
+    assert done.exit_code == 0, done.output
