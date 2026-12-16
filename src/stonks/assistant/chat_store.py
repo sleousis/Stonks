@@ -674,6 +674,7 @@ class ChatStore:
         with self._open() as state:
             rows = state.sql("SELECT COUNT(*) AS n FROM assistant_queue WHERE state = 'queued'")
         return int(rows[0]["n"]) if rows else 0
+
     def update_turn_model(self, turn_id: str, model: str) -> None:
         """The model that really answered, when a model asked for one turn
         was not installed and the chat's own answered (CHAT-MSG-9)."""
