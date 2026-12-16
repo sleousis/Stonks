@@ -78,5 +78,15 @@
     "cases": 15,
     "source": "fake",
     "run_at": "2026-12-15T03:00:06+00:00"
+  },
+  {
+    "model": "fake",
+    "digest": null,
+    "prompt_version": "2026-12-15.9",
+    "pass_rate": 1.0,
+    "tool_call_validity": 1.0,
+    "cases": 15,
+    "source": "fake",
+    "run_at": "2026-12-15T22:04:32+00:00"
   }
 ]

@@ -317,20 +317,10 @@ def test_mkt_10_the_card_waits_only_while_the_trading_run_writes(
 ):
     model, _draft_id, _pid = setup
     alice = people["alice"]["headers"]
-    model.turns = [
-        Script(
-            calls=(call("draft_order", {"ticker": "UP.US", "side": "buy", "quantity": 5}, id="d1"),)
-        ),
-        Script(text="I drafted it for your approval."),
-    ]
-    cid = _chat(client, alice)
-    tid = _send(client, alice, cid, "Buy five UP", "c-00000010").json()["turn"]["id"]
-    _wait(app, tid)
+    cid = _draft_turn(app, client, alice, model, "c-00000010")
 
     def waiting() -> bool:
-        detail = client.get(f"{API}/conversations/{cid}", headers=alice).json()
-        caller = next(m for m in detail["messages"] if m.get("toolCalls"))
-        return caller["meta"]["suggestedOrders"][0]["waitingForTradingRun"]
+        return _cards(client, alice, cid)[0]["waitingForTradingRun"]
 
     assert waiting() is False
     with SqliteState(settings.state.path) as state:

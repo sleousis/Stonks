@@ -626,7 +626,7 @@ class OrderDraftService:
                             draft_id,
                         ],
                     )
-            if created:
+            if created:  # the fresh draft knows its trading moments too (CHAT-MKT-1)
                 self._record_moments(state, draft, now)
                 draft = get_draft(state, principal.user_id, draft.id)
         _log.info("order_draft.rechecked", draft_id=draft_id, new_draft_id=draft.id)

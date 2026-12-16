@@ -881,6 +881,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         """A suggestion checked again at a fresh quote (CHAT-GENUI-10): the
         new card goes under the old one in its chat, and the old card
         stops offering actions."""
+        from stonks.app.order_drafts import submit_window_opens
+
         with self._ctx.state() as state:
             rows = state.sql(
                 "SELECT conversation_id, message_id, status FROM order_drafts WHERE id = ?",
@@ -903,6 +905,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 max_day_notional=env.max_day_notional,
                 risk=risk,
                 sources=list((old_card or {}).get("sources") or [tool_call_id]),
+                user_zone=self._prefs_view(principal.user_id).time_zone,
+                submit_window=lambda at: submit_window_opens(self._ctx.settings, at),
             )
         if card is None:
             return
