@@ -35,6 +35,8 @@ LEGACY_LINKS = ("/alerts", "/subscriptions", "/approvals", "/signals?strategy=s1
 #: keyword or a ``deep_link`` property). Add one only for a pure pass-through.
 PASS_THROUGHS = {
     ("src/stonks/access_alerts/watch.py", "signal.deep_link"),  # set by deep_link= on each signal
+    # A chat figure's data-quality link, set by link= where each issue is made.
+    ("src/stonks/assistant/chat_grounding.py", "issue.link"),
     ("src/stonks/app/notifications.py", "i.deep_link"),  # feed item to the API model
     # A What's new note's page, not a notification: tools/whats_new.py checks it against the menu.
     ("src/stonks/app/whats_new.py", "n.link"),
