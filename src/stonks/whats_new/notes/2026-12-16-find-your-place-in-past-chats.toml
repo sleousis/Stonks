@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "Find your place in past chats"
+el = "Βρείτε το σημείο σας σε παλιές συζητήσεις"
+
+[body]
+en = "When you search your chats for words and open a result, the chat now opens at that message with the words marked. The chat list shows which chats have a suggested order waiting for you. Anything you named in a message that has since been deleted or archived now says it no longer exists."
+el = "Όταν ψάχνετε λέξεις στις συζητήσεις σας και ανοίγετε ένα αποτέλεσμα, η συζήτηση ανοίγει πλέον σε εκείνο το μήνυμα με τις λέξεις σημειωμένες. Η λίστα συζητήσεων δείχνει ποιες συζητήσεις έχουν μια προτεινόμενη εντολή που σας περιμένει. Ό,τι αναφέρατε σε ένα μήνυμα και έχει διαγραφεί ή αρχειοθετηθεί από τότε, λέει πλέον ότι δεν υπάρχει."

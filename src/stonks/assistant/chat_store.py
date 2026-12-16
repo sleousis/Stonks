@@ -1044,6 +1044,16 @@ class ChatStore:
             rows = state.sql("SELECT * FROM assistant_interrupts WHERE id = ?", [interrupt_id])
         return _interrupt(rows[0]) if rows else None
 
+    def pending_drafts(self, conversation_id: str) -> int:
+        """Suggested orders from this chat still waiting in Approvals (CHAT-LIST-8)."""
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT COUNT(*) FROM order_drafts WHERE conversation_id = ?"
+                " AND status IN ('pending', 'needs_recheck')",
+                [conversation_id],
+            )
+        return int(rows[0][0]) if rows else 0
+
     def open_interrupts(self, conversation_id: str) -> list[InterruptRow]:
         with self._open() as state:
             rows = state.sql(
