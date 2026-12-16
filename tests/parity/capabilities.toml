@@ -510,6 +510,15 @@ cli = "stonks factors bench"
 mcp = { limited = "a long research run over the whole library, run from the shell" }
 
 [[capability]]
+id = "factors.rank_test"
+domain = "lab"
+title = "Rank test: a factor's buckets as books after costs, against the universe and a benchmark, counted in the trial ledger"
+routes = []
+console = { limited = "a research run from the shell until the rank test page lands (REQ-LEAD-RANK-17)" }
+cli = "stonks factors ranktest"
+mcp = { limited = "a research run from the shell until the rank test page lands (REQ-LEAD-RANK-17)" }
+
+[[capability]]
 id = "lab.survival_tests"
 domain = "lab"
 title = "Survival test catalog"

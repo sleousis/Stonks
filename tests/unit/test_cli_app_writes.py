@@ -341,7 +341,7 @@ READS = {
     "audit filed-facts", "calendars earnings-check", "calendars news", "calendars show",
     "data quarantine list",
     "db info", "factors bench", "factors check", "factors dataset", "factors list",
-    "factors show", "factors tearsheet", "factors values", "ingest exchanges", "lab ic",
+    "factors ranktest", "factors show", "factors tearsheet", "factors values", "ingest exchanges", "lab ic",
     "lab importance", "lab objectives", "lab tuners", "live preview", "options backtest",
     "options chain", "options covered-calls", "options strategies", "options stress",
     "options surface", "orders list", "orders preview", "plan preview", "pnl",
