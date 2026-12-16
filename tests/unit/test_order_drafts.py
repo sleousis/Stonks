@@ -202,3 +202,25 @@ def test_a_limit_is_compared_with_the_unadjusted_close(state, lake, owner, portf
             Envelope(),
             now=NOW,
         )
+
+
+def test_a_risk_note_that_keeps_the_size_is_a_passing_line():
+    """The price band only sets a limit on a paper book (REQ-PORT-PRE-9): the
+    card shows it, but the order still passes. A cut or a drop fails."""
+    from stonks.app.order_drafts import _adjustment_check
+
+    collar = {
+        "rule": "price_band",
+        "original_quantity": 5.0,
+        "adjusted_quantity": 5.0,
+        "reason": "limit set to 202.0000 (reference 200.0000, close)",
+    }
+    cut = {**collar, "rule": "live_share_caps", "adjusted_quantity": 2.0, "reason": "cap"}
+    drop = {**collar, "adjusted_quantity": 0.0, "reason": "price outside the band"}
+    assert _adjustment_check(collar) == {
+        "name": "price_band",
+        "ok": True,
+        "reason": collar["reason"],
+    }
+    assert _adjustment_check(cut)["ok"] is False
+    assert _adjustment_check(drop)["ok"] is False
