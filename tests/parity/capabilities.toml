@@ -2751,6 +2751,25 @@ cli = { limited = "the assistant is an in-app chat" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
+id = "assistant.memories"
+domain = "assistant"
+title = "Notes the assistant keeps for every chat"
+routes = [
+  "GET /api/assistant/memories",
+  "POST /api/assistant/memories",
+  "PATCH /api/assistant/memories/{memory_id}",
+  "DELETE /api/assistant/memories/{memory_id}",
+]
+console = [
+  "listAssistantMemories",
+  "createAssistantMemory",
+  "updateAssistantMemory",
+  "deleteAssistantMemory",
+]
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "an MCP client keeps its own memory" }
+
+[[capability]]
 id = "assistant.attachments.content"
 domain = "assistant"
 title = "An attachment's bytes or thumbnail"
