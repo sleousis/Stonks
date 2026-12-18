@@ -15,6 +15,11 @@ round-trip.
 strategy or a registered user strategy (loaded sandboxed through the
 ``stonks_user_strategies`` import hook), never an arbitrary module whose
 top-level code would run on import (REQ-STRAT-CAT-7).
+
+Wrappers nest at most :data:`MAX_WRAPPER_DEPTH` deep and never inside a
+copy of themselves. :func:`check_wrapper_nesting` reads the chain from the
+params before any inner strategy is built, so a deep or looping nest is
+refused at once with a plain message (REQ-STRAT-WRAP-5, P49).
 """
 
 from __future__ import annotations
@@ -120,6 +125,45 @@ def resolve_inner_strategy_class(class_path: Any) -> type:
     return cls
 
 
+#: The most wrappers one strategy may sit inside (REQ-STRAT-WRAP-5).
+MAX_WRAPPER_DEPTH = 3
+
+
+def _inner_defaults(cls: type) -> tuple[Any, Any]:
+    defaults = {s.name: s.default for s in cls.parameter_spec()}  # type: ignore[attr-defined]
+    return defaults.get("inner_class_path"), defaults.get("inner_params")
+
+
+def check_wrapper_nesting(wrapper: type, params: Mapping[str, Any]) -> None:
+    """Refuse a chain of more than :data:`MAX_WRAPPER_DEPTH` wrappers, or
+    one where a wrapper appears twice, with a plain ``ValueError``. Reads
+    the params only: no inner strategy is built."""
+    from stonks.strategies.words import plain_title
+
+    chain: list[type] = [wrapper]
+    path, nested = params.get("inner_class_path"), params.get("inner_params")
+    while True:
+        inner = resolve_inner_strategy_class(path)
+        if not (isinstance(inner, type) and issubclass(inner, InnerStrategyWrapper)):
+            return
+        if inner in chain:
+            raise ValueError(
+                f'"{plain_title(inner)}" cannot wrap itself: it appears twice in the chain. '
+                "Remove one of them."
+            )
+        chain.append(inner)
+        if len(chain) > MAX_WRAPPER_DEPTH:
+            names = ", ".join(f'"{plain_title(c)}"' for c in chain)
+            raise ValueError(
+                f"A strategy can sit inside at most {MAX_WRAPPER_DEPTH} wrappers, and this one "
+                f"has {len(chain)}: {names}. Remove one."
+            )
+        default_path, default_params = _inner_defaults(inner)
+        given = nested if isinstance(nested, Mapping) else {}
+        path = given.get("inner_class_path", default_path)
+        nested = given.get("inner_params", default_params)
+
+
 def inner_param_specs() -> list[ParameterSpec]:
     return [
         ParameterSpec(
@@ -156,6 +200,7 @@ class InnerStrategyWrapper(BaseStrategy):
         inner_params = self.params["inner_params"]
         if not isinstance(inner_params, Mapping):
             raise ValueError(f"inner_params must be a mapping, got {type(inner_params).__name__}")
+        check_wrapper_nesting(type(self), self.params)
         inner_cls = resolve_inner_strategy_class(self.params["inner_class_path"])
         self._inner: Strategy = inner_cls(dict(inner_params))
         self._adopt_inner()

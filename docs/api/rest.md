@@ -10801,8 +10801,10 @@ What the sign-up page needs before the person types anything.
 | `errors` | list[string] | yes |  |
 | `evaluations` | integer | yes |  |
 | `ok` | boolean | yes |  |
+| `required_history_bars` | integer | no |  |
 | `signals` | integer | yes |  |
 | `tickers` | list[string] | yes |  |
+| `warnings` | list[string] | no |  |
 
 ### SnapshotRef
 
@@ -11132,6 +11134,7 @@ A position at a broker, as of the last sync.
 | `is_wrapper` | boolean | no |  |
 | `name` | string | yes |  |
 | `parameters` | list[[ParameterInfo](#parameterinfo)] | yes |  |
+| `required_history_bars` | integer | no |  |
 | `source` | string | yes |  |
 | `title` | string | no |  |
 

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/studio"
+
+[title]
+en = "A warning when there is too little price history"
+el = "Προειδοποίηση όταν το ιστορικό τιμών δεν φτάνει"
+
+[body]
+en = "Rules you make in Build a strategy now know how many days of prices they need. Check them on a stock with fewer days, or test them over too short a period, and Stonks tells you why they may not trade. A strategy can sit inside at most three filters, never one inside itself."
+el = "Οι κανόνες που φτιάχνετε στο «Φτιάξτε στρατηγική» ξέρουν πλέον πόσες μέρες τιμών χρειάζονται. Αν τους ελέγξετε σε μετοχή με λιγότερες μέρες ή σε πολύ σύντομη περίοδο, το Stonks σας λέει γιατί ίσως δεν κάνουν συναλλαγές. Μια στρατηγική μπαίνει το πολύ σε τρία φίλτρα, και ποτέ ένα φίλτρο μέσα στον εαυτό του."

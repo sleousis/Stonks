@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from pydantic import (
     BaseModel,
@@ -173,30 +173,18 @@ Indicator = Annotated[
     Field(discriminator="kind"),
 ]
 
-#: Kinds read from a company's reports instead of its bars (P12).
-FUNDAMENTAL_KINDS: tuple[str, ...] = (
-    "earnings_yield",
-    "fcf_yield",
-    "roe",
-    "gross_margin",
-    "leverage",
-)
 
-INDICATOR_KINDS: tuple[str, ...] = (
-    "close",
-    "volume",
-    "sma",
-    "ema",
-    "rsi",
-    "roc",
-    "trailing_return",
-    "zscore",
-    "atr",
-    "donchian_high",
-    "donchian_low",
-    "efficiency_ratio",
-    "kama",
-    *FUNDAMENTAL_KINDS,
+def _kinds(model: type[BaseModel]) -> tuple[str, ...]:
+    return tuple(get_args(model.model_fields["kind"].annotation))
+
+
+#: Kinds read from a company's reports instead of its bars (P12).
+FUNDAMENTAL_KINDS: tuple[str, ...] = _kinds(FundamentalIndicator)
+
+#: Every indicator kind, read from the models of :data:`Indicator`, so a new
+#: kind is added in one place.
+INDICATOR_KINDS: tuple[str, ...] = tuple(
+    kind for model in get_args(get_args(Indicator)[0]) for kind in _kinds(model)
 )
 
 

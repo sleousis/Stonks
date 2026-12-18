@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from stonks.features.regime_conditions import build_condition, condition_kinds
-from stonks.lab.catalog import _WRAPPERS
+from stonks.lab.catalog import wrapper_classes
 from stonks.strategies._wrapping import InnerStrategyWrapper
 from stonks.strategies.examples.momentum import Momentum
 from stonks.strategies.feature_regime import FeatureRegimeFilter
@@ -88,7 +88,7 @@ def test_a_chain_reads_from_the_inside_out():
 
 def test_every_wrapper_and_condition_says_what_it_does():
     """A new one that forgets its words still reads as its title."""
-    for cls in _WRAPPERS:
+    for cls in wrapper_classes().values():
         assert cls.clause_words is not InnerStrategyWrapper.clause_words, cls.__name__
     for kind in condition_kinds():
         words = build_condition({"kind": kind}).calm_words()
