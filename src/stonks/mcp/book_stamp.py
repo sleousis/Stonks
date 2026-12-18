@@ -37,14 +37,20 @@ def carries_stamp(value: Any) -> bool:
 
 def book_of(portfolios: Any, portfolio_id: str | None) -> dict[str, Any] | None:
     """``{"portfolio_id", "mode", "live"}`` of ``portfolio_id`` (None: the
-    default book) in a trading-modes answer, or None when absent."""
+    default book) in a trading-modes answer, or None when absent. A book a
+    broker connection syncs adds ``last_sync_at`` and ``last_sync_status``."""
     rows = portfolios.get("items", []) if isinstance(portfolios, dict) else portfolios or []
     for row in rows:
         if not isinstance(row, dict):
             continue
         pid = row.get("portfolio_id")
         if pid == portfolio_id or (portfolio_id is None and row.get("is_default")):
-            return {"portfolio_id": pid, "mode": row.get("mode"), "live": row.get("live")}
+            book = {"portfolio_id": pid, "mode": row.get("mode"), "live": row.get("live")}
+            if row.get("last_sync_at"):
+                # a broker-synced book names its last sync (CHAT-GRND-20)
+                book["last_sync_at"] = row["last_sync_at"]
+                book["last_sync_status"] = row.get("last_sync_status")
+            return book
     return None
 
 

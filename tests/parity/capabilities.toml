@@ -777,6 +777,33 @@ cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
 mcp = ["list_drafts", "create_draft", "get_draft", "update_draft"]
 
 [[capability]]
+id = "studio.flow"
+domain = "studio"
+title = "A strategy as blocks: catalogue, read and change a draft"
+routes = ["GET /api/studio/blocks", "GET /api/studio/drafts/{draft_id}/flow", "POST /api/studio/drafts/{draft_id}/flow/edits"]
+console = ["getBlockCatalogue", "getDraftFlow", "editDraftFlow"]
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = ["get_block_catalogue", "get_draft_flow", "edit_draft_flow"]
+
+[[capability]]
+id = "studio.flow_reads"
+domain = "studio"
+title = "A strategy as blocks: its schema, a check without saving, a registered strategy"
+routes = ["GET /api/studio/flow/schema", "POST /api/studio/flow/check", "GET /api/studio/strategies/{strategy_id}/flow"]
+console = { limited = "the step list checks through its draft, and a strategy page shows blocks with the map" }
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = ["get_flow_schema", "check_flow", "get_strategy_flow"]
+
+[[capability]]
+id = "studio.first_visit"
+domain = "studio"
+title = "A person's first visit opens a template as a private draft"
+routes = ["POST /api/studio/first-visit"]
+console = "openStudioFirstVisit"
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = { limited = "a first visit is a person opening the Studio page" }
+
+[[capability]]
 id = "studio.delete"
 domain = "studio"
 title = "Delete a draft"
@@ -2634,6 +2661,7 @@ routes = [
   "POST /api/assistant/conversations/{conversation_id}/purge",
   "PUT /api/assistant/conversations/{conversation_id}/seen",
   "GET /api/assistant/conversations/{conversation_id}/away",
+  "GET /api/assistant/conversations/{conversation_id}/suggested-orders",
   "GET /api/assistant/search",
   "POST /api/assistant/conversations/{conversation_id}/messages",
   "GET /api/assistant/conversations/{conversation_id}/branch-impact",
