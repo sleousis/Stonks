@@ -1691,7 +1691,7 @@ The intraday engine (Phase 21) keeps P&L during the session when `[production.in
 
 `GET /api/risk/intraday` pages one of your portfolios for a day, newest first (`?day=`, `?strategy_id=` for one sleeve, `?all_books=true` for every book). The MCP tool `list_intraday_snapshots` reads the same, and the console's Intraday engine page shows each of your portfolios' latest row.
 
-In the lab, the `pool_correlation` survival test refuses a strategy whose validation returns correlate above 0.7 with any active strategy, unless its IR is at least 10% better. It is not in a preset yet; add it with `--tests`.
+In the lab, the `pool_correlation` survival test refuses a strategy whose validation returns correlate above 0.7 with any active strategy, unless its IR is at least 10% better. It is in the `promotion` preset, so a strategy that adds nothing new fails the gate unless an admin overrides it with a reason. The lab compares against the active strategies of its own state.
 
 ## Splits and dividends
 
@@ -1778,7 +1778,7 @@ uv run stonks registry promote <id> --override --reason "why"
 uv run stonks registry history <id>
 ```
 
-With `[golive] incubation = true` the gate needs at least 63 days (or MinTRL, capped at 252), 20 trades, live results inside the Monte Carlo band, no quit-rule breach, stored reports for every `promotion` preset test, non-zero costs, a recorded hypothesis, and at least 30 backtest trades. For an approved strategy the gate reads the default book with its deposits and withdrawals taken out, so moved money is never a gain or a drawdown. The gate never changes status; `registry promote` does, and refuses without a pass or an override.
+With `[golive] incubation = true` the gate needs at least 63 days (or MinTRL, capped at 252), 20 trades, live results inside the Monte Carlo band, no quit-rule breach, stored reports for every `promotion` preset test, non-zero costs, a recorded hypothesis, at least 30 backtest trades, and a backtest seen through at least one named market crisis (`crisis_window`). When the price history reaches no crisis, that check passes and says so (P35 asks for a crisis only where data allows). For an approved strategy the gate reads its own part of the default book: the daily returns the `risk_monitor` hook stores for the strategy's sleeve in `risk_snapshots`. Other strategies' results and any deposits or withdrawals never count. With no sleeve row yet there is no trial record, and the gate fails rather than read the shared book. The gate never changes status; `registry promote` does, and refuses without a pass or an override.
 
 ## Reading P&L
 

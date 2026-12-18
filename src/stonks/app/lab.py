@@ -1064,6 +1064,10 @@ def _execute_lab_run(
         build_survival_test(name, _test_options(name, request, settings.lab.walk_forward))
         for name in request.suite()
     ]
+    if state is not None:
+        _bind_registry(
+            tests, StrategyRegistry(state=state, artifacts_dir=settings.registry.artifacts_dir)
+        )
     if progress is not None:
         objective = _CancellableObjective(objective, progress)
         tests = [_CancellableTest(t, progress) for t in tests]
@@ -1179,6 +1183,16 @@ def _window_or_none(window: tuple[date, date]) -> tuple[date, date] | None:
     """``window``, or ``None`` for an empty one (no session after the
     embargo)."""
     return window if window[0] <= window[1] else None
+
+
+def _bind_registry(tests: list[SurvivalTest], registry: StrategyRegistry) -> None:
+    """Hand ``registry`` to every test that compares with registered
+    strategies (``bind_registry``, e.g. ``pool_correlation``), so it reads
+    the run's own state, never the one the default settings point at."""
+    for test in tests:
+        bind = getattr(test, "bind_registry", None)
+        if callable(bind):
+            bind(registry)
 
 
 def _run_parking(job: Any) -> RunParking | None:

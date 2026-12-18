@@ -4462,7 +4462,7 @@ How a conversion before a buy is sized and costed.
 |-------|------|----------|-------------|
 | `detail` | string | yes |  |
 | `limit` | number \| null | yes |  |
-| `name` | "status" \| "min_days" \| "max_drawdown" \| "max_drift" \| "min_trades" \| "survival" \| "within_mc_band" \| "quit_rule" \| "promotion_preset" \| "nonzero_costs" \| "hypothesis_recorded" \| "backtest_min_trades" | yes |  |
+| `name` | "status" \| "min_days" \| "max_drawdown" \| "max_drift" \| "min_trades" \| "survival" \| "short_borrow_costs" \| "within_mc_band" \| "quit_rule" \| "promotion_preset" \| "nonzero_costs" \| "hypothesis_recorded" \| "backtest_min_trades" \| "crisis_window" | yes |  |
 | `passed` | boolean | yes |  |
 | `value` | number \| null | yes |  |
 
@@ -4497,7 +4497,7 @@ Limits a paper-trading period must meet before ``stonks golive check`` passes (`
 | `passed` | boolean | yes |  |
 | `policy` | [GoLivePolicy](#golivepolicy) | yes |  |
 | `real_money_books` | integer | no |  |
-| `source` | "shadow" \| "portfolio" \| "none" | yes |  |
+| `source` | "shadow" \| "sleeve" \| "portfolio" \| "none" | yes |  |
 | `status` | string | yes |  |
 | `strategy_id` | string | yes |  |
 

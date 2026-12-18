@@ -11,15 +11,21 @@ Evaluates a strategy's paper-trading period against ``GoLivePolicy``:
   ``cagr_oos`` over the period's calendar span;
 - ``min_trades``: filled trades during the period;
 - ``survival``: every stored survival report passed (when required).
+- ``crisis_window`` (incubation grade, REQ-STRAT-GATE-16, P35): the
+  backtest was seen through at least one named crisis window (the
+  ``crisis`` report's covered windows). Data that reaches no crisis passes
+  and says so ("where data allows"); no crisis report fails.
 
 The paper period is the strategy's virtual shadow P&L while it is
-``shadow``, and the real (simulated or paper-broker) portfolio P&L once it
-is ``active`` (the default portfolio's ledger only). The real portfolio is shared by all active strategies, so for
-an active strategy the P&L checks describe the combined book; trades are
-still counted per strategy. P&L is read only through
-``stonks.production.pnl`` so its day grouping stays in one place, and the
-real portfolio's curve has its deposits and withdrawals taken out
-(``stonks.production.risk_curve``) so moved money is never a gain or a loss.
+``shadow``, and its own sleeve of the default portfolio once it is
+``active`` (REQ-STRAT-GATE-17): the daily returns the ``risk_monitor`` hook
+writes to ``risk_snapshots`` for the positions ``position_attribution``
+gives the strategy, compounded from the sleeve's first value. Another
+strategy's gains or losses in the shared book never count, and neither do
+deposits or withdrawals (a sleeve return is its positions' price moves).
+No sleeve row means no paper record, never the shared book. Trades are
+counted per strategy in the default portfolio. P&L rows are built only
+through ``stonks.production.pnl`` so its day grouping stays in one place.
 
 Missing data never passes: no snapshots fails ``min_days``,
 ``max_drawdown`` and ``max_drift``; no backtest expectation fails
@@ -85,7 +91,9 @@ from stonks.registry.store import StrategyRegistry
 from stonks.stats.sharpe import min_trl
 from stonks.store.state import SqliteState
 
-PaperSource = Literal["shadow", "portfolio", "none"]
+#: ``portfolio`` (the whole shared book) is what an approved strategy was
+#: measured on before REQ-STRAT-GATE-17; it stays readable in stored reports.
+PaperSource = Literal["shadow", "sleeve", "portfolio", "none"]
 
 _DAYS_PER_YEAR = 365.25  # matches BacktestReport's CAGR annualization
 #: Cost-model inputs of which at least one must be non-zero
@@ -263,23 +271,19 @@ def load_paper_period(
     reports = registry.get_reports(strategy_id)
 
     source: PaperSource
+    points: list[tuple[date, float]]
     if handle.status == "shadow":
         source = "shadow"
-        raw = load_pnl(state, since=since, strategy_id=strategy_id)
+        points = [
+            (r.day, r.total_value) for r in load_pnl(state, since=since, strategy_id=strategy_id)
+        ]
         trades = _shadow_trades(state, strategy_id, since)
     elif handle.status == "active":
-        source = "portfolio"
-        raw = load_pnl(state, since=since, portfolio_id=DEFAULT_PORTFOLIO_ID)
+        source = "sleeve"
+        points = _sleeve_curve(state, strategy_id, since)
         trades = _real_trades(state, strategy_id, since)
     else:
-        source, raw, trades = "none", [], 0
-
-    points = [(r.day, r.total_value) for r in raw]
-    if source == "portfolio":
-        from stonks.production.risk_curve import adjusted_curve
-
-        # a deposit or withdrawal on the shared book is not a gain or a loss
-        points = adjusted_curve(state, DEFAULT_PORTFOLIO_ID, points)
+        source, points, trades = "none", [], 0
     rows = daily_pnl(points)
     return PaperPeriod(
         strategy_id=strategy_id,
@@ -310,7 +314,7 @@ def evaluate_golive(
         checklist=promotion_checklist(period),
         costs=(
             cost_comparison(state, strategy_id, DEFAULT_PORTFOLIO_ID, since=since)
-            if period.source == "portfolio"
+            if period.source == "sleeve"
             else {}
         ),
     )
@@ -338,6 +342,7 @@ def gate_checks(period: PaperPeriod, policy: GoLivePolicy) -> list[GoLiveCheck]:
             _nonzero_costs_check(period),
             _hypothesis_check(period, inc),
             _backtest_trades_check(period, inc),
+            _crisis_window_check(period),
         ]
     return checks
 
@@ -596,6 +601,50 @@ def _promotion_preset_check(period: PaperPeriod, inc: IncubationPolicy) -> GoLiv
     )
 
 
+def _crisis_window_check(period: PaperPeriod) -> GoLiveCheck:
+    """REQ-STRAT-GATE-16 (P35): the backtest went through at least one named
+    crisis window. When the data reaches none the check passes and says so,
+    because P35 asks for a crisis only where data allows."""
+    name = "crisis_window"
+    report = period.report("crisis")
+    if report is None:
+        return GoLiveCheck(
+            name=name,
+            passed=False,
+            value=None,
+            limit=1,
+            detail="No crisis test on record, so it is not known whether "
+            "the backtest went through a market crisis",
+        )
+    covered = sorted(
+        (k.removeprefix("in_sample_") for k in report.metrics if k.startswith("in_sample_")),
+        key=_crisis_order,
+    )
+    if not covered:
+        return GoLiveCheck(
+            name=name,
+            passed=True,
+            value=0,
+            limit=1,
+            detail="Not seen through a market crisis: the price history does not reach "
+            "any of the crisis periods, so this cannot be checked yet",
+        )
+    words = [_CRISIS_WORDS.get(w, w.replace("_", " ")) for w in covered]
+    return GoLiveCheck(
+        name=name,
+        passed=True,
+        value=len(covered),
+        limit=1,
+        detail=f"Seen through {_count(len(covered), 'market crisis period')} "
+        f"in its backtest: {_and_join(words)}",
+    )
+
+
+def _crisis_order(window: str) -> tuple[int, str]:
+    order = list(_CRISIS_WORDS)
+    return (order.index(window) if window in order else len(order), window)
+
+
 def _nonzero_costs_check(period: PaperPeriod) -> GoLiveCheck:
     name = "nonzero_costs"
     manifest = period.meta.get("manifest")
@@ -702,8 +751,18 @@ def _short_borrow_check(period: PaperPeriod, policy: GoLivePolicy) -> GoLiveChec
 _STATUS_WORDS = {"shadow": "Paper trading", "active": "Live", "retired": "Stopped"}
 _SOURCE_WORDS: dict[PaperSource, str] = {
     "shadow": "its paper trading results",
+    "sleeve": "its own part of the main portfolio",
     "portfolio": "the main portfolio's results",
     "none": "nothing",
+}
+#: The named windows of ``lab/survival/crisis.py``, oldest first.
+_CRISIS_WORDS = {
+    "gfc": "the 2008 financial crisis",
+    "euro_2011": "the 2011 euro debt crisis",
+    "q4_2018": "the late 2018 sell-off",
+    "covid": "the 2020 COVID crash",
+    "h1_2022": "the 2022 rate shock",
+    "crypto_2022": "the 2022 crypto collapse",
 }
 _TEST_WORDS = {"oos": "out-of-sample test", "mc_trades": "Monte Carlo test"}
 _COST_WORDS = {
@@ -875,6 +934,30 @@ def _strategy_hypothesis(class_path: str, params: Mapping[str, Any]) -> str:
         except Exception:  # params this version can't build
             return ""
     return text if isinstance(text, str) else ""
+
+
+def _sleeve_curve(
+    state: SqliteState, strategy_id: str, since: date | None
+) -> list[tuple[date, float]]:
+    """The strategy's sleeve of the default portfolio as ``(day, value)``:
+    its daily ``risk_snapshots`` returns compounded from the first day's
+    sleeve value. The first day's own return is before the period starts,
+    so it is left out. Empty without a sleeve row."""
+    rows = state.sql(
+        "SELECT as_of, value, realized_return FROM risk_snapshots"
+        " WHERE portfolio_id = ? AND strategy_id = ? AND as_of >= ? ORDER BY as_of",
+        [DEFAULT_PORTFOLIO_ID, strategy_id, since.isoformat() if since else ""],
+    )
+    points: list[tuple[date, float]] = []
+    for row in rows:
+        day = date.fromisoformat(str(row["as_of"])[:10])
+        if not points:
+            start = _finite(row["value"])
+            points.append((day, start if start is not None and start > 0 else 1.0))
+            continue
+        step = _finite(row["realized_return"])
+        points.append((day, points[-1][1] * (1.0 + (step or 0.0))))
+    return points
 
 
 def _shadow_trades(state: SqliteState, strategy_id: str, since: date | None) -> int:

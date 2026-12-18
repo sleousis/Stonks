@@ -9970,5 +9970,12 @@
   "This strategy was checked {n} times so far.": "Αυτή η στρατηγική έχει ελεγχθεί {n} φορές ως τώρα.",
   "1 number in its rules can be tuned.": "Ρυθμίζεται 1 αριθμός στους κανόνες της.",
   "{n} numbers in its rules can be tuned.": "Ρυθμίζονται {n} αριθμοί στους κανόνες της.",
-  "The data goes up to {date}.": "Τα δεδομένα φτάνουν ως τις {date}."
+  "The data goes up to {date}.": "Τα δεδομένα φτάνουν ως τις {date}.",
+  "Borrowing costs": "Κόστος δανεισμού",
+  "Seen through a crisis": "Πέρασε από κρίση",
+  "The backtest paid a realistic fee to borrow the shares it sold short, and still held up at three times that fee.": "Η ιστορική δοκιμή πλήρωσε ρεαλιστική αμοιβή για τον δανεισμό των μετοχών στις ανοιχτές πωλήσεις της και άντεξε ακόμη και με τριπλάσια αμοιβή.",
+  "The backtest went through at least one past market crisis, where the price history reaches one.": "Η ιστορική δοκιμή πέρασε από τουλάχιστον μία παλιά κρίση της αγοράς, όπου το ιστορικό τιμών φτάνει ως εκεί.",
+  "Run the full robustness tests in Lab. They replay past market crises.": "Τρέξτε όλους τους ελέγχους αντοχής στο εργαστήριο. Ξαναπαίζουν παλιές κρίσεις της αγοράς.",
+  "Test it again in Lab with a realistic fee for borrowing shares.": "Δοκιμάστε τη ξανά στο εργαστήριο με ρεαλιστική αμοιβή δανεισμού μετοχών.",
+  "its own part of the shared portfolio": "το δικό της μέρος στο κοινό χαρτοφυλάκιο"
 }

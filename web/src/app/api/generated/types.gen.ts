@@ -8896,7 +8896,7 @@ export type GoLiveCheckView = {
     /**
      * Name
      */
-    name: 'status' | 'min_days' | 'max_drawdown' | 'max_drift' | 'min_trades' | 'survival' | 'within_mc_band' | 'quit_rule' | 'promotion_preset' | 'nonzero_costs' | 'hypothesis_recorded' | 'backtest_min_trades';
+    name: 'status' | 'min_days' | 'max_drawdown' | 'max_drift' | 'min_trades' | 'survival' | 'short_borrow_costs' | 'within_mc_band' | 'quit_rule' | 'promotion_preset' | 'nonzero_costs' | 'hypothesis_recorded' | 'backtest_min_trades' | 'crisis_window';
     /**
      * Passed
      */
@@ -8996,7 +8996,7 @@ export type GoLiveReport = {
     /**
      * Source
      */
-    source: 'shadow' | 'portfolio' | 'none';
+    source: 'shadow' | 'sleeve' | 'portfolio' | 'none';
     /**
      * Status
      */

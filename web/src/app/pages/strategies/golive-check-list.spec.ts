@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import type { GoLiveReport } from '../../api/models';
-import { checkRow } from '../../shared/golive-checks';
+import { checkFix, checkRow } from '../../shared/golive-checks';
 import { GoliveCheckList, sourceWords } from './golive-check-list';
 
 function report(passed: boolean, presetPassed = true): GoLiveReport {
@@ -193,8 +193,25 @@ describe('GoliveCheckList', () => {
     expect(checkRow({ ...report(true).checks[2], value: 0 }).value).toBe('0.00%');
   });
 
+  it('reads the crisis check as the number of crises seen, and sends a missing one to Lab', () => {
+    const seen = checkRow({
+      name: 'crisis_window',
+      passed: true,
+      value: 2,
+      limit: 1,
+      detail: 'Seen through 2 market crisis periods in its backtest',
+    });
+    expect(seen.label).toBe('Seen through a crisis');
+    expect(seen.value).toBe('2');
+    expect(seen.limit).toBe('≥ 1');
+    const none = { name: 'crisis_window' as const, passed: false, value: null, limit: 1, detail: '' };
+    expect(checkRow(none).value).toBe('–');
+    expect(checkFix(none, 's1')?.link?.query).toEqual({ strategy: 's1', preset: 'promotion' });
+  });
+
   it('names where the trial result came from', () => {
     expect(sourceWords('shadow')).toBe('its own test book');
+    expect(sourceWords('sleeve')).toBe('its own part of the shared portfolio');
     expect(sourceWords('portfolio')).toBe('the shared portfolio');
     expect(sourceWords('none')).toContain('no trial record');
   });

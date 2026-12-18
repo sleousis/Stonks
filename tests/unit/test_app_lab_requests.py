@@ -255,3 +255,21 @@ def test_request_options_override_preset_options():
     assert req.survival_options("mcpt") == {"n_permutations": 200, "retune": False}
     req = _req(preset="promotion", test_options={"mcpt": {"n_permutations": 20}})
     assert req.survival_options("mcpt") == {"n_permutations": 20, "retune": "auto"}
+
+
+def test_the_lab_binds_its_own_registry_to_tests_that_compare_with_it():
+    """REQ-STRAT-GATE-15: ``pool_correlation`` reads the run's own registry."""
+    from stonks.app.lab import _bind_registry
+
+    class _Binds:
+        bound = None
+
+        def bind_registry(self, registry):
+            self.bound = registry
+
+    class _Plain:
+        pass
+
+    binds, registry = _Binds(), object()
+    _bind_registry([binds, _Plain()], registry)  # type: ignore[list-item, arg-type]
+    assert binds.bound is registry

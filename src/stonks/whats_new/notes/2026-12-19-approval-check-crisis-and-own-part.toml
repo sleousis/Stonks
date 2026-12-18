@@ -1,0 +1,10 @@
+kind = "better"
+link = "/strategies"
+
+[title]
+en = "A fairer approval check"
+el = "Πιο δίκαιος έλεγχος έγκρισης"
+
+[body]
+en = "The approval check says whether a strategy's test went through a past market crash. An approved strategy is judged on its own part of the shared portfolio, not on other strategies. The full tests also check that a new strategy does not just copy an approved one."
+el = "Ο έλεγχος έγκρισης λέει αν η δοκιμή μιας στρατηγικής πέρασε από παλιά κατάρρευση της αγοράς. Μια εγκεκριμένη στρατηγική κρίνεται με το δικό της μέρος στο κοινό χαρτοφυλάκιο, όχι με άλλες στρατηγικές. Οι πλήρεις έλεγχοι ελέγχουν και ότι μια νέα στρατηγική δεν αντιγράφει απλώς μια εγκεκριμένη."

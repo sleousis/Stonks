@@ -91,6 +91,35 @@ def seed_portfolio(
         )
 
 
+def seed_sleeve(
+    state: SqliteState,
+    strategy_id: str,
+    points: Sequence[tuple[date, float]],
+    portfolio_id: str = "pf_default",
+) -> None:
+    """The strategy's sleeve of ``portfolio_id`` as the risk monitor writes
+    it: one ``risk_snapshots`` row a day with the day's return on the value
+    held the day before (none on the first day)."""
+    previous: float | None = None
+    for day, value in points:
+        realized = None if previous is None else value / previous - 1.0
+        state.execute(
+            "INSERT INTO risk_snapshots (as_of, tick_id, portfolio_id, strategy_id, value,"
+            " realized_return, pnl, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                day.isoformat(),
+                TICK_ID,
+                portfolio_id,
+                strategy_id,
+                value,
+                realized,
+                None if previous is None else value - previous,
+                f"{day}T21:00:00+00:00",
+            ],
+        )
+        previous = value
+
+
 def seed_fills(
     state: SqliteState, strategy_id: str, n: int, day: date = date(2026, 1, 2), ticker="UP.US"
 ) -> None:
