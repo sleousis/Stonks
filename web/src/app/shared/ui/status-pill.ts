@@ -47,6 +47,7 @@ const TONES: Record<string, PillTone> = {
   // Not started yet, or not needed: neutral receipts, never red.
   to_do: 'neutral',
   not_yet: 'neutral',
+  not_needed: 'neutral',
   optional: 'neutral',
   waiting: 'neutral',
   waiting_admin: 'neutral',
@@ -101,6 +102,7 @@ export const PILL_WORDS: Readonly<Record<string, string>> = {
   done: msg('Done'),
   to_do: msg('To do'),
   not_yet: msg('Not yet'),
+  not_needed: msg('Not needed'),
   optional: msg('Optional'),
   waiting: msg('Waiting'),
   waiting_admin: msg('Waiting for an admin'),

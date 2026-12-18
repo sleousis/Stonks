@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "The assistant asks first and keeps its cards current"
+el = "Ο βοηθός ρωτά πρώτα και ενημερώνει τις κάρτες του"
+
+[body]
+en = "Before the assistant sets a price alert, starts a long test or changes a watchlist, it shows you what it will do and waits for you. An order it suggests now shows when it is approved, sent or filled, even from another device."
+el = "Πριν ο βοηθός ορίσει ειδοποίηση τιμής, ξεκινήσει μεγάλη δοκιμή ή αλλάξει λίστα παρακολούθησης, σας δείχνει τι θα κάνει και σας περιμένει. Μια εντολή που προτείνει δείχνει πλέον πότε εγκρίθηκε, στάλθηκε ή εκτελέστηκε, ακόμη κι από άλλη συσκευή."

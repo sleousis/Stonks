@@ -58,10 +58,50 @@ def shape(
             out["mode"] = shaped.mode
         if shaped.open_in:
             out["openInStonks"] = shaped.open_in
-        if shaped.caption:
-            out["caption"] = shaped.caption
+        caption = dict(shaped.caption or {})
+        label = result_label(tool, result)
+        if label and "label" not in caption:
+            caption["label"] = label
+        if caption:
+            out["caption"] = caption
         return out
     return None
 
 
-__all__ = ["Shaped", "markdown_table", "rows_of", "shape", "shapers"]
+#: Tools whose results are backtests or lab runs (past prices, not a promise).
+BACKTEST_TOOLS: frozenset[str] = frozenset(
+    {
+        "run_backtest",
+        "run_lab",
+        "run_sweep",
+        "run_draft_backtest",
+        "run_draft_lab",
+        "list_draft_backtests",
+        "run_options_backtest",
+        "list_ledger_runs",
+        "get_ledger_run",
+    }
+)
+
+
+def result_label(tool: str, result: Any) -> str | None:
+    """``model_forecast`` or ``backtest`` for a widget that shows one, so
+    the console labels it (CHAT-GRND-11). A forecast is a tool named for one
+    or a result that says it is one."""
+    says_forecast = isinstance(result, dict) and bool(result.get("forecast"))  # pyright: ignore[reportUnknownMemberType]
+    if "forecast" in tool or says_forecast:
+        return "model_forecast"
+    if tool in BACKTEST_TOOLS or "backtest" in tool:
+        return "backtest"
+    return None
+
+
+__all__ = [
+    "BACKTEST_TOOLS",
+    "Shaped",
+    "markdown_table",
+    "result_label",
+    "rows_of",
+    "shape",
+    "shapers",
+]
