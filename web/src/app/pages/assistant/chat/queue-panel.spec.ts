@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import type { QueueItem, QueueSnapshot } from '../../../api/assistant-events';
 import { ANNOUNCER } from '../contracts';
@@ -24,6 +25,7 @@ function mount(queue: QueueSnapshot) {
   const said: string[] = [];
   TestBed.configureTestingModule({
     providers: [
+      provideRouter([]),
       { provide: ChatSession, useValue: session },
       { provide: ANNOUNCER, useValue: { announce: (t: string) => said.push(t) } },
     ],
@@ -97,6 +99,19 @@ describe('QueuePanel', () => {
     (el.querySelector('.send-now') as HTMLButtonElement).click();
     expect(session.releaseQueue).toHaveBeenCalled();
     expect(queueRowNote(item('x', 'y', 'waiting_other_chat'), null)).toBe(COPY['C-QUEUE-3']);
+  });
+
+  it('CHAT-QUEUE-14: a row waiting for your other chat links to that chat', () => {
+    const waiting = {
+      ...item('q1', 'meanwhile', 'waiting_other_chat'),
+      otherConversation: { id: 'cnv_9', title: 'Earnings week' },
+    };
+    const { el } = mount({ conversationId: 'cnv_1', items: [waiting], hold: null });
+    const row = el.querySelector('li')!;
+    expect(row.textContent).toContain(COPY['C-QUEUE-3']);
+    const link = row.querySelector('a.other') as HTMLAnchorElement;
+    expect(link.textContent?.trim()).toBe('Earnings week');
+    expect(link.getAttribute('href')).toBe('/assistant/cnv_9');
   });
 
   const tick = () => new Promise((r) => setTimeout(r, 0));

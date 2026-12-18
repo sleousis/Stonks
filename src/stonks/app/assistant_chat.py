@@ -22,6 +22,7 @@ from typing import Any
 
 import anyio
 
+from stonks.app import assistant_chat_versions as versions_of
 from stonks.app import assistant_previews
 from stonks.app.assistant_chat_admin import ChatAdminMixin, eval_status, load_baseline
 from stonks.app.assistant_chat_build import (
@@ -1398,8 +1399,13 @@ class AssistantChatService(
             if edited is None or edited.conversation_id != conv.id or edited.role != "user":
                 raise ChatError("That message cannot be edited.", code="invalid", status=422)
             parent_id = edited.parent_id
+            withdraw = self._confirmed_withdrawals(conv, edited.id, body.withdraw_draft_ids)
+            version = versions_of.next_version(
+                self.store, conv.id, parent_id=parent_id, role="user"
+            )
         else:
             parent_id = body.parent_id if body.parent_id is not None else conv.active_leaf_id
+            withdraw, version = [], 0
         #: a queued message chains on the leaf when it starts, unless it edits
         explicit_parent = body.edit_of is not None or body.parent_id is not None
         refs = self.resolve_refs(principal, [r.model_dump() for r in body.context_refs])
@@ -1429,6 +1435,7 @@ class AssistantChatService(
                 refs,
                 parent_id if explicit_parent else None,
             )
+            self._withdraw_replaced(principal, withdraw, version, None)
             self.runtime.emit_queue(conv.id)
             return SendResult(message=None, queue_item=self._queue_item(conv.id, item.id))
         kind = "edit" if body.edit_of is not None else "message"
@@ -1442,6 +1449,7 @@ class AssistantChatService(
             parent_id,
             kind,
         )
+        self._withdraw_replaced(principal, withdraw, version, turn_id)
         return SendResult(
             message=message_view(message),
             turn=TurnRefView(id=turn_id, kind=kind, status="running"),
@@ -1831,7 +1839,7 @@ class AssistantChatService(
                 portfolio_id=pinned,
                 resume=plan.extra.get("resume"),
                 continue_text=plan.extra.get("continue_text"),
-                notes=tuple(plan.extra.get("notes", ())),
+                notes=(*plan.extra.get("notes", ()), *self._standing_notes(plan)),
                 extra_steps=int(plan.extra.get("extra_steps", 0)),
                 carried=plan.extra.get("carried"),
             ),
@@ -1853,6 +1861,19 @@ class AssistantChatService(
             confirm_details=confirm_details,
         )
         return turn, bridge.aclose
+
+    def _standing_notes(self, plan: TurnPlan) -> tuple[str, ...]:
+        """Changes earlier versions made still stand: tell the model, so it
+        does not make them again, and keep the count for the answer's notice
+        (CHAT-QUEUE-12)."""
+        turns = versions_of.earlier_turns(
+            self.store, plan.conversation_id, plan.user_message_id, plan.kind, plan.turn_id
+        )
+        changes = versions_of.standing_changes(self.store, turns)
+        if not changes:
+            return ()
+        plan.extra["standing"] = len(changes)
+        return (versions_of.standing_note(changes),)
 
     async def _finished(
         self,
@@ -1881,6 +1902,11 @@ class AssistantChatService(
             meta["changes"] = state.changes
         if state.not_checked:
             meta["notChecked"] = state.not_checked
+        standing = plan.extra.get("standing")
+        if standing:
+            notice = {"kind": "standing_changes", "data": {"count": int(standing)}}
+            meta["notices"] = [notice]
+            emit(ChatEvent("notice", {**notice, "messageId": mid}, run_id=plan.turn_id))
         tps = (
             round(state.completion_tokens / (state.eval_ms / 1000), 1)
             if state.eval_ms and state.completion_tokens
@@ -1935,7 +1961,7 @@ class AssistantChatService(
         if disclaimer.needs_disclaimer(state.text, drafted=bool(state.draft_ids)):
             # A draft or a buy or sell view repeats the first screen's line (CHAT-CONV-25).
             notice = {"kind": disclaimer.NOTICE_KIND, "messageId": mid, "data": {}}
-            meta["notices"] = [notice]
+            meta["notices"] = [*meta.get("notices", ()), notice]
             emit(ChatEvent("notice", notice, run_id=plan.turn_id))
         self.store.update_message(mid, meta=meta)
         if ending == "answered":
@@ -2069,7 +2095,9 @@ class AssistantChatService(
         conv = self._owned(principal, message.conversation_id)
         user_id = self._user_message_of(message)
         model = self._regenerate_model(body.model)
-        return self._begin(
+        withdraw = self._confirmed_withdrawals(conv, message.id, body.withdraw_draft_ids)
+        version = versions_of.next_version(self.store, conv.id, parent_id=user_id, role="assistant")
+        accepted = self._begin(
             principal,
             conv,
             "regenerate",
@@ -2078,6 +2106,61 @@ class AssistantChatService(
             parent_turn_id=message.turn_id,
             model=model,
         )
+        turn_id = accepted.turn.id if accepted.turn is not None else None
+        self._withdraw_replaced(principal, withdraw, version, turn_id)
+        return accepted
+
+    def _confirmed_withdrawals(
+        self, conv: ConversationRow, from_message_id: int, confirmed: list[str]
+    ) -> list[str]:
+        """The open suggested orders a new version from ``from_message_id``
+        replaces. Each must be confirmed for withdrawal first, so one request
+        never has two pending drafts (CHAT-QUEUE-13)."""
+        open_drafts = versions_of.open_drafts_after(self.store, conv, from_message_id)
+        if any(d["id"] not in set(confirmed) for d in open_drafts):
+            raise ChatError(
+                "This answer drafted an order. Withdraw it to answer again, or keep it.",
+                code="drafts_pending",
+                status=409,
+            )
+        return [d["id"] for d in open_drafts]
+
+    def _withdraw_replaced(
+        self, principal: Principal, draft_ids: list[str], version: int, turn_id: str | None
+    ) -> None:
+        """Withdraw the confirmed drafts and mark their cards "Replaced by
+        version N" in the chat and on the stored message."""
+        if not draft_ids:
+            return
+        with self._ctx.state() as state:
+            done = versions_of.withdraw_replaced(
+                state,
+                principal.user_id,
+                draft_ids,
+                actor=principal.actor,
+                version=version,
+                turn_id=turn_id,
+            )
+            rows = (
+                state.sql(
+                    "SELECT id, conversation_id, message_id FROM order_drafts"
+                    f" WHERE id IN ({', '.join('?' * len(done))})",
+                    done,
+                )
+                if done
+                else []
+            )
+        for r in rows:
+            value = {
+                **suggested.status_event(r["id"], "withdrawn"),
+                "replacedByVersion": version,
+            }
+            if r["message_id"] is not None:
+                self.store.set_card_status(
+                    int(r["message_id"]), r["id"], value["status"], replaced_by_version=version
+                )
+            if r["conversation_id"]:
+                self.events.append(r["conversation_id"], ChatEvent("order_status", value))
 
     def _regenerate_model(self, asked: str | None) -> str | None:
         """Another model for one answer version (CHAT-MSG-9): a catalog id,

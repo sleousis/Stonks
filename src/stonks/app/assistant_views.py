@@ -314,7 +314,12 @@ class ConversationView(Camel):
     pending_orders: int = 0
     waiting_card: bool = False
     last_seq: int = 0
-    source_conversation_id: str | None = None
+    source_conversation_id: str | None = Field(
+        default=None, description="Branched from this chat (Branch in new chat)."
+    )
+    source_message_id: int | None = Field(
+        default=None, description="The message in the source chat the branch was copied up to."
+    )
     memory_off: bool = Field(
         default=False, description="This chat leaves your saved memories out (CHAT-MEM-12)."
     )
