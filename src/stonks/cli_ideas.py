@@ -29,6 +29,15 @@ from stonks.ideas import (
 app = typer.Typer(help="Built-in ideas and their stored results", no_args_is_help=True)
 
 
+def _iso_date(value: str) -> str:
+    """A malformed date is a usage error at parse time, never a traceback."""
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        raise typer.BadParameter(f"expected a date in YYYY-MM-DD format, got {value!r}") from None
+    return value
+
+
 @app.command("list")
 def list_ideas() -> None:
     """Every built-in idea, in catalogue order, with how it stands."""
@@ -62,8 +71,8 @@ def check(
 
 @app.command("run")
 def run(
-    start: str = typer.Option(..., help="first day of the test, YYYY-MM-DD"),
-    end: str = typer.Option(..., help="last day of the test, YYYY-MM-DD"),
+    start: str = typer.Option(..., help="first day of the test, YYYY-MM-DD", callback=_iso_date),
+    end: str = typer.Option(..., help="last day of the test, YYYY-MM-DD", callback=_iso_date),
     ids: str = typer.Option("", help="comma separated idea ids, all when empty"),
     lake: str = typer.Option("", help="a lake copy to read, the configured lake when empty"),
     out: str = typer.Option(
