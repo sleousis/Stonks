@@ -1,0 +1,10 @@
+kind = "new"
+link = "/assistant"
+
+[title]
+en = "Temporary chats"
+el = "Προσωρινές συνομιλίες"
+
+[body]
+en = "Before you send the first message of a new chat, you can make it a temporary chat. It is not saved, does not show in your chats or in search, and is erased 5 minutes after the last answer."
+el = "Πριν στείλετε το πρώτο μήνυμα μιας νέας συνομιλίας, μπορείτε να την κάνετε προσωρινή. Δεν αποθηκεύεται, δεν εμφανίζεται στις συνομιλίες σας ούτε στην αναζήτηση και σβήνεται 5 λεπτά μετά την τελευταία απάντηση."

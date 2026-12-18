@@ -42,6 +42,7 @@ export function toSummary(v: ConversationView): ChatSummary {
     toolCategories: v.toolCategories ?? null,
     contextPct: null,
     deletedAt: v.deleted ? (v.purgeAfter ?? v.updatedAt) : null,
+    temporary: v.temporary ?? false,
   };
 }
 

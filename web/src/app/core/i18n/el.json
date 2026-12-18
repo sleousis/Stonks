@@ -9970,5 +9970,16 @@
   "This strategy was checked {n} times so far.": "Αυτή η στρατηγική έχει ελεγχθεί {n} φορές ως τώρα.",
   "1 number in its rules can be tuned.": "Ρυθμίζεται 1 αριθμός στους κανόνες της.",
   "{n} numbers in its rules can be tuned.": "Ρυθμίζονται {n} αριθμοί στους κανόνες της.",
-  "The data goes up to {date}.": "Τα δεδομένα φτάνουν ως τις {date}."
+  "The data goes up to {date}.": "Τα δεδομένα φτάνουν ως τις {date}.",
+  "Temporary chat": "Προσωρινή συνομιλία",
+  "Temporary chat. It is not saved, not in your chats or search, and is erased 5 minutes after the last answer.": "Προσωρινή συνομιλία. Δεν αποθηκεύεται, δεν εμφανίζεται στις συνομιλίες σας ούτε στην αναζήτηση και σβήνεται 5 λεπτά μετά την τελευταία απάντηση.",
+  "Use by person": "Χρήση ανά άτομο",
+  "Assistant use by person, counts only": "Χρήση του βοηθού ανά άτομο, μόνο μετρήσεις",
+  "Tool calls": "Κλήσεις εργαλείων",
+  "Changes made": "Αλλαγές που έγιναν",
+  "Refused calls": "Κλήσεις που απορρίφθηκαν",
+  "Planted instructions": "Κρυμμένες εντολές",
+  "Freezes": "Παγώματα",
+  "Shared for review": "Κοινοποιήθηκαν για έλεγχο",
+  "Counts from the last 30 days. Chat text is never shown here. An answer reaches you only when its owner shares it for review.": "Μετρήσεις των τελευταίων 30 ημερών. Το κείμενο των συνομιλιών δεν εμφανίζεται ποτέ εδώ. Μια απάντηση φτάνει σε εσάς μόνο όταν ο κάτοχός της τη μοιραστεί για έλεγχο."
 }

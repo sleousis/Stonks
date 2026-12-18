@@ -311,6 +311,11 @@ class ConversationView(Camel):
     waiting_card: bool = False
     last_seq: int = 0
     source_conversation_id: str | None = None
+    temporary: bool = Field(
+        default=False,
+        description="A temporary chat: never listed, searched, exported or shared for review,"
+        " and erased a few minutes after its last answer.",
+    )
     created_at: UtcDatetime
     updated_at: UtcDatetime
 
@@ -330,6 +335,11 @@ class ConversationCreate(CamelIn):
     )
     mode: ChatMode | None = Field(
         default=None, description="The chat's mode; null keeps Ask before changes off (auto)."
+    )
+    temporary: bool = Field(
+        default=False,
+        description="A temporary chat: never listed, searched, exported or shared for review,"
+        " and erased once its last turn ended longer ago than the reattach window.",
     )
 
 
@@ -774,8 +784,25 @@ class MetricsRowView(Camel):
     failed_share: float | None = None
 
 
+class PersonUsageView(Camel):
+    """One person's assistant use over the last 30 days (CHAT-PRIV-10):
+    counts only, never message text."""
+
+    user_id: str
+    name: str
+    tool_calls: int = 0
+    writes: int = Field(default=0, description="Write tools that ran.")
+    refused: int = Field(default=0, description="Tool calls refused or not run.")
+    injection_flags: int = Field(
+        default=0, description="Tool results that read like instructions to the model."
+    )
+    freezes: int = 0
+    shared_cases: int = Field(default=0, description="Answers the person shared for review.")
+
+
 class AssistantMetricsView(Camel):
     rows: list[MetricsRowView]
+    people: list[PersonUsageView] = Field(default_factory=list[PersonUsageView])
 
 
 class CaseView(Camel):

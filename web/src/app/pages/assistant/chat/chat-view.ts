@@ -316,6 +316,8 @@ export class ChatView {
   readonly conversationId = input<string | null>(null);
   readonly draftKey = input<string>('new');
   readonly focusMessageId = input<number | null>(null);
+  /** The next new chat is temporary (CHAT-PRIV-9). */
+  readonly temporary = input(false);
   readonly conversationCreated = output<string>();
   readonly titleChanged = output<string>();
   /** Chat settings the server confirmed (Thinking), for the header chip and the Tools sheet (CHAT-CONV-10). */
@@ -381,6 +383,10 @@ export class ChatView {
     const destroyRef = inject(DestroyRef);
     // Open the chat for each id; keep the old one's scroll position.
     let openedKey: string | null = null;
+    effect(() => {
+      const on = this.temporary();
+      untracked(() => this.session.newChatTemporary(on));
+    });
     effect(() => {
       const id = this.conversationId();
       const key = this.draftKey();

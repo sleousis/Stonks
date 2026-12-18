@@ -214,8 +214,14 @@ export class AssistantPage {
     const s = this.pendingSkill()!;
     return { ...BLANK, skillId: s.id, skillName: s.name };
   });
+  /** The next new chat is temporary (CHAT-PRIV-9); New chat turns it off. */
+  readonly temporaryNew = signal(false);
+  /** This chat, or the one about to be made, is temporary: the header says so. */
+  readonly temporary = computed(() => (this.id() ? !!this.chat()?.temporary : this.temporaryNew()));
   readonly title = computed(
-    () => this.chat()?.title || (this.id() ? t('Untitled chat') : t('New chat')),
+    () =>
+      (this.chat()?.temporary ? t('Temporary chat') : this.chat()?.title) ||
+      (this.id() ? t('Untitled chat') : this.temporaryNew() ? t('Temporary chat') : t('New chat')),
   );
   readonly timeZone = computed(() => this.status.prefs().timeZone);
   readonly singleKeys = computed(() => this.status.prefs().singleKeyShortcuts);
@@ -241,6 +247,7 @@ export class AssistantPage {
 
   protected readonly offlineText = COPY['C-OFF-1'];
   protected readonly goneText = COPY['C-LIST-8'];
+  protected readonly tempLine = COPY['C-TEMP-LINE'];
   protected readonly remoteText = copy.remoteModel;
 
   constructor() {
@@ -366,6 +373,7 @@ export class AssistantPage {
 
   newChat(): void {
     this.pendingSkill.set(null);
+    this.temporaryNew.set(false);
     this.phoneView.set('chat');
     void this.router.navigate(['/assistant']).then(() => this.focusComposer());
   }
@@ -388,7 +396,10 @@ export class AssistantPage {
     await this.router.navigate(['/assistant', id], { replaceUrl: true });
     try {
       const c = await this.conversations.get(id);
-      this.list.upsert(c);
+      // a temporary chat never joins the list (CHAT-PRIV-9)
+      if (c.temporary) this.opened.set(c);
+      else this.list.upsert(c);
+      this.temporaryNew.set(false);
       if (skill) await this.list.patch(id, { skillId: skill.id });
     } catch {
       void this.list.load();

@@ -936,6 +936,10 @@ export type AssistantHaltView = {
  */
 export type AssistantMetricsView = {
     /**
+     * People
+     */
+    people?: Array<PersonUsageView>;
+    /**
      * Rows
      */
     rows: Array<MetricsRowView>;
@@ -4128,6 +4132,12 @@ export type ConversationCreate = {
      */
     skillId?: string | null;
     /**
+     * Temporary
+     *
+     * A temporary chat: never listed, searched, exported or shared for review, and erased once its last turn ended longer ago than the reattach window.
+     */
+    temporary?: boolean;
+    /**
      * Thinking
      */
     thinking?: boolean;
@@ -4224,6 +4234,12 @@ export type ConversationDetailView = {
      * Stalerefs
      */
     staleRefs?: Array<ContextRefView>;
+    /**
+     * Temporary
+     *
+     * A temporary chat: never listed, searched, exported or shared for review, and erased a few minutes after its last answer.
+     */
+    temporary?: boolean;
     /**
      * Thinking
      */
@@ -4391,6 +4407,12 @@ export type ConversationView = {
      * Sourceconversationid
      */
     sourceConversationId?: string | null;
+    /**
+     * Temporary
+     *
+     * A temporary chat: never listed, searched, exported or shared for review, and erased a few minutes after its last answer.
+     */
+    temporary?: boolean;
     /**
      * Thinking
      */
@@ -18924,6 +18946,55 @@ export type PersonSignedOutView = {
      * Signed Out
      */
     signed_out: number;
+};
+
+/**
+ * PersonUsageView
+ *
+ * One person's assistant use over the last 30 days (CHAT-PRIV-10):
+ * counts only, never message text.
+ */
+export type PersonUsageView = {
+    /**
+     * Freezes
+     */
+    freezes?: number;
+    /**
+     * Injectionflags
+     *
+     * Tool results that read like instructions to the model.
+     */
+    injectionFlags?: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Refused
+     *
+     * Tool calls refused or not run.
+     */
+    refused?: number;
+    /**
+     * Sharedcases
+     *
+     * Answers the person shared for review.
+     */
+    sharedCases?: number;
+    /**
+     * Toolcalls
+     */
+    toolCalls?: number;
+    /**
+     * Userid
+     */
+    userId: string;
+    /**
+     * Writes
+     *
+     * Write tools that ran.
+     */
+    writes?: number;
 };
 
 /**

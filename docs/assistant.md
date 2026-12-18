@@ -197,9 +197,19 @@ covers you. The chat counts as seen while it is open in a visible tab.
   purges again every chat purged after the backup, unless the admin asks
   to keep them (`stonks backup restore --keep-purged-chats`). The restore
   report says how many there were.
+- A temporary chat (the Temporary chat button on a new chat, before its
+  first message) is never in your chats, search, prompt history or the
+  export zip, and cannot be shared for review. It is erased with its files
+  once its last answer is 5 minutes old (`reattach_window_seconds`). The
+  audit rows of its tool calls stay, as for any purged chat.
 - Export gives one chat as Markdown or JSON, or everything as a zip.
   Account-like numbers and IBANs keep only their last four characters.
 - Chat text never reaches the logs.
+- Admins see use by person on the Assistant quality page: tool calls,
+  changes made, refused calls, tool results that read like planted
+  instructions, freezes and answers shared for review, over 30 days. Counts
+  only, never text. Each read writes an `admin.read.assistant_usage` audit
+  row.
 
 ## When the model runs elsewhere
 

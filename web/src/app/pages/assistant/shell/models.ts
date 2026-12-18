@@ -79,6 +79,8 @@ export interface ChatSummary {
   toolCategories: readonly string[] | null;
   contextPct: number | null;
   deletedAt: string | null;
+  /** A temporary chat (CHAT-PRIV-9): never in the list, erased soon after its last answer. */
+  temporary?: boolean;
 }
 
 export interface ChatPage {
@@ -177,4 +179,17 @@ export interface AssistantMetrics {
     thumbsDownRate: number | null;
     unverifiedShare: number | null;
   }[];
+  /** Use by person over 30 days, counts only (CHAT-PRIV-10). */
+  people?: readonly PersonUsage[];
+}
+
+export interface PersonUsage {
+  userId: string;
+  name: string;
+  toolCalls: number;
+  writes: number;
+  refused: number;
+  injectionFlags: number;
+  freezes: number;
+  sharedCases: number;
 }

@@ -37,6 +37,39 @@ import { t } from '../../../core/i18n/translate';
           <p class="notice" data-copy="C-NOTICE-1">{{ notice }}</p>
           <p class="notice" data-copy="C-NOTICE-2">{{ check }}</p>
         }
+        @if (offerTemporary()) {
+          <button
+            type="button"
+            class="filter-pill temp"
+            data-copy="C-TEMP-TOGGLE"
+            [attr.aria-pressed]="temporary()"
+            [attr.aria-describedby]="temporary() ? 'temp-line' : null"
+            (click)="temporaryChange.emit(!temporary())"
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <circle
+                cx="8"
+                cy="8"
+                r="6"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.4"
+                stroke-dasharray="2.4 2"
+              />
+              <path
+                d="M8 5v3.2l2 1.3"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.4"
+                stroke-linecap="round"
+              />
+            </svg>
+            {{ tempToggle }}
+          </button>
+          @if (temporary()) {
+            <p id="temp-line" class="notice" data-copy="C-TEMP-LINE">{{ tempLine }}</p>
+          }
+        }
       </div>
       @if (starters().length) {
         <ul class="starters" [attr.aria-label]="'Starter questions' | t">
@@ -97,6 +130,13 @@ import { t } from '../../../core/i18n/translate';
     .notice {
       color: var(--ink-2);
     }
+    .temp {
+      min-height: 44px;
+    }
+    .temp svg {
+      width: 16px;
+      height: 16px;
+    }
     .starters {
       display: grid;
       margin: 0;
@@ -139,6 +179,11 @@ export class EmptyChat {
   readonly disabledReason = input<string | null>(null);
   readonly pick = output<string>();
   readonly dismissFirst = output<void>();
+  /** The next chat is temporary (CHAT-PRIV-9): the toggle shows it pressed. */
+  readonly temporary = input(false);
+  /** Only a chat not made yet can be made temporary. */
+  readonly offerTemporary = input(true);
+  readonly temporaryChange = output<boolean>();
 
   protected readonly title = COPY['C-EMPTY-TITLE'];
   protected readonly notice = COPY['C-NOTICE-1'];
@@ -147,6 +192,8 @@ export class EmptyChat {
   protected readonly firstTitle = COPY['C-FIRST-1-TITLE'];
   protected readonly firstBody = COPY['C-FIRST-1-BODY'];
   protected readonly gotIt = COPY['C-FIRST-1-BUTTON'];
+  protected readonly tempToggle = COPY['C-TEMP-TOGGLE'];
+  protected readonly tempLine = COPY['C-TEMP-LINE'];
 
   /**
    * A starter in the console language. The server's starters are English

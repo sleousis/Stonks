@@ -109,6 +109,16 @@ function toMetrics(v: AssistantMetricsView): AssistantMetrics {
       thumbsDownRate: r.thumbsDownRate ?? null,
       unverifiedShare: r.unverifiedShare ?? null,
     })),
+    people: (v.people ?? []).map((p) => ({
+      userId: p.userId,
+      name: p.name,
+      toolCalls: p.toolCalls ?? 0,
+      writes: p.writes ?? 0,
+      refused: p.refused ?? 0,
+      injectionFlags: p.injectionFlags ?? 0,
+      freezes: p.freezes ?? 0,
+      sharedCases: p.sharedCases ?? 0,
+    })),
   };
 }
 

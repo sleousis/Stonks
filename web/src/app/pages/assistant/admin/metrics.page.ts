@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 
 import { AssistantService } from '../../../api/assistant.service';
 import { PageHeader } from '../../../shared/ui/page-header';
@@ -79,10 +79,71 @@ export function secs(v: number | null): string {
         </table>
       </div>
     }
+    @if (people().length) {
+      <section class="page-section people" aria-labelledby="people-title">
+        <div class="section-head">
+          <h2 id="people-title">{{ 'Use by person' | t }}</h2>
+        </div>
+        <p class="lead">
+          {{
+            'Counts from the last 30 days. Chat text is never shown here. An answer reaches you only when its owner shares it for review.'
+              | t
+          }}
+        </p>
+        <div class="table-wrap">
+          <table class="table">
+            <caption class="visually-hidden">
+              {{
+                'Assistant use by person, counts only' | t
+              }}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">{{ 'Person' | t }}</th>
+                <th scope="col" class="num">{{ 'Tool calls' | t }}</th>
+                <th scope="col" class="num">{{ 'Changes made' | t }}</th>
+                <th scope="col" class="num">{{ 'Refused calls' | t }}</th>
+                <th scope="col" class="num">{{ 'Planted instructions' | t }}</th>
+                <th scope="col" class="num">{{ 'Freezes' | t }}</th>
+                <th scope="col" class="num">{{ 'Shared for review' | t }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (p of people(); track p.userId) {
+                <tr>
+                  <th scope="row">{{ p.name }}</th>
+                  <td class="num">{{ p.toolCalls }}</td>
+                  <td class="num">{{ p.writes }}</td>
+                  <td class="num">{{ p.refused }}</td>
+                  <td class="num" [class.flagged]="p.injectionFlags > 0">
+                    {{ p.injectionFlags }}
+                  </td>
+                  <td class="num" [class.flagged]="p.freezes > 0">{{ p.freezes }}</td>
+                  <td class="num">{{ p.sharedCases }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
   `,
   styles: `
     .table-wrap {
       overflow-x: auto;
+    }
+    .people {
+      display: grid;
+      gap: var(--space-2);
+      margin-top: var(--space-8);
+    }
+    .lead {
+      max-width: 68ch;
+      color: var(--ink-2);
+    }
+    .flagged {
+      color: var(--warn);
+      font-weight: var(--weight-bold);
     }
   `,
 })
@@ -90,6 +151,7 @@ export class AssistantMetricsPage {
   private readonly api = inject(AssistantService);
   protected readonly metrics = signal<AssistantMetrics | null>(null);
   protected readonly error = signal<unknown>(null);
+  protected readonly people = computed(() => this.metrics()?.people ?? []);
   protected readonly pct = pct;
   protected readonly secs = secs;
 
