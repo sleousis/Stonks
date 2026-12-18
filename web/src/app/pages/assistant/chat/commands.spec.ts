@@ -31,6 +31,7 @@ describe('slash commands (spec 5.7)', () => {
       'tools',
       'skills',
       'btw',
+      'remember',
       'copy',
       'export',
       'rename',
@@ -42,6 +43,13 @@ describe('slash commands (spec 5.7)', () => {
     expect(findCommand('undo')?.id).toBe('rewind');
     expect(findCommand('shortcuts')?.id).toBe('help');
     expect(findCommand('nope')).toBeNull();
+  });
+
+  it('CHAT-MEM-12: /remember runs on the page and takes the note', () => {
+    const c = findCommand('remember')!;
+    expect(c.scope).toBe('page');
+    expect(c.argHint).toBe('note');
+    expect(parseCommand('/remember I hold EUR.')).toEqual({ name: 'remember', arg: 'I hold EUR.' });
   });
 
   it('matches from the start or a word start, ignoring "-", "_" and ":"', () => {

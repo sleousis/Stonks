@@ -294,6 +294,11 @@ class ChatAdminMixin:
                     except OSError:
                         continue  # a missing file leaves a gap, not a failed export
                 archive.writestr("prefs.json", json.dumps(self.store.prefs(uid), indent=2))
+                memories = [
+                    {"id": m.id, "text": m.text, "createdAt": m.created_at}
+                    for m in self.store.memories(uid)
+                ]
+                archive.writestr("memories.json", json.dumps(memories, indent=2))
             buffer.seek(0)
             while chunk := buffer.read(EXPORT_CHUNK_BYTES):
                 yield chunk

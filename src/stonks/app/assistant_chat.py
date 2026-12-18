@@ -104,6 +104,7 @@ from stonks.assistant.chat_store import (
     TurnBusy,
     now_iso,
 )
+from stonks.assistant.context import effective_context, summary_due
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.model import ChatModel
 from stonks.assistant.ollama import (
@@ -264,6 +265,11 @@ class AssistantChatService(
         self.transport: Any = None
         self._provider_cache: tuple[str, str, float] | None = None
         self._info_cache: tuple[ModelInfo, float, str] | None = None
+        #: Per running turn: the context window, the answer reserve and the
+        #: instructions version it started with (answer meta, summary check).
+        self._turn_context: dict[str, tuple[int, int, int | None]] = {}
+        #: Chats with a summary job running, so a long chat starts one at a time.
+        self._summarizing: set[str] = set()
         #: One probe of the model server at a time per question
         #: (REQ-QUAL-RES-3): callers that arrive meanwhile share its answer.
         self._probes = AsyncSingleFlight()
@@ -300,7 +306,31 @@ class AssistantChatService(
     async def serve(self) -> AsyncIterator[AssistantChatService]:
         """Run the turn runtime for the app's lifetime (the API lifespan)."""
         async with self.runtime.serve(), self.accept_continues():
+            if self.config.enabled:
+                self.runtime.spawn(self._startup_context_check, "context_check")
             yield self
+
+    async def check_context(self) -> int | None:
+        """CHAT-MEM-1: the model's real loaded context; the window when it is
+        under the 32k floor (logged with the fix), else None. Never raises."""
+        try:
+            info = await self._model_info()
+        except Exception as exc:
+            _log.warning("assistant.context_check_failed", error=type(exc).__name__)
+            return None
+        loaded = info.loaded_context if info is not None else None
+        if loaded is not None and loaded < CONTEXT_FLOOR:
+            _log.warning(
+                "assistant.context_floor",
+                loaded_context=loaded,
+                floor=CONTEXT_FLOOR,
+                fix="Set OLLAMA_CONTEXT_LENGTH=32768, [assistant] num_ctx or a Modelfile num_ctx.",
+            )
+            return loaded
+        return None
+
+    async def _startup_context_check(self) -> None:
+        await self.check_context()
 
     @asynccontextmanager
     async def _model_gate(
@@ -541,7 +571,8 @@ class AssistantChatService(
                 warnings.append(
                     StatusWarningView(
                         code="context_floor",
-                        admin_fix="Set OLLAMA_CONTEXT_LENGTH=32768 or [assistant] num_ctx."
+                        admin_fix="Set OLLAMA_CONTEXT_LENGTH=32768, [assistant] num_ctx or a"
+                        " Modelfile num_ctx of 32768 or more."
                         if is_admin
                         else None,
                     )
@@ -1086,6 +1117,9 @@ class AssistantChatService(
 
             # kept in the order given: the newest last wins the request budget (CHAT-MCP-2)
             cols["tool_categories_json"] = json.dumps(list(dict.fromkeys(body.tool_categories)))
+        if body.memory_off is not None:
+            cols["memory_off"] = int(body.memory_off)
+            change["memoryOff"] = body.memory_off
         if cols:
             cols["updated_at"] = now_iso()
             self.store.update(conv.id, **cols)
@@ -1684,16 +1718,32 @@ class AssistantChatService(
             if not self.store.user_active(principal.user_id):
                 raise SessionRevoked()
 
-        system_extra, skill = self.turn_context(principal.user_id, conv.skill_id)
         pinned: str | None = None
+        pin_note = ""
         if conv.portfolio_id:
             pin = self._portfolio_ref(conv.owner_id, conv.portfolio_id)
             if not pin.gone:  # CHAT-CONV-16: tools default to the pinned book
                 pinned = pin.id
-                system_extra += (
+                pin_note = (
                     f"\nThis chat is pinned to the portfolio {pin.name} ({pin.id}, {pin.stamp})."
                     " Tools that take a portfolio id use it unless the person names another."
                 )
+        system_extra, skill = self.turn_context(
+            principal.user_id,
+            conv.skill_id,
+            portfolio_id=pinned,
+            memory=not conv.memory_off,
+        )
+        system_extra += pin_note
+        context_tokens = effective_context(
+            cfg.num_ctx, info.loaded_context if info is not None else None
+        )
+        reserve = cfg.max_tokens + (cfg.reasoning_budget if thinking else 0)
+        self._turn_context[plan.turn_id] = (
+            context_tokens,
+            reserve,
+            self.instructions_version(principal.user_id),
+        )
         allowed = set(skill.allowed_tools) if skill is not None and skill.allowed_tools else None
         vision = info is not None and _capable(cfg.vision, "vision", info.capabilities)
         attachments = self.attachments
@@ -1793,6 +1843,7 @@ class AssistantChatService(
             session_check=session_check,
             offered=offered,
             system_extra=system_extra,
+            context_tokens=context_tokens,
             vision=vision,
             images_for=images_for,
             suggest=suggest,
@@ -1814,6 +1865,12 @@ class AssistantChatService(
             del self._turn_models[plan.conversation_id]  # CHAT-MSG-9: that one turn only
         if ending == PAUSED_UPDATE:
             return  # the second half, after the update, writes them once
+        window, reserve, instructions = self._turn_context.pop(
+            plan.turn_id, (self.config.num_ctx, self.config.max_tokens, None)
+        )
+        if ending == "answered" and summary_due(state.last_prompt_tokens, window, reserve):
+            # CHAT-MEM-6: past 70% of the budget the older half is summarised
+            self._spawn_summary(plan.owner_id, plan.conversation_id, auto=True)
         mid = state.text_message_id or state.step_message_id
         if mid is None:
             return
@@ -1846,8 +1903,16 @@ class AssistantChatService(
             meta["info"]["skill"] = x["skill_id"]
             if x.get("skill_version") is not None:
                 meta["info"]["skillVersion"] = x["skill_version"]
-        if x.get("prefs_version"):
+        if instructions is not None:
+            meta["info"]["instructionsVersion"] = instructions
+        elif x.get("prefs_version"):
             meta["info"]["instructionsVersion"] = x["prefs_version"]
+        if state.last_prompt_tokens and window:
+            pct = round(min(100.0, 100.0 * state.last_prompt_tokens / window), 1)
+            meta["info"]["contextPct"] = pct
+            self.store.update(plan.conversation_id, context_pct=pct)
+        if state.context_truncated:
+            meta["info"]["contextTruncated"] = True
         if state.changes or state.draft_ids:
             outcome = {
                 "runId": plan.turn_id,
@@ -2397,7 +2462,29 @@ class AssistantChatService(
                 raise ChatError("That message is not in this chat.", code="not_found", status=404)
         self._configured()
         self._running_runtime()
-        owner = principal.user_id
+        self._spawn_summary(
+            principal.user_id,
+            conv.id,
+            from_message_id=from_message_id,
+            upto_message_id=upto_message_id,
+            note=note,
+        )
+
+    def _spawn_summary(
+        self,
+        owner: str,
+        conversation_id: str,
+        *,
+        from_message_id: int | None = None,
+        upto_message_id: int | None = None,
+        note: str | None = None,
+        auto: bool = False,
+    ) -> None:
+        """The summary job (lowest priority but titles). An automatic one
+        starts only when no other runs for the chat. Its notice carries the
+        text, so the divider can show it (CHAT-MEM-6)."""
+        if auto and conversation_id in self._summarizing:
+            return
 
         @asynccontextmanager
         async def slot() -> AsyncIterator[None]:
@@ -2407,25 +2494,37 @@ class AssistantChatService(
         async def job() -> None:
             from stonks.assistant import summaries
 
-            model = await self._model(False)
-            result = await summaries.summarize(
-                self.store,
-                model,
-                conv.id,
-                slot=slot,
-                from_message_id=from_message_id,
-                upto_message_id=upto_message_id,
-                note=note,
-            )
+            try:
+                model = await self._model(False)
+                result = await summaries.summarize(
+                    self.store,
+                    model,
+                    conversation_id,
+                    slot=slot,
+                    from_message_id=from_message_id,
+                    upto_message_id=upto_message_id,
+                    note=note,
+                )
+            finally:
+                self._summarizing.discard(conversation_id)
             if result is not None:
                 self.events.append(
-                    conv.id,
+                    conversation_id,
                     ChatEvent(
-                        "notice", {"kind": "summarized", "data": {"upToMessageId": result[0]}}
+                        "notice",
+                        {
+                            "kind": "summarized",
+                            "data": {"upToMessageId": result[0], "summary": result[1]},
+                        },
                     ),
                 )
 
-        self.runtime.spawn(job, "summary")
+        self._summarizing.add(conversation_id)
+        try:
+            self.runtime.spawn(job, "summary")
+        except Exception:
+            self._summarizing.discard(conversation_id)
+            raise
 
 
 __all__ = ["AssistantChatService", "ref_views"]

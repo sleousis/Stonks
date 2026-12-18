@@ -20,6 +20,7 @@ export type CommandId =
   | 'tools'
   | 'skills'
   | 'btw'
+  | 'remember'
   | 'copy'
   | 'export'
   | 'rename'
@@ -107,6 +108,14 @@ export const COMMANDS: readonly ChatCommand[] = [
     description: msg('Ask a side question that is not saved'),
     argHint: msg('question'),
     scope: 'composer',
+  },
+  {
+    id: 'remember',
+    name: 'remember',
+    aliases: [],
+    description: msg('Save a note every chat reads'),
+    argHint: msg('note'),
+    scope: 'page',
   },
   {
     id: 'copy',

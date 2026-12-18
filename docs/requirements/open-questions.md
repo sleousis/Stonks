@@ -4,11 +4,12 @@ On 2026-12-06 the owner answered all 158 earlier questions, and [decisions.md](d
 
 A new open question goes into this file with the next free number in its area, and the PR that applies its answer moves it to [decisions.md](decisions.md).
 
-## CHAT: Assistant chat (1)
+## CHAT: Assistant chat (2)
 
 From [assistant-chat.md](assistant-chat.md).
 
 - CHAT6. On the shared GPU, should requests run strictly first in, first out (the default in CHAT-MODEL-25: fair, but two people on different models can make it switch on every turn), or be grouped by the loaded model (fewer switches, but one person can wait behind several turns)?
+- CHAT7. In an answer that uses only one currency, should a money figure with no currency label be flagged? CHAT-MEM-10 says every money figure shows its currency. CHAT-GRND-18 flags a missing label only when the answer mixes currencies, and leaves a one-currency answer verified on purpose. Recommendation: keep the current rule, since the turn context already names the base currency and the model is told to label every figure. Saying yes would flag many plain answers. CHAT-MEM-10 stays partial until you answer.
 
 ## LEAD: Beyond the competitors (10)
 

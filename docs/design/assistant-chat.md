@@ -345,11 +345,33 @@ Assistant messages keep what a reload needs under `meta`:
 
 ## Context
 
-`num_ctx` is 32k by default and never lower on native Ollama. History is
-fitted to 80 percent of it, dropping whole old turns. A long tool result is
-shortened by structure (lists cut with a `truncated` marker, JSON kept
-valid), and the full result is kept for "Show all". `summarize` replaces
-the oldest half with a summary in the prompt; the originals stay readable.
+`num_ctx` is 32k by default and never lower on native Ollama. At startup
+and on the status read the server asks Ollama for the window it really
+loaded. A turn uses the smaller of the two, and under 32k the page shows a
+warning with the fix. History is fitted to 80 percent of the window,
+dropping whole old turns. A new message that cannot fit with the system
+prompt, the tools and the answer reserve is refused with
+`context_overflow`, never sent. A long tool result is shortened by
+structure (lists cut with a `truncated` marker, JSON kept valid), and the
+full result is kept for "Show all".
+
+`summarize` replaces the oldest half with a summary in the prompt. The
+originals stay readable. It also starts by itself when an answer's prompt
+passes 70 percent of the budget. A summary covers one branch and is kept
+with its last message id, so a branch switch reuses it when its range is on
+the new path. The `summarized` notice carries the text for the divider.
+
+Each model call compares the prompt tokens the server reports with the
+estimate. A prompt the server cut flags the turn `context_truncated`.
+
+Each turn's context comes after the stable prompt prefix: the date and time
+in your zone, the session state of `[assistant] context_exchanges`, the
+pinned portfolio's base currency and tax region, your saved memories as
+untrusted data, your instructions and the chat's skill.
+
+Memory is explicit only. You save a note with `/remember` or in the
+settings sheet (`/api/assistant/memories`). The model has no tool that
+writes memory. A chat can leave memory out (`memoryOff`).
 
 ## Safety
 

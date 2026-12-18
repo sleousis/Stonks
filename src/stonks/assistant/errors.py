@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from stonks.assistant.context import ContextOverflow
 from stonks.assistant.model import ModelError
 
 
@@ -99,6 +100,11 @@ MESSAGES: dict[str, tuple[str, str | None]] = {
         "The model could not load.",
         "See the model switch on the health page and the Ollama server log.",
     ),
+    "context_overflow": (
+        "This message does not fit in the model's memory. Remove attachments or start a new chat.",
+        "Raise the loaded context: OLLAMA_CONTEXT_LENGTH, [assistant] num_ctx or a Modelfile"
+        " num_ctx.",
+    ),
     "turn_deadline": ("The answer took too long and was stopped.", None),
     "internal": ("Something went wrong while answering.", "See the server log for the turn id."),
 }
@@ -138,6 +144,8 @@ def classify(exc: BaseException) -> Failure:
     """The failure code of a model error, with its admin fix line."""
     if isinstance(exc, ModelTimeout):
         return failure(exc.code)
+    if isinstance(exc, ContextOverflow):
+        return failure("context_overflow")
     if isinstance(exc, ModelUnavailable):
         return _unavailable(exc)
     text = str(exc)

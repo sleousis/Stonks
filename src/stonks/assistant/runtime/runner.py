@@ -522,6 +522,7 @@ class AssistantRuntime:
                 "edit": plan.kind == "edit",
                 "context_dropped": state.context_dropped,
                 "attachment_hashes": self._attachment_hashes(plan),
+                "context_truncated": state.context_truncated,
                 **({"after_update": after_update} if after_update is not None else {}),
             },
         )

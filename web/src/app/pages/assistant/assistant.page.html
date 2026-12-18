@@ -30,6 +30,12 @@
       </div>
     }
 
+    @if (contextFloor(); as floor) {
+      <p class="callout banner" data-tone="warn" role="status" data-copy="C-MEM-4">
+        {{ floorText }} {{ floor.fix ?? floorUserText }}
+      </p>
+    }
+
     <div class="layout">
       <aside class="list-col" data-region="list" [attr.aria-label]="'Your chats' | t">
         <app-chat-list
@@ -83,7 +89,7 @@
               [status]="status.status()"
               [chat]="headerChat()"
               [researchOnly]="status.envelopeResearchOnly()"
-              [contextPct]="chat()?.contextPct ?? null"
+              [contextPct]="contextPct()"
               [timeZone]="timeZone()"
               [compact]="keyboardOpen()"
               [phoneRow]="true"
@@ -101,7 +107,7 @@
             [status]="status.status()"
             [chat]="headerChat()"
             [researchOnly]="status.envelopeResearchOnly()"
-            [contextPct]="chat()?.contextPct ?? null"
+            [contextPct]="contextPct()"
             [timeZone]="timeZone()"
             [compact]="keyboardOpen()"
             [summarizing]="summarizing()"
@@ -237,10 +243,10 @@
           {{ 'It runs on your server.' | t }}
         </p>
       }
-      @if (chat()?.contextPct !== null && chat()?.contextPct !== undefined) {
+      @if (contextPct(); as pct) {
         <p class="more-line">
           <app-context-meter
-            [percent]="chat()!.contextPct!"
+            [percent]="pct"
             [summarizing]="summarizing()"
             (summarize)="summarize()"
           />
@@ -267,6 +273,21 @@
             {{ 'Portfolio' | t }}
           </button>
         </li>
+        @if (chat(); as c) {
+          <li class="sheet-switch">
+            <span>{{ memoryToggleText }}</span>
+            <button
+              type="button"
+              class="switch-control"
+              role="switch"
+              [attr.aria-label]="memoryToggleText"
+              [attr.aria-checked]="!c.memoryOff"
+              (click)="toggleMemory()"
+            >
+              <span class="track"><span class="thumb"></span></span>
+            </button>
+          </li>
+        }
         @if (chat()) {
           <li>
             <button type="button" class="sheet-row" (click)="closeSheet(); exportChat()">

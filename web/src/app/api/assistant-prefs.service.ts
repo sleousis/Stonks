@@ -4,11 +4,29 @@ import { SILENT_HEADERS } from '../core/http/interceptors';
 import type { Prefs } from '../pages/assistant/shell/models';
 import { unwrap } from './api-call';
 import {
+  createAssistantMemory,
+  deleteAssistantMemory,
   exportAllAssistantData,
   getAssistantPrefs,
+  listAssistantMemories,
+  updateAssistantMemory,
   updateAssistantPrefs,
 } from './generated/sdk.gen';
-import type { PrefsUpdate, PrefsView } from './generated/types.gen';
+import type { MemoryView, PrefsUpdate, PrefsView } from './generated/types.gen';
+
+/** A note you asked the assistant to keep (CHAT-MEM-12). */
+export interface Memory {
+  id: string;
+  text: string;
+  updatedAt: string;
+}
+
+/** Longest memory the server keeps. */
+export const MEMORY_MAX = 500;
+
+function toMemory(v: MemoryView): Memory {
+  return { id: v.id, text: v.text, updatedAt: v.updatedAt };
+}
 
 const AS_BLOB = { responseType: 'blob' } as object;
 
@@ -47,6 +65,33 @@ export class AssistantPrefsService {
     if (change.notifyOnReady !== undefined) body.notifyOnReady = change.notifyOnReady;
     if (change.retentionDays !== undefined) body.retentionDays = change.retentionDays;
     return toPrefs(await unwrap(updateAssistantPrefs({ body })));
+  }
+
+  /** Your saved memories, oldest first (CHAT-MEM-12). */
+  async memories(): Promise<Memory[]> {
+    return (await unwrap(listAssistantMemories({ headers: SILENT_HEADERS }))).map(toMemory);
+  }
+
+  /**
+   * Save a memory because you asked (/remember or settings). With a chat id
+   * the chat shows "Saved to memory".
+   */
+  async remember(text: string, conversationId: string | null = null): Promise<Memory> {
+    return toMemory(
+      await unwrap(
+        createAssistantMemory({ body: { text, conversationId: conversationId ?? null } }),
+      ),
+    );
+  }
+
+  async editMemory(id: string, text: string): Promise<Memory> {
+    return toMemory(
+      await unwrap(updateAssistantMemory({ path: { memory_id: id }, body: { text } })),
+    );
+  }
+
+  async forget(id: string): Promise<void> {
+    await unwrap(deleteAssistantMemory({ path: { memory_id: id } }));
   }
 
   /** Chats, skills and attachments as one zip (CHAT-PRIV-8). */
