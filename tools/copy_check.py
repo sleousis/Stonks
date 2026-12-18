@@ -64,6 +64,7 @@ SKIP = (
     "src/stonks/assistant/fake.py",
     "src/stonks/assistant/fake_ollama.py",
     "src/stonks/assistant/evals.py",
+    "src/stonks/assistant/eval_chat.py",
 )
 #: Keyword arguments that carry a text people read, anywhere in the app.
 SHOWN_KEYWORDS = frozenset({"title", "message", "body", "fix", "headline", "detail", "label"})

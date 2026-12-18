@@ -1127,6 +1127,15 @@ cli = ["stonks tca note", "stonks tca edit-note"]
 mcp = ["add_journal_note", "edit_journal_note"]
 
 [[capability]]
+id = "journal.notes"
+domain = "journal"
+title = "List and delete journal notes, including answers saved from the chat"
+routes = ["GET /api/journal/notes", "DELETE /api/journal/notes/{note_id}"]
+console = ["listJournalNotes", "deleteJournalNote"]
+cli = { limited = "notes saved from the chat are read and tidied in the console" }
+mcp = { limited = "the assistant adds and edits notes, deleting stays a person's choice" }
+
+[[capability]]
 id = "tca.refresh"
 domain = "tca"
 title = "Fill post-trade open and close prices"
@@ -2697,6 +2706,8 @@ routes = [
   "PUT /api/assistant/prefs",
   "POST /api/assistant/admin/remote-model/accept",
   "GET /api/assistant/admin/metrics",
+  "POST /api/assistant/messages/{message_id}/journal",
+  "PUT /api/assistant/presence",
 ]
 console = [
   "getAssistantStatus",
@@ -2746,6 +2757,8 @@ console = [
   "updateAssistantPrefs",
   "acceptAssistantRemoteModel",
   "getAssistantMetrics",
+  "saveAssistantAnswerToJournal",
+  "setAssistantPresence",
 ]
 cli = { limited = "the assistant is an in-app chat, the CLI is already a direct tool" }
 mcp = { limited = "the assistant runs the MCP tools itself, an MCP client is already an assistant" }
@@ -2801,6 +2814,15 @@ domain = "assistant"
 title = "Shared bad answers for the eval set (admin)"
 routes = ["GET /api/assistant/admin/cases"]
 console = { limited = "admin review of shared cases" }
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "an MCP client is already an assistant" }
+
+[[capability]]
+id = "assistant.admin.cases.read"
+domain = "assistant"
+title = "Read one shared case and the eval candidates waiting for review (admin)"
+routes = ["GET /api/assistant/admin/cases/{case_id}", "GET /api/assistant/admin/eval-candidates"]
+console = ["getAssistantCase", "listAssistantEvalCandidates"]
 cli = { limited = "the assistant is an in-app chat" }
 mcp = { limited = "an MCP client is already an assistant" }
 
