@@ -99,6 +99,62 @@ def test_backup_waits_for_the_job_and_verifies() -> None:
         _client(http).backup(clock, drain_id=None, timeout_s=600)
 
 
+def _finished_job(http: FakeHttp, job: dict) -> None:
+    http.on("POST", f"{BASE}/api/deploy/backup", json_response(202, {"id": "j1"}))
+    http.on("GET", f"{BASE}/api/deploy/backup/j1", json_response(200, job))
+    http.on("POST", f"{BASE}/api/deploy/backup/j1/verify", HttpUnavailable("must not be called"))
+
+
+def test_an_older_app_is_not_asked_to_verify_and_the_deployer_checks_on_disk() -> None:
+    """REQ-OPS-CD-18: an older app (no ``progress_at``) verifies inside one
+    request and is cut at 120 s (2026-12-15). The deployer checks the stored backup itself and keeps
+    the app drained by asking for the job meanwhile."""
+    http, clock = FakeHttp(), FakeClock()
+    _finished_job(http, {"id": "j1", "status": "succeeded", "backup_id": "b1"})
+    checked: list[str] = []
+    told: list[int] = []
+
+    def on_disk(backup_id: str, keep_drained) -> None:
+        checked.append(backup_id)
+        before = len(http.requests)
+        keep_drained()
+        assert http.requests[before]["url"] == f"{BASE}/api/deploy/backup/j1"
+
+    got = _client(http).backup(
+        clock, drain_id="d1", timeout_s=600, on_wait=lambda: told.append(1), verify=on_disk
+    )
+    assert got == "b1" and checked == ["b1"] and told == [1]
+    assert not any(r["url"].endswith("/verify") for r in http.requests)
+
+
+def test_a_failed_check_on_disk_fails_the_backup() -> None:
+    http = FakeHttp()
+    _finished_job(http, {"id": "j1", "status": "succeeded", "backup_id": "b1"})
+
+    def on_disk(backup_id: str, keep_drained) -> None:
+        raise BackupFailed(f"backup {backup_id} failed verification: checksum")
+
+    with pytest.raises(BackupFailed, match="checksum"):
+        _client(http).backup(FakeClock(), drain_id="d1", timeout_s=600, verify=on_disk)
+
+
+def test_an_app_that_confirms_its_jobs_check_is_asked_as_before() -> None:
+    """An app that says when its job last moved answers its verify from the
+    check the job made before storing the backup: nothing is read twice."""
+    http = FakeHttp()
+    _finished_job(http, {"id": "j1", "status": "succeeded", "backup_id": "b1", "progress_at": "t9"})
+    http.on(
+        "POST",
+        f"{BASE}/api/deploy/backup/j1/verify",
+        json_response(200, {"backup_id": "b1", "ok": True, "problems": []}),
+    )
+
+    def on_disk(backup_id: str, keep_drained) -> None:
+        raise AssertionError("not needed")
+
+    assert _client(http).backup(FakeClock(), drain_id=None, timeout_s=600, verify=on_disk) == "b1"
+
+
 def test_a_failed_backup_job_names_its_error() -> None:
     http = FakeHttp()
     http.on(

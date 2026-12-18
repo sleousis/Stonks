@@ -126,7 +126,9 @@
         <ul class="rows">
           @for (t of tests(); track t.id) {
             <li class="row">
-              <app-status-pill [status]="t.passed ? 'passed' : 'failed'" />
+              <app-status-pill
+                [status]="t.notNeeded ? 'not_needed' : t.passed ? 'passed' : 'failed'"
+              />
               <div class="row-text">
                 <span class="row-title">{{ t.label | t }}</span>
                 <span class="row-detail">

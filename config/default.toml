@@ -1106,6 +1106,7 @@ reasoning_budget = 4096           # extra tokens when Thinking is on
 connect_timeout_seconds = 3.0
 first_byte_timeout_seconds = 90.0 # includes a cold model load
 idle_timeout_seconds = 30.0       # between two tokens
+slow_mode_idle_factor = 3.0       # idle timeout times this while the model runs partly on the processor
 turn_deadline_seconds = 300.0     # one turn, from its first token
 tool_timeout_seconds = 30.0
 structured_wait_seconds = 600.0   # a confirm card or question waits this long
