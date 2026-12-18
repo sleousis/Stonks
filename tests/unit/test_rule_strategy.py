@@ -314,7 +314,7 @@ def test_bound_class_carries_spec_as_default_but_saves_as_rule_strategy(tmp_path
     bound = RuleStrategy.bind(spec)
     assert issubclass(bound, RuleStrategy)
     inst = bound({})
-    assert inst.spec.name == "SMA trend following"
+    assert inst.spec.name == "Ride the trend"
     assert bound._class_path() == RULE_STRATEGY_CLASS_PATH
     inst.save(tmp_path / "b")
     assert RuleStrategy.load(tmp_path / "b").spec == inst.spec
