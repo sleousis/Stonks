@@ -1,11 +1,19 @@
 """Which MCP tools the assistant may see, grouped for small models
-(roadmap 20.4).
+(roadmap 20.4, CHAT-MCP-2 to -5).
 
 Small open-source models pick tools badly from a list of a hundred. The
 assistant starts with a default set of about twenty tools and turns other
-categories on when it needs them (``enable_tool_category``). The catalog
-is an allowlist: a tool that is in no category is never offered, so a new
-MCP tool stays out of the assistant until someone puts it here on purpose.
+categories on when it needs them (``enable_tool_category``). One request
+carries at most :data:`MAX_REQUEST_SCHEMAS` tool schemas: with many
+categories on, the newest ones win and an older one waits until it is
+turned on again.
+
+The categories are the hand-made lists below plus the read tools the MCP
+annotations and toolsets give (:func:`derive_categories`): a tool marked
+``readOnlyHint`` and not ``destructiveHint`` in a toolset of
+:data:`GROUP_CATEGORIES` joins that toolset's category. Writes are never
+derived. A write reaches the chat only from the hand-made lists, after a
+review of what an admin could reach with it (:data:`REVIEWED_WRITES`).
 
 Placing, changing or cancelling orders directly, ticks, strategy status
 changes and broker actions are in no category. With order tools on, the
@@ -20,10 +28,15 @@ confirmation in the chat.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable, Mapping
-from typing import Any
+from typing import Any, Protocol
 
+from stonks.assistant import compute
 from stonks.assistant.model import ToolSpec
+from stonks.logging import get_logger
+
+_log = get_logger("stonks.assistant.catalog")
 
 #: Tools every conversation starts with.
 DEFAULT_TOOLS: frozenset[str] = frozenset(
@@ -53,19 +66,28 @@ DEFAULT_TOOLS: frozenset[str] = frozenset(
 #: Categories the assistant can turn on, with a line for the model.
 CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
     "portfolio": (
-        "more about your books: snapshots, agreement, trading modes, costs, cash flows",
+        "more about your books: snapshots, agreement, trading modes, cash flows, what they"
+        " hold through funds, period reports and totals",
         frozenset(
             {
                 "list_portfolio_snapshots",
                 "get_strategy_agreement",
                 "list_trading_modes",
+                "list_cash_flows",
+            }
+        ),
+    ),
+    "journal": (
+        "your trade journal and tax: trade costs, round trips, the P&L calendar, playbooks,"
+        " tax settings, the tax year and exchange rates",
+        frozenset(
+            {
                 "get_tca_summary",
                 "list_trade_journal",
                 "get_order_tca",
                 "list_round_trips",
                 "get_pnl_calendar",
                 "get_journal_breakdown",
-                "list_cash_flows",
                 "get_tax_settings",
                 "get_fx_rate",
             }
@@ -79,6 +101,8 @@ CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
                 "get_catalog",
                 "get_chart",
                 "get_watchlist",
+                "create_watchlist",
+                "update_watchlist",
                 "list_sources",
                 "get_stream_status",
             }
@@ -158,6 +182,7 @@ CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
                 "list_drafts",
                 "get_draft",
                 "list_draft_backtests",
+                "get_draft_checks",
                 "update_draft",
                 "validate_draft",
                 "run_draft_backtest",
@@ -190,6 +215,74 @@ CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
         ),
     ),
 }
+
+#: Toolset (MCP tool module) -> the category its read tools join
+#: (CHAT-MCP-3). A toolset missing here gives the chat nothing new: orders,
+#: execution, real money, broker connections, model versions, strategy
+#: status and accounts stay out unless a hand-made list names a tool.
+GROUP_CATEGORIES: dict[str, str] = {
+    "reads": "system",
+    "jobs": "lab",
+    "research": "lab",
+    "studio": "studio",
+    "halts": "risk",
+    "risk": "risk",
+    "price_alerts": "alerts",
+    "notifications": "alerts",
+    "screen_alerts": "alerts",
+    "tca": "journal",
+    "journal": "journal",
+    "tax": "journal",
+    "cash_flows": "portfolio",
+    "subscriptions": "portfolio",
+    "insights": "portfolio",
+    "decisions": "portfolio",
+    "workspace": "market",
+    "options": "options",
+    "universes": "universes",
+    "factors": "factors",
+    "calendars": "calendars",
+    "screener": "screener",
+}
+
+#: Reads of the mixed ``reads`` toolset that belong elsewhere.
+TOOL_CATEGORIES: dict[str, str] = {
+    "get_portfolio_totals": "portfolio",
+    "get_market_breadth": "market",
+    "get_price_check": "market",
+    "list_listings": "universes",
+    "list_indices": "universes",
+    "get_index_members": "universes",
+}
+
+#: The line for the model of each category that only derived reads fill.
+DERIVED_ABOUT: dict[str, str] = {
+    "universes": "universes, read only: the stock lists strategies trade, their members"
+    " over time, indices and what was listed on a day",
+    "screener": "the screener, read only: saved screens, the metrics a screen can use,"
+    " and running a screen",
+    "factors": "factors, read only: the factor library, one factor's values, and checking"
+    " a factor formula",
+    "calendars": "calendars, read only: earnings, dividends, economic releases, news and"
+    " earnings warnings",
+    "system": "how Stonks is running, read only: health, the schedule, data loads and"
+    " backfill, quarantined prices, statement flags and trading runs",
+}
+
+#: Reads never derived, whatever their annotations say: other people's
+#: details an admin sees (CHAT-MCP-5), and a strategy as blocks, which the
+#: assistant reads and changes only from stage 4 of the visual Studio
+#: (docs/design/visual-studio.md).
+KEPT_OUT_READS: frozenset[str] = frozenset(
+    {
+        "list_signups",
+        "get_block_catalogue",
+        "get_flow_schema",
+        "check_flow",
+        "get_draft_flow",
+        "get_strategy_flow",
+    }
+)
 
 #: Order tools: offered only when the envelope turns them on.
 ORDER_TOOLS: frozenset[str] = frozenset({"draft_order", "list_order_drafts"})
@@ -225,6 +318,36 @@ NEVER: frozenset[str] = frozenset(
     }
 )
 
+#: Registry changes the chat never makes: it offers a link instead (CHAT-GENUI-14).
+REGISTRY_CHANGES: frozenset[str] = frozenset(
+    {
+        "register_draft",
+        "promote_strategy",
+        "shadow_strategy",
+        "retire_strategy",
+        "enable_draft",
+        "disable_draft",
+        "swap_model_version",
+        "reject_model_version",
+    }
+)
+
+_LINK_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:\-]{0,119}$")
+
+
+def registry_link(arguments: Mapping[str, Any]) -> str:
+    """Where the person registers, promotes or retires by hand: the lab run
+    when its id is known (that page carries Register), else the strategy,
+    else the run ledger (CHAT-GENUI-14). Ids that are not plain are left out."""
+    run_id = str(arguments.get("run_id") or "")
+    if _LINK_ID.match(run_id) and ".." not in run_id:
+        return f"/lab/ledger/{run_id}"
+    strategy_id = str(arguments.get("strategy_id") or "")
+    if _LINK_ID.match(strategy_id) and ".." not in strategy_id:
+        return f"/strategies/{strategy_id}"
+    return "/lab/ledger"
+
+
 #: Arguments of offered tools that would register a strategy or load vendor
 #: data. The model never sees them, and a call that sets one is refused.
 HELD_BACK_ARGUMENTS: frozenset[str] = frozenset(
@@ -243,22 +366,24 @@ def refused_argument(arguments: Mapping[str, Any]) -> str | None:
 #: ``update_draft`` and ``cancel_job`` (an admin reaches other people's
 #: drafts and jobs), ``update_price_alert`` (it can switch alerts off) and
 #: ``mark_notifications_read`` (an instruction hidden in tool data could mark
-#: every alert read, halt and risk alerts included).
+#: every alert read, halt and risk alerts included), ``create_price_alert``
+#: (it waits on a preview of the instrument, level and channels,
+#: CHAT-GENUI-15) and the heavy jobs in :data:`HEAVY_JOBS` (CHAT-GENUI-21).
 RESEARCH_WRITES: frozenset[str] = frozenset(
     {
         "create_draft",
         "validate_draft",
         "run_draft_backtest",
-        "run_draft_lab",
         "run_backtest",
-        "run_lab",
-        "run_sweep",
         "run_signal_ic",
-        "start_research",
-        "create_price_alert",
         "draft_order",
     }
 )
+
+#: Writes that start a heavy job on the machine that hosts the model: a lab
+#: run, a sweep or a research session always waits on a preview with the
+#: trial budget and an estimated duration (CHAT-GENUI-21).
+HEAVY_JOBS: frozenset[str] = frozenset({"run_lab", "run_sweep", "start_research", "run_draft_lab"})
 
 
 def runs_without_asking(name: str, arguments: Mapping[str, Any]) -> bool:
@@ -271,6 +396,35 @@ def runs_without_asking(name: str, arguments: Mapping[str, Any]) -> bool:
     return not (name == "create_draft" and code)
 
 
+#: Every write the chat may offer, with what its review found about admin
+#: reach (CHAT-MCP-5). A write not listed here fails the catalog tests, so a
+#: new one is reviewed before a person sees it. Writes outside
+#: RESEARCH_WRITES wait for the person's confirm in the chat.
+REVIEWED_WRITES: dict[str, str] = {
+    "run_backtest": "a job owned by the person; an admin starts their own job only",
+    "run_lab": "a job owned by the person; registering a strategy is held back",
+    "run_sweep": "a job owned by the person; an admin starts their own job only",
+    "run_signal_ic": "a job owned by the person; an admin starts their own job only",
+    "verify_lab_results": "reruns stored results as a job; asks first because it is heavy",
+    "cancel_job": "an admin can cancel other people's jobs, so it always asks first",
+    "create_draft": "a draft owned by the person; a code draft asks first",
+    "update_draft": "an admin can reach other people's drafts, so it always asks first",
+    "validate_draft": "only checks a draft and stores the check on it",
+    "run_draft_backtest": "a backtest of the person's own draft",
+    "run_draft_lab": "a lab run of the person's own draft; registering is held back",
+    "start_research": "a research session owned by the person that only runs lab tests",
+    "create_price_alert": "an alert owned by the person; nobody else is told",
+    "update_price_alert": "can switch the person's own alert off, so it asks first",
+    "delete_price_alert": "deletes the person's own alert and asks every time",
+    "set_event_alerts": "the person's own alert switches; asks first",
+    "set_screen_alert": "the person's own screen alert; asks first",
+    "create_watchlist": "a watchlist owned by the person; lists are never shared, admins included",
+    "update_watchlist": "only the person's own watchlist; another person's list reads as missing",
+    "mark_notifications_read": "the person's own feed; asks first so halt alerts stay seen",
+    "engage_kill_switch": "an admin may stop trading for everyone; asks every time",
+    "draft_order": "places nothing: the person approves the order in the web app",
+}
+
 #: Writes that ask every time, whatever the person said before.
 ALWAYS_ASK: frozenset[str] = frozenset({"engage_kill_switch", "delete_price_alert"})
 
@@ -281,7 +435,7 @@ def can_remember(name: str) -> bool:
     category (the kill switch, deletes): those always ask."""
     if name in ORDER_TOOLS or name in NEVER or name in ALWAYS_ASK:
         return False
-    return name in RESEARCH_WRITES or any(name in tools for _a, tools in CATEGORIES.values())
+    return name in RESEARCH_WRITES or any(name in tools for _a, tools in categories().values())
 
 
 #: Tools whose results name instruments a draft may use.
@@ -290,6 +444,9 @@ RESOLVERS: frozenset[str] = frozenset({"search_instruments"})
 LIST_CATEGORIES = "list_tool_categories"
 ENABLE_CATEGORY = "enable_tool_category"
 UPDATE_PLAN = "update_plan"
+SEARCH_CHATS = "search_my_chats"
+#: Most earlier chats one search returns.
+SEARCH_CHATS_LIMIT = 8
 
 #: Tools the loop answers itself; every chat request carries them.
 META_TOOLS: tuple[str, ...] = (
@@ -298,6 +455,8 @@ META_TOOLS: tuple[str, ...] = (
     "find_tools",
     "ask_user",
     UPDATE_PLAN,
+    compute.COMPUTE_TOOL,
+    SEARCH_CHATS,
 )
 #: Meta tools that never show as a tool row (the plan shows as its own card).
 HIDDEN_TOOLS: frozenset[str] = frozenset({UPDATE_PLAN})
@@ -307,16 +466,134 @@ PLAN_TEXT_CHARS = 120
 PLAN_STATUSES = ("pending", "active", "done", "skipped")
 
 
-def offered(categories: Iterable[str], *, order_tools: bool) -> frozenset[str]:
-    """The tool names a conversation may see."""
+# ---- the request budget (CHAT-MCP-2) ------------------------------------------------
+
+#: Most schemas the default request carries (default tools and meta tools).
+DEFAULT_SCHEMA_CAP = 26
+#: Most schema tokens of the default request (measured about 4,100 on 2026-12-15).
+DEFAULT_SCHEMA_TOKENS = 5000
+#: Most tools one category holds, hand-made and derived together.
+CATEGORY_MAX_TOOLS = 20
+#: Most schemas one request carries with categories on. The newest category
+#: always stays, older ones only while they fit.
+MAX_REQUEST_SCHEMAS = 45
+
+
+def effective_categories(
+    enabled: Iterable[str], *, order_tools: bool = False, budget: int | None = MAX_REQUEST_SCHEMAS
+) -> tuple[str, ...]:
+    """The enabled categories one request carries, oldest first. ``enabled``
+    is in the order they were turned on: the newest always stays, and older
+    ones join while the request stays within ``budget`` schemas."""
+    cats = categories()
+    names = set(DEFAULT_TOOLS) | (ORDER_TOOLS if order_tools else set())
+    kept: list[str] = []
+    for category in reversed(list(enabled)):
+        entry = cats.get(category)
+        if entry is None or category in kept:
+            continue
+        extra = entry[1] - NEVER
+        if kept and budget is not None and len(names | extra) + len(META_TOOLS) > budget:
+            continue
+        names |= extra
+        kept.append(category)
+    return tuple(reversed(kept))
+
+
+def offered(
+    categories_on: Iterable[str], *, order_tools: bool, budget: int | None = MAX_REQUEST_SCHEMAS
+) -> frozenset[str]:
+    """The tool names one request of a conversation may see."""
     names = set(DEFAULT_TOOLS)
-    for category in categories:
-        entry = CATEGORIES.get(category)
-        if entry is not None:
-            names |= entry[1]
+    cats = categories()
+    for category in effective_categories(categories_on, order_tools=order_tools, budget=budget):
+        names |= cats[category][1]
     if order_tools:
         names |= ORDER_TOOLS
     return frozenset(names - NEVER)
+
+
+# ---- categories from annotations and toolsets (CHAT-MCP-3, CHAT-MCP-4) --------------
+
+
+class _ToolFacts(Protocol):
+    @property
+    def name(self) -> str: ...
+    @property
+    def read_only(self) -> bool: ...
+    @property
+    def destructive(self) -> bool: ...
+    @property
+    def group(self) -> str | None: ...
+
+
+def derive_categories(tools: Iterable[_ToolFacts]) -> dict[str, tuple[str, frozenset[str]]]:
+    """The hand-made categories plus every safe read the tools' annotations
+    and toolsets place: read only, not destructive, not NEVER or kept out,
+    not already in a list, in a toolset of :data:`GROUP_CATEGORIES`."""
+    listed = set(DEFAULT_TOOLS) | ORDER_TOOLS | NEVER | KEPT_OUT_READS
+    out: dict[str, set[str]] = {}
+    for _about, tools_of in CATEGORIES.values():
+        listed |= tools_of
+    for tool in tools:
+        if tool.name in listed or not tool.read_only or tool.destructive:
+            continue
+        category = TOOL_CATEGORIES.get(tool.name) or GROUP_CATEGORIES.get(tool.group or "")
+        if category is not None:
+            out.setdefault(category, set()).add(tool.name)
+    merged: dict[str, tuple[str, frozenset[str]]] = {}
+    for name in sorted(set(CATEGORIES) | set(out)):
+        about, curated = CATEGORIES.get(name, (DERIVED_ABOUT.get(name, name), frozenset()))
+        merged[name] = (about, frozenset(curated | out.get(name, set())))
+    return merged
+
+
+_derived: tuple[str, dict[str, tuple[str, frozenset[str]]]] | None = None
+
+
+def categories() -> dict[str, tuple[str, frozenset[str]]]:
+    """Every category the chat can turn on, from the shared tool index.
+    When the index cannot be built, the hand-made lists alone."""
+    global _derived
+    from stonks.assistant.tool_index import tool_index
+
+    try:
+        index = tool_index()
+    except Exception as exc:  # never break a turn over the derived reads
+        _log.warning("assistant.categories_fallback", error=type(exc).__name__)
+        return dict(CATEGORIES)
+    cached = _derived
+    if cached is not None and cached[0] == index.version:
+        return cached[1]
+    merged = derive_categories(index.tools)
+    _derived = (index.version, merged)
+    return merged
+
+
+#: ``categories`` under a name parameters called ``categories`` do not hide.
+_all_categories = categories
+
+
+def invalidate() -> None:
+    """Forget the derived categories (the tool index was dropped)."""
+    global _derived
+    _derived = None
+
+
+def fingerprint() -> dict[str, Any]:
+    """The catalog's own lists, for the tool catalog version (CHAT-MCP-8)."""
+    return {
+        "default": sorted(DEFAULT_TOOLS),
+        "categories": {c: sorted(t) for c, (_a, t) in sorted(CATEGORIES.items())},
+        "groups": dict(sorted(GROUP_CATEGORIES.items())),
+        "tool_categories": dict(sorted(TOOL_CATEGORIES.items())),
+        "kept_out": sorted(KEPT_OUT_READS),
+        "orders": sorted(ORDER_TOOLS),
+        "never": sorted(NEVER),
+        "research_writes": sorted(RESEARCH_WRITES),
+        "always_ask": sorted(ALWAYS_ASK),
+        "meta": list(META_TOOLS),
+    }
 
 
 # ---- agentic chat helpers (design section 6.3) -------------------------------------
@@ -354,6 +631,8 @@ LABELS: dict[str, str] = {
     "get_chart": "Read a chart",
     "list_watchlists": "List your watchlists",
     "get_watchlist": "Read a watchlist",
+    "create_watchlist": "Create a watchlist",
+    "update_watchlist": "Change a watchlist",
     "list_sources": "List data providers",
     "get_stream_status": "Read the intraday engine status",
     "list_option_underlyings": "List option underlyings",
@@ -395,6 +674,7 @@ LABELS: dict[str, str] = {
     "list_drafts": "List strategy drafts",
     "get_draft": "Read a strategy draft",
     "list_draft_backtests": "Compare a draft's backtests",
+    "get_draft_checks": "Count a strategy's checks",
     "update_draft": "Change a strategy draft",
     "validate_draft": "Check a strategy draft",
     "run_draft_backtest": "Backtest a draft",
@@ -414,6 +694,7 @@ LABELS: dict[str, str] = {
     "get_ledger_run": "Read a lab run",
     "draft_order": "Draft an order for you to approve",
     "list_order_drafts": "List order drafts",
+    "search_my_chats": "Search your earlier chats",
     "find_tools": "Search the tools",
     "update_plan": "Update the plan",
     "ask_user": "Ask you a question",
@@ -423,8 +704,16 @@ LABELS: dict[str, str] = {
 
 #: Tools whose results carry text written outside Stonks (news, filings).
 #: Once one ran in a turn, writes are withheld for the rest of it (CHAT-SAFE-5).
+#: ``search_my_chats`` too: an earlier answer may quote such text.
 EXTERNAL_TOOLS: frozenset[str] = frozenset(
-    {"get_news", "list_news", "get_filings", "list_filings", "get_statement_text"}
+    {
+        "get_news",
+        "list_news",
+        "get_filings",
+        "list_filings",
+        "get_statement_text",
+        "search_my_chats",
+    }
 )
 
 #: Words in a question field that ask for a secret (CHAT-TOOL-8).
@@ -544,13 +833,23 @@ def meta_specs() -> tuple[ToolSpec, ...]:
             "Turn on one tool category for the rest of this conversation.",
             {
                 "type": "object",
-                "properties": {"category": {"type": "string", "enum": sorted(CATEGORIES)}},
+                "properties": {"category": {"type": "string", "enum": sorted(categories())}},
                 "required": ["category"],
             },
         ),
         ToolSpec(
             "find_tools",
             "Search every tool you could turn on by a few words; says which category holds it.",
+            {
+                "type": "object",
+                "properties": {"query": {"type": "string", "maxLength": 100}},
+                "required": ["query"],
+            },
+        ),
+        ToolSpec(
+            SEARCH_CHATS,
+            "Search the person's own earlier chats by a few words. Each match has a link:"
+            " cite a chat you use as a markdown link with that link.",
             {
                 "type": "object",
                 "properties": {"query": {"type": "string", "maxLength": 100}},
@@ -598,6 +897,7 @@ def meta_specs() -> tuple[ToolSpec, ...]:
                 "required": ["prompt", "kind"],
             },
         ),
+        compute.spec(),
     )
 
 
@@ -626,7 +926,7 @@ def result_hint(name: str, result: Any) -> str | None:
 
 def category_of(name: str) -> str | None:
     """The category that offers ``name``, or None (a default tool or none)."""
-    for category, (_about, tools) in sorted(CATEGORIES.items()):
+    for category, (_about, tools) in sorted(categories().items()):
         if name in tools:
             return category
     return None
@@ -640,11 +940,18 @@ def why_not_offered(
     research_only: bool = False,
     known: bool = True,
     read_only: bool = True,
+    arguments: Mapping[str, Any] | None = None,
 ) -> str:
     """Why the chat does not offer ``name``, in one plain sentence that says
     what would turn it on (2026-12-12: a model was told only "not available"
     and guessed at a server setting)."""
     on = set(categories)
+    if name in REGISTRY_CHANGES:
+        link = registry_link(arguments or {})
+        return (
+            f"the tool {name!r} is never offered in the chat: the person registers, approves"
+            f" and retires strategies themselves. Offer them this link: [Open in Stonks]({link})"
+        )
     if name in NEVER:
         return (
             f"the tool {name!r} is never offered in the chat. The person does this in the"
@@ -689,7 +996,7 @@ def find_tools(
     on = set(categories) if categories is not None else None
     now = set(offered_now) if offered_now is not None else None
     hits: list[dict[str, Any]] = []
-    for category, (_about, tools) in sorted(CATEGORIES.items()):
+    for category, (_about, tools) in sorted(_all_categories().items()):
         for tool in sorted(tools - NEVER):
             text = f"{tool} {label(tool)}".lower().replace("_", " ")
             if words and all(w in text for w in words):
@@ -781,23 +1088,51 @@ _VERBS: dict[str, str] = {
     "mark_notifications_read": "Mark read",
     "update_draft": "Change draft",
     "cancel_job": "Cancel job",
+    "create_watchlist": "Create watchlist",
+    "update_watchlist": "Change watchlist",
+    "run_lab": "Start lab run",
+    "run_sweep": "Start sweep",
+    "start_research": "Start research",
+    "run_draft_lab": "Start lab run",
 }
 
 
-def confirm_payload(name: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
-    """The confirm card: kind, label, verb and the argument lines."""
+def confirm_payload(
+    name: str, arguments: Mapping[str, Any], preview: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """The confirm card: kind, label, verb and the argument lines. A server
+    ``preview`` (CHAT-GENUI-15, CHAT-GENUI-21) replaces the lines with
+    resolved values and adds the job's trial budget and duration."""
     lines = [
         {"label": str(k).replace("_", " ").capitalize(), "value": _short(v), "mono": _mono(v)}
         for k, v in arguments.items()
         if k not in ("confirm", "retry_key")
     ]
-    return {
+    out: dict[str, Any] = {
         "kind": _CONFIRM_KINDS.get(name, "generic"),
         "tool": name,
         "label": label(name),
         "verb": _VERBS.get(name, label(name)),
         "lines": lines[:12],
     }
+    if preview:
+        if preview.get("lines"):
+            out["lines"] = [
+                {
+                    "label": str(line.get("label", ""))[:60],
+                    "value": _short(line.get("value", "")),
+                    "mono": bool(line.get("mono", False)),
+                }
+                for line in preview["lines"][:12]
+                if isinstance(line, Mapping)
+            ]
+        job = preview.get("job")
+        if isinstance(job, Mapping):
+            out["job"] = {
+                "trials": int(job.get("trials") or 0),
+                "estimatedSeconds": job.get("estimatedSeconds"),
+            }
+    return out
 
 
 def _short(value: Any) -> str:
@@ -831,6 +1166,8 @@ _CHANGES: dict[str, tuple[str, str | None, str | None]] = {
     "set_event_alerts": ("Changed event alerts", "/alerts", None),
     "set_screen_alert": ("Set a screen alert", "/screener", None),
     "mark_notifications_read": ("Marked notifications read", "/alerts", None),
+    "create_watchlist": ("Created watchlist {name}", "/watchlists", None),
+    "update_watchlist": ("Changed a watchlist", "/watchlists", None),
     "draft_order": ("Suggested an order for {ticker}", "/tickets", None),
 }
 

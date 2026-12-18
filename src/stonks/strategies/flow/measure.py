@@ -1,0 +1,65 @@
+"""The shared part of every Measure block: prices in, one number out."""
+
+from __future__ import annotations
+
+from typing import Any, ClassVar
+
+from pydantic import Field
+
+from stonks.strategies.flow.base import Block, BlockSettings, Input, Lane, Setting
+from stonks.strategies.flow.questions import COMPANY
+from stonks.strategies.flow.types import FlowType
+from stonks.strategies.flow.words import Words
+from stonks.strategies.rules.spec import MAX_PERIOD, PriceField
+
+PRICES = Input(
+    "prices",
+    "prices",
+    Words("Prices of", "Τιμές από"),
+    Words("This measure", "Αυτή η μέτρηση"),
+)
+
+LENGTH = Setting(
+    Words("Length", "Διάρκεια"),
+    Words("How many candles it looks back over.", "Πόσα κεριά πίσω κοιτάζει."),
+    unit="candles",
+)
+
+SOURCE = Setting(
+    Words("Worked out from", "Υπολογίζεται από"),
+    Words("The part of each candle it reads.", "Το μέρος κάθε κεριού που διαβάζει."),
+    choices={
+        "open": Words("The opening price", "Η τιμή ανοίγματος"),
+        "high": Words("The highest price", "Η υψηλότερη τιμή"),
+        "low": Words("The lowest price", "Η χαμηλότερη τιμή"),
+        "close": Words("The closing price", "Η τιμή κλεισίματος"),
+        "volume": Words("The shares traded", "Οι μετοχές που άλλαξαν χέρια"),
+    },
+)
+
+
+class Measure(Block):
+    """Subclass with words and settings. ``kind`` is ``measure.<indicator>``,
+    and the settings have the names the version 1 indicator uses."""
+
+    lane: ClassVar[Lane] = "measure"
+    inputs: ClassVar[tuple[Input, ...]] = (PRICES,)
+    outputs: ClassVar[tuple[FlowType, ...]] = ("number",)
+
+    def indicator(self, settings: Any) -> dict[str, Any] | None:
+        return {"kind": self.kind.removeprefix("measure."), **settings.model_dump()}
+
+
+class WithPeriod(BlockSettings):
+    period: int = Field(default=20, ge=1, le=MAX_PERIOD)
+
+
+class WithSource(WithPeriod):
+    source: PriceField = "close"
+
+
+class CompanyFigure(Measure):
+    """A figure from a company's reports, as known on the day (P12)."""
+
+    question = COMPANY
+    only_for: ClassVar[str | None] = "equity"

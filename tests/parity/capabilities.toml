@@ -777,6 +777,33 @@ cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
 mcp = ["list_drafts", "create_draft", "get_draft", "update_draft"]
 
 [[capability]]
+id = "studio.flow"
+domain = "studio"
+title = "A strategy as blocks: catalogue, read and change a draft"
+routes = ["GET /api/studio/blocks", "GET /api/studio/drafts/{draft_id}/flow", "POST /api/studio/drafts/{draft_id}/flow/edits"]
+console = ["getBlockCatalogue", "getDraftFlow", "editDraftFlow"]
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = ["get_block_catalogue", "get_draft_flow", "edit_draft_flow"]
+
+[[capability]]
+id = "studio.flow_reads"
+domain = "studio"
+title = "A strategy as blocks: its schema, a check without saving, a registered strategy"
+routes = ["GET /api/studio/flow/schema", "POST /api/studio/flow/check", "GET /api/studio/strategies/{strategy_id}/flow"]
+console = { limited = "the step list checks through its draft, and a strategy page shows blocks with the map" }
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = ["get_flow_schema", "check_flow", "get_strategy_flow"]
+
+[[capability]]
+id = "studio.first_visit"
+domain = "studio"
+title = "A person's first visit opens a template as a private draft"
+routes = ["POST /api/studio/first-visit"]
+console = "openStudioFirstVisit"
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = { limited = "a first visit is a person opening the Studio page" }
+
+[[capability]]
 id = "studio.delete"
 domain = "studio"
 title = "Delete a draft"
@@ -793,6 +820,33 @@ routes = ["GET /api/studio/drafts/{draft_id}/backtests", "POST /api/studio/draft
 console = ["validateDraft", "listDraftBacktests", "startDraftBacktest", "startDraftLabRun"]
 cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
 mcp = ["validate_draft", "list_draft_backtests", "run_draft_backtest", "run_draft_lab"]
+
+[[capability]]
+id = "studio.checks"
+domain = "studio"
+title = "How often a strategy was checked, and the last day its tests read"
+routes = ["GET /api/studio/drafts/{draft_id}/checks"]
+console = "getDraftChecks"
+cli = { limited = "stonks lab run prints both for the rules it ran" }
+mcp = "get_draft_checks"
+
+[[capability]]
+id = "studio.trial_check"
+domain = "studio"
+title = "Which of a draft's names the daily trading run trades"
+routes = ["GET /api/studio/drafts/{draft_id}/trial-check"]
+console = "getDraftTrialCheck"
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = "register_draft"
+
+[[capability]]
+id = "studio.practice_end"
+domain = "studio"
+title = "Move a strategy's practice end forward"
+routes = ["POST /api/studio/drafts/{draft_id}/practice-end"]
+console = "moveDraftPracticeEnd"
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = { limited = "it can't be undone, so a person moves it in the Studio" }
 
 [[capability]]
 id = "studio.lifecycle"
@@ -2149,6 +2203,15 @@ cli = { limited = "traders follow strategies in the console" }
 mcp = "list_subscriptions"
 
 [[capability]]
+id = "subscriptions.notes"
+domain = "accounts"
+title = "What a portfolio does differently with a rule strategy"
+routes = ["GET /api/subscriptions/notes"]
+console = "getFollowNotes"
+cli = { limited = "traders follow strategies in the console" }
+mcp = { limited = "the follow step in the console says it" }
+
+[[capability]]
 id = "subscriptions.create"
 domain = "accounts"
 title = "Follow a strategy"
@@ -2594,6 +2657,7 @@ routes = [
   "POST /api/assistant/conversations/{conversation_id}/purge",
   "PUT /api/assistant/conversations/{conversation_id}/seen",
   "GET /api/assistant/conversations/{conversation_id}/away",
+  "GET /api/assistant/conversations/{conversation_id}/suggested-orders",
   "GET /api/assistant/search",
   "POST /api/assistant/conversations/{conversation_id}/messages",
   "GET /api/assistant/conversations/{conversation_id}/branch-impact",
