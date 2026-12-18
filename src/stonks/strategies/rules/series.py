@@ -138,11 +138,14 @@ Wide = Callable[[Any, Callable[[str], pd.DataFrame]], pd.DataFrame]
 
 
 def _sma(ind: SmaIndicator, col: Callable[[str], pd.DataFrame]) -> pd.DataFrame:
-    return col(ind.source).rolling(ind.period, min_periods=ind.period).mean()
+    return cast(pd.DataFrame, col(ind.source).rolling(ind.period, min_periods=ind.period).mean())
 
 
 def _ema(ind: EmaIndicator, col: Callable[[str], pd.DataFrame]) -> pd.DataFrame:
-    return col(ind.source).ewm(span=ind.period, adjust=False, min_periods=ind.period).mean()
+    frame = col(ind.source)
+    return cast(
+        pd.DataFrame, frame.ewm(span=ind.period, adjust=False, min_periods=ind.period).mean()
+    )
 
 
 def _rsi(ind: RsiIndicator, col: Callable[[str], pd.DataFrame]) -> pd.DataFrame:
@@ -169,15 +172,17 @@ def _atr(ind: AtrIndicator, col: Callable[[str], pd.DataFrame]) -> pd.DataFrame:
     with np.errstate(invalid="ignore"):
         true_range = np.fmax(np.fmax(parts[0], parts[1]), parts[2])
     frame = pd.DataFrame(true_range)
-    return frame.rolling(ind.period, min_periods=ind.period).mean()
+    return cast(pd.DataFrame, frame.rolling(ind.period, min_periods=ind.period).mean())
 
 
 def _donchian_high(ind: DonchianHighIndicator, col: Callable[[str], pd.DataFrame]) -> pd.DataFrame:
-    return col("high").rolling(ind.period, min_periods=ind.period).max().shift(1)
+    return cast(
+        pd.DataFrame, col("high").rolling(ind.period, min_periods=ind.period).max().shift(1)
+    )
 
 
 def _donchian_low(ind: DonchianLowIndicator, col: Callable[[str], pd.DataFrame]) -> pd.DataFrame:
-    return col("low").rolling(ind.period, min_periods=ind.period).min().shift(1)
+    return cast(pd.DataFrame, col("low").rolling(ind.period, min_periods=ind.period).min().shift(1))
 
 
 def _efficiency_ratio(
@@ -271,6 +276,7 @@ def measure_series(ind: object, bars: NameBars, window: int, *, start: int = 0) 
             block = cols[plain]
             cur, prev = block[:, -1], block[:, -2]
         else:
+            assert form is not None
             frames = {c: pd.DataFrame(v.T) for c, v in cols.items()}
             result = form(ind, frames.__getitem__).to_numpy(dtype=float)
             cur, prev = result[-1], result[-2]
@@ -364,9 +370,17 @@ class RuleSeries:
     buy: np.ndarray
 
 
-def rule_series(spec: RuleSpec, bars: NameBars, *, start: int = 0) -> RuleSeries:
+def rule_series(
+    spec: RuleSpec,
+    bars: NameBars,
+    *,
+    start: int = 0,
+    measure: Callable[[Any, NameBars, int, int], Pair | None] | None = None,
+) -> RuleSeries:
     """Every indicator, the entry and exit truth and the buy signal of one
     name at every bar from ``start``, as the backtest works them out.
+    ``measure`` stands in for :func:`measure_series` (block values pass one
+    that keeps series between previews).
 
     A rule that reads a company figure is never ready here, since the figure
     has no whole-series form: its block values say so instead."""
@@ -374,7 +388,11 @@ def rule_series(spec: RuleSpec, bars: NameBars, *, start: int = 0) -> RuleSeries
     values: dict[str, Pair] = {}
     missing: set[str] = set()
     for ind in spec.indicators:
-        pair = measure_series(ind, bars, window, start=start)
+        pair = (
+            measure(ind, bars, window, start)
+            if measure is not None
+            else measure_series(ind, bars, window, start=start)
+        )
         if pair is None:
             missing.add(ind.id)
             n = max(0, len(bars) - start)

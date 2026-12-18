@@ -986,6 +986,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/studio/drafts/{draft_id}/flow` | Get Draft Flow | sign-in |  | [DraftFlow](#draftflow) |
 | POST | `/api/studio/drafts/{draft_id}/flow/edits` | Edit Draft Flow | `lab.run` | [FlowEditRequest](#floweditrequest) | [SavedFlow](#savedflow) |
 | POST | `/api/studio/drafts/{draft_id}/flow/values` | Flow Values | `lab.run` | [FlowValuesRequest](#flowvaluesrequest) \| null | [FlowValues](#flowvalues) |
+| POST | `/api/studio/drafts/{draft_id}/flow/values/fetch` | Fetch Flow Value Names | `lab.run` | [FetchNamesRequest](#fetchnamesrequest) | [Job](#job) |
 | GET | `/api/studio/drafts/{draft_id}/jobs` | Get Draft Jobs | sign-in |  | [DraftJobs](#draftjobs) |
 | POST | `/api/studio/drafts/{draft_id}/lab-runs` | Start Lab Run | `lab.run` | [DraftLabRunRequest](#draftlabrunrequest) | [Job](#job) |
 | POST | `/api/studio/drafts/{draft_id}/practice-end` | Move Draft Practice End | `lab.run` | [PracticeEndUpdate](#practiceendupdate) | [FlowChecksView](#flowchecksview) |
@@ -4396,6 +4397,15 @@ One go-live check that failed (``GoLiveCheck`` without ``passed``).
 | `note` | string \| null | no |  |
 | `rating` | "up" \| "down" \| null | yes |  |
 | `shareForReview` | boolean | no |  |
+
+### FetchNamesRequest
+
+Names the block values lack bars for, to fetch (REQ-FLOW-LIVE-8).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `day` | date \| null | no | The last day the values show. |
+| `tickers` | list[string] | yes |  |
 
 ### FilingEvent
 

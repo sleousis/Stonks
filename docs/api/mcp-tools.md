@@ -37,6 +37,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`engage_kill_switch`](#engage_kill_switch) | guarded | yes |
 | [`ensure_universe_data`](#ensure_universe_data) | guarded | yes |
 | [`estimate_draft_test`](#estimate_draft_test) | read | no |
+| [`fetch_flow_value_names`](#fetch_flow_value_names) | job | no |
 | [`fetch_index`](#fetch_index) | guarded | yes |
 | [`get_api_health`](#get_api_health) | read | no |
 | [`get_bars`](#get_bars) | read | no |
@@ -2428,6 +2429,20 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
 |-------|------|----------|---------|-------------|
 | `note_id` | integer | yes |  |  |
 | `note` | string | yes |  | the note text |
+
+### `fetch_flow_value_names`
+
+Fetch the bars a rule draft's block values lack (the `missing`
+names of get_flow_values) as the lab's data job. Returns the job:
+wait_for_job, then ask get_flow_values again.
+
+Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `draft_id` | string | yes |  |  |
+| `tickers` | list[string] | yes |  | instrument ids |
+| `day` | date \| null | no | `null` | YYYY-MM-DD |
 
 ### `mark_notifications_read`
 

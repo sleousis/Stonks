@@ -437,7 +437,6 @@ describe('FlowBuild, the map', () => {
       block(name).querySelector('app-block-value')?.textContent?.replace(/\s+/g, ' ').trim();
     expect(value('How hard it fell or rose')).toBe('28.50');
     expect(value('Buy when')).toContain('Yes');
-    expect(value('Buy when')).toContain('Yes for 3 of 20 stocks');
     expect(el.querySelector('app-values-strip')?.textContent).toContain('Showing 20 of 40 stocks');
   });
 });

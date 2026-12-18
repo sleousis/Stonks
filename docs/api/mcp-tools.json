@@ -1611,6 +1611,54 @@
     },
     {
       "annotations": {
+        "destructive": false,
+        "idempotent": false,
+        "open_world": false,
+        "read_only": false
+      },
+      "description": "Fetch the bars a rule draft's block values lack (the `missing`\nnames of get_flow_values) as the lab's data job. Returns the job:\nwait_for_job, then ask get_flow_values again.",
+      "input_schema": {
+        "properties": {
+          "day": {
+            "anyOf": [
+              {
+                "description": "YYYY-MM-DD",
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Day"
+          },
+          "draft_id": {
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "tickers": {
+            "description": "instrument ids",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Tickers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "draft_id",
+          "tickers"
+        ],
+        "title": "fetch_flow_value_namesArguments",
+        "type": "object"
+      },
+      "name": "fetch_flow_value_names",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
         "destructive": true,
         "idempotent": true,
         "open_world": true,

@@ -1015,7 +1015,7 @@ def bench_flow_values(
         changed = json.loads(json.dumps(document))
         for b in changed["blocks"]:
             if b["id"] == measure and isinstance(b.get("set", {}).get("period"), int):
-                b["set"]["period"] = 10 + i % 10
+                b["set"]["period"] = 30 + i  # a new setting each time: never cached
         started = time.perf_counter()
         block_values(replace(request, document=changed), cache=cache)
         took.append(time.perf_counter() - started)
@@ -1034,7 +1034,7 @@ def bench_flow_values(
 def bench_flow_open(blocks: int = 40, *, repeats: int = 20) -> dict[str, Any]:
     """Seconds the server takes to check a flow of ``blocks`` blocks and
     compile it, the work behind opening it in the Studio (REQ-FLOW-SPEED-6)."""
-    from stonks.strategies.flow import FlowDocument, check
+    from stonks.strategies.flow import check
 
     document = _flow_document("rsi_mean_reversion")
     extra = blocks - len(document["blocks"])
@@ -1051,8 +1051,9 @@ def bench_flow_open(blocks: int = 40, *, repeats: int = 20) -> dict[str, Any]:
     took = []
     for _ in range(repeats):
         started = time.perf_counter()
-        check(FlowDocument.model_validate(document))
+        found = check(document)
         took.append(time.perf_counter() - started)
+    assert found.rules is not None, "the benchmark flow must compile"
     return {
         "blocks": len(document["blocks"]),
         "check_p50_s": round(_quantile(took, 0.5), 4),

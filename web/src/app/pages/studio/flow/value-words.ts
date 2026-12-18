@@ -28,9 +28,12 @@ export function valueText(v: BlockValue | undefined): string {
       return typeof value === 'number' ? figure(value) : t('No value');
     case 'yes_no':
       return value === true ? t('Yes') : value === false ? t('No') : t('Not known');
-    case 'names':
-      if (typeof value !== 'number') return '';
-      return value === 1 ? t('1 name') : t('{n} names', { n: value });
+    case 'names': {
+      // The names shown: the counts of every other block cover these.
+      const n = typeof value === 'number' ? value : v.count?.of;
+      if (typeof n !== 'number') return '';
+      return n === 1 ? t('1 name') : t('{n} names', { n });
+    }
     case 'picks':
     case 'holdings': {
       const h = v.holdings;

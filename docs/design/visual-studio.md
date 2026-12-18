@@ -386,6 +386,14 @@ Values on the map must equal what the backtest and the trading run use. Indicato
 - Results are cached per block by its settings, inputs, names, window, code version and data fingerprint. Access is checked before every cache read, and values fed by private data are cached per owner. Nothing that depends on what is held is cached.
 - A preview never buys vendor data.
 
+### How it is built (stage 2)
+
+- `src/stonks/strategies/rules/series.py` holds the whole-series form of every measure. It puts every window a backtest would read side by side and runs the same pandas code once over all of them, so each value is the backtest's own to the last bit. The backtest uses the same forms, so `RuleStrategy` scores a name from one pass instead of one pass per bar.
+- `src/stonks/strategies/flow/values.py` works out every block for the chosen stock and day and counts the names shown. A block that fails says "error" and the rest keep their values. Holdings are a day by day replay among the names shown, and say so.
+- `src/stonks/values/worker.py` is the warm worker process with its fair queue, and `src/stonks/app/studio_values.py` picks the names, reads their bars and asks it. Settings live in `[studio.values]`.
+- `src/stonks/strategies/rules/cost.py` estimates a test before it starts with the rates in `[studio.tests]`. Over the limit the Studio offers fewer names or a lab run.
+- The console asks again after each edit (`web/src/app/pages/studio/flow/flow-live.ts`), keeps only the newest answer and greys the values while a newer one is on its way. A limit row is a line on its measure's chart in the block form (`limit-line.ts`).
+
 ## 11. Why did it buy this?
 
 Pick a stock and a day, or tap a trade in a test. The map lights the path that led to the decision and dims the rest. The same path stands beside it as an ordered list, which is also what the phone and a screen reader get. One sentence says it with the real numbers of that run: "Bought because RSI was 27.4, under your limit of 30, and the price was above its 50-day average. It was first of 3 candidates for 2 free places."

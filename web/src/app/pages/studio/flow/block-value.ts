@@ -24,7 +24,7 @@ const H = 16;
   },
   template: `
     @if (text(); as words) {
-      <span class="figure">{{ words }}</span>
+      <span class="said">{{ words }}</span>
       @if (trace() && line(); as points) {
         <svg class="trace" [attr.viewBox]="'0 0 ' + w + ' ' + h" aria-hidden="true">
           <polyline [attr.points]="points" />
@@ -37,7 +37,7 @@ const H = 16;
           }
         </svg>
       }
-      @if (count(); as c) {
+      @if (showCount() && count(); as c) {
         <span class="count">{{ c }}</span>
       }
     }
@@ -58,14 +58,18 @@ const H = 16;
     :host(.stale) {
       opacity: 0.5;
     }
-    .figure {
-      font-family: var(--font-figure);
+    /* Words in the body face, a number in the figure face (the Mono Figure Rule). */
+    .said {
       font-size: var(--text-xs);
-      font-weight: var(--weight-figure);
+      font-weight: var(--weight-semibold);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
-    :host([data-reason]) .figure {
+    :host([data-kind='number']) .said {
+      font-family: var(--font-figure);
+      font-weight: var(--weight-figure);
+    }
+    :host([data-reason]) .said {
       font-family: inherit;
       font-weight: var(--weight-medium);
       color: var(--muted);
@@ -103,6 +107,8 @@ export class BlockValueMark {
   readonly stale = input(false);
   /** Draw the days before the one shown. */
   readonly trace = input(false);
+  /** Say how many of the names shown say yes (left out on the map, where room is short). */
+  readonly showCount = input(true);
 
   protected readonly w = W;
   protected readonly h = H;

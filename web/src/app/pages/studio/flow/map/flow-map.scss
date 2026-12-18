@@ -254,6 +254,7 @@
 }
 
 .block-value {
+  flex-wrap: nowrap;
   min-width: 0;
   overflow: hidden;
   justify-content: flex-end;

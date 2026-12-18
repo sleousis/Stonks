@@ -22,6 +22,7 @@ describe('value words', () => {
     expect(valueText({ id: 'x', kind: 'number', value: 31.2 })).toBe('31.20');
     expect(valueText({ id: 'x', not_used: true })).toBe('Not used');
     expect(valueText(undefined)).toBe('');
+    expect(valueText({ id: 'names', kind: 'names', count: { yes: 20, of: 20 } })).toBe('20 names');
   });
 
   it('counts the days a limit passes and how often it starts to pass (REQ-FLOW-LIVE-12)', () => {

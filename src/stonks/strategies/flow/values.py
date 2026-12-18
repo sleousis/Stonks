@@ -264,23 +264,34 @@ class _Work:
         need = max((required_bars(i) for i in indicators.values()), default=1)
         return need + 1
 
+    def _series(
+        self, ind: Any, bars: NameBars, window: int, start: int
+    ) -> tuple[Pair | None, bool]:
+        """A measure's series from the cache, or worked out and kept; and
+        whether it was worked out now."""
+        if isinstance(ind, FundamentalIndicator) or not has_whole_series(ind):
+            return None, False
+        spelled = json.dumps(ind.model_dump(mode="json", exclude={"id"}), sort_keys=True)
+        key = (self.cache.fingerprint(bars), spelled, window, start)
+        pair = self.cache.get(key)
+        if pair is not None:
+            return pair, False
+        pair = measure_series(ind, bars, window, start=start)
+        if pair is not None:
+            self.cache.put(key, pair)
+        return pair, True
+
     def _measure(self, node: Node, ind: Any, window: int) -> None:
         if isinstance(ind, FundamentalIndicator) or not has_whole_series(ind):
             self.values[node.id] = _empty(node.id, "no_series", kind="number")
             return
-        spelled = json.dumps(ind.model_dump(mode="json", exclude={"id"}), sort_keys=True)
         per_name: dict[str, Pair] = {}
         fresh = False
         for bars in self.names:
             self._check_cancel()
-            start = self._start(bars)
-            key = (self.cache.fingerprint(bars), spelled, window, start)
-            pair = self.cache.get(key)
-            if pair is None:
-                pair = measure_series(ind, bars, window, start=start)
-                assert pair is not None
-                self.cache.put(key, pair)
-                fresh = True
+            pair, new = self._series(ind, bars, window, self._start(bars))
+            assert pair is not None
+            fresh = fresh or new
             per_name[bars.ticker] = pair
         if fresh:
             self.worked_out.append(node.id)
@@ -369,7 +380,12 @@ class _Work:
         series = {}
         for bars in self.names:
             self._check_cancel()
-            series[bars.ticker] = rule_series(rules, bars, start=self._start(bars))
+            series[bars.ticker] = rule_series(
+                rules,
+                bars,
+                start=self._start(bars),
+                measure=lambda ind, b, window, start: self._series(ind, b, window, start)[0],
+            )
         if self.chosen is None:
             return {"reason": "missing"}
         days = self.chosen.timestamps[self._start(self.chosen) :]
@@ -456,7 +472,8 @@ def _replay(
             if price is not None:
                 best[t] = max(best[t], price)
                 k = by_day[t].get(day)
-                width = widths[t][k] if widths.get(t) is not None and k is not None else math.nan
+                line = widths.get(t)
+                width = line[k] if line is not None and k is not None else math.nan
                 if math.isfinite(width):
                     stops[t] = max(stops[t], best[t] - width)
                 trailed = price <= stops[t]
@@ -522,16 +539,16 @@ def _trail_widths(rules: RuleSpec, bars: NameBars, start: int) -> np.ndarray | N
             rules.universe.asset_classes[0],  # type: ignore[arg-type]
             Interval.parse(rules.interval),
         )
-        sigma = np.log(close).diff().rolling(period, min_periods=period).std(ddof=1)
-        widths.append(
-            (risk.trailing_stop_vol_multiple * sigma * math.sqrt(per_year) * close).to_numpy()
-        )
+        sigma = pd.Series(np.log(close)).diff().rolling(period, min_periods=period).std(ddof=1)
+        scaled = sigma.to_numpy() * close.to_numpy()
+        widths.append(risk.trailing_stop_vol_multiple * math.sqrt(per_year) * scaled)
     if risk.trailing_stop_atr_multiple is not None and "high" in bars.raw and "low" in bars.raw:
         high, low = bars.raw["high"] * scale, bars.raw["low"] * scale
         prev = close.shift(1).to_numpy()
         with np.errstate(invalid="ignore"):
             tr = np.fmax(np.fmax(high - low, np.abs(high - prev)), np.abs(low - prev))
-        atr = pd.Series(tr).rolling(period, min_periods=period).mean().to_numpy()
+        true_range = pd.Series(np.asarray(tr, dtype=float))
+        atr = np.asarray(true_range.rolling(period, min_periods=period).mean(), dtype=float)
         widths.append(risk.trailing_stop_atr_multiple * atr)
     if not widths:
         return None
