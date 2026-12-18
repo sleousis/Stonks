@@ -337,7 +337,7 @@ export const RESEARCH_GLOSSARY = {
   iv_rank: {
     term: msg('IV rank'),
     short: msg(
-      "Where today's implied volatility sits between its low (0) and high (100) over the lookback. High means options are dear compared with their own past.",
+      "Where today's implied volatility sits between its lookback low (0) and high (100). High means options cost more than usual.",
     ),
     aliases: ['Implied volatility rank'],
   },

@@ -10162,7 +10162,7 @@
   "Vols and Greeks here use a flat interest rate: no recent Treasury yields are stored.": "Οι μεταβλητότητες και τα Greeks εδώ χρησιμοποιούν σταθερό επιτόκιο: δεν υπάρχουν αποθηκευμένες πρόσφατες αποδόσεις αμερικανικών κρατικών ομολόγων.",
   "IV rank": "Κατάταξη IV",
   "IV percentile": "Εκατοστημόριο IV",
-  "Where today's implied volatility sits between its low (0) and high (100) over the lookback. High means options are dear compared with their own past.": "Πού βρίσκεται η σημερινή τεκμαρτή μεταβλητότητα ανάμεσα στο χαμηλό (0) και στο υψηλό (100) της περιόδου. Υψηλή τιμή σημαίνει ότι τα δικαιώματα είναι ακριβά σε σχέση με το παρελθόν τους.",
+  "Where today's implied volatility sits between its lookback low (0) and high (100). High means options cost more than usual.": "Πού βρίσκεται η σημερινή τεκμαρτή μεταβλητότητα ανάμεσα στο χαμηλό (0) και στο υψηλό (100) της περιόδου. Υψηλή τιμή σημαίνει ότι τα δικαιώματα κοστίζουν περισσότερο από ό,τι συνήθως.",
   "The share of days in the lookback when implied volatility was lower than today. 80 means it was lower on 80 days in 100.": "Το ποσοστό των ημερών της περιόδου όπου η τεκμαρτή μεταβλητότητα ήταν χαμηλότερη από σήμερα. 80 σημαίνει ότι ήταν χαμηλότερη σε 80 ημέρες στις 100.",
   "IV rank needs {min} days of history. {days} are stored so far.": "Η κατάταξη IV χρειάζεται {min} ημέρες ιστορικού. Έχουν αποθηκευτεί {days} μέχρι τώρα.",
   "No IV history is stored for this underlying yet.": "Δεν έχει αποθηκευτεί ακόμη ιστορικό IV για αυτό το υποκείμενο.",
