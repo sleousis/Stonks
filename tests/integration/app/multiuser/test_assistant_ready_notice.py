@@ -93,3 +93,39 @@ def test_presence_route_takes_a_tab_report(app, client, people):
         f"{API}/presence", json={"clientId": "", "visible": True}, headers=alice["headers"]
     )
     assert bad.status_code == 422
+
+
+def test_chat_phone_10_a_failed_prefs_read_never_harms_the_turn(
+    app, client, people, model, monkeypatch
+):
+    """The notice reads the opt-in after the answer is stored. When that read
+    fails the turn still ends answered and no notice goes out."""
+    alice = people["alice"]
+    chat = app.state.services.assistant_chat
+    real = chat.ready_notices.after_turn
+    seen: list[bool] = []
+
+    def spy(**kw):
+        seen.append(kw["opted_in"])
+        return real(**kw)
+
+    real_prefs = chat.store.prefs
+    real_title = chat.maybe_title
+    armed: list[bool] = []
+
+    def title_then_arm(*args, **kw):
+        armed.append(True)  # the answer is stored: later reads fail
+        return real_title(*args, **kw)
+
+    def broken(owner: str):
+        if armed:
+            raise RuntimeError("state locked")
+        return real_prefs(owner)
+
+    monkeypatch.setattr(chat, "maybe_title", title_then_arm)
+    monkeypatch.setattr(chat.ready_notices, "after_turn", spy)
+    monkeypatch.setattr(chat.store, "prefs", broken)
+    model.turns = [Script(text="Hello.")]
+    cid, _ = _ask(app, client, alice["headers"], "hi")
+    assert seen == [False]
+    assert not [r for r in _feed(app, alice["id"]) if r["title"] == ANSWER_READY]

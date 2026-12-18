@@ -206,6 +206,16 @@ describe('AssistantPage', () => {
     expect(el.querySelector('#chat-title')?.textContent).toBe('Main drawdown');
   });
 
+  it('CHAT-PHONE-12: text shared from another app lands in a new chat draft, unsent', async () => {
+    localStorage.removeItem('stonks.assistant.draft.me.new');
+    await mount('/assistant?share_title=Apple&share_text=Revenue%20up');
+    const stored = JSON.parse(localStorage.getItem('stonks.assistant.draft.me.new')!);
+    expect(stored.text).toBe('Apple\nRevenue up');
+    expect(TestBed.inject(Router).url).toBe('/assistant');
+    expect(page.id()).toBeNull();
+    localStorage.removeItem('stonks.assistant.draft.me.new');
+  });
+
   it('CHAT-CONV-10: Thinking the chat view saved shows in the header chip and the Tools sheet', async () => {
     await mount('/assistant/c1');
     expect(page.chat()?.thinking).toBeFalsy();
