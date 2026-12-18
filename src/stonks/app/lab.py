@@ -38,6 +38,7 @@ from stonks.app.flow_result import (
 from stonks.app.heatmap import HeatmapView, check_heatmap_axes
 from stonks.app.jobs import Job, JobContext, JobParked, JobRunner
 from stonks.app.lab_fairness import fairness_for
+from stonks.app.lab_jobs import LabFinishNotices
 from stonks.app.lab_lockbox import LabLockbox, LockboxOpening
 from stonks.app.lab_outcome import outcome_of, price_currency, save_outcome
 from stonks.app.lab_register import (
@@ -1680,8 +1681,23 @@ class LabService:
         # The fairness cap (REQ-LAB-PAR-5): a person's third lab job waits.
         self._fairness = fairness_for(context)
         runner.set_start_gate(self._fairness.may_start)
+        # REQ-LAB-PROG-11: a long lab job tells its owner when it ends.
+        runner.add_finish_listener(
+            LabFinishNotices(
+                runner.store,
+                threshold_seconds=lambda: 60.0 * context.settings.lab.finish_notice_minutes,
+                publish=self._publish,
+            )
+        )
         self.lockbox = LabLockbox(context)
         self._universe_access = UniverseAccess(context)
+
+    def _publish(self, event: Any) -> None:
+        """Queue ``event`` on the person's feed and their channels."""
+        from stonks.notify.router import configured_router
+
+        with self._ctx.state() as state:
+            configured_router(state).publish(event)
 
     # ---- backtests ---------------------------------------------------------
 

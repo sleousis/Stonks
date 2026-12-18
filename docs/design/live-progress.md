@@ -92,7 +92,7 @@ A node with children and a `total` (tuning: 20 trials, with the running trials a
 ### 2.4 Writing and heartbeat
 
 - Reporters change an in-memory `ProgressTracker` (lock-guarded, no I/O). `advance()` in a hot loop costs one lock and an int add.
-- One `ProgressWriter` thread inside `JobRunner` serves every running local job: every 0.5 s it serializes each tracker that changed and writes `progress`, `progress_message`, `progress_json` in one `UPDATE ... WHERE id=? AND status='running'`. That is at most 2 writes per second per job.
+- One `ProgressWriter` thread inside `JobRunner` serves every running local job: every 0.25 s it serializes each tracker that changed and writes `progress`, `progress_message`, `progress_json` in one `UPDATE ... WHERE id=? AND status='running'`. That is at most 4 writes per second per job. A change reaches the console within 1 s at worst: 0.25 s in a pool worker, 0.25 s in the writer and 0.5 s in the event stream (REQ-LAB-PERF-3).
 - Every 15 s it writes `alive_at` for each running job even when nothing changed. This separates "busy on a long unit" from "the process is gone".
 - A failed write is logged once per job per minute and retried at the next tick. It never raises into the handler (same contract as `JobContext.progress` today).
 - The worker-side reporter in pool processes (section 3) coalesces too: at most 4 messages per second per worker.
@@ -172,7 +172,7 @@ As built (lane A):
 
 1. When a tracker is bound, `run_tasks` creates a `multiprocessing` queue from the same spawn context and passes it through `initargs` to `_init_worker`. Tasks and results stay as they are.
 2. In the worker, `_init_worker` binds a `WorkerReporter` as the ambient tracker. Each task runs inside `step(f"task-{i}", ...)` keyed by its index, so whatever the task reports (a backtest's days, a walk-forward's folds, a nested serial `run_tasks`) lands under that task's node.
-3. The reporter sends coalesced messages: `(task_index, path, op, done, total, label, unit, detail, weight)`, at most 4 batches per second per worker, and always the final state of a task. `op` is the node's status (`pending`, `running`, `done`, `failed`, `cancelled`, `skipped`), and each message carries the node's whole state, so the parent can apply them coalesced and out of order. A task that reports nothing inside itself sends nothing. `WorkerMessage.encode()` gives a plain tuple and `WorkerMessage.decode()` reads one back.
+3. The reporter sends coalesced messages: `(task_index, path, op, done, total, label, unit, detail, weight)`, at most 4 batches per second per worker, and always the final state of a task. A change held back by the interval goes out when the interval ends, even if nothing else moves. `op` is the node's status (`pending`, `running`, `done`, `failed`, `cancelled`, `skipped`), and each message carries the node's whole state, so the parent can apply them coalesced and out of order. A task that reports nothing inside itself sends nothing. `WorkerMessage.encode()` gives a plain tuple and `WorkerMessage.decode()` reads one back.
 4. In the parent, a drain thread reads the queue and calls `tracker.apply`, grafting the message under the parent step's `task-{i}` child. The thread stops after the pool closes and the queue is empty.
 5. Unit counting uses `Future.add_done_callback`, not the ordered `on_result` loop, so the count moves as soon as any task finishes. `on_result` keeps its in-order contract for the trial sink and P2 records.
 6. `run_tasks` gains optional `label` and `unit` arguments. With a bound tracker it opens one step (`total=len(tasks)`) around the pool, so every caller gets progress by naming its unit. Callers that pass nothing get "task".
@@ -234,7 +234,7 @@ Any handler not listed keeps working through the legacy call and gets a bar with
 | `GET /api/ingest/backfill/status` (existing route, `api/routers/ingest.py`) | `BackfillStatusView.progress`. |
 | `POST /api/lab-worker/.../heartbeat` (existing) | Optional `progress_tree` in the body. |
 
-The live channel stays SSE with the existing 1 s poll fallback in `JobsService`. The server polls the row every `sse_poll_seconds`; the writer's 0.5 s throttle bounds what it can see.
+The live channel stays SSE with the existing 1 s poll fallback in `JobsService`. The server polls the row every `sse_poll_seconds`; the writer's 0.25 s throttle bounds what it can see.
 
 ## 6. Console journey
 

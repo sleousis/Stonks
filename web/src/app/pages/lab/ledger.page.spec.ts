@@ -78,13 +78,13 @@ describe('LedgerPage', () => {
     fixture.detectChanges();
     (await nextRequest(http, '/api/catalog/strategies')).flush(CATALOG);
     const req = await nextRequest(http, '/api/lab/ledger');
-    expect(req.request.urlWithParams).toContain('limit=25');
+    expect(req.request.urlWithParams).toContain('limit=50');
     expect(req.request.urlWithParams).toContain('offset=0');
     expect(req.request.urlWithParams).not.toContain('strategy_class');
     req.flush({
       items: [run(1), run(2, { verdict: null, robustness: 'running' })],
       total: 60,
-      limit: 25,
+      limit: 50,
       offset: 0,
     });
     await settle();
@@ -120,7 +120,7 @@ describe('LedgerPage', () => {
     (await nextRequest(http, '/api/catalog/strategies')).flush(CATALOG);
     const req = await nextRequest(http, '/api/lab/ledger');
     expect(req.request.urlWithParams).toContain('strategy_class=');
-    req.flush({ items: [], total: 0, limit: 25, offset: 0 });
+    req.flush({ items: [], total: 0, limit: 50, offset: 0 });
     await settle();
     http.match('/api/lab/objectives').forEach((r) => r.flush([]));
     expect(el.textContent).toContain('No runs of this strategy yet');
