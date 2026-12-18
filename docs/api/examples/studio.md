@@ -9,12 +9,12 @@ export STONKS=http://127.0.0.1:8000
 export TOKEN=stk_...
 ```
 
-## List Drafts
+## Block Catalogue
 
-`GET /api/studio/drafts`. Any signed-in user may call it.
+`GET /api/studio/blocks`. Any signed-in user may call it.
 
 ```bash
-curl -s "$STONKS/api/studio/drafts" \
+curl -s "$STONKS/api/studio/blocks" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
