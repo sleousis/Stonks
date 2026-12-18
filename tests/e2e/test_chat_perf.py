@@ -57,6 +57,10 @@ TIME_OPEN = """(needle) => {
   }, { capture: true, once: true });
 }"""
 
+# Two frames and a quiet moment: whatever the last change set off has run.
+SETTLED = """() => new Promise((done) =>
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 300))))"""
+
 SCROLLER = """() => {
   let el = document.querySelector('app-transcript .log');
   while (el && !(el.scrollHeight > el.clientHeight &&
@@ -105,15 +109,21 @@ def test_a_500_message_chat_opens_in_a_second_and_scrolls_without_long_tasks(
         expect(page.get_by_text("Loading earlier messages")).to_have_count(0)
     expect(page.locator("app-transcript article.msg")).to_have_count(MESSAGES)
 
+    # The setup is not the scroll: let the last page lay out, and measure the
+    # scroller (a forced layout of the whole log) before the clock starts.
+    page.evaluate(SETTLED)
+    height = int(page.evaluate(SCROLLER))
+    box = page.locator("app-transcript").bounding_box()
+    assert box is not None
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.evaluate(SETTLED)
+    steps = height // 600 + 1
+
     cdp = throttle(page, None, cpu=4)
     try:
+        page.evaluate(SETTLED)
         page.evaluate(OBSERVE)
-        height = int(page.evaluate(SCROLLER))
-        box = page.locator("app-transcript").bounding_box()
-        assert box is not None
-        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
         # up to the first message and back down, a wheel step at a time
-        steps = height // 600 + 1
         for delta in [-600] * steps + [600] * steps:
             page.mouse.wheel(0, delta)
             page.wait_for_timeout(16)
@@ -122,4 +132,8 @@ def test_a_500_message_chat_opens_in_a_second_and_scrolls_without_long_tasks(
     finally:
         cdp.send("Emulation.setCPUThrottlingRate", {"rate": 1})
     worst = max(tasks, default=0)
-    assert worst <= LONG_TASK_MS, f"a long task of {worst:.0f} ms while scrolling"
+    longest = sorted((round(t) for t in tasks), reverse=True)[:8]
+    assert worst <= LONG_TASK_MS, (
+        f"a long task of {worst:.0f} ms while scrolling ({len(tasks)} long tasks, "
+        f"the longest {longest}, {2 * steps} wheel steps)"
+    )
