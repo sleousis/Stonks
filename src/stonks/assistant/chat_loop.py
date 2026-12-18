@@ -248,6 +248,8 @@ class TurnState:
     usage: dict[str, Any] | None = None
     #: The prompt tokens of the last model call (context use).
     last_prompt_tokens: int = 0
+    #: Answers the claim check flagged in this run (CHAT-OBS-16).
+    claims_flagged: int = 0
     #: Read calls of the turn and the as_of each used (CHAT-GRND-9).
     pit: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     #: The grounding check's turn columns (admin metrics), once it ran.
@@ -830,6 +832,7 @@ class ChatTurn:
                 _log.info("assistant.unconfirmed_fill", turn_id=self.input.turn_id)
                 self._text(f"\n\n> {honesty.FILL_NOTE}")
             return False
+        s.claims_flagged += 1
         _log.info(
             "assistant.unbacked_claim",
             turn_id=self.input.turn_id,

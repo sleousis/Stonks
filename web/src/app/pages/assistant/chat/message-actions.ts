@@ -14,6 +14,7 @@ import {
 
 import { plainText } from '../../../shared/markdown/marked-renderer';
 import { copyText } from '../../../shared/ui/copy-button';
+import { ConnectivityService } from '../../../core/pwa/connectivity.service';
 import { ANNOUNCER } from '../contracts';
 import { COPY } from './copy';
 import { ReadAloud } from './read-aloud';
@@ -45,6 +46,8 @@ export interface FeedbackChoice {
  * in the row. A long press on the answer opens the same sheet, and More is
  * its visible button (CHAT-PHONE-13). Always reachable by keyboard; Escape
  * closes the sheet and returns to More.
+ * Offline the answer is read-only: Copy works, the rest waits for the
+ * connection and says so (CHAT-PHONE-17).
  */
 @Component({
   imports: [TranslatePipe, SaveToJournal],
@@ -63,6 +66,7 @@ export interface FeedbackChoice {
         class="act icon"
         [attr.aria-label]="'Good answer' | t"
         [attr.aria-pressed]="rating() === 'up'"
+        [disabled]="offline()"
         (click)="rate('up')"
       >
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -80,6 +84,7 @@ export interface FeedbackChoice {
         class="act icon"
         [attr.aria-label]="'Bad answer' | t"
         [attr.aria-pressed]="rating() === 'down'"
+        [disabled]="offline()"
         (click)="rate('down')"
       >
         <svg
@@ -121,11 +126,11 @@ export interface FeedbackChoice {
       >
         <button type="button" class="act row" (click)="copyAndClose()">{{ 'Copy' | t }}</button>
         @if (canRegenerate()) {
-          <button type="button" class="act row" (click)="pick('regenerate')">
+          <button type="button" class="act row" [disabled]="offline()" (click)="pick('regenerate')">
             {{ 'Answer again' | t }}
           </button>
           @for (m of otherModels(); track m.id) {
-            <button type="button" class="act row" (click)="again(m.id)">
+            <button type="button" class="act row" [disabled]="offline()" (click)="again(m.id)">
               {{ 'Answer again with {model}' | t: { model: m.label } }}
             </button>
           }
@@ -141,17 +146,18 @@ export interface FeedbackChoice {
           </button>
         }
         @if (journalId() !== null) {
-          <button type="button" class="act row" (click)="openJournal()">
+          <button type="button" class="act row" [disabled]="offline()" (click)="openJournal()">
             {{ 'Save to journal' | t }}
           </button>
         }
-        <button type="button" class="act row" (click)="pick('branch')">
+        <button type="button" class="act row" [disabled]="offline()" (click)="pick('branch')">
           {{ 'Copy to a new chat' | t }}
         </button>
         <button
           type="button"
           class="act row"
           [attr.aria-pressed]="rating() === 'up'"
+          [disabled]="offline()"
           (click)="rateAndClose('up')"
         >
           {{ 'Good answer' | t }}
@@ -160,10 +166,14 @@ export interface FeedbackChoice {
           type="button"
           class="act row"
           [attr.aria-pressed]="rating() === 'down'"
+          [disabled]="offline()"
           (click)="rateAndClose('down')"
         >
           {{ 'Bad answer' | t }}
         </button>
+        @if (offline()) {
+          <p class="off">{{ offlineText }}</p>
+        }
       </div>
     }
     @if (journaling(); as id) {
@@ -251,7 +261,17 @@ export interface FeedbackChoice {
       width: 28px;
       padding: 0;
     }
-    .act:hover,
+    .act:disabled {
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+    .off {
+      flex-basis: 100%;
+      margin: 0;
+      color: var(--muted);
+      font-size: var(--text-xs);
+    }
+    .act:hover:not(:disabled),
     .act[aria-pressed='true'] {
       background: var(--hover);
       color: var(--ink);
@@ -318,6 +338,9 @@ export class MessageActions {
     () => this.readKey() !== null && this.reader.speaking() === this.readKey(),
   );
 
+  private readonly net = inject(ConnectivityService, { optional: true });
+  protected readonly offline = computed(() => !(this.net?.online() ?? true));
+  protected readonly offlineText = COPY['C-OFF-READ'];
   protected readonly fbLabel = COPY['C-FB-1'];
   protected readonly shareLabel = COPY['C-FB-1-share'];
   protected readonly noteId = `fb-${Math.random().toString(36).slice(2, 8)}`;

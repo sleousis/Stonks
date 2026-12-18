@@ -963,8 +963,8 @@ Telegram needs no broker. [without-a-broker.md](without-a-broker.md) walks throu
 
 The console has a chat that talks to your own model server and acts through the MCP tools as the signed-in person. It is off until you point it at a server.
 
-1. Run a model server. Ollama is the default and is used natively (`/api/chat`). vLLM or a llama.cpp server work through the OpenAI API. Pick a model that supports tools; the default is `qwen3.5:9b-q4_K_M`.
-2. Point Stonks at it: `STONKS_ASSISTANT_BASE_URL=http://127.0.0.1:11434` in `.env`, or `[assistant] base_url` and `model` in your local config. `provider = "auto"` uses native Ollama when `/api/version` answers.
+1. Run a model server. Ollama is the default and is used natively (`/api/chat`). [Strata](#strata), vLLM or a llama.cpp server work through the OpenAI API. Pick a model that supports tools; the default is `gemma4:12b-it-q4_K_M`.
+2. Point Stonks at it: `STONKS_ASSISTANT_BASE_URL=http://127.0.0.1:11434` in `.env`, or `[assistant] base_url` and `model` in your local config. `provider = "auto"` uses native Ollama when `/api/version` answers, and the OpenAI API when it does not and the URL ends in `/v1`.
 3. If the server needs a key, put it in `.env` as `STONKS_ASSISTANT_API_KEY`. Never in TOML. Local servers usually need none.
 4. Restart `stonks serve`. `GET /api/assistant/status` shows whether the model is reachable and loaded, its GPU share, and any warning with the fix (admins only).
 
@@ -994,14 +994,15 @@ A model host outside loopback or the LAN, or a model name ending in `-cloud`, re
 
 ### Models and thinking
 
-Stonks knows two local models. Gemma 4 12B (`gemma`) is the default, by the owner's decision of 2026-12-06, and each person can switch a chat to Qwen3.5 9B at any time. Thinking is off by default. A chat keeps its own thinking choice across a reload and another device.
+Stonks knows three local models. Gemma 4 12B (`gemma`) is the default, by the owner's decision of 2026-12-06, and each person can switch a chat to Qwen3.5 9B at any time. Qwen4 35B-A3B (`qwen4`) is a mixture of experts model that Strata serves, not Ollama: it answers only when `base_url` points at Strata. Thinking is off by default. A chat keeps its own thinking choice across a reload and another device.
 
-| Id | Model | Ollama name | Thinking | Images | Training cutoff |
-|----|-------|-------------|----------|--------|-----------------|
-| `gemma` | Gemma 4 12B | `gemma4:12b-it-q4_K_M` | yes | yes | 2025-01-31 |
-| `qwen` | Qwen3.5 9B | `qwen3.5:9b-q4_K_M` | yes | yes | none stated |
+| Id | Model | Served name | Server | Thinking | Images | Training cutoff |
+|----|-------|-------------|--------|----------|--------|-----------------|
+| `gemma` | Gemma 4 12B | `gemma4:12b-it-q4_K_M` | Ollama | yes | yes | 2025-01-31 |
+| `qwen` | Qwen3.5 9B | `qwen3.5:9b-q4_K_M` | Ollama | yes | yes | none stated |
+| `qwen4` | Qwen4 35B-A3B | `qwen4-35b-a3b-compact` | Strata | yes | off | none stated |
 
-The list lives in `[[assistant.models]]` in `config/default.toml`. `model` takes an id or an Ollama name. The research loop runs only on a model with a cutoff, so it is off for Qwen unless `research.model_cutoff` is set.
+The list lives in `[[assistant.models]]` in `config/default.toml`. `model` takes an id or a served name. One server answers the chat, so a model the server does not serve fails with "not installed". The research loop runs only on a model with a cutoff, so it is off for Qwen unless `research.model_cutoff` is set.
 
 | Setting | Env | Console | Default | Effect |
 |---------|-----|---------|---------|--------|
@@ -1024,6 +1025,50 @@ The thinking comes back apart from the answer (`reasoning` from Ollama, `reasoni
 - Past the reasoning budget or `think_timeout_seconds`, the reasoning stops and the same turn asks for the answer without thinking. The chat says "Thinking stopped at the 60 s limit".
 - **Answer now** (`POST /api/assistant/conversations/{id}/answer-now`) does the same at once.
 - An empty answer is asked for once more without thinking. If that is empty too, the chat says "The model gave no answer" with Retry. There is never an empty bubble.
+
+### Strata
+
+[Strata](https://github.com/Niko1221/Strata) (MIT) is a local model server built for mixture of experts models. The experts that fit stay on the graphics card, the rest run from RAM and the drive. That lets a 10 GB card run Qwen4 35B-A3B, a 35B model with 3B active per token. Stonks talks to it through the OpenAI API, like vLLM.
+
+```mermaid
+flowchart LR
+    S[Stonks assistant] -->|/v1/chat/completions| T[Strata 127.0.0.1:8091]
+    T --> G[RTX card: hot experts]
+    T --> R[RAM and SSD: the other experts]
+```
+
+Set it up on Windows without admin rights:
+
+1. Download `install.ps1` and `SHA256SUMS.txt` from the [latest release](https://github.com/Niko1221/Strata/releases/latest), check the hash, read the script, then run it with `pwsh -File install.ps1`. It installs the Strata Terminal under `%LOCALAPPDATA%\Strata`.
+2. Start the model on loopback, with no picture reader (it saves 0.9 GB of RAM):
+
+   ```powershell
+   strata launch --family qwen4-35b-a3b --model Compact --context 32k --vision off `
+     --access local --port 8091 --no-api-key --save-preset Stonks --yes --no-tui
+   ```
+
+   The first start downloads the engine (0.5 GB) and the model (about 28 GB on disk) and prepares it once.
+3. Keep it running: a hidden per-user scheduled task can run `strata launch --preset Stonks --no-tui --yes` at sign-in. `strata launch --stop --preset Stonks` stops it.
+4. Point Stonks at it in `.env`: `STONKS_ASSISTANT_BASE_URL=http://127.0.0.1:8091/v1` and `STONKS_ASSISTANT_MODEL=qwen4`.
+
+Pick the pack by graphics memory: Compact for a 10 to 16 GB card, Balanced for 24 GB, Ultra for 32 GB. Port 8080 is Strata's default; use another port when it is taken.
+
+Measured on 2026-12-18 on an RTX 3080 10 GB with 31 GB RAM (Strata 0.2.34, engine 0.1.84, CUDA 13), against Gemma 4 12B on Ollama 0.40.21 on the same card:
+
+| | Qwen4 35B-A3B Compact on Strata | Gemma 4 12B on Ollama |
+|---|---|---|
+| Reading a 2,200 token prompt | about 730 tokens/s | about 1,280 tokens/s |
+| Writing | 62 to 84 tokens/s | 120 to 128 tokens/s |
+| Graphics memory | about 7.7 GB | about 8.7 GB |
+| RAM | about 13 GB | under 1 GB |
+| Eval (`stonks assistant eval`), thinking off | 9 of 11 | 10 of 11 |
+| Eval, thinking on | 11 of 11 | 10 of 11 |
+
+Gemma stays the shipped default: it is faster, needs little RAM and scored higher with thinking off, the default. Qwen4 did best with thinking on. Each eval ran once.
+
+Tool calls work in the OpenAI format, streamed and whole, with thinking on and off. Strata maps `reasoning_effort` `"none"` to no thinking and `"medium"` to its `high` level. The status shows Thinking for `qwen4` from its catalog entry, since Stonks does not probe an OpenAI endpoint.
+
+Watch the RAM. Strata keeps about 13 GB of RAM for the experts that do not fit the card. Next to the WSL stack (18 GB) that leaves Windows with little, so stop one before a heavy job. Ollama can stay installed as the fallback: set the base URL back to `http://127.0.0.1:11434/v1` and the model to `gemma`.
 
 ### Model switching
 

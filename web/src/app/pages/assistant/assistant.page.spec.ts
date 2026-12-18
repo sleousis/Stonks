@@ -175,6 +175,46 @@ describe('AssistantPage', () => {
     expect(el.querySelector('[data-copy="C-OFF-1"]')?.textContent).toBe(COPY['C-OFF-1']);
   });
 
+  it('CHAT-PHONE-17: opened offline with no answer from the server, the cached chats still show', async () => {
+    online.set(false);
+    assistant['shellStatus'] = vi.fn(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    await mount();
+    expect(el.querySelector('app-error-state')).toBeNull();
+    expect(el.querySelector('[data-region="list"]')).not.toBeNull();
+    expect(el.textContent).toContain('Main drawdown');
+    expect(el.querySelector('[data-copy="C-OFF-1"]')).not.toBeNull();
+  });
+
+  it('CHAT-PHONE-17: back online it asks again at once and keeps the chats, with no error in between', async () => {
+    online.set(false);
+    let fail = true;
+    assistant['shellStatus'] = vi.fn(async () => {
+      if (fail) throw new TypeError('Failed to fetch');
+      return shell;
+    });
+    await mount();
+    expect(assistant['shellStatus']).toHaveBeenCalledTimes(1);
+    fail = false;
+    online.set(true);
+    fixture.detectChanges();
+    expect(el.querySelector('app-error-state')).toBeNull();
+    await settle();
+    expect(assistant['shellStatus']).toHaveBeenCalledTimes(2);
+    expect(el.querySelector('app-error-state')).toBeNull();
+    expect(page.phase()).toBe('ready');
+    expect(el.querySelector('[data-copy="C-OFF-1"]')).toBeNull();
+  });
+
+  it('CHAT-PHONE-17: online with no answer from the server is still the error state', async () => {
+    assistant['shellStatus'] = vi.fn(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    await mount();
+    expect(el.querySelector('app-error-state')).not.toBeNull();
+  });
+
   it('CHAT-PRIV-1: a remote model shows C-STATE-3; an admin gets Accept', async () => {
     shell = status({ remoteModel: 'gpu.example.net', isAdmin: true, role: 'admin' });
     await mount();

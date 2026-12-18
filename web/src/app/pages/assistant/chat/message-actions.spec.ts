@@ -1,17 +1,20 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
+import { ConnectivityService } from '../../../core/pwa/connectivity.service';
+
 import { ANNOUNCER } from '../contracts';
 import { COPY } from './copy';
 import { MessageActions } from './message-actions';
 import { ReadAloud } from './read-aloud';
 
-function mount(inputs: Record<string, unknown> = {}, reader?: Partial<ReadAloud>) {
+function mount(inputs: Record<string, unknown> = {}, reader?: Partial<ReadAloud>, online = true) {
   const said: string[] = [];
   TestBed.configureTestingModule({
     providers: [
       { provide: ANNOUNCER, useValue: { announce: (t: string) => said.push(t) } },
       ...(reader ? [{ provide: ReadAloud, useValue: reader }] : []),
+      { provide: ConnectivityService, useValue: { online: signal(online) } },
     ],
   });
   const f = TestBed.createComponent(MessageActions);
@@ -245,5 +248,22 @@ describe('MessageActions', () => {
     button(el, 'Cancel').click();
     f.detectChanges();
     expect(el.querySelector('app-save-to-journal')).toBeNull();
+  });
+
+  it('CHAT-PHONE-17: offline the answer is read-only; Copy works, feedback and More actions wait', () => {
+    const { f, el } = mount({}, undefined, false);
+    expect(button(el, 'Copy').disabled).toBe(false);
+    expect(button(el, 'Copy as Markdown').disabled).toBe(false);
+    expect((el.querySelector('[aria-label="Good answer"]') as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect((el.querySelector('[aria-label="Bad answer"]') as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    button(el, 'More').click();
+    f.detectChanges();
+    expect(button(el, 'Answer again').disabled).toBe(true);
+    expect(button(el, 'Copy to a new chat').disabled).toBe(true);
+    expect(el.textContent).toContain(COPY['C-OFF-READ']);
   });
 });
