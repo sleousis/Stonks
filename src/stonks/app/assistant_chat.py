@@ -1938,6 +1938,11 @@ class AssistantChatService(
         self.store.update_message(mid, meta=meta)
         if ending == "answered":
             self.maybe_title(plan.conversation_id, plan.owner_id)
+        try:
+            opted_in = bool(self.store.prefs(plan.owner_id)["notify_on_ready"])
+        except Exception as exc:  # a notice never harms the turn
+            _log.warning("assistant.ready_prefs_failed", error=type(exc).__name__)
+            opted_in = False
         self.ready_notices.after_turn(
             owner=plan.owner_id,
             conversation_id=plan.conversation_id,
@@ -1945,7 +1950,7 @@ class AssistantChatService(
             turn_id=plan.turn_id,
             ending=ending,
             drafts=len(state.draft_ids),
-            opted_in=bool(self.store.prefs(plan.owner_id)["notify_on_ready"]),
+            opted_in=opted_in,
             open_streams=self._streams.get(plan.owner_id, 0),
         )
 

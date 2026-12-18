@@ -1,0 +1,10 @@
+kind = "new"
+link = "/assistant"
+
+[title]
+en = "Share text or a link to the assistant"
+el = "Μοιραστείτε κείμενο ή σύνδεσμο με τον βοηθό"
+
+[body]
+en = "If you added Stonks to your phone's home screen, share text or a link from another app and pick Stonks. A new chat opens with it in the message box, ready for you to read and send."
+el = "Αν έχετε προσθέσει το Stonks στην αρχική οθόνη του κινητού, μοιραστείτε κείμενο ή σύνδεσμο από άλλη εφαρμογή και επιλέξτε Stonks. Ανοίγει μια νέα συζήτηση με αυτό στο πλαίσιο μηνύματος, έτοιμο να το διαβάσετε και να το στείλετε."
