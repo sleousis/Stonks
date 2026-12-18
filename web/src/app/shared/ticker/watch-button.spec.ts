@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
-import { TRADER } from '../../../testing/auth-fixtures';
+import { TRADER, VIEWER } from '../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { WatchButton } from './watch-button';
 
@@ -25,7 +25,7 @@ describe('WatchButton (REQ-UX-NAV-10)', () => {
 
   afterEach(() => http.verify());
 
-  async function render(me: typeof TRADER | null) {
+  async function render(me: typeof TRADER | null, compact = false) {
     if (me) {
       const session = TestBed.inject(SessionService);
       const loading = session.load();
@@ -34,6 +34,7 @@ describe('WatchButton (REQ-UX-NAV-10)', () => {
     }
     const fixture = TestBed.createComponent(WatchButton);
     fixture.componentRef.setInput('ticker', 'MSFT.US');
+    fixture.componentRef.setInput('compact', compact);
     fixture.detectChanges();
     (await nextRequest(http, '/api/watchlists')).flush(page([TECH]));
     await tick();
@@ -72,5 +73,17 @@ describe('WatchButton (REQ-UX-NAV-10)', () => {
   it('shows nothing to someone who cannot change lists', async () => {
     const { el } = await render(null);
     expect(el.querySelector('button')).toBeNull();
+  });
+
+  it('tells a viewer which role watching needs (REQ-UX-ROLE-10)', async () => {
+    const { el } = await render(VIEWER);
+    expect(el.querySelector('button.watch')).toBeNull();
+    expect(el.querySelector('.permission-note')?.textContent).toContain('Watch:');
+  });
+
+  it('keeps a compact row quiet for a viewer, the page says it once', async () => {
+    const { el } = await render(VIEWER, true);
+    expect(el.querySelector('button.watch')).toBeNull();
+    expect(el.querySelector('.permission-note')).toBeNull();
   });
 });

@@ -396,6 +396,11 @@ class ChartFetchService:
     def submit(self, ticker: str, *, owner_id: str | None, today: date | None = None) -> Job:
         """Queue the fetch. The route checks ``lab.run``."""
         name = _compare_tickers([ticker])[0]
+        symbol, _, market = name.rpartition(".")
+        if not symbol or not market:
+            raise ValidationError(
+                f"{name} does not name its market: write it like AAPL.US or VOD.LSE"
+            )
         self._ctx.build_source(None)  # fail fast when it isn't configured
         self._runner.check_submit(CHART_FETCH_JOB, owner_id)  # before the quota is charged
         if owner_id is not None:

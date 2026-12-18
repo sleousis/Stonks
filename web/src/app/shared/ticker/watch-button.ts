@@ -1,21 +1,23 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 
 import { SessionService } from '../../core/auth/session.service';
-import { t } from '../../core/i18n/translate';
+import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
+import { PermissionNote } from '../ui/permission-note';
 
 /**
  * One tap to watch a ticker (REQ-UX-NAV-10): it goes on the picked
  * watchlist, else your first one, and a list starts when you have none. A
  * second tap takes it off that list. People who cannot change lists
- * (viewers) see nothing.
+ * (viewers) read which role it needs instead (REQ-UX-ROLE-10), except in
+ * compact rows, where the page around them says it once.
  *
  *   <app-watch-button [ticker]="row.ticker" compact />
  */
 @Component({
   selector: 'app-watch-button',
-  imports: [TranslatePipe],
+  imports: [PermissionNote, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[attr.data-compact]': 'compact() ? "" : null' },
   template: `
@@ -45,6 +47,8 @@ import { WatchlistContextService } from '../../core/watchlists/watchlist-context
           'Your watchlist did not change. Try again.' | t
         }}</span>
       }
+    } @else if (!compact()) {
+      <app-permission-note permission="portfolio.manage" [action]="watchAction" />
     }
   `,
   styles: `
@@ -76,6 +80,7 @@ export class WatchButton {
   private readonly session = inject(SessionService);
   private readonly lists = inject(WatchlistContextService);
 
+  protected readonly watchAction = msg('Watch');
   protected readonly allowed = computed(() => this.session.can('portfolio.manage'));
   protected readonly watching = computed(() => this.lists.watching(this.ticker()));
   protected readonly busy = signal(false);

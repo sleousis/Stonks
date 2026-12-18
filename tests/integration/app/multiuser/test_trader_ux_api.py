@@ -702,3 +702,14 @@ def test_fetch_data_from_a_chart_needs_lab_run(client, people):
     job = got.json()
     assert job["kind"] == "chart_fetch" and got.headers["Location"] == f"/api/jobs/{job['id']}"
     assert job["params"]["ticker"] == "NOPE.US"
+
+
+def test_fetch_data_refuses_a_ticker_without_its_market(client, people):
+    """REQ-UNIV-MKT-10: a ticker that does not name its market (``AAPL``
+    instead of ``AAPL.US``) is a 422 and queues no vendor calls."""
+    for bad in ("x", "AAPL", ".US", "AAPL."):
+        got = client.post(f"/api/charts/{bad}/fetch", headers=people["alice"]["headers"])
+        assert got.status_code == 422, (bad, got.text)
+    jobs = client.get("/api/jobs", headers=people["alice"]["headers"]).json()
+    items = jobs["items"] if isinstance(jobs, dict) else jobs
+    assert not [j for j in items if j["kind"] == "chart_fetch"]
