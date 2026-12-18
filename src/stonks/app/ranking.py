@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field, model_validator
 from stonks.accounts.audit import iso_now
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NeedsJobError, NotFoundError, ValidationError
+from stonks.app.serialize import UtcDatetime
 from stonks.app.universe_access import UniverseAccess
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -61,8 +62,8 @@ class RankingSystemView(BaseModel):
     spec: RankingSpec
     #: How many factors or formulas the tree holds.
     factor_count: int
-    created_at: datetime
-    updated_at: datetime
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
 
 
 class RankingScoresRequest(BaseModel):
