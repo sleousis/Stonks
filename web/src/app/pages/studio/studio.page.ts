@@ -27,6 +27,7 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { say } from './flow/flow-model';
 import { blankSpec } from './rule-spec';
 
 const PAGE_SIZE = 100;
@@ -78,6 +79,8 @@ interface StartOption {
   id: string;
   title: string;
   description: string;
+  /** When the idea fails, for a template. */
+  fails?: string;
 }
 
 /**
@@ -116,9 +119,29 @@ export class StudioPage {
   /** Query param `?step=new` ("New strategy" on the Strategies page) opens the template picker. */
   readonly step = input<string | undefined>(undefined);
 
+  /** The first visit is asked about once per page. */
+  private visitAsked = false;
+
   constructor() {
     effect(() => {
       if (this.step() === 'new' && this.canLab()) this.openCreate();
+    });
+    // A first visit opens a template as a private draft, never a blank page
+    // (REQ-FLOW-START-1). Asking to start something new skips it.
+    effect(() => {
+      if (this.visitAsked || !this.canLab() || this.step() === 'new') return;
+      this.visitAsked = true;
+      this.studio
+        .firstVisit()
+        .then((visit) => {
+          if (visit.draft_id) {
+            void this.router.navigate(['/studio', visit.draft_id], {
+              queryParams: { first: '1' },
+              replaceUrl: true,
+            });
+          }
+        })
+        .catch(() => undefined);
     });
   }
 
@@ -172,8 +195,9 @@ export class StudioPage {
       },
       ...templates.map((tpl) => ({
         id: `t:${tpl.id}`,
-        title: tpl.title,
-        description: tpl.description,
+        title: say(tpl.name) || tpl.title,
+        description: say(tpl.idea) || tpl.description,
+        fails: say(tpl.fails),
       })),
       // Python code only on a server that allows it (NB-08): hidden otherwise.
       ...(this.codeDisabled()
