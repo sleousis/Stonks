@@ -159,6 +159,7 @@ describe('AssistantPage', () => {
     expect(el.querySelector('.chat-head [data-copy="C-TEMP-LINE"]')?.textContent?.trim()).toBe(
       COPY['C-TEMP-LINE'],
     );
+    expect(el.querySelectorAll('[data-copy="C-TEMP-LINE"]')).toHaveLength(1);
   });
 
   it('CHAT-PRIV-9: an open temporary chat keeps its header line and offers no toggle', async () => {

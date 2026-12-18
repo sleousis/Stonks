@@ -27,11 +27,10 @@ describe('EmptyChat', () => {
     expect(el.textContent!.split(COPY['C-NOTICE-1']).length - 1).toBe(1);
   });
 
-  it('CHAT-PRIV-9: the Temporary chat toggle says what it does once pressed', () => {
+  it('CHAT-PRIV-9: the Temporary chat toggle shows its state and asks the page to change it', () => {
     const { el, fixture } = render({ starters: STARTERS });
     const toggle = el.querySelector<HTMLButtonElement>('[data-copy="C-TEMP-TOGGLE"]')!;
     expect(toggle.getAttribute('aria-pressed')).toBe('false');
-    expect(el.querySelector('[data-copy="C-TEMP-LINE"]')).toBeNull();
     let asked: boolean | null = null;
     fixture.componentInstance.temporaryChange.subscribe((v) => (asked = v));
     toggle.click();
@@ -39,8 +38,8 @@ describe('EmptyChat', () => {
     fixture.componentRef.setInput('temporary', true);
     fixture.detectChanges();
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
-    expect(toggle.getAttribute('aria-describedby')).toBe('temp-line');
-    expect(el.querySelector('#temp-line')?.textContent?.trim()).toBe(COPY['C-TEMP-LINE']);
+    // the header says what it means, once (assistant.page.spec)
+    expect(el.querySelector('[data-copy="C-TEMP-LINE"]')).toBeNull();
   });
 
   it('CHAT-STATE-3: the first visit shows the one-time card holding the notice, and Got it dismisses it', () => {

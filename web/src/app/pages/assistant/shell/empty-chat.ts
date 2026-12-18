@@ -43,7 +43,6 @@ import { t } from '../../../core/i18n/translate';
             class="filter-pill temp"
             data-copy="C-TEMP-TOGGLE"
             [attr.aria-pressed]="temporary()"
-            [attr.aria-describedby]="temporary() ? 'temp-line' : null"
             (click)="temporaryChange.emit(!temporary())"
           >
             <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -66,9 +65,6 @@ import { t } from '../../../core/i18n/translate';
             </svg>
             {{ tempToggle }}
           </button>
-          @if (temporary()) {
-            <p id="temp-line" class="notice" data-copy="C-TEMP-LINE">{{ tempLine }}</p>
-          }
         }
       </div>
       @if (starters().length) {
@@ -179,7 +175,7 @@ export class EmptyChat {
   readonly disabledReason = input<string | null>(null);
   readonly pick = output<string>();
   readonly dismissFirst = output<void>();
-  /** The next chat is temporary (CHAT-PRIV-9): the toggle shows it pressed. */
+  /** The next chat is temporary (CHAT-PRIV-9): the toggle shows it pressed, the header says what it means. */
   readonly temporary = input(false);
   /** Only a chat not made yet can be made temporary. */
   readonly offerTemporary = input(true);
@@ -193,7 +189,6 @@ export class EmptyChat {
   protected readonly firstBody = COPY['C-FIRST-1-BODY'];
   protected readonly gotIt = COPY['C-FIRST-1-BUTTON'];
   protected readonly tempToggle = COPY['C-TEMP-TOGGLE'];
-  protected readonly tempLine = COPY['C-TEMP-LINE'];
 
   /**
    * A starter in the console language. The server's starters are English
