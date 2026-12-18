@@ -225,4 +225,25 @@ describe('MessageActions', () => {
     expect(writes).toEqual(['https://stonks.example/assistant/c1?m=7']);
     expect(said).toContain('Link copied');
   });
+
+  it('CHAT-MSG-10: Save to journal shows only when you may write the journal', () => {
+    const { f, el } = mount();
+    button(el, 'More').click();
+    f.detectChanges();
+    expect(button(el, 'Save to journal')).toBeUndefined();
+  });
+
+  it('CHAT-MSG-10: Save to journal opens the form under the answer', () => {
+    const { f, el } = mount({ journalId: 42, markdown: 'AAPL.US looks strong.' });
+    button(el, 'More').click();
+    f.detectChanges();
+    button(el, 'Save to journal').click();
+    f.detectChanges();
+    expect(el.querySelector('app-save-to-journal')).toBeTruthy();
+    const ticker = el.querySelector<HTMLInputElement>('app-save-to-journal input.input');
+    expect(ticker?.value).toBe('AAPL.US');
+    button(el, 'Cancel').click();
+    f.detectChanges();
+    expect(el.querySelector('app-save-to-journal')).toBeNull();
+  });
 });

@@ -18,6 +18,7 @@ import { TcaSummary } from '../trades/tca-summary';
 import { TradeJournal } from '../trades/trade-journal';
 import { JournalCalendar } from './journal-calendar';
 import { JournalMistakes } from './journal-mistakes';
+import { JournalNotes } from './journal-notes';
 import { JournalPlaybooks } from './journal-playbooks';
 import { JournalResults } from './journal-results';
 import { JournalTrades } from './journal-trades';
@@ -25,7 +26,7 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BookStamp } from '../../shared/ui/book-stamp';
 
-export type JournalView = 'trades' | 'calendar' | 'results' | 'playbooks' | 'costs';
+export type JournalView = 'trades' | 'calendar' | 'results' | 'playbooks' | 'notes' | 'costs';
 
 const VIEWS: readonly { value: JournalView; label: string }[] = [
   { value: 'trades', label: msg('Trades') },
@@ -33,6 +34,8 @@ const VIEWS: readonly { value: JournalView; label: string }[] = [
   { value: 'calendar', label: msg('P&L calendar') },
   { value: 'results', label: msg('Results') },
   { value: 'playbooks', label: msg('Playbooks') },
+  // Answers saved from the assistant, on a ticker or a playbook (CHAT-MSG-10).
+  { value: 'notes', label: msg('Notes') },
   // What trading cost, folded in from the old Trade costs page (F16).
   { value: 'costs', label: msg('Costs') },
 ];
@@ -46,14 +49,16 @@ const STANDFIRST: Record<JournalView, string> = {
   calendar: msg('What each day made or lost, from the trades that closed on it.'),
   results: msg('Your results split by plan, tag and mistake.'),
   playbooks: msg('The setups you trade, and how each one does.'),
+  notes: msg('What you saved from the assistant about a ticker or a playbook.'),
   costs: msg('What your orders cost against the price when they were decided.'),
 };
 
 /**
  * The journal (roadmap 23.3): round trips built from fills, the P&L
  * calendar, results split by what you wrote about each trade, your
- * playbooks, and what trading cost (the old Trade costs page, F16). The
- * view is kept in `?tab=`; the older `?view=` still opens one.
+ * playbooks, notes saved from the assistant (CHAT-MSG-10), and what
+ * trading cost (the old Trade costs page, F16). The view is kept in
+ * `?tab=`; the older `?view=` still opens one.
  */
 @Component({
   selector: 'app-journal-page',
@@ -71,6 +76,7 @@ const STANDFIRST: Record<JournalView, string> = {
     JournalCalendar,
     JournalResults,
     JournalPlaybooks,
+    JournalNotes,
     TcaSummary,
     TradeJournal,
   ],
@@ -122,6 +128,9 @@ const STANDFIRST: Record<JournalView, string> = {
             @case ('playbooks') {
               <app-journal-playbooks />
             }
+            @case ('notes') {
+              <app-journal-notes />
+            }
             @case ('costs') {
               <div class="section-stack">
                 <app-tca-summary #summary />
@@ -134,10 +143,15 @@ const STANDFIRST: Record<JournalView, string> = {
         </div>
       }
       @case ('none') {
-        <app-no-book
-          importCsv
-          [message]="'Your journal fills in once you have a portfolio and it has traded.' | t"
-        />
+        <!-- Notes are yours, not a portfolio's: they open without one (CHAT-MSG-10). -->
+        @if (shown() === 'notes') {
+          <div class="view"><app-journal-notes /></div>
+        } @else {
+          <app-no-book
+            importCsv
+            [message]="'Your journal fills in once you have a portfolio and it has traded.' | t"
+          />
+        }
       }
       @default {
         <app-loading-state [label]="'Loading your portfolios' | t" [rows]="4" />

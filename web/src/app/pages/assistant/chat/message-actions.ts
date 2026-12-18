@@ -17,6 +17,7 @@ import { copyText } from '../../../shared/ui/copy-button';
 import { ANNOUNCER } from '../contracts';
 import { COPY } from './copy';
 import { ReadAloud } from './read-aloud';
+import { SaveToJournal } from './save-to-journal';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
 
@@ -38,14 +39,15 @@ export interface FeedbackChoice {
  * Actions under a finished answer (CHAT-MSG-2, CHAT-MSG-3, CHAT-FB-1): Copy,
  * Copy as Markdown, feedback, and More. More opens a sheet with every action
  * in one column (copy, answer again, answer again with another model
- * CHAT-MSG-9, read aloud CHAT-MSG-11, copy link CHAT-MSG-15, copy to a new
- * chat, feedback), 44 px rows on a touch screen (CHAT-PHONE-8). While the
- * answer is read aloud a Stop reading button sits in the row. A long press on the answer opens the same
- * sheet, and More is its visible button (CHAT-PHONE-13). Always reachable by
- * keyboard; Escape closes the sheet and returns to More.
+ * CHAT-MSG-9, read aloud CHAT-MSG-11, copy link CHAT-MSG-15, save to journal
+ * CHAT-MSG-10, copy to a new chat, feedback), 44 px rows on a touch screen
+ * (CHAT-PHONE-8). While the answer is read aloud a Stop reading button sits
+ * in the row. A long press on the answer opens the same sheet, and More is
+ * its visible button (CHAT-PHONE-13). Always reachable by keyboard; Escape
+ * closes the sheet and returns to More.
  */
 @Component({
-  imports: [TranslatePipe],
+  imports: [TranslatePipe, SaveToJournal],
   selector: 'app-message-actions',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -138,6 +140,11 @@ export interface FeedbackChoice {
             {{ 'Copy link' | t }}
           </button>
         }
+        @if (journalId() !== null) {
+          <button type="button" class="act row" (click)="openJournal()">
+            {{ 'Save to journal' | t }}
+          </button>
+        }
         <button type="button" class="act row" (click)="pick('branch')">
           {{ 'Copy to a new chat' | t }}
         </button>
@@ -158,6 +165,13 @@ export interface FeedbackChoice {
           {{ 'Bad answer' | t }}
         </button>
       </div>
+    }
+    @if (journaling(); as id) {
+      <app-save-to-journal
+        [messageId]="id"
+        [markdown]="markdown()"
+        (closed)="journaling.set(null)"
+      />
     }
     @if (asking()) {
       <form class="fb" (submit)="$event.preventDefault(); sendNote()">
@@ -288,6 +302,8 @@ export class MessageActions {
   readonly lang = input<string | null>(null);
   /** A link that opens the chat at this answer (CHAT-MSG-15). */
   readonly link = input<string | null>(null);
+  /** The answer's stored id when you may save it to the journal (CHAT-MSG-10); null: no Save. */
+  readonly journalId = input<number | null>(null);
   readonly act = output<MessageAction>();
   /** Answer again with this model id, for this one version (CHAT-MSG-9). */
   readonly regenerateWith = output<string>();
@@ -308,6 +324,8 @@ export class MessageActions {
   protected readonly copied = signal<'plain' | 'md' | null>(null);
   readonly more = signal(false);
   protected readonly asking = signal(false);
+  /** The answer being saved to the journal, while its form is open. */
+  protected readonly journaling = signal<number | null>(null);
   protected readonly note = signal('');
   protected readonly share = signal(false);
 
@@ -396,6 +414,11 @@ export class MessageActions {
 
   protected stopReading(): void {
     this.reader.stop();
+  }
+
+  protected openJournal(): void {
+    this.more.set(false);
+    this.journaling.set(this.journalId());
   }
 
   protected async copyLink(href: string): Promise<void> {

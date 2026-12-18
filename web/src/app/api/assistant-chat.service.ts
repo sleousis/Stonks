@@ -16,6 +16,7 @@ import {
   markAssistantConversationSeen,
   refreshAssistantFigures,
   regenerateAssistantAnswer,
+  saveAssistantAnswerToJournal,
   releaseAssistantQueue,
   releaseAssistantQueueItem,
   removeAssistantQueueItem,
@@ -33,6 +34,7 @@ import {
 import type {
   ConversationDetailView,
   FeedbackSet,
+  JournalSave,
   MessageSend,
   AssistantResumeRequest,
   SuggestedOrderStatusView,
@@ -137,6 +139,17 @@ export class AssistantChatService {
 
   feedback(messageId: number, body: FeedbackSet) {
     return unwrap(setAssistantFeedback({ path: { message_id: messageId }, body }));
+  }
+
+  /** The whole answer as a journal note on a ticker or a playbook (CHAT-MSG-10). */
+  saveToJournal(messageId: number, body: JournalSave) {
+    return unwrap(
+      saveAssistantAnswerToJournal({
+        path: { message_id: messageId },
+        body,
+        headers: SILENT_HEADERS,
+      }),
+    );
   }
 
   toolResult(toolCallId: string) {

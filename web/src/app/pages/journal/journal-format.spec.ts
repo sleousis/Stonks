@@ -80,6 +80,7 @@ describe('journal format', () => {
 
   it('reads the view from the address, falling back to Trades', () => {
     expect(journalView('playbooks')).toBe('playbooks');
+    expect(journalView('notes')).toBe('notes');
     expect(journalView('nonsense')).toBe('trades');
     expect(journalView(undefined)).toBe('trades');
   });

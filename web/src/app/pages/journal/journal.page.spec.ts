@@ -8,6 +8,7 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { TcaSummary } from '../trades/tca-summary';
 import { TradeJournal } from '../trades/trade-journal';
 import { JournalCalendar } from './journal-calendar';
+import { JournalNotes } from './journal-notes';
 import { JournalPlaybooks } from './journal-playbooks';
 import { JournalResults } from './journal-results';
 import { JournalTrades } from './journal-trades';
@@ -21,6 +22,8 @@ class CalendarStub {}
 class ResultsStub {}
 @Component({ selector: 'app-journal-playbooks', template: 'playbooks view' })
 class PlaybooksStub {}
+@Component({ selector: 'app-journal-notes', template: 'notes view' })
+class NotesStub {}
 @Component({ selector: 'app-tca-summary', template: 'cost totals', exportAs: 'tcaSummary' })
 class SummaryStub {
   readonly noTrades = signal(false);
@@ -74,7 +77,7 @@ describe('JournalPage', () => {
   it('names the P&L calendar apart from the market calendar, and has a Costs tab (F29, F16)', () => {
     const el = render();
     const tabs = [...el.querySelectorAll('[role="tab"]')].map((t) => t.textContent?.trim());
-    expect(tabs).toEqual(['Trades', 'P&L calendar', 'Results', 'Playbooks', 'Costs']);
+    expect(tabs).toEqual(['Trades', 'P&L calendar', 'Results', 'Playbooks', 'Notes', 'Costs']);
     // BOOKS-X-1: the portfolio's PAPER or LIVE stamp sits next to the title.
     expect(el.querySelector('app-page-header .title-row app-book-stamp')).not.toBeNull();
   });
@@ -101,5 +104,48 @@ describe('JournalPage', () => {
     expect(el.textContent).toContain('trades view');
     expect(el.textContent).toContain('Trades CSV');
     expect(el.textContent).not.toContain('Costs CSV');
+  });
+});
+
+describe('JournalPage without a portfolio', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        ...provideApi(),
+        provideHttpClientTesting(),
+        {
+          provide: PortfolioContextService,
+          useValue: {
+            state: () => 'ready',
+            noBook: () => true,
+            selectedId: computed(() => null),
+            current: () => null,
+            query: () => ({}),
+          },
+        },
+      ],
+    });
+    TestBed.overrideComponent(JournalPage, {
+      remove: { imports: [JournalNotes] },
+      add: { imports: [NotesStub] },
+    });
+  });
+
+  it('CHAT-MSG-10: still opens your notes, which belong to you and not a portfolio', () => {
+    const fixture = TestBed.createComponent(JournalPage);
+    fixture.componentRef.setInput('tab', 'notes');
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('notes view');
+    expect(el.querySelector('app-no-book')).toBeNull();
+  });
+
+  it('shows the way to a portfolio on the other views', () => {
+    const fixture = TestBed.createComponent(JournalPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-no-book')).not.toBeNull();
+    expect(el.textContent).not.toContain('notes view');
   });
 });

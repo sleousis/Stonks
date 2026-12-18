@@ -5,7 +5,8 @@ answers 202, and the answer streams on the conversation's event stream
 (AG-UI events over SSE, ``GET /conversations/{id}/events``). Only the stop
 route cancels a turn; a dropped connection never does.
 
-Every route needs ``data.read`` (admin routes need settings permissions)
+Every route needs ``data.read`` (admin routes need settings permissions,
+Save to journal needs ``portfolio.manage``)
 and only ever sees the signed-in person's own chats, skills and
 attachments: anyone else's id answers 404, admins included.
 """
@@ -39,6 +40,8 @@ from stonks.app.assistant_views import (
     DefaultModelSet,
     EvalCandidateView,
     FeedbackSet,
+    JournalSave,
+    JournalSavedView,
     MentionPage,
     MessageSend,
     MessageView,
@@ -515,6 +518,22 @@ async def set_feedback(
     """Thumbs up or down on an answer, with an optional note. Share for
     review freezes a copy for the admins' eval set."""
     return services.assistant_chat.feedback(principal, message_id, body)
+
+
+@router.post(
+    "/messages/{message_id}/journal",
+    status_code=201,
+    response_model=JournalSavedView,
+    operation_id="saveAssistantAnswerToJournal",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+async def save_to_journal(
+    message_id: int, body: JournalSave, services: ServicesDep, principal: PrincipalDep
+) -> JournalSavedView:
+    """Save the whole answer as a journal note on one ticker or one of your
+    playbooks, with the sources its figures were checked against and the
+    as-of time of that data (CHAT-MSG-10)."""
+    return services.assistant_chat.save_to_journal(principal, message_id, body)
 
 
 @router.get(

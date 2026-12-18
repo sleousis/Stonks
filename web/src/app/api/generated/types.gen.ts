@@ -11257,6 +11257,44 @@ export type JournalNoteView = {
 };
 
 /**
+ * JournalSave
+ *
+ * Save an answer to the journal on one ticker or one of your playbooks (CHAT-MSG-10).
+ */
+export type JournalSave = {
+    /**
+     * Playbookid
+     */
+    playbookId?: string | null;
+    /**
+     * Ticker
+     */
+    ticker?: string | null;
+};
+
+/**
+ * JournalSavedView
+ */
+export type JournalSavedView = {
+    /**
+     * Noteid
+     */
+    noteId: string;
+    /**
+     * Subject
+     */
+    subject: string;
+    /**
+     * Subjectkind
+     */
+    subjectKind: 'ticker' | 'playbook';
+    /**
+     * Subjectname
+     */
+    subjectName: string;
+};
+
+/**
  * JournalTradeDetailView
  *
  * A whole trade: every leg and its review.
@@ -27440,6 +27478,85 @@ export type StyleExposureSettings = {
 };
 
 /**
+ * SubjectNoteSourceView
+ *
+ * Stonks data a figure in the saved answer was checked against.
+ */
+export type SubjectNoteSourceView = {
+    /**
+     * As Of
+     *
+     * ISO UTC time of that data, when known
+     */
+    as_of: string | null;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Tool
+     */
+    tool: string;
+};
+
+/**
+ * SubjectNoteView
+ *
+ * A note on a ticker or a playbook, such as an assistant answer saved
+ * with Save to journal (CHAT-MSG-10).
+ */
+export type SubjectNoteView = {
+    /**
+     * As Of
+     *
+     * ISO UTC time of the newest data the note rests on
+     */
+    as_of: string | null;
+    /**
+     * Body
+     *
+     * markdown, as the assistant wrote it
+     */
+    body: string;
+    /**
+     * Conversation Id
+     */
+    conversation_id?: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Message Id
+     */
+    message_id?: number | null;
+    /**
+     * Sources
+     */
+    sources: Array<SubjectNoteSourceView>;
+    /**
+     * Subject
+     *
+     * the ticker, or the playbook id
+     */
+    subject: string;
+    /**
+     * Subject Kind
+     */
+    subject_kind: 'ticker' | 'playbook';
+    /**
+     * Subject Name
+     *
+     * the ticker, or the playbook's name
+     */
+    subject_name: string;
+};
+
+/**
  * SubscribeRequest
  */
 export type SubscribeRequest = {
@@ -35697,6 +35814,52 @@ export type SetAssistantFeedbackResponses = {
 };
 
 export type SetAssistantFeedbackResponse = SetAssistantFeedbackResponses[keyof SetAssistantFeedbackResponses];
+
+export type SaveAssistantAnswerToJournalData = {
+    body: JournalSave;
+    path: {
+        /**
+         * Message Id
+         */
+        message_id: number;
+    };
+    query?: never;
+    url: '/api/assistant/messages/{message_id}/journal';
+};
+
+export type SaveAssistantAnswerToJournalErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SaveAssistantAnswerToJournalError = SaveAssistantAnswerToJournalErrors[keyof SaveAssistantAnswerToJournalErrors];
+
+export type SaveAssistantAnswerToJournalResponses = {
+    /**
+     * Successful Response
+     */
+    201: JournalSavedView;
+};
+
+export type SaveAssistantAnswerToJournalResponse = SaveAssistantAnswerToJournalResponses[keyof SaveAssistantAnswerToJournalResponses];
 
 export type RegenerateAssistantAnswerData = {
     body: RegenerateRequest;
@@ -47034,6 +47197,104 @@ export type ListCostlyMistakesResponses = {
 };
 
 export type ListCostlyMistakesResponse = ListCostlyMistakesResponses[keyof ListCostlyMistakesResponses];
+
+export type ListJournalNotesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Ticker
+         */
+        ticker?: string | null;
+        /**
+         * Playbook Id
+         */
+        playbook_id?: string | null;
+    };
+    url: '/api/journal/notes';
+};
+
+export type ListJournalNotesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListJournalNotesError = ListJournalNotesErrors[keyof ListJournalNotesErrors];
+
+export type ListJournalNotesResponses = {
+    /**
+     * Response Listjournalnotes
+     *
+     * Successful Response
+     */
+    200: Array<SubjectNoteView>;
+};
+
+export type ListJournalNotesResponse = ListJournalNotesResponses[keyof ListJournalNotesResponses];
+
+export type DeleteJournalNoteData = {
+    body?: never;
+    path: {
+        /**
+         * Note Id
+         */
+        note_id: string;
+    };
+    query?: never;
+    url: '/api/journal/notes/{note_id}';
+};
+
+export type DeleteJournalNoteErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DeleteJournalNoteError = DeleteJournalNoteErrors[keyof DeleteJournalNoteErrors];
+
+export type DeleteJournalNoteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteJournalNoteResponse = DeleteJournalNoteResponses[keyof DeleteJournalNoteResponses];
 
 export type ListOrphanedJournalReviewsData = {
     body?: never;

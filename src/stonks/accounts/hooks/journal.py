@@ -11,7 +11,11 @@ from stonks.accounts.hooks.base import AccountDataHook, EraseContext
 
 class JournalHook(AccountDataHook):
     area = "journal"
-    personal: ClassVar[tuple[tuple[str, str], ...]] = (("journal_playbooks", "owner_id"),)
+    personal: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("journal_playbooks", "owner_id"),
+        # Notes on a ticker or a playbook, such as saved assistant answers (CHAT-MSG-10).
+        ("journal_subject_notes", "owner_id"),
+    )
     portfolio_text: ClassVar[tuple[str, ...]] = (
         "trade_labels",
         "trade_annotations",
