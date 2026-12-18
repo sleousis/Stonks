@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "Long assistant answers stay smooth"
+el = "Οι μεγάλες απαντήσεις του βοηθού μένουν ομαλές"
+
+[body]
+en = "A long answer from the assistant now appears as smoothly at the end as at the start."
+el = "Μια μεγάλη απάντηση του βοηθού εμφανίζεται πλέον το ίδιο ομαλά στο τέλος όσο και στην αρχή."
