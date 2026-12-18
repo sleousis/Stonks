@@ -15,9 +15,9 @@ machine: ``ci-linux`` for the GitHub runner, ``local-<system>`` for a PC.
   and warn past 5 seconds (REQ-OPS-PERF-2).
 - ``ingest`` fails it past 1.5 times (REQ-DATA-STORE-16).
 - ``screener`` (every screen metric on 5,000 synthetic tickers,
-  ``tools/screener_bench.py``) warns past 1.5 times its baseline or past 2
-  seconds (REQ-UNIV-SCR-12). It turns blocking once CI has stored its
-  baseline, as a new case always does.
+  ``tools/screener_bench.py``) fails it past 1.5 times its baseline and
+  warns past 2 seconds (REQ-UNIV-SCR-12). Until CI stores its baseline it
+  passes as new, like any new case.
 - ``risk``, ``tickets``, ``registry`` and the two ``preview`` cases only
   warn, past 1.5 times or past their own budget (REQ-PORT-RULE-23,
   REQ-EXEC-TKT-17, REQ-STRAT-LIM-10, REQ-EXEC-MAN-19, owner decision
@@ -226,8 +226,7 @@ CASES: tuple[Case, ...] = (
     Case("tick_20_portfolios", 1.25, blocks=True, budget=5.0, measure=_tick_20_portfolios),
     Case("tick_full", 1.5, blocks=False, budget=300.0, measure=_tick_full),
     Case("ingest", 1.5, blocks=True, budget=None, measure=_ingest),
-    # warns until CI stores its baseline, then blocks (REQ-UNIV-SCR-12)
-    Case("screener", 1.5, blocks=False, budget=2.0, measure=_screener),
+    Case("screener", 1.5, blocks=True, budget=2.0, measure=_screener),  # REQ-UNIV-SCR-12
     Case("risk", 1.5, blocks=False, budget=1.0, measure=_risk),
     Case("tickets", 1.5, blocks=False, budget=2.0, measure=_tickets),
     Case("registry", 1.5, blocks=False, budget=1.0, measure=_registry),

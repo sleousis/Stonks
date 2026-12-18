@@ -368,9 +368,21 @@
   font-size: var(--text-sm);
 }
 
+// The label carries the press area. The box itself is 24 px, the smallest
+// target WCAG 2.5.8 allows, so it passes with any neighbour.
+.pick-hit {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  min-height: 24px;
+  cursor: pointer;
+}
+
 .pick {
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  cursor: pointer;
 }
 
 @include bp.phone {
@@ -395,10 +407,10 @@
     }
   }
 
-  // a full 44 px target around the checkbox on a phone card
-  .pick {
-    width: 24px;
-    height: 24px;
-    margin: 10px;
+  // a full 44 px press area around the checkbox on a phone card
+  .pick-hit {
+    width: 44px;
+    height: 44px;
+    margin-inline-start: -10px;
   }
 }

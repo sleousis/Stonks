@@ -532,13 +532,16 @@
             [busy]="running()"
           >
             <ng-template appCell="pick" [appCellOf]="r.rows" let-row>
-              <input
-                type="checkbox"
-                class="pick"
-                [checked]="isPicked(row.ticker)"
-                [attr.aria-label]="'Pick {ticker}' | t: { ticker: row.ticker }"
-                (change)="pick(row.ticker, $any($event.target).checked)"
-              />
+              <!-- The label is the press area: 44 px on a phone around a 24 px box. -->
+              <label class="pick-hit">
+                <input
+                  type="checkbox"
+                  class="pick"
+                  [checked]="isPicked(row.ticker)"
+                  [attr.aria-label]="'Pick {ticker}' | t: { ticker: row.ticker }"
+                  (change)="pick(row.ticker, $any($event.target).checked)"
+                />
+              </label>
             </ng-template>
             <ng-template appCell="ticker" [appCellOf]="r.rows" let-row>
               <a class="ticker" [routerLink]="['/charts', row.ticker]">{{ row.ticker }}</a>
