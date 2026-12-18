@@ -56,7 +56,7 @@ The first tax file you make after a year has ended fixes the year's data: the ex
 
 Each file is also kept as it was made, with the settings it used: `GET /api/tax/files`, `stonks tax files`, or **Files made before** on the Tax page. Download one and it is byte for byte the first one. A file that comes out the same is kept once.
 
-Code: `src/stonks/app/tax_files.py`, state migration `123` (`tax_year_data`, `tax_files`).
+Code: `src/stonks/app/tax_files.py`, state migration `126` (`tax_year_data`, `tax_files`).
 
 ## Before you change a setting
 

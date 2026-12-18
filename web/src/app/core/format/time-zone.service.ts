@@ -55,7 +55,10 @@ export class TimeZoneService {
     if (key === this.seen) return;
     this.seen = key;
     this.format.setAccountZone(me.timezone ?? null);
-    if (me.timezone === null && me.via === 'session') void this.fillIn(me.user_id);
+    // A deputy may not save one (REQ-OPS-ABS-2) and reads this device's zone.
+    if (me.timezone === null && me.via === 'session' && me.role !== 'deputy') {
+      void this.fillIn(me.user_id);
+    }
   }
 
   /**

@@ -14,7 +14,8 @@ import type { RoutePermission } from './route-permissions.gen';
  * Step-up (a fresh second factor) is not checked here: the session
  * interceptor asks for a code when the API wants one.
  */
-export type Permission = RoutePermission | 'subscription.auto_enable' | 'killswitch.global';
+export type Permission =
+  RoutePermission | 'subscription.auto_enable' | 'killswitch.global' | 'trading.stop_all';
 
 interface Rule {
   roles: readonly Role[];
@@ -24,7 +25,9 @@ interface Rule {
   sessionOnly?: boolean;
 }
 
-const ALL: readonly Role[] = ['viewer', 'trader', 'admin'];
+const ALL: readonly Role[] = ['viewer', 'trader', 'admin', 'deputy'];
+/** Everyone but the deputy, who only stops trading (REQ-OPS-ABS-2). */
+const USERS: readonly Role[] = ['viewer', 'trader', 'admin'];
 const TRADERS: readonly Role[] = ['trader', 'admin'];
 const ADMINS: readonly Role[] = ['admin'];
 const ALL_SCOPES: readonly ApiScope[] = [
@@ -36,6 +39,7 @@ const ALL_SCOPES: readonly ApiScope[] = [
   'lab_worker',
   'deploy_agent',
   'status_probe',
+  'stop',
 ];
 
 export const POLICY: Readonly<Record<Permission, Rule>> = {
@@ -48,12 +52,15 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   'subscription.auto_enable': { roles: TRADERS, scopes: ['trade'] },
   'connection.manage': { roles: TRADERS, scopes: ['trade'] },
   'lab.run': { roles: TRADERS, scopes: ['lab'] },
+  // Press Stop trading. The deputy may, for every portfolio, and nothing else.
+  'trading.stop': { roles: ['trader', 'admin', 'deputy'], scopes: ['trade', 'stop'] },
+  'trading.stop_all': { roles: ['admin', 'deputy'], scopes: ['admin', 'stop'] },
   'killswitch.user': { roles: TRADERS, scopes: ['trade'] },
   'killswitch.resume': { roles: TRADERS, scopes: ['trade'] },
   'risk.reset': { roles: TRADERS, scopes: ['trade'] },
   'notifications.manage': { roles: TRADERS, scopes: ['trade'] },
   // Your own push devices, Telegram link and quiet hours: they touch only you.
-  'notifications.self': { roles: ALL, scopes: ['read', 'paper', 'trade'] },
+  'notifications.self': { roles: USERS, scopes: ['read', 'paper', 'trade'] },
   'killswitch.global': { roles: ADMINS, scopes: ['admin'] },
   'strategy.promote': { roles: TRADERS, scopes: ['trade', 'admin'] },
   'strategy.go_live': { roles: TRADERS, scopes: ['trade', 'admin'] },
@@ -67,8 +74,8 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   // The people portal: a confirmation email or a test notification for a person.
   'users.support': { roles: ADMINS, scopes: ['admin'] },
   'audit.read': { roles: ADMINS, scopes: ['admin'] },
-  'tokens.manage': { roles: ALL, scopes: ['read'], sessionOnly: true },
-  'tokens.revoke': { roles: ALL, scopes: ALL_SCOPES },
+  'tokens.manage': { roles: USERS, scopes: ['read'], sessionOnly: true },
+  'tokens.revoke': { roles: USERS, scopes: ALL_SCOPES },
   'mfa.recovery_codes': { roles: ALL, scopes: ['read'] },
   'password.change': { roles: ALL, scopes: ['read'] },
   'orders.approve': { roles: TRADERS, scopes: ['trade'], sessionOnly: true },
@@ -81,7 +88,7 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   'settings.manage': { roles: ADMINS, scopes: ['admin'] },
   // Open sign-up: paper portfolios and notify or paper follows for every role
   // (no money moves); the person's own consents, export and deletion.
-  'paper.manage': { roles: ALL, scopes: ['paper', 'trade'] },
+  'paper.manage': { roles: USERS, scopes: ['paper', 'trade'] },
   'account.self': { roles: ALL, scopes: ['read'], sessionOnly: true },
   'account.export': { roles: ALL, scopes: ['read'], sessionOnly: true },
   'account.delete': { roles: ALL, scopes: ['read'], sessionOnly: true },

@@ -149,7 +149,7 @@ RESEARCH_REASON = "Research only"
 def modes_allowed(*, role: str, gate: Gate) -> tuple[str, ...]:
     """The chat modes a person may pick now. A viewer, or a frozen or
     halted desk, stays at research: role and halt limits always win."""
-    if role == "viewer" or gate.research_only:
+    if role in ("viewer", "deputy") or gate.research_only:
         return ("research",)
     return MODES
 

@@ -395,6 +395,9 @@ expect_power_backup = false
 stalled_backfill_minutes = 90
 # A warning when a scheduled data job last succeeded longer ago than this.
 max_data_job_age_days = 4
+# A warning while a portfolio trades real money and no deputy is named, or the
+# deputy has not signed in for this many days (REQ-OPS-ABS-1).
+deputy_sign_in_days = 90
 # A warning when nobody confirmed for this long where the keys are kept
 # (REQ-OPS-ABS-4).
 key_location_confirm_days = 365

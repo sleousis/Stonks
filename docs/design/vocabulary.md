@@ -140,6 +140,7 @@ The Add person form shows one line per role. Trader is chosen first.
 | Viewer | Viewer: sees everything, changes nothing. |
 | Trader | Trader: follows strategies and approves orders on their own portfolios. |
 | Admin | Admin: everything, including people and settings. |
+| Deputy | Deputy: can stop all trading while you are away, and nothing else. |
 
 A viewer reads their line in the account menu, under their name. Traders and admins see only the role word there.
 
@@ -214,6 +215,14 @@ A new account is a Trader with paper money at once. Real money is each trader's 
 | Hypothesis | What edge a strategy exploits and who pays for it, written before the run. A run that registers a strategy and every sweep need one of at least 20 characters. |
 | What could go wrong | The premortem: how the strategy is expected to fail. Needed with the hypothesis. |
 | Lockbox | The last 12 months before today, kept back from every lab run and sweep so a final check sees data nobody tuned on. Only an admin opens it, with a reason. |
+| Practice window, practice end | The months every test of a Studio strategy may read, and their last day. It is fixed when the strategy is made, a year before that day, and only moves forward, by hand. |
+| Check | One new result seen for a strategy. "This strategy was checked 3 times so far." The same test again adds none. |
+| Luck check | A rule strategy's Sharpe beside the best one that as many rules with no skill would show on as many days. Said in words, never as a chance in percent. |
+| Too few trades to judge | Under 30 finished trades or under a year. It stands in place of the yearly return, the Sharpe and the win rate. |
+| Holding the same stocks | Equal parts of the tested stocks, bought on the first day and kept. Never "equal-weight universe" on a rule strategy's result. |
+| More figures | The fold under a rule strategy's result with the Sharpe and everything else. |
+| Already looked at these months | An earlier test read past the practice end, so those months are not new for the final check. |
+| Not needed | A robustness test that has nothing to judge, such as the overfitting tests for a strategy with one setting. Neither passed nor failed. |
 | Open the lockbox | The admin's action on a lab run: the run may read the lockbox, and the reason is recorded. |
 | Lab jobs at once | The fairness cap: each person runs at most 2 lab jobs and queues at most 10 more. Admins are exempt. |
 | Stalled | A lab run whose progress has not moved for 30 minutes. Its owner and the admins get one alert. Nothing stops it. |
@@ -415,6 +424,12 @@ The console speaks English and Greek (owner decision QUAL10, REQ-QUAL-I18N-9). T
 |---|---|
 | Draft, On trial, Approved, Retired | Πρόχειρο, Σε δοκιμή, Εγκεκριμένη, Αποσυρμένη |
 | Alerts only, Paper, Approve each trade, Automatic | Μόνο ειδοποιήσεις, Εικονικά, Έγκριση κάθε συναλλαγής, Αυτόματα |
+| Check, checks so far | Έλεγχος, έλεγχοι ως τώρα |
+| Luck check | Έλεγχος τύχης |
+| Too few trades to judge | Πολύ λίγες συναλλαγές για να κριθεί |
+| Holding the same stocks | Διακράτηση των ίδιων μετοχών |
+| More figures | Περισσότερα νούμερα |
+| Keep mine as a copy, Open the newer one | Κράτηση των δικών μου ως αντίγραφο, Άνοιγμα του νεότερου |
 | Put on trial, Approve, Back on trial, Retire | Θέση σε δοκιμή, Έγκριση, Πίσω σε δοκιμή, Απόσυρση |
 | Paper portfolio | Εικονικό χαρτοφυλάκιο |
 | Real money, live portfolio | Πραγματικά χρήματα, χαρτοφυλάκιο με πραγματικά χρήματα |

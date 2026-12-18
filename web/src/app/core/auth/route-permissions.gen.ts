@@ -41,6 +41,7 @@ export type RoutePermission =
   | 'strategy.trial'
   | 'tokens.manage'
   | 'tokens.revoke'
+  | 'trading.stop'
   | 'universe.admin'
   | 'users.manage'
   | 'users.read'
@@ -87,6 +88,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/account/quotas': 'data.read',
   'GET /api/assistant/admin/cases': 'settings.manage',
   'GET /api/assistant/admin/metrics': 'settings.read',
+  'GET /api/assistant/conversations/{conversation_id}/suggested-orders': 'data.read',
   'GET /api/assistant/prompt-history': 'data.read',
   'GET /api/audit': 'audit.read',
   'GET /api/audit/export': 'audit.read',
@@ -186,7 +188,10 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/stream/engine/history': 'operations.run',
   'GET /api/stream/status': 'data.read',
   'GET /api/studio/drafts/{draft_id}/backtests': 'lab.run',
+  'GET /api/studio/drafts/{draft_id}/checks': 'lab.run',
+  'GET /api/studio/drafts/{draft_id}/trial-check': 'lab.run',
   'GET /api/subscriptions': 'data.read',
+  'GET /api/subscriptions/notes': 'data.read',
   'GET /api/symbol-changes': 'operations.run',
   'GET /api/tax/settings/preview': 'portfolio.manage',
   'PATCH /api/assistant/conversations/{conversation_id}': 'data.read',
@@ -294,7 +299,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/factors/values/jobs': 'data.read',
   'POST /api/halts/{halt_id}/clear': 'risk.reset',
   'POST /api/halts/{halt_id}/resume': 'killswitch.user',
-  'POST /api/halts/kill': 'killswitch.user',
+  'POST /api/halts/kill': 'trading.stop',
   'POST /api/halts/strategy-stops': 'killswitch.user',
   'POST /api/halts/strategy-stops/{stop_id}/resume': 'killswitch.user',
   'POST /api/health/price-check/run': 'operations.run',
@@ -395,6 +400,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/studio/drafts/{draft_id}/disable': 'strategy.promote',
   'POST /api/studio/drafts/{draft_id}/enable': 'strategy.go_live',
   'POST /api/studio/drafts/{draft_id}/lab-runs': 'lab.run',
+  'POST /api/studio/drafts/{draft_id}/practice-end': 'lab.run',
   'POST /api/studio/drafts/{draft_id}/register': 'strategy.trial',
   'POST /api/studio/drafts/{draft_id}/validate': 'lab.run',
   'POST /api/studio/spec/validate': 'lab.run',

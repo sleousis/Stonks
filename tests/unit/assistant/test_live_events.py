@@ -200,6 +200,8 @@ def test_stop_during_a_write_says_it_finishes_first(tmp_path):
     )
     h = harness(tmp_path, model, bridge=FakeBridge(write_delay=1.0))
     cid = h.conversation(categories=["alerts"])
+    # the person said "don't ask again": an alert otherwise waits (CHAT-GENUI-15)
+    h.store.allow_tool(cid, "create_price_alert")
 
     async def go():
         async with h.runtime.serve():
@@ -341,6 +343,7 @@ def test_modes_allowed_keep_viewers_and_halted_desks_at_research():
     halted = guard.Gate(True, False, None, "Stop trading is on")
     assert guard.modes_allowed(role="trader", gate=open_gate) == ("ask", "auto", "research")
     assert guard.modes_allowed(role="viewer", gate=open_gate) == ("research",)
+    assert guard.modes_allowed(role="deputy", gate=open_gate) == ("research",)
     assert guard.modes_allowed(role="admin", gate=halted) == ("research",)
 
 
