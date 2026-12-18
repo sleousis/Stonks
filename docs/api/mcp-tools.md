@@ -47,6 +47,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_coverage`](#get_coverage) | read | no |
 | [`get_covered_call_yields`](#get_covered_call_yields) | read | no |
 | [`get_draft`](#get_draft) | read | no |
+| [`get_draft_checks`](#get_draft_checks) | read | no |
 | [`get_earnings_warnings`](#get_earnings_warnings) | read | no |
 | [`get_execution_algo_settings`](#get_execution_algo_settings) | read | no |
 | [`get_factor`](#get_factor) | read | no |
@@ -423,6 +424,21 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 One Studio draft: spec, kind, status and its registered strategy's
 status. A code draft's Python is never returned: read it in the Studio.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `draft_id` | string | yes |  |  |
+
+### `get_draft_checks`
+
+How often a rule draft's strategy was checked, with its copies, and
+its practice end: the last day a backtest or lab run of it reads.
+Later months are kept back for a final check, so a window past it is
+cut. The more checks, the likelier a good result is luck: say the
+count next to one. Only a person moves the practice end, in the
+Studio.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -2534,10 +2550,12 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 | `max_trials` | integer \| null | no | `null` | tuning trials, at most the setting |
 | `max_proposals` | integer \| null | no | `null` | proposals, at most the setting |
 | `max_cpu_seconds` | number \| null | no | `null` | compute seconds, at most the setting |
+| `model` | string \| null | no | `null` | the assistant model id that proposes; it needs a training cutoff. Default: the default model |
 
 ### `update_draft`
 
-Overwrite fields of a draft (only the ones given). A registered
+Overwrite fields of a draft (only the ones given). Pass the revision
+you read, so a change made meanwhile is never lost. A registered
 strategy keeps the version it was registered with.
 
 Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
@@ -2548,6 +2566,7 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
 | `name` | string \| null | no | `null` |  |
 | `spec` | object \| null | no | `null` | replaces the spec |
 | `source_code` | string \| null | no | `null` | Python source of a code draft: one subclass of stonks.strategies.base.BaseStrategy with an id, a hypothesis (why it should work, needed before a lab run), parameter_spec() (a list of stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs only in the sandbox (no network, secrets or files). Needs code_strategies on |
+| `base_revision` | integer \| null | no | `null` | revision of the draft you read; refused if it moved on |
 
 ### `update_price_alert`
 
@@ -2958,7 +2977,8 @@ Safety: writes, destructive, idempotent, open world. Needs confirm: **yes**.
 ### `register_draft`
 
 Put a draft's strategy on trial (a test book, never traded until
-enabled). Without confirm=true returns a preview and changes nothing.
+enabled). Without confirm=true returns a preview and changes nothing:
+its daily_run says which of its names the daily run does not trade.
 
 Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes**.
 

@@ -2054,6 +2054,30 @@
         "open_world": false,
         "read_only": true
       },
+      "description": "How often a rule draft's strategy was checked, with its copies, and\nits practice end: the last day a backtest or lab run of it reads.\nLater months are kept back for a final check, so a window past it is\ncut. The more checks, the likelier a good result is luck: say the\ncount next to one. Only a person moves the practice end, in the\nStudio.",
+      "input_schema": {
+        "properties": {
+          "draft_id": {
+            "title": "Draft Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "draft_id"
+        ],
+        "title": "get_draft_checksArguments",
+        "type": "object"
+      },
+      "name": "get_draft_checks",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
       "description": "Which of ``tickers`` report earnings before the next open of\ntheir market. An order placed now fills after the report.",
       "input_schema": {
         "properties": {
@@ -7522,7 +7546,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Put a draft's strategy on trial (a test book, never traded until\nenabled). Without confirm=true returns a preview and changes nothing.",
+      "description": "Put a draft's strategy on trial (a test book, never traded until\nenabled). Without confirm=true returns a preview and changes nothing:\nits daily_run says which of its names the daily run does not trade.",
       "input_schema": {
         "properties": {
           "confirm": {
@@ -10439,6 +10463,20 @@
             "description": "tuning trials, at most the setting",
             "title": "Max Trials"
           },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "the assistant model id that proposes; it needs a training cutoff. Default: the default model",
+            "title": "Model"
+          },
           "universe": {
             "anyOf": [
               {
@@ -10799,9 +10837,23 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Overwrite fields of a draft (only the ones given). A registered\nstrategy keeps the version it was registered with.",
+      "description": "Overwrite fields of a draft (only the ones given). Pass the revision\nyou read, so a change made meanwhile is never lost. A registered\nstrategy keeps the version it was registered with.",
       "input_schema": {
         "properties": {
+          "base_revision": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "revision of the draft you read; refused if it moved on",
+            "title": "Base Revision"
+          },
           "draft_id": {
             "title": "Draft Id",
             "type": "string"

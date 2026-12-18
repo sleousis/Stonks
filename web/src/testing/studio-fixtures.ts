@@ -11,6 +11,7 @@ export function makeDraft(overrides: Partial<Draft> = {}): Draft {
     status: 'draft',
     registered_strategy_id: null,
     strategy_status: null,
+    revision: 1,
     created_at: '2026-09-25T10:00:00Z',
     updated_at: '2026-09-25T10:00:00Z',
     ...overrides,
