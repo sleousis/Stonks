@@ -2179,6 +2179,51 @@ export type BlockCatalogue = {
 };
 
 /**
+ * BlockValue
+ */
+export type BlockValue = {
+    /**
+     * Chart
+     *
+     * One value per day of `days`, for the chosen stock.
+     */
+    chart?: Array<number | boolean | null> | null;
+    count?: ValueCount | null;
+    holdings?: HoldingsValue | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind?: 'number' | 'yes_no' | 'picks' | 'holdings' | 'names' | null;
+    /**
+     * Not Used
+     */
+    not_used?: boolean;
+    /**
+     * Reason
+     *
+     * Why there is no value: warming_up, missing, unfinished, upstream, error, no_series.
+     */
+    reason?: string | null;
+    reason_text?: Text | null;
+    /**
+     * Rows
+     */
+    rows?: Array<LimitRow> | null;
+    /**
+     * Said with a value that compares the names shown.
+     */
+    scope?: Text | null;
+    /**
+     * Value
+     */
+    value?: number | boolean | null;
+};
+
+/**
  * BlockView
  *
  * Where a block sits on the map and how it looks there.
@@ -4761,6 +4806,55 @@ export type CostComparisonView = {
      * Orders
      */
     orders?: number;
+};
+
+/**
+ * CostEstimate
+ *
+ * What a test would cost before it starts (REQ-FLOW-LIMIT-2). Over the
+ * limit the test does not start: the message offers fewer names or a lab
+ * job, and the window is never shortened.
+ */
+export type CostEstimate = {
+    /**
+     * Bars
+     */
+    bars: number;
+    /**
+     * Blocks
+     */
+    blocks: number;
+    /**
+     * Limit Seconds
+     */
+    limit_seconds: number;
+    message: Text;
+    /**
+     * Names
+     */
+    names: number;
+    /**
+     * Names That Fit
+     *
+     * Most names that fit the limit over the same window.
+     */
+    names_that_fit: number;
+    /**
+     * Over
+     */
+    over: boolean;
+    /**
+     * Seconds
+     *
+     * About how long the test would take.
+     */
+    seconds: number;
+    /**
+     * Window
+     *
+     * Bars the longest measure reads.
+     */
+    window: number;
 };
 
 /**
@@ -8479,6 +8573,24 @@ export type FeedbackSet = {
 };
 
 /**
+ * FetchNamesRequest
+ *
+ * Names the block values lack bars for, to fetch (REQ-FLOW-LIVE-8).
+ */
+export type FetchNamesRequest = {
+    /**
+     * Day
+     *
+     * The last day the values show.
+     */
+    day?: string | null;
+    /**
+     * Tickers
+     */
+    tickers: Array<string>;
+};
+
+/**
  * FilingEvent
  *
  * A current report (8-K) a company filed (roadmap 23.13).
@@ -9066,6 +9178,92 @@ export type FlowTrade = {
      * Ticker
      */
     ticker: string;
+};
+
+/**
+ * FlowValues
+ *
+ * Block values for one stock and day. `waiting` comes back again with the
+ * values once the server has a free moment: ask again.
+ */
+export type FlowValues = {
+    /**
+     * Blocks
+     */
+    blocks?: Array<BlockValue>;
+    /**
+     * Day
+     */
+    day?: string | null;
+    /**
+     * Days
+     */
+    days?: Array<string>;
+    message?: Text | null;
+    /**
+     * Missing
+     *
+     * Names with no bars up to the day. Nothing is fetched.
+     */
+    missing?: Array<string>;
+    /**
+     * Names
+     */
+    names?: Array<ValueName>;
+    /**
+     * Practice End
+     */
+    practice_end?: string | null;
+    /**
+     * Revision
+     */
+    revision: string;
+    /**
+     * Shown
+     *
+     * Names the counts cover.
+     */
+    shown?: number;
+    /**
+     * Status
+     */
+    status: 'ready' | 'waiting' | 'failed';
+    summary?: ValuesSummary | null;
+    /**
+     * Ticker
+     */
+    ticker?: string | null;
+    /**
+     * Total
+     *
+     * Names the strategy could choose that day.
+     */
+    total?: number;
+    you_chose?: Text;
+};
+
+/**
+ * FlowValuesRequest
+ */
+export type FlowValuesRequest = {
+    /**
+     * Day
+     *
+     * The last day shown. Default and latest: the practice end, or today.
+     */
+    day?: string | null;
+    /**
+     * Own
+     *
+     * Names you add to the counts, at most `own_names` (5).
+     */
+    own?: Array<string>;
+    /**
+     * Ticker
+     *
+     * The stock the values are for.
+     */
+    ticker?: string | null;
 };
 
 /**
@@ -10270,6 +10468,63 @@ export type HoldingAgreement = {
      * Ticker
      */
     ticker: string | null;
+};
+
+/**
+ * HoldingsValue
+ *
+ * What would be held among the names shown, on the day. An estimate,
+ * never the strategy's own decision (REQ-FLOW-LIVE-11).
+ */
+export type HoldingsValue = {
+    /**
+     * Bought
+     */
+    bought: Array<string>;
+    /**
+     * Candidates
+     */
+    candidates: number;
+    /**
+     * Free
+     */
+    free: number;
+    /**
+     * Held
+     */
+    held: Array<string>;
+    /**
+     * Holds Ticker
+     */
+    holds_ticker: boolean;
+    /**
+     * Places
+     */
+    places: number;
+    /**
+     * Signals
+     */
+    signals: number;
+    /**
+     * Sold
+     */
+    sold: Array<string>;
+    /**
+     * Ticker Says Buy
+     */
+    ticker_says_buy: boolean;
+    /**
+     * Trades Per Year
+     */
+    trades_per_year: number;
+    /**
+     * Waiting
+     */
+    waiting: Array<string>;
+    /**
+     * Weight
+     */
+    weight: number;
 };
 
 /**
@@ -13238,6 +13493,35 @@ export type LimitLineView = {
      * Value
      */
     value: unknown;
+};
+
+/**
+ * LimitRow
+ *
+ * A condition row that compares a measure with a number: the limit line
+ * on that measure's chart.
+ */
+export type LimitRow = {
+    /**
+     * Flipped
+     */
+    flipped?: boolean;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Op
+     */
+    op: string;
+    /**
+     * Path
+     */
+    path: string;
+    /**
+     * Reads
+     */
+    reads: string;
 };
 
 /**
@@ -32068,6 +32352,60 @@ export type ValidationIssue = {
      * Path
      */
     path: string;
+};
+
+/**
+ * ValueCount
+ */
+export type ValueCount = {
+    /**
+     * Of
+     */
+    of: number;
+    /**
+     * Unknown
+     */
+    unknown?: number;
+    /**
+     * Yes
+     */
+    yes: number;
+};
+
+/**
+ * ValueName
+ */
+export type ValueName = {
+    /**
+     * Chosen By
+     */
+    chosen_by: 'stonks' | 'you';
+    /**
+     * Has Bars
+     */
+    has_bars: boolean;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * ValuesSummary
+ */
+export type ValuesSummary = {
+    /**
+     * Buy
+     */
+    buy: number;
+    /**
+     * Of
+     */
+    of: number;
+    /**
+     * Ticker Says Buy
+     */
+    ticker_says_buy: boolean;
 };
 
 /**
@@ -60233,6 +60571,56 @@ export type EnableDraftResponses = {
 
 export type EnableDraftResponse = EnableDraftResponses[keyof EnableDraftResponses];
 
+export type EstimateDraftTestData = {
+    body: DraftBacktestRequest;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/estimate';
+};
+
+export type EstimateDraftTestErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type EstimateDraftTestError = EstimateDraftTestErrors[keyof EstimateDraftTestErrors];
+
+export type EstimateDraftTestResponses = {
+    /**
+     * Successful Response
+     */
+    200: CostEstimate;
+};
+
+export type EstimateDraftTestResponse = EstimateDraftTestResponses[keyof EstimateDraftTestResponses];
+
 export type GetDraftFlowData = {
     body?: never;
     path: {
@@ -60332,6 +60720,109 @@ export type EditDraftFlowResponses = {
 };
 
 export type EditDraftFlowResponse = EditDraftFlowResponses[keyof EditDraftFlowResponses];
+
+export type GetFlowValuesData = {
+    /**
+     * Body
+     */
+    body?: FlowValuesRequest | null;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/flow/values';
+};
+
+export type GetFlowValuesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetFlowValuesError = GetFlowValuesErrors[keyof GetFlowValuesErrors];
+
+export type GetFlowValuesResponses = {
+    /**
+     * Successful Response
+     */
+    200: FlowValues;
+};
+
+export type GetFlowValuesResponse = GetFlowValuesResponses[keyof GetFlowValuesResponses];
+
+export type FetchFlowValueNamesData = {
+    body: FetchNamesRequest;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/flow/values/fetch';
+};
+
+export type FetchFlowValueNamesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type FetchFlowValueNamesError = FetchFlowValueNamesErrors[keyof FetchFlowValueNamesErrors];
+
+export type FetchFlowValueNamesResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type FetchFlowValueNamesResponse = FetchFlowValueNamesResponses[keyof FetchFlowValueNamesResponses];
 
 export type GetDraftJobsData = {
     body?: never;

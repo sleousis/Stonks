@@ -10,7 +10,6 @@ from typing import Any
 import pytest
 
 from stonks.core.interval import Interval
-
 from tests.integration.app.multiuser.test_studio_flow_api import DRAFTS, WINDOW, _Caller
 
 PERFORMANCE = ("return", "sharpe", "drawdown", "profit", "pnl", "equity", "cagr")
@@ -101,3 +100,13 @@ def test_a_test_over_its_cost_is_refused_with_fewer_names_or_a_lab_job(alice, se
     assert "lab" in estimate["message"]["en"]
     refused = alice.send("POST", f"{DRAFTS}/{draft_id}/backtests", 422, **WINDOW)
     assert "Test at most 1 names" in str(refused)
+
+
+def test_fetch_data_is_one_lab_data_job_for_the_missing_names(alice, bob):
+    draft_id = alice.draft()
+    body = {"tickers": ["NEW.US"], "day": "2026-03-31"}
+    job = alice.send("POST", f"{DRAFTS}/{draft_id}/flow/values/fetch", 202, **body)
+    assert job["kind"] == "lab_ensure"
+    assert job["params"]["universe"] == ["NEW.US"]
+    assert job["params"]["end"] == "2026-03-31"
+    bob.send("POST", f"{DRAFTS}/{draft_id}/flow/values/fetch", 404, **body)

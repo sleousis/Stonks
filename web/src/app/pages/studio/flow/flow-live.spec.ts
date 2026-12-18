@@ -1,0 +1,146 @@
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+
+import type { FlowValues } from '../../../api/models';
+import { provideApi } from '../../../api/provide-api';
+import { CATALOGUE, dipFlow } from '../../../../testing/block-fixtures';
+import { nextRequest, tick } from '../../../../testing/http';
+import { FlowEditor } from './flow-editor';
+import { FlowLive, SETTLE_MS, WAIT_AGAIN_MS } from './flow-live';
+
+const DRAFT = 'draft_abc123';
+const FLOW_URL = `/api/studio/drafts/${DRAFT}/flow`;
+const VALUES_URL = `${FLOW_URL}/values`;
+
+function values(revision: string, over: Partial<FlowValues> = {}): FlowValues {
+  return {
+    status: 'ready',
+    revision,
+    ticker: 'AAA.US',
+    day: '2026-03-31',
+    days: ['2026-03-30', '2026-03-31'],
+    names: [{ ticker: 'AAA.US', chosen_by: 'stonks', has_bars: true }],
+    shown: 1,
+    total: 40,
+    missing: [],
+    blocks: [{ id: 'rsi14', kind: 'number', value: 28.5, chart: [31, 28.5] }],
+    ...over,
+  };
+}
+
+describe('FlowLive', () => {
+  let editor: FlowEditor;
+  let live: FlowLive;
+  let controller: HttpTestingController;
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({
+      providers: [...provideApi(), provideHttpClientTesting(), FlowEditor, FlowLive],
+    });
+    editor = TestBed.inject(FlowEditor);
+    live = TestBed.inject(FlowLive);
+    controller = TestBed.inject(HttpTestingController);
+    const opening = editor.open(DRAFT);
+    (await nextRequest(controller, FLOW_URL)).flush(dipFlow());
+    (await nextRequest(controller, '/api/studio/blocks')).flush(CATALOGUE);
+    await opening;
+    TestBed.tick();
+  });
+
+  afterEach(() => controller.verify());
+
+  async function ask() {
+    await tick(SETTLE_MS + 5);
+    return nextRequest(controller, VALUES_URL, 'POST');
+  }
+
+  it('asks for the values once the flow opens, and shows each block’s value (REQ-FLOW-LIVE-1)', async () => {
+    const req = await ask();
+    expect(req.request.body).toEqual({ ticker: null, day: null });
+    req.flush(values('rev1'));
+    await tick();
+    expect(live.state()).toBe('ready');
+    expect(live.byId().get('rsi14')?.value).toBe(28.5);
+    expect(live.stale()).toBe(false);
+  });
+
+  it('greys the values while a change is on its way, and says why (REQ-FLOW-LIVE-2)', async () => {
+    (await ask()).flush(values('rev1'));
+    await tick();
+    live.ticker.set('BBB.US');
+    TestBed.tick();
+    expect(live.stale()).toBe(true);
+    expect(live.staleWords()).toContain('Updating');
+    (await ask()).flush(values('rev1', { ticker: 'BBB.US' }));
+    await tick();
+    expect(live.stale()).toBe(false);
+    expect(live.answer()?.ticker).toBe('BBB.US');
+  });
+
+  it('drops an older answer that arrives after a newer question (REQ-FLOW-LIVE-6)', async () => {
+    (await ask()).flush(values('rev1'));
+    await tick();
+    live.ticker.set('OLD.US');
+    TestBed.tick();
+    const older = await ask();
+    live.ticker.set('NEW.US');
+    TestBed.tick();
+    const newer = await ask();
+    newer.flush(values('rev1', { ticker: 'NEW.US' }));
+    await tick();
+    older.flush(values('rev1', { ticker: 'OLD.US' }));
+    await tick();
+    expect(live.answer()?.ticker).toBe('NEW.US');
+  });
+
+  it('says the values are waiting and asks again, the editor untouched (REQ-FLOW-LIVE-10)', async () => {
+    (await ask()).flush(
+      values('rev1', {
+        status: 'waiting',
+        message: { en: 'Values are waiting for a free moment.', el: '' },
+      }),
+    );
+    await tick();
+    expect(live.state()).toBe('waiting');
+    expect(live.staleWords()).toBe('Values are waiting for a free moment.');
+    expect(editor.saving()).toBe(false);
+    await tick(WAIT_AGAIN_MS + 5);
+    (await nextRequest(controller, VALUES_URL, 'POST')).flush(values('rev1'));
+    await tick();
+    expect(live.state()).toBe('ready');
+  });
+
+  it('keeps at most five names of your own, in capitals (REQ-FLOW-LIVE-9)', async () => {
+    (await ask()).flush(values('rev1'));
+    await tick();
+    live.addOwn('a.us, b.us c.us;d.us e.us f.us');
+    expect(live.own()).toEqual(['A.US', 'B.US', 'C.US', 'D.US', 'E.US']);
+    TestBed.tick();
+    const req = await ask();
+    expect(req.request.body.own).toHaveLength(5);
+    req.flush(values('rev1'));
+    await tick();
+  });
+
+  it('fetches the missing names as one job and asks again when it is done (REQ-FLOW-LIVE-8)', async () => {
+    (await ask()).flush(values('rev1', { missing: ['NOPE.US'] }));
+    await tick();
+    const fetching = live.fetchMissing();
+    const req = await nextRequest(controller, `${VALUES_URL}/fetch`, 'POST');
+    expect(req.request.body).toEqual({ tickers: ['NOPE.US'], day: '2026-03-31' });
+    req.flush({ id: 'job1', kind: 'lab_ensure', status: 'queued' });
+    await fetching;
+    expect(live.fetching()).toBe(true);
+    await tick(2005);
+    (await nextRequest(controller, '/api/jobs/job1')).flush({
+      id: 'job1',
+      kind: 'lab_ensure',
+      status: 'succeeded',
+    });
+    await tick();
+    expect(live.fetching()).toBe(false);
+    expect(live.fetched()).toContain('prices are in');
+    (await nextRequest(controller, VALUES_URL, 'POST')).flush(values('rev1'));
+    await tick();
+  });
+});

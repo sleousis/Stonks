@@ -14,8 +14,10 @@ import {
 import { t } from '../../../../core/i18n/translate';
 import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
 import { BlockStateMark } from '../block-state';
+import { BlockValueMark } from '../block-value';
 import { ADD_WORDS, LANE_HINTS, addChoices } from '../flow-add';
 import { FlowEditor } from '../flow-editor';
+import { FlowLive } from '../flow-live';
 import {
   type Lane,
   inputsOf,
@@ -57,12 +59,14 @@ export const ZOOMS = [0.5, 0.65, 0.8, 1] as const;
 @Component({
   selector: 'app-flow-map',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, BlockStateMark],
+  imports: [TranslatePipe, BlockStateMark, BlockValueMark],
   templateUrl: './flow-map.html',
   styleUrl: './flow-map.scss',
 })
 export class FlowMap {
   protected readonly editor = inject(FlowEditor);
+  /** Block values, when the page has them (REQ-FLOW-LIVE-1). */
+  protected readonly live = inject(FlowLive, { optional: true });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
 

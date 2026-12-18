@@ -1,0 +1,125 @@
+<section
+  class="values"
+  aria-labelledby="values-title"
+  [attr.data-state]="live.state()"
+  [class.stale]="live.stale()"
+>
+  <div class="line">
+    <h3 class="title" id="values-title">{{ 'Values' | t }}</h3>
+    @if (names().length) {
+      <label class="pick">
+        <span class="visually-hidden">{{ 'Stock' | t }}</span>
+        <select class="input" (change)="pickTicker($any($event.target).value)">
+          @for (n of names(); track n.ticker) {
+            <option [value]="n.ticker" [selected]="n.ticker === chosen()">{{ n.ticker }}</option>
+          }
+        </select>
+      </label>
+    }
+    @if (answer(); as a) {
+      <label class="pick">
+        <span>{{ 'up to' | t }}</span>
+        <input
+          class="input day"
+          type="date"
+          [value]="a.day ?? ''"
+          [max]="a.practice_end ?? ''"
+          (change)="pickDay($any($event.target).value)"
+        />
+      </label>
+      <p class="tape">
+        <span>{{
+          'Showing {shown} of {total} stocks' | t: { shown: a.shown, total: a.total }
+        }}</span>
+        @if (summary(); as s) {
+          <span class="sep" aria-hidden="true"></span>
+          <span>{{ '{buy} of {of} say buy' | t: { buy: s.buy, of: s.of } }}</span>
+        }
+      </p>
+    } @else if (live.state() === 'idle' || live.state() === 'updating') {
+      <p class="tape muted">{{ 'Working out the values' | t }}</p>
+    }
+    <p class="status" role="status" aria-live="polite">
+      @if (live.staleWords(); as words) {
+        <svg class="pulse" viewBox="0 0 12 12" aria-hidden="true">
+          <circle cx="6" cy="6" r="4" />
+        </svg>
+        {{ words }}
+      }
+    </p>
+  </div>
+
+  <div class="own">
+    <form class="own-add" (submit)="addOwn($event, field)">
+      <label class="visually-hidden" for="values-own">{{ 'Add a stock of your own' | t }}</label>
+      <input
+        #field
+        id="values-own"
+        class="input"
+        autocomplete="off"
+        spellcheck="false"
+        [placeholder]="'Add a stock, such as AAPL.US' | t"
+        [disabled]="live.own().length >= ownMax"
+      />
+      <button type="submit" class="btn btn-compact" [disabled]="live.own().length >= ownMax">
+        {{ 'Add' | t }}
+      </button>
+    </form>
+    @if (live.own().length) {
+      <p class="own-say">{{ say(answer()?.you_chose) || ('You chose these' | t) }}</p>
+      <ul class="own-list">
+        @for (name of live.own(); track name) {
+          <li class="own-name">
+            <span>{{ name }}</span>
+            <button
+              type="button"
+              class="remove"
+              [attr.aria-label]="'Remove {name}' | t: { name }"
+              (click)="live.removeOwn(name)"
+            >
+              <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 3 6 6m0-6-6 6" /></svg>
+            </button>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p class="own-say muted">
+        {{ 'Up to {n} stocks of your own join the counts.' | t: { n: ownMax } }}
+      </p>
+    }
+  </div>
+
+  @if (missing().length) {
+    <div class="missing" role="note">
+      <svg class="warn-mark" viewBox="0 0 12 12" aria-hidden="true">
+        <path d="M6 1.5 10.8 10H1.2Z" />
+      </svg>
+      <p>
+        {{
+          'No prices up to this day for {names}. Nothing is fetched on its own.'
+            | t: { names: missing().join(', ') }
+        }}
+      </p>
+      <button
+        type="button"
+        class="btn btn-compact"
+        [disabled]="live.fetching()"
+        (click)="live.fetchMissing()"
+      >
+        {{ live.fetching() ? ('Fetching data' | t) : ('Fetch data' | t) }}
+      </button>
+    </div>
+  }
+  @if (live.fetched(); as words) {
+    <p class="fetched" role="status">{{ words }}</p>
+  }
+
+  @if (live.state() === 'failed') {
+    <div class="callout" data-tone="warn" role="alert">
+      <p>{{ live.message() }}</p>
+      <button type="button" class="btn btn-compact" (click)="live.refresh()">
+        {{ 'Retry' | t }}
+      </button>
+    </div>
+  }
+</section>

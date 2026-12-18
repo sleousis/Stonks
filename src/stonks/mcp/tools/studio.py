@@ -206,6 +206,16 @@ def register(t: ToolContext) -> None:
             await asyncio.sleep(1.0)
         return answer
 
+    @server.tool(annotations=JOB)
+    async def fetch_flow_value_names(
+        draft_id: str, tickers: Tickers, day: IsoDate | None = None
+    ) -> dict[str, Any]:
+        """Fetch the bars a rule draft's block values lack (the `missing`
+        names of get_flow_values) as the lab's data job. Returns the job:
+        wait_for_job, then ask get_flow_values again."""
+        body = drop_none({"tickers": tickers, "day": iso(day) if day else None})
+        return await t.post(draft_path(draft_id, "flow/values/fetch"), body)
+
     @server.tool(annotations=READ)
     async def estimate_draft_test(
         draft_id: str,

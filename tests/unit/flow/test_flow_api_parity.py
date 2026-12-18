@@ -42,7 +42,9 @@ def _flow_routes() -> list[str]:
     for path, ops in spec["paths"].items():
         if not path.startswith("/api/studio") or not any(p in path for p in FLOW_ROUTES):
             continue
-        out += [f"{m.upper()} {path}" for m in ops if m in {"get", "post", "put", "patch", "delete"}]
+        out += [
+            f"{m.upper()} {path}" for m in ops if m in {"get", "post", "put", "patch", "delete"}
+        ]
     return out
 
 

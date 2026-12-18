@@ -64,6 +64,8 @@
     <app-flow-head [readonly]="readonly()" />
   </div>
 
+  <app-values-strip />
+
   @if (view() === 'map' && !(wide() && panel())) {
     <div class="map-summary">
       <ng-container *ngTemplateOutlet="toFix" />

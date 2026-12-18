@@ -16,8 +16,10 @@ import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { AddBlock } from './add-block';
 import { BlockStateMark } from './block-state';
+import { BlockValueMark } from './block-value';
 import { ADD_WORDS, type AddChoice, LANE_HINTS, addChoices, addingEdits } from './flow-add';
 import { FlowEditor } from './flow-editor';
+import { FlowLive } from './flow-live';
 import {
   type Lane,
   type RuleRole,
@@ -43,12 +45,14 @@ import {
 @Component({
   selector: 'app-flow-steps',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, AddBlock, BlockStateMark],
+  imports: [TranslatePipe, AddBlock, BlockStateMark, BlockValueMark],
   templateUrl: './flow-steps.html',
   styleUrl: './flow-steps.scss',
 })
 export class FlowSteps {
   protected readonly editor = inject(FlowEditor);
+  /** Block values, when the page has them (REQ-FLOW-LIVE-1). */
+  protected readonly live = inject(FlowLive, { optional: true });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
 

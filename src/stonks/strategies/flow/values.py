@@ -33,6 +33,8 @@ from pydantic import TypeAdapter
 from stonks.strategies.flow.base import Node
 from stonks.strategies.flow.checking import Check, check
 from stonks.strategies.flow.rules_v1 import nodes_of
+from stonks.strategies.flow.words import Words
+from stonks.strategies.rules.indicators import required_bars
 from stonks.strategies.rules.series import (
     NameBars,
     Pair,
@@ -41,8 +43,6 @@ from stonks.strategies.rules.series import (
     rule_series,
     truth_series,
 )
-from stonks.strategies.flow.words import Words
-from stonks.strategies.rules.indicators import required_bars
 from stonks.strategies.rules.spec import Condition, FundamentalIndicator, Indicator, RuleSpec
 
 #: Bars shown and replayed: about two years of days (design section 10).
@@ -93,7 +93,7 @@ _INDICATOR: TypeAdapter[Any] = TypeAdapter(Indicator)
 _CONDITION: TypeAdapter[Any] = TypeAdapter(Condition)
 
 
-class Cancelled(Exception):  # noqa: N818 - a signal, not an error
+class Cancelled(Exception):
     """A newer edit replaced this preview."""
 
 
@@ -379,7 +379,11 @@ class _Work:
 
     def _answer(self, days: list[str]) -> dict[str, Any]:
         buy = next(
-            (v["holdings"] for v in self.values.values() if v.get("kind") == "picks" and v.get("holdings")),
+            (
+                v["holdings"]
+                for v in self.values.values()
+                if v.get("kind") == "picks" and v.get("holdings")
+            ),
             None,
         )
         return {
@@ -519,7 +523,9 @@ def _trail_widths(rules: RuleSpec, bars: NameBars, start: int) -> np.ndarray | N
             Interval.parse(rules.interval),
         )
         sigma = np.log(close).diff().rolling(period, min_periods=period).std(ddof=1)
-        widths.append((risk.trailing_stop_vol_multiple * sigma * math.sqrt(per_year) * close).to_numpy())
+        widths.append(
+            (risk.trailing_stop_vol_multiple * sigma * math.sqrt(per_year) * close).to_numpy()
+        )
     if risk.trailing_stop_atr_multiple is not None and "high" in bars.raw and "low" in bars.raw:
         high, low = bars.raw["high"] * scale, bars.raw["low"] * scale
         prev = close.shift(1).to_numpy()
@@ -579,7 +585,9 @@ def _count_yes(per_name: Mapping[str, np.ndarray]) -> dict[str, int]:
     }
 
 
-def _empty(block_id: str, reason: Reason | None, *, kind: ValueKind | None = None) -> dict[str, Any]:
+def _empty(
+    block_id: str, reason: Reason | None, *, kind: ValueKind | None = None
+) -> dict[str, Any]:
     out: dict[str, Any] = {"id": block_id, "kind": kind, "reason": reason}
     return out
 

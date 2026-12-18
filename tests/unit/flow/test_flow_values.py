@@ -9,7 +9,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from stonks.strategies.rules.series import NameBars, rule_series
 from stonks.strategies.flow.values import (
     Cancelled,
     SeriesCache,
@@ -17,6 +16,7 @@ from stonks.strategies.flow.values import (
     block_values,
 )
 from stonks.strategies.rules.sample import synthetic_bars
+from stonks.strategies.rules.series import NameBars, rule_series
 from stonks.strategies.rules.spec import validate_spec
 from tests.unit.flow.kit import DIP_RULES, block, dip
 
@@ -60,17 +60,29 @@ def test_every_block_has_a_value_for_the_stock_and_the_day() -> None:
 def test_a_measure_value_is_the_value_the_backtest_uses() -> None:
     names = _names(3)
     answer = _values(dip(), names)
-    spec = validate_spec({**DIP_RULES, "indicators": [
-        {"id": "rsi", "kind": "rsi", "period": 14},
-        {"id": "avg", "kind": "sma", "period": 50},
-        {"id": "close", "kind": "close"},
-    ], "entry": {"type": "compare", "left": {"type": "indicator", "id": "rsi"}, "op": "<",
-                 "right": {"type": "constant", "value": 30}}, "exit": None,
-        "rank": {"by": "rsi", "order": "asc"}})
+    spec = validate_spec(
+        {
+            **DIP_RULES,
+            "indicators": [
+                {"id": "rsi", "kind": "rsi", "period": 14},
+                {"id": "avg", "kind": "sma", "period": 50},
+                {"id": "close", "kind": "close"},
+            ],
+            "entry": {
+                "type": "compare",
+                "left": {"type": "indicator", "id": "rsi"},
+                "op": "<",
+                "right": {"type": "constant", "value": 30},
+            },
+            "exit": None,
+            "rank": {"by": "rsi", "order": "asc"},
+        }
+    )
     series = rule_series(spec, names[0], start=len(names[0]) - 500)
     chart = _block(answer, "rsi")["chart"]
-    assert np.allclose(np.array(chart, dtype=float), series.values["rsi"].current, equal_nan=True,
-                       rtol=0, atol=0)
+    assert np.allclose(
+        np.array(chart, dtype=float), series.values["rsi"].current, equal_nan=True, rtol=0, atol=0
+    )
 
 
 def _keys_and_words(value: Any) -> list[str]:

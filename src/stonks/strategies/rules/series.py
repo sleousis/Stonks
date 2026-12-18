@@ -272,7 +272,7 @@ def measure_series(ind: object, bars: NameBars, window: int, *, start: int = 0) 
             cur, prev = block[:, -1], block[:, -2]
         else:
             frames = {c: pd.DataFrame(v.T) for c, v in cols.items()}
-            result = form(ind, lambda c: frames[c]).to_numpy(dtype=float)  # type: ignore[misc]
+            result = form(ind, frames.__getitem__).to_numpy(dtype=float)
             cur, prev = result[-1], result[-2]
         current[lo - start : hi - start] = cur
         previous[lo - start : hi - start] = prev

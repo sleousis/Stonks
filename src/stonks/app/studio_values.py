@@ -34,9 +34,9 @@ from stonks.app.studio_flow import StudioFlow, Text
 from stonks.auth.principal import Principal
 from stonks.core.interval import Interval
 from stonks.logging import get_logger
-from stonks.strategies.rules.series import NameBars
 from stonks.strategies.flow.values import REASONS, ValuesRequest
 from stonks.strategies.flow.words import Words
+from stonks.strategies.rules.series import NameBars
 from stonks.values import Ticket, ValuesSettings, ValuesWorker
 
 _log = get_logger(__name__)
@@ -355,8 +355,10 @@ def _answer(base: FlowValues, ticket: Ticket, wait: float) -> FlowValues:
         return base.model_copy(update={"status": "failed", "message": Text.of(message)})
     # queued, running, paused or replaced by a newer edit: ask again
     reason = PAUSE_WORDS.get(ticket.paused or "")
-    words = WAITING if reason is None else Words(
-        f"{WAITING.en} {reason.en}", f"{WAITING.el} {reason.el}"
+    words = (
+        WAITING
+        if reason is None
+        else Words(f"{WAITING.en} {reason.en}", f"{WAITING.el} {reason.el}")
     )
     return base.model_copy(update={"message": Text.of(words)})
 

@@ -26,6 +26,14 @@
                   <app-block-state [state]="st" [label]="stateWords(row)" />
                 </span>
                 <span class="step-sentence">{{ sentence(row) }}</span>
+                @if (live?.byId()?.get(row.block.id); as v) {
+                  <app-block-value
+                    class="step-value"
+                    [value]="v"
+                    [stale]="live?.stale() ?? false"
+                    [trace]="true"
+                  />
+                }
                 <span class="visually-hidden">{{ reads(row) }}</span>
                 @for (note of notes().get(row.block.id) ?? []; track $index) {
                   <span class="step-note">{{ note }}</span>

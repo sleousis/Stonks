@@ -243,8 +243,20 @@
   -webkit-line-clamp: 2;
 }
 
-.block-state {
+// The foot: the state on the left, what the block says on the day shown on the right.
+.block-foot {
+  display: flex;
   align-self: end;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.block-value {
+  min-width: 0;
+  overflow: hidden;
+  justify-content: flex-end;
 }
 
 .add-btn {

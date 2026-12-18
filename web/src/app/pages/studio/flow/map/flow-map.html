@@ -116,7 +116,16 @@
                   >
                     <span class="block-name">{{ name(n) }}</span>
                     <span class="block-sentence">{{ sentence(n) }}</span>
-                    <app-block-state class="block-state" [state]="st" [label]="stateWords(n)" />
+                    <span class="block-foot">
+                      <app-block-state [state]="st" [label]="stateWords(n)" />
+                      @if (live?.byId()?.get(n.id); as v) {
+                        <app-block-value
+                          class="block-value"
+                          [value]="v"
+                          [stale]="live?.stale() ?? false"
+                        />
+                      }
+                    </span>
                     <span class="visually-hidden">{{ reads(n) }}</span>
                     @for (note of notes().get(n.id) ?? []; track $index) {
                       <span class="visually-hidden">{{ note }}</span>

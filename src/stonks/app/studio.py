@@ -53,7 +53,7 @@ import threading
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, Self
 
@@ -66,6 +66,7 @@ from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.lab import (
     BACKTEST_JOB,
     LAB_ACTOR,
+    LAB_ENSURE_JOB,
     BacktestOptions,
     BacktestRequest,
     BacktestResult,
@@ -98,9 +99,10 @@ from stonks.sandbox.strategy import SandboxedStrategy
 from stonks.store.pit import PitSession
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH, RuleStrategy
 from stonks.strategies.rules import TEMPLATES, RuleSpecError, rule_spec_json_schema, validate_spec
+from stonks.strategies.rules.cost import Rates, bars_between, estimate
+from stonks.strategies.rules.interpreter import window_size
 from stonks.strategies.rules.meaning import meaning_hash
 from stonks.strategies.rules.sample import SampleLake, synthetic_bars
-from stonks.strategies.rules.cost import Rates, bars_between, estimate
 from stonks.strategies.rules.templates import FIRST_TEMPLATE, Said
 
 STUDIO_BACKTEST_JOB = "studio_backtest"
@@ -349,6 +351,13 @@ class CostEstimate(BaseModel):
     window: int = Field(description="Bars the longest measure reads.")
     names_that_fit: int = Field(description="Most names that fit the limit over the same window.")
     message: Text
+
+
+class FetchNamesRequest(BaseModel):
+    """Names the block values lack bars for, to fetch (REQ-FLOW-LIVE-8)."""
+
+    tickers: list[str] = Field(min_length=1, max_length=25)
+    day: date | None = Field(default=None, description="The last day the values show.")
 
 
 class DraftLabRunRequest(_Window, LabRunOptions):
@@ -699,6 +708,38 @@ class StudioService:
         )
         self._record_run(draft.id, job, "backtest")
         return job
+
+    def fetch_names(
+        self,
+        draft_id: str,
+        request: FetchNamesRequest,
+        *,
+        owner_id: str | None = None,
+        principal: Principal | None = None,
+    ) -> Job:
+        """Fetch the bars the block values lack, as the lab's data job: the
+        values never fetch on their own (REQ-FLOW-LIVE-8). The window is the
+        days the values show plus the warm-up of the rules."""
+        draft = self.get_draft(draft_id, principal)
+        if draft.kind != "rule":
+            raise ValidationError("Only a strategy made of rules has block values.")
+        spec = self._rules(draft)
+        settings = self._ctx.settings.studio.values
+        end = request.day or datetime.now(UTC).date()
+        bars = settings.shown_bars + window_size(validate_spec(spec))
+        start = end - timedelta(days=math.ceil(bars * 365 / 252) + 10)
+        lab_request = LabRunRequest(
+            strategy=StrategyRef(class_path=RULE_STRATEGY_CLASS_PATH, params={"spec": spec}),
+            universe=sorted({t.strip().upper() for t in request.tickers if t.strip()}),
+            start=start,
+            end=end,
+            interval=str(spec.get("interval") or "1d"),
+            ensure_data=True,
+        )
+        self._runner.check_submit(LAB_ENSURE_JOB, owner_id)
+        return self._runner.submit(
+            LAB_ENSURE_JOB, lab_request.model_dump(mode="json"), owner_id=owner_id
+        )
 
     def estimate_test(
         self, draft_id: str, request: DraftBacktestRequest, principal: Principal | None = None
@@ -1384,7 +1425,10 @@ def _rules_changed(spec: dict[str, Any], params: dict[str, Any]) -> bool:
 def _duration(seconds: float) -> Said:
     if seconds < 90:
         n = max(1, round(seconds))
-        return Said(f"{n} seconds" if n != 1 else "1 second", f"{n} δευτερόλεπτα" if n != 1 else "1 δευτερόλεπτο")
+        return Said(
+            f"{n} seconds" if n != 1 else "1 second",
+            f"{n} δευτερόλεπτα" if n != 1 else "1 δευτερόλεπτο",
+        )
     n = max(2, round(seconds / 60))
     return Said(f"{n} minutes", f"{n} λεπτά")
 

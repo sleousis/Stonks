@@ -14,6 +14,7 @@ import type { CatalogueSetting, FlowProblem } from '../../../api/models';
 import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { BlockStateMark } from './block-state';
+import { BlockValueMark } from './block-value';
 import { FlowEditor } from './flow-editor';
 import {
   type FlowEdit,
@@ -33,7 +34,10 @@ import {
   stateOf,
   valueWords,
 } from './flow-model';
+import { FlowLive } from './flow-live';
 import { FlowRows, type SideOption } from './flow-rows';
+import { LimitLine } from './limit-line';
+import { limitAt, setLimitAt } from './value-words';
 
 /**
  * The settings of one block: what it reads, its settings and, for a rule,
@@ -43,12 +47,14 @@ import { FlowRows, type SideOption } from './flow-rows';
 @Component({
   selector: 'app-block-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, FlowRows, BlockStateMark],
+  imports: [TranslatePipe, FlowRows, BlockStateMark, BlockValueMark, LimitLine],
   templateUrl: './block-form.html',
   styleUrl: './block-form.scss',
 })
 export class BlockForm {
   protected readonly editor = inject(FlowEditor);
+  /** Block values, when the page has them (REQ-FLOW-LIVE-1). */
+  protected readonly live = inject(FlowLive, { optional: true });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
 
@@ -117,6 +123,40 @@ export class BlockForm {
     }
     return options;
   });
+
+  /** What this block says on the day shown. */
+  protected readonly value = computed(() => this.live?.byId().get(this.blockId()));
+  /** Each condition that compares a measure with a fixed number, on its chart (REQ-FLOW-LIVE-12). */
+  protected readonly limits = computed(() => {
+    const live = this.live;
+    const block = this.block();
+    if (!live || !block) return [];
+    return (this.value()?.rows ?? []).flatMap((row) => {
+      const chart = live.byId().get(row.reads)?.chart ?? [];
+      if (!chart.some((x) => typeof x === 'number')) return [];
+      return [
+        {
+          row,
+          chart,
+          reads: shortName(this.doc(), this.catalogue(), row.reads),
+          limit: limitAt(block.set, row.path, !!row.flipped),
+        },
+      ];
+    });
+  });
+
+  protected moveLimit(path: string, flipped: boolean, limit: number, final: boolean): void {
+    const block = this.block();
+    if (!block?.set) return;
+    const top = /^\w+/.exec(path)?.[0];
+    if (!top) return;
+    const next = setLimitAt(block.set, path, limit, flipped);
+    this.apply(
+      [{ op: 'set_fields', id: block.id, set: { [top]: next[top] } }],
+      t('the limit in {name}', { name: this.name() }),
+      final ? undefined : `limit:${block.id}:${path}`,
+    );
+  }
 
   /** Focus the heading, so a keyboard user starts at the top of the settings. */
   focus(): void {

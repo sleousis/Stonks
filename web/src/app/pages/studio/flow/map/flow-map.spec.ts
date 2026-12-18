@@ -81,6 +81,8 @@ describe('FlowBuild, the map', () => {
   afterEach(() => {
     delete (globalThis as { matchMedia?: unknown }).matchMedia;
     localStorage.removeItem(VIEW_KEY);
+    // Block values are asked for on their own: they are tested where they are drawn.
+    controller.match((r) => r.url.endsWith('/flow/values'));
     controller.verify();
   });
 
@@ -403,5 +405,39 @@ describe('FlowBuild, the map', () => {
     const sells = el.querySelector('app-flow-map .sells')!;
     expect(sells.textContent).toContain('Never sells by its own rule.');
     expect(sells.classList).toContain('never');
+  });
+
+  it('shows what each block says on the day shown, grey while a change is on its way (REQ-FLOW-LIVE-1, -2)', async () => {
+    await setup();
+    await tick(300);
+    const req = await nextRequest(controller, `/api/studio/drafts/${DRAFT}/flow/values`, 'POST');
+    req.flush({
+      status: 'ready',
+      revision: 'rev1',
+      ticker: 'AAA.US',
+      day: '2026-03-31',
+      days: ['2026-03-31'],
+      names: [{ ticker: 'AAA.US', chosen_by: 'stonks', has_bars: true }],
+      shown: 20,
+      total: 40,
+      missing: [],
+      blocks: [
+        { id: 'rsi14', kind: 'number', value: 28.5, chart: [28.5] },
+        { id: 'buy', kind: 'yes_no', value: true, chart: [true], count: { yes: 3, of: 20 } },
+        {
+          id: 'sma50',
+          kind: 'number',
+          reason: 'warming_up',
+          reason_text: { en: 'Warming up', el: 'Ζεσταίνεται' },
+        },
+      ],
+    });
+    await settle();
+    const value = (name: string) =>
+      block(name).querySelector('app-block-value')?.textContent?.replace(/\s+/g, ' ').trim();
+    expect(value('How hard it fell or rose')).toBe('28.50');
+    expect(value('Buy when')).toContain('Yes');
+    expect(value('Buy when')).toContain('Yes for 3 of 20 stocks');
+    expect(el.querySelector('app-values-strip')?.textContent).toContain('Showing 20 of 40 stocks');
   });
 });

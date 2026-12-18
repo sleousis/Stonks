@@ -57,6 +57,8 @@ describe('FlowBuild, the step list', () => {
   afterEach(() => {
     delete (globalThis as { matchMedia?: unknown }).matchMedia;
     localStorage.removeItem(VIEW_KEY);
+    // Block values are asked for on their own: they are tested where they are drawn.
+    controller.match((r) => r.url.endsWith('/flow/values'));
     controller.verify();
   });
 
@@ -197,6 +199,8 @@ describe('FlowBuild, the step list', () => {
     await open('Buy when');
     expect(el.querySelector('aside.panel app-block-form')).not.toBeNull();
     expect(el.querySelector('app-sheet')).toBeNull();
+    // Block values are asked for on their own: they are tested where they are drawn.
+    controller.match((r) => r.url.endsWith('/flow/values'));
     controller.verify();
     TestBed.resetTestingModule();
 

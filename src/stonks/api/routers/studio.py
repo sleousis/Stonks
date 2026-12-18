@@ -37,6 +37,7 @@ from stonks.app.studio import (
     DraftLabRunRequest,
     DraftUpdate,
     DraftValidation,
+    FetchNamesRequest,
     FirstVisit,
     PracticeEndUpdate,
     RuleTemplateView,
@@ -268,6 +269,33 @@ def flow_values(
     with the same body."""
     return _call(
         services, lambda s: s.values.values(draft_id, body or FlowValuesRequest(), principal)
+    )
+
+
+@router.post(
+    "/drafts/{draft_id}/flow/values/fetch",
+    **JOB_CREATED,
+    operation_id="fetchFlowValueNames",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def fetch_flow_value_names(
+    draft_id: str,
+    body: FetchNamesRequest,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    response: Response,
+) -> Job:
+    """Fetch the bars the block values lack, as the lab's data job (the
+    values never fetch on their own). Ask for the values again when the
+    job has succeeded."""
+    return accepted(
+        _call(
+            services,
+            lambda s: s.fetch_names(
+                draft_id, body, owner_id=principal.user_id, principal=principal
+            ),
+        ),
+        response,
     )
 
 

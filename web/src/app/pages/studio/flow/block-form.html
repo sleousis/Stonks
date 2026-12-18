@@ -10,6 +10,15 @@
       }
     </div>
     <p class="sentence">{{ sentence() }}</p>
+    @if (value(); as v) {
+      <p class="value-line">
+        <span class="value-day">{{ 'On {day}' | t: { day: live?.answer()?.day ?? '' } }}</span>
+        <app-block-value [value]="v" [stale]="live?.stale() ?? false" [trace]="true" />
+      </p>
+      @if (v.scope; as scope) {
+        <p class="scope">{{ say(scope) }}</p>
+      }
+    }
     @if (kind(); as k) {
       <p class="about">{{ say(k.sentence) }}</p>
       @if (k.hindsight) {
@@ -58,6 +67,16 @@
         <p class="hint">
           {{ 'Add a measure first, such as Price, so a condition has a number to compare.' | t }}
         </p>
+      }
+      @for (l of limits(); track l.row.path + (l.row.flipped ? '<' : '>')) {
+        <app-limit-line
+          [row]="l.row"
+          [chart]="l.chart"
+          [reads]="l.reads"
+          [limit]="l.limit"
+          [locked]="live?.stale() ?? true"
+          (moved)="moveLimit(l.row.path, !!l.row.flipped, $event.limit, $event.final)"
+        />
       }
       <app-flow-rows
         [parts]="rule().rows"

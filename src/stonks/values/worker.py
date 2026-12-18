@@ -113,9 +113,8 @@ class ValuesWorker:
         with self._lock:
             self._forget_old(settings.keep_answers_seconds)
             for ticket in self._known.get((owner, draft), []):
-                if ticket.fingerprint == fingerprint and ticket.state != "replaced":
-                    if ticket.state != "failed":
-                        return ticket
+                if ticket.fingerprint == fingerprint and ticket.state not in ("replaced", "failed"):
+                    return ticket
             for ticket in self._known.get((owner, draft), []):
                 if ticket.state == "queued":
                     self._drop(ticket)
@@ -277,11 +276,7 @@ class ValuesWorker:
     def _forget_old(self, keep: float) -> None:
         now = time.monotonic()
         for key in list(self._known):
-            kept = [
-                t
-                for t in self._known[key]
-                if t.finished is None or now - t.finished <= keep
-            ]
+            kept = [t for t in self._known[key] if t.finished is None or now - t.finished <= keep]
             if kept:
                 self._known[key] = kept
             else:
@@ -359,8 +354,12 @@ def serve(conn: Connection, stop: Any, memory_mb: int) -> None:
         if message[0] != "run":
             return
         _tag, ticket_id, request = message
+
+        def asked_to_stop(ticket_id: int = ticket_id) -> bool:
+            return stop.value == ticket_id
+
         try:
-            answer = block_values(request, cache=cache, cancelled=lambda: stop.value == ticket_id)
+            answer = block_values(request, cache=cache, cancelled=asked_to_stop)
             conn.send(("ok", ticket_id, answer))
         except Cancelled:
             conn.send(("cancelled", ticket_id, None))

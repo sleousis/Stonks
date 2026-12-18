@@ -7,8 +7,6 @@ import threading
 import time
 from typing import Any
 
-import pytest
-
 from stonks.values import ValuesSettings, ValuesWorker
 from stonks.values.worker import ProcessChild
 
@@ -175,9 +173,9 @@ def test_previews_wait_while_a_trading_run_works_and_say_why() -> None:
 
 
 def test_the_real_worker_works_values_out_in_its_own_process() -> None:
-    from stonks.strategies.rules.series import NameBars
     from stonks.strategies.flow.values import ValuesRequest
     from stonks.strategies.rules.sample import synthetic_bars
+    from stonks.strategies.rules.series import NameBars
     from tests.unit.flow.kit import dip
 
     names = [NameBars.of(f"N{i}.US", synthetic_bars(300, seed=i)) for i in range(3)]

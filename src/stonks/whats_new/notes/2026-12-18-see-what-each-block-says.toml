@@ -1,0 +1,10 @@
+kind = "new"
+link = "/studio"
+
+[title]
+en = "See what each block of your strategy says"
+el = "Δείτε τι λέει κάθε μπλοκ της στρατηγικής σας"
+
+[body]
+en = "While you build a strategy, every block shows its value for one stock up to one day, and how many of about 20 stocks say yes. Pick the stock and the day above the blocks, and add up to 5 stocks of your own. Drag the limit of a condition on its chart, or move it with the arrow keys, to see the days it passes and how often that happens in a year. The values are signals only, never a return, so looking at them costs nothing. A test that would run too long now says so before it starts and offers fewer stocks or a lab run."
+el = "Ενώ φτιάχνετε μια στρατηγική, κάθε μπλοκ δείχνει την τιμή του για μία μετοχή έως μία ημέρα, και πόσες από περίπου 20 μετοχές λένε ναι. Διαλέξτε τη μετοχή και την ημέρα πάνω από τα μπλοκ, και προσθέστε έως 5 δικές σας μετοχές. Σύρετε το όριο μιας συνθήκης πάνω στο γράφημά της, ή μετακινήστε το με τα βελάκια, για να δείτε τις ημέρες που ισχύει και πόσο συχνά συμβαίνει μέσα σε έναν χρόνο. Οι τιμές είναι μόνο σήματα, ποτέ απόδοση, οπότε το να τις κοιτάτε δεν κοστίζει τίποτα. Μια δοκιμή που θα κρατούσε πολύ το λέει πλέον πριν ξεκινήσει και προτείνει λιγότερες μετοχές ή μια εκτέλεση στο εργαστήριο."

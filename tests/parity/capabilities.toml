@@ -789,10 +789,10 @@ mcp = ["get_block_catalogue", "get_draft_flow", "edit_draft_flow"]
 id = "studio.flow_values"
 domain = "studio"
 title = "Block values as you edit: what each block says for one stock up to one day"
-routes = ["POST /api/studio/drafts/{draft_id}/flow/values"]
-console = "getFlowValues"
+routes = ["POST /api/studio/drafts/{draft_id}/flow/values", "POST /api/studio/drafts/{draft_id}/flow/values/fetch"]
+console = ["getFlowValues", "fetchFlowValueNames"]
 cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
-mcp = "get_flow_values"
+mcp = ["get_flow_values", "fetch_flow_value_names"]
 
 [[capability]]
 id = "studio.test_cost"

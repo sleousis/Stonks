@@ -24,9 +24,11 @@ import { BlockForm } from './block-form';
 import { ADD_WORDS, type AddChoice, addChoices, addingEdits } from './flow-add';
 import { FlowEditor } from './flow-editor';
 import { FlowHead } from './flow-head';
+import { FlowLive } from './flow-live';
 import { type Lane, say } from './flow-model';
 import { FlowSteps } from './flow-steps';
 import { FlowMap } from './map/flow-map';
+import { ValuesStrip } from './values-strip';
 
 /** From this width the settings sit beside the list (the desktop breakpoint). */
 export const WIDE_QUERY = '(min-width: 1100px)';
@@ -78,9 +80,12 @@ function typing(target: EventTarget | null): boolean {
     AddBlock,
     Sheet,
     Segmented,
+    ValuesStrip,
     ErrorState,
     LoadingState,
   ],
+  // Block values live as long as the build view (REQ-FLOW-LIVE-1).
+  providers: [FlowLive],
   templateUrl: './flow-build.html',
   styleUrl: './flow-build.scss',
   host: { '(keydown)': 'onKey($event)' },

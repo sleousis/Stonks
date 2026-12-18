@@ -25,6 +25,10 @@ from stonks.core.types import Portfolio
 from stonks.strategies._common import _Series
 from stonks.strategies.flow import block_registry
 from stonks.strategies.flow.measure import Measure
+from stonks.strategies.rule_based import RuleStrategy
+from stonks.strategies.rules.indicators import compute_indicator, required_bars
+from stonks.strategies.rules.interpreter import evaluate, snapshot, window_size
+from stonks.strategies.rules.sample import SampleLake, synthetic_bars
 from stonks.strategies.rules.series import (
     WIDE_FORMS,
     NameBars,
@@ -32,10 +36,6 @@ from stonks.strategies.rules.series import (
     measure_series,
     rule_series,
 )
-from stonks.strategies.rule_based import RuleStrategy
-from stonks.strategies.rules.indicators import compute_indicator, required_bars
-from stonks.strategies.rules.interpreter import evaluate, snapshot, window_size
-from stonks.strategies.rules.sample import SampleLake, synthetic_bars
 from stonks.strategies.rules.spec import FundamentalIndicator, validate_spec
 
 GOLDEN = Path(__file__).parent / "flow" / "golden_specs.jsonl"
@@ -257,9 +257,7 @@ def _orders_of(strategy_cls: type[RuleStrategy], spec: dict[str, Any], frames: d
             seen.append(score)
             if score is not None:
                 picks.append((score, ticker))
-        prices = {
-            t: float(f.loc[f["timestamp"] == ts, "close"].iloc[0]) for t, f in frames.items()
-        }
+        prices = {t: float(f.loc[f["timestamp"] == ts, "close"].iloc[0]) for t, f in frames.items()}
         orders = strategy.decide(
             sorted(picks, reverse=True), Portfolio(cash=cash, positions=dict(positions)), prices, at
         )

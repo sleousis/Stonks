@@ -967,6 +967,130 @@ def bench_rules(
     return out
 
 
+# ---- Strategy Studio flows ------------------------------------------------------------
+
+
+def _flow_document(template: str) -> dict[str, Any]:
+    from stonks.strategies.flow.rules_v1 import open_rules
+    from stonks.strategies.rules import TEMPLATES
+
+    opened = open_rules(TEMPLATES[template].spec, made_on="2026-12-18")
+    return opened.document.model_dump(mode="json", by_alias=True, exclude_none=True)
+
+
+def _measure_ids(document: Mapping[str, Any]) -> list[str]:
+    return [b["id"] for b in document["blocks"] if str(b["kind"]).startswith("measure.")]
+
+
+def bench_flow_values(
+    n_names: int = 20,
+    *,
+    shown: int = 500,
+    template: str = "rsi_mean_reversion",
+    repeats: int = 20,
+) -> dict[str, Any]:
+    """Seconds to work out every block's value for ``n_names`` names and
+    ``shown`` bars (REQ-FLOW-SPEED-2): the first open with a cold cache,
+    then p95 of a change to one measure's setting with a warm cache. Runs in
+    this process, as the preview worker does, on synthetic bars."""
+    from stonks.strategies.flow.values import SeriesCache, ValuesRequest, block_values
+    from stonks.strategies.rules.sample import synthetic_bars
+    from stonks.strategies.rules.series import NameBars
+
+    document = _flow_document(template)
+    names = [
+        NameBars.of(f"N{i:02d}.US", synthetic_bars(shown + 300, seed=i + 1, start="2023-01-02"))
+        for i in range(n_names)
+    ]
+    cache = SeriesCache()
+    request = ValuesRequest(
+        document=document, names=names, ticker=names[0].ticker, shown_bars=shown
+    )
+    started = time.perf_counter()
+    first = block_values(request, cache=cache)
+    cold = time.perf_counter() - started
+    measure = _measure_ids(document)[0]
+    took: list[float] = []
+    for i in range(repeats):
+        changed = json.loads(json.dumps(document))
+        for b in changed["blocks"]:
+            if b["id"] == measure and isinstance(b.get("set", {}).get("period"), int):
+                b["set"]["period"] = 10 + i % 10
+        started = time.perf_counter()
+        block_values(replace(request, document=changed), cache=cache)
+        took.append(time.perf_counter() - started)
+    return {
+        "names": n_names,
+        "shown_bars": shown,
+        "template": template,
+        "blocks": len(document["blocks"]),
+        "first_open_s": round(cold, 3),
+        "one_setting_p50_s": round(_quantile(took, 0.5), 3),
+        "one_setting_p95_s": round(_quantile(took, 0.95), 3),
+        "worked_out": first.get("worked_out"),
+    }
+
+
+def bench_flow_open(blocks: int = 40, *, repeats: int = 20) -> dict[str, Any]:
+    """Seconds the server takes to check a flow of ``blocks`` blocks and
+    compile it, the work behind opening it in the Studio (REQ-FLOW-SPEED-6)."""
+    from stonks.strategies.flow import FlowDocument, check
+
+    document = _flow_document("rsi_mean_reversion")
+    extra = blocks - len(document["blocks"])
+    for i in range(max(0, extra)):
+        document["blocks"].append(
+            {
+                "id": f"m{i}",
+                "kind": "measure.sma",
+                "v": 1,
+                "set": {"period": 5 + i},
+                "in": {"prices": "names"},
+            }
+        )
+    took = []
+    for _ in range(repeats):
+        started = time.perf_counter()
+        check(FlowDocument.model_validate(document))
+        took.append(time.perf_counter() - started)
+    return {
+        "blocks": len(document["blocks"]),
+        "check_p50_s": round(_quantile(took, 0.5), 4),
+        "check_p95_s": round(_quantile(took, 0.95), 4),
+    }
+
+
+def bench_quick_test(
+    n_names: int = 20, *, years: int = 5, repeats: int = 3, keep: Path | None = None
+) -> dict[str, Any]:
+    """A quick test at its full size, 20 names over 5 years
+    (REQ-FLOW-SPEED-3), with the whole-series form and bar by bar."""
+    from stonks.strategies.rule_based import RuleStrategy
+
+    bars = years * TRADING_DAYS
+    fast = bench_rules(n_names, bars=bars, templates=("rsi_mean_reversion",), repeats=repeats)
+    RuleStrategy.use_whole_series = False
+    try:
+        slow = bench_rules(n_names, bars=bars, templates=("rsi_mean_reversion",), repeats=1)
+    finally:
+        RuleStrategy.use_whole_series = True
+    return {
+        "names": n_names,
+        "bars": bars,
+        "whole_series_s": fast["rsi_mean_reversion"],
+        "bar_by_bar_s": slow["rsi_mean_reversion"],
+    }
+
+
+def bench_flow(n_names: int = 20) -> dict[str, Any]:
+    return {
+        "values": bench_flow_values(n_names),
+        "values_holdings": bench_flow_values(n_names, template="sma_trend_following"),
+        "open_40_blocks": bench_flow_open(40),
+        "quick_test": bench_quick_test(n_names),
+    }
+
+
 def _quantile(values: Sequence[float], q: float) -> float:
     return float(np.quantile(np.asarray(values, dtype=float), q)) if values else 0.0
 
@@ -1502,6 +1626,7 @@ SECTIONS = (
     "books",
     "preview",
     "rules",
+    "flow",
     "tick-full",
     "reads",
     "actions",
@@ -1540,7 +1665,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="ingest: tickers (5000); bars: tickers (50); registry: strategies (10000); "
-        "imports: rows (20000); books: fills (5000); rules: tickers (10)",
+        "imports: rows (20000); books: fills (5000); rules: tickers (10); flow: names (20)",
     )
     return parser
 
@@ -1588,6 +1713,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["preview"] = bench_preview(args.positions)
     if "rules" in wanted:
         report["rules"] = bench_rules(args.count or 10)
+    if "flow" in wanted:
+        report["flow"] = bench_flow(args.count or 20)
     if "tick-full" in wanted:
         report["tick_full"] = bench_tick_full()
     if "reads" in wanted:
