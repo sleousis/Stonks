@@ -138,6 +138,8 @@ def test_a_write_at_stop_finishes_its_card_shows_done_and_cleanup_runs(tmp_path)
     bridge = FakeBridge(write_delay=0.5)
     h = harness(tmp_path, model, bridge=bridge)
     cid = h.conversation(categories=["alerts"])
+    # a new alert waits on its preview (CHAT-GENUI-15): "don't ask again" lets it run
+    h.store.allow_tool(cid, "create_price_alert")
 
     async def go():
         async with h.runtime.serve():

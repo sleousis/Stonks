@@ -50,6 +50,8 @@ class FakeBridge(ToolBridge):
         self.closed = False
         #: Progress updates a tool reports while it runs (``[(seconds, update)]``).
         self.progress_steps: list[tuple[float, dict[str, Any]]] = []
+        #: A result per tool name, instead of the canned one.
+        self.content: dict[str, Any] = {}
 
     async def tools(self) -> list[ToolInfo]:
         return [
@@ -75,6 +77,8 @@ class FakeBridge(ToolBridge):
         if delay:
             await anyio.sleep(delay)
         self.finished.append(name)
+        if name in self.content:
+            return ToolOutcome(ok=True, content=self.content[name])
         if name == "create_price_alert":
             return ToolOutcome(ok=True, content={"id": "alr_1", "ticker": arguments.get("ticker")})
         return ToolOutcome(ok=True, content={"tool": name, "cash": 1000})
@@ -193,6 +197,7 @@ def harness(
     write_check: Callable[[str, str], str | None] | None = None,
     clock: Callable[[], float] | None = None,
     model_loaded: Callable[[], Awaitable[bool | None]] | None = None,
+    confirm_details: Callable[[str, dict[str, Any]], dict[str, Any] | None] | None = None,
     **cfg: Any,
 ) -> Harness:
     factory = make_state(tmp_path)
@@ -233,6 +238,7 @@ def harness(
             slot=slot,
             write_check=write_check,
             model_loaded=model_loaded,
+            confirm_details=confirm_details,
             **({"clock": clock} if clock is not None else {}),
         )
         return turn, the_bridge.aclose
