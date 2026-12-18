@@ -4,11 +4,11 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
-    "build": "ng build && node scripts/check-chat-bundle.mjs && node scripts/preload-routes.mjs && node scripts/check-csp.mjs",
+    "build": "ng build && node scripts/flow-map-part.mjs && node scripts/check-chat-bundle.mjs && node scripts/preload-routes.mjs && node scripts/check-csp.mjs",
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false",
     "test:watch": "ng test",
-    "lint": "ng lint && node --test scripts/check-copy.test.mjs scripts/check-tokens.test.mjs scripts/preload-routes.test.mjs scripts/check-chat-bundle.test.mjs scripts/check-csp.test.mjs scripts/check-i18n.test.mjs scripts/check-portfolio-scope.test.mjs scripts/check-guarded-sections.test.mjs scripts/check-next-step.test.mjs scripts/check-page-headers.test.mjs scripts/check-pointer.test.mjs && node scripts/check-copy.mjs && node scripts/check-tokens.mjs && node scripts/check-i18n.mjs && node scripts/check-portfolio-scope.mjs && node scripts/check-guarded-sections.mjs && node scripts/check-next-step.mjs && node scripts/check-page-headers.mjs && node scripts/check-pointer.mjs",
+    "lint": "ng lint && node --test scripts/check-copy.test.mjs scripts/check-tokens.test.mjs scripts/preload-routes.test.mjs scripts/flow-map-part.test.mjs scripts/check-chat-bundle.test.mjs scripts/check-csp.test.mjs scripts/check-i18n.test.mjs scripts/check-portfolio-scope.test.mjs scripts/check-guarded-sections.test.mjs scripts/check-next-step.test.mjs scripts/check-page-headers.test.mjs scripts/check-pointer.test.mjs && node scripts/check-copy.mjs && node scripts/check-tokens.mjs && node scripts/check-i18n.mjs && node scripts/check-portfolio-scope.mjs && node scripts/check-guarded-sections.mjs && node scripts/check-next-step.mjs && node scripts/check-page-headers.mjs && node scripts/check-pointer.mjs",
     "format": "prettier --write \"src/**/*.{ts,html,scss}\" \"*.{json,ts,js}\"",
     "format:check": "prettier --check \"src/**/*.{ts,html,scss}\"",
     "api:generate": "openapi-ts && node scripts/gen-permissions.mjs && node scripts/gen-error-codes.mjs",
