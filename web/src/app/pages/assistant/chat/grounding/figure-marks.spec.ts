@@ -8,7 +8,11 @@ import {
   figureLabel,
   groundingNote,
   markFigures,
+  marksOf,
+  openingLines,
+  quietLines,
 } from './figure-marks';
+import { answerInfo } from './answer-info';
 
 function root(html: string): HTMLElement {
   const d = document.createElement('div');
@@ -140,5 +144,134 @@ describe('figure marks', () => {
       'Europe/Berlin',
     );
     expect(r.querySelector('img')).toBeNull();
+  });
+
+  it('CHAT-GRND-10: dates from model memory are marked inline like figures', () => {
+    const r = root('<p>The split was on 3 March 2021.</p>');
+    const marks = marksOf(g({ memoryClaims: [{ text: '3 March 2021', occurrence: 0 }] }));
+    expect(markFigures(r, marks, 'Europe/Berlin')).toBe(1);
+    const mark = r.querySelector('.fig-memory')!;
+    // the words are the flag's name and show as text on a tap (CHAT-A11Y-14)
+    expect(mark.querySelector('button.fig-flag')!.getAttribute('aria-label')).toContain(
+      COPY['C-GRND-14'],
+    );
+  });
+
+  it('CHAT-GRND-5: stale prices and an old broker sync open the answer', () => {
+    const now = Date.UTC(2026, 11, 15, 15, 0);
+    expect(
+      openingLines(g({ stale: { kind: 'prices', day: '2026-12-10', sessions: 2 } }), 'UTC', now),
+    ).toEqual([COPY['C-GRND-6']('10 Dec', 2)]);
+    const sync = openingLines(
+      g({ stale: { kind: 'broker_sync', at: Date.UTC(2026, 11, 13, 9, 0) } }),
+      'UTC',
+      now,
+    );
+    expect(sync.length).toBe(1);
+    expect(sync[0]).toContain('13 Dec');
+    expect(openingLines(g(), 'UTC', now)).toEqual([]);
+    expect(openingLines(null, 'UTC', now)).toEqual([]);
+  });
+
+  it('CHAT-GRND-9: a past-day answer opens with as known on', () => {
+    expect(openingLines(g({ asKnownOn: '2025-06-30' }), 'UTC', 0)).toEqual([
+      COPY['C-GRND-16']('30 Jun'),
+    ]);
+  });
+
+  it('CHAT-GRND-4: the info lists the oldest and newest data times in the person zone', () => {
+    const view = answerInfo(
+      g({ asOf: { oldest: Date.UTC(2026, 11, 10, 21, 0), newest: Date.UTC(2026, 11, 14, 21, 0) } }),
+      null,
+      'Europe/Berlin',
+    );
+    expect(view.lines[0]).toBe(COPY['C-GRND-10']('10 Dec, 22:00', '14 Dec, 22:00'));
+  });
+
+  it('CHAT-GRND-15: a figure not from Stonks data offers Compute it', () => {
+    const r = root('<p>Its return was 12.4% this year.</p>');
+    const f: Figure = {
+      text: '12.4%',
+      occurrence: 0,
+      status: 'not_from_stonks',
+      computable: { kind: 'return', args: { figure: '12.4%' } },
+    };
+    const asked: Figure[] = [];
+    markFigures(r, [f], 'UTC', undefined, { onCompute: (x) => asked.push(x) });
+    expect(
+      r.querySelector('.fig-not_from_stonks button.fig-flag')!.getAttribute('aria-label'),
+    ).toContain(COPY['C-GRND-9']);
+    const b = r.querySelector<HTMLButtonElement>('button.fig-act')!;
+    expect(b.textContent).toBe(COPY['C-GRND-17']);
+    b.click();
+    expect(asked).toEqual([f]);
+    clearMarks(r);
+    expect(r.innerHTML).toBe('<p>Its return was 12.4% this year.</p>');
+  });
+
+  it('CHAT-GRND-15: no Compute it without a handler or a computable kind', () => {
+    const r = root('<p>Worth 9.5 now.</p>');
+    markFigures(r, [{ text: '9.5', occurrence: 0, status: 'not_from_stonks' }], 'UTC', undefined, {
+      onCompute: () => undefined,
+    });
+    expect(r.querySelector('button.fig-act')).toBeNull();
+  });
+
+  it('CHAT-GRND-17: a data quality mark names the reason and links to it', () => {
+    const r = root('<p>ACME closed at 41.25.</p>');
+    const opened: string[] = [];
+    markFigures(
+      r,
+      [
+        {
+          text: '41.25',
+          occurrence: 0,
+          status: 'data_quality',
+          reason: 'ACME.US has bars set aside (price spike)',
+          link: '/data?aside=ACME.US',
+        },
+      ],
+      'UTC',
+      undefined,
+      { onLink: (l) => opened.push(l) },
+    );
+    expect(
+      r.querySelector('.fig-data_quality button.fig-flag')!.getAttribute('aria-label'),
+    ).toContain('price spike');
+    r.querySelector<HTMLButtonElement>('button.fig-act')!.click();
+    expect(opened).toEqual(['/data?aside=ACME.US']);
+  });
+
+  it('CHAT-GRND-16: mostly unchecked numbers open the answer, not its footer', () => {
+    expect(openingLines(g({ mostlyUnverified: true }), 'UTC', 0)).toEqual([COPY['C-GRND-7']]);
+    expect(COPY['C-GRND-7']).toBe('Most numbers here are not checked against Stonks data.');
+    expect(groundingNote(g({ mostlyUnverified: true }), 1000, 9000)).toBeNull();
+    expect(openingLines(g({ mostlyUnverified: true, state: 'timed_out' }), 'UTC', 0)).toEqual([]);
+  });
+
+  it('CHAT-GRND-19: a test before the cutoff opens the answer, one after it is stated under it', () => {
+    const note = { tool: 'Start a backtest', start: '2020-01-01', end: null, cutoff: '2025-01-31' };
+    const before = g({ cutoff: [{ ...note, after: false }] });
+    expect(openingLines(before, 'UTC', 0)).toEqual([COPY['C-GRND-19']('31 Jan')]);
+    expect(quietLines(before, 'UTC', 0)).toEqual([]);
+    const after = g({ cutoff: [{ ...note, start: '2025-06-01', after: true }] });
+    expect(quietLines(after, 'UTC', 0)).toEqual([COPY['C-GRND-12']('31 Jan')]);
+    expect(openingLines(after, 'UTC', 0)).toEqual([]);
+  });
+
+  it('CHAT-GRND-20: broker data states its last sync, and a failed sync opens the answer', () => {
+    const now = Date.UTC(2026, 11, 15, 15, 0);
+    const at = Date.UTC(2026, 11, 15, 14, 0);
+    const fresh = quietLines(g({ brokerSync: { at, failed: false, stale: false } }), 'UTC', now);
+    expect(fresh.length).toBe(1);
+    expect(fresh[0]).toContain('15 Dec');
+    expect(fresh[0]).toContain('60 min ago');
+    const failed = g({
+      brokerSync: { at, failed: true, stale: true },
+      stale: { kind: 'broker_sync', at },
+    });
+    expect(quietLines(failed, 'UTC', now)).toEqual([]);
+    const [line] = openingLines(failed, 'UTC', now);
+    expect(line.startsWith('Broker sync failed.')).toBe(true);
   });
 });
