@@ -55903,7 +55903,7 @@
                 "type": "null"
               }
             ],
-            "description": "grounded, ungrounded or no_figures (CHAT-OBS-2).",
+            "description": "ok, flagged or timed_out (CHAT-OBS-2).",
             "title": "Groundingoutcome"
           },
           "kind": {
@@ -56151,7 +56151,7 @@
                 "type": "null"
               }
             ],
-            "description": "grounded, ungrounded or no_figures.",
+            "description": "ok, flagged or timed_out.",
             "title": "Grounding Outcome"
           },
           "id": {
