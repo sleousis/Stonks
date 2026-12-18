@@ -176,6 +176,13 @@ export class AssistantPage {
     const m = Number(this.tree().queryParams['m']);
     return Number.isFinite(m) && m > 0 ? m : null;
   });
+  /** The search words of a message search hit, marked in the opened message (CHAT-LIST-6). */
+  readonly focusQuery = computed(() => {
+    const q = this.tree().queryParams['q'];
+    return typeof q === 'string' && q.trim() && this.focusMessageId() !== null
+      ? q.trim().slice(0, 200)
+      : null;
+  });
 
   readonly phoneView = signal<'list' | 'chat'>('chat');
   readonly sheet = signal<PageSheet>(null);
@@ -378,7 +385,7 @@ export class AssistantPage {
   protected openHit(hit: SearchHit): void {
     this.phoneView.set('chat');
     void this.router.navigate(['/assistant', hit.conversationId], {
-      queryParams: { m: hit.messageId },
+      queryParams: hit.query ? { m: hit.messageId, q: hit.query } : { m: hit.messageId },
     });
   }
 

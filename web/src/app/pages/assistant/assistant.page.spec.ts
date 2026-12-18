@@ -202,6 +202,18 @@ describe('AssistantPage', () => {
     expect(el.querySelector('#chat-title')?.textContent).toBe('Main drawdown');
   });
 
+  it('CHAT-LIST-6: a search hit opens its chat at the message with the match to mark', async () => {
+    await mount('/assistant/c1?m=42&q=sharpe');
+    expect(page.focusQuery()).toBe('sharpe');
+    const slot = fixture.debugElement.query((d) => d.componentInstance instanceof ChatViewSlot);
+    expect((slot.componentInstance as ChatViewSlot).focusQuery()).toBe('sharpe');
+  });
+
+  it('CHAT-LIST-6: search words with no message to open at mark nothing', async () => {
+    await mount('/assistant/c1?q=sharpe');
+    expect(page.focusQuery()).toBeNull();
+  });
+
   it('CHAT-CONV-10: Thinking the chat view saved shows in the header chip and the Tools sheet', async () => {
     await mount('/assistant/c1');
     expect(page.chat()?.thinking).toBeFalsy();

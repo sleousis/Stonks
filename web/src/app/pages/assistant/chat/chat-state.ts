@@ -82,6 +82,8 @@ export interface ContextRefChip {
   kind: string;
   id: string;
   label: string;
+  /** The thing was deleted or archived since: the chip reads "No longer exists" (CHAT-LIST-11). */
+  gone?: boolean;
 }
 
 export interface AnswerInfo {
@@ -1005,7 +1007,7 @@ export interface DetailMessage {
   toolCallId?: string | null;
   toolName?: string | null;
   attachments?: { id: string; kind?: string; name?: string; sizeBytes?: number }[];
-  contextRefs?: { kind: string; id: string; label: string }[];
+  contextRefs?: { kind: string; id: string; label: string; gone?: boolean }[];
   meta?: Record<string, unknown>;
   feedback?: 'up' | 'down' | null;
   turnId?: string | null;

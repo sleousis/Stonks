@@ -80,6 +80,18 @@ export function localLine(m: ChatMessage): string | null {
           <span class="att">{{ attachments() }}</span>
         }
       </div>
+      @if (m.contextRefs.length) {
+        <ul class="refs" [attr.aria-label]="'Named in this message' | t">
+          @for (r of m.contextRefs; track r.kind + '/' + r.id) {
+            <li class="ref" [class.gone]="r.gone">
+              <span class="ref-label">{{ r.label }}</span>
+              @if (r.gone) {
+                <span class="ref-gone"><span class="visually-hidden">, </span>{{ goneWords }}</span>
+              }
+            </li>
+          }
+        </ul>
+      }
       @if (long()) {
         <button
           type="button"
@@ -181,6 +193,34 @@ export function localLine(m: ChatMessage): string | null {
       color: var(--muted);
       font-size: var(--text-xs);
     }
+    .refs {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: var(--space-1);
+      max-width: min(85%, 40rem);
+      margin: var(--space-1) 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .ref {
+      display: inline-flex;
+      align-items: baseline;
+      gap: var(--space-1);
+      padding: 2px var(--space-2);
+      border: 1px solid var(--rule);
+      border-radius: var(--r-ctl);
+      color: var(--ink-2);
+      font-size: var(--text-xs);
+      overflow-wrap: anywhere;
+    }
+    .ref.gone .ref-label {
+      color: var(--muted);
+      text-decoration: line-through;
+    }
+    .ref-gone {
+      color: var(--ink-2);
+    }
     .unseen {
       display: flex;
       flex-wrap: wrap;
@@ -279,6 +319,8 @@ export class UserMessage {
   /** Edit was tried while a turn runs: the reason shows until it ends (CHAT-QUEUE-15). */
   protected readonly blocked = signal(false);
   protected readonly waitWords = COPY['C-EDIT-3'];
+  /** A chip whose thing was deleted or archived since (CHAT-LIST-11). */
+  protected readonly goneWords = COPY['C-TOOL-14'];
 
   constructor() {
     effect(() => {
