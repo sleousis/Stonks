@@ -16,8 +16,9 @@ machine: ``ci-linux`` for the GitHub runner, ``local-<system>`` for a PC.
 - ``ingest`` fails it past 1.5 times (REQ-DATA-STORE-16).
 - ``screener`` (every screen metric on 5,000 synthetic tickers,
   ``tools/screener_bench.py``) fails it past 1.5 times its baseline and
-  warns past 2 seconds (REQ-UNIV-SCR-12). Until CI stores its baseline it
-  passes as new, like any new case.
+  warns past 2 seconds (REQ-UNIV-SCR-12). Its CI baseline (about 36 s)
+  is far over that budget, mostly the ``setup_*`` metrics, so it warns
+  until they are made set based.
 - ``risk``, ``tickets``, ``registry`` and the two ``preview`` cases only
   warn, past 1.5 times or past their own budget (REQ-PORT-RULE-23,
   REQ-EXEC-TKT-17, REQ-STRAT-LIM-10, REQ-EXEC-MAN-19, owner decision
