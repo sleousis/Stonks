@@ -3227,7 +3227,7 @@ export const listHalts = <ThrowOnError extends boolean = false>(options?: Option
 /**
  * Engage Kill Switch
  *
- * Stop new orders: every portfolio (``global``, admins only), all of
+ * Stop new orders: every portfolio (``global``, admins and the deputy), all of
  * yours (``user``) or one of yours (``portfolio``). ``buys_only`` stops
  * buys only, so sells and exits still go through and no position is
  * closed (``flatten`` is its deprecated name). Returns the open kill switch

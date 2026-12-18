@@ -35,8 +35,11 @@ import { ProfileSessions } from './profile-sessions';
 import { TokenUses } from './token-uses';
 import { YourData } from './your-data';
 
+/** What a token may hold. `stop` belongs to a deputy's browser session only. */
+type TokenScope = Exclude<ApiScope, 'stop'>;
+
 interface ScopeOption {
-  value: ApiScope;
+  value: TokenScope;
   label: string;
   help: string;
   /** The roles that may hold it (the server's `ROLE_SCOPES`). */
@@ -93,7 +96,7 @@ const SCOPES: readonly ScopeOption[] = [
 ];
 
 /** The scopes shown up front; the rest fold under More permissions (F44). */
-const MAIN_SCOPES: readonly ApiScope[] = ['read', 'paper', 'trade'];
+const MAIN_SCOPES: readonly TokenScope[] = ['read', 'paper', 'trade'];
 
 /** Every token ends within a year (REQ-API-AUTH-9): a year by default, never "Never". */
 const EXPIRY: readonly { days: number; label: string }[] = [
@@ -106,6 +109,7 @@ const ROLE_LABELS: Record<string, string> = {
   viewer: msg('Viewer'),
   trader: msg('Trader'),
   admin: msg('Admin'),
+  deputy: msg('Deputy'),
 };
 
 /**

@@ -140,6 +140,7 @@ The Add person form shows one line per role. Trader is chosen first.
 | Viewer | Viewer: sees everything, changes nothing. |
 | Trader | Trader: follows strategies and approves orders on their own portfolios. |
 | Admin | Admin: everything, including people and settings. |
+| Deputy | Deputy: can stop all trading while you are away, and nothing else. |
 
 A viewer reads their line in the account menu, under their name. Traders and admins see only the role word there.
 

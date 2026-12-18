@@ -768,7 +768,7 @@ export type AnnotationView = {
  *
  * What a credential may do. A token never exceeds its user's role.
  */
-export type ApiScope = 'read' | 'trade' | 'lab' | 'admin' | 'lab_worker' | 'status_probe' | 'paper' | 'deploy_agent';
+export type ApiScope = 'read' | 'trade' | 'lab' | 'admin' | 'lab_worker' | 'status_probe' | 'paper' | 'deploy_agent' | 'stop';
 
 /**
  * AppLogLine
@@ -9337,6 +9337,10 @@ export type HealthConfig = {
      * Delivery Waiting Minutes
      */
     delivery_waiting_minutes?: number;
+    /**
+     * Deputy Sign In Days
+     */
+    deputy_sign_in_days?: number;
     /**
      * Expect Power Backup
      */
@@ -24008,7 +24012,7 @@ export type RiskView = {
 /**
  * Role
  */
-export type Role = 'viewer' | 'trader' | 'admin';
+export type Role = 'viewer' | 'trader' | 'admin' | 'deputy';
 
 /**
  * RollbackBody

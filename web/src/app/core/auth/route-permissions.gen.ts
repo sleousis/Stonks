@@ -41,6 +41,7 @@ export type RoutePermission =
   | 'strategy.trial'
   | 'tokens.manage'
   | 'tokens.revoke'
+  | 'trading.stop'
   | 'universe.admin'
   | 'users.manage'
   | 'users.read'
@@ -297,7 +298,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/factors/values/jobs': 'data.read',
   'POST /api/halts/{halt_id}/clear': 'risk.reset',
   'POST /api/halts/{halt_id}/resume': 'killswitch.user',
-  'POST /api/halts/kill': 'killswitch.user',
+  'POST /api/halts/kill': 'trading.stop',
   'POST /api/halts/strategy-stops': 'killswitch.user',
   'POST /api/halts/strategy-stops/{stop_id}/resume': 'killswitch.user',
   'POST /api/health/price-check/run': 'operations.run',

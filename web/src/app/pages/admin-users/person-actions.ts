@@ -20,6 +20,7 @@ const MAKE_ROLE: Readonly<Record<Role, string>> = {
   viewer: msg('Make {name} a viewer?'),
   trader: msg('Make {name} a trader?'),
   admin: msg('Make {name} an admin?'),
+  deputy: msg('Make {name} a deputy?'),
 };
 
 /**
@@ -55,9 +56,13 @@ export class PersonActions {
         ? t(
             'Admins run the system and manage people: they can stop trading for everyone, change system settings and add other admins. Your authenticator code is asked for next.',
           )
-        : help
-          ? t(help)
-          : '',
+        : role === 'deputy'
+          ? t(
+              'A deputy only sees whether trading is stopped, and can stop it for everyone. They lose every other page, their own portfolios included, so pick someone who does not trade here.',
+            )
+          : help
+            ? t(help)
+            : '',
       confirmLabel: promote ? t('Make admin') : t('Change role'),
       tone: promote ? 'danger' : 'default',
     });

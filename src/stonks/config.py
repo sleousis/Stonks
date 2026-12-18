@@ -483,6 +483,9 @@ class HealthConfig(BaseModel):
     # REQ-DATA-FRESH-9: a scheduled data job whose last success is older than
     # this many whole days is a warning.
     max_data_job_age_days: int = Field(default=4, ge=0)
+    # REQ-OPS-ABS-1: while a portfolio trades real money, a deputy who has
+    # not signed in for this many days is a warning, like having none.
+    deputy_sign_in_days: int = Field(default=90, ge=1)
     # REQ-OPS-ABS-4: the report asks again where the keys are kept when the
     # last confirmation is older than this. Always a warning.
     key_location_confirm_days: int = Field(default=365, ge=1)

@@ -30,6 +30,9 @@ Checks:
 - ``scheduler_heartbeat``, ``missed_fires``, ``access_rates`` and (with
   settings) ``vendor_budget``: how the install runs, see
   :mod:`stonks.production.ops_checks`. None opens the operational halt.
+- ``deputy`` (with settings): while a portfolio trades real money, a deputy
+  who can stop it is named and has signed in lately (REQ-OPS-ABS-1). A
+  warning, see :mod:`stonks.production.deputy_check`.
 - ``notification_backlog``, ``notification_worker`` and
   ``notification_dead`` (REQ-NOTIF-OPS-2): deliveries waiting longer than
   ``delivery_waiting_minutes``, whether a worker delivers, and what was
@@ -188,6 +191,7 @@ def _ops_checks(
     """The scheduler heartbeat, the outside check, late fires, sign-in rates and the vendor
     budget (:mod:`stonks.production.ops_checks`)."""
     from stonks.production import ops_checks as ops
+    from stonks.production.deputy_check import deputy_check
 
     checks: list[HealthCheck] = []
     scheduler = getattr(settings, "scheduler", None)
@@ -206,6 +210,7 @@ def _ops_checks(
         checks.extend(
             _guard("vendor_budget", lambda: [ops.vendor_budget_check(state, settings, now)])
         )
+        checks.extend(_guard("deputy", lambda: [deputy_check(state, settings, config, now)]))
     return checks
 
 

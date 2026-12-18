@@ -148,8 +148,9 @@ export class NavState {
     });
     let watchingNews = false;
     effect(() => {
-      // Only a signed-in person has notes to have seen.
-      if (watchingNews || !this.session.me()) return;
+      // Only a signed-in person has notes to have seen, and a deputy has no such page.
+      const me = this.session.me();
+      if (watchingNews || !me || me.role === 'deputy') return;
       watchingNews = true;
       this.news.watch(destroyRef);
     });

@@ -21,6 +21,8 @@ from stonks.auth.principal import ApiScope, Principal
 _ALL = frozenset(Role)
 _TRADERS = frozenset({Role.TRADER, Role.ADMIN})
 _ADMINS = frozenset({Role.ADMIN})
+#: Everyone but the deputy, who only stops trading (REQ-OPS-ABS-2).
+_USERS = frozenset({Role.VIEWER, Role.TRADER, Role.ADMIN})
 
 
 class Permission(StrEnum):
@@ -40,6 +42,12 @@ class Permission(StrEnum):
     CONNECTION_MANAGE = "connection.manage"
     LAB_RUN = "lab.run"
     KILLSWITCH_USER = "killswitch.user"
+    #: Press Stop trading: a trader for their own books, an admin or the
+    #: deputy for every book. Only ever lowers risk: resuming, clearing and
+    #: single strategies are other permissions (REQ-OPS-ABS-2).
+    TRADING_STOP = "trading.stop"
+    #: Stop every portfolio at once.
+    TRADING_STOP_ALL = "trading.stop_all"
     #: Resume a kill switch that covers a real-money book (REQ-PORT-HALT-10).
     #: A paper-only resume needs only ``KILLSWITCH_USER``.
     KILLSWITCH_RESUME = "killswitch.resume"
@@ -51,6 +59,7 @@ class Permission(StrEnum):
     #: you, so every role may (owner decision NOTIF1, REQ-NOTIF-ROLE-2).
     #: Preferences, webhook and alert rules stay ``notifications.manage``.
     NOTIFICATIONS_SELF = "notifications.self"
+    #: Resume a stop that covers every portfolio.
     KILLSWITCH_GLOBAL = "killswitch.global"
     #: Govern a strategy you made: demote, retire, review it or reject one of
     #: its model versions. These can change other people's trading, so the
@@ -157,6 +166,12 @@ POLICY: dict[Permission, Rule] = {
     Permission.AUTO_ENABLE: Rule(_TRADERS, frozenset({ApiScope.TRADE}), step_up=True),
     Permission.CONNECTION_MANAGE: Rule(_TRADERS, frozenset({ApiScope.TRADE}), step_up=True),
     Permission.LAB_RUN: Rule(_TRADERS, frozenset({ApiScope.LAB})),
+    Permission.TRADING_STOP: Rule(
+        _TRADERS | {Role.DEPUTY}, frozenset({ApiScope.TRADE, ApiScope.STOP})
+    ),
+    Permission.TRADING_STOP_ALL: Rule(
+        _ADMINS | {Role.DEPUTY}, frozenset({ApiScope.ADMIN, ApiScope.STOP})
+    ),
     Permission.KILLSWITCH_USER: Rule(_TRADERS, frozenset({ApiScope.TRADE})),
     Permission.KILLSWITCH_RESUME: Rule(_TRADERS, frozenset({ApiScope.TRADE}), step_up=True),
     Permission.RISK_RESET: Rule(_TRADERS, frozenset({ApiScope.TRADE})),
@@ -164,7 +179,7 @@ POLICY: dict[Permission, Rule] = {
     Permission.RISK_RESET_LIVE: Rule(_TRADERS, frozenset({ApiScope.TRADE}), step_up=True),
     Permission.NOTIFICATIONS_MANAGE: Rule(_TRADERS, frozenset({ApiScope.TRADE})),
     Permission.NOTIFICATIONS_SELF: Rule(
-        _ALL, frozenset({ApiScope.READ, ApiScope.PAPER, ApiScope.TRADE})
+        _USERS, frozenset({ApiScope.READ, ApiScope.PAPER, ApiScope.TRADE})
     ),
     Permission.KILLSWITCH_GLOBAL: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.STRATEGY_PROMOTE: Rule(_TRADERS, frozenset({ApiScope.TRADE, ApiScope.ADMIN})),
@@ -185,9 +200,9 @@ POLICY: dict[Permission, Rule] = {
     Permission.USERS_MANAGE: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
     Permission.USERS_SUPPORT: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.AUDIT_READ: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
-    Permission.TOKENS_MANAGE: Rule(_ALL, frozenset({ApiScope.READ}), session_only=True),
+    Permission.TOKENS_MANAGE: Rule(_USERS, frozenset({ApiScope.READ}), session_only=True),
     # Any credential of the owner may revoke (a leaked token can revoke itself).
-    Permission.TOKENS_REVOKE: Rule(_ALL, frozenset(ApiScope)),
+    Permission.TOKENS_REVOKE: Rule(_USERS, frozenset(ApiScope)),
     Permission.RECOVERY_CODES: Rule(_ALL, frozenset({ApiScope.READ}), step_up=True),
     Permission.PASSWORD_CHANGE: Rule(_ALL, frozenset({ApiScope.READ}), step_up=True),
     # Real money needs a fresh second factor, so never an API token.
@@ -208,7 +223,7 @@ POLICY: dict[Permission, Rule] = {
     Permission.STATUS_READ: Rule(_ADMINS, frozenset({ApiScope.STATUS_PROBE, ApiScope.ADMIN})),
     Permission.SETTINGS_READ: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.SETTINGS_MANAGE: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
-    Permission.PAPER_MANAGE: Rule(_ALL, frozenset({ApiScope.PAPER, ApiScope.TRADE})),
+    Permission.PAPER_MANAGE: Rule(_USERS, frozenset({ApiScope.PAPER, ApiScope.TRADE})),
     Permission.ACCOUNT_SELF: Rule(_ALL, frozenset({ApiScope.READ}), session_only=True),
     Permission.ACCOUNT_EXPORT: Rule(_ALL, frozenset({ApiScope.READ}), session_only=True),
     Permission.ACCOUNT_DELETE: Rule(

@@ -51,6 +51,18 @@ The alert names the browser and the network kind, never the address. It links to
 | viewer | read |
 | trader | read, trade, lab |
 | admin | read, trade, lab, admin, lab_worker |
+| deputy | read, stop (browser session only, never a token) |
+
+### The deputy
+
+A deputy can stop all trading while the owner is away, and nothing else (decision OPS12). An admin names one on the People page, or with `stonks users set-role --role deputy`. The name lives in the app only.
+
+- **Can:** read the health answer and report, what is down and the trading stops, press Stop trading for every portfolio (it also cancels the orders working at the broker, and pressing again sends the cancels again), and keep their own sign-in, second factor and data rights.
+- **Cannot:** everything else. `DEPUTY_ROUTES` in `api/deps.py` is the whole list, and any other route answers 403, reads included. A test walks every route, so a new one is closed to the deputy until someone adds it there. No API tokens and no Telegram commands.
+- **Starting again** is an admin's: `POST /api/halts/{id}/resume`.
+- **Console:** one page, `/deputy`. Every other address leads there.
+- **Storage:** the row keeps `role = 'viewer'` with `is_deputy = 1` (state migration `124_deputy_role.sql`), so a query that reads `role` alone sees the smallest role.
+- **Health:** the `deputy` check warns while a portfolio trades real money and no deputy is named, or none signed in for `[production.health] deputy_sign_in_days` (90).
 
 A token never exceeds its user's role. If the role is lowered later, the token shrinks with it. A credential without `trade`, `lab` or `admin` can only read.
 
@@ -72,8 +84,10 @@ Every route that changes something names one permission. A test walks the route 
 | `orders.live` | trader, admin | trade, step-up | a manual order on a book that trades real money (checked by the service on top of `portfolio.trade`) |
 | `subscription.auto_enable` | trader, admin | trade, step-up | switch a subscription to auto |
 | `connection.manage` | trader, admin | trade, step-up | connect or delete a broker |
-| `killswitch.user` | trader, admin | trade | turn the kill switch on for your books |
-| `killswitch.global` | admin | admin | turn the kill switch on or off for every book |
+| `trading.stop` | trader, admin, deputy | trade or stop | press Stop trading: your books, or every book with `trading.stop_all` |
+| `trading.stop_all` | admin, deputy | admin or stop | stop every book (checked by the service) |
+| `killswitch.user` | trader, admin | trade | stop one strategy or an engine book, and resume a stop on paper books |
+| `killswitch.global` | admin | admin | resume a stop on every book |
 | `killswitch.resume` | trader, admin | trade, step-up | turn the kill switch off |
 | `risk.reset` | trader, admin | trade | clear a circuit breaker or other halt |
 | `risk.global` | admin | admin | clear a global halt |
