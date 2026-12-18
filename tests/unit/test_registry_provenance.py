@@ -139,7 +139,7 @@ def test_the_rebuilt_log_stays_append_only_and_audits_status(registry, state):
 
 
 def test_the_upgrade_keeps_every_logged_row_and_names_known_creators(tmp_path, monkeypatch):
-    """Migration 122 rebuilds status_changes with its rows and ids, and
+    """Migration 125 rebuilds status_changes with its rows and ids, and
     fills created_by from what was on record."""
     import shutil
 
@@ -149,7 +149,7 @@ def test_the_upgrade_keeps_every_logged_row_and_names_known_creators(tmp_path, m
     old = tmp_path / "old_migrations"
     old.mkdir()
     for path in real.glob("*.sql"):
-        if int(path.name.split("_", 1)[0]) < 122:
+        if int(path.name.split("_", 1)[0]) < 125:
             shutil.copy(path, old / path.name)
     monkeypatch.setattr(state_mod, "MIGRATIONS_DIR", old)
     with SqliteState(tmp_path / "state.sqlite") as s:
