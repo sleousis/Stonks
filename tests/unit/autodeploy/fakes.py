@@ -238,6 +238,9 @@ class FakeApp:
         self.exit_lag = 0.0
         self._gone_at: datetime | None = None
         self.backup_fails = False
+        #: The app confirms its backup job's own check at once (a release
+        #: from 2026-12-14 on). An older one leaves the check to the deployer.
+        self.verified_in_job = True
         self.prepare_fails = False
         #: What happens while the backup is prepared (it takes a while).
         self.while_preparing: Callable[[], None] | None = None
@@ -484,12 +487,21 @@ class FakeApp:
         return True
 
     def backup(
-        self, clock, *, drain_id: str | None, timeout_s: float, stall_s=None, on_wait=None
+        self,
+        clock,
+        *,
+        drain_id: str | None,
+        timeout_s: float,
+        stall_s=None,
+        on_wait=None,
+        verify=None,
     ) -> str:
         self._need_up("backup")
         self.events.append(f"backup drain={drain_id}")
         if self.backup_fails:
             raise BackupFailed("the backup job ended failed")
+        if not self.verified_in_job and verify is not None:
+            verify("b-20261206-1200", lambda: self.events.append("backup status"))
         return "b-20261206-1200"
 
 

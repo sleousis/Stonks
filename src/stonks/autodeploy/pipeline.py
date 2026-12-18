@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from stonks.autodeploy.app_client import AppClient, AppRefused, AppUnavailable, BackupFailed
+from stonks.autodeploy.backup_verify import DiskVerifier, Verify
 from stonks.autodeploy.contract import (
     APP_ENV_FILE,
     DEPLOY_HOME_ENV,
@@ -318,6 +319,7 @@ class Pipeline:
         return float(
             s.drain_deadline_seconds
             + s.backup_timeout_seconds
+            + s.backup_verify_timeout_seconds
             + s.exit_wait_seconds
             + s.db_init_timeout_seconds
             + s.health_timeout_seconds
@@ -626,6 +628,7 @@ class Pipeline:
                         timeout_s=s.backup_timeout_seconds,
                         stall_s=s.backup_stall_seconds,
                         on_wait=lambda: self._phase("backing_up", run),
+                        verify=self._disk_verifier(),
                     )
                 except BackupFailed as exc:
                     self.swapper.undrain("the backup before the update failed")
@@ -1219,20 +1222,53 @@ class Pipeline:
         except (ValueError, KeyError, TypeError, IndexError):
             return None
 
+    def _cli_env(self) -> dict[str, str]:
+        """The app's environment, for a release's own ``stonks`` CLI."""
+        from stonks.autodeploy.settings import read_env_file
+
+        return {
+            **os.environ,
+            **read_env_file(self.s.env_file),
+            **self.s.app_env,
+            "STONKS_DATA_DIR": str(self.s.data_dir),
+        }
+
+    def _disk_verifier(self) -> Verify:
+        """The running release's own ``stonks backup verify``, for an app that
+        cannot verify a large backup within one request (CD-18). Built only
+        when it is needed."""
+
+        def verify(backup_id: str, keep_drained: Callable[[], None]) -> None:
+            from stonks.autodeploy.rehearsal import venv_exe
+
+            current = self.swapper.pointers.current()
+            if current is None:
+                raise BackupFailed(f"no current release to check backup {backup_id} with")
+            release = Path(current.path)
+            try:
+                env = self._cli_env()
+            except OSError as exc:
+                raise BackupFailed(f"the env file cannot be read: {exc}") from None
+            DiskVerifier(
+                self.builder.shell,
+                self.clock,
+                stonks=venv_exe(release, "stonks"),
+                cwd=release,
+                env=env,
+                log=self.home / "logs" / "backup-verify.log",
+                timeout_s=self.s.backup_verify_timeout_seconds,
+            )(backup_id, keep_drained)
+
+        return verify
+
     def offline_backup(self, release: Path) -> str:
         """``stonks backup backup`` then ``verify`` with the release's own CLI,
         while the app is stopped (it holds the lake when it runs)."""
         import re
 
         from stonks.autodeploy.rehearsal import venv_exe
-        from stonks.autodeploy.settings import read_env_file
 
-        env = {
-            **os.environ,
-            **read_env_file(self.s.env_file),
-            **self.s.app_env,
-            "STONKS_DATA_DIR": str(self.s.data_dir),
-        }
+        env = self._cli_env()
         stonks = str(venv_exe(release, "stonks"))
         shell = self.builder.shell
         made = shell.run(
