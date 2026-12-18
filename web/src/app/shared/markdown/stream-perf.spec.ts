@@ -13,7 +13,9 @@ function longAnswer(size: number): string {
       case 1:
         parts.push(
           `The portfolio **gained ${n}.4%** this week, led by [AAPL](/tickers/AAPL.US) and ` +
-            `steady cash. Fees were *small* and the \`momentum\` strategy kept its weights. `.repeat(2) +
+            `steady cash. Fees were *small* and the \`momentum\` strategy kept its weights. `.repeat(
+              2,
+            ) +
             '\n\n',
         );
         break;
@@ -21,7 +23,9 @@ function longAnswer(size: number): string {
         parts.push(`- first point ${n}\n- second point with \`code\`\n- third point\n\n`);
         break;
       case 3:
-        parts.push('```python\n' + `weights = rebalance(book, step=${n})\nprint(weights)\n` + '```\n\n');
+        parts.push(
+          '```python\n' + `weights = rebalance(book, step=${n})\nprint(weights)\n` + '```\n\n',
+        );
         break;
       default:
         parts.push(`| Ticker | Weight |\n|---|---:|\n| AAPL.US | ${n}% |\n| MSFT.US | 12% |\n\n`);

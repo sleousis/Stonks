@@ -7,7 +7,6 @@ pages on request) and off-screen messages skip layout (content-visibility).
 from __future__ import annotations
 
 import re
-import time
 
 import pytest
 from playwright.sync_api import expect
@@ -36,6 +35,26 @@ OBSERVE = """() => {
   new PerformanceObserver((list) => {
     for (const e of list.getEntries()) window.__longTasks.push(e.duration);
   }).observe({ type: 'longtask' });
+}"""
+
+# Timed in the page, from the click to the frame where the latest answer is
+# laid out: a Python clock around click() and expect() also counts the test
+# driver's round trips and polling, which on a busy CI runner add hundreds of ms.
+TIME_OPEN = """(needle) => {
+  window.__opened = null;
+  window.__clicked = null;
+  document.addEventListener('pointerdown', () => {
+    window.__clicked = performance.now();
+    const seen = () => [...document.querySelectorAll(
+      'app-transcript article.msg[data-role="assistant"]')].some(
+      (a) => a.textContent.includes(needle) && a.getBoundingClientRect().height > 0);
+    const done = () => { if (window.__opened === null) window.__opened = performance.now(); };
+    if (seen()) { done(); return; }
+    const obs = new MutationObserver(() => {
+      if (seen()) { obs.disconnect(); requestAnimationFrame(done); }
+    });
+    obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }, { capture: true, once: true });
 }"""
 
 SCROLLER = """() => {
@@ -70,10 +89,11 @@ def test_a_500_message_chat_opens_in_a_second_and_scrolls_without_long_tasks(
         has_text=re.compile("Week 249")
     )
 
-    started = time.monotonic()
+    page.evaluate(TIME_OPEN, "Week 249")
     page.get_by_text("Long history", exact=True).first.click()
     expect(last).to_be_visible(timeout=10_000)
-    opened_ms = (time.monotonic() - started) * 1000
+    page.wait_for_function("() => window.__opened !== null")
+    opened_ms = page.evaluate("() => window.__opened - window.__clicked")
     assert opened_ms < OPEN_BUDGET_MS, f"the chat opened in {opened_ms:.0f} ms"
 
     # every earlier page, so the whole history is in the transcript

@@ -9,6 +9,7 @@ from pathlib import Path
 import anyio
 
 from stonks.app.assistant_chat import _capable
+from stonks.assistant.model import ModelTurn
 from stonks.assistant.ollama import OllamaChatModel, version_tuple
 from stonks.assistant.settings import AssistantConfig
 from tests.fakes.ollama_server import FakeOllama, chunk, done
@@ -45,7 +46,8 @@ def test_the_reply_reserve_adds_the_reasoning_budget_only_when_thinking():
 def test_a_cold_load_longer_than_the_turn_deadline_still_answers(tmp_path):
     """The deadline runs from the first token: a slow first byte (the model
     loading) is bounded by the first-byte timeout, not the turn deadline."""
-    model = StreamModel(calls=[[("sleep", 0.6), "Loaded and answering."]])
+    text = "Loaded and answering."
+    model = StreamModel(calls=[[("sleep", 0.6), text, ModelTurn(text=text, finish_reason="stop")]])
     h = harness(tmp_path, model, turn_deadline_seconds=0.3, first_byte_timeout_seconds=5)
     cid = h.conversation()
 
@@ -117,8 +119,9 @@ def test_a_turn_sends_the_profiles_temperature(tmp_path):
             ):
                 yield c
 
-    model = Recording(calls=[["ok"]])
-    h = harness(tmp_path, model, model="qwen")
+    model = Recording(calls=[["ok", ModelTurn(text="ok", finish_reason="stop")]])
+    h = harness(tmp_path, model)
+    h.cfg.model = "qwen"  # the catalog id, set after: ``model`` is the harness's own argument
     cid = h.conversation()
 
     async def go():
