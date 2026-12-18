@@ -350,7 +350,7 @@ export class PriceAlertsPage {
           { label: t('Watches'), text: this.target(a) },
           { label: t('Fires when'), text: this.condition(a) },
           { label: t('Checked'), text: checkTimeText(a) },
-          { label: t('Made'), text: formatDate(a.created_at), figure: true },
+          { label: t('Created'), text: formatDate(a.created_at), figure: true },
           { label: t('Times fired'), text: formatNumber(a.times_fired ?? 0), figure: true },
           {
             label: t('Last fired'),

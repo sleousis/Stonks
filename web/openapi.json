@@ -2048,6 +2048,60 @@
         "title": "AuthCheck",
         "type": "object"
       },
+      "AwayItemView": {
+        "description": "One thing that happened in or for a chat while you were away (CHAT-FAIL-25).",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "answer_finished",
+              "answer_failed",
+              "draft_expired",
+              "draft_approved",
+              "draft_rejected",
+              "lab_finished",
+              "lab_failed",
+              "halt_opened"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it was about: a ticker, a strategy or a halt's scope.",
+            "title": "Label"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The turn, draft, lab run or halt id.",
+            "title": "Ref"
+          }
+        },
+        "required": [
+          "kind",
+          "at"
+        ],
+        "title": "AwayItemView",
+        "type": "object"
+      },
       "BackfillDayView": {
         "properties": {
           "calls": {
@@ -2848,6 +2902,16 @@
             ],
             "title": "Calmar"
           },
+          "checks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TestCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "currency": {
             "anyOf": [
               {
@@ -3014,6 +3078,16 @@
           "strategy_id": {
             "title": "Strategy Id",
             "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlowResultView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "trade_count": {
             "default": 0,
@@ -10756,6 +10830,12 @@
             ],
             "title": "Registered Strategy Id"
           },
+          "revision": {
+            "default": 1,
+            "description": "Goes up by one with every saved change. Send it as base_revision.",
+            "title": "Revision",
+            "type": "integer"
+          },
           "source_code": {
             "anyOf": [
               {
@@ -11061,6 +11141,19 @@
       },
       "DraftCreate": {
         "properties": {
+          "copy_of": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One of your rule drafts this one is a copy of. The copy counts as the same strategy: its checks and the months kept back stay together.",
+            "title": "Copy Of"
+          },
           "kind": {
             "default": "rule",
             "enum": [
@@ -11110,6 +11203,12 @@
             "additionalProperties": true,
             "title": "Request",
             "type": "object"
+          },
+          "rules_changed": {
+            "default": false,
+            "description": "The draft's rules trade differently now than when this ran, so its result is not about the rules as they are.",
+            "title": "Rules Changed",
+            "type": "boolean"
           }
         },
         "required": [
@@ -11559,6 +11658,19 @@
       },
       "DraftUpdate": {
         "properties": {
+          "base_revision": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The revision of the draft this change started from. When the draft moved on since, nothing is saved and the answer is 409 draft_moved. Without it the change is saved over whatever is there.",
+            "title": "Base Revision"
+          },
           "name": {
             "anyOf": [
               {
@@ -14950,6 +15062,566 @@
           "filled_at"
         ],
         "title": "FillView",
+        "type": "object"
+      },
+      "FlowChecksView": {
+        "description": "How often a strategy was checked and which months are kept back.",
+        "properties": {
+          "clean_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With seen_until: from this day on there are enough new months for a final check.",
+            "title": "Clean From"
+          },
+          "moves": {
+            "description": "Every move of the practice end, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/PracticeMoveView"
+            },
+            "title": "Moves",
+            "type": "array"
+          },
+          "n_checks": {
+            "description": "Results of this strategy seen so far, with its copies.",
+            "title": "N Checks",
+            "type": "integer"
+          },
+          "n_checks_person": {
+            "description": "Results its maker saw in the last 12 months, over all strategies.",
+            "title": "N Checks Person",
+            "type": "integer"
+          },
+          "practice_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last day its tests may read. Null when no months are kept back.",
+            "title": "Practice End"
+          },
+          "practice_end_latest": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest day the practice end can move to, null when it cannot move.",
+            "title": "Practice End Latest"
+          },
+          "seen_until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when an earlier test read past the practice end: the last day it saw.",
+            "title": "Seen Until"
+          }
+        },
+        "required": [
+          "n_checks",
+          "n_checks_person",
+          "practice_end",
+          "practice_end_latest",
+          "seen_until",
+          "clean_from"
+        ],
+        "title": "FlowChecksView",
+        "type": "object"
+      },
+      "FlowComparison": {
+        "description": "What holding made over the same days. Holding is shown without\ntrading costs, which favours it a little.",
+        "properties": {
+          "calmar": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the result has too few trades to judge.",
+            "title": "Calmar"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The unit of the curves: the currency the tested stocks are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known.",
+            "title": "Currency"
+          },
+          "equity": {
+            "items": {
+              "$ref": "#/components/schemas/EquityPoint"
+            },
+            "title": "Equity",
+            "type": "array"
+          },
+          "kind": {
+            "description": "names: equal parts of the tested stocks, bought once. market: the benchmark.",
+            "enum": [
+              "names",
+              "market"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "made": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Made"
+          },
+          "name": {
+            "description": "The benchmark's ticker, or EW for the tested stocks.",
+            "title": "Name",
+            "type": "string"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the result has too few trades to judge.",
+            "title": "Sharpe"
+          },
+          "sortino": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the result has too few trades to judge.",
+            "title": "Sortino"
+          },
+          "worst_drop": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Drop"
+          },
+          "yearly": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the result has too few trades to judge.",
+            "title": "Yearly"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "made",
+          "worst_drop",
+          "yearly",
+          "sharpe",
+          "sortino",
+          "calmar",
+          "equity"
+        ],
+        "title": "FlowComparison",
+        "type": "object"
+      },
+      "FlowLuck": {
+        "description": "The Sharpe of the strategy beside the best one that ``tries``\nstrategies with no skill would show on as many days. The tries are taken\nas unrelated.",
+        "properties": {
+          "luck_sharpe": {
+            "title": "Luck Sharpe",
+            "type": "number"
+          },
+          "sharpe": {
+            "title": "Sharpe",
+            "type": "number"
+          },
+          "tries": {
+            "title": "Tries",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sharpe",
+          "luck_sharpe",
+          "tries"
+        ],
+        "title": "FlowLuck",
+        "type": "object"
+      },
+      "FlowNext": {
+        "description": "The one next step, and why.",
+        "properties": {
+          "code": {
+            "enum": [
+              "loosen",
+              "longer",
+              "costs_on",
+              "prices",
+              "change_one",
+              "write_why",
+              "new_idea",
+              "lab",
+              "trial",
+              "follow"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "reason"
+        ],
+        "title": "FlowNext",
+        "type": "object"
+      },
+      "FlowResultView": {
+        "properties": {
+          "calmar": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it has too few trades to judge.",
+            "title": "Calmar"
+          },
+          "comparisons": {
+            "items": {
+              "$ref": "#/components/schemas/FlowComparison"
+            },
+            "title": "Comparisons",
+            "type": "array"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The unit of the curves: the currency the tested stocks are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known.",
+            "title": "Currency"
+          },
+          "data_until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last day the result read.",
+            "title": "Data Until"
+          },
+          "equity": {
+            "description": "The value over time, at most 250 points.",
+            "items": {
+              "$ref": "#/components/schemas/EquityPoint"
+            },
+            "title": "Equity",
+            "type": "array"
+          },
+          "judged": {
+            "description": "False when it has under 30 finished trades or under a year. Yearly return, Sharpe and win rate are then null everywhere in the result.",
+            "title": "Judged",
+            "type": "boolean"
+          },
+          "luck": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlowLuck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when there is nothing to judge."
+          },
+          "made": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Made"
+          },
+          "n_checks": {
+            "description": "How often this strategy was checked, this time included.",
+            "title": "N Checks",
+            "type": "integer"
+          },
+          "n_open": {
+            "description": "Trades still held on the last day.",
+            "title": "N Open",
+            "type": "integer"
+          },
+          "n_trades": {
+            "description": "Finished trades.",
+            "title": "N Trades",
+            "type": "integer"
+          },
+          "next": {
+            "$ref": "#/components/schemas/FlowNext"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it has too few trades to judge.",
+            "title": "Sharpe"
+          },
+          "sortino": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it has too few trades to judge.",
+            "title": "Sortino"
+          },
+          "trades": {
+            "description": "The newest 50 trades, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/FlowTrade"
+            },
+            "title": "Trades",
+            "type": "array"
+          },
+          "tunable_numbers": {
+            "description": "How many numbers of the rules can be tuned.",
+            "title": "Tunable Numbers",
+            "type": "integer"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/FlowVerdict"
+          },
+          "worst_drop": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Drop"
+          },
+          "yearly": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it has too few trades to judge.",
+            "title": "Yearly"
+          }
+        },
+        "required": [
+          "verdict",
+          "next",
+          "judged",
+          "made",
+          "worst_drop",
+          "yearly",
+          "sharpe",
+          "sortino",
+          "calmar",
+          "n_trades",
+          "n_open",
+          "equity",
+          "comparisons",
+          "trades",
+          "n_checks",
+          "tunable_numbers",
+          "data_until",
+          "luck"
+        ],
+        "title": "FlowResultView",
+        "type": "object"
+      },
+      "FlowTrade": {
+        "properties": {
+          "bought": {
+            "format": "date-time",
+            "title": "Bought",
+            "type": "string"
+          },
+          "return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Pct"
+          },
+          "sold": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while it is still held.",
+            "title": "Sold"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "bought",
+          "sold",
+          "return_pct"
+        ],
+        "title": "FlowTrade",
+        "type": "object"
+      },
+      "FlowVerdict": {
+        "description": "One sentence, as a code with its values (to say it in another\nlanguage) and in English.",
+        "properties": {
+          "code": {
+            "enum": [
+              "no_trades",
+              "too_few",
+              "costs_off",
+              "no_comparison",
+              "worse_than_names",
+              "worse_than_market",
+              "within_luck",
+              "beats_luck"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "title": "Params",
+            "type": "object"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "FlowVerdict",
+        "type": "object"
+      },
+      "FollowNotes": {
+        "description": "One entry per portfolio of yours where following the strategy needs a\nword. Empty when there is nothing to say.",
+        "properties": {
+          "portfolios": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioNotes"
+            },
+            "title": "Portfolios",
+            "type": "array"
+          }
+        },
+        "required": [
+          "portfolios"
+        ],
+        "title": "FollowNotes",
         "type": "object"
       },
       "ForecastFanView": {
@@ -21437,6 +22109,16 @@
             ],
             "title": "Best Score"
           },
+          "checks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TestCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "class_path": {
             "title": "Class Path",
             "type": "string"
@@ -21546,6 +22228,16 @@
               }
             ],
             "title": "Start"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlowResultView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "survival_reports": {
             "items": {
@@ -35456,6 +36148,17 @@
             "title": "Fx Missing",
             "type": "array"
           },
+          "live": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live"
+          },
           "mwr": {
             "anyOf": [
               {
@@ -35727,6 +36430,31 @@
           "unknown"
         ],
         "title": "PortfolioGreeksView",
+        "type": "object"
+      },
+      "PortfolioNotes": {
+        "properties": {
+          "own_exits_ignored": {
+            "description": "The portfolio picks the sizes and ignores the strategy's own stops and sizing.",
+            "title": "Own Exits Ignored",
+            "type": "boolean"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "scores_differ": {
+            "description": "The portfolio gives the money to the best raw score, and the strategy's score is not on one scale with the other strategies there.",
+            "title": "Scores Differ",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "own_exits_ignored",
+          "scores_differ"
+        ],
+        "title": "PortfolioNotes",
         "type": "object"
       },
       "PortfolioRefView": {
@@ -36540,6 +37268,54 @@
           "weight"
         ],
         "title": "PositionView",
+        "type": "object"
+      },
+      "PracticeEndUpdate": {
+        "properties": {
+          "practice_end": {
+            "description": "The new last day tests may read. It only moves later.",
+            "format": "date",
+            "title": "Practice End",
+            "type": "string"
+          }
+        },
+        "required": [
+          "practice_end"
+        ],
+        "title": "PracticeEndUpdate",
+        "type": "object"
+      },
+      "PracticeMoveView": {
+        "properties": {
+          "from_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Day"
+          },
+          "moved_at": {
+            "format": "date-time",
+            "title": "Moved At",
+            "type": "string"
+          },
+          "to_day": {
+            "format": "date",
+            "title": "To Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_day",
+          "to_day",
+          "moved_at"
+        ],
+        "title": "PracticeMoveView",
         "type": "object"
       },
       "PreferenceItem": {
@@ -45924,6 +46700,16 @@
       "SignalICView": {
         "description": ":class:`stonks.lab.signal_eval.SignalICResult`; NaN is null.",
         "properties": {
+          "checks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TestCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "every_bars": {
             "title": "Every Bars",
             "type": "integer"
@@ -49557,6 +50343,38 @@
         "title": "SubscriptionView",
         "type": "object"
       },
+      "SuggestedOrderStatusView": {
+        "description": "A suggested order's card status now (CHAT-GENUI-19): the draft's, or\nonce approved its order's.",
+        "properties": {
+          "draftId": {
+            "title": "Draftid",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "needs_recheck",
+              "approved",
+              "rejected",
+              "expired",
+              "withdrawn",
+              "voided",
+              "submitted",
+              "working",
+              "filled",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "draftId",
+          "status"
+        ],
+        "title": "SuggestedOrderStatusView",
+        "type": "object"
+      },
       "SummarizeRequest": {
         "additionalProperties": false,
         "description": "Rewind's summaries; no body summarises the oldest half.",
@@ -49647,6 +50465,11 @@
             },
             "title": "Metrics",
             "type": "object"
+          },
+          "not_needed": {
+            "default": false,
+            "title": "Not Needed",
+            "type": "boolean"
           },
           "notes": {
             "title": "Notes",
@@ -52294,6 +53117,57 @@
         "title": "TelegramLinkView",
         "type": "object"
       },
+      "TestCheck": {
+        "description": "What the count says of one result.",
+        "properties": {
+          "asked_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asked End"
+          },
+          "data_changed": {
+            "default": false,
+            "title": "Data Changed",
+            "type": "boolean"
+          },
+          "n_checks": {
+            "default": 1,
+            "title": "N Checks",
+            "type": "integer"
+          },
+          "n_tries": {
+            "default": 1,
+            "title": "N Tries",
+            "type": "integer"
+          },
+          "new_check": {
+            "default": true,
+            "title": "New Check",
+            "type": "boolean"
+          },
+          "practice_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Practice End"
+          }
+        },
+        "title": "TestCheck",
+        "type": "object"
+      },
       "TestNotificationView": {
         "description": "What a test notification queued: its feed id and one delivery per\nenabled channel target (a push device, the webhook, email).",
         "properties": {
@@ -54562,6 +55436,35 @@
             "title": "Is Default",
             "type": "boolean"
           },
+          "last_sync_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When its broker connection last synced. Null: no connection.",
+            "title": "Last Sync At"
+          },
+          "last_sync_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ok",
+                  "partial",
+                  "error"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How that sync ended. Null: no connection or no sync yet.",
+            "title": "Last Sync Status"
+          },
           "live": {
             "description": "The book trades real money (LIVE). False: paper money (PAPER).",
             "title": "Live",
@@ -54726,6 +55629,42 @@
           "markets"
         ],
         "title": "TradingScopeView",
+        "type": "object"
+      },
+      "TrialCheckView": {
+        "description": "Which of a draft's names the daily trading run trades\n(REQ-FLOW-TEST-10).",
+        "properties": {
+          "n_names": {
+            "description": "The names the rules list, else the ones its newest test used. 0 when it has neither: it then picks from the trading run's own list.",
+            "title": "N Names",
+            "type": "integer"
+          },
+          "n_traded_daily": {
+            "description": "How many names the daily trading run trades.",
+            "title": "N Traded Daily",
+            "type": "integer"
+          },
+          "n_untraded": {
+            "description": "How many of them the daily trading run does not trade.",
+            "title": "N Untraded",
+            "type": "integer"
+          },
+          "untraded": {
+            "description": "Up to 5 of those.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Untraded",
+            "type": "array"
+          }
+        },
+        "required": [
+          "n_names",
+          "n_untraded",
+          "untraded",
+          "n_traded_daily"
+        ],
+        "title": "TrialCheckView",
         "type": "object"
       },
       "TripLineView": {
@@ -57249,34 +58188,42 @@
         "type": "object"
       },
       "WhileAwayView": {
+        "description": "What happened since you last saw this chat (CHAT-FAIL-25), oldest first.",
         "properties": {
-          "answers": {
-            "default": 0,
-            "title": "Answers",
-            "type": "integer"
+          "afterMessageId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last message you saw: the lines show after it. None: before the first.",
+            "title": "Aftermessageid"
           },
-          "failed": {
-            "default": 0,
-            "title": "Failed",
-            "type": "integer"
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AwayItemView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "seenAt": {
+            "description": "When you last saw the chat.",
+            "format": "date-time",
+            "title": "Seenat",
+            "type": "string"
           },
           "sinceSeq": {
+            "description": "The last event you saw.",
             "title": "Sinceseq",
-            "type": "integer"
-          },
-          "suggestedOrders": {
-            "default": 0,
-            "title": "Suggestedorders",
-            "type": "integer"
-          },
-          "waiting": {
-            "default": 0,
-            "title": "Waiting",
             "type": "integer"
           }
         },
         "required": [
-          "sinceSeq"
+          "sinceSeq",
+          "seenAt"
         ],
         "title": "WhileAwayView",
         "type": "object"
@@ -57532,7 +58479,22 @@
             "title": "Kind",
             "type": "string"
           },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The values the template takes.",
+            "title": "Params",
+            "type": "object"
+          },
+          "template": {
+            "default": "",
+            "description": "The English catalogue text with {named} values, for translation.",
+            "title": "Template",
+            "type": "string"
+          },
           "text": {
+            "description": "The starter in English, values filled in.",
             "title": "Text",
             "type": "string"
           }
@@ -60919,6 +61881,102 @@
         "x-permission": "data.read"
       }
     },
+    "/api/assistant/conversations/{conversation_id}/away": {
+      "get": {
+        "description": "What happened since you last saw this conversation: answers, suggested\norders, lab runs and halts, oldest first. Null when nothing did or you\nnever saw it. Read it before marking the conversation seen.",
+        "operationId": "getAssistantConversationAway",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WhileAwayView"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Getassistantconversationaway"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "While Away",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
     "/api/assistant/conversations/{conversation_id}/branch-impact": {
       "get": {
         "description": "Suggested orders and changes after this message on the shown path:\nwhat an edit or a regenerate would leave behind.",
@@ -62602,6 +63660,99 @@
           }
         ],
         "summary": "Mark Seen",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/assistant/conversations/{conversation_id}/suggested-orders": {
+      "get": {
+        "description": "Each suggested order of the conversation with the status its card\nshows now: the draft's, or once approved its order's (submitted,\nworking, filled, cancelled). An open chat reads it every few seconds,\nso a change made on another device shows within 5 s.",
+        "operationId": "listAssistantSuggestedOrderStatuses",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SuggestedOrderStatusView"
+                  },
+                  "title": "Response Listassistantsuggestedorderstatuses",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Suggested Order Statuses",
         "tags": [
           "assistant"
         ],
@@ -96916,6 +98067,96 @@
         "x-permission": "orders.approve"
       }
     },
+    "/api/orders/drafts/{draft_id}/recheck": {
+      "post": {
+        "description": "Draft an expired suggestion, or one whose price moved, again at a\nfresh quote. The new draft goes through the same price band and caps\nand needs its own review; the old one can never be approved. Asking\ntwice returns the same new draft.",
+        "operationId": "recheckOrderDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDraftView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Recheck Order Draft",
+        "tags": [
+          "orders"
+        ],
+        "x-permission": "portfolio.trade"
+      }
+    },
     "/api/orders/drafts/{draft_id}/reject": {
       "post": {
         "operationId": "rejectOrderDraft",
@@ -112529,6 +113770,7 @@
         ]
       },
       "patch": {
+        "description": "Save a change. Send ``base_revision``, the ``revision`` of the draft you\nstarted from: when the draft moved on since, nothing is saved and the\nanswer is a 409 with the code ``draft_moved``.",
         "operationId": "updateDraft",
         "parameters": [
           {
@@ -112865,6 +114107,105 @@
           }
         ],
         "summary": "Start Backtest",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
+    "/api/studio/drafts/{draft_id}/checks": {
+      "get": {
+        "description": "How often the draft's strategy was checked, with its copies, and the\nlast day its tests may read (422 for a code draft, which keeps no such\ncount).",
+        "operationId": "getDraftChecks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowChecksView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Draft Checks",
         "tags": [
           "studio"
         ],
@@ -113296,6 +114637,115 @@
         "x-permission": "lab.run"
       }
     },
+    "/api/studio/drafts/{draft_id}/practice-end": {
+      "post": {
+        "description": "Let the draft's tests read later months. The day only moves forward,\nto the day before the lab's lockbox at most, and the move cannot be\nundone: the months it releases count as seen.",
+        "operationId": "moveDraftPracticeEnd",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PracticeEndUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowChecksView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Move Draft Practice End",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
     "/api/studio/drafts/{draft_id}/register": {
       "post": {
         "description": "Put the draft's strategy On trial (``shadow``). Only the draft's owner\n(or an admin) may: another user's draft is a 404.",
@@ -113393,6 +114843,105 @@
           "studio"
         ],
         "x-permission": "strategy.trial"
+      }
+    },
+    "/api/studio/drafts/{draft_id}/trial-check": {
+      "get": {
+        "description": "How many of the draft's names the daily trading run does not trade, to\nread before it goes on trial: those test well and then never trade.",
+        "operationId": "getDraftTrialCheck",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialCheckView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Draft Trial Check",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "lab.run"
       }
     },
     "/api/studio/drafts/{draft_id}/validate": {
@@ -113983,6 +115532,97 @@
           "subscriptions"
         ],
         "x-permission": "paper.manage"
+      }
+    },
+    "/api/subscriptions/notes": {
+      "get": {
+        "description": "What each of your portfolios does differently with a rule strategy,\nto read before you follow it. Empty when there is nothing to say.",
+        "operationId": "getFollowNotes",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Strategy Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowNotes"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Follow Notes",
+        "tags": [
+          "subscriptions"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/subscriptions/{subscription_id}": {
@@ -119807,6 +121447,22 @@
       "meaning": "The server is low on disk, so uploads are paused.",
       "refusal": false,
       "status": 507
+    },
+    {
+      "action": "Open the newer one, or keep yours as a copy.",
+      "code": "draft_moved",
+      "generic": false,
+      "meaning": "The draft was changed somewhere else since you opened it.",
+      "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Review the draft in Approvals.",
+      "code": "draft_not_recheckable",
+      "generic": false,
+      "meaning": "Only an expired draft, or one whose price moved, can be checked again.",
+      "refusal": false,
+      "status": 409
     },
     {
       "action": "Make a new draft.",
