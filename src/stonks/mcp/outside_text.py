@@ -65,7 +65,16 @@ SOURCES: tuple[OutsideSource, ...] = (
             "premortem",
         ),
     ),
-    OutsideSource("/api/studio/drafts", "typed labels", ("name", "strategy_name")),
+    OutsideSource(
+        "/api/studio/drafts",
+        "names and notes people typed",
+        ("name", "strategy_name", "description", "hypothesis"),
+    ),
+    OutsideSource(
+        "/api/studio/strategies",
+        "names and notes people typed",
+        ("name", "description", "hypothesis"),
+    ),
     OutsideSource("/api/model-versions", "reasons people typed", ("strategy_name", "reason")),
     OutsideSource("/api/shadow", "names people typed", ("strategy_name",)),
     OutsideSource("/api/ticks", "names people typed", ("strategy_name",)),
