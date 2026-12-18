@@ -2376,6 +2376,15 @@ cli = ["stonks starter install", "stonks starter list"]
 mcp = { limited = "an install step for the admin, run once by stonks users bootstrap" }
 
 [[capability]]
+id = "ideas.builtin"
+domain = "strategies"
+title = "Built-in ideas: list them with their stored results, run the build check, rerun their tests"
+routes = []
+console = { limited = "a build and research step; the stored results ship with the release" }
+cli = ["stonks ideas list", "stonks ideas check", "stonks ideas run"]
+mcp = { limited = "a build and research step; the stored results ship with the release" }
+
+[[capability]]
 id = "onboarding.system"
 domain = "ops"
 title = "Admin install checklist: data source key, first data load, backup, scheduler"

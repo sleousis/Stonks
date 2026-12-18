@@ -3438,6 +3438,12 @@ from stonks.cli_starter import app as starter_app  # noqa: E402
 
 app.add_typer(starter_app, name="starter")
 
+# ---- built-in ideas and their stored results (REQ-LEAD-IDEA-1, -2) -------------
+
+from stonks.cli_ideas import app as ideas_app  # noqa: E402
+
+app.add_typer(ideas_app, name="ideas")
+
 # ---- restart the running app without losing work (REQ-OPS-CD-55) ---------------
 
 from stonks.cli_ops import app as ops_app  # noqa: E402
