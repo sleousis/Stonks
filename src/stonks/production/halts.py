@@ -101,6 +101,17 @@ HALT_REASON_CHECKS = 10
 HEALTH_ACTOR = "service:health"
 
 
+#: The operational checks that are about prices, as a halt's reason names
+#: them. The others are about a stuck run.
+_DATA_REASONS = ("freshness:", "price_check", "price check:", "lake_open")
+
+
+def halted_by_data(reason: str) -> bool:
+    """Whether an operational halt's reason is missing or disputed prices,
+    not a stuck run."""
+    return any(mark in reason for mark in _DATA_REASONS)
+
+
 class HaltError(ValueError):
     """A halt request that breaks a rule (missing reason, cleared twice, ...)."""
 
