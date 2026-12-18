@@ -817,7 +817,9 @@ class _OptionsLedgerRun:
             _log.warning("options.ledger_failed", step=what, run_id=self.run_id, error=str(exc))
             return None
 
-    def start(self, request: OptionsBacktestRequest, manifest: dict[str, Any], job_id: str | None):
+    def start(
+        self, request: OptionsBacktestRequest, manifest: dict[str, Any], job_id: str | None
+    ) -> None:
         spec = LabRunSpec(
             strategy_class=self.class_path,
             objective=OPTIONS_OBJECTIVE,
