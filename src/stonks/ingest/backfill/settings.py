@@ -115,7 +115,8 @@ class BackfillSettings(BaseModel):
     # ---- free sources (their own rate limits, not the EODHD budget) ----------
     #: What SEC EDGAR fetches per active US stock (needs
     #: ``[sources.edgar] user_agent``; the phase skips until it is set).
-    edgar_kinds: list[Literal["filings", "insiders"]] = Field(
+    #: ``facts`` adds the statement figures as filed (REQ-LEAD-HIST-8).
+    edgar_kinds: list[Literal["filings", "insiders", "facts"]] = Field(
         default_factory=lambda: ["filings", "insiders"]
     )
     #: Managers (CIKs) whose 13F holdings EDGAR fetches.

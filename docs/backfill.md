@@ -245,7 +245,7 @@ Under `[ingest.backfill]`, all optional:
 | `exchange_holidays_start`, `exchange_holidays_years_ahead` | 2000-01-01, 2 | the holiday window |
 | `treasury_start_year` | 1990 | first Treasury year (a year before a curve starts costs one call and stores nothing) |
 | `id_exchanges` | all with instruments | exchanges for identifiers |
-| `edgar_kinds` | `filings`, `insiders` | what EDGAR fetches per stock |
+| `edgar_kinds` | `filings`, `insiders` | what EDGAR fetches per stock. Add `facts` for the statement figures as filed |
 | `edgar_filers` | none | 13F managers by CIK |
 | `borrow_markets` | all | IBKR short stock markets, e.g. `usa` |
 | `tvl_chains` | all | DefiLlama chains |
