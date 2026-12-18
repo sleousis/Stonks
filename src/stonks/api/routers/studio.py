@@ -40,6 +40,7 @@ from stonks.app.studio import (
     FetchNamesRequest,
     FirstVisit,
     PracticeEndUpdate,
+    QuickTestRequest,
     RuleTemplateView,
     SpecValidateRequest,
     StudioCapabilities,
@@ -363,6 +364,38 @@ def start_backtest(
     _guard_code(services, principal, draft_id)
     return accepted(
         _call(services, lambda s: s.submit_backtest(draft_id, body, owner_id=principal.user_id)),
+        response,
+    )
+
+
+@router.post(
+    "/drafts/{draft_id}/quick-test",
+    **JOB_CREATED,
+    operation_id="quickTestDraft",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def quick_test_draft(
+    draft_id: str,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    response: Response,
+    body: QuickTestRequest | None = None,
+) -> Job:
+    """A quick test of a rule draft: the real backtest over up to 20 names
+    and 5 years ending at the practice end. Stonks picks the names from the
+    strategy's lineage, so a copy gets the same ones, and `own` adds yours,
+    marked as yours. It counts as one check and never stands for a lab run,
+    a trial or a go-live check. The job result is a ``BacktestResult``."""
+    return accepted(
+        _call(
+            services,
+            lambda s: s.quick_test(
+                draft_id,
+                body or QuickTestRequest(),
+                owner_id=principal.user_id,
+                principal=principal,
+            ),
+        ),
         response,
     )
 

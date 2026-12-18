@@ -117,6 +117,8 @@ export class FlowMap {
   /** The block a person points at or has focus on lights its wires. */
   protected readonly pointed = signal<string | null>(null);
   protected readonly lit = computed(() => this.pointed() ?? this.selected());
+  /** The blocks on the path to the decision shown, while it is lit. */
+  protected readonly path = computed(() => this.live?.path() ?? null);
 
   protected readonly zoom = signal<number>(1);
   protected readonly zoomWords = computed(() => `${Math.round(this.zoom() * 100)}%`);
@@ -203,8 +205,11 @@ export class FlowMap {
 
   protected wireState(wire: MapWire): 'lit' | 'dim' | null {
     const lit = this.lit();
-    if (!lit) return null;
-    return wire.from === lit || wire.to === lit ? 'lit' : 'dim';
+    if (lit) return wire.from === lit || wire.to === lit ? 'lit' : 'dim';
+    // "Why did it buy this?" lights the path to the decision (REQ-FLOW-TRACE-2).
+    const path = this.path();
+    if (!path) return null;
+    return path.has(wire.from) && path.has(wire.to) ? 'lit' : 'dim';
   }
 
   protected zoomBy(step: 1 | -1): void {

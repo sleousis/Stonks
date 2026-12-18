@@ -83,7 +83,7 @@ from stonks.app.serialize import UtcDatetime, UtcText, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyStatus, change_status
 from stonks.app.strategy_access import record_author, require_manager
 from stonks.app.studio_flow import DraftFormat, FlowError, StudioFlow, Text, is_blocks
-from stonks.app.studio_values import StudioValues, pause_reason
+from stonks.app.studio_values import RunNames, StudioValues, pause_reason, sample_names
 from stonks.app.user_strategies import code_sandbox, load_user_strategy, user_strategies_dir
 from stonks.auth.principal import Principal
 from stonks.core.interval import Interval
@@ -360,6 +360,27 @@ class FetchNamesRequest(BaseModel):
     day: date | None = Field(default=None, description="The last day the values show.")
 
 
+class QuickTestRequest(BaseModel):
+    """A quick test (REQ-FLOW-TEST-1): Stonks picks the names from the
+    strategy's lineage, so a copy gets the same ones, and the years up to
+    the practice end. Names of your own are marked as yours."""
+
+    own: list[str] = Field(
+        default_factory=list,
+        max_length=20,
+        description="Names you add, at most `own_names` (5). They replace names Stonks picks.",
+    )
+
+
+class QuickTest(BaseModel):
+    """What made a backtest a quick test. It counts as one check, and never
+    stands for a lab run, a trial or a go-live check."""
+
+    names: int = Field(description="How many names it covered.")
+    own: list[str] = Field(default_factory=list, description="The names you chose.")
+    years: int
+
+
 class DraftLabRunRequest(_Window, LabRunOptions):
     """A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A
     rule draft's spec is fixed (it has no tunable parameters); a code
@@ -385,6 +406,9 @@ class DraftJob(BaseModel):
         default=False,
         description="The draft's rules trade differently now than when this ran, so its result is "
         "not about the rules as they are.",
+    )
+    quick: QuickTest | None = Field(
+        default=None, description="Set when the backtest was a quick test."
     )
 
 
@@ -450,7 +474,10 @@ class StudioService:
         self.flow = StudioFlow(context)
         #: Block values as you edit, worked out in their own process (FLOW12).
         self.values = StudioValues(
-            context, self.flow, paused=lambda: pause_reason(runner, lambda: context.settings)
+            context,
+            self.flow,
+            paused=lambda: pause_reason(runner, lambda: context.settings),
+            tests=self._test_names,
         )
         # Cooperative, like API backtests: stops within one bar of a cancel.
         runner.register(
@@ -675,7 +702,12 @@ class StudioService:
     # ---- backtest + lab run ------------------------------------------------
 
     def submit_backtest(
-        self, draft_id: str, request: DraftBacktestRequest, *, owner_id: str | None = None
+        self,
+        draft_id: str,
+        request: DraftBacktestRequest,
+        *,
+        owner_id: str | None = None,
+        quick: QuickTest | None = None,
     ) -> Job:
         draft = self.get_draft(draft_id)
         _parse_interval(request.interval)
@@ -689,6 +721,7 @@ class StudioService:
                 BacktestRequest(strategy=ref, **request.model_dump()),
                 owner_id=owner_id,
                 draft_id=draft.id,
+                extra=None if quick is None else {"quick": quick.model_dump(mode="json")},
             )
             self._record_run(draft.id, job, "backtest")
             return job
@@ -708,6 +741,75 @@ class StudioService:
         )
         self._record_run(draft.id, job, "backtest")
         return job
+
+    def quick_test(
+        self,
+        draft_id: str,
+        request: QuickTestRequest,
+        *,
+        owner_id: str | None = None,
+        principal: Principal | None = None,
+    ) -> Job:
+        """A quick test of a rule draft (REQ-FLOW-TEST-1): the real backtest
+        over up to ``quick_names`` names and ``quick_years`` years ending at
+        the practice end. Stonks picks the names from the lineage, the names
+        the strategy could choose on that day, so a copy draws the same
+        ones. It counts as one check, like any backtest."""
+        draft = self.get_draft(draft_id, principal)
+        if draft.kind != "rule":
+            raise ValidationError("Only a strategy made of rules has a quick test.")
+        spec = self._rules(draft)
+        limits = self._ctx.settings.studio.tests
+        most_own = self._ctx.settings.studio.values.own_names
+        own = list(dict.fromkeys(t.strip().upper() for t in request.own if t.strip()))
+        if len(own) > most_own:
+            raise ValidationError(
+                f"Add at most {most_own} names of your own, you added {len(own)}."
+            )
+        with self._ctx.state() as state:
+            fair = FairTests(self._ctx.settings, state)
+            end = fair.practice_end_of(draft_id) or fair.latest_practice_end()
+            lineage = fair.lineage_of(draft_id) or draft_id
+        today = datetime.now(UTC).date()
+        end = min(end, today) if end is not None else today
+        start = _years_before(end, limits.quick_years)
+        document = self.flow.get(draft_id, principal).document.as_json()
+        with self._ctx.lake() as lake:
+            universe = self.values.universe_on(lake, document, end)
+        room = max(0, limits.quick_names - len(own))
+        picked = sample_names([t for t in universe if t not in own], f"lineage:{lineage}", room)
+        names = [*picked, *own][: limits.quick_names]
+        if not names:
+            raise ValidationError(
+                f"This strategy has no stocks to choose from on {end}. Name some stocks in "
+                "Choose from, or add names of your own."
+            )
+        body = DraftBacktestRequest(
+            universe=names, start=start, end=end, interval=str(spec.get("interval") or "1d")
+        )
+        quick = QuickTest(
+            names=len(names), own=[t for t in own if t in names], years=limits.quick_years
+        )
+        return self.submit_backtest(draft_id, body, owner_id=owner_id, quick=quick)
+
+    def _test_names(self, draft_id: str, job_id: str, principal: Principal | None) -> RunNames:
+        """The names a backtest of the draft ran on, for "Why did it buy
+        this?", and whether the rules changed since."""
+        draft = self.get_draft(draft_id, principal)
+        try:
+            job = self._runner.store.get(job_id)
+        except (NotFoundError, AppError):
+            raise NotFoundError(f"no test {job_id!r} of this draft") from None
+        owner = owner_filter(principal)
+        if (
+            job.kind not in (BACKTEST_JOB, STUDIO_BACKTEST_JOB)
+            or job.params.get("draft_id") != draft_id
+            or (owner is not None and job.owner_id != owner)
+        ):
+            raise NotFoundError(f"no test {job_id!r} of this draft")
+        sent = job.params.get("request", job.params)
+        names = [str(t) for t in sent.get("universe") or []]
+        return RunNames(names=names, changed=_rules_changed(draft.spec, job.params))
 
     def fetch_names(
         self,
@@ -968,10 +1070,12 @@ class StudioService:
                 return None
             # A code draft's job and every lab run nest their request.
             sent = job.params.get("request", job.params)
+            quick = job.params.get("quick")
             return DraftJob(
                 job=job.model_copy(update={"result": None, "error_detail": None}),
                 request={k: v for k, v in sent.items() if k in model.model_fields},
                 rules_changed=draft.kind == "rule" and _rules_changed(draft.spec, job.params),
+                quick=QuickTest.model_validate(quick) if isinstance(quick, dict) else None,
             )
 
         return DraftJobs(
@@ -1420,6 +1524,14 @@ def _rules_changed(spec: dict[str, Any], params: dict[str, Any]) -> bool:
         return meaning_hash(spec) != meaning_hash(ran)
     except RuleSpecError:
         return True  # unfinished rules are not the ones that ran
+
+
+def _years_before(day: date, years: int) -> date:
+    """The same day ``years`` years before (28 February for a 29th)."""
+    try:
+        return day.replace(year=day.year - years)
+    except ValueError:
+        return day.replace(year=day.year - years, day=28)
 
 
 def _duration(seconds: float) -> Said:

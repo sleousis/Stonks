@@ -24,6 +24,7 @@ import {
   listStudioTemplates,
   moveDraftPracticeEnd,
   openStudioFirstVisit,
+  quickTestDraft,
   registerDraft,
   startDraftBacktest,
   startDraftLabRun,
@@ -38,6 +39,7 @@ import type {
   DraftUpdate,
   FlowEditRequest,
   FlowValuesRequest,
+  QuickTestRequest,
   FetchNamesRequest,
   ListDraftBacktestsData,
   ListDraftsData,
@@ -193,6 +195,14 @@ export class StudioService {
   /** Fetch the bars the block values lack, as the lab's data job (REQ-FLOW-LIVE-8). */
   fetchNames(draftId: string, body: FetchNamesRequest) {
     return unwrap(fetchFlowValueNames({ path: { draft_id: draftId }, body }));
+  }
+
+  /**
+   * A quick test (REQ-FLOW-TEST-1): the real backtest over up to 20 names
+   * Stonks picks from the lineage and 5 years up to the practice end.
+   */
+  quickTest(draftId: string, body: QuickTestRequest = {}) {
+    return unwrap(quickTestDraft({ path: { draft_id: draftId }, body }));
   }
 
   /** What a backtest with this body would cost before it starts (REQ-FLOW-LIMIT-2). */

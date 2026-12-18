@@ -21,10 +21,11 @@ import random
 import threading
 import time
 from collections import OrderedDict
-from datetime import UTC, date, datetime
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
-import numpy as np
 from pydantic import BaseModel, Field
 
 from stonks.app.context import AppContext
@@ -62,6 +63,21 @@ PAUSE_WORDS: dict[str, Words] = {
     ),
 }
 YOU_CHOSE = Words("You chose these", "Τις επιλέξατε εσείς")
+TEST_CHANGED = Words(
+    "The rules changed since this test, so these are the values of the rules as they are now.",
+    "Οι κανόνες άλλαξαν από αυτή τη δοκιμή, οπότε αυτές είναι οι τιμές των κανόνων όπως είναι "
+    "τώρα.",
+)
+_JOB_ID = r"^[A-Za-z0-9_\-]{1,64}$"
+
+
+@dataclass(frozen=True)
+class RunNames:
+    """What "Why did it buy this?" needs of a test of the draft."""
+
+    names: list[str]
+    #: The draft trades differently now than in the test.
+    changed: bool
 
 
 # ---- models -------------------------------------------------------------------------
@@ -79,6 +95,22 @@ class FlowValuesRequest(BaseModel):
         default_factory=list,
         max_length=20,
         description="Names you add to the counts, at most `own_names` (5).",
+    )
+    later: bool = Field(
+        default=False,
+        description="Also give the prices after the day, up to the practice end (Show what "
+        "happened next). Free: they are never a check.",
+    )
+    test: str | None = Field(
+        default=None,
+        pattern=_JOB_ID,
+        description="A backtest job of this draft: the values read its names, and the prices "
+        "after the day come with them (Why did it buy this?).",
+    )
+    bought: date | None = Field(
+        default=None,
+        description="With `test`: the day a trade of `ticker` filled. The values show the "
+        "decision the day before, which it filled after.",
     )
 
 
@@ -157,6 +189,39 @@ class ValuesSummary(BaseModel):
     ticker_says_buy: bool
 
 
+class LaterPrices(BaseModel):
+    """The closes of the stock shown after the day, up to the practice end."""
+
+    days: list[date]
+    prices: list[float | None]
+
+
+class TraceStep(BaseModel):
+    id: str
+    said: Literal["yes", "no", "unknown", "value"]
+    text: Text
+
+
+class FlowTrace(BaseModel):
+    """The path to the decision about the stock shown on the day, in order,
+    and the decision in one sentence (Why did it buy this?)."""
+
+    decision: Literal["bought", "held", "sold", "waiting", "not_bought", "no_price"]
+    path: list[str] = Field(description="Block ids from the names to the result, in order.")
+    steps: list[TraceStep]
+    sentence: Text
+    first_no: str | None = Field(
+        default=None, description="Not bought: the first block that said no or did not know."
+    )
+
+
+class StoppedBy(BaseModel):
+    """Over the days shown, the block that said yes for none of the names."""
+
+    id: str
+    text: Text
+
+
 class FlowValues(BaseModel):
     """Block values for one stock and day. `waiting` comes back again with the
     values once the server has a free moment: ask again."""
@@ -177,16 +242,43 @@ class FlowValues(BaseModel):
     you_chose: Text = Field(default_factory=lambda: Text.of(YOU_CHOSE))
     blocks: list[BlockValue] = Field(default_factory=list)
     summary: ValuesSummary | None = None
+    prices: list[float | None] = Field(
+        default_factory=list, description="The close of the stock shown on each of `days`."
+    )
+    later: LaterPrices | None = Field(
+        default=None, description="With `later` or `test`: the closes after the day."
+    )
+    previous_signal: date | None = Field(
+        default=None, description="The last day before this one the stock said buy."
+    )
+    next_signal: date | None = Field(
+        default=None,
+        description="The next day the stock says buy, up to the practice end.",
+    )
+    trace: FlowTrace | None = None
+    stopped_by: StoppedBy | None = None
+    test: str | None = Field(default=None, description="The test whose names the values read.")
+    test_note: Text | None = Field(
+        default=None, description="Said when the rules changed since that test."
+    )
 
 
 # ---- the service ----------------------------------------------------------------------
 
 
 class StudioValues:
-    def __init__(self, context: AppContext, flow: StudioFlow, *, paused: Any = None) -> None:
+    def __init__(
+        self,
+        context: AppContext,
+        flow: StudioFlow,
+        *,
+        paused: Any = None,
+        tests: Callable[[str, str, Principal | None], RunNames] | None = None,
+    ) -> None:
         self._ctx = context
         self._flow = flow
         self._paused = paused or (lambda: None)
+        self._tests = tests
         self._worker: ValuesWorker | None = None
         self._guard = threading.Lock()
         self._bars: OrderedDict[tuple[str, str], tuple[float, NameBars | None]] = OrderedDict()
@@ -225,22 +317,30 @@ class StudioValues:
         day = min(request.day, latest) if request.day is not None else latest
         document = flow.document.as_json()
         interval = Interval.parse(flow.document.decides.interval)
+        tested = self._test(draft_id, request, principal)
         with self._ctx.lake() as lake:
             universe = self._universe(lake, document, day)
-            sample = _sample(universe, draft_id, settings.sample_names)
+            if tested is not None and len(tested.names) <= settings.trace_names:
+                sample = sorted(tested.names)
+            else:
+                sample = _sample(universe, draft_id, settings.sample_names)
             chosen = [t for t in own if t not in sample]
             tickers = [*sample, *chosen]
-            bars = {t: self._name_bars(lake, t, interval, day) for t in tickers}
+            # Up to the practice end: the worker cuts every name at the day,
+            # and a step to another day reads the same bars (REQ-FLOW-TRACE-4).
+            bars = {t: self._name_bars(lake, t, interval, latest) for t in tickers}
         ticker = request.ticker or (own[0] if own else (sample[0] if sample else None))
         if ticker is not None and ticker not in bars:
             with self._ctx.lake() as lake:
-                bars[ticker] = self._name_bars(lake, ticker, interval, day)
+                bars[ticker] = self._name_bars(lake, ticker, interval, latest)
             chosen.append(ticker)
+        if tested is not None and request.bought is not None and ticker is not None:
+            day = _decided(bars.get(ticker), request.bought) or day
         names = [
             ValueName(
                 ticker=t,
                 chosen_by="you" if t in chosen else "stonks",
-                has_bars=bars[t] is not None,
+                has_bars=_has_upto(bars[t], day),
             )
             for t in [*sample, *chosen]
         ]
@@ -253,6 +353,8 @@ class StudioValues:
             shown=len(names),
             total=max(len(universe), len(sample)),
             missing=[n.ticker for n in names if not n.has_bars],
+            test=request.test if tested is not None else None,
+            test_note=Text.of(TEST_CHANGED) if tested is not None and tested.changed else None,
         )
         if ticker is None:
             return base.model_copy(update={"status": "ready", "day": day})
@@ -269,14 +371,31 @@ class StudioValues:
             day=day.isoformat(),
             members=frozenset(universe) if universe else None,
             figures=figures,
+            later=request.later or tested is not None,
         )
         owner = principal.user_id if principal is not None else "local"
         ticket = self.worker().submit(
-            owner or "local", draft_id, _fingerprint(flow.revision, ticker, day, names), job
+            owner or "local",
+            draft_id,
+            _fingerprint(flow.revision, ticker, day, names, job.later),
+            job,
         )
         return _answer(base, ticket, settings.wait_seconds)
 
+    def _test(
+        self, draft_id: str, request: FlowValuesRequest, principal: Principal | None
+    ) -> RunNames | None:
+        if request.test is None:
+            return None
+        if self._tests is None:
+            raise ValidationError("This server cannot read a test's names here.")
+        return self._tests(draft_id, request.test, principal)
+
     # ---- names and bars ------------------------------------------------------------------
+
+    def universe_on(self, lake: Any, document: dict[str, Any], day: date) -> list[str]:
+        """The names the strategy could choose on ``day``."""
+        return self._universe(lake, document, day)
 
     def _universe(self, lake: Any, document: dict[str, Any], day: date) -> list[str]:
         """The names the strategy could choose on ``day`` (REQ-FLOW-LIVE-9)."""
@@ -322,21 +441,8 @@ class StudioValues:
         whole = self._history(lake, ticker, interval)
         if whole is None:
             return None
-        cutoff = np.datetime64(datetime.combine(day, datetime.max.time()), "us")
-        end = int(np.searchsorted(whole.timestamps, cutoff, side="right"))
-        if end == 0:
-            return None
-        adjustment = whole.adjustment
-        cut = type(adjustment)(
-            price=None if adjustment.price is None else adjustment.price[:end],
-            volume=None if adjustment.volume is None else adjustment.volume[:end],
-        )
-        return NameBars(
-            ticker,
-            whole.timestamps[:end],
-            {k: v[:end] for k, v in whole.raw.items()},
-            cut,
-        )
+        end = whole.count_upto(day.isoformat())
+        return whole.upto(end) if end else None
 
     def _history(self, lake: Any, ticker: str, interval: Interval) -> NameBars | None:
         key = (ticker, interval.code)
@@ -361,6 +467,22 @@ class StudioValues:
         return bars
 
 
+def _has_upto(bars: NameBars | None, day: date) -> bool:
+    """``bars`` has a bar on or before ``day``."""
+    return bars is not None and bars.count_upto(day.isoformat()) > 0
+
+
+def _decided(bars: NameBars | None, filled: date) -> date | None:
+    """The day of the decision a trade that filled on ``filled`` came from:
+    the last bar before it, since a test fills at the next open."""
+    if bars is None:
+        return None
+    before = bars.count_upto((filled - timedelta(days=1)).isoformat())
+    if before == 0:
+        return None
+    return date.fromisoformat(str(bars.timestamps[before - 1])[:10])
+
+
 def _reads_figures(document: dict[str, Any]) -> bool:
     """The flow holds a company figure block."""
     from stonks.strategies.flow.measure import CompanyFigure
@@ -374,15 +496,24 @@ def _reads_figures(document: dict[str, Any]) -> bool:
 
 def _sample(universe: list[str], draft_id: str, most: int) -> list[str]:
     """Up to ``most`` names, the same ones for a draft every time."""
+    return sample_names(universe, f"flow-values:{draft_id}", most)
+
+
+def sample_names(universe: list[str], seed: str, most: int) -> list[str]:
+    """Up to ``most`` of ``universe``, the same ones for the same ``seed``."""
     names = sorted(set(universe))
+    if most <= 0:
+        return []
     if len(names) <= most:
         return names
-    seed = int(hashlib.sha256(f"flow-values:{draft_id}".encode()).hexdigest()[:12], 16)
-    return sorted(random.Random(seed).sample(names, most))
+    number = int(hashlib.sha256(seed.encode()).hexdigest()[:12], 16)
+    return sorted(random.Random(number).sample(names, most))
 
 
-def _fingerprint(revision: str, ticker: str, day: date, names: list[ValueName]) -> str:
-    raw = json.dumps([revision, ticker, day.isoformat(), [n.ticker for n in names]])
+def _fingerprint(
+    revision: str, ticker: str, day: date, names: list[ValueName], later: bool = False
+) -> str:
+    raw = json.dumps([revision, ticker, day.isoformat(), [n.ticker for n in names], later])
     return hashlib.sha256(raw.encode()).hexdigest()[:24]
 
 
@@ -417,6 +548,16 @@ def _ready(base: FlowValues, result: dict[str, Any]) -> FlowValues:
             )
         )
     day = result.get("day")
+    later = result.get("later")
+    trace = result.get("trace")
+    stopped = result.get("stopped_by")
+
+    def text(raw: dict[str, str]) -> Text:
+        return Text.of(Words(raw["en"], raw["el"]))
+
+    def on(raw: str | None) -> date | None:
+        return date.fromisoformat(raw) if raw else None
+
     return base.model_copy(
         update={
             "status": "ready",
@@ -424,6 +565,29 @@ def _ready(base: FlowValues, result: dict[str, Any]) -> FlowValues:
             "days": [date.fromisoformat(d) for d in result.get("days", [])],
             "blocks": blocks,
             "summary": ValuesSummary(**result["summary"]) if result.get("summary") else None,
+            "prices": result.get("prices") or [],
+            "later": None
+            if later is None
+            else LaterPrices(
+                days=[date.fromisoformat(d) for d in later["days"]], prices=later["prices"]
+            ),
+            "previous_signal": on(result.get("previous_signal")),
+            "next_signal": on(result.get("next_signal")),
+            "trace": None
+            if trace is None
+            else FlowTrace(
+                decision=trace["decision"],
+                path=trace["path"],
+                steps=[
+                    TraceStep(id=s["id"], said=s["said"], text=text(s["text"]))
+                    for s in trace["steps"]
+                ],
+                sentence=text(trace["sentence"]),
+                first_no=trace.get("first_no"),
+            ),
+            "stopped_by": None
+            if stopped is None
+            else StoppedBy(id=stopped["id"], text=text(stopped["text"])),
         }
     )
 
@@ -453,6 +617,8 @@ def pause_reason(runner: Any, settings: Any) -> str | None:
 __all__ = [
     "FlowValues",
     "FlowValuesRequest",
+    "RunNames",
     "StudioValues",
     "pause_reason",
+    "sample_names",
 ]

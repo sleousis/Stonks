@@ -33,6 +33,7 @@ from pydantic import TypeAdapter
 from stonks.strategies.flow.base import Node
 from stonks.strategies.flow.checking import Check, check
 from stonks.strategies.flow.rules_v1 import nodes_of
+from stonks.strategies.flow.trace import Day, Decision, Pairs, SoldWhy, Tracer
 from stonks.strategies.flow.words import Words
 from stonks.strategies.rules.indicators import required_bars
 from stonks.strategies.rules.series import (
@@ -68,6 +69,10 @@ DATA_REASONS: tuple[Reason, ...] = ("warming_up", "not_published", "stale", "mis
 
 #: Calendar days a last price may be older than the day shown before it is stale.
 STALE_DAYS = 7
+
+#: Bars a measure series is kept in. A step to the day before or after reads
+#: the same kept pieces, so it works out almost nothing (REQ-FLOW-TRACE-4).
+CHUNK = 512
 
 REASONS: dict[str, Words] = {
     "warming_up": Words(
@@ -141,13 +146,17 @@ class ValuesRequest:
     #: The company figures of ``ticker`` as known on the day, by figure, when
     #: the flow reads any. A figure that is ``None`` or absent is not published.
     figures: Mapping[str, float | None] | None = None
+    #: Give the prices of ``ticker`` after the day ("Show what happened
+    #: next", REQ-FLOW-TRACE-5). Values never read them.
+    later: bool = False
 
 
 @dataclass
 class SeriesCache:
     """Measure series kept between previews, so a change works out only the
     block it touches and the blocks after it (REQ-FLOW-SPEED-2). Keyed by the
-    bars' fingerprint, the indicator, the window and the first bar."""
+    fingerprint of the bars up to the last day a preview may read, the
+    indicator, the window and the first bar of a piece of ``CHUNK`` bars."""
 
     most: int = 4096
     items: OrderedDict[tuple[str, str, int, int], Pair] = field(default_factory=OrderedDict)
@@ -186,14 +195,23 @@ def block_values(
     cache: SeriesCache | None = None,
     cancelled: Callable[[], bool] = lambda: False,
 ) -> dict[str, Any]:
-    """The value of every block for ``request.ticker`` on its last bar, and
-    the counts over the sample. Plain JSON data."""
+    """The value of every block for ``request.ticker`` on ``request.day``
+    (default: its last bar), and the counts over the sample. The bars may go
+    past the day, up to the last day a preview may read: every value stops
+    at the day, and later bars only serve "Show what happened next" and the
+    next signal. Plain JSON data."""
     cache = cache if cache is not None else SeriesCache()
     cache.fingerprints.clear()
     result = check(dict(request.document))
-    names = [n for n in request.names if len(n)]
+    full = {n.ticker: n for n in request.names if len(n)}
+    cut = (
+        {t: b.upto(b.count_upto(request.day)) for t, b in full.items()}
+        if request.day
+        else dict(full)
+    )
+    names = [b for b in cut.values() if len(b)]
     chosen = next((n for n in names if n.ticker == request.ticker), None)
-    work = _Work(request, result, names, chosen, cache, cancelled)
+    work = _Work(request, result, names, chosen, cache, cancelled, full=full)
     return work.run()
 
 
@@ -206,8 +224,12 @@ class _Work:
         chosen: NameBars | None,
         cache: SeriesCache,
         cancelled: Callable[[], bool],
+        *,
+        full: Mapping[str, NameBars] | None = None,
     ) -> None:
         self.request = request
+        #: Each name's bars up to the last day a preview may read.
+        self.full: Mapping[str, NameBars] = full or {}
         self.result = result
         self.names = names
         self.chosen = chosen
@@ -219,6 +241,11 @@ class _Work:
         self.measures: dict[str, dict[str, Pair]] = {}
         #: block id -> ticker -> truth (a condition)
         self.truths: dict[str, dict[str, np.ndarray]] = {}
+        #: The decision about the stock shown, from the holdings replay.
+        self.day: Day | None = None
+        #: ticker -> its rule at every bar shown, from the holdings replay.
+        self.rules: dict[str, Any] = {}
+        self.nodes: Mapping[str, Node] = {}
 
     # ---- the whole preview -----------------------------------------------------
 
@@ -230,6 +257,7 @@ class _Work:
         broken = {p.blocks[0] for p in self.result.problems if p.blocks and p.weight != "warning"}
         unused = set(self.result.unused)
         nodes = nodes_of(document, skip=broken)
+        self.nodes = nodes
         indicators = self._indicators(nodes)
         window = self._window(indicators)
         for b in document.blocks:
@@ -302,19 +330,40 @@ class _Work:
     def _series(
         self, ind: Any, bars: NameBars, window: int, start: int
     ) -> tuple[Pair | None, bool]:
-        """A measure's series from the cache, or worked out and kept; and
-        whether it was worked out now."""
+        """A measure's series over ``bars`` from ``start``, put together from
+        pieces of ``CHUNK`` bars kept in the cache, or worked out and kept;
+        and whether any piece was worked out now. A piece is worked out on
+        the bars up to the last day a preview may read: a value never reads
+        a later bar, so it is the value at the day."""
         if isinstance(ind, FundamentalIndicator) or not has_whole_series(ind):
             return None, False
+        whole = self.full.get(bars.ticker)
+        if whole is None or len(whole) < len(bars):
+            whole = bars
+        end = len(bars)
+        if end <= start:
+            return measure_series(ind, bars, window, start=start), False
         spelled = json.dumps(ind.model_dump(mode="json", exclude={"id"}), sort_keys=True)
-        key = (self.cache.fingerprint(bars), spelled, window, start)
-        pair = self.cache.get(key)
-        if pair is not None:
-            return pair, False
-        pair = measure_series(ind, bars, window, start=start)
-        if pair is not None:
-            self.cache.put(key, pair)
-        return pair, True
+        print_ = self.cache.fingerprint(whole)
+        first = (start // CHUNK) * CHUNK
+        pieces: list[Pair] = []
+        fresh = False
+        for lo in range(first, end, CHUNK):
+            key = (print_, spelled, window, lo)
+            pair = self.cache.get(key)
+            if pair is None:
+                pair = measure_series(ind, whole, window, start=lo, stop=lo + CHUNK)
+                assert pair is not None
+                self.cache.put(key, pair)
+                fresh = True
+            pieces.append(pair)
+        if len(pieces) == 1:
+            current, previous = pieces[0].current, pieces[0].previous
+        else:
+            current = np.concatenate([p.current for p in pieces])
+            previous = np.concatenate([p.previous for p in pieces])
+        lo, hi = start - first, end - first
+        return Pair(previous[lo:hi], current[lo:hi]), fresh
 
     def _measure(self, node: Node, ind: Any, window: int) -> None:
         if isinstance(ind, FundamentalIndicator) and self.request.figures is not None:
@@ -459,14 +508,107 @@ class _Work:
                 start=self._start(bars),
                 measure=lambda ind, b, window, start: self._series(ind, b, window, start)[0],
             )
+        self.rules = series
         if self.chosen is None:
             return {"reason": "missing"}
         days = self.chosen.timestamps[self._start(self.chosen) :]
-        return _replay(rules, self.names, series, days, self.request.ticker)
+        found = _replay(rules, self.names, series, days, self.request.ticker)
+        self.day = found.pop("_day")
+        return found
+
+    # ---- the day view: prices, signals and why -------------------------------------
+
+    def _prices(self) -> tuple[list[float | None], dict[str, Any] | None]:
+        """The adjusted closes of the stock shown over the days shown, and
+        after the day up to the last day a preview may read when asked."""
+        chosen = self.chosen
+        if chosen is None or "close" not in chosen.raw:
+            return [], None
+        whole = self.full.get(chosen.ticker, chosen)
+        factor = whole.adjustment.price
+        close = whole.raw["close"]
+        adjusted = close if factor is None else close * (factor / factor[-1])
+        start, end = self._start(chosen), len(chosen)
+        shown = [_number(float(v)) for v in adjusted[start:end]]
+        if not self.request.later:
+            return shown, None
+        stamps = whole.timestamps[end:].astype("datetime64[D]")
+        return shown, {
+            "days": [str(s) for s in stamps],
+            "prices": [_number(float(v)) for v in adjusted[end:]],
+        }
+
+    def _signals(self) -> tuple[str | None, str | None]:
+        """The buy signals of the stock shown before and after the day."""
+        chosen, rules = self.chosen, self.result.rules
+        if chosen is None or rules is None:
+            return None, None
+        before: str | None = None
+        mine = self.rules.get(chosen.ticker)
+        if mine is not None and len(mine.buy) > 1:
+            hits = np.flatnonzero(mine.buy[:-1])
+            if len(hits):
+                before = str(chosen.timestamps[mine.start + int(hits[-1])])[:10]
+        whole = self.full.get(chosen.ticker)
+        after: str | None = None
+        if whole is not None and len(whole) > len(chosen):
+            try:
+                ahead = rule_series(
+                    rules,
+                    whole,
+                    start=len(chosen),
+                    measure=lambda ind, b, window, start: self._series(ind, b, window, start)[0],
+                )
+                hits = np.flatnonzero(ahead.buy)
+                if len(hits):
+                    after = str(whole.timestamps[len(chosen) + int(hits[0])])[:10]
+            except Cancelled:
+                raise
+            except Exception:  # the next signal is a help, never a failure
+                after = None
+        return before, after
+
+    def _pairs(self) -> Pairs:
+        ticker = self.request.ticker
+        previous: dict[str, float | None] = {}
+        current: dict[str, float | None] = {}
+        for block_id, per_name in self.measures.items():
+            pair = per_name.get(ticker)
+            if pair is None or not len(pair.current):
+                continue
+            current[block_id] = _number(float(pair.current[-1]))
+            previous[block_id] = _number(float(pair.previous[-1]))
+        for block_id, value in self.values.items():
+            number = value.get("value")
+            if block_id not in current and isinstance(number, int | float):
+                if isinstance(number, bool):
+                    continue
+                current[block_id] = float(number)
+        return Pairs(previous, current)
+
+    def _trace(self, days: list[str]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        if not self.nodes or self.day is None:
+            return None, None
+        try:
+            tracer = Tracer(
+                self.nodes,
+                self.values,
+                self._pairs(),
+                ticker=self.request.ticker,
+                n_names=len(self.names),
+            )
+            return tracer.trace(self.day), tracer.stopped_by(self.truths, self.measures, len(days))
+        except Cancelled:
+            raise
+        except Exception:  # why is a help: the values stand without it
+            return None, None
 
     # ---- the answer ----------------------------------------------------------------
 
     def _answer(self, days: list[str]) -> dict[str, Any]:
+        prices, later = self._prices()
+        before, after = self._signals()
+        trace, stopped = self._trace(days)
         buy = next(
             (
                 v["holdings"]
@@ -482,6 +624,12 @@ class _Work:
             "names": len(self.names),
             "blocks": list(self.values.values()),
             "worked_out": self.worked_out,
+            "prices": prices,
+            "later": later,
+            "previous_signal": before,
+            "next_signal": after,
+            "trace": trace,
+            "stopped_by": stopped,
             "summary": None
             if buy is None
             else {
@@ -511,6 +659,8 @@ def _replay(
         price = bars.adjustment.price
         closes[bars.ticker] = close if price is None else close * (price[start:] / price[-1])
     widths = {b.ticker: _trail_widths(rules, b, series[b.ticker].start) for b in names}
+    why: dict[str, SoldWhy] = {}
+    slots_free = 0
     stops: dict[str, float] = {}
     held: dict[str, float] = {}
     signals, says = 0, False
@@ -541,6 +691,7 @@ def _replay(
         picked = {t for _, t in picks}
         signals, says = len(picks), ticker in picked
         sold = []
+        why = {}
         for t in list(held):
             price = prices.get(t)
             ref = held[t]
@@ -553,12 +704,21 @@ def _replay(
                 if math.isfinite(width):
                     stops[t] = max(stops[t], best[t] - width)
                 trailed = price <= stops[t]
-            if (
-                trailed
-                or t in exits
-                or (rules.exit_when_entry_false and t not in picked)
-                or (price is not None and _price_exit(risk, price, ref))
-            ):
+            reason: SoldWhy | None = None
+            if t in exits:
+                reason = "rule"
+            elif rules.exit_when_entry_false and t not in picked:
+                reason = "entry_false"
+            elif price is not None and _price_exit(risk, price, ref):
+                reason = (
+                    "stop_loss"
+                    if risk.stop_loss_pct is not None and price <= ref * (1.0 - risk.stop_loss_pct)
+                    else "take_profit"
+                )
+            elif trailed:
+                reason = "trail"
+            if reason is not None:
+                why[t] = reason
                 sold.append(t)
         for t in sold:
             held.pop(t)
@@ -568,6 +728,7 @@ def _replay(
         if sizing.top_k is not None:
             slots = min(slots, sizing.top_k)
         fresh = [t for _, t in sorted(picks, reverse=True) if t not in held and t in prices]
+        slots_free = slots
         candidates = len(fresh)
         bought = fresh[:slots]
         waiting = fresh[slots:]
@@ -576,6 +737,19 @@ def _replay(
             best[t] = prices[t]
             stops[t] = -math.inf
         trades += len(bought) + len(sold)
+    decision: Decision
+    if ticker in bought:
+        decision = "bought"
+    elif ticker in sold:
+        decision = "sold"
+    elif ticker in held:
+        decision = "held"
+    elif ticker in waiting:
+        decision = "waiting"
+    elif says and ticker not in prices:
+        decision = "no_price"
+    else:
+        decision = "not_bought"
     span_days = (days[-1] - days[0]).astype("timedelta64[D]").astype(int) if len(days) > 1 else 0
     years = max(span_days / 365.25, 1 / 365.25)
     return {
@@ -594,6 +768,12 @@ def _replay(
         "unpriced": sorted(t for t in held if t not in prices),
         "signals": signals,
         "ticker_says_buy": says,
+        "_day": Day(
+            decision=decision,
+            order=[*bought, *waiting],
+            slots=slots_free,
+            sold_why=why.get(ticker),
+        ),
     }
 
 

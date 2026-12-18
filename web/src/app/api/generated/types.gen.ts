@@ -6575,6 +6575,10 @@ export type DraftFlow = {
 export type DraftJob = {
     job: Job;
     /**
+     * Set when the backtest was a quick test.
+     */
+    quick?: QuickTest | null;
+    /**
      * Request
      */
     request: {
@@ -9161,6 +9165,36 @@ export type FlowResultView = {
 };
 
 /**
+ * FlowTrace
+ *
+ * The path to the decision about the stock shown on the day, in order,
+ * and the decision in one sentence (Why did it buy this?).
+ */
+export type FlowTrace = {
+    /**
+     * Decision
+     */
+    decision: 'bought' | 'held' | 'sold' | 'waiting' | 'not_bought' | 'no_price';
+    /**
+     * First No
+     *
+     * Not bought: the first block that said no or did not know.
+     */
+    first_no?: string | null;
+    /**
+     * Path
+     *
+     * Block ids from the names to the result, in order.
+     */
+    path: Array<string>;
+    sentence: Text;
+    /**
+     * Steps
+     */
+    steps: Array<TraceStep>;
+};
+
+/**
  * FlowTrade
  */
 export type FlowTrade = {
@@ -9203,6 +9237,10 @@ export type FlowValues = {
      * Days
      */
     days?: Array<string>;
+    /**
+     * With `later` or `test`: the closes after the day.
+     */
+    later?: LaterPrices | null;
     message?: Text | null;
     /**
      * Missing
@@ -9215,9 +9253,27 @@ export type FlowValues = {
      */
     names?: Array<ValueName>;
     /**
+     * Next Signal
+     *
+     * The next day the stock says buy, up to the practice end.
+     */
+    next_signal?: string | null;
+    /**
      * Practice End
      */
     practice_end?: string | null;
+    /**
+     * Previous Signal
+     *
+     * The last day before this one the stock said buy.
+     */
+    previous_signal?: string | null;
+    /**
+     * Prices
+     *
+     * The close of the stock shown on each of `days`.
+     */
+    prices?: Array<number | null>;
     /**
      * Revision
      */
@@ -9232,7 +9288,18 @@ export type FlowValues = {
      * Status
      */
     status: 'ready' | 'waiting' | 'failed';
+    stopped_by?: StoppedBy | null;
     summary?: ValuesSummary | null;
+    /**
+     * Test
+     *
+     * The test whose names the values read.
+     */
+    test?: string | null;
+    /**
+     * Said when the rules changed since that test.
+     */
+    test_note?: Text | null;
     /**
      * Ticker
      */
@@ -9243,6 +9310,7 @@ export type FlowValues = {
      * Names the strategy could choose that day.
      */
     total?: number;
+    trace?: FlowTrace | null;
     you_chose?: Text;
 };
 
@@ -9251,17 +9319,35 @@ export type FlowValues = {
  */
 export type FlowValuesRequest = {
     /**
+     * Bought
+     *
+     * With `test`: the day a trade of `ticker` filled. The values show the decision the day before, which it filled after.
+     */
+    bought?: string | null;
+    /**
      * Day
      *
      * The last day shown. Default and latest: the practice end, or today.
      */
     day?: string | null;
     /**
+     * Later
+     *
+     * Also give the prices after the day, up to the practice end (Show what happened next). Free: they are never a check.
+     */
+    later?: boolean;
+    /**
      * Own
      *
      * Names you add to the counts, at most `own_names` (5).
      */
     own?: Array<string>;
+    /**
+     * Test
+     *
+     * A backtest job of this draft: the values read its names, and the prices after the day come with them (Why did it buy this?).
+     */
+    test?: string | null;
     /**
      * Ticker
      *
@@ -13013,6 +13099,22 @@ export type LatencyView = {
      * P95 Seconds
      */
     p95_seconds: number | null;
+};
+
+/**
+ * LaterPrices
+ *
+ * The closes of the stock shown after the day, up to the practice end.
+ */
+export type LaterPrices = {
+    /**
+     * Days
+     */
+    days: Array<string>;
+    /**
+     * Prices
+     */
+    prices: Array<number | null>;
 };
 
 /**
@@ -23095,6 +23197,47 @@ export type QueueSnapshotView = {
 };
 
 /**
+ * QuickTest
+ *
+ * What made a backtest a quick test. It counts as one check, and never
+ * stands for a lab run, a trial or a go-live check.
+ */
+export type QuickTest = {
+    /**
+     * Names
+     *
+     * How many names it covered.
+     */
+    names: number;
+    /**
+     * Own
+     *
+     * The names you chose.
+     */
+    own?: Array<string>;
+    /**
+     * Years
+     */
+    years: number;
+};
+
+/**
+ * QuickTestRequest
+ *
+ * A quick test (REQ-FLOW-TEST-1): Stonks picks the names from the
+ * strategy's lineage, so a copy gets the same ones, and the years up to
+ * the practice end. Names of your own are marked as yours.
+ */
+export type QuickTestRequest = {
+    /**
+     * Own
+     *
+     * Names you add, at most `own_names` (5). They replace names Stonks picks.
+     */
+    own?: Array<string>;
+};
+
+/**
  * QuietHoursUpdate
  */
 export type QuietHoursUpdate = {
@@ -27669,6 +27812,19 @@ export type StopGuardSettings = {
 };
 
 /**
+ * StoppedBy
+ *
+ * Over the days shown, the block that said yes for none of the names.
+ */
+export type StoppedBy = {
+    /**
+     * Id
+     */
+    id: string;
+    text: Text;
+};
+
+/**
  * StrategyClassInfo
  */
 export type StrategyClassInfo = {
@@ -30977,6 +31133,21 @@ export type TotalsSplitView = {
      * Total Value
      */
     total_value: number;
+};
+
+/**
+ * TraceStep
+ */
+export type TraceStep = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Said
+     */
+    said: 'yes' | 'no' | 'unknown' | 'value';
+    text: Text;
 };
 
 /**
@@ -60991,6 +61162,59 @@ export type MoveDraftPracticeEndResponses = {
 };
 
 export type MoveDraftPracticeEndResponse = MoveDraftPracticeEndResponses[keyof MoveDraftPracticeEndResponses];
+
+export type QuickTestDraftData = {
+    /**
+     * Body
+     */
+    body?: QuickTestRequest | null;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/quick-test';
+};
+
+export type QuickTestDraftErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type QuickTestDraftError = QuickTestDraftErrors[keyof QuickTestDraftErrors];
+
+export type QuickTestDraftResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type QuickTestDraftResponse = QuickTestDraftResponses[keyof QuickTestDraftResponses];
 
 export type RegisterDraftData = {
     body?: never;

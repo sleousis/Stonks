@@ -29,6 +29,9 @@ class ValuesSettings(BaseModel):
     own_names: int = Field(default=5, ge=0, le=20)
     #: A finished answer is kept this long for a repeated request.
     keep_answers_seconds: float = Field(default=120.0, ge=0, le=3600)
+    #: "Why did it buy this?" on a trade of a test reads the test's own names,
+    #: at most this many (REQ-FLOW-TRACE-2). Past it the sample stands in.
+    trace_names: int = Field(default=60, ge=1, le=500)
 
 
 class CostLimits(BaseModel):
@@ -45,6 +48,10 @@ class CostLimits(BaseModel):
     seconds_per_name_bar: float = Field(default=0.0004, gt=0)
     seconds_per_block: float = Field(default=0.00004, ge=0)
     seconds_per_window_bar: float = Field(default=0.000001, ge=0)
+    #: A quick test reads at most this many names over this many years up
+    #: to the practice end (REQ-FLOW-TEST-1).
+    quick_names: int = Field(default=20, ge=1, le=100)
+    quick_years: int = Field(default=5, ge=1, le=20)
 
 
 class StudioSettings(BaseModel):

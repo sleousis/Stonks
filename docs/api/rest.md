@@ -990,6 +990,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/studio/drafts/{draft_id}/jobs` | Get Draft Jobs | sign-in |  | [DraftJobs](#draftjobs) |
 | POST | `/api/studio/drafts/{draft_id}/lab-runs` | Start Lab Run | `lab.run` | [DraftLabRunRequest](#draftlabrunrequest) | [Job](#job) |
 | POST | `/api/studio/drafts/{draft_id}/practice-end` | Move Draft Practice End | `lab.run` | [PracticeEndUpdate](#practiceendupdate) | [FlowChecksView](#flowchecksview) |
+| POST | `/api/studio/drafts/{draft_id}/quick-test` | Quick Test Draft | `lab.run` | [QuickTestRequest](#quicktestrequest) \| null | [Job](#job) |
 | POST | `/api/studio/drafts/{draft_id}/register` | Register Draft | `strategy.trial` |  | [Draft](#draft) |
 | GET | `/api/studio/drafts/{draft_id}/trial-check` | Get Draft Trial Check | `lab.run` |  | [TrialCheckView](#trialcheckview) |
 | POST | `/api/studio/drafts/{draft_id}/validate` | Validate Draft | `lab.run` | [ValidateRequest](#validaterequest) \| null | [DraftValidation](#draftvalidation) |
@@ -3647,6 +3648,7 @@ A draft's background job and the request it ran, so a client can show the job ag
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `job` | [Job](#job) | yes |  |
+| `quick` | [QuickTest](#quicktest) \| null | no | Set when the backtest was a quick test. |
 | `request` | object | yes |  |
 | `rules_changed` | boolean | no | The draft's rules trade differently now than when this ran, so its result is not about the rules as they are. |
 
@@ -4599,6 +4601,18 @@ The one next step, and why.
 | `worst_drop` | number \| null | yes |  |
 | `yearly` | number \| null | yes | Null when it has too few trades to judge. |
 
+### FlowTrace
+
+The path to the decision about the stock shown on the day, in order, and the decision in one sentence (Why did it buy this?).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `decision` | "bought" \| "held" \| "sold" \| "waiting" \| "not_bought" \| "no_price" | yes |  |
+| `first_no` | string \| null | no | Not bought: the first block that said no or did not know. |
+| `path` | list[string] | yes | Block ids from the names to the result, in order. |
+| `sentence` | [Text](#text) | yes |  |
+| `steps` | list[[TraceStep](#tracestep)] | yes |  |
+
 ### FlowTrade
 
 | Field | Type | Required | Description |
@@ -4617,24 +4631,35 @@ Block values for one stock and day. `waiting` comes back again with the values o
 | `blocks` | list[[BlockValue](#blockvalue)] | no |  |
 | `day` | date \| null | no |  |
 | `days` | list[date] | no |  |
+| `later` | [LaterPrices](#laterprices) \| null | no | With `later` or `test`: the closes after the day. |
 | `message` | [Text](#text) \| null | no |  |
 | `missing` | list[string] | no | Names with no bars up to the day. Nothing is fetched. |
 | `names` | list[[ValueName](#valuename)] | no |  |
+| `next_signal` | date \| null | no | The next day the stock says buy, up to the practice end. |
 | `practice_end` | date \| null | no |  |
+| `previous_signal` | date \| null | no | The last day before this one the stock said buy. |
+| `prices` | list[number \| null] | no | The close of the stock shown on each of `days`. |
 | `revision` | string | yes |  |
 | `shown` | integer | no | Names the counts cover. |
 | `status` | "ready" \| "waiting" \| "failed" | yes |  |
+| `stopped_by` | [StoppedBy](#stoppedby) \| null | no |  |
 | `summary` | [ValuesSummary](#valuessummary) \| null | no |  |
+| `test` | string \| null | no | The test whose names the values read. |
+| `test_note` | [Text](#text) \| null | no | Said when the rules changed since that test. |
 | `ticker` | string \| null | no |  |
 | `total` | integer | no | Names the strategy could choose that day. |
+| `trace` | [FlowTrace](#flowtrace) \| null | no |  |
 | `you_chose` | [Text](#text) | no |  |
 
 ### FlowValuesRequest
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `bought` | date \| null | no | With `test`: the day a trade of `ticker` filled. The values show the decision the day before, which it filled after. |
 | `day` | date \| null | no | The last day shown. Default and latest: the practice end, or today. |
+| `later` | boolean | no | Also give the prices after the day, up to the practice end (Show what happened next). Free: they are never a check. |
 | `own` | list[string] | no | Names you add to the counts, at most `own_names` (5). |
+| `test` | string \| null | no | A backtest job of this draft: the values read its names, and the prices after the day come with them (Why did it buy this?). |
 | `ticker` | string \| null | no | The stock the values are for. |
 
 ### FlowVerdict
@@ -5891,6 +5916,15 @@ Counts of one trading run over every book, for admins only.
 | `mean_seconds` | number \| null | yes |  |
 | `p50_seconds` | number \| null | yes |  |
 | `p95_seconds` | number \| null | yes |  |
+
+### LaterPrices
+
+The closes of the stock shown after the day, up to the practice end.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `days` | list[date] | yes |  |
+| `prices` | list[number \| null] | yes |  |
 
 ### LeaderboardRow
 
@@ -9471,6 +9505,24 @@ The browser's ``PushSubscription.toJSON()`` plus its user agent.
 | `hold` | "card" \| "question" \| "stopped" \| "error" \| "suggested_order" \| null | no |  |
 | `items` | list[[QueueItemView](#queueitemview)] | no |  |
 
+### QuickTest
+
+What made a backtest a quick test. It counts as one check, and never stands for a lab run, a trial or a go-live check.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `names` | integer | yes | How many names it covered. |
+| `own` | list[string] | no | The names you chose. |
+| `years` | integer | yes |  |
+
+### QuickTestRequest
+
+A quick test (REQ-FLOW-TEST-1): Stonks picks the names from the strategy's lineage, so a copy gets the same ones, and the years up to the practice end. Names of your own are marked as yours.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `own` | list[string] | no | Names you add, at most `own_names` (5). They replace names Stonks picks. |
+
 ### QuietHoursUpdate
 
 | Field | Type | Required | Description |
@@ -11228,6 +11280,15 @@ A position at a broker, as of the last sync.
 | `max_stops` | integer \| null | no |  |
 | `window_days` | integer | no |  |
 
+### StoppedBy
+
+Over the days shown, the block that said yes for none of the names.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `text` | [Text](#text) | yes |  |
+
 ### StrategyClassInfo
 
 | Field | Type | Required | Description |
@@ -12345,6 +12406,14 @@ Paper books or real-money books alone, in the totals currency.
 | `cash` | number | yes |  |
 | `portfolios` | integer | yes | Books in this group (with a rate to convert). |
 | `total_value` | number | yes |  |
+
+### TraceStep
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `said` | "yes" \| "no" \| "unknown" \| "value" | yes |  |
+| `text` | [Text](#text) | yes |  |
 
 ### TraceStepView
 

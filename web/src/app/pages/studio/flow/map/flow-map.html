@@ -37,7 +37,7 @@
     [style.width.px]="m.width"
     [style.height.px]="m.height"
     [style.zoom]="down() ? null : zoom()"
-    [class.has-lit]="!!lit()"
+    [class.has-lit]="!!lit() || !!path()"
     [class.dense]="m.wires.length > 40"
   >
     <svg
@@ -112,6 +112,9 @@
                     [attr.data-state]="st"
                     [class.selected]="selected() === n.id"
                     [class.lit]="lit() === n.id"
+                    [class.on-path]="!!path()?.has(n.id)"
+                    [class.off-path]="!!path() && !path()?.has(n.id)"
+                    [class.said-no]="live?.firstNo() === n.id"
                     [attr.aria-current]="selected() === n.id ? 'true' : null"
                     (click)="opened.emit(n.id)"
                     (mouseenter)="pointed.set(n.id)"

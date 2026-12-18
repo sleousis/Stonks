@@ -407,6 +407,15 @@ Pick a stock and a day, or tap a trade in a test. The map lights the path that l
 
 In the day view every line stops at the chosen day. "Show what happened next" reveals later prices, up to the practice end and for free. Any other chart shows them too, so charging a look would only punish curiosity.
 
+### How it is built (stage 2)
+
+- **Quick test.** `StudioService.quick_test` runs the same backtest job as Test, over up to 20 names and the 5 years up to the practice end (`[studio.tests] quick_names`, `quick_years`). The names are drawn with the lineage as the seed, from the names the strategy could choose on the practice end, so a copy draws the same ones. Names a trader adds replace some of them and are marked. The job carries a `quick` mark, counts as one look and is never a lab run, a trial or a go-live check.
+- **The day.** The app hands the worker each name's bars up to the practice end, and the worker cuts them at the chosen day. A measure is kept in pieces of 512 bars (`CHUNK`), worked out on the longer bars: a value never reads a later bar, so it is the value at the day, and a step to the next day reads the kept pieces. `tests/unit/flow/test_flow_trace.py` proves the values equal those of bars cut at the day.
+- **Why.** `src/stonks/strategies/flow/trace.py` reads the values of one preview. The path runs from the names through every block that feeds Buy (and the ranking for a buy), then Hold and what comes after it. Each block gets one sentence with its number, and the decision one sentence: bought, held, sold (by the rule, a stop or the buy rule ending), waiting for a full book, not bought, or no price. "Why not" names the first block on the path that said no or did not know. A block that said yes for no name on any day shown is the one that stopped every name.
+- **A trade of a test.** `test` and `bought` in the values request read the test's own names (up to `[studio.values] trace_names`) and show the decision of the day before the fill. When the rules changed since the test, the answer says so.
+- **What happened next.** `later` adds the closes after the day up to the practice end, and a trade of a test has them from the start. `previous_signal` and `next_signal` are the days the stock said buy before and after the day.
+- **In the console.** `flow-day.ts` draws the price line that stops at the day, the slider, the signal buttons and the path as an ordered list. "Light the path on the map" lights the same blocks on the map and the steps and dims the rest, and the first block that said no wears the warning tone. The Test tab's Quick test and every trade's "Why did it buy this?" hand the trade to the Build tab through `flow-why.ts`.
+
 ## 12. Technology
 
 The document, types, edits, undo, layout and step list are ours. A library only ever draws and reports gestures.

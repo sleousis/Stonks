@@ -1,3 +1,77 @@
+<!-- Quick test (REQ-FLOW-TEST-1) --------------------------------------------->
+@if (isRule()) {
+  <section *appSection class="panel" aria-labelledby="quick-title">
+    <div class="panel-head">
+      <h2 id="quick-title">{{ 'Quick test' | t }}</h2>
+      <button
+        id="t-run-quick"
+        type="button"
+        class="btn"
+        [class.btn-primary]="!quick.result.value() && !backtest.result.value()"
+        [disabled]="quick.busy() || !canLab()"
+        [attr.aria-busy]="quick.busy()"
+        (click)="runQuick()"
+      >
+        {{ quick.busy() ? ('Running…' | t) : ('Run a quick test' | t) }}
+      </button>
+    </div>
+    @if (quick.handle(); as h) {
+      <div class="job">
+        <app-job-progress [label]="'Quick test' | t" [handle]="h" [result]="quick.result">
+          <button jobActions type="button" class="btn btn-tertiary" (click)="cancel(h)">
+            {{ 'Cancel' | t }}
+          </button>
+        </app-job-progress>
+      </div>
+    }
+    @if (quick.result.value(); as r) {
+      <div class="panel-body">
+        @if (quickInfo(); as q) {
+          <p class="quick-says">
+            {{
+              q.names === 1
+                ? ('Quick test of 1 stock over {years} years.' | t: { years: q.years })
+                : ('Quick test of {n} stocks over {years} years.'
+                  | t: { n: q.names, years: q.years })
+            }}
+            @if (q.own?.length) {
+              {{ 'You chose {names}.' | t: { names: q.own.join(', ') } }}
+            }
+            {{ 'A first look: it never counts as a lab run or a trial.' | t }}
+          </p>
+        }
+        @if (isOld(quick)) {
+          <p class="old callout" data-tone="warn" role="status">
+            {{
+              'This result is about the rules before your last change. Test again to see the rules as they are now.'
+                | t
+            }}
+          </p>
+        }
+        <app-backtest-result
+          [result]="r"
+          [actions]="actions"
+          (act)="act($event)"
+          [explains]="!isOld(quick)"
+          (why)="explain($event, quick)"
+        />
+        @if (noTradesIn(r) && !isOld(quick)) {
+          <button type="button" class="btn" (click)="findStopper(quick)">
+            {{ 'Find the step that stopped every stock' | t }}
+          </button>
+        }
+      </div>
+    } @else if (!quick.handle()) {
+      <p class="panel-body muted">
+        {{
+          'Runs the real backtest over up to 20 stocks Stonks picks and the 5 years up to your practice end. A copy of this strategy gets the same stocks.'
+            | t
+        }}
+      </p>
+    }
+  </section>
+}
+
 <!-- Setup --------------------------------------------------------------------->
 <section *appSection class="panel" aria-labelledby="test-setup-title">
   <div class="panel-head">
@@ -189,7 +263,13 @@
           <app-test-check-note [check]="c" />
         }
       } @else {
-        <app-backtest-result [result]="r" [actions]="actions" (act)="act($event)" />
+        <app-backtest-result
+          [result]="r"
+          [actions]="actions"
+          (act)="act($event)"
+          [explains]="isRule() && !backtestOld()"
+          (why)="explain($event, backtest)"
+        />
       }
     </div>
   } @else if (!backtest.handle()) {

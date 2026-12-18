@@ -1083,9 +1083,57 @@ def bench_quick_test(
     }
 
 
+def bench_flow_day_step(
+    n_names: int = 20,
+    *,
+    shown: int = 500,
+    template: str = "sma_trend_following",
+    steps: int = 30,
+) -> dict[str, Any]:
+    """Seconds to step the day view one trading day back, with a warm cache
+    (REQ-FLOW-TRACE-4): the bars reach past the day, as the app hands them
+    over, and the worker cuts them at each day. Includes the holdings
+    replay, the next signal and "Why did it buy this?"."""
+    from stonks.strategies.flow.values import SeriesCache, ValuesRequest, block_values
+    from stonks.strategies.rules.sample import synthetic_bars
+    from stonks.strategies.rules.series import NameBars
+
+    document = _flow_document(template)
+    names = [
+        NameBars.of(f"N{i:02d}.US", synthetic_bars(shown + 400, seed=i + 1, start="2022-01-03"))
+        for i in range(n_names)
+    ]
+    stamps = names[0].timestamps
+    cache = SeriesCache()
+
+    def on(i: int) -> ValuesRequest:
+        day = str(stamps[i])[:10]
+        return ValuesRequest(document, names, names[0].ticker, shown_bars=shown, day=day)
+
+    last = len(stamps) - 1
+    started = time.perf_counter()
+    first = block_values(on(last), cache=cache)
+    cold = time.perf_counter() - started
+    took: list[float] = []
+    for k in range(1, steps + 1):
+        started = time.perf_counter()
+        block_values(on(last - k), cache=cache)
+        took.append(time.perf_counter() - started)
+    return {
+        "names": n_names,
+        "shown_bars": shown,
+        "template": template,
+        "first_open_s": round(cold, 3),
+        "day_step_p50_s": round(_quantile(took, 0.5), 3),
+        "day_step_p95_s": round(_quantile(took, 0.95), 3),
+        "traced": first.get("trace") is not None,
+    }
+
+
 def bench_flow(n_names: int = 20) -> dict[str, Any]:
     return {
         "values": bench_flow_values(n_names),
+        "day_step": bench_flow_day_step(n_names),
         "values_holdings": bench_flow_values(n_names, template="sma_trend_following"),
         "open_40_blocks": bench_flow_open(40),
         "quick_test": bench_quick_test(n_names),

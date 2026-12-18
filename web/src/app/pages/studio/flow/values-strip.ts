@@ -31,11 +31,11 @@ export class ValuesStrip {
   protected readonly missing = computed(() => this.answer()?.missing ?? []);
 
   protected pickTicker(value: string): void {
-    this.live.ticker.set(value || null);
+    this.live.pickTicker(value || null);
   }
 
   protected pickDay(value: string): void {
-    this.live.day.set(value || null);
+    this.live.goToDay(value || null);
   }
 
   protected addOwn(event: Event, field: HTMLInputElement): void {

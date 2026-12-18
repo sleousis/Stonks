@@ -193,6 +193,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`plan_rebalance`](#plan_rebalance) | read | no |
 | [`preview_trade_tax`](#preview_trade_tax) | read | no |
 | [`promote_strategy`](#promote_strategy) | guarded | yes |
+| [`quick_test_draft`](#quick_test_draft) | job | no |
 | [`refresh_universe`](#refresh_universe) | guarded | yes |
 | [`register_draft`](#register_draft) | guarded | yes |
 | [`reject_model_version`](#reject_model_version) | guarded | yes |
@@ -570,6 +571,11 @@ What every block of a rule draft says for one stock up to one day
 Signals, counts and holdings only, never a return, so it is free and
 is no check. Holdings cover only the names shown: say "among these
 stocks". `missing` names stocks with no bars, nothing is fetched.
+`trace` says why it bought or did not buy the stock that day, block by
+block, and `stopped_by` names a block that said yes for no name. To
+explain a trade of a test, give its job id as `test`, the ticker and
+the day it filled as `bought`. `later` adds the prices after the day,
+and `next_signal` is the next day the stock says buy.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -579,6 +585,9 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | `ticker` | string \| null | no | `null` |  |
 | `day` | date \| null | no | `null` | YYYY-MM-DD |
 | `own` | list[string] \| null | no | `null` |  |
+| `test` | string \| null | no | `null` |  |
+| `bought` | date \| null | no | `null` | YYYY-MM-DD |
+| `later` | boolean | no | `false` |  |
 
 ### `get_fx_rate`
 
@@ -2455,6 +2464,21 @@ Safety: writes, non-destructive, idempotent, closed world. Needs confirm: no.
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `ids` | list[integer] \| null | no | `null` | notification ids, or omit to mark all of yours |
+
+### `quick_test_draft`
+
+Queue a quick test of a rule draft: the real backtest over up to
+20 names Stonks picks from the strategy's lineage and 5 years up to
+the practice end, plus up to 5 names of your own. It counts as one
+check and is never a lab run or a go-live check. Returns the job:
+wait_for_job for the BacktestResult.
+
+Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `draft_id` | string | yes |  |  |
+| `own` | list[string] \| null | no | `null` |  |
 
 ### `run_backtest`
 

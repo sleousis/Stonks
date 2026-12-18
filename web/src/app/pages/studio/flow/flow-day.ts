@@ -1,0 +1,160 @@
+import { ChangeDetectionStrategy, Component, computed, inject, output } from '@angular/core';
+
+import type { TraceStep } from '../../../api/models';
+import { formatDate, formatNumber } from '../../../core/format/format';
+import { t } from '../../../core/i18n/translate';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { FlowEditor } from './flow-editor';
+import { FlowLive } from './flow-live';
+import { say, shortName } from './flow-model';
+
+const W = 640;
+const H = 120;
+const PAD = 6;
+
+/** Words for what a step said, read before its sentence. */
+const SAID: Record<TraceStep['said'], string> = {
+  yes: 'Said yes',
+  no: 'Said no',
+  unknown: 'Did not know',
+  value: 'Value',
+};
+
+/**
+ * The day view and "Why did it buy this?" (REQ-FLOW-TRACE-1 to -5).
+ *
+ * The price of the stock shown, with every line stopping at the chosen day.
+ * "Show what happened next" draws the later prices up to the practice end,
+ * for free, and a trade of a test shows them from the start. A slider,
+ * the day buttons and the signal buttons move the day. Under it, the
+ * decision in one sentence with the real numbers, and the same path as an
+ * ordered list of blocks: what the phone and a screen reader get, while
+ * the map and the steps light it. Nothing here is a performance figure.
+ */
+@Component({
+  selector: 'app-flow-day',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe],
+  templateUrl: './flow-day.html',
+  styleUrl: './flow-day.scss',
+})
+export class FlowDay {
+  protected readonly live = inject(FlowLive);
+  private readonly editor = inject(FlowEditor);
+  /** A block of the path was tapped: open it. */
+  readonly opened = output<string>();
+
+  protected readonly say = say;
+  protected readonly w = W;
+  protected readonly h = H;
+  protected readonly saidWords = SAID;
+
+  protected readonly answer = this.live.answer;
+  protected readonly days = computed(() => this.answer()?.days ?? []);
+  protected readonly index = computed(() => {
+    const a = this.answer();
+    const days = this.days();
+    return a?.day ? Math.max(0, days.indexOf(a.day)) : days.length - 1;
+  });
+  protected readonly later = computed(() => this.answer()?.later ?? null);
+
+  /** Every price drawn: up to the day, then after it when shown. */
+  private readonly scale = computed(() => {
+    const before = (this.answer()?.prices ?? []).filter((v): v is number => v != null);
+    const after = (this.later()?.prices ?? []).filter((v): v is number => v != null);
+    const all = [...before, ...after];
+    if (!all.length) return null;
+    const lo = Math.min(...all);
+    const hi = Math.max(...all);
+    const count = (this.answer()?.prices.length ?? 0) + (this.later()?.prices.length ?? 0);
+    return { lo, hi: hi === lo ? lo + 1 : hi, count: Math.max(2, count) };
+  });
+
+  private line(values: readonly (number | null)[], offset: number): string {
+    const s = this.scale();
+    if (!s) return '';
+    const x = (i: number) => ((offset + i) / (s.count - 1)) * W;
+    const y = (v: number) => PAD + (1 - (v - s.lo) / (s.hi - s.lo)) * (H - 2 * PAD);
+    return values
+      .map((v, i) => (v == null ? null : `${x(i).toFixed(1)},${y(v).toFixed(1)}`))
+      .filter((p): p is string => p !== null)
+      .join(' ');
+  }
+
+  protected readonly before = computed(() => this.line(this.answer()?.prices ?? [], 0));
+  protected readonly after = computed(() => {
+    const later = this.later();
+    const prices = this.answer()?.prices ?? [];
+    if (!later?.prices.length) return '';
+    // Starts at the day, so the two lines meet.
+    return this.line([prices.at(-1) ?? null, ...later.prices], prices.length - 1);
+  });
+  protected readonly dayX = computed(() => {
+    const s = this.scale();
+    const n = this.answer()?.prices.length ?? 0;
+    return s && n ? ((n - 1) / (s.count - 1)) * W : W;
+  });
+
+  protected readonly first = computed(() => formatDate(this.days()[0] ?? null));
+  protected readonly last = computed(() =>
+    formatDate(this.later()?.days.at(-1) ?? this.answer()?.day ?? null),
+  );
+  protected readonly lowWords = computed(() => this.price(this.scale()?.lo));
+  protected readonly highWords = computed(() => this.price(this.scale()?.hi));
+
+  /** What the chart shows, for a screen reader. */
+  protected readonly chartWords = computed(() => {
+    const a = this.answer();
+    const prices = a?.prices ?? [];
+    const close = prices.at(-1);
+    if (!a?.ticker || close == null) return t('No prices to show.');
+    const words = t('{ticker} closed at {close} on {day}.', {
+      ticker: a.ticker,
+      close: this.price(close),
+      day: formatDate(a.day ?? null),
+    });
+    const later = this.later();
+    const end = later?.prices.at(-1);
+    if (later && end != null) {
+      return `${words} ${t('It closed at {close} on {day}, the last day shown.', {
+        close: this.price(end),
+        day: formatDate(later.days.at(-1) ?? null),
+      })}`;
+    }
+    return words;
+  });
+
+  protected readonly trace = this.live.trace;
+  protected readonly steps = computed(() =>
+    (this.trace()?.steps ?? []).map((s) => ({
+      ...s,
+      name: shortName(this.editor.document(), this.editor.catalogue(), s.id),
+    })),
+  );
+  protected readonly stopped = computed(() => this.answer()?.stopped_by ?? null);
+  protected readonly stoppedName = computed(() => {
+    const s = this.stopped();
+    return s ? shortName(this.editor.document(), this.editor.catalogue(), s.id) : '';
+  });
+
+  protected price(value: number | null | undefined): string {
+    return value == null ? '' : formatNumber(value);
+  }
+
+  protected slide(value: string): void {
+    const day = this.days()[Number(value)];
+    if (day) this.live.goToDay(day);
+  }
+
+  protected sliderWords(): string {
+    return formatDate(this.answer()?.day ?? null);
+  }
+
+  protected toggleLater(): void {
+    this.live.later.update((on) => !on);
+  }
+
+  protected toggleWhy(): void {
+    this.live.why.update((on) => !on);
+  }
+}

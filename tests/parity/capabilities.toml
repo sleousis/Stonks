@@ -795,6 +795,15 @@ cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
 mcp = ["get_flow_values", "fetch_flow_value_names"]
 
 [[capability]]
+id = "studio.quick_test"
+domain = "studio"
+title = "A quick test: the real backtest over up to 20 names from the lineage and 5 years"
+routes = ["POST /api/studio/drafts/{draft_id}/quick-test"]
+console = "quickTestDraft"
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = "quick_test_draft"
+
+[[capability]]
 id = "studio.test_cost"
 domain = "studio"
 title = "What a test of a draft would cost before it starts"

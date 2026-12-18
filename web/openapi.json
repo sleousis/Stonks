@@ -12140,6 +12140,17 @@
           "job": {
             "$ref": "#/components/schemas/Job"
           },
+          "quick": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuickTest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the backtest was a quick test."
+          },
           "request": {
             "additionalProperties": true,
             "title": "Request",
@@ -16837,6 +16848,61 @@
         "title": "FlowResultView",
         "type": "object"
       },
+      "FlowTrace": {
+        "description": "The path to the decision about the stock shown on the day, in order,\nand the decision in one sentence (Why did it buy this?).",
+        "properties": {
+          "decision": {
+            "enum": [
+              "bought",
+              "held",
+              "sold",
+              "waiting",
+              "not_bought",
+              "no_price"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "first_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Not bought: the first block that said no or did not know.",
+            "title": "First No"
+          },
+          "path": {
+            "description": "Block ids from the names to the result, in order.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Path",
+            "type": "array"
+          },
+          "sentence": {
+            "$ref": "#/components/schemas/Text"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/TraceStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "decision",
+          "path",
+          "steps",
+          "sentence"
+        ],
+        "title": "FlowTrace",
+        "type": "object"
+      },
       "FlowTrade": {
         "properties": {
           "bought": {
@@ -16912,6 +16978,17 @@
             "title": "Days",
             "type": "array"
           },
+          "later": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LaterPrices"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `later` or `test`: the closes after the day."
+          },
           "message": {
             "anyOf": [
               {
@@ -16937,6 +17014,19 @@
             "title": "Names",
             "type": "array"
           },
+          "next_signal": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The next day the stock says buy, up to the practice end.",
+            "title": "Next Signal"
+          },
           "practice_end": {
             "anyOf": [
               {
@@ -16948,6 +17038,34 @@
               }
             ],
             "title": "Practice End"
+          },
+          "previous_signal": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last day before this one the stock said buy.",
+            "title": "Previous Signal"
+          },
+          "prices": {
+            "description": "The close of the stock shown on each of `days`.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Prices",
+            "type": "array"
           },
           "revision": {
             "title": "Revision",
@@ -16968,6 +17086,16 @@
             "title": "Status",
             "type": "string"
           },
+          "stopped_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoppedBy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "summary": {
             "anyOf": [
               {
@@ -16977,6 +17105,29 @@
                 "type": "null"
               }
             ]
+          },
+          "test": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The test whose names the values read.",
+            "title": "Test"
+          },
+          "test_note": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Text"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Said when the rules changed since that test."
           },
           "ticker": {
             "anyOf": [
@@ -16995,6 +17146,16 @@
             "title": "Total",
             "type": "integer"
           },
+          "trace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlowTrace"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "you_chose": {
             "$ref": "#/components/schemas/Text"
           }
@@ -17008,6 +17169,19 @@
       },
       "FlowValuesRequest": {
         "properties": {
+          "bought": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `test`: the day a trade of `ticker` filled. The values show the decision the day before, which it filled after.",
+            "title": "Bought"
+          },
           "day": {
             "anyOf": [
               {
@@ -17021,6 +17195,12 @@
             "description": "The last day shown. Default and latest: the practice end, or today.",
             "title": "Day"
           },
+          "later": {
+            "default": false,
+            "description": "Also give the prices after the day, up to the practice end (Show what happened next). Free: they are never a check.",
+            "title": "Later",
+            "type": "boolean"
+          },
           "own": {
             "description": "Names you add to the counts, at most `own_names` (5).",
             "items": {
@@ -17029,6 +17209,19 @@
             "maxItems": 20,
             "title": "Own",
             "type": "array"
+          },
+          "test": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_\\-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A backtest job of this draft: the values read its names, and the prices after the day come with them (Why did it buy this?).",
+            "title": "Test"
           },
           "ticker": {
             "anyOf": [
@@ -24229,6 +24422,39 @@
           "max_seconds"
         ],
         "title": "LatencyView",
+        "type": "object"
+      },
+      "LaterPrices": {
+        "description": "The closes of the stock shown after the day, up to the practice end.",
+        "properties": {
+          "days": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "prices": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Prices",
+            "type": "array"
+          }
+        },
+        "required": [
+          "days",
+          "prices"
+        ],
+        "title": "LaterPrices",
         "type": "object"
       },
       "LeaderboardRow": {
@@ -42024,6 +42250,50 @@
         "title": "QueueSnapshotView",
         "type": "object"
       },
+      "QuickTest": {
+        "description": "What made a backtest a quick test. It counts as one check, and never\nstands for a lab run, a trial or a go-live check.",
+        "properties": {
+          "names": {
+            "description": "How many names it covered.",
+            "title": "Names",
+            "type": "integer"
+          },
+          "own": {
+            "description": "The names you chose.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Own",
+            "type": "array"
+          },
+          "years": {
+            "title": "Years",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "names",
+          "years"
+        ],
+        "title": "QuickTest",
+        "type": "object"
+      },
+      "QuickTestRequest": {
+        "description": "A quick test (REQ-FLOW-TEST-1): Stonks picks the names from the\nstrategy's lineage, so a copy gets the same ones, and the years up to\nthe practice end. Names of your own are marked as yours.",
+        "properties": {
+          "own": {
+            "description": "Names you add, at most `own_names` (5). They replace names Stonks picks.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Own",
+            "type": "array"
+          }
+        },
+        "title": "QuickTestRequest",
+        "type": "object"
+      },
       "QuietHoursUpdate": {
         "properties": {
           "end": {
@@ -50631,6 +50901,24 @@
         "title": "StopGuardSettings",
         "type": "object"
       },
+      "StoppedBy": {
+        "description": "Over the days shown, the block that said yes for none of the names.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "$ref": "#/components/schemas/Text"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "StoppedBy",
+        "type": "object"
+      },
       "StrategyClassInfo": {
         "properties": {
           "alpha_family": {
@@ -56606,6 +56894,34 @@
           "total_value"
         ],
         "title": "TotalsSplitView",
+        "type": "object"
+      },
+      "TraceStep": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "said": {
+            "enum": [
+              "yes",
+              "no",
+              "unknown",
+              "value"
+            ],
+            "title": "Said",
+            "type": "string"
+          },
+          "text": {
+            "$ref": "#/components/schemas/Text"
+          }
+        },
+        "required": [
+          "id",
+          "said",
+          "text"
+        ],
+        "title": "TraceStep",
         "type": "object"
       },
       "TraceStepView": {
@@ -117177,6 +117493,122 @@
           }
         ],
         "summary": "Move Draft Practice End",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
+    "/api/studio/drafts/{draft_id}/quick-test": {
+      "post": {
+        "description": "A quick test of a rule draft: the real backtest over up to 20 names\nand 5 years ending at the practice end. Stonks picks the names from the\nstrategy's lineage, so a copy gets the same ones, and `own` adds yours,\nmarked as yours. It counts as one check and never stands for a lab run,\na trial or a go-live check. The job result is a ``BacktestResult``.",
+        "operationId": "quickTestDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/QuickTestRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Quick Test Draft",
         "tags": [
           "studio"
         ],

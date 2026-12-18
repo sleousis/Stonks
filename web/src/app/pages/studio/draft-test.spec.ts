@@ -219,6 +219,30 @@ describe('DraftTest', () => {
     expect(series[1].points[2].value).toBeCloseTo(-0.1);
   });
 
+  it('runs a quick test, follows it at once and says what it covered (REQ-FLOW-TEST-1)', async () => {
+    const ensureSaved = vi.fn().mockResolvedValue(true);
+    fixture.componentRef.setInput('ensureSaved', ensureSaved);
+    buttonNamed('Run a quick test').click();
+    const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123/quick-test', 'POST');
+    expect(ensureSaved).toHaveBeenCalled();
+    expect(req.request.body).toEqual({});
+    req.flush({
+      ...job('job_q', null),
+      status: 'queued',
+      progress: 0,
+      params: { quick: { names: 20, own: ['AAPL.US'], years: 5 } },
+    });
+    await tick(5);
+    // The progress line shows as soon as the server took the test.
+    expect(track).toHaveBeenCalledWith('job_q', expect.anything());
+    (await nextRequest(controller, '/api/jobs/job_q')).flush(job('job_q', RESULT));
+    await settle();
+    const text = el.textContent ?? '';
+    expect(text).toContain('Quick test of 20 stocks over 5 years.');
+    expect(text).toContain('You chose AAPL.US.');
+    expect(text).toContain('it never counts as a lab run or a trial');
+  });
+
   it('says why in words when the backtest made no trades (NB-07)', async () => {
     buttonNamed('Run backtest').click();
     const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123/backtests', 'POST');

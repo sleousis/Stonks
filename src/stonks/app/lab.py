@@ -1796,9 +1796,11 @@ class LabService:
         *,
         owner_id: str | None = None,
         draft_id: str | None = None,
+        extra: Mapping[str, Any] | None = None,
     ) -> Job:
         """Queue a backtest. ``draft_id`` is kept with the job, so a Studio
-        draft finds its last backtest again."""
+        draft finds its last backtest again, and so is ``extra`` (what made
+        it a quick test)."""
         self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
         strategy = self._strategies.resolve(request.strategy)  # validate before queueing
@@ -1811,6 +1813,7 @@ class LabService:
         params = request.model_dump(mode="json") | asked
         if draft_id is not None:
             params["draft_id"] = draft_id
+        params |= dict(extra or {})
         return self._runner.submit(BACKTEST_JOB, params, owner_id=owner_id)
 
     def run_backtest(

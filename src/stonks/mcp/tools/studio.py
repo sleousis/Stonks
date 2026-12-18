@@ -191,13 +191,30 @@ def register(t: ToolContext) -> None:
         ticker: Annotated[str | None, Field(max_length=32)] = None,
         day: IsoDate | None = None,
         own: Annotated[list[str] | None, Field(max_length=5)] = None,
+        test: Annotated[str | None, Field(max_length=64)] = None,
+        bought: IsoDate | None = None,
+        later: bool = False,
     ) -> dict[str, Any]:
         """What every block of a rule draft says for one stock up to one day
         (default: the practice end), and how many of about 20 names say yes.
         Signals, counts and holdings only, never a return, so it is free and
         is no check. Holdings cover only the names shown: say "among these
-        stocks". `missing` names stocks with no bars, nothing is fetched."""
-        body = drop_none({"ticker": ticker, "day": iso(day) if day else None, "own": own})
+        stocks". `missing` names stocks with no bars, nothing is fetched.
+        `trace` says why it bought or did not buy the stock that day, block by
+        block, and `stopped_by` names a block that said yes for no name. To
+        explain a trade of a test, give its job id as `test`, the ticker and
+        the day it filled as `bought`. `later` adds the prices after the day,
+        and `next_signal` is the next day the stock says buy."""
+        body = drop_none(
+            {
+                "ticker": ticker,
+                "day": iso(day) if day else None,
+                "own": own,
+                "test": test,
+                "bought": iso(bought) if bought else None,
+                "later": later or None,
+            }
+        )
         answer: dict[str, Any] = {}
         for _ in range(5):
             answer = await t.post(draft_path(draft_id, "flow/values"), body)
@@ -205,6 +222,17 @@ def register(t: ToolContext) -> None:
                 break
             await asyncio.sleep(1.0)
         return answer
+
+    @server.tool(annotations=JOB)
+    async def quick_test_draft(
+        draft_id: str, own: Annotated[list[str] | None, Field(max_length=5)] = None
+    ) -> dict[str, Any]:
+        """Queue a quick test of a rule draft: the real backtest over up to
+        20 names Stonks picks from the strategy's lineage and 5 years up to
+        the practice end, plus up to 5 names of your own. It counts as one
+        check and is never a lab run or a go-live check. Returns the job:
+        wait_for_job for the BacktestResult."""
+        return await t.post(draft_path(draft_id, "quick-test"), drop_none({"own": own}))
 
     @server.tool(annotations=JOB)
     async def fetch_flow_value_names(

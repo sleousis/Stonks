@@ -66,6 +66,7 @@
   </div>
 
   <app-values-strip />
+  <app-flow-day (opened)="openBlock($event)" />
 
   @if (view() === 'map' && !wide()) {
     <!-- The phone map is for reading: changes are made in Steps (REQ-FLOW-PHONE-2). -->

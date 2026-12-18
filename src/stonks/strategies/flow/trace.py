@@ -1,0 +1,623 @@
+"""Why did it buy this? The path to one decision, in words
+(REQ-FLOW-TRACE-2, -3, docs/design/visual-studio.md section 11).
+
+Pure: it reads the block values one preview worked out
+(:mod:`stonks.strategies.flow.values`) and says, for the stock and day shown,
+which blocks led to the decision, in order, each in a sentence with its real
+number, and the decision in one sentence: "Bought because RSI was 27.4, under
+your limit of 30, and the price was above its 50-day average. It was first of
+3 candidates for 2 free places."
+
+"Why did it not buy this?" names the first block that said no or did not
+know, or the places that were already full. Over the days shown, a block
+that said yes for none of the names is the one that stopped every name.
+
+Never a performance figure (P2): numbers here are the values of blocks.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, Literal
+
+import numpy as np
+
+from stonks.strategies.flow import conditions
+from stonks.strategies.flow.base import Node
+from stonks.strategies.flow.words import Words, listed
+
+Decision = Literal["bought", "held", "sold", "waiting", "not_bought", "no_price"]
+Said = Literal["yes", "no", "unknown", "value"]
+
+#: Why a held name was sold, as the holdings replay knows it.
+SoldWhy = Literal["rule", "entry_false", "stop_loss", "take_profit", "trail"]
+
+
+@dataclass(frozen=True)
+class Day:
+    """What the replay knows about the stock shown on the day."""
+
+    decision: Decision
+    #: The names that said buy and had a price, best first: bought, then waiting.
+    order: Sequence[str]
+    #: Places free before the day's buys.
+    slots: int
+    sold_why: SoldWhy | None = None
+
+
+@dataclass(frozen=True)
+class Pairs:
+    """The value of each measure for the stock shown: the bar before the
+    day and the day."""
+
+    previous: Mapping[str, float | None]
+    current: Mapping[str, float | None]
+
+
+# ---- words ---------------------------------------------------------------------------
+
+_ORDINALS_EN = (
+    "first",
+    "second",
+    "third",
+    "fourth",
+    "fifth",
+    "sixth",
+    "seventh",
+    "eighth",
+    "ninth",
+    "tenth",
+)
+
+#: How a row compared, by its operator and whether it held.
+_RELATION: dict[tuple[str, bool], Words] = {
+    ("<", True): Words("under", "κάτω από"),
+    ("<", False): Words("not under", "όχι κάτω από"),
+    ("<=", True): Words("at or under", "ίσο ή κάτω από"),
+    ("<=", False): Words("over", "πάνω από"),
+    (">", True): Words("over", "πάνω από"),
+    (">", False): Words("not over", "όχι πάνω από"),
+    (">=", True): Words("at or over", "ίσο ή πάνω από"),
+    (">=", False): Words("under", "κάτω από"),
+    ("crosses_above", True): Words("crossing above", "περνώντας πάνω από"),
+    ("crosses_above", False): Words("not crossing above", "χωρίς να περάσει πάνω από"),
+    ("crosses_below", True): Words("crossing below", "περνώντας κάτω από"),
+    ("crosses_below", False): Words("not crossing below", "χωρίς να περάσει κάτω από"),
+}
+
+#: The side a row wants, for "never went under your limit of 30".
+_NEVER: dict[str, Words] = {
+    "<": Words("under", "κάτω από"),
+    "<=": Words("to or under", "ίσο ή κάτω από"),
+    ">": Words("over", "πάνω από"),
+    ">=": Words("to or over", "ίσο ή πάνω από"),
+}
+
+_SAID: dict[str, Words] = {
+    "yes": Words("It said yes.", "Είπε ναι."),
+    "no": Words("It said no.", "Είπε όχι."),
+    "unknown": Words("It could not say yes or no.", "Δεν μπορούσε να πει ναι ή όχι."),
+}
+
+_SOLD: dict[str, Words] = {
+    "entry_false": Words(
+        "Sold because the buy rule stopped being true.",
+        "Πουλήθηκε επειδή ο κανόνας αγοράς έπαψε να ισχύει.",
+    ),
+    "stop_loss": Words(
+        "Sold by the stop after a fall of {pct} from the price it paid.",
+        "Πουλήθηκε από το stop μετά από πτώση {pct} από την τιμή αγοράς.",
+    ),
+    "take_profit": Words(
+        "Sold after a gain of {pct} from the price it paid.",
+        "Πουλήθηκε μετά από κέρδος {pct} από την τιμή αγοράς.",
+    ),
+    "trail": Words(
+        "Sold by the stop that follows the price.",
+        "Πουλήθηκε από το stop που ακολουθεί την τιμή.",
+    ),
+}
+
+
+def number(value: float) -> Words:
+    """A block's number as people read it, in both languages."""
+    if not math.isfinite(value):
+        return Words("unknown", "άγνωστο")
+    size = abs(value)
+    if size >= 1000:
+        en = f"{value:,.0f}"
+    elif size >= 1 or value == 0:
+        en = f"{value:.1f}".removesuffix(".0") if size >= 100 else f"{value:.1f}"
+    else:
+        en = f"{value:.3g}"
+    el = en.replace(",", "\u0000").replace(".", ",").replace("\u0000", ".")
+    return Words(en, el)
+
+
+def _pct(share: float) -> Words:
+    text = f"{share * 100:.0f}%" if share * 100 >= 1 else f"{share * 100:.1f}%"
+    return Words(text, text.replace(".", ","))
+
+
+def _lower(words: Words) -> Words:
+    """``words`` inside a sentence: "The average" -> "the average", "RSI" stays."""
+
+    def low(text: str) -> str:
+        if len(text) > 1 and text[0].isupper() and (text[1].islower() or text[1] == " "):
+            return text[0].lower() + text[1:]
+        return text
+
+    return Words(low(words.en), low(words.el))
+
+
+def _ordinal(k: int) -> Words:
+    en = _ORDINALS_EN[k - 1] if 1 <= k <= len(_ORDINALS_EN) else f"number {k}"
+    return Words(en, f"{k}ος")
+
+
+def _places(rank: int, of: int, slots: int) -> Words:
+    """ "first of 3 candidates for 2 free places"."""
+    candidates = Words(
+        "candidate" if of == 1 else "candidates", "υποψήφιο" if of == 1 else "υποψήφιους"
+    )
+    places = Words(
+        "free place" if slots == 1 else "free places",
+        "ελεύθερη θέση" if slots == 1 else "ελεύθερες θέσεις",
+    )
+    return Words(
+        "{rank} of {of} {candidates} for {slots} {places}",
+        "{rank} από {of} {candidates} για {slots} {places}",
+    ).fill(rank=_ordinal(rank), of=of, candidates=candidates, slots=slots, places=places)
+
+
+# ---- rows ------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _Row:
+    path: str
+    op: str
+    #: (block id or None, the number) of each side; the measure comes first.
+    left: tuple[str | None, float | None]
+    right: tuple[str | None, float | None]
+    truth: bool | None
+    negated: bool
+
+
+def _rows(node: Node, pairs: Pairs) -> list[_Row]:
+    raw = node.settings.model_dump(by_alias=True, exclude_none=True)
+    found: list[_Row] = []
+    for path, form, value, _depth in conditions.walk(raw):
+        if form != "is" or not conditions.is_row(value):
+            continue
+        left, op, right = value
+        if not isinstance(left, str) and isinstance(right, str):
+            flipped = {
+                "<": ">",
+                "<=": ">=",
+                ">": "<",
+                ">=": "<=",
+                "crosses_above": "crosses_below",
+                "crosses_below": "crosses_above",
+            }
+            left, op, right = right, flipped[op], left
+        sides = [_side(node, s, pairs) for s in (left, right)]
+        found.append(
+            _Row(
+                path=path,
+                op=op,
+                left=sides[0][:2],
+                right=sides[1][:2],
+                truth=_holds(op, sides[0][1], sides[1][1], sides[0][2], sides[1][2]),
+                negated="not" in path,
+            )
+        )
+    return found
+
+
+def _side(node: Node, side: Any, pairs: Pairs) -> tuple[str | None, float | None, float | None]:
+    """(block id, today's value, the bar before's value) of one side of a row."""
+    if isinstance(side, str):
+        source = node.inputs.get(side)
+        if source is None:
+            return (None, None, None)
+        return (source.id, pairs.current.get(source.id), pairs.previous.get(source.id))
+    return (None, float(side), float(side))
+
+
+def _holds(
+    op: str, a: float | None, b: float | None, a_before: float | None, b_before: float | None
+) -> bool | None:
+    if a is None or b is None:
+        return None
+    if op == "<":
+        return a < b
+    if op == "<=":
+        return a <= b
+    if op == ">":
+        return a > b
+    if op == ">=":
+        return a >= b
+    if a_before is None or b_before is None:
+        return None
+    if op == "crosses_above":
+        return a_before <= b_before and a > b
+    return a_before >= b_before and a < b
+
+
+# ---- the trace -------------------------------------------------------------------------
+
+
+class Tracer:
+    """The path to the decision about ``ticker`` on the day."""
+
+    def __init__(
+        self,
+        nodes: Mapping[str, Node],
+        values: Mapping[str, Mapping[str, Any]],
+        pairs: Pairs,
+        *,
+        ticker: str,
+        n_names: int,
+    ) -> None:
+        self.nodes = nodes
+        self.values = values
+        self.pairs = pairs
+        self.ticker = ticker
+        self.n_names = n_names
+        self.hold = next((n for n in nodes.values() if "picks" in n.block.outputs), None)
+
+    # ---- the path ----------------------------------------------------------------------
+
+    def _ancestors(self, node: Node | None) -> list[str]:
+        """``node`` and every block that feeds it, the feeding ones first."""
+        order: list[str] = []
+        if node is None:
+            return order
+        stack: list[tuple[Node, bool]] = [(node, False)]
+        seen: set[str] = set()
+        while stack:
+            current, done = stack.pop()
+            if done:
+                order.append(current.id)
+                continue
+            if current.id in seen:
+                continue
+            seen.add(current.id)
+            stack.append((current, True))
+            for source in reversed(list(current.inputs.values())):
+                if source.id not in seen:
+                    stack.append((source, False))
+        return order
+
+    def _after(self, block_id: str) -> list[str]:
+        """The blocks that read ``block_id``, and the ones after them."""
+        out: list[str] = []
+        frontier = [block_id]
+        while frontier:
+            here = frontier.pop(0)
+            for node in self.nodes.values():
+                if node.id in out:
+                    continue
+                if any(source.id == here for source in node.inputs.values()):
+                    out.append(node.id)
+                    frontier.append(node.id)
+        return out
+
+    def path(self, day: Day) -> list[str]:
+        hold = self.hold
+        if hold is None:
+            return []
+        if day.decision == "sold":
+            before = self._ancestors(hold.inputs.get("sell")) if day.sold_why == "rule" else []
+            names = hold.inputs.get("names")
+            lead = ([names.id] if names is not None else []) + before
+        else:
+            lead = self._ancestors(hold.inputs.get("buy"))
+            if day.decision in ("bought", "waiting"):
+                lead += self._ancestors(hold.inputs.get("rank"))
+            names = hold.inputs.get("names")
+            if names is not None:
+                lead = [names.id, *lead]
+        return list(dict.fromkeys([*lead, hold.id, *self._after(hold.id)]))
+
+    # ---- words per block ---------------------------------------------------------------
+
+    def _said(self, block_id: str) -> Said:
+        value = self.values.get(block_id, {}).get("value")
+        if isinstance(value, bool):
+            return "yes" if value else "no"
+        kind = self.values.get(block_id, {}).get("kind")
+        if kind == "yes_no":
+            return "unknown"
+        return "value"
+
+    def _subject(self, block_id: str) -> Words:
+        node = self.nodes[block_id]
+        return node.block.subject
+
+    def _row_words(self, row: _Row) -> Words | None:
+        measure, value = row.left
+        if measure is None:
+            return None
+        subject = self._subject(measure)
+        if value is None:
+            return Words("{s} had no value", "{s} δεν είχε τιμή").fill(s=subject)
+        relation = _RELATION.get((row.op, bool(row.truth))) if row.truth is not None else None
+        right_id, right = row.right
+        if relation is None:
+            return Words("{s} was {v}", "{s} ήταν {v}").fill(s=subject, v=number(value))
+        if right_id is None:
+            assert right is not None
+            return Words(
+                "{s} was {v}, {rel} your limit of {limit}",
+                "{s} ήταν {v}, {rel} το όριό σας, το {limit}",
+            ).fill(s=subject, v=number(value), rel=relation, limit=number(right))
+        other = self._subject(right_id)
+        if right is None:
+            return Words(
+                "{s} was {v}, and {o} had no value", "{s} ήταν {v}, και {o} δεν είχε τιμή"
+            ).fill(s=subject, v=number(value), o=_lower(other))
+        name = self.nodes[right_id].block.name
+        return Words(
+            "{s} was {v}, {rel} {o} at {w}",
+            "{s} ήταν {v}, {rel} το {w} του «{name}»",
+        ).fill(
+            s=subject, v=number(value), rel=relation, o=_lower(other), w=number(right), name=name
+        )
+
+    def _step(self, block_id: str, day: Day) -> Words:
+        node = self.nodes[block_id]
+        value = self.values.get(block_id, {})
+        outputs = set(node.block.outputs)
+        if "names" in outputs:
+            return Words(
+                "{t} was one of the {n} stocks shown.",
+                "Η {t} ήταν μία από τις {n} μετοχές που φαίνονται.",
+            ).fill(t=self.ticker, n=self.n_names)
+        if "number" in outputs:
+            number_ = value.get("value")
+            if isinstance(number_, int | float) and not isinstance(number_, bool):
+                return Words("{s} was {v}.", "{s} ήταν {v}.").fill(
+                    s=node.block.subject, v=number(float(number_))
+                )
+            return Words("{s} had no value on this day.", "{s} δεν είχε τιμή αυτή την ημέρα.").fill(
+                s=node.block.subject
+            )
+        if "yes_no" in outputs:
+            parts = [w for w in (self._row_words(r) for r in _rows(node, self.pairs)) if w]
+            said = _SAID.get(self._said(block_id), _SAID["unknown"])
+            if not parts:
+                return said
+            text = Words(
+                ". ".join(p.en for p in parts) + ". ", ". ".join(p.el for p in parts) + ". "
+            )
+            return Words(text.en + said.en, text.el + said.el)
+        if "picks" in outputs:
+            return self._hold_words(day)
+        if "targets" in outputs:
+            holdings = next(
+                (v.get("holdings") for v in self.values.values() if v.get("holdings")), None
+            )
+            if holdings:
+                return Words(
+                    "Each held stock gets an equal part, {pct} of the money.",
+                    "Κάθε μετοχή που κρατά παίρνει ίσο μέρος, {pct} των χρημάτων.",
+                ).fill(pct=_pct(float(holdings["weight"])))
+        return node.block.name
+
+    def _hold_words(self, day: Day) -> Words:
+        if day.decision in ("bought", "waiting") and self.ticker in day.order:
+            rank = list(day.order).index(self.ticker) + 1
+            where = _places(rank, len(day.order), day.slots)
+            if day.decision == "bought":
+                return Words("It was {w}.", "Ήταν {w}.").fill(w=where)
+            return Words(
+                "It was {w}, so it waited: the places were full.",
+                "Ήταν {w}, οπότε περίμενε: οι θέσεις ήταν γεμάτες.",
+            ).fill(w=where)
+        if day.decision == "held":
+            return Words("It was already held.", "Ήταν ήδη στις θέσεις.")
+        if day.decision == "sold":
+            return self._sold_words(day)
+        if day.decision == "no_price":
+            return Words(
+                "It said buy, but it had no price on this day.",
+                "Είπε αγορά, αλλά δεν είχε τιμή αυτή την ημέρα.",
+            )
+        return Words(
+            "Nothing to buy from this stock on this day.",
+            "Τίποτα για αγορά από αυτή τη μετοχή αυτή την ημέρα.",
+        )
+
+    def _sold_words(self, day: Day) -> Words:
+        why = day.sold_why or "rule"
+        if why == "rule":
+            hold = self.hold
+            sell = hold.inputs.get("sell") if hold is not None else None
+            parts = self._true_rows(sell) if sell is not None else []
+            if parts:
+                return Words("Sold because {why}.", "Πουλήθηκε επειδή {why}.").fill(
+                    why=listed([_lower(p) for p in parts])
+                )
+            return Words(
+                "Sold because the sell rule said yes.",
+                "Πουλήθηκε επειδή ο κανόνας πώλησης είπε ναι.",
+            )
+        settings = self.hold.settings if self.hold is not None else None
+        if why == "stop_loss" and settings is not None and settings.stop_loss is not None:
+            return _SOLD[why].fill(pct=_pct(float(settings.stop_loss)))
+        if why == "take_profit" and settings is not None and settings.take_profit is not None:
+            return _SOLD[why].fill(pct=_pct(float(settings.take_profit)))
+        return _SOLD.get(why, _SOLD["trail"]).fill(pct="")
+
+    def _true_rows(self, node: Node) -> list[Words]:
+        rows = [r for r in _rows(node, self.pairs) if r.truth and not r.negated]
+        return [w for w in (self._row_words(r) for r in rows) if w is not None]
+
+    def _false_rows(self, node: Node) -> list[Words]:
+        rows = [r for r in _rows(node, self.pairs) if r.truth is False and not r.negated]
+        return [w for w in (self._row_words(r) for r in rows) if w is not None]
+
+    # ---- the decision ------------------------------------------------------------------
+
+    def first_no(self, path: Sequence[str]) -> str | None:
+        """The first block on the path that said no or did not know."""
+        for block_id in path:
+            node = self.nodes[block_id]
+            if "yes_no" in node.block.outputs and self._said(block_id) in ("no", "unknown"):
+                return block_id
+            if (
+                "number" in node.block.outputs
+                and self.values.get(block_id, {}).get("value") is None
+            ):
+                return block_id
+        return None
+
+    def sentence(self, day: Day, path: Sequence[str], first_no: str | None) -> Words:
+        hold = self.hold
+        if day.decision == "bought":
+            buy = hold.inputs.get("buy") if hold is not None else None
+            parts = self._true_rows(buy) if buy is not None else []
+            why = (
+                listed([_lower(p) for p in parts])
+                if parts
+                else Words("the buy rule said yes", "ο κανόνας αγοράς είπε ναι")
+            )
+            rank = list(day.order).index(self.ticker) + 1 if self.ticker in day.order else 1
+            return Words(
+                "Bought because {why}. It was {w}.", "Αγοράστηκε επειδή {why}. Ήταν {w}."
+            ).fill(why=why, w=_places(rank, max(1, len(day.order)), day.slots))
+        if day.decision == "waiting":
+            rank = list(day.order).index(self.ticker) + 1
+            return Words(
+                "Not bought because the places were full. It said buy, and was {w}.",
+                "Δεν αγοράστηκε επειδή οι θέσεις ήταν γεμάτες. Είπε αγορά, και ήταν {w}.",
+            ).fill(w=_places(rank, len(day.order), day.slots))
+        if day.decision == "held":
+            return Words(
+                "Held: it was bought before this day and nothing sold it.",
+                "Διακρατήθηκε: αγοράστηκε πριν από αυτή την ημέρα και τίποτα δεν το πούλησε.",
+            )
+        if day.decision == "sold":
+            return self._sold_words(day)
+        if day.decision == "no_price":
+            return Words(
+                "Not bought: it said buy, but it had no price on this day.",
+                "Δεν αγοράστηκε: είπε αγορά, αλλά δεν είχε τιμή αυτή την ημέρα.",
+            )
+        return self._not_bought(first_no)
+
+    def _not_bought(self, first_no: str | None) -> Words:
+        if first_no is None:
+            return Words(
+                "Not bought: the buy rule said no.",
+                "Δεν αγοράστηκε: ο κανόνας αγοράς είπε όχι.",
+            )
+        node = self.nodes[first_no]
+        if "number" in node.block.outputs:
+            return Words(
+                "Not bought because {s} had no value on this day.",
+                "Δεν αγοράστηκε επειδή {s} δεν είχε τιμή αυτή την ημέρα.",
+            ).fill(s=_lower(node.block.subject))
+        if self._said(first_no) == "unknown":
+            return Words(
+                "Not bought because {s} could not say yes or no on this day.",
+                "Δεν αγοράστηκε επειδή {s} δεν μπορούσε να πει ναι ή όχι αυτή την ημέρα.",
+            ).fill(s=_lower(node.block.subject))
+        parts = self._false_rows(node)
+        if not parts:
+            return Words(
+                "Not bought because {s} said no.", "Δεν αγοράστηκε επειδή {s} είπε όχι."
+            ).fill(s=_lower(node.block.subject))
+        return Words("Not bought because {why}.", "Δεν αγοράστηκε επειδή {why}.").fill(
+            why=listed([_lower(p) for p in parts])
+        )
+
+    def trace(self, day: Day) -> dict[str, Any] | None:
+        if self.hold is None:
+            return None
+        path = self.path(day)
+        first_no = self.first_no(path) if day.decision == "not_bought" else None
+        steps = [
+            {
+                "id": block_id,
+                "said": self._said(block_id),
+                "text": self._step(block_id, day).__dict__,
+            }
+            for block_id in path
+        ]
+        return {
+            "decision": day.decision,
+            "path": path,
+            "steps": steps,
+            "sentence": self.sentence(day, path, first_no).__dict__,
+            "first_no": first_no,
+        }
+
+    # ---- the block that stopped every name ---------------------------------------------
+
+    def stopped_by(
+        self,
+        truths: Mapping[str, Mapping[str, np.ndarray]],
+        measures: Mapping[str, Mapping[str, Any]],
+        n_days: int,
+    ) -> dict[str, Any] | None:
+        """Over the days shown, the first condition on the buy path that said
+        yes for none of the names, with the row that never held."""
+        hold = self.hold
+        if hold is None:
+            return None
+        for block_id in self._ancestors(hold.inputs.get("buy")):
+            per_name = truths.get(block_id)
+            if per_name is None or any(bool(np.any(t == 1.0)) for t in per_name.values()):
+                continue
+            text = Words(
+                "In the {d} days shown, this never said yes for any of these {n} stocks.",
+                "Στις {d} ημέρες που φαίνονται, αυτό δεν είπε ποτέ ναι για καμία από αυτές τις "
+                "{n} μετοχές.",
+            ).fill(d=n_days, n=len(per_name))
+            row = self._never_row(self.nodes[block_id], measures)
+            if row is not None:
+                text = Words(f"{text.en} {row.en}", f"{text.el} {row.el}")
+            return {"id": block_id, "text": text.__dict__}
+        return None
+
+    def _never_row(self, node: Node, measures: Mapping[str, Mapping[str, Any]]) -> Words | None:
+        raw = node.settings.model_dump(by_alias=True, exclude_none=True)
+        for path, form, value, _depth in conditions.walk(raw):
+            if form != "is" or not conditions.is_row(value) or "not" in path:
+                continue
+            left, op, right = value
+            if not (isinstance(left, str) and conditions.is_number(right)) or op not in _NEVER:
+                continue
+            source = node.inputs.get(left)
+            per_name = measures.get(source.id) if source is not None else None
+            if not per_name:
+                continue
+            limit = float(right)
+            ever = False
+            for pair in per_name.values():
+                with np.errstate(invalid="ignore"):
+                    current = pair.current
+                    hit = {
+                        "<": current < limit,
+                        "<=": current <= limit,
+                        ">": current > limit,
+                        ">=": current >= limit,
+                    }[op]
+                if bool(np.any(hit)):
+                    ever = True
+                    break
+            if not ever:
+                assert source is not None
+                return Words(
+                    "{s} never went {rel} your limit of {limit}.",
+                    "{s} δεν βρέθηκε ποτέ {rel} το όριό σας, το {limit}.",
+                ).fill(s=source.block.subject, rel=_NEVER[op], limit=number(limit))
+        return None
+
+
+__all__ = ["Day", "Decision", "Pairs", "SoldWhy", "Tracer", "number"]

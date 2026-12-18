@@ -102,6 +102,28 @@ class NameBars:
     def __len__(self) -> int:
         return len(self.timestamps)
 
+    def upto(self, end: int) -> NameBars:
+        """The first ``end`` bars, with the factors of the whole history cut
+        the same way, as the bar cache cuts them at a decision."""
+        if end >= len(self):
+            return self
+        adjustment = self.adjustment
+        cut = type(adjustment)(
+            price=None if adjustment.price is None else adjustment.price[:end],
+            volume=None if adjustment.volume is None else adjustment.volume[:end],
+        )
+        return NameBars(
+            self.ticker,
+            self.timestamps[:end],
+            {k: v[:end] for k, v in self.raw.items()},
+            cut,
+        )
+
+    def count_upto(self, day: str) -> int:
+        """How many bars fall on or before the ISO ``day``."""
+        cutoff = np.datetime64(day[:10], "D") + np.timedelta64(1, "D")
+        return int(np.searchsorted(self.timestamps, cutoff.astype("datetime64[us]"), side="left"))
+
     def windows(self, column: str, window: int, start: int, stop: int) -> np.ndarray:
         """``(stop - start, window)``: row ``k`` is the window that ends at bar
         ``start + k``, adjusted as of that bar, NaN above the first bar."""
@@ -251,13 +273,17 @@ def _inputs(ind: object) -> tuple[str, ...]:
     return (source,) if isinstance(source, str) else ("close",)
 
 
-def measure_series(ind: object, bars: NameBars, window: int, *, start: int = 0) -> Pair | None:
-    """The indicator at every bar from ``start``: what a rule with this
-    ``window`` (:func:`window_size`) reads on that bar. ``None`` for a company
-    figure, which has no whole-series form yet."""
+def measure_series(
+    ind: object, bars: NameBars, window: int, *, start: int = 0, stop: int | None = None
+) -> Pair | None:
+    """The indicator at every bar from ``start`` up to ``stop`` (default: the
+    last bar): what a rule with this ``window`` (:func:`window_size`) reads on
+    that bar. A value never reads a bar after its own, so the bars after
+    ``stop`` change nothing. ``None`` for a company figure, which has no
+    whole-series form yet."""
     if isinstance(ind, FundamentalIndicator):
         return None
-    n = len(bars)
+    n = len(bars) if stop is None else min(len(bars), stop)
     count = max(0, n - start)
     current = np.full(count, np.nan)
     previous = np.full(count, np.nan)

@@ -207,6 +207,21 @@
     background: var(--accent-soft);
   }
 
+  // "Why did it buy this?": the path keeps its ink edge, the rest steps back,
+  // and the first block that said no wears the warning tone all round.
+  &.on-path {
+    border-color: var(--ink-2);
+  }
+
+  &.off-path {
+    opacity: 0.5;
+  }
+
+  &.said-no {
+    border-color: var(--warn);
+    background: var(--warn-soft);
+  }
+
   &[data-state='not_used'] {
     border-style: dashed;
     background: color-mix(in srgb, var(--raise) 55%, var(--sunk));

@@ -1,0 +1,211 @@
+@use 'breakpoints' as bp;
+
+// The day view: the price line stops at the day, the path to the decision is
+// an ordered list of blocks. A tape, not a card: hairlines, mono figures.
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.day {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.title {
+  margin-right: auto;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+
+.moves {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.btn-compact {
+  min-height: var(--touch-min);
+}
+
+.chart {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.plot {
+  display: block;
+  width: 100%;
+  height: 120px;
+  overflow: visible;
+
+  polyline {
+    fill: none;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .before {
+    stroke: var(--ink);
+  }
+
+  // What happened next is read, not decided on: muted and dashed.
+  .after {
+    stroke: var(--muted);
+    stroke-dasharray: 4 3;
+  }
+
+  .today {
+    stroke: var(--accent);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+
+  .range {
+    color: var(--muted);
+  }
+}
+
+.fig {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.slide input {
+  width: 100%;
+  min-height: var(--touch-min);
+  accent-color: var(--accent);
+}
+
+.from-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.why {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.sentence {
+  max-width: 70ch;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  line-height: 1.45;
+}
+
+.path {
+  display: grid;
+  width: 100%;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  border-top: 1px solid var(--rule);
+
+  &:last-child {
+    border-bottom: 1px solid var(--rule);
+  }
+
+  &.first-no .step-open {
+    background: var(--warn-soft);
+    box-shadow: inset 0 0 0 1px var(--warn);
+  }
+}
+
+.step-open {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+  width: 100%;
+  min-height: var(--touch-min);
+  padding: var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  @include bp.phone {
+    grid-template-columns: minmax(0, 1fr) auto;
+
+    .step-text {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
+.step-name {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.step-said {
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+
+  [data-said='no'] & {
+    color: var(--warn);
+  }
+}
+
+.step-text {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.stopped {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+
+  p {
+    flex: 1 1 20rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .step-open {
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+}

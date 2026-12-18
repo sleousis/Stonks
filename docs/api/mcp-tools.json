@@ -2464,9 +2464,23 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "What every block of a rule draft says for one stock up to one day\n(default: the practice end), and how many of about 20 names say yes.\nSignals, counts and holdings only, never a return, so it is free and\nis no check. Holdings cover only the names shown: say \"among these\nstocks\". `missing` names stocks with no bars, nothing is fetched.",
+      "description": "What every block of a rule draft says for one stock up to one day\n(default: the practice end), and how many of about 20 names say yes.\nSignals, counts and holdings only, never a return, so it is free and\nis no check. Holdings cover only the names shown: say \"among these\nstocks\". `missing` names stocks with no bars, nothing is fetched.\n`trace` says why it bought or did not buy the stock that day, block by\nblock, and `stopped_by` names a block that said yes for no name. To\nexplain a trade of a test, give its job id as `test`, the ticker and\nthe day it filled as `bought`. `later` adds the prices after the day,\nand `next_signal` is the next day the stock says buy.",
       "input_schema": {
         "properties": {
+          "bought": {
+            "anyOf": [
+              {
+                "description": "YYYY-MM-DD",
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bought"
+          },
           "day": {
             "anyOf": [
               {
@@ -2485,6 +2499,11 @@
             "title": "Draft Id",
             "type": "string"
           },
+          "later": {
+            "default": false,
+            "title": "Later",
+            "type": "boolean"
+          },
           "own": {
             "anyOf": [
               {
@@ -2500,6 +2519,19 @@
             ],
             "default": null,
             "title": "Own"
+          },
+          "test": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Test"
           },
           "ticker": {
             "anyOf": [
@@ -7828,6 +7860,46 @@
       },
       "name": "promote_strategy",
       "needs_confirm": true
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": false,
+        "open_world": false,
+        "read_only": false
+      },
+      "description": "Queue a quick test of a rule draft: the real backtest over up to\n20 names Stonks picks from the strategy's lineage and 5 years up to\nthe practice end, plus up to 5 names of your own. It counts as one\ncheck and is never a lab run or a go-live check. Returns the job:\nwait_for_job for the BacktestResult.",
+      "input_schema": {
+        "properties": {
+          "draft_id": {
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "own": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Own"
+          }
+        },
+        "required": [
+          "draft_id"
+        ],
+        "title": "quick_test_draftArguments",
+        "type": "object"
+      },
+      "name": "quick_test_draft",
+      "needs_confirm": false
     },
     {
       "annotations": {

@@ -1,0 +1,122 @@
+@if (answer(); as a) {
+  <section class="day" aria-labelledby="day-title">
+    <div class="head">
+      <h3 class="title" id="day-title">{{ 'The day view' | t }}</h3>
+      <div class="moves" role="group" [attr.aria-label]="'Move to a buy signal' | t">
+        <button
+          type="button"
+          class="btn btn-compact"
+          [disabled]="!a.previous_signal"
+          (click)="live.stepSignal(-1)"
+        >
+          {{ 'Signal before' | t }}
+        </button>
+        <button
+          type="button"
+          class="btn btn-compact"
+          [disabled]="!a.next_signal"
+          (click)="live.stepSignal(1)"
+        >
+          {{ 'Next signal' | t }}
+        </button>
+      </div>
+      <button
+        type="button"
+        class="btn btn-compact btn-tertiary next"
+        [attr.aria-pressed]="live.later()"
+        (click)="toggleLater()"
+      >
+        {{ live.later() ? ('Hide what happened next' | t) : ('Show what happened next' | t) }}
+      </button>
+    </div>
+
+    @if (a.prices.length) {
+      <figure class="chart">
+        <svg
+          class="plot"
+          role="img"
+          [attr.aria-label]="chartWords()"
+          [attr.viewBox]="'0 0 ' + w + ' ' + h"
+          preserveAspectRatio="none"
+        >
+          @if (after()) {
+            <polyline class="after" [attr.points]="after()" />
+            <line class="today" [attr.x1]="dayX()" [attr.x2]="dayX()" y1="0" [attr.y2]="h" />
+          }
+          <polyline class="before" [attr.points]="before()" />
+        </svg>
+        <figcaption class="axis">
+          <span class="fig">{{ first() }}</span>
+          <span class="range fig">{{
+            '{low} to {high}' | t: { low: lowWords(), high: highWords() }
+          }}</span>
+          <span class="fig">{{ last() }}</span>
+        </figcaption>
+      </figure>
+      <label class="slide">
+        <span class="visually-hidden">{{ 'The day' | t }}</span>
+        <input
+          type="range"
+          min="0"
+          [max]="days().length - 1"
+          step="1"
+          [value]="index()"
+          [attr.aria-valuetext]="sliderWords()"
+          (change)="slide($any($event.target).value)"
+        />
+      </label>
+      @if (live.later() && !later()?.days?.length) {
+        <p class="muted small">{{ 'Nothing came after this day up to the practice end.' | t }}</p>
+      }
+    }
+
+    @if (a.test_note; as note) {
+      <p class="callout note" data-tone="warn" role="note">{{ say(note) }}</p>
+    }
+    @if (live.test()) {
+      <p class="from-test">
+        <span>{{ 'The values read the names of the test.' | t }}</span>
+        <button type="button" class="btn btn-compact btn-tertiary" (click)="live.leaveTest()">
+          {{ 'Use the names Stonks picks' | t }}
+        </button>
+      </p>
+    }
+
+    @if (trace(); as tr) {
+      <div class="why" [attr.data-decision]="tr.decision">
+        <p class="sentence" aria-live="polite">{{ say(tr.sentence) }}</p>
+        <button
+          type="button"
+          class="btn btn-compact"
+          [attr.aria-pressed]="live.why()"
+          (click)="toggleWhy()"
+        >
+          {{ live.why() ? ('Stop lighting the path' | t) : ('Light the path on the map' | t) }}
+        </button>
+        <ol class="path" [attr.aria-label]="'The path to this decision' | t">
+          @for (s of steps(); track s.id) {
+            <li class="step" [attr.data-said]="s.said" [class.first-no]="tr.first_no === s.id">
+              <button type="button" class="step-open" (click)="opened.emit(s.id)">
+                <span class="step-name">{{ s.name }}</span>
+                <span class="step-said">{{ saidWords[s.said] | t }}</span>
+                <span class="step-text">{{ say(s.text) }}</span>
+              </button>
+            </li>
+          }
+        </ol>
+      </div>
+    }
+
+    @if (stopped(); as st) {
+      <div class="callout stopped" data-tone="warn" role="note">
+        <p>
+          <strong>{{ stoppedName() }}</strong>
+          {{ say(st.text) }}
+        </p>
+        <button type="button" class="btn btn-compact" (click)="opened.emit(st.id)">
+          {{ 'Open this step' | t }}
+        </button>
+      </div>
+    }
+  </section>
+}

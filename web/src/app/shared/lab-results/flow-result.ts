@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
-import type { FlowNext, FlowResultView, TestCheck } from '../../api/models';
+import type { FlowNext, FlowResultView, FlowTrade, TestCheck } from '../../api/models';
 import { formatDate, formatNumber, formatPercent, toneClass } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -97,6 +97,16 @@ const FIRST_TRADES = 5;
               <span class="num day">{{ x.day }}</span>
               <span class="what">{{ x.what }}</span>
               <span class="num" [class]="x.tone">{{ x.result }}</span>
+              @if (explains()) {
+                <button
+                  type="button"
+                  class="btn btn-compact btn-tertiary why"
+                  [attr.aria-label]="x.whyLabel"
+                  (click)="why.emit(x.trade)"
+                >
+                  {{ 'Why did it buy this?' | t }}
+                </button>
+              }
             </li>
           }
         </ul>
@@ -112,6 +122,16 @@ const FIRST_TRADES = 5;
                   <span class="num day">{{ x.day }}</span>
                   <span class="what">{{ x.what }}</span>
                   <span class="num" [class]="x.tone">{{ x.result }}</span>
+                  @if (explains()) {
+                    <button
+                      type="button"
+                      class="btn btn-compact btn-tertiary why"
+                      [attr.aria-label]="x.whyLabel"
+                      (click)="why.emit(x.trade)"
+                    >
+                      {{ 'Why did it buy this?' | t }}
+                    </button>
+                  }
                 </li>
               }
             </ul>
@@ -236,6 +256,7 @@ const FIRST_TRADES = 5;
     .trades li {
       display: grid;
       grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+      align-items: center;
       gap: var(--space-2);
       padding: var(--space-2) 0;
       border-bottom: 1px solid var(--rule);
@@ -243,6 +264,12 @@ const FIRST_TRADES = 5;
     }
     .what {
       overflow-wrap: anywhere;
+    }
+    /* Under the trade it explains, so the figures keep their column. */
+    .why {
+      grid-column: 2 / -1;
+      justify-self: start;
+      min-height: var(--touch-min);
     }
     .day {
       color: var(--ink-2);
@@ -332,6 +359,9 @@ export class FlowResult {
   /** The page projects its own next step (`next-step`), so this one stays out. */
   readonly ownNext = input(false);
   readonly act = output<FlowNext['code']>();
+  /** Each trade offers "Why did it buy this?" (REQ-FLOW-TRACE-2): the page shows the path. */
+  readonly explains = input(false);
+  readonly why = output<FlowTrade>();
 
   protected readonly verdict = computed(() => verdictText(this.summary().verdict));
   protected readonly honest = computed(() => honestLines(this.summary()));
@@ -399,6 +429,11 @@ export class FlowResult {
         : t('Bought {ticker}, still held', { ticker: x.ticker }),
       result: pctOrNa(x.return_pct, true),
       tone: toneClass(x.return_pct),
+      trade: x,
+      whyLabel: t('Why did it buy {ticker} on {day}?', {
+        ticker: x.ticker,
+        day: formatDate(barDay(x.bought)),
+      }),
     })),
   );
   protected readonly firstTrades = computed(() => this.rows().slice(0, FIRST_TRADES));

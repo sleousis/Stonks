@@ -34,6 +34,7 @@ import { DraftShip } from './draft-ship';
 import { DraftTest } from './draft-test';
 import { FlowBuild } from './flow/flow-build';
 import { FlowEditor } from './flow/flow-editor';
+import { FlowWhy } from './flow/flow-why';
 import { shortName } from './flow/flow-model';
 import { type RuleSpecDoc, toDoc } from './rule-spec';
 import { SpecJson } from './spec-json';
@@ -76,7 +77,7 @@ function isMoved(err: unknown): boolean {
   templateUrl: './draft.page.html',
   styleUrl: './draft.page.scss',
   host: { '(window:beforeunload)': 'onBeforeUnload($event)' },
-  providers: [FlowEditor],
+  providers: [FlowEditor, FlowWhy],
 })
 export class DraftPage {
   private readonly studio = inject(StudioService);

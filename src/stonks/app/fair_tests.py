@@ -324,6 +324,11 @@ class FairTests:
                 "UPDATE strategy_drafts SET lineage_id = ? WHERE id = ?", [lineage.id, draft_id]
             )
 
+    def lineage_of(self, draft_id: str) -> str | None:
+        """The id of the draft's lineage: shared by its copies and versions."""
+        lineage = self._of_draft(draft_id)
+        return None if lineage is None else lineage.id
+
     def practice_end_of(self, draft_id: str) -> date | None:
         """The draft's practice end: the last day a check of it may read."""
         lineage = self._of_draft(draft_id)

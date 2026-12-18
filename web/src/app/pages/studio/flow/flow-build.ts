@@ -27,7 +27,9 @@ import { BlockForm } from './block-form';
 import { ADD_WORDS, type AddChoice, addChoices, addingEdits } from './flow-add';
 import { FlowEditor } from './flow-editor';
 import { FlowHead } from './flow-head';
+import { FlowDay } from './flow-day';
 import { FlowLive } from './flow-live';
+import { FlowWhy } from './flow-why';
 import { type Lane, kinds, say, shortName } from './flow-model';
 import { FlowSteps } from './flow-steps';
 import { FlowWords } from './flow-words';
@@ -98,6 +100,7 @@ function typing(target: EventTarget | null): boolean {
     Sheet,
     Segmented,
     ValuesStrip,
+    FlowDay,
     ErrorState,
     LoadingState,
   ],
@@ -114,6 +117,7 @@ function typing(target: EventTarget | null): boolean {
 export class FlowBuild {
   protected readonly editor = inject(FlowEditor);
   protected readonly live = inject(FlowLive);
+  private readonly why = inject(FlowWhy, { optional: true });
   private readonly injector = inject(Injector);
   private readonly person = inject(SessionService, { optional: true })?.me()?.user_id ?? null;
 
@@ -180,6 +184,15 @@ export class FlowBuild {
   });
 
   constructor() {
+    // "Why did it buy this?" on a trade of a test, asked on the Test tab.
+    effect(() => {
+      const trade = this.why?.asked();
+      if (!trade) return;
+      untracked(() => {
+        this.live.explain(trade);
+        this.why?.asked.set(null);
+      });
+    });
     const media = globalThis.matchMedia?.(WIDE_QUERY);
     if (media) {
       this.wide.set(media.matches);

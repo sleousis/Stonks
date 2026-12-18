@@ -55,6 +55,19 @@ describe('FlowResult', () => {
     expect(before).not.toContain('Sharpe');
   });
 
+  it('offers "Why did it buy this?" on each trade only where the page can show it (REQ-FLOW-TRACE-2)', async () => {
+    const plain = await render(flowSummary());
+    expect(plain.el.querySelector('.trades .why')).toBeNull();
+    const { fixture, el } = await render(flowSummary(), { explains: true });
+    const asked: string[] = [];
+    fixture.componentInstance.why.subscribe((x) => asked.push(x.ticker));
+    const button = el.querySelector<HTMLButtonElement>('.trades .why')!;
+    expect(words(button)).toBe('Why did it buy this?');
+    expect(button.getAttribute('aria-label')).toContain('Why did it buy');
+    button.click();
+    expect(asked).toHaveLength(1);
+  });
+
   it('draws the strategy with both ways of holding, from 100, never brass', async () => {
     await render(flowSummary());
     expect(engine.last!.map((s) => [s.id, s.points[0].value])).toEqual([

@@ -1,0 +1,10 @@
+kind = "new"
+link = "/studio"
+
+[title]
+en = "Ask why your strategy bought a stock"
+el = "Ρωτήστε γιατί η στρατηγική σας αγόρασε μια μετοχή"
+
+[body]
+en = "Run a quick test on 20 stocks and 5 years in one click. On any trade, tap Why did it buy this? to see the steps that led to it, lit on the map, with the real numbers of that day. Step through days and signals, and show what happened next for free."
+el = "Κάντε μια γρήγορη δοκιμή σε 20 μετοχές και 5 έτη με ένα κλικ. Σε κάθε συναλλαγή, πατήστε Γιατί το αγόρασε; για να δείτε τα βήματα που οδήγησαν σε αυτή, φωτισμένα στον χάρτη, με τους πραγματικούς αριθμούς της ημέρας. Περάστε από ημέρες και σήματα, και δείτε δωρεάν τι έγινε μετά."

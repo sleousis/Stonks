@@ -1,6 +1,6 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 
-import type { BlockValue, FlowValues, FlowValuesRequest } from '../../../api/models';
+import type { BlockValue, FlowTrace, FlowValues, FlowValuesRequest } from '../../../api/models';
 import { JobsApiService } from '../../../api/jobs-api.service';
 import { StudioService } from '../../../api/studio.service';
 import { errorMessage } from '../../../core/http/api-error';
@@ -40,6 +40,16 @@ function nextWeekday(day: string): string {
 
 export type LiveState = 'idle' | 'updating' | 'waiting' | 'failed' | 'ready';
 
+/** A trade of a test to explain: "Why did it buy this?" (REQ-FLOW-TRACE-2). */
+export interface TradeToExplain {
+  /** The backtest job the trade came from. */
+  test: string;
+  /** Null asks for the test's first name, as for a test with no trades. */
+  ticker: string | null;
+  /** The ISO day the trade filled; null shows the practice end. */
+  bought: string | null;
+}
+
 /**
  * Block values as you edit (REQ-FLOW-LIVE-1): what every block says for one
  * stock up to one day, from the server's preview worker (decision FLOW12).
@@ -65,6 +75,14 @@ export class FlowLive {
   readonly day = signal<string | null>(null);
   /** Names a person added, marked "You chose these" (REQ-FLOW-LIVE-9). */
   readonly own = signal<string[]>([]);
+  /** A test whose names the values read, while one of its trades is explained. */
+  readonly test = signal<string | null>(null);
+  /** The day that trade filled: the values show the decision before it. */
+  readonly bought = signal<string | null>(null);
+  /** "Show what happened next": the prices after the day (REQ-FLOW-TRACE-5). */
+  readonly later = signal(false);
+  /** The path to the decision is lit on the map and the steps. */
+  readonly why = signal(false);
 
   /** The newest answer with values. */
   readonly answer = signal<FlowValues | null>(null);
@@ -102,6 +120,15 @@ export class FlowLive {
   readonly byId = computed(
     () => new Map<string, BlockValue>((this.answer()?.blocks ?? []).map((b) => [b.id, b])),
   );
+  /** Why it bought or did not buy the stock shown on the day. */
+  readonly trace = computed<FlowTrace | null>(() => this.answer()?.trace ?? null);
+  /** The blocks on the path while "why" is open, else null: the map and steps light them. */
+  readonly path = computed<ReadonlySet<string> | null>(() => {
+    const trace = this.trace();
+    return this.why() && trace ? new Set(trace.path) : null;
+  });
+  /** The first block that said no, marked on the path. */
+  readonly firstNo = computed(() => (this.why() ? (this.trace()?.first_no ?? null) : null));
   /** The day the values are for: as answered, or as asked while a newer answer is on its way. */
   private readonly shownDay = computed(() => {
     const a = this.answer();
@@ -150,10 +177,55 @@ export class FlowLive {
     if (!day) return;
     if (step < 0) {
       const before = (this.answer()?.days ?? []).filter((d) => d < day).at(-1);
-      if (before) this.day.set(before);
+      if (before) this.goToDay(before);
       return;
     }
-    if (this.canStepForward()) this.day.set(nextWeekday(day));
+    if (this.canStepForward()) {
+      const after = this.answer()?.later?.days?.[0];
+      this.goToDay(after ?? nextWeekday(day));
+    }
+  }
+
+  /** The day before or after this one the stock said buy (REQ-FLOW-TRACE-4). */
+  stepSignal(step: -1 | 1): void {
+    const a = this.answer();
+    const day = step < 0 ? a?.previous_signal : a?.next_signal;
+    if (day) this.goToDay(day);
+  }
+
+  /** Show the values on `day`; a chosen day replaces the day a trade filled. */
+  goToDay(day: string | null): void {
+    this.bought.set(null);
+    this.day.set(day);
+  }
+
+  /**
+   * "Why did it buy this?" on a trade of a test: the values of its stock on
+   * the decision before it filled, read among the test's own names, with
+   * the prices after it from the start (REQ-FLOW-TRACE-2, REQ-FLOW-TRACE-5).
+   */
+  explain(trade: TradeToExplain): void {
+    this.test.set(trade.test);
+    this.ticker.set(trade.ticker);
+    this.day.set(null);
+    this.bought.set(trade.bought);
+    this.later.set(true);
+    this.why.set(true);
+  }
+
+  /** Another stock on the same day: a trade's fill day stops applying. */
+  pickTicker(ticker: string | null): void {
+    if (this.bought()) {
+      this.day.set(this.answer()?.day ?? null);
+      this.bought.set(null);
+    }
+    this.ticker.set(ticker);
+  }
+
+  /** Back to the names Stonks picks, away from a test's trade. */
+  leaveTest(): void {
+    this.test.set(null);
+    this.bought.set(null);
   }
 
   private awaitValues(): void {
@@ -201,10 +273,15 @@ export class FlowLive {
 
   private body(): FlowValuesRequest {
     const own = this.own();
+    const test = this.test();
+    const bought = this.bought();
     return {
       ticker: this.ticker(),
       day: this.day(),
       ...(own.length ? { own } : {}),
+      ...(this.later() ? { later: true } : {}),
+      ...(test ? { test } : {}),
+      ...(test && bought ? { bought } : {}),
     };
   }
 

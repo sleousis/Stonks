@@ -13,7 +13,14 @@
         <ol class="steps">
           @for (row of l.rows; track row.block.id) {
             @let st = state(row);
-            <li class="step" [class.selected]="selected() === row.block.id" [attr.data-state]="st">
+            <li
+              class="step"
+              [class.selected]="selected() === row.block.id"
+              [class.on-path]="!!live?.path()?.has(row.block.id)"
+              [class.off-path]="!!live?.path() && !live?.path()?.has(row.block.id)"
+              [class.said-no]="live?.firstNo() === row.block.id"
+              [attr.data-state]="st"
+            >
               <button
                 type="button"
                 class="step-main"
