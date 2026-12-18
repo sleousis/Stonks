@@ -128,7 +128,7 @@ def test_the_lab_form_does_not_push_the_page_when_strategies_come_late(
     visit = browse(stack.trader)
     _nothing_down(visit)
     held: list[Route] = []
-    visit.context.route("**/api/catalog/strategies*", held.append)
+    visit.context.route("**/api/catalog/strategies*", lambda route: held.append(route))
     page = _open(visit, "/lab")
     main = page.locator("main#main")
     expect(main.locator("h1")).to_be_visible()
