@@ -2352,8 +2352,12 @@ mcp = ["list_watchlists", "get_watchlist"]
 id = "watchlists.write"
 domain = "data"
 title = "Create, rename and edit a watchlist"
-routes = ["POST /api/watchlists", "PATCH /api/watchlists/{watchlist_id}"]
-console = ["createWatchlist", "updateWatchlist"]
+routes = [
+  "POST /api/watchlists",
+  "PATCH /api/watchlists/{watchlist_id}",
+  "POST /api/watchlists/{watchlist_id}/tickers",
+]
+console = ["createWatchlist", "updateWatchlist", "addWatchlistTickers"]
 cli = { limited = "personal lists live in the console and MCP" }
 mcp = ["create_watchlist", "update_watchlist"]
 

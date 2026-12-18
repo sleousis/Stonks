@@ -353,6 +353,7 @@ describe('ScreenerPage', () => {
     const metrics = await nextRequest(http, '/api/screener/metrics');
     (await nextRequest(http, '/api/screener/screens')).flush(page([SAVED]));
     (await nextRequest(http, '/api/universes')).flush(page([]));
+    (await nextRequest(http, '/api/watchlists')).flush(page([]));
     await settle(fixture);
     http.match((r) => r.url.startsWith('/api/screener/alerts')).forEach((r) => r.flush(page([])));
     await settle(fixture);
@@ -487,6 +488,7 @@ describe('ScreenerPage', () => {
     (await nextRequest(http, '/api/screener/metrics')).flush(METRICS);
     (await nextRequest(http, '/api/screener/screens')).flush(page([SAVED]));
     (await nextRequest(http, '/api/universes')).flush(page([]));
+    (await nextRequest(http, '/api/watchlists')).flush(page([]));
     await settle(fixture);
     (await nextRequest(http, `/api/screener/screens/${SAVED.id}`)).flush(SAVED);
     (await nextRequest(http, '/api/screener/alerts')).flush(page([]));
