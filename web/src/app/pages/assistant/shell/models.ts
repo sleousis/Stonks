@@ -38,6 +38,11 @@ export interface AssistantStatus {
   loading?: boolean;
   /** When that load started (ISO time). */
   loadingSince?: string | null;
+  /**
+   * The model's loaded context is under the 32k floor (CHAT-MEM-1): the fix
+   * for admins, null for everyone else. Absent when the context is fine.
+   */
+  contextFloor?: { fix: string | null } | null;
 }
 
 export interface AttachmentLimits {
@@ -80,6 +85,8 @@ export interface ChatSummary {
   askBeforeChange: boolean;
   toolCategories: readonly string[] | null;
   contextPct: number | null;
+  /** This chat leaves your saved memories out (CHAT-MEM-12). */
+  memoryOff?: boolean;
   deletedAt: string | null;
 }
 
