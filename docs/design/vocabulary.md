@@ -85,6 +85,28 @@ Whether a trade uses real money depends only on the **portfolio stage**. The fol
 | Sandbox | Where a code strategy runs: walled off from Stonks, the internet and everyone's data. |
 | Stopped: it ran too long | A code strategy step passed its time limit and was stopped. |
 
+## Block words
+
+A strategy drawn in Build a strategy is made of blocks. The words of each block, in English and Greek, live in its own module in `src/stonks/strategies/flow/blocks/`, and `GET /api/studio/blocks` returns them. Never write a block's name, a setting or an error in the console.
+
+| Words people see | Greek | Meaning |
+|---|---|---|
+| Block | Μπλοκ | One box of a strategy. Never node. |
+| Connection | Σύνδεση | What one block reads from another. Never edge, wire or port. |
+| Choose from, Measure, Decide, How much, Holdings | Επιλογή από, Μέτρηση, Απόφαση, Πόσα, Θέσεις | The five columns, in the order a strategy works. |
+| Names, Prices, Number, Yes or no, Score, Picks, Targets | See the catalogue | The seven things a connection carries. |
+| Off, Not used, Needs setup, Failed, Check this, Updating, Ready | Κλειστό, Δεν χρησιμοποιείται, Χρειάζεται ρύθμιση, Απέτυχε, Ελέγξτε το, Ενημερώνεται, Έτοιμο | What a block says about itself. The first that applies is shown. |
+| Chosen knowing what happened later | Επιλέχθηκαν γνωρίζοντας τι έγινε αργότερα | Names typed by hand. Shown with the block and beside every result. |
+| Map | Χάρτης | The blocks left to right through the five columns, from 1100 px wide. Never "graph", "canvas" or "flow". |
+| Steps | Βήματα | The step list: the blocks top to bottom in the order the strategy works. Never "graph" or "flow". |
+| Buy when, Sell when | Αγορά όταν, Πώληση όταν | A rule that feeds Hold's buy or sell. |
+| Never sells by its own rule | Δεν πουλά ποτέ με δικό της κανόνα | Said when a strategy has no sell rule and no stop. |
+| Undo, Redo | Αναίρεση, Επανάληψη | Takes back the last change to the steps, or does it again. |
+| Try another idea | Δοκιμάστε άλλη ιδέα | On the first visit, beside the template it opened. |
+| Buy the dip in strong stocks, Ride the trend, Buy a new high, Good companies at a fair price | See the templates | Starting ideas, titled by idea. Never by a past return. |
+
+The Studio never shows node, edge, port, graph, DAG, schema, lineage or hash, never calls a block value live and never uses Follow for picking a stock. `tests/unit/flow/test_studio_words.py` fails on them.
+
 ## Status words
 
 One word per state, on every page.
