@@ -436,6 +436,31 @@ describe('chat-state reducer', () => {
     expect(edited.messages.map((m) => m.text)).toEqual(['How is MSFT?']);
   });
 
+  it('CHAT-ATT-12: the detail view keeps each attachment kind, name and size on your message', () => {
+    const s = fromDetail({
+      id: 'cnv_1',
+      lastSeq: 1,
+      messages: [
+        {
+          id: 1,
+          role: 'user',
+          content: 'Q',
+          createdAt: '2026-12-05T10:00:00Z',
+          attachments: [
+            { id: 'att_1', kind: 'image', name: 'chart.png', sizeBytes: 2048 },
+            { id: 'att_2' },
+          ],
+        },
+      ],
+      queue: { conversationId: 'cnv_1', items: [] },
+    });
+    expect(s.messages[0].attachmentIds).toEqual(['att_1', 'att_2']);
+    expect(s.messages[0].attachmentRefs).toEqual([
+      { id: 'att_1', kind: 'image', name: 'chart.png', sizeBytes: 2048 },
+      { id: 'att_2', kind: 'text', name: '', sizeBytes: 0 },
+    ]);
+  });
+
   it('builds state from the detail view, merging one turn into one answer', () => {
     const s = fromDetail({
       id: 'cnv_1',
@@ -483,6 +508,29 @@ describe('chat-state reducer', () => {
     expect(s.tools['k1'].result).toBe('{"x":1}');
     expect(s.versions[1].count).toBe(2);
     expect(s.messages[1].ending).toBe('answered');
+  });
+
+  it('CHAT-FAIL-20: an answer cut by a restart reloads as interrupted', () => {
+    const detail = (meta?: Record<string, unknown>) =>
+      fromDetail({
+        id: 'c',
+        messages: [
+          { id: 1, role: 'user', content: 'Q', createdAt: '2026-12-05T10:00:00Z' },
+          {
+            id: 2,
+            role: 'assistant',
+            content: 'Half',
+            status: 'interrupted',
+            createdAt: '2026-12-05T10:00:01Z',
+            turnId: 't1',
+            ...(meta ? { meta } : {}),
+          },
+        ],
+        queue: { conversationId: 'c', items: [] },
+      });
+    expect(detail().messages[1].ending).toBe('interrupted');
+    expect(detail({ ending: 'interrupted' }).messages[1].ending).toBe('interrupted');
+    expect(detail().messages[1].parts.map((p) => p.kind)).toEqual(['text']);
   });
 
   it('CHAT-STATE-5: an older page is prepended without duplicates', () => {

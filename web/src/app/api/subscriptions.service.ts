@@ -2,8 +2,18 @@ import { Injectable } from '@angular/core';
 
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { allItems, unwrap } from './api-call';
-import { listSubscriptions, subscribe, updateSubscription } from './generated/sdk.gen';
-import type { SubscribeRequest, SubscriptionUpdate, SubscriptionView } from './models';
+import {
+  getFollowNotes,
+  listSubscriptions,
+  subscribe,
+  updateSubscription,
+} from './generated/sdk.gen';
+import type {
+  PortfolioNotes,
+  SubscribeRequest,
+  SubscriptionUpdate,
+  SubscriptionView,
+} from './models';
 
 /*
  * The trader's strategy subscriptions (design: accounts-and-modes.md,
@@ -24,6 +34,12 @@ export type SubscriptionMode = SubscriptionView['mode'];
 export class SubscriptionsService {
   list(): Promise<SubscriptionView[]> {
     return allItems((query) => unwrap(listSubscriptions({ query })));
+  }
+
+  /** What each of your portfolios does differently with a rule strategy. */
+  async notes(strategyId: string): Promise<PortfolioNotes[]> {
+    const query = { strategy_id: strategyId };
+    return (await unwrap(getFollowNotes({ query, headers: SILENT_HEADERS }))).portfolios;
   }
 
   /** `silent`: the caller says a refusal in its own words (no interceptor toast). */

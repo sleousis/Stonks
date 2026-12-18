@@ -30,6 +30,7 @@ let said: string[] = [];
 
 function setup() {
   said = [];
+  localStorage.removeItem('stonks.assistant.seen');
   const session = fakeSession();
   current = session;
   TestBed.configureTestingModule({
@@ -96,6 +97,78 @@ describe('stk-chat-view', () => {
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
     );
     expect(session.stop).toHaveBeenCalledWith('elsewhere');
+  });
+
+  it('CHAT-CONV-21: a chat with an answer that finished while away opens at the start of that answer', async () => {
+    const seen: string[] = [];
+    const real = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this.getAttribute('data-key') ?? '');
+    };
+    try {
+      const { f, session } = setup();
+      localStorage.setItem('stonks.assistant.seen', JSON.stringify({ cnv_1: 2 }));
+      session.state.update((s) => ({
+        ...s,
+        messages: [
+          newMessage({ key: 'c:1', role: 'user', id: 1, text: 'hi' }),
+          newMessage({ key: 'm:2', role: 'assistant', id: 2, rowIds: [2], ending: 'answered' }),
+          newMessage({ key: 'c:3', role: 'user', id: 3, text: 'and now?' }),
+          newMessage({ key: 'm:7', role: 'assistant', id: 7, rowIds: [7], ending: 'answered' }),
+        ],
+      }));
+      f.detectChanges();
+      await f.whenStable();
+      await new Promise((r) => setTimeout(r));
+      expect(seen).toEqual(['m:7']);
+      // Seen now: the next open keeps its place.
+      expect(JSON.parse(localStorage.getItem('stonks.assistant.seen')!)).toEqual({ cnv_1: 7 });
+    } finally {
+      Element.prototype.scrollIntoView = real;
+      localStorage.clear();
+    }
+  });
+
+  it('CHAT-CONV-18: text selected in an answer offers "Ask about this", which quotes it into the composer', async () => {
+    const { f, el, session } = setup();
+    session.state.update((s) => ({
+      ...s,
+      messages: [
+        newMessage({ key: 'c:1', role: 'user', id: 1, text: 'how risky?' }),
+        newMessage({
+          key: 'm:2',
+          role: 'assistant',
+          id: 2,
+          rowIds: [2],
+          ending: 'answered',
+          parts: [{ kind: 'text', messageId: 2, text: 'Drawdown was 8%.', streaming: false }],
+        }),
+      ],
+    }));
+    f.detectChanges();
+    await f.whenStable();
+    const answer = el.querySelector('article[data-role="assistant"]')!;
+    const sel = window.getSelection()!;
+    const range = document.createRange();
+    range.selectNodeContents(answer.querySelector('p') ?? answer);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+    f.detectChanges();
+    const ask = el.querySelector<HTMLButtonElement>('button.ask-about');
+    expect(ask?.textContent?.trim()).toBe('Ask about this');
+    ask!.click();
+    expect(session.quote).toHaveBeenCalledWith(expect.stringContaining('Drawdown was 8%.'));
+    f.detectChanges();
+    expect(el.querySelector('button.ask-about')).toBeNull();
+    // Your own message offers nothing.
+    range.selectNodeContents(el.querySelector('article[data-role="user"]')!);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+    f.detectChanges();
+    expect(el.querySelector('button.ask-about')).toBeNull();
+    sel.removeAllRanges();
   });
 
   it('CHAT-CONV-21: scroll positions are kept per chat', () => {
@@ -186,6 +259,54 @@ describe('stk-chat-view', () => {
     f.detectChanges();
     await new Promise((r) => setTimeout(r, 0));
     expect(said).toContain(COPY['C-A11Y-4']);
+  });
+
+  it('CHAT-A11Y-6: with an empty composer and nothing typed, focus moves to the new draft card and nothing is announced', async () => {
+    const { f, el, session, said } = setup();
+    // An earlier spec's draft may be restored into the box: empty it before the turn.
+    const box = el.querySelector('app-composer textarea') as HTMLTextAreaElement;
+    box.value = '';
+    box.dispatchEvent(new Event('input'));
+    const tool = {
+      id: 'call_o',
+      name: 'suggest_order',
+      args: '{}',
+      result: null,
+      meta: null,
+      startedAt: 0,
+      endedAt: 1,
+      widgets: [],
+      orderIds: ['drf_1'],
+    };
+    session.state.update((s) => ({
+      ...s,
+      messages: [
+        newMessage({ key: 'c:1', role: 'user', id: 1, text: 'draft it' }),
+        newMessage({
+          key: 'r:r',
+          role: 'assistant',
+          runId: 'r',
+          streaming: true,
+          parts: [{ kind: 'tools', ids: ['call_o'] }],
+        }),
+      ],
+      run,
+    }));
+    f.detectChanges();
+    session.state.update((s) => ({ ...s, tools: { call_o: tool }, orders: { drf_1: order() } }));
+    f.detectChanges();
+    session.state.update((s) => ({
+      ...s,
+      run: null,
+      messages: s.messages.map((m) => (m.key === 'r:r' ? { ...m, id: 2, streaming: false } : m)),
+    }));
+    f.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    const focused = document.activeElement as HTMLElement;
+    expect(focused.tagName).toBe('ARTICLE');
+    expect(focused.closest('app-suggested-order-card')).toBeTruthy();
+    expect(focused.getAttribute('aria-label')).toBe('PAPER buy 10 AAPL.US');
+    expect(said).not.toContain(COPY['C-A11Y-4']);
   });
 
   it('F3, F10: the live line sits at the tail of the running answer and there is one Stop', () => {

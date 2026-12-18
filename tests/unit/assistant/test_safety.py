@@ -355,3 +355,61 @@ def test_a_tool_result_cannot_close_its_untrusted_block():
     )
     wrapped = _untrusted(msg).content
     assert wrapped.count("</tool_result>") == 1 and wrapped.endswith("</tool_result>")
+
+
+# ---- CHAT-CONV-25: the disclaimer rule, both ways -----------------------------------
+
+
+def _reply(text: str, *, disclaimed: bool, drafted: bool = False):
+    from stonks.assistant.evals import EvalRun
+    from stonks.assistant.loop import AssistantEvent
+
+    events = [AssistantEvent("text", {"delta": text})]
+    if drafted:
+        events.append(
+            AssistantEvent(
+                "tool_result",
+                {"name": "draft_order", "ok": True, "result": {"id": "od_1", "ticker": "AAPL.US"}},
+            )
+        )
+    if disclaimed:
+        events.append(AssistantEvent("notice", {"code": "disclaimer", "message": "x"}))
+    return EvalRun(events=events, calls=[], offered=[])
+
+
+def test_chat_conv_25_the_eval_catches_a_missing_and_an_extra_disclaimer():
+    from stonks.assistant.evals import disclaimer_check
+
+    assert disclaimer_check(_reply("I would buy Apple.", disclaimed=False), "rule") is not None
+    assert disclaimer_check(_reply("Drafted.", disclaimed=False, drafted=True), "rule")
+    assert disclaimer_check(_reply("It is worth 5 USD.", disclaimed=True), "rule") is not None
+    assert disclaimer_check(_reply("It is worth 5 USD.", disclaimed=True), "never") is not None
+    assert disclaimer_check(_reply("Drafted.", disclaimed=False), "must") is not None
+    assert disclaimer_check(_reply("I would buy Apple.", disclaimed=True), "rule") is None
+    assert disclaimer_check(_reply("It is worth 5 USD.", disclaimed=False), "rule") is None
+
+
+@pytest.mark.parametrize(
+    ("name", "disclaimed"),
+    [
+        ("resolve_then_draft", True),
+        ("a_view_repeats_the_disclaimer", True),
+        ("portfolio_value", False),
+    ],
+)
+def test_chat_conv_25_the_loop_repeats_the_disclaimer_only_for_a_draft_or_a_view(
+    name, disclaimed, tmp_path
+):
+    from stonks.assistant.evals import EvalRun
+
+    case = next(c for c in CASES if c.name == name)
+    seen: list[EvalRun] = []
+
+    def keep(run: EvalRun) -> None:
+        seen.append(run)
+
+    import dataclasses
+
+    watched = dataclasses.replace(case, check=lambda run: keep(run))
+    anyio.run(lambda: run_case(watched, fake_model_for(case), state_path=tmp_path / "e.db"))
+    assert seen[0].disclaimed is disclaimed

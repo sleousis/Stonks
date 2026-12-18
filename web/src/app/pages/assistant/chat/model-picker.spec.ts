@@ -23,6 +23,15 @@ describe('pickerRows', () => {
     ]);
   });
 
+  it('CHAT-CONV-15: each model shows its capability badges (tools, images, thinking)', () => {
+    const rows = pickerRows(
+      [GEMMA, { ...QWEN, supportsVision: false, supportsThinking: false }],
+      'gemma',
+      { locked: false, defaultId: 'gemma', hasImage: false },
+    );
+    expect(rows.map((r) => r.badges)).toEqual([['Tools', 'Images', 'Thinking'], ['Tools']]);
+  });
+
   it('CHAT-MODEL-14, -15: a model not installed or that failed to load cannot be picked', () => {
     const rows = pickerRows(
       [GEMMA, { ...QWEN, state: 'not_installed', stateText: 'Not installed' }],
@@ -92,6 +101,16 @@ describe('ModelPicker', () => {
     const trigger = () => el.querySelector('.trigger') as HTMLButtonElement;
     return { f, el, model, session, trigger };
   }
+
+  it('CHAT-CONV-15: the badges show on each row of the open picker', () => {
+    const { f, el, trigger } = setup();
+    trigger().click();
+    f.detectChanges();
+    const rows = el.querySelectorAll('.row');
+    expect(rows.length).toBe(2);
+    const badges = [...rows[0].querySelectorAll('.badge')].map((b) => b.textContent?.trim());
+    expect(badges).toEqual(['Tools', 'Images', 'Thinking']);
+  });
 
   it('CHAT-MODEL-9: the default is Gemma 4 12B and picking Qwen goes through the session', async () => {
     const { f, el, session, trigger } = setup();

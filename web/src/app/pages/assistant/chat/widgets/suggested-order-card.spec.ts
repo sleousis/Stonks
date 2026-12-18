@@ -77,6 +77,23 @@ describe('SuggestedOrderCard', () => {
     expect(spy).toHaveBeenCalledWith('call_p');
   });
 
+  it('CHAT-A11Y-17: a failed check has a mark and an edge as well as colour, so forced colours keep it', () => {
+    const { el } = mount(
+      order({
+        risk: {
+          passed: false,
+          checks: [{ name: 'Per order cap', ok: false, reason: 'Over the per order cap' }],
+        },
+      }),
+    );
+    const line = el.querySelector('[data-failed-check]')!.closest('p')!;
+    expect(line.querySelector('.mark[aria-hidden="true"]')?.textContent?.trim()).toBeTruthy();
+    const css = Array.from(document.querySelectorAll('style'))
+      .map((s) => s.textContent ?? '')
+      .join('\n');
+    expect(css).toMatch(/\.failed[^{]*\{[^}]*border-left:\s*3px solid/);
+  });
+
   it('CHAT-GENUI-18: Discard has the same size and weight as Review in Approvals and no countdown is shown', () => {
     const { f, el } = mount(order());
     const review = el.querySelector('a.btn')!;
@@ -96,10 +113,54 @@ describe('SuggestedOrderCard', () => {
     expect(orderName(order())).toBe('PAPER buy 10 AAPL.US');
   });
 
-  it('CHAT-GENUI-8: an expired card says when it expired and keeps a way to Approvals', () => {
+  it('CHAT-A11Y-15: the expiry is a fixed clock time outside every live region and does not change as time passes', () => {
+    const o = order();
+    const { f, el } = mount(o, o.expiresAt - 120_000);
+    const expiry = el.querySelector('.expiry')!;
+    const before = expiry.textContent;
+    expect(
+      expiry.closest('[aria-live], [role="status"], [role="alert"], [role="timer"]'),
+    ).toBeNull();
+    expect(el.querySelector('[aria-live], [role="status"], [role="timer"]')).toBeNull();
+    f.componentRef.setInput('now', o.expiresAt - 60_000);
+    f.detectChanges();
+    expect(el.querySelector('.expiry')!.textContent).toBe(before);
+  });
+
+  it('CHAT-GENUI-8: an expired card says when it expired', () => {
     const o = order({ status: 'expired' });
     const { el } = mount(o, o.expiresAt + 1);
     expect(el.querySelector('.expiry')?.textContent).toBe(COPY['C-ORD-4']('15:42'));
-    expect(el.querySelector('a')).toBeTruthy();
+  });
+
+  it('CHAT-GENUI-10: after expiry Review in Approvals turns into Re-check price', () => {
+    for (const status of ['pending', 'expired'] as const) {
+      const o = order({ status });
+      const { f, el } = mount(o, o.expiresAt + 1);
+      expect(el.querySelector('a.btn')).toBeNull();
+      const recheck = el.querySelector('[data-recheck]') as HTMLButtonElement;
+      expect(recheck.textContent?.trim()).toBe('Re-check price');
+      const spy = vi.fn();
+      f.componentInstance.recheck.subscribe(spy);
+      recheck.click();
+      expect(spy).toHaveBeenCalledWith('drf_1');
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('CHAT-GENUI-10: a moved price offers Re-check price beside an equal Discard', () => {
+    const { el } = mount(order({ status: 'needs_recheck' }));
+    const [recheck, discard] = Array.from(el.querySelectorAll('.actions button'));
+    expect(recheck.textContent?.trim()).toBe('Re-check price');
+    expect(discard.textContent?.trim()).toBe(COPY['C-ORD-2-discard']);
+    expect(recheck.className).toBe(discard.className);
+    expect(el.querySelector('a.btn')).toBeNull();
+  });
+
+  it('CHAT-GENUI-10: a card checked again offers no action and points to the new card', () => {
+    const o = order({ status: 'expired', replacedBy: 'drf_2' });
+    const { el } = mount(o, o.expiresAt + 1);
+    expect(el.querySelector('[data-replaced]')).toBeTruthy();
+    expect(el.querySelector('.actions')).toBeNull();
   });
 });

@@ -113,6 +113,40 @@ def test_backup_failure_undrains_and_aborts(tmp_path: Path) -> None:
     assert h.current().sha == OLD and h.app.up
 
 
+def test_an_older_app_backup_is_verified_on_disk_with_the_current_release(
+    tmp_path: Path,
+) -> None:
+    """REQ-OPS-CD-18: the running release's own CLI checks the backup, hidden
+    and with a limit of hours, while the app stays drained (2026-12-15)."""
+    from .fakes import FakeProc
+
+    h = make_harness(tmp_path, backup_verify_timeout_seconds=4 * 3600)
+    h.builder.migrations[NEW] = LAKE_MIGRATION
+    h.builder.shell = h.shell  # type: ignore[attr-defined]
+    h.app.verified_in_job = False
+    h.shell.proc_factory = lambda: FakeProc(0)
+    done = _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
+    assert done.record.result == "deployed", done.record.reason
+    [check] = [c for c in h.shell.spawned if c["args"][1:3] == ["backup", "verify"]]
+    assert check["args"][3] == "b-20261206-1200"
+    assert OLD in check["args"][0] and check["env"]["STONKS_DATA_DIR"] == str(tmp_path / "data")
+    assert h.pipeline.worst_case_seconds() >= 4 * 3600
+
+
+def test_a_backup_that_fails_on_disk_aborts_the_update(tmp_path: Path) -> None:
+    from .fakes import FakeProc
+
+    h = make_harness(tmp_path)
+    h.builder.migrations[NEW] = LAKE_MIGRATION
+    h.builder.shell = h.shell  # type: ignore[attr-defined]
+    h.app.verified_in_job = False
+    h.shell.proc_factory = lambda: FakeProc(1)
+    done = _done(h.pipeline.deploy(DeployRequest(sha=NEW)))
+    assert done.record.result == "aborted" and "verification" in (done.record.reason or "")
+    assert "exit requested" not in h.app.events
+    assert h.current().sha == OLD and h.app.up
+
+
 def test_the_slow_part_of_the_backup_is_made_before_the_drain(tmp_path: Path) -> None:
     """REQ-OPS-CD-18: the app works on while the bar files are linked."""
     h = make_harness(tmp_path)
