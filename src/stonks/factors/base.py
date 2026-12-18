@@ -37,7 +37,7 @@ import pandas as pd
 
 from stonks.core.interval import Interval
 from stonks.factors.engine import PanelRequest, latest_values, panel_from_lake
-from stonks.factors.expression import Node, lookback, parse_factor
+from stonks.factors.expression import Node, groups_of, lookback, parse_factor
 
 __all__ = ["ExpressionFactor", "Factor", "FactorKind", "Period", "Provenance"]
 
@@ -176,6 +176,8 @@ class ExpressionFactor(Factor):
             raise ValueError(f"direction must be 1 or -1, got {direction}")
         self.id = id
         self.node: Node = parse_factor(expression)
+        # a sector group reads the sector versions (REQ-LEAD-RANK-3)
+        self.tables = ("instrument_sector_versions",) if "sector" in groups_of(self.node) else ()
         #: Canonical form of the formula.
         self.expression = str(self.node)
         self.description = description or self.expression

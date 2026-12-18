@@ -1099,8 +1099,11 @@ refresh_token_ttl_seconds = 2592000
 [assistant]
 # The in-app AI assistant (roadmap 20.4, agentic chat in
 # docs/assistant.md). Off until base_url names the model server: Ollama
-# "http://127.0.0.1:11434/v1", vLLM "http://127.0.0.1:8001/v1" or a llama.cpp
-# server "http://127.0.0.1:8080/v1". An optional key comes from
+# "http://127.0.0.1:11434/v1", Strata "http://127.0.0.1:8091/v1" (mixture of
+# experts models, docs/operations.md#strata), vLLM "http://127.0.0.1:8001/v1"
+# or a llama.cpp server "http://127.0.0.1:8080/v1". One server answers the
+# chat, so choose models from [[assistant.models]] that it serves. An
+# optional key comes from
 # STONKS_ASSISTANT_API_KEY (env only). The env vars STONKS_ASSISTANT_BASE_URL,
 # _MODEL, _MAX_TOKENS, _THINKING and _MODEL_CUTOFF override these. An admin
 # can also set base_url and model in the console (a remote host still needs
@@ -1175,6 +1178,17 @@ supports_thinking = true
 supports_vision = true
 # cutoff: Qwen states no official training cutoff, so no research with Qwen
 hint = "Lighter on the GPU and writes faster once it starts"
+
+# Served by Strata, not Ollama (docs/operations.md#strata): point base_url
+# at Strata to use it. A mixture of experts model, 35B in all, 3B active.
+[[assistant.models]]
+id = "qwen4"
+label = "Qwen4 35B-A3B"
+model = "qwen4-35b-a3b-compact"
+supports_thinking = true
+supports_vision = false           # Strata reads pictures with --vision on
+# cutoff: Qwen states no official training cutoff, so no research with it
+hint = "Mixture of experts on Strata, best with thinking on"
 
 [assistant.envelope]
 # Research only by default: no order tool at all. With order_tools = true the

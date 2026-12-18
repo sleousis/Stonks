@@ -1,0 +1,10 @@
+kind = "new"
+link = "/lab"
+
+[title]
+en = "Check that a strategy never peeks ahead"
+el = "Ελέγξτε ότι μια στρατηγική δεν κοιτάζει το μέλλον"
+
+[body]
+en = "A new lab test, No peeking ahead, hides the prices that came after each day the strategy decided and checks that its signals stay the same. A strategy that quietly used tomorrow's prices fails it. In a new run, choose Custom to add it."
+el = "Ένα νέο τεστ του εργαστηρίου, το Χωρίς ματιά στο μέλλον, κρύβει τις τιμές μετά από κάθε μέρα που αποφάσισε η στρατηγική και ελέγχει ότι τα σήματά της μένουν ίδια. Μια στρατηγική που χρησιμοποίησε κρυφά τις τιμές της επόμενης μέρας αποτυγχάνει. Στη νέα εκτέλεση διαλέξτε Προσαρμοσμένο για να το προσθέσετε."
