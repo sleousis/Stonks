@@ -471,14 +471,16 @@ PLAN_STATUSES = ("pending", "active", "done", "skipped")
 # ---- the request budget (CHAT-MCP-2) ------------------------------------------------
 
 #: Most schemas the default request carries (default tools and meta tools).
-DEFAULT_SCHEMA_CAP = 26
+#: 27 since load_skill joined the meta tools (CHAT-SKILL-6).
+DEFAULT_SCHEMA_CAP = 27
 #: Most schema tokens of the default request (measured about 4,100 on 2026-12-15).
 DEFAULT_SCHEMA_TOKENS = 5000
 #: Most tools one category holds, hand-made and derived together.
 CATEGORY_MAX_TOOLS = 20
 #: Most schemas one request carries with categories on. The newest category
-#: always stays, older ones only while they fit.
-MAX_REQUEST_SCHEMAS = 45
+#: always stays, older ones only while they fit. 46 since load_skill joined
+#: the meta tools, so categories keep the same room as before.
+MAX_REQUEST_SCHEMAS = 46
 
 
 def effective_categories(
