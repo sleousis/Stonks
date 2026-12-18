@@ -242,6 +242,25 @@ export type ActiveVersionSet = {
 };
 
 /**
+ * AddBlock
+ *
+ * Add a block, with its settings and connections.
+ */
+export type AddBlock = {
+    /**
+     * At
+     *
+     * Place in the list. Default: last.
+     */
+    at?: number | null;
+    block: NewBlock;
+    /**
+     * Op
+     */
+    op: 'add_block';
+};
+
+/**
  * AdjustmentView
  */
 export type AdjustmentView = {
@@ -2120,6 +2139,70 @@ export type BenchmarkStatsView = {
 };
 
 /**
+ * BlockCatalogue
+ *
+ * Everything a client needs to draw, label and check blocks.
+ */
+export type BlockCatalogue = {
+    /**
+     * Blocks
+     *
+     * In the order of the Add list.
+     */
+    blocks: Array<CatalogueBlock>;
+    /**
+     * Lanes
+     */
+    lanes: Array<CatalogueLane>;
+    /**
+     * Limits
+     */
+    limits: {
+        [key: string]: number;
+    };
+    /**
+     * Questions
+     *
+     * The groups of the Add list, in order.
+     */
+    questions: Array<CatalogueQuestion>;
+    /**
+     * States
+     *
+     * In order: the first that applies is shown.
+     */
+    states: Array<CatalogueState>;
+    /**
+     * Types
+     */
+    types: Array<CatalogueType>;
+};
+
+/**
+ * BlockView
+ *
+ * Where a block sits on the map and how it looks there.
+ */
+export type BlockView = {
+    /**
+     * Collapsed
+     */
+    collapsed?: boolean;
+    /**
+     * Colour
+     */
+    colour?: string | null;
+    /**
+     * X
+     */
+    x?: number | null;
+    /**
+     * Y
+     */
+    y?: number | null;
+};
+
+/**
  * Blocker
  */
 export type Blocker = {
@@ -3221,6 +3304,213 @@ export type CashFlowView = {
 };
 
 /**
+ * CatalogueBlock
+ */
+export type CatalogueBlock = {
+    /**
+     * Asset Class
+     *
+     * The one asset class it has values for.
+     */
+    asset_class: string | null;
+    /**
+     * Show this with the block and every result.
+     */
+    hindsight: Text | null;
+    /**
+     * Inputs
+     */
+    inputs: Array<CatalogueInput>;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Lane
+     */
+    lane: 'choose_from' | 'measure' | 'decide' | 'how_much' | 'holdings';
+    name: Text;
+    /**
+     * Named Inputs
+     *
+     * Also takes any number of inputs of this type, each under a name of its own.
+     */
+    named_inputs: 'names' | 'prices' | 'number' | 'yes_no' | 'score' | 'picks' | 'targets' | null;
+    /**
+     * Offered
+     *
+     * In the Add list. Others only open older strategies.
+     */
+    offered: boolean;
+    /**
+     * Outputs
+     */
+    outputs: Array<'names' | 'prices' | 'number' | 'yes_no' | 'score' | 'picks' | 'targets'>;
+    /**
+     * Question
+     *
+     * Id of the question it answers.
+     */
+    question: string;
+    sentence: Text;
+    /**
+     * Settings
+     */
+    settings: Array<CatalogueSetting>;
+    trade_name: Text;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * CatalogueChoice
+ */
+export type CatalogueChoice = {
+    /**
+     * Id
+     *
+     * The value to send.
+     */
+    id: string;
+    name: Text;
+};
+
+/**
+ * CatalogueInput
+ */
+export type CatalogueInput = {
+    label: Text;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Required
+     */
+    required: boolean;
+    /**
+     * Takes
+     */
+    takes: 'names' | 'prices' | 'number' | 'yes_no' | 'score' | 'picks' | 'targets';
+};
+
+/**
+ * CatalogueLane
+ */
+export type CatalogueLane = {
+    /**
+     * Id
+     */
+    id: 'choose_from' | 'measure' | 'decide' | 'how_much' | 'holdings';
+    name: Text;
+};
+
+/**
+ * CatalogueQuestion
+ */
+export type CatalogueQuestion = {
+    /**
+     * Id
+     */
+    id: string;
+    text: Text;
+};
+
+/**
+ * CatalogueSetting
+ */
+export type CatalogueSetting = {
+    /**
+     * Above
+     *
+     * The value must be greater than this.
+     */
+    above: number | null;
+    /**
+     * Below
+     *
+     * The value must be less than this.
+     */
+    below: number | null;
+    /**
+     * Choices
+     */
+    choices: Array<CatalogueChoice> | null;
+    /**
+     * Default
+     *
+     * What a setting that is left out means.
+     */
+    default: unknown;
+    help: Text | null;
+    label: Text;
+    /**
+     * Maximum
+     */
+    maximum: number | null;
+    /**
+     * Minimum
+     */
+    minimum: number | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Required
+     */
+    required: boolean;
+    /**
+     * Stamped
+     *
+     * Stonks writes it. An edit cannot.
+     */
+    stamped: boolean;
+    /**
+     * Type
+     *
+     * `choices` is several of a list, `texts` a list of texts, `rows` a list of conditions and `row` one condition.
+     */
+    type: 'whole' | 'number' | 'yes_no' | 'choice' | 'choices' | 'text' | 'texts' | 'rows' | 'row';
+    /**
+     * Unit
+     */
+    unit: 'candles' | 'share' | 'names' | 'times' | null;
+};
+
+/**
+ * CatalogueState
+ */
+export type CatalogueState = {
+    /**
+     * Id
+     */
+    id: 'off' | 'not_used' | 'needs_setup' | 'failed' | 'check_this' | 'updating' | 'ready';
+    name: Text;
+};
+
+/**
+ * CatalogueType
+ */
+export type CatalogueType = {
+    /**
+     * Ends a sentence: "The average price is a number".
+     */
+    gives: Text;
+    /**
+     * Id
+     */
+    id: 'names' | 'prices' | 'number' | 'yes_no' | 'score' | 'picks' | 'targets';
+    name: Text;
+    /**
+     * Ends a sentence: "Buy needs a yes or no".
+     */
+    needs: Text;
+};
+
+/**
  * CategoryVolumeView
  */
 export type CategoryVolumeView = {
@@ -3750,6 +4040,31 @@ export type ConfirmKeyLocationsRequest = {
     backup_keys: KeyPlaceRequest;
     bucket_access: KeyPlaceRequest;
     secret_keys: KeyPlaceRequest;
+};
+
+/**
+ * Connect
+ *
+ * Connect a block (``from``) to an input of another, in place of what
+ * was there.
+ */
+export type Connect = {
+    /**
+     * From
+     */
+    from: string;
+    /**
+     * Input
+     */
+    input: string;
+    /**
+     * Op
+     */
+    op: 'connect';
+    /**
+     * To
+     */
+    to: string;
 };
 
 /**
@@ -5013,6 +5328,16 @@ export type DayNoteView = {
 };
 
 /**
+ * Decides
+ */
+export type Decides = {
+    /**
+     * Interval
+     */
+    interval?: string;
+};
+
+/**
  * DeclineAccessRequest
  */
 export type DeclineAccessRequest = {
@@ -5566,6 +5891,26 @@ export type DigestView = {
 };
 
 /**
+ * Disconnect
+ *
+ * Take a connection off.
+ */
+export type Disconnect = {
+    /**
+     * Input
+     */
+    input: string;
+    /**
+     * Op
+     */
+    op: 'disconnect';
+    /**
+     * To
+     */
+    to: string;
+};
+
+/**
  * DisconnectView
  */
 export type DisconnectView = {
@@ -5833,6 +6178,12 @@ export type Draft = {
      */
     created_at: string;
     /**
+     * Format
+     *
+     * `blocks` once a rule draft was changed as blocks (`GET /api/studio/drafts/{id}/flow`).
+     */
+    format?: 'rules' | 'blocks';
+    /**
      * Id
      */
     id: string;
@@ -6044,6 +6395,14 @@ export type DraftCreate = {
      */
     copy_of?: string | null;
     /**
+     * Flow
+     *
+     * A rule draft as a document of blocks, in place of `spec`.
+     */
+    flow?: {
+        [key: string]: unknown;
+    } | null;
+    /**
      * Kind
      */
     kind?: 'rule' | 'code';
@@ -6060,6 +6419,52 @@ export type DraftCreate = {
      */
     spec?: {
         [key: string]: unknown;
+    };
+};
+
+/**
+ * DraftFlow
+ *
+ * A draft as blocks.
+ */
+export type DraftFlow = {
+    check: FlowCheck;
+    document: FlowDocument;
+    /**
+     * Draft Id
+     */
+    draft_id: string;
+    /**
+     * Format
+     *
+     * `rules` until the first change, then `blocks` for good.
+     */
+    format: 'rules' | 'blocks';
+    /**
+     * Left Out
+     *
+     * Parts of an unfinished version 1 draft that no block can hold. They stay in the draft until the first change.
+     */
+    left_out: Array<string>;
+    /**
+     * Notes
+     *
+     * Show these with the block and beside every result.
+     */
+    notes: Array<FlowNote>;
+    /**
+     * Revision
+     *
+     * Send it with the next change.
+     */
+    revision: string;
+    /**
+     * View
+     *
+     * Where each block sits. Never a rule.
+     */
+    view: {
+        [key: string]: BlockView;
     };
 };
 
@@ -8246,6 +8651,104 @@ export type FillView = {
 };
 
 /**
+ * FirstVisit
+ *
+ * What the Studio opens: a template draft on the first visit, else nothing.
+ */
+export type FirstVisit = {
+    /**
+     * Draft Id
+     */
+    draft_id: string | null;
+};
+
+/**
+ * FlowBlock
+ *
+ * One block: what it is, its settings, and which blocks feed it.
+ */
+export type FlowBlock = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * In
+     *
+     * What it reads: the name of the input and the id of the block that feeds it.
+     */
+    in?: {
+        [key: string]: unknown | string;
+    };
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Set
+     *
+     * Settings. One that is left out has its default.
+     */
+    set?: {
+        [key: string]: unknown;
+    };
+    /**
+     * V
+     *
+     * Version of the block's maths.
+     */
+    v?: number;
+};
+
+/**
+ * FlowCheck
+ */
+export type FlowCheck = {
+    /**
+     * Meaning
+     *
+     * A code of what the strategy does. Layout, order, ids and texts do not change it.
+     */
+    meaning: string | null;
+    /**
+     * Problems
+     */
+    problems: Array<FlowProblem>;
+    /**
+     * Ready
+     *
+     * It can be tested.
+     */
+    ready: boolean;
+    /**
+     * Rules
+     *
+     * The version 1 rule spec it runs as, or null while it cannot be tested.
+     */
+    rules: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Unused
+     *
+     * Blocks that do not reach Holdings.
+     */
+    unused: Array<string>;
+};
+
+/**
+ * FlowCheckRequest
+ */
+export type FlowCheckRequest = {
+    /**
+     * Document
+     */
+    document: {
+        [key: string]: unknown;
+    };
+};
+
+/**
  * FlowChecksView
  *
  * How often a strategy was checked and which months are kept back.
@@ -8359,6 +8862,72 @@ export type FlowComparison = {
 };
 
 /**
+ * FlowDocument
+ *
+ * A strategy as blocks.
+ */
+export type FlowDocument = {
+    /**
+     * Blocks
+     */
+    blocks?: Array<FlowBlock>;
+    decides?: Decides;
+    /**
+     * Description
+     */
+    description?: string;
+    /**
+     * Format
+     */
+    format?: 'stonks.flow';
+    /**
+     * Hypothesis
+     *
+     * Why it should work (P1).
+     */
+    hypothesis?: string;
+    /**
+     * Name
+     */
+    name?: string;
+    /**
+     * Version
+     */
+    version?: 1;
+};
+
+/**
+ * FlowEditRequest
+ */
+export type FlowEditRequest = {
+    /**
+     * Edits
+     */
+    edits: Array<AddBlock | RemoveBlock | SetFields | Connect | Disconnect | SetText | SetInterval | SetView>;
+    /**
+     * Revision
+     *
+     * The revision the edits were made on.
+     */
+    revision: string;
+};
+
+/**
+ * FlowFix
+ */
+export type FlowFix = {
+    /**
+     * Edits
+     *
+     * Edits that do it, for one tap. Empty when a person has to decide.
+     */
+    edits: Array<{
+        [key: string]: unknown;
+    }>;
+    text: Text;
+};
+
+/**
  * FlowLuck
  *
  * The Sharpe of the strategy beside the best one that ``tries``
@@ -8398,6 +8967,47 @@ export type FlowNext = {
      * Reason
      */
     reason: string;
+};
+
+/**
+ * FlowNote
+ */
+export type FlowNote = {
+    /**
+     * Block
+     */
+    block: string;
+    /**
+     * Made On
+     */
+    made_on: string | null;
+    text: Text;
+};
+
+/**
+ * FlowProblem
+ */
+export type FlowProblem = {
+    /**
+     * Blocks
+     */
+    blocks: Array<string>;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Field
+     */
+    field: string;
+    fix: FlowFix;
+    message: Text;
+    /**
+     * Weight
+     *
+     * `refused` cannot be saved, `unfinished` cannot be tested, `warning` stops nothing.
+     */
+    weight: 'refused' | 'unfinished' | 'warning';
 };
 
 /**
@@ -15142,6 +15752,40 @@ export type NetExposureSettings = {
      * Min Net
      */
     min_net?: number | null;
+};
+
+/**
+ * NewBlock
+ *
+ * The block to add. Without an ``id`` the server picks one.
+ */
+export type NewBlock = {
+    /**
+     * Id
+     */
+    id?: string | null;
+    /**
+     * In
+     */
+    in?: {
+        [key: string]: unknown | string;
+    };
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Set
+     */
+    set?: {
+        [key: string]: unknown;
+    };
+    /**
+     * V
+     *
+     * Default: the newest version.
+     */
+    v?: number | null;
 };
 
 /**
@@ -22780,6 +23424,22 @@ export type RemoteModelView = {
 };
 
 /**
+ * RemoveBlock
+ *
+ * Remove a block and every connection to it.
+ */
+export type RemoveBlock = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Op
+     */
+    op: 'remove_block';
+};
+
+/**
  * RequestOutcome
  *
  * What became of one POST, looked up by its ``Idempotency-Key``.
@@ -24156,16 +24816,22 @@ export type RuleSettings = {
 
 /**
  * RuleTemplateView
+ *
+ * A starting point, titled by its idea (REQ-FLOW-START-2).
  */
 export type RuleTemplateView = {
     /**
      * Description
      */
     description: string;
+    fails: Text;
     /**
      * Id
      */
     id: string;
+    idea: Text;
+    name: Text;
+    other_side: Text;
     /**
      * Spec
      */
@@ -24280,6 +24946,58 @@ export type RunningTurnView = {
     usage?: {
         [key: string]: unknown;
     } | null;
+};
+
+/**
+ * SavedFlow
+ */
+export type SavedFlow = {
+    check: FlowCheck;
+    document: FlowDocument;
+    /**
+     * Draft Id
+     */
+    draft_id: string;
+    /**
+     * Format
+     *
+     * `rules` until the first change, then `blocks` for good.
+     */
+    format: 'rules' | 'blocks';
+    /**
+     * Left Out
+     *
+     * Parts of an unfinished version 1 draft that no block can hold. They stay in the draft until the first change.
+     */
+    left_out: Array<string>;
+    /**
+     * Notes
+     *
+     * Show these with the block and beside every result.
+     */
+    notes: Array<FlowNote>;
+    /**
+     * Revision
+     *
+     * Send it with the next change.
+     */
+    revision: string;
+    /**
+     * Undo
+     *
+     * Edits that take this change back.
+     */
+    undo: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * View
+     *
+     * Where each block sits. Never a rule.
+     */
+    view: {
+        [key: string]: BlockView;
+    };
 };
 
 /**
@@ -25239,6 +25957,86 @@ export type SessionsRevokedView = {
      * Signed Out
      */
     signed_out: number;
+};
+
+/**
+ * SetFields
+ *
+ * Change settings of a block. ``null`` puts a setting back to its default.
+ */
+export type SetFields = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Op
+     */
+    op: 'set_fields';
+    /**
+     * Set
+     */
+    set: {
+        [key: string]: unknown;
+    };
+};
+
+/**
+ * SetInterval
+ *
+ * Change how often the strategy decides, such as ``1d``.
+ */
+export type SetInterval = {
+    /**
+     * Interval
+     */
+    interval: string;
+    /**
+     * Op
+     */
+    op: 'set_interval';
+};
+
+/**
+ * SetText
+ *
+ * Change the name, the description or the hypothesis.
+ */
+export type SetText = {
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Hypothesis
+     */
+    hypothesis?: string | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Op
+     */
+    op: 'set_text';
+};
+
+/**
+ * SetView
+ *
+ * Move, colour or collapse a block. This never changes the strategy.
+ * ``null`` puts the block back where the layout would place it.
+ */
+export type SetView = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Op
+     */
+    op: 'set_view';
+    view: BlockView | null;
 };
 
 /**
@@ -27000,6 +27798,26 @@ export type StrategyFigures = {
      * Why they are unavailable (admins only).
      */
     unavailable_detail?: string | null;
+};
+
+/**
+ * StrategyFlow
+ *
+ * A registered rule strategy as blocks, to read only.
+ */
+export type StrategyFlow = {
+    check: FlowCheck;
+    document: FlowDocument;
+    /**
+     * Notes
+     *
+     * Show these with the block and beside every result.
+     */
+    notes: Array<FlowNote>;
+    /**
+     * Strategy Id
+     */
+    strategy_id: string;
 };
 
 /**
@@ -29201,6 +30019,22 @@ export type TestSentView = {
      * Deliveries
      */
     deliveries: number;
+};
+
+/**
+ * Text
+ *
+ * One text in both console languages.
+ */
+export type Text = {
+    /**
+     * El
+     */
+    el: string;
+    /**
+     * En
+     */
+    en: string;
 };
 
 /**
@@ -59017,6 +59851,58 @@ export type GetStreamStatusResponses = {
 
 export type GetStreamStatusResponse = GetStreamStatusResponses[keyof GetStreamStatusResponses];
 
+export type GetBlockCatalogueData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Q
+         *
+         * Search names and sentences, English or Greek.
+         */
+        q?: string;
+    };
+    url: '/api/studio/blocks';
+};
+
+export type GetBlockCatalogueErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetBlockCatalogueError = GetBlockCatalogueErrors[keyof GetBlockCatalogueErrors];
+
+export type GetBlockCatalogueResponses = {
+    /**
+     * Successful Response
+     */
+    200: BlockCatalogue;
+};
+
+export type GetBlockCatalogueResponse = GetBlockCatalogueResponses[keyof GetBlockCatalogueResponses];
+
 export type GetStudioCapabilitiesData = {
     body?: never;
     path?: never;
@@ -59574,6 +60460,106 @@ export type EnableDraftResponses = {
 
 export type EnableDraftResponse = EnableDraftResponses[keyof EnableDraftResponses];
 
+export type GetDraftFlowData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/flow';
+};
+
+export type GetDraftFlowErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDraftFlowError = GetDraftFlowErrors[keyof GetDraftFlowErrors];
+
+export type GetDraftFlowResponses = {
+    /**
+     * Successful Response
+     */
+    200: DraftFlow;
+};
+
+export type GetDraftFlowResponse = GetDraftFlowResponses[keyof GetDraftFlowResponses];
+
+export type EditDraftFlowData = {
+    body: FlowEditRequest;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/flow/edits';
+};
+
+export type EditDraftFlowErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type EditDraftFlowError = EditDraftFlowErrors[keyof EditDraftFlowErrors];
+
+export type EditDraftFlowResponses = {
+    /**
+     * Successful Response
+     */
+    200: SavedFlow;
+};
+
+export type EditDraftFlowResponse = EditDraftFlowResponses[keyof EditDraftFlowResponses];
+
 export type GetDraftJobsData = {
     body?: never;
     path: {
@@ -59877,6 +60863,145 @@ export type ValidateDraftResponses = {
 
 export type ValidateDraftResponse = ValidateDraftResponses[keyof ValidateDraftResponses];
 
+export type OpenStudioFirstVisitData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/studio/first-visit';
+};
+
+export type OpenStudioFirstVisitErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type OpenStudioFirstVisitError = OpenStudioFirstVisitErrors[keyof OpenStudioFirstVisitErrors];
+
+export type OpenStudioFirstVisitResponses = {
+    /**
+     * Successful Response
+     */
+    200: FirstVisit;
+};
+
+export type OpenStudioFirstVisitResponse = OpenStudioFirstVisitResponses[keyof OpenStudioFirstVisitResponses];
+
+export type CheckFlowData = {
+    body: FlowCheckRequest;
+    path?: never;
+    query?: never;
+    url: '/api/studio/flow/check';
+};
+
+export type CheckFlowErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CheckFlowError = CheckFlowErrors[keyof CheckFlowErrors];
+
+export type CheckFlowResponses = {
+    /**
+     * Successful Response
+     */
+    200: FlowCheck;
+};
+
+export type CheckFlowResponse = CheckFlowResponses[keyof CheckFlowResponses];
+
+export type GetFlowSchemaData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/studio/flow/schema';
+};
+
+export type GetFlowSchemaErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetFlowSchemaError = GetFlowSchemaErrors[keyof GetFlowSchemaErrors];
+
+export type GetFlowSchemaResponses = {
+    /**
+     * Response Getflowschema
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type GetFlowSchemaResponse = GetFlowSchemaResponses[keyof GetFlowSchemaResponses];
+
 export type GetRuleSpecSchemaData = {
     body?: never;
     path?: never;
@@ -59970,6 +61095,56 @@ export type ValidateRuleSpecResponses = {
 };
 
 export type ValidateRuleSpecResponse = ValidateRuleSpecResponses[keyof ValidateRuleSpecResponses];
+
+export type GetStrategyFlowData = {
+    body?: never;
+    path: {
+        /**
+         * Strategy Id
+         */
+        strategy_id: string;
+    };
+    query?: never;
+    url: '/api/studio/strategies/{strategy_id}/flow';
+};
+
+export type GetStrategyFlowErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetStrategyFlowError = GetStrategyFlowErrors[keyof GetStrategyFlowErrors];
+
+export type GetStrategyFlowResponses = {
+    /**
+     * Successful Response
+     */
+    200: StrategyFlow;
+};
+
+export type GetStrategyFlowResponse = GetStrategyFlowResponses[keyof GetStrategyFlowResponses];
 
 export type ListStudioTemplatesData = {
     body?: never;
