@@ -302,3 +302,20 @@ def test_search_my_chats_is_a_meta_tool_that_reads():
     assert "search_my_chats" in catalog.META_TOOLS
     assert any(s.name == "search_my_chats" for s in catalog.meta_specs())
     assert catalog.is_external("search_my_chats")
+
+
+def test_the_strategy_block_tools_wait_for_the_assistant_stage():
+    """The assistant proposes block edits only from stage 4 of the visual
+    Studio (docs/design/visual-studio.md), so no chat is offered them yet."""
+    from stonks.assistant import catalog
+
+    offered = catalog.offered(catalog.categories(), order_tools=True, budget=None)
+    blocks = {
+        "get_block_catalogue",
+        "get_flow_schema",
+        "check_flow",
+        "get_draft_flow",
+        "edit_draft_flow",
+        "get_strategy_flow",
+    }
+    assert offered & blocks == set()
