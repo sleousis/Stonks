@@ -94,10 +94,8 @@ export class MarkedMarkdownRenderer implements MarkdownRenderer {
       return [{ key: '0:html', kind: 'html', html: `<p>${escapeHtml(markdown)}</p>` }];
     }
     const out = this.toBlocks(shown(raw), 0, opts.streaming);
-    // the tail can be lexed alone only when the tokens cover the source exactly
-    // (the lexer rewrites a carriage return, for one)
     if (opts.streaming) {
-      this.stream = rawOf(raw) === markdown ? { source: markdown, tokens: raw, blocks: out } : null;
+      this.stream = { source: markdown, tokens: matching(raw, markdown, 0), blocks: out };
     }
     return out;
   }
@@ -128,13 +126,16 @@ export class MarkedMarkdownRenderer implements MarkdownRenderer {
     } catch {
       return null;
     }
-    if (rawOf(tail) !== rest) return null;
     const keptShown = shown(kept).length;
     const out = [
       ...prev.blocks.slice(0, keptShown),
       ...this.toBlocks(shown(tail), keptShown, true),
     ];
-    this.stream = { source: markdown, tokens: [...kept, ...tail], blocks: out };
+    this.stream = {
+      source: markdown,
+      tokens: [...kept, ...matching(tail, markdown, offset)],
+      blocks: out,
+    };
     return out;
   }
 
@@ -220,8 +221,21 @@ function isShown(t: Token): boolean {
   return t.type !== 'space' && t.type !== 'def';
 }
 
-function rawOf(tokens: Token[]): string {
-  return tokens.map((t) => t.raw).join('');
+/**
+ * The leading tokens whose raw text is exactly `source` from `pos` on. Only
+ * those can be kept when the source grows: the lexer rewrites a carriage
+ * return, and it trims the trailing space of an open list item, so a token's
+ * raw text can differ from the source near the end.
+ */
+function matching(tokens: Token[], source: string, pos: number): Token[] {
+  let at = pos;
+  let n = 0;
+  for (const t of tokens) {
+    if (!source.startsWith(t.raw, at)) break;
+    at += t.raw.length;
+    n++;
+  }
+  return tokens.slice(0, n);
 }
 
 function shown(tokens: Token[]): Token[] {
