@@ -63,6 +63,32 @@ describe('HeaderChips', () => {
     expect(seen).toEqual(['envelope', 'skill', 'model', 'more']);
   });
 
+  it('CHAT-CONV-23: the skill, portfolio and Thinking chips are removed in one tap', () => {
+    const { el, fixture } = render({
+      status: status(),
+      chat: chat('a', '2026-12-06T08:00:00Z', {
+        skillName: 'review',
+        portfolioName: 'Main',
+        thinking: true,
+      }),
+    });
+    const removed: string[] = [];
+    fixture.componentInstance.removed.subscribe((s) => removed.push(s));
+    const buttons = [...el.querySelectorAll<HTMLButtonElement>('button.remove')];
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Remove skill review',
+      'Unpin portfolio Main',
+      'Turn Thinking off',
+    ]);
+    for (const b of buttons) b.click();
+    expect(removed).toEqual(['skill', 'portfolio', 'thinking']);
+  });
+
+  it('CHAT-CONV-23: nothing to remove shows no remove buttons', () => {
+    const { el } = render({ status: status(), chat: chat('a', '2026-12-06T08:00:00Z') });
+    expect(el.querySelectorAll('button.remove')).toHaveLength(0);
+  });
+
   it('spec 9.8: with the keyboard open the row is one summary chip', () => {
     const { el } = render({
       status: status(),

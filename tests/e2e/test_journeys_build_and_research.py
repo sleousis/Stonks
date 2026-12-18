@@ -16,6 +16,7 @@ Each test runs on desktop and on a 375px phone (the ``viewport`` fixture).
 
 from __future__ import annotations
 
+import json
 import re
 import time
 from typing import Any
@@ -25,6 +26,7 @@ from playwright.sync_api import expect
 
 from tests.e2e.conftest import Visit
 from tests.e2e.fake_market import EQUITIES, TICKERS
+from tests.e2e.flow_steps import step
 from tests.e2e.ticker_field import add_tickers, ticker_field
 
 pytestmark = pytest.mark.e2e
@@ -59,6 +61,17 @@ def _catalog(v: Visit, key: str) -> dict[str, Any]:
 def _window(stack) -> tuple[str, str]:
     start = stack.market_end.replace(year=stack.market_end.year - 1)
     return start.isoformat(), stack.market_end.isoformat()
+
+
+def _language(v: Visit, language: str) -> None:
+    """The console language of the signed-in person, as Profile sets it."""
+    resp = v.api(
+        "PUT",
+        "/api/auth/me/language",
+        data=json.dumps({"language": language}),
+        headers={"Content-Type": "application/json"},
+    )
+    assert resp.ok, resp.text()
 
 
 def _more_tool(v: Visit, name: str) -> None:
@@ -96,32 +109,41 @@ def test_a_trader_writes_a_rule_strategy_tests_it_and_runs_it_in_the_lab(browse,
         "aria-selected", "true"
     )
 
-    # Write the rules: a description, then buy only while momentum is up too.
-    page.locator("#rb-description").fill("Above its 50-day average with positive momentum.")
-    entry = page.locator("section[aria-labelledby='rb-entry']")
-    entry.get_by_role("button", name="+ Comparison").click()
-    second = entry.locator("app-condition-editor .compare").nth(1)
-    second.get_by_label("Left side", exact=True).select_option("i:roc20")
-    second.get_by_label("Comparison", exact=True).select_option(">")
-    second.get_by_label("Right side", exact=True).select_option("const")
-    second.get_by_label("Right number", exact=True).fill("0")
-    second.get_by_label("Right number", exact=True).press("Tab")
+    # Write the steps: a description, then buy only while momentum is up too.
+    page.get_by_role("button", name="Describe it in your words").click()
+    words = page.locator("#flow-description")
+    words.fill("Above its 50-day average with positive momentum.")
+    words.press("Tab")
+    step(page, "Buy when").click()
+    form = page.locator("app-block-form")
+    form.get_by_role("button", name="+ Add a condition").click()
+    second = form.get_by_role("group", name="Condition 2")
+    second.get_by_label("Left side of condition 2").select_option(label="Change in price")
+    second.get_by_label("Comparison of condition 2").select_option(">")
+    number = second.get_by_label("Number on the right of condition 2")
+    number.fill("0")
+    number.press("Tab")
+    expect(step(page, "Buy when")).to_contain_text("Change in price is over 0")
+    if v.phone:
+        form.get_by_role("button", name="Close").click()
 
-    # A period out of range is a problem the check names; fixing it clears it.
-    period = page.locator("#rb-ind-period-1")
+    # A length out of range needs setting up; fixing it clears it.
+    step(page, "Average price").click()
+    period = page.locator("#set-period")
     period.fill("0")
     period.press("Tab")
-    problems = page.get_by_role("region", name="Problems to fix")
-    expect(problems).to_be_visible()
+    average = step(page, "Average price")
+    expect(average).to_contain_text("Needs setup")
     expect(page.get_by_role("tab", name=re.compile(r"Build"))).to_contain_text(re.compile(r"\d"))
     v.check_page("studio-rule-problem")
     period.fill("50")
     period.press("Tab")
-    expect(problems).to_have_count(0)
-    expect(page.locator("aside.preview .section-head").first).to_contain_text("Valid")
+    expect(average).to_contain_text("Ready")
+    if v.phone:
+        form.get_by_role("button", name="Close").click()
 
     # Edits save on their own (REQ-STRAT-STUDIO-14).
-    expect(page.get_by_role("button", name="Saved")).to_be_disabled()
+    expect(page.locator(".save-state")).to_have_text("Saved")
     stored = next(
         d for d in v.api("GET", "/api/studio/drafts").json()["items"] if d["name"] == name
     )
@@ -130,7 +152,7 @@ def test_a_trader_writes_a_rule_strategy_tests_it_and_runs_it_in_the_lab(browse,
     assert conditions[1]["right"] == {"type": "constant", "value": 0}, conditions[1]
 
     # The check on sample data runs the rules and counts signals.
-    page.locator(".preview").get_by_role("button", name="Check on sample data").click()
+    page.locator(".try").get_by_role("button", name="Check on sample data").click()
     expect(page.locator(".smoke")).to_contain_text("Runs")
     v.check_page("studio-rules-valid")
 
@@ -168,13 +190,32 @@ def test_a_trader_writes_a_rule_strategy_tests_it_and_runs_it_in_the_lab(browse,
     expect(result).to_be_visible(timeout=LAB_TIMEOUT)
     expect(result).to_contain_text(re.compile(r"Held up\.|Did not hold up\."))
     expect(result.locator(".plain-verdict")).to_have_count(1)
-    expect(result.get_by_role("heading", name=re.compile(r"^Robustness tests"))).to_be_visible()
+    # A rule strategy's result leads with one answer, and the robustness
+    # tests wait under More figures (REQ-FLOW-TEST-8).
+    expect(result.locator("[data-part=verdict]")).to_be_visible()
+    tests_heading = result.get_by_role("heading", name=re.compile(r"^Robustness tests"))
+    expect(tests_heading).to_be_hidden()
+    result.locator("app-flow-result > details.more > summary").click()
+    expect(tests_heading).to_be_visible()
     v.check_page("studio-lab-run")
 
     # A reload, or another device, shows the same two finished runs (REQ-STRAT-STATE-8).
     v.go(f"/studio/{stored['id']}?tab=test")
     expect(result).to_be_visible()
     expect(page.locator("#t-hypothesis")).to_have_value(HYPOTHESIS)
+
+    # The same results in Greek, whose words are longer: still no sideways
+    # scroll on a phone and nothing axe finds (REQ-FLOW-TEST-8).
+    _language(v, "el")
+    v.go(f"/studio/{stored['id']}?tab=test")
+    expect(page.locator("html")).to_have_attribute("lang", "el")
+    expect(result).to_be_visible()
+    result.locator("app-flow-result > details.more > summary").click()
+    expect(result.locator("app-flow-result > details.more")).to_have_attribute("open", "")
+    v.check_page("studio-results-greek")
+    _language(v, "en")
+    v.go(f"/studio/{stored['id']}?tab=test")
+    expect(page.locator("html")).to_have_attribute("lang", "en")
 
     # Ship: put it on trial; the strategy page sends you back to the draft to test.
     page.get_by_role("tab", name=re.compile(r"Ship")).click()

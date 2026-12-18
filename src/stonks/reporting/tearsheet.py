@@ -59,6 +59,11 @@ class TearSheet:
     #: Extra HTML sections shown after the tear sheet, already escaped
     #: (e.g. :func:`stonks.reporting.forecast_weights.strategy_report_sections`).
     sections: tuple[str, ...] = ()
+    #: What the result says, shown first (already escaped).
+    lead: str = ""
+    #: False when it has too few trades to judge: yearly return, the ratios
+    #: and the win rate are left out (REQ-FLOW-HONEST-10).
+    judged: bool = True
 
 
 # ---- data --------------------------------------------------------------------------
@@ -235,12 +240,28 @@ _TRADE_LABELS = {
 _PCT_TRADE = {"win_rate", "exposure", "cost_drag_annual"}
 
 
-def _trade_table(report: Any) -> str:
+#: Shown only for a result that can be judged.
+_JUDGED_TRADE = {"win_rate"}
+_JUDGED_BENCH = {
+    "benchmark_cagr",
+    "excess_cagr",
+    "benchmark_sharpe",
+    "alpha_annual",
+    "alpha_tstat",
+    "residual_sharpe",
+    "tracking_error",
+    "information_ratio",
+}
+
+
+def _trade_table(report: Any, judged: bool = True) -> str:
     stats = getattr(report, "trade_stats", None)
     if stats is None:
         return '<p class="muted">no trade ledger</p>'
     rows = []
     for f in fields(stats):
+        if not judged and f.name in _JUDGED_TRADE:
+            continue
         value = getattr(stats, f.name)
         shown = pct(value) if f.name in _PCT_TRADE else _fmt(value)
         rows.append([e(_TRADE_LABELS.get(f.name, f.name)), e(shown)])
@@ -266,7 +287,7 @@ _BENCH_LABELS = {
 }
 
 
-def _bench_table(bench: Any) -> str:
+def _bench_table(bench: Any, judged: bool = True) -> str:
     stats = bench.stats
     rows = [[e("Benchmark"), e(bench.curve.name)]]
     if bench.curve.members and bench.curve.members != (bench.curve.name,):
@@ -274,7 +295,7 @@ def _bench_table(bench: Any) -> str:
     if bench.curve.excluded:
         rows.append([e("Left out (not priced at the start)"), e(", ".join(bench.curve.excluded))])
     for f in fields(stats):
-        if f.name == "name":
+        if f.name == "name" or (not judged and f.name in _JUDGED_BENCH):
             continue
         label, is_pct = _BENCH_LABELS.get(f.name, (f.name, False))
         value = getattr(stats, f.name)
@@ -318,30 +339,37 @@ def render_tear_sheet(sheet: TearSheet) -> str:
     report = sheet.report
     bench = getattr(report, "benchmark", None)
     dates, curve = _plot_dates(report.equity_dates), list(report.equity_curve)
-    tiles = [
-        tile("CAGR", pct(report.cagr)),
-        tile("Sharpe", _fmt(report.sharpe)),
-        tile("Max drawdown", pct(report.max_drawdown)),
-        tile("Sortino", _fmt(getattr(report, "sortino", 0.0))),
-        tile("Calmar", _fmt(getattr(report, "calmar", 0.0))),
-    ]
+    if sheet.judged:
+        tiles = [
+            tile("CAGR", pct(report.cagr)),
+            tile("Sharpe", _fmt(report.sharpe)),
+            tile("Max drawdown", pct(report.max_drawdown)),
+            tile("Sortino", _fmt(getattr(report, "sortino", 0.0))),
+            tile("Calmar", _fmt(getattr(report, "calmar", 0.0))),
+        ]
+    else:
+        tiles = [
+            tile("Total return", pct(report.final_return)),
+            tile("Max drawdown", pct(report.max_drawdown)),
+        ]
     series = [("strategy", list(zip(dates, curve, strict=True)), "s1")]
     dd_series = [("strategy", list(zip(dates, metrics.drawdowns(curve), strict=True)), "neg")]
     if bench is not None:
         s = bench.stats
-        tiles += [
-            tile(f"{bench.curve.name} CAGR", pct(s.benchmark_cagr)),
-            tile("Excess CAGR", pct(s.excess_cagr)),
-            tile("Information ratio", _fmt(s.information_ratio)),
-            tile("Beta", _fmt(s.beta)),
-            tile("Alpha (t)", f"{pct(s.alpha_annual)} ({_fmt(s.alpha_tstat)})"),
-        ]
+        if sheet.judged:
+            tiles += [
+                tile(f"{bench.curve.name} CAGR", pct(s.benchmark_cagr)),
+                tile("Excess CAGR", pct(s.excess_cagr)),
+                tile("Information ratio", _fmt(s.information_ratio)),
+                tile("Beta", _fmt(s.beta)),
+                tile("Alpha (t)", f"{pct(s.alpha_annual)} ({_fmt(s.alpha_tstat)})"),
+            ]
         bvals = list(bench.curve.values)
         series.append((bench.curve.name, list(zip(dates, bvals, strict=True)), "s2"))
         dd_series.append(
             (bench.curve.name, list(zip(dates, metrics.drawdowns(bvals), strict=True)), "s2")
         )
-        bench_html = _bench_table(bench)
+        bench_html = _bench_table(bench, sheet.judged)
     else:
         bench_html = '<p class="muted">no benchmark for this backtest</p>'
     title = f"Strategy vs benchmark: {sheet.title}"
@@ -354,6 +382,7 @@ def render_tear_sheet(sheet: TearSheet) -> str:
         [("rolling Sharpe", rolling_sharpe(dates, curve, periods_per_year=ppy), "s1")],
         title=f"Rolling {ROLLING_SHARPE_BARS}-bar Sharpe: {sheet.title}",
     )
+    roll_html = f"<h3>Rolling {ROLLING_SHARPE_BARS}-bar Sharpe</h3>{roll}" if sheet.judged else ""
     book = getattr(report, "short_book", None)
     short_html = _short_book_html(book, sheet.title) if book is not None else ""
     heatmap_section = heatmap_html(sheet.heatmap) if sheet.heatmap is not None else ""
@@ -361,13 +390,14 @@ def render_tear_sheet(sheet: TearSheet) -> str:
         '<section class="tearsheet">'
         f"<h2>{e(sheet.title)}</h2>"
         f'<p class="muted">{e(report.strategy_id)} · {e(len(curve))} bars</p>'
+        f"{sheet.lead}"
         f'<div class="tiles">{"".join(tiles)}</div>'
         f"<h3>Strategy vs benchmark</h3>{equity}"
         f"<h3>Drawdown</h3>{drawdown}"
-        f"<h3>Rolling {ROLLING_SHARPE_BARS}-bar Sharpe</h3>{roll}"
+        f"{roll_html}"
         f"<h3>Top drawdowns</h3>{_drawdown_table(report)}"
         f"<h3>Monthly returns</h3>{_grid_table(report, bench)}"
-        f"<h3>Trade statistics</h3>{_trade_table(report)}"
+        f"<h3>Trade statistics</h3>{_trade_table(report, sheet.judged)}"
         f"<h3>Benchmark statistics</h3>{bench_html}"
         f"{short_html}"
         f"{heatmap_section}"

@@ -361,3 +361,93 @@
     color: var(--ink);
   }
 }
+
+// ---- strategies made of steps -------------------------------------------------
+
+.undo-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  // A phone gives it half the header: a long word for Saved goes under the arrows.
+  min-width: 0;
+
+  .btn {
+    gap: var(--space-1);
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+  }
+
+  svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  // Phones keep the arrows: the words are in each button's name.
+  @include bp.phone {
+    .undo-word {
+      display: none;
+    }
+  }
+}
+
+.save-state {
+  margin-left: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.try {
+  margin-top: var(--space-6);
+}
+
+// The test is one tap away below the desktop width, fixed at the bottom.
+.test-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-6) calc(-1 * var(--gutter)) 0;
+  padding: var(--space-3) var(--gutter) calc(var(--space-3) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--rule);
+  background: var(--raise);
+
+  @include bp.phone {
+    bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom));
+    padding-bottom: var(--space-3);
+  }
+
+  @include bp.from-desktop {
+    display: none;
+  }
+
+  .btn {
+    flex: none;
+    min-height: var(--touch-min);
+  }
+}
+
+.test-bar-words {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.first-visit {
+  display: grid;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+
+  .btn {
+    justify-self: start;
+  }
+}
