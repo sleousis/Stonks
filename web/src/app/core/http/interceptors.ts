@@ -1,4 +1,9 @@
-import { HttpErrorResponse, type HttpInterceptorFn, type HttpRequest } from '@angular/common/http';
+import {
+  HttpContextToken,
+  HttpErrorResponse,
+  type HttpInterceptorFn,
+  type HttpRequest,
+} from '@angular/common/http';
 import { inject } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
 
@@ -13,6 +18,13 @@ import { NEEDS_JOB_CODE, toApiError } from './api-error';
  */
 export const SILENT_HEADER = 'X-Stonks-Silent';
 export const SILENT_HEADERS = { [SILENT_HEADER]: '1' } as const;
+
+/**
+ * Set on a call marked silent: a background call with its own fallback (a
+ * poll that asks again on its next turn). The retry interceptor leaves it to
+ * that fallback instead of sending it again.
+ */
+export const BACKGROUND_CALL = new HttpContextToken<boolean>(() => false);
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -100,7 +112,12 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const toasts = inject(ToastService);
   const silent = req.headers.has(SILENT_HEADER);
-  const outgoing = silent ? req.clone({ headers: req.headers.delete(SILENT_HEADER) }) : req;
+  const outgoing = silent
+    ? req.clone({
+        headers: req.headers.delete(SILENT_HEADER),
+        context: req.context.set(BACKGROUND_CALL, true),
+      })
+    : req;
   return next(outgoing).pipe(
     catchError((err: unknown) => {
       if (err instanceof HttpErrorResponse && !silent && !QUIET.has(err)) {
