@@ -107,6 +107,26 @@ class WatchlistUpdate(BaseModel):
         return None if v is None else _clean_tickers(v)
 
 
+class WatchlistAdd(BaseModel):
+    """Tickers to add to a list in one action, for example a screen's rows
+    (REQ-UNIV-SCR-19). Ones already on it stay where they are."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tickers: list[str] = Field(min_length=1, max_length=MAX_TICKERS)
+
+    @field_validator("tickers")
+    @classmethod
+    def _tickers(cls, v: list[str]) -> list[str]:
+        return _clean_tickers(v)
+
+
+class WatchlistAdded(BaseModel):
+    watchlist: WatchlistView
+    #: How many of the tickers were new to the list.
+    added: int
+
+
 def _view(row: sqlite3.Row) -> WatchlistView:
     r = dict(row)
     return WatchlistView(
@@ -172,6 +192,29 @@ class WatchlistService:
                 [name, json.dumps(tickers), iso_now(), watchlist_id],
             )
             return _view(self._owned(state, principal, watchlist_id))
+
+    def add(self, principal: Principal, watchlist_id: str, body: WatchlistAdd) -> WatchlistAdded:
+        """Append the tickers the list does not hold yet, in one transaction,
+        so two adds at once never lose each other's names."""
+        require(principal, Permission.PORTFOLIO_MANAGE)
+        with self._ctx.state() as state, state.transaction():
+            row = dict(self._owned(state, principal, watchlist_id))
+            tickers: list[str] = json.loads(row["tickers_json"] or "[]")
+            held = set(tickers)
+            new = [t for t in body.tickers if t not in held]
+            if len(tickers) + len(new) > MAX_TICKERS:
+                raise ValidationError(
+                    f"a watchlist holds at most {MAX_TICKERS} tickers; this one has "
+                    f"{len(tickers)} and {len(new)} would be added"
+                )
+            if new:
+                state.execute(
+                    "UPDATE watchlists SET tickers_json = ?, updated_at = ? WHERE id = ?",
+                    [json.dumps([*tickers, *new]), iso_now(), watchlist_id],
+                )
+            return WatchlistAdded(
+                watchlist=_view(self._owned(state, principal, watchlist_id)), added=len(new)
+            )
 
     def delete(self, principal: Principal, watchlist_id: str) -> None:
         require(principal, Permission.PORTFOLIO_MANAGE)

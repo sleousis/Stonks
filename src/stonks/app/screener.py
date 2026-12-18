@@ -7,7 +7,10 @@ into a stored universe for the lab (roadmap 20.8).
   ``screen_run`` background job with progress (roadmap 20.11). A screen
   inside a request stops after ``request_seconds`` and is refused with
   ``needs_job`` (REQ-UNIV-XC-2). Results are
-  reused for a short time per spec and date. Saving,
+  reused for a short time per spec and date, and dropped when the lake's
+  data changes (REQ-UNIV-SCR-13). A screen that fails on the lake says so
+  in a plain sentence, with the raw error for admins only
+  (REQ-UNIV-SCR-25). Saving,
   changing and deleting one need ``portfolio.manage`` (your own workspace,
   like watchlists). Another person's screen reads as missing (404).
 - Saving a screen as a universe is research work (``lab.run``). The
@@ -27,11 +30,18 @@ from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, Self
 
+import duckdb
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from stonks.accounts.audit import iso_now
 from stonks.app.context import AppContext
-from stonks.app.errors import ConflictError, NeedsJobError, NotFoundError, ValidationError
+from stonks.app.errors import (
+    AppError,
+    ConflictError,
+    NeedsJobError,
+    NotFoundError,
+    ValidationError,
+)
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.last_known import SingleFlight
 from stonks.app.serialize import UtcDatetime
@@ -49,10 +59,11 @@ from stonks.screener import (
     all_metrics,
     run_screen,
 )
-from stonks.screener.cache import ScreenCache, cache_key
+from stonks.screener.cache import ScreenCache, cache_key, data_stamp
 from stonks.screener.engine import Progress, candidates
 from stonks.screener.metrics.base import MetricGroup, MetricUnit
 from stonks.screener.settings import ScreenerSettings
+from stonks.store.busy import is_lock_busy
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from stonks.universes.base import UNIVERSE_ID_PATTERN
@@ -75,6 +86,21 @@ _RUN_AS_JOB = (
 )
 
 _log = get_logger("stonks.app.screener")
+
+
+class ScreenFailedError(AppError):
+    """A screen stopped on an error from the lake. Everyone reads a plain
+    sentence; admins also get the raw error (REQ-UNIV-SCR-25)."""
+
+    title = "Screen failed"
+    code = "screen_failed"
+    http_status = 500
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The screen could not be read from the market data. Try again. "
+            "If it happens again, ask an admin to look at the details."
+        )
 
 
 class MetricView(BaseModel):
@@ -366,14 +392,16 @@ class ScreenerService:
         same screen now. ``too_slow``: stop after ``request_seconds`` and say this.
         A cancel of ``job`` stops the wait or the query that is
         running."""
-        hit = self._cache.get(spec, as_of)
+        with self._ctx.lake() as lake:
+            stamp = data_stamp(lake)
+        hit = self._cache.get(spec, as_of, stamp=stamp)
         if hit is not None:
             _log.info("screener.cache_hit", as_of=as_of.isoformat())
             return hit.model_copy(update={"cached": True})
         return self._runs.run(
             # a job never shares the answer of a request that gave up early
-            (cache_key(spec, as_of), too_slow),
-            lambda: self._measure(spec, as_of, progress, too_slow=too_slow, job=job),
+            (cache_key(spec, as_of, stamp), too_slow),
+            lambda: self._measure(spec, as_of, progress, too_slow=too_slow, job=job, stamp=stamp),
             what="this screen",
             poll=job.check_cancelled if job is not None else None,
         )
@@ -386,6 +414,7 @@ class ScreenerService:
         *,
         too_slow: str | None,
         job: JobContext | None,
+        stamp: str,
     ) -> ScreenResult:
         with self._ctx.lake() as lake:
             stop = job.interrupting(lake.interrupt) if job is not None else nullcontext()
@@ -397,6 +426,7 @@ class ScreenerService:
                         as_of,
                         max_candidates=self._settings().max_candidates,
                         progress=progress,
+                        now=self._clock(),
                     )
             except TimeLimitExceeded:
                 raise NeedsJobError(too_slow or "") from None
@@ -404,7 +434,14 @@ class ScreenerService:
                 raise NotFoundError(str(exc.args[0]) if exc.args else str(exc)) from None
             except TooManyCandidates as exc:
                 raise ValidationError(str(exc)) from None
-        self._cache.put(spec, as_of, result)
+            except duckdb.Error as exc:
+                # a cancel or a busy lake is not a broken screen
+                cancelled = job is not None and job.cancel_requested
+                if isinstance(exc, duckdb.InterruptException) or cancelled or is_lock_busy(exc):
+                    raise
+                _log.warning("screener.failed", error=str(exc), error_type=type(exc).__name__)
+                raise ScreenFailedError().with_detail(f"{type(exc).__name__}: {exc}") from exc
+        self._cache.put(spec, as_of, result, stamp=stamp)
         return result
 
     # ---- saved screens -----------------------------------------------------------------

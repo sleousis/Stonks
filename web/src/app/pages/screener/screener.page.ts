@@ -12,6 +12,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
 import { RouterLink } from '@angular/router';
 
 import type {
@@ -31,6 +32,7 @@ import { HelpTip } from '../../shared/ui/help-tip';
 import { JobsApiService } from '../../api/jobs-api.service';
 import { ScreenerService } from '../../api/screener.service';
 import { UniversesService } from '../../api/universes.service';
+import { WatchlistsService } from '../../api/watchlists.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
@@ -40,10 +42,12 @@ import { ToastService } from '../../core/notify/toast.service';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { JobProgress, JobResult } from '../../shared/ui/job-progress';
 import { PageHeader } from '../../shared/ui/page-header';
+import { saveFile } from '../../shared/ui/export-button';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { SaveUniverseSheet } from './save-universe-sheet';
+import { screenCsv, screenFileName } from './screen-export';
 import { ScreenAlerts } from './screen-alerts';
 import { ScreenFilters } from './screen-filters';
 import {
@@ -111,6 +115,8 @@ export class ScreenerPage {
   private readonly jobsApi = inject(JobsApiService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly coverage = inject(DataCoverageService);
+  private readonly watchlistsApi = inject(WatchlistsService);
+  private readonly doc = inject(DOCUMENT);
 
   private readonly sheet = viewChild.required(SaveUniverseSheet);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -141,6 +147,8 @@ export class ScreenerPage {
   protected readonly metrics = resource({ loader: () => this.api.metrics() });
   protected readonly screens = resource({ loader: () => this.api.list() });
   protected readonly universes = resource({ loader: () => this.universesApi.list() });
+  /** Your watchlists, for adding matches in one action. Silent: the picker shows its own state. */
+  protected readonly watchlists = resource({ loader: () => this.watchlistsApi.list(true) });
 
   protected readonly form = signal<ScreenForm>(emptyForm());
   protected readonly asOf = signal('');
@@ -159,6 +167,14 @@ export class ScreenerPage {
   protected readonly job = signal<JobHandle | null>(null);
   protected readonly jobRead = new JobResult<ScreenResult>();
   protected readonly cancelling = signal(false);
+  /** Tickers picked in the matches, for Add to watchlist. */
+  protected readonly picked = signal<ReadonlySet<string>>(new Set());
+  protected readonly watchlistId = signal('');
+  protected readonly adding = signal(false);
+  private readonly clearPicks = effect(() => {
+    this.result();
+    untracked(() => this.picked.set(new Set()));
+  });
 
   protected readonly canSave = computed(() => this.session.can('portfolio.manage'));
   protected readonly canUniverse = computed(() => this.session.can('lab.run'));
@@ -189,6 +205,7 @@ export class ScreenerPage {
   protected readonly columns = computed<TableColumn<ScreenRow>[]>(() => {
     const r = this.result();
     const cols: TableColumn<ScreenRow>[] = [
+      ...(this.canSave() ? [this.pickColumn] : []),
       { key: 'ticker', label: msg('Ticker'), mobile: 'title' },
       { key: 'name', label: msg('Name'), wrap: true },
       { key: 'sector', label: msg('Sector'), mobile: 'hide' },
@@ -216,6 +233,17 @@ export class ScreenerPage {
     return cols;
   });
 
+  /** A checkbox per match, for Add to watchlist (REQ-UNIV-SCR-19). */
+  private readonly pickColumn: TableColumn<ScreenRow> = {
+    key: 'pick',
+    label: msg('Pick'),
+    sortable: false,
+    searchable: false,
+    help: false,
+    mobile: 'inline',
+    value: (row) => this.isPicked(row.ticker),
+  };
+
   protected readonly rowKey = (r: ScreenRow) => r.ticker;
   protected readonly day = (v: string) => formatDate(v);
 
@@ -227,6 +255,68 @@ export class ScreenerPage {
       'This screen starts from {candidates} candidates, more than the limit of {max}. Narrow it: start from a universe, or pick asset classes, sectors, exchanges, a minimum price or a minimum dollar volume.',
       { candidates: formatNumber(z.candidates), max: formatNumber(z.max_candidates) },
     );
+  });
+
+  /**
+   * Why nothing matched (REQ-UNIV-SCR-25): nothing fit the starting rules,
+   * or the filter that removed the most candidates on its own.
+   */
+  protected readonly emptyReason = computed(() => {
+    const r = this.result();
+    if (!r || r.matched > 0) return '';
+    if (r.candidates === 0) {
+      return t(
+        'Nothing fits the starting rules on this date. Widen the asset classes, sectors, exchanges, minimum price or minimum dollar volume, or start from another universe.',
+      );
+    }
+    const top = (r.filter_drops ?? [])[0];
+    if (!top || top.removed === 0) return t('Loosen a filter, or start from more instruments.');
+    const label = this.metricList().find((m) => m.id === top.metric)?.label ?? top.metric;
+    return t(
+      'The filter on {metric} removes the most: {removed} of {candidates} candidates on its own. Loosen it first.',
+      {
+        metric: label,
+        removed: formatNumber(top.removed),
+        candidates: formatNumber(r.candidates),
+      },
+    );
+  });
+
+  /** Data older than it should be (REQ-UNIV-SCR-14), in the trader's words. */
+  protected readonly staleNotes = computed(() => {
+    const r = this.result();
+    if (!r) return [];
+    const out: string[] = [];
+    const stale = r.stale ?? [];
+    if (stale.includes('bars') && r.last_bar_date && r.last_session) {
+      out.push(
+        t(
+          'The newest prices here are from {bar}, before the last closed session on {session}. Update prices to see current values.',
+          { bar: formatDate(r.last_bar_date), session: formatDate(r.last_session) },
+        ),
+      );
+    }
+    if (stale.includes('statements') && r.last_statement_date) {
+      out.push(
+        t(
+          'The newest company figures here are for the period that ended {date}. Newer ones may be missing.',
+          { date: formatDate(r.last_statement_date) },
+        ),
+      );
+    }
+    return out;
+  });
+
+  /** "Prices to 31 Dec 2024. Company figures to 30 Sep 2024." */
+  protected readonly freshness = computed(() => {
+    const r = this.result();
+    if (!r) return '';
+    const parts: string[] = [];
+    if (r.last_bar_date) parts.push(t('Prices to {date}.', { date: formatDate(r.last_bar_date) }));
+    if (r.last_statement_date) {
+      parts.push(t('Company figures to {date}.', { date: formatDate(r.last_statement_date) }));
+    }
+    return parts.join(' ');
   });
 
   protected readonly jobNote = computed(() => {
@@ -370,6 +460,53 @@ export class ScreenerPage {
       // The error interceptor already showed the API's message.
     } finally {
       this.cancelling.set(false);
+    }
+  }
+
+  // ---- matches: pick, export, add to a watchlist -----------------------------------------
+
+  protected isPicked(ticker: string): boolean {
+    return this.picked().has(ticker);
+  }
+
+  protected pick(ticker: string, on: boolean): void {
+    const next = new Set(this.picked());
+    if (on) next.add(ticker);
+    else next.delete(ticker);
+    this.picked.set(next);
+  }
+
+  /** Save the matches with every shown column as CSV, formula cells escaped. */
+  protected download(): void {
+    const r = this.result();
+    if (!r) return;
+    const blob = new Blob([screenCsv(r, this.metricList())], { type: 'text/csv;charset=utf-8' });
+    saveFile(this.doc, { blob, filename: screenFileName(this.screenName(), r.as_of) });
+  }
+
+  /** Add the picked matches, or all of them, to the chosen watchlist in one call. */
+  protected async addToWatchlist(all: boolean): Promise<void> {
+    const r = this.result();
+    const id = this.watchlistId();
+    if (!r || !id) return;
+    const tickers = all ? r.rows.map((row) => row.ticker) : [...this.picked()];
+    if (!tickers.length) return;
+    this.adding.set(true);
+    try {
+      const out = await this.watchlistsApi.addTickers(id, { tickers });
+      const name = out.watchlist.name;
+      this.toasts.success(
+        out.added === 0
+          ? t('{name} already holds them all.', { name })
+          : out.added === 1
+            ? t('Added 1 name to {name}.', { name })
+            : t('Added {n} names to {name}.', { n: formatNumber(out.added), name }),
+      );
+      if (!all) this.picked.set(new Set());
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.adding.set(false);
     }
   }
 

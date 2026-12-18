@@ -14,6 +14,11 @@ machine: ``ci-linux`` for the GitHub runner, ``local-<system>`` for a PC.
 - ``tick_20_strategies`` and ``tick_20_portfolios`` fail it past 1.25 times
   and warn past 5 seconds (REQ-OPS-PERF-2).
 - ``ingest`` fails it past 1.5 times (REQ-DATA-STORE-16).
+- ``screener`` (every screen metric on 5,000 synthetic tickers,
+  ``tools/screener_bench.py``) fails it past 1.5 times its baseline and
+  warns past 2 seconds (REQ-UNIV-SCR-12). Its CI baseline (about 36 s)
+  is far over that budget, mostly the ``setup_*`` metrics, so it warns
+  until they are made set based.
 - ``risk``, ``tickets``, ``registry`` and the two ``preview`` cases only
   warn, past 1.5 times or past their own budget (REQ-PORT-RULE-23,
   REQ-EXEC-TKT-17, REQ-STRAT-LIM-10, REQ-EXEC-MAN-19, owner decision
@@ -135,6 +140,12 @@ def _ingest() -> float:
     return bench_ingest(300, history_days=260, runs=3)["seconds"]
 
 
+def _screener() -> float:
+    from tools.screener_bench import metrics_seconds
+
+    return metrics_seconds(5000, 300, repeat=3)
+
+
 def _risk() -> float:
     from tools.benchmark import bench_risk
 
@@ -216,6 +227,7 @@ CASES: tuple[Case, ...] = (
     Case("tick_20_portfolios", 1.25, blocks=True, budget=5.0, measure=_tick_20_portfolios),
     Case("tick_full", 1.5, blocks=False, budget=300.0, measure=_tick_full),
     Case("ingest", 1.5, blocks=True, budget=None, measure=_ingest),
+    Case("screener", 1.5, blocks=True, budget=2.0, measure=_screener),  # REQ-UNIV-SCR-12
     Case("risk", 1.5, blocks=False, budget=1.0, measure=_risk),
     Case("tickets", 1.5, blocks=False, budget=2.0, measure=_tickets),
     Case("registry", 1.5, blocks=False, budget=1.0, measure=_registry),
