@@ -682,6 +682,8 @@ def main(argv: Sequence[str] | None = None, *, prog: str | None = None) -> int:
     parser.add_argument("--html", type=Path, default=None, help="write an HTML page")
     args = parser.parse_args(argv)
 
+    from stonks.app.errors import ValidationError
+    from stonks.app.fair_tests import SignalWindow, counted_signals
     from stonks.config import load_settings
     from stonks.lab.catalog import resolve_strategy
     from stonks.lab.dataset import LabDataset
@@ -691,10 +693,8 @@ def main(argv: Sequence[str] | None = None, *, prog: str | None = None) -> int:
 
     tickers = [t.strip() for t in args.tickers.split(",") if t.strip()]
     strategy = resolve_strategy(args.strategy)(json.loads(args.params))
-    lake_path = (
-        args.lake or (load_settings(args.config) if args.config else load_settings()).lake.path
-    )
-    with DuckDBLake(lake_path, read_only=True) as lake:
+    settings = load_settings(args.config) if args.config else load_settings()
+    with DuckDBLake(args.lake or settings.lake.path, read_only=True) as lake:
         start, end = args.start, args.end
         if start is None or end is None:
             row = lake.sql(
@@ -707,19 +707,32 @@ def main(argv: Sequence[str] | None = None, *, prog: str | None = None) -> int:
                 parser.error("no bars for those tickers at that interval")
             start = start or pd.Timestamp(row["lo"]).date()
             end = end or pd.Timestamp(row["hi"]).date()
-        dataset = LabDataset(
-            lake=lake,
-            universe=tickers,
-            start=start,
-            end=end,
-            interval=Interval.parse(args.interval),
-        )
-        ic = signal_ic(strategy, dataset, args.horizons, args.every_bars, max_workers=args.workers)
-        events = (
-            event_study(strategy, dataset, dataset.full_window, max_workers=args.workers)
-            if args.events
-            else None
-        )
+        window = SignalWindow(universe=tickers, start=start, end=end, interval=args.interval)
+        try:
+            with counted_signals(settings, strategy, window) as (window, watch):
+                if window.end < end:
+                    print(
+                        f"The window ends on {window.end}: "
+                        "later months are kept back for the final check."
+                    )
+                dataset = LabDataset(
+                    lake=lake,
+                    universe=tickers,
+                    start=window.start,
+                    end=window.end,
+                    interval=Interval.parse(args.interval),
+                )
+                ic = signal_ic(
+                    strategy, dataset, args.horizons, args.every_bars, max_workers=args.workers
+                )
+                events = (
+                    event_study(strategy, dataset, dataset.full_window, max_workers=args.workers)
+                    if args.events
+                    else None
+                )
+                watch.show()
+        except ValidationError as exc:
+            parser.error(str(exc))
     print(_summary(ic))
     if events is not None:
         print(events.summary())
