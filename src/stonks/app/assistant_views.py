@@ -654,6 +654,20 @@ class FeedbackSet(CamelIn):
     share_for_review: bool = False
 
 
+class JournalSave(CamelIn):
+    """Save an answer to the journal on one ticker or one of your playbooks (CHAT-MSG-10)."""
+
+    ticker: str | None = Field(default=None, min_length=1, max_length=64)
+    playbook_id: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class JournalSavedView(Camel):
+    note_id: str
+    subject_kind: Literal["ticker", "playbook"]
+    subject: str
+    subject_name: str
+
+
 class ToolResultView(Camel):
     tool_call_id: str
     content: Any

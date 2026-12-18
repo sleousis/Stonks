@@ -180,6 +180,7 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
               [readKey]="m.key"
               [lang]="voiceLang(markdown())"
               [link]="link()"
+              [journalId]="canJournal() ? m.id : null"
               (act)="act.emit($event)"
               (regenerateWith)="regenerateWith.emit($event)"
               (feedback)="feedback.emit($event)"
@@ -292,6 +293,8 @@ export class MessageAnswer {
   readonly otherModels = input<readonly OtherModel[]>([]);
   /** A link that opens the chat at this answer (CHAT-MSG-15). */
   readonly link = input<string | null>(null);
+  /** Save to journal shows under the answer (CHAT-MSG-10). */
+  readonly canJournal = input(false);
 
   readonly endingAct = output<Exclude<EndingAction, null>>();
   readonly act = output<MessageAction>();

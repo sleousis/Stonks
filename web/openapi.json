@@ -20592,6 +20592,72 @@
         "title": "JournalNoteView",
         "type": "object"
       },
+      "JournalSave": {
+        "additionalProperties": false,
+        "description": "Save an answer to the journal on one ticker or one of your playbooks (CHAT-MSG-10).",
+        "properties": {
+          "playbookId": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playbookid"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticker"
+          }
+        },
+        "title": "JournalSave",
+        "type": "object"
+      },
+      "JournalSavedView": {
+        "properties": {
+          "noteId": {
+            "title": "Noteid",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "subjectKind": {
+            "enum": [
+              "ticker",
+              "playbook"
+            ],
+            "title": "Subjectkind",
+            "type": "string"
+          },
+          "subjectName": {
+            "title": "Subjectname",
+            "type": "string"
+          }
+        },
+        "required": [
+          "noteId",
+          "subjectKind",
+          "subject",
+          "subjectName"
+        ],
+        "title": "JournalSavedView",
+        "type": "object"
+      },
       "JournalTradeDetailView": {
         "description": "A whole trade: every leg and its review.",
         "properties": {
@@ -49953,6 +50019,127 @@
         "title": "StyleExposureSettings",
         "type": "object"
       },
+      "SubjectNoteSourceView": {
+        "description": "Stonks data a figure in the saved answer was checked against.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO UTC time of that data, when known",
+            "title": "As Of"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "key",
+          "as_of"
+        ],
+        "title": "SubjectNoteSourceView",
+        "type": "object"
+      },
+      "SubjectNoteView": {
+        "description": "A note on a ticker or a playbook, such as an assistant answer saved\nwith Save to journal (CHAT-MSG-10).",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO UTC time of the newest data the note rests on",
+            "title": "As Of"
+          },
+          "body": {
+            "description": "markdown, as the assistant wrote it",
+            "title": "Body",
+            "type": "string"
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SubjectNoteSourceView"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "subject": {
+            "description": "the ticker, or the playbook id",
+            "title": "Subject",
+            "type": "string"
+          },
+          "subject_kind": {
+            "enum": [
+              "ticker",
+              "playbook"
+            ],
+            "title": "Subject Kind",
+            "type": "string"
+          },
+          "subject_name": {
+            "description": "the ticker, or the playbook's name",
+            "title": "Subject Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "subject_kind",
+          "subject",
+          "subject_name",
+          "body",
+          "sources",
+          "as_of",
+          "created_at"
+        ],
+        "title": "SubjectNoteView",
+        "type": "object"
+      },
       "SubscribeRequest": {
         "additionalProperties": false,
         "properties": {
@@ -64296,6 +64483,105 @@
           "assistant"
         ],
         "x-permission": "data.read"
+      }
+    },
+    "/api/assistant/messages/{message_id}/journal": {
+      "post": {
+        "description": "Save the whole answer as a journal note on one ticker or one of your\nplaybooks, with the sources its figures were checked against and the\nas-of time of that data (CHAT-MSG-10).",
+        "operationId": "saveAssistantAnswerToJournal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "title": "Message Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JournalSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalSavedView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save To Journal",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "portfolio.manage"
       }
     },
     "/api/assistant/messages/{message_id}/regenerate": {
@@ -87868,6 +88154,206 @@
         "tags": [
           "journal"
         ]
+      }
+    },
+    "/api/journal/notes": {
+      "get": {
+        "description": "Your notes on tickers and playbooks, newest first, such as answers\nsaved from the assistant. Give a ticker or a playbook for its notes only.",
+        "operationId": "listJournalNotes",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ticker",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ticker"
+            }
+          },
+          {
+            "in": "query",
+            "name": "playbook_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Playbook Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SubjectNoteView"
+                  },
+                  "title": "Response Listjournalnotes",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Journal Notes",
+        "tags": [
+          "journal"
+        ]
+      }
+    },
+    "/api/journal/notes/{note_id}": {
+      "delete": {
+        "description": "Delete one of your notes.",
+        "operationId": "deleteJournalNote",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "pattern": "^jnote_[0-9a-f]{16}$",
+              "title": "Note Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Journal Note",
+        "tags": [
+          "journal"
+        ],
+        "x-permission": "portfolio.manage"
       }
     },
     "/api/journal/orphaned-reviews": {

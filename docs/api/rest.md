@@ -94,6 +94,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/assistant/mentions` | Search Mentions | sign-in |  | [MentionPage](#mentionpage) |
 | POST | `/api/assistant/messages/{message_id}/branch-to-new` | Branch To New | `data.read` |  | [ConversationView](#conversationview) |
 | PUT | `/api/assistant/messages/{message_id}/feedback` | Set Feedback | `data.read` | [FeedbackSet](#feedbackset) | [MessageView](#messageview) |
+| POST | `/api/assistant/messages/{message_id}/journal` | Save To Journal | `portfolio.manage` | [JournalSave](#journalsave) | [JournalSavedView](#journalsavedview) |
 | POST | `/api/assistant/messages/{message_id}/regenerate` | Regenerate | `data.read` | [RegenerateRequest](#regeneraterequest) | [TurnAccepted](#turnaccepted) |
 | GET | `/api/assistant/model` | Model Slot | sign-in |  | [ModelSlotView](#modelslotview) |
 | POST | `/api/assistant/model/admin` | Admin Model | `settings.manage` | [ModelAdminAction](#modeladminaction) | [ModelSlotView](#modelslotview) |
@@ -494,6 +495,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | DELETE | `/api/journal/images/{image_id}` | Delete Journal Image | `portfolio.manage` |  |  |
 | GET | `/api/journal/labels` | List Journal Labels | sign-in |  | [JournalLabelsView](#journallabelsview) |
 | GET | `/api/journal/mistakes` | List Costly Mistakes | sign-in |  | [MistakeFlagsView](#mistakeflagsview) |
+| GET | `/api/journal/notes` | List Journal Notes | sign-in |  | list[[SubjectNoteView](#subjectnoteview)] |
+| DELETE | `/api/journal/notes/{note_id}` | Delete Journal Note | `portfolio.manage` |  |  |
 | GET | `/api/journal/orphaned-reviews` | List Orphaned Journal Reviews | sign-in |  | [Page_OrphanedReviewView_](#page_orphanedreviewview_) |
 | GET | `/api/journal/playbooks` | List Playbooks | sign-in |  | [Page_PlaybookView_](#page_playbookview_) |
 | POST | `/api/journal/playbooks` | Create Playbook | `portfolio.manage` | [PlaybookCreate](#playbookcreate) | [PlaybookView](#playbookview) |
@@ -5242,6 +5245,24 @@ Tags and mistakes already used in the portfolio, for suggestions.
 | `note` | string | yes |  |
 | `order_client_id` | string | yes |  |
 | `updated_at` | string | yes |  |
+
+### JournalSave
+
+Save an answer to the journal on one ticker or one of your playbooks (CHAT-MSG-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `playbookId` | string \| null | no |  |
+| `ticker` | string \| null | no |  |
+
+### JournalSavedView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `noteId` | string | yes |  |
+| `subject` | string | yes |  |
+| `subjectKind` | "ticker" \| "playbook" | yes |  |
+| `subjectName` | string | yes |  |
 
 ### JournalTradeDetailView
 
@@ -11038,6 +11059,33 @@ What this server lets the Studio do.
 |-------|------|----------|-------------|
 | `max_abs_exposure` | number \| null | no |  |
 | `styles` | list["momentum" \| "size" \| "value" \| "volatility"] | no |  |
+
+### SubjectNoteSourceView
+
+Stonks data a figure in the saved answer was checked against.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | string \| null | yes | ISO UTC time of that data, when known |
+| `key` | string | yes |  |
+| `tool` | string | yes |  |
+
+### SubjectNoteView
+
+A note on a ticker or a playbook, such as an assistant answer saved with Save to journal (CHAT-MSG-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | string \| null | yes | ISO UTC time of the newest data the note rests on |
+| `body` | string | yes | markdown, as the assistant wrote it |
+| `conversation_id` | string \| null | no |  |
+| `created_at` | string | yes |  |
+| `id` | string | yes |  |
+| `message_id` | integer \| null | no |  |
+| `sources` | list[[SubjectNoteSourceView](#subjectnotesourceview)] | yes |  |
+| `subject` | string | yes | the ticker, or the playbook id |
+| `subject_kind` | "ticker" \| "playbook" | yes |  |
+| `subject_name` | string | yes | the ticker, or the playbook's name |
 
 ### SubscribeRequest
 

@@ -155,6 +155,7 @@ export function messageActionEntry(message: HTMLElement): HTMLElement | null {
               (endingAct)="ending(m, $event)"
               [otherModels]="otherModels()"
               [link]="linkTo(m)"
+              [canJournal]="canJournal()"
               (act)="action(m, $event)"
               (regenerateWith)="action(m, 'regenerate', $event)"
               (feedback)="feedback(m, $event)"
@@ -239,6 +240,8 @@ export function messageActionEntry(message: HTMLElement): HTMLElement | null {
 export class Transcript {
   protected readonly session = inject(ChatSession);
   protected readonly status = inject(STATUS_PORT);
+  /** Save to journal under answers: a trader or an admin (CHAT-MSG-10). */
+  protected readonly canJournal = computed(() => this.status.canWriteJournal?.() ?? false);
   private readonly model = inject(MODEL_PORT);
   private readonly announcer = inject(ANNOUNCER);
   private readonly confirm = inject(ConfirmService, { optional: true });

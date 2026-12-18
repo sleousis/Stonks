@@ -115,6 +115,12 @@ def _seed(state: SqliteState, uid: str) -> None:
             [uid, TS, TS],
         ),
         (
+            "INSERT INTO journal_subject_notes (id, owner_id, subject_kind, subject, body,"
+            " created_by, created_at) VALUES ('jnote_1', ?, 'ticker', 'AAPL.US',"
+            " 'a saved answer', ?, ?)",
+            [uid, f"user:{uid}", TS],
+        ),
+        (
             "INSERT INTO journal_notes (portfolio_id, order_client_id, note, created_at,"
             " updated_at, author) VALUES ('pf_t', 'o_done', 'my cousin said so', ?, ?, ?)",
             [TS, TS, f"user:{uid}"],
@@ -274,6 +280,10 @@ def test_deletion_erases_reviews_playbooks_imports_and_flow_notes(db, tmp_path):
             assert n == 0, table
         assert (
             _count(state, "SELECT COUNT(*) FROM journal_playbooks WHERE owner_id = ?", [uid]) == 0
+        )
+        assert (
+            _count(state, "SELECT COUNT(*) FROM journal_subject_notes WHERE owner_id = ?", [uid])
+            == 0
         )
         assert _count(state, "SELECT COUNT(*) FROM statement_imports WHERE user_id = ?", [uid]) == 0
         flow = state.sql("SELECT note, amount FROM portfolio_cash_flows")[0]
