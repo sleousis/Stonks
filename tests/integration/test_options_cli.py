@@ -91,3 +91,17 @@ def test_ingest_chain_strategies_and_backtest(data_dir):
 def test_ingest_reports_failures(data_dir):
     result = run("ingest", "--underlyings", "NOPE.US", "--source", "synthetic")
     assert result.exit_code == 0 and "failed 1" in result.output and "NOPE.US" in result.output
+
+
+def test_chain_says_stale_and_flat_and_iv_history_shows(data_dir):
+    """REQ-ADV-OPTDATA-10, -14 and REQ-ADV-OPTPRICE-11 at the terminal."""
+    assert run("ingest", "--underlyings", "X.US", "--source", "synthetic").exit_code == 0
+    shown = run("chain", "X.US", "--as-of", DAYS[5].isoformat())
+    assert shown.exit_code == 0, shown.output
+    assert "Stale: quotes from" in shown.output
+    assert "Priced at a flat 0.00% interest rate" in shown.output
+
+    hist = run("iv-history", "X.US", "--as-of", DAYS[-1].isoformat())
+    assert hist.exit_code == 0, hist.output
+    assert "IV rank" in hist.output and "30" in hist.output
+    assert run("iv-history", "NOPE.US").exit_code != 0

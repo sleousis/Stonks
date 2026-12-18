@@ -215,6 +215,13 @@ import { ResearchOnly } from '../../shared/ui/research-only';
                   | t
               }}
             </p>
+          } @else if (!r.evidence) {
+            <p class="warn callout" data-tone="warn" role="note">
+              {{
+                'Not evidence yet: this window holds {days} days of real option quotes, and a result needs {min}. Chain history is only collected from now on.'
+                  | t: { days: r.real_quote_days ?? 0, min: r.min_real_quote_days ?? 0 }
+              }}
+            </p>
           }
           <dl class="figures">
             <div>

@@ -2111,13 +2111,17 @@ class DuckDBLake:
         status: str,
         error: str | None = None,
         error_detail: str | None = None,
+        *,
+        rows_written: int | None = None,
     ) -> None:
+        """Close the run. ``rows_written`` is what it stored, when the kind
+        counts rows (option quotes, REQ-ADV-OPTDATA-17)."""
         try:
             self.con.execute(
                 """
                 UPDATE ingest_runs
                    SET finished_at = ?, tickers_ok = ?, tickers_failed = ?, status = ?,
-                       error = ?, error_detail = ?
+                       error = ?, error_detail = ?, rows_written = ?
                  WHERE id = ?
                 """,
                 [
@@ -2127,6 +2131,7 @@ class DuckDBLake:
                     status,
                     error,
                     error_detail,
+                    rows_written,
                     run_id,
                 ],
             )

@@ -101,7 +101,7 @@ uv run stonks report [--backtest <job-or-strategy> --start ... --end ...]
 uv run stonks tca summary|journal|order|note|edit-note|refresh   # transaction costs and the trade journal
 uv run stonks journal trades|show|review|calendar|breakdown|mistakes|playbooks|playbook-add|playbook-edit|labels   # round trips, R, P&L calendar (docs/journal.md)
 uv run stonks tca intraday [--by order|sleeve|...] | calibrate --interval 1m --end YYYY-MM-DD [--out F]   # intraday TCA, proposed cost block (never applied)
-uv run stonks options ingest|chain|strategies|backtest [--validate]   # options research (Phase 17), nothing trades
+uv run stonks options ingest|chain|iv-history|strategies|backtest [--validate]   # options research (Phase 17), nothing trades
 uv run stonks orders place|preview|change|cancel|list [--user E]   # manual orders through every check
 uv run stonks algos list|show|set|clear|parents | plan preview|confirm   # execution algos and the rebalancing planner (docs/execution-algos.md)
 uv run stonks tickets list|show|approve|reject [--user E]   # order tickets; approve asks you to type APPROVE TICKETS

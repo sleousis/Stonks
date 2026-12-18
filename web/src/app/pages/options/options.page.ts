@@ -292,6 +292,14 @@ export class OptionsPage {
         });
   }
 
+  /** A chain more than three trading days old says so (REQ-ADV-OPTDATA-14). */
+  protected staleLine(asOf: string, days: number): string {
+    return t('These quotes are from {date}, {n} trading days ago. Prices may have moved since.', {
+      date: formatDate(asOf),
+      n: days,
+    });
+  }
+
   protected pickStructure(name: string): void {
     const s = this.structures.hasValue()
       ? this.structures.value().find((x) => x.name === name)

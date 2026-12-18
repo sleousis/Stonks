@@ -209,6 +209,29 @@ describe('OptionsPage', () => {
     expect(panel.textContent).toContain('at or below what using the option now is worth');
   });
 
+  it('says nothing about age or rates for a fresh chain on Treasury yields', async () => {
+    await open();
+    const section = panel('Chain');
+    expect(section.textContent).not.toContain('These quotes are from');
+    expect(section.querySelector('.pricing-note')).toBeNull();
+  });
+
+  it('marks a stale chain and a flat interest rate', async () => {
+    chain = {
+      ...CHAIN,
+      stale: true,
+      trading_days_old: 5,
+      pricing_note: 'Priced at a flat 0.00% interest rate: no Treasury yields are stored.',
+    };
+    await open();
+    const section = panel('Chain');
+    expect(section.textContent).toContain('These quotes are from');
+    expect(section.textContent).toContain('5 trading days ago');
+    expect(section.querySelector('.pricing-note')!.textContent).toContain(
+      'Vols and Greeks here use a flat interest rate',
+    );
+  });
+
   it('asks for another date and expiry, and switches to puts only', async () => {
     await open();
     const chain = panel('Chain');

@@ -145,6 +145,9 @@ def test_backtest_job_with_validation(client):
     }
     assert r["verdict"] in ("passed", "failed")
     assert r["verdict"] == ("passed" if all(v["passed"] for v in r["validation"]) else "failed")
+    # generated chains only: never evidence, whatever the checks say (REQ-ADV-OPTDATA-12)
+    assert r["real_quote_days"] == 0 and r["min_real_quote_days"] == 60
+    assert r["evidence"] is False and r["evidence_note"].startswith("Not evidence yet: UP.US")
 
 
 def test_backtest_requests_are_checked_before_queueing(client):
@@ -286,3 +289,20 @@ def test_volatility_term_structure_skew_and_expected_move(client):
     assert client.get("/api/options/volatility/NOPE.US", headers=AUTH).status_code == 404
     bad = client.get("/api/options/volatility/UP.US", params={"expiry": "2030-01-18"}, headers=AUTH)
     assert bad.status_code == 404
+
+
+def test_a_chain_says_how_old_it_is_and_how_it_was_priced(client):
+    """REQ-ADV-OPTDATA-14 and REQ-ADV-OPTPRICE-11: the seeded chain is many
+    trading days old, and the lake has no Treasury yields."""
+    chain = client.get(
+        "/api/options/chains/UP.US", params={"as_of": "2026-01-30"}, headers=AUTH
+    ).json()
+    assert chain["as_of"] == "2026-01-30"
+    assert chain["stale"] is True and chain["trading_days_old"] > 3
+    assert chain["pricing_note"].startswith("Priced at a flat 0.00% interest rate")
+    payoff = client.post(
+        "/api/options/payoff",
+        json={"underlying": "UP.US", "as_of": "2026-01-30", "structure": "bull_call_spread"},
+        headers=AUTH,
+    ).json()
+    assert payoff["stale"] is True and payoff["pricing_note"] == chain["pricing_note"]

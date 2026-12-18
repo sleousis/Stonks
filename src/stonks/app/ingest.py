@@ -151,9 +151,9 @@ class IngestStart(IngestRequest):
 
 
 class IngestQualityView(BaseModel):
-    """A bar run's quality summary (``ingest_runs.quality_json``,
+    """A run's quality summary (``ingest_runs.quality_json``,
     REQ-DATA-ING-9): what was checked, set aside and warned about, and which
-    tickers a fallback supplier served."""
+    tickers a fallback supplier served. An option run fills the quote counts."""
 
     bars_checked: int = 0
     bars_quarantined: int = 0
@@ -164,6 +164,10 @@ class IngestQualityView(BaseModel):
     warned_tickers: list[str] = []
     #: Ticker to the fallback source that supplied it.
     supplied_by: dict[str, str] = {}
+    #: Option runs: chain quotes checked and flagged as crossed, one-sided
+    #: or below intrinsic (``reasons`` counts them by flag, REQ-ADV-OPTDATA-11).
+    quotes_checked: int = 0
+    quotes_flagged: int = 0
 
     @classmethod
     def parse(cls, raw: Any) -> IngestQualityView | None:
@@ -190,8 +194,11 @@ class IngestRunView(BaseModel):
     error: str | None
     #: The raw vendor error, for admins only (``None`` for everyone else).
     error_detail: str | None = None
-    #: Bar runs only: the run's quality summary (REQ-DATA-ING-9).
+    #: Bar and option runs: the run's quality summary (REQ-DATA-ING-9).
     quality: IngestQualityView | None = None
+    #: Rows the run stored, when its kind counts them (option quotes,
+    #: REQ-ADV-OPTDATA-17).
+    rows_written: int | None = None
 
     @field_validator("started_at", "finished_at")
     @classmethod
@@ -209,7 +216,7 @@ class IngestResultView(BaseModel):
     status: str
     tickers_ok: int
     tickers_failed: int
-    #: Bar runs only: the run's quality summary (REQ-DATA-ING-9).
+    #: Bar and option runs: the run's quality summary (REQ-DATA-ING-9).
     quality: IngestQualityView | None = None
 
 
@@ -403,6 +410,12 @@ class IngestService:
         """End-of-day option chains (forward only, ADV2) of the named
         underlyings, or of every held and watched one (ADV3). One
         ``ingest_runs`` row with the underlyings that loaded and failed."""
+        from stonks.options.data.budget import (
+            estimate_calls,
+            options_budget,
+            request_cost,
+            store_spent,
+        )
         from stonks.options.ingest import OptionIngestResult, ingest_option_quotes
         from stonks.options.snapshot import snapshot_underlyings
 
@@ -413,21 +426,38 @@ class IngestService:
             with self._ctx.state() as state:
                 tickers = list(snapshot_underlyings(state))
         source = self._ctx.build_source(request.source)
+        settings = self._ctx.settings
+        with self._ctx.state() as state:
+            # the backfill's daily allowance meters this run too (REQ-ADV-OPTDATA-15)
+            budget = options_budget(settings, source, state)
         with self._ctx.lake() as lake:
             if not tickers:
                 run_id = lake.open_ingest_run(source.source_id, "options")
-                lake.close_ingest_run(run_id, 0, 0, "ok")
+                lake.close_ingest_run(run_id, 0, 0, "ok", rows_written=0)
                 return [], OptionIngestResult(run_id=run_id, status="ok", rows=0)
-            return tickers, ingest_option_quotes(
-                source,
-                lake,
-                tickers,
-                since=request.since,
-                until=request.until,
-                max_expiry_days=365,
-                strike_band=0.3,
-                stop=stop,
-            )
+            try:
+                result = ingest_option_quotes(
+                    source,
+                    lake,
+                    tickers,
+                    since=request.since,
+                    until=request.until,
+                    max_expiry_days=365,
+                    strike_band=0.3,
+                    stop=stop,
+                    budget=budget,
+                    calls_needed=estimate_calls(
+                        len(tickers),
+                        request.since,
+                        request.until,
+                        cost_per_request=request_cost(settings, source.source_id),
+                    ),
+                )
+            finally:
+                if budget is not None:
+                    with self._ctx.state() as state:
+                        store_spent(budget, state)
+            return tickers, result
 
     def sources(self, principal: Principal | None = None) -> list[DataSourceInfo]:
         """Every data source the registry knows and whether it is usable.

@@ -4746,12 +4746,14 @@ One index the picker can offer.
 
 ### IngestQualityView
 
-A bar run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what was checked, set aside and warned about, and which tickers a fallback supplier served.
+A run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what was checked, set aside and warned about, and which tickers a fallback supplier served. An option run fills the quote counts.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `bars_checked` | integer | no |  |
 | `bars_quarantined` | integer | no |  |
+| `quotes_checked` | integer | no |  |
+| `quotes_flagged` | integer | no |  |
 | `reasons` | dict[str, integer] | no |  |
 | `supplied_by` | dict[str, string] | no |  |
 | `warned_tickers` | list[string] | no |  |
@@ -4778,6 +4780,7 @@ A bar run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what
 | `id` | integer | yes |  |
 | `kind` | string | yes |  |
 | `quality` | [IngestQualityView](#ingestqualityview) \| null | no |  |
+| `rows_written` | integer \| null | no |  |
 | `source` | string | yes |  |
 | `started_at` | date-time | yes |  |
 | `status` | string \| null | yes |  |
@@ -6544,9 +6547,12 @@ An objective a lab request can name in ``objective``.
 | `expiries` | list[date] | yes |  |
 | `expiry` | date \| null | no |  |
 | `models` | list[string] | yes |  |
+| `pricing_note` | string \| null | no |  |
 | `rows` | list[[OptionChainRow](#optionchainrow)] | yes |  |
 | `spot` | number \| null | no |  |
+| `stale` | boolean | no |  |
 | `synthetic` | boolean | yes |  |
+| `trading_days_old` | integer | no |  |
 | `underlying` | string | yes |  |
 
 ### OptionGreekLimitsSettings
@@ -6602,11 +6608,14 @@ An objective a lab request can name in ``objective``.
 | `max_gain` | number \| null | no |  |
 | `max_loss` | number \| null | no |  |
 | `points` | list[[PayoffPointView](#payoffpointview)] | yes |  |
+| `pricing_note` | string \| null | no |  |
 | `spot` | number | yes |  |
+| `stale` | boolean | no |  |
 | `stress` | [StressGridView](#stressgridview) \| null | no |  |
 | `structure` | string | yes |  |
 | `synthetic` | boolean | yes |  |
 | `today` | list[[PayoffPointView](#payoffpointview)] \| null | no |  |
+| `trading_days_old` | integer | no |  |
 | `underlying` | string | yes |  |
 | `value_date` | date \| null | no |  |
 
@@ -6702,9 +6711,13 @@ At-the-money term structure, one expiry's skew and the expected move to each exp
 | `days` | integer | yes |  |
 | `end` | date | yes |  |
 | `equity` | list[[EquityPointView](#equitypointview)] | yes |  |
+| `evidence` | boolean | no |  |
+| `evidence_note` | string \| null | no |  |
 | `fills` | integer | yes |  |
 | `final_return` | number \| null | no |  |
 | `max_drawdown` | number \| null | no |  |
+| `min_real_quote_days` | integer | no |  |
+| `real_quote_days` | integer | no |  |
 | `rejected` | integer | yes |  |
 | `rejection_reasons` | dict[str, integer] | yes |  |
 | `sharpe` | number \| null | no |  |
@@ -8263,6 +8276,7 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | `oldest_quote` | date \| null | yes | The oldest option quote the figures rest on. Null without options. |
 | `option_positions` | integer | yes | Option positions in the book, priced or not. |
 | `portfolio_id` | string | yes |  |
+| `pricing_note` | string \| null | no | One line when the options are priced at the flat fallback rate because no recent Treasury yields are stored (REQ-ADV-OPTPRICE-11). |
 | `theta` | number | yes | Gain from one more calendar day (usually negative). |
 | `unknown` | list[string] | yes | Positions left out: no price, no quote, no usable vol or no FX rate. |
 | `vega` | number | yes | Gain when implied vol rises by one point. |

@@ -157,6 +157,19 @@
               {{ 'More columns' | t }}
             </button>
           </div>
+          @if (c.stale) {
+            <p class="callout" data-tone="warn" role="note">
+              {{ staleLine(c.as_of, c.trading_days_old ?? 0) }}
+            </p>
+          }
+          @if (c.pricing_note) {
+            <p class="pricing-note">
+              {{
+                'Vols and Greeks here use a flat interest rate: no recent Treasury yields are stored.'
+                  | t
+              }}
+            </p>
+          }
           <!-- Calls and puts mirrored around the strike. Shaded cells are in the money. -->
           <div
             class="chain-wrap"

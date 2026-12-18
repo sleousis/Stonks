@@ -9884,5 +9884,8 @@
   "Skew on {date}": "Ασυμμετρία στις {date}",
   "Too few quotes with a volatility to draw a skew.": "Πολύ λίγες τιμές με μεταβλητότητα για να σχεδιαστεί ασυμμετρία.",
   "Payoff chart": "Διάγραμμα απόδοσης",
-  "Breakeven price": "Τιμή νεκρού σημείου"
+  "Breakeven price": "Τιμή νεκρού σημείου",
+  "Not evidence yet: this window holds {days} days of real option quotes, and a result needs {min}. Chain history is only collected from now on.": "Δεν αποτελεί ακόμη τεκμήριο: αυτό το διάστημα έχει {days} ημέρες πραγματικών τιμών δικαιωμάτων, ενώ ένα αποτέλεσμα χρειάζεται {min}. Το ιστορικό των αλυσίδων συλλέγεται μόνο από εδώ και πέρα.",
+  "These quotes are from {date}, {n} trading days ago. Prices may have moved since.": "Αυτές οι τιμές είναι από {date}, πριν από {n} ημέρες συναλλαγών. Οι τιμές μπορεί να έχουν αλλάξει από τότε.",
+  "Vols and Greeks here use a flat interest rate: no recent Treasury yields are stored.": "Οι μεταβλητότητες και τα Greeks εδώ χρησιμοποιούν σταθερό επιτόκιο: δεν υπάρχουν αποθηκευμένες πρόσφατες αποδόσεις αμερικανικών κρατικών ομολόγων."
 }
