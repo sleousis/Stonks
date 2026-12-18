@@ -486,6 +486,17 @@ CASES: dict[str, Case] = {
     "list_studio_templates": _c("GET", "/api/studio/templates"),
     "get_rule_schema": _c("GET", "/api/studio/schema"),
     "validate_rule_spec": _c("POST", "/api/studio/spec/validate", lambda i: {"spec": _RULE}),
+    "get_flow_schema": _c("GET", "/api/studio/flow/schema"),
+    "get_block_catalogue": _c("GET", "/api/studio/blocks"),
+    "check_flow": _c("POST", "/api/studio/flow/check", lambda i: {"document": {"blocks": []}}),
+    "get_draft_flow": _c(
+        "GET", "/api/studio/drafts/{draft_id}/flow", lambda i: {"draft_id": i["draft"]}
+    ),
+    "get_strategy_flow": _c(
+        "GET",
+        "/api/studio/strategies/{strategy_id}/flow",
+        lambda i: {"strategy_id": "bah_active"},
+    ),
     "list_drafts": _c("GET", "/api/studio/drafts"),
     "get_draft": _c("GET", "/api/studio/drafts/{draft_id}", lambda i: {"draft_id": i["draft"]}),
     "list_draft_backtests": _c(
@@ -734,6 +745,16 @@ CASES: dict[str, Case] = {
     ),
     "update_draft": _c(
         "PATCH", "/api/studio/drafts/{draft_id}", lambda i: {"draft_id": i["draft"], "name": "y"}
+    ),
+    # an old revision answers 409 once permitted
+    "edit_draft_flow": _c(
+        "POST",
+        "/api/studio/drafts/{draft_id}/flow/edits",
+        lambda i: {
+            "draft_id": i["draft"],
+            "revision": "old",
+            "edits": [{"op": "set_text", "name": "y"}],
+        },
     ),
     # model versions (roadmap 22.6)
     "list_model_versions": _c(

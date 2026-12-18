@@ -61,7 +61,7 @@ class Role(StrEnum):
 def stored_role(role: Role | str) -> tuple[str, int]:
     """``(users.role, users.is_deputy)`` for ``role``. A deputy is stored as
     a viewer with a flag, so a query that reads ``role`` alone sees the role
-    with the fewest rights (migration ``125_deputy_role.sql``)."""
+    with the fewest rights (migration ``126_deputy_role.sql``)."""
     role = Role(role)
     return (Role.VIEWER.value, 1) if role is Role.DEPUTY else (role.value, 0)
 

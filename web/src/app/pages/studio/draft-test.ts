@@ -264,7 +264,7 @@ export class DraftTest {
   /** P1: say why it should work before the first lab run (a code draft says it in its class). */
   protected readonly hypothesisError = computed(() =>
     this.draft().kind === 'rule' && this.hypothesis().trim().length < MIN_HYPOTHESIS_CHARS
-      ? t('Write at least {count} characters: what edge it exploits and who pays.', {
+      ? t('Write at least {count} characters: what advantage it uses and who pays.', {
           count: MIN_HYPOTHESIS_CHARS,
         })
       : null,

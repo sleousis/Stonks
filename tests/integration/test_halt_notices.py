@@ -210,4 +210,5 @@ def test_a_trip_names_scope_kind_and_reason_and_no_amount(
         assert kind.replace("_", " ") in row["title"]
     assert "Tess live" in row["body"] and keeps in text
     assert hides not in text
-    assert row["deep_link"] == f"/ops/halts?halt={halt.id}"
+    # the Stop trading runbook, whose button opens this halt on /ops/halts
+    assert row["deep_link"] == f"/help/runbooks?halt={halt.id}#stop-trading"

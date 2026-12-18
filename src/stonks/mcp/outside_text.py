@@ -104,6 +104,7 @@ SOURCES: tuple[OutsideSource, ...] = (
         ("goal", "summary", "reason", "hypothesis", "premortem"),
     ),
     OutsideSource("/api/halts", "reasons people typed", ("reason", "clear_reason")),
+    OutsideSource("/api/schedule", "names people typed", ("actor_name",)),
     OutsideSource("/api/auth/users", "names people typed", ("display_name",)),
 )
 

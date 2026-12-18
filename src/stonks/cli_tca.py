@@ -262,11 +262,17 @@ def edit_note(
 
 @app.command("note-history")
 def note_history(
-    note_id: int = typer.Argument(..., help="the note id"), user: str | None = _USER
+    note_id: int = typer.Argument(..., help="the note id"),
+    user: str | None = _USER,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Every saved text of a note, newest first."""
     context, service = _service()
-    for v in _call(lambda: service.note_history(_who(context, user), note_id)):
+    versions = _call(lambda: service.note_history(_who(context, user), note_id))
+    if as_json:
+        print_json(versions)
+        return
+    for v in versions:
         console.print(f"version {v.version} by {v.saved_by} ({v.saved_at}): {v.note}", markup=False)
 
 

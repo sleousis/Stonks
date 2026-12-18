@@ -877,7 +877,11 @@ export class TaxPage {
 
   /** "AAPL.US split 4 for 1 on 4 Jun 2025". */
   protected action(a: TaxActionView): string {
-    const values = { ticker: a.ticker, value: formatNumber(a.per_share), day: formatDate(a.ex_date) };
+    const values = {
+      ticker: a.ticker,
+      value: formatNumber(a.per_share),
+      day: formatDate(a.ex_date),
+    };
     return a.kind === 'split'
       ? t('{ticker}: split, {value} new for each old share, on {day}', values)
       : t('{ticker}: dividend of {value} a share on {day}', values);

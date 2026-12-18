@@ -271,8 +271,19 @@ DERIVED_ABOUT: dict[str, str] = {
 }
 
 #: Reads never derived, whatever their annotations say: other people's
-#: details an admin sees (CHAT-MCP-5).
-KEPT_OUT_READS: frozenset[str] = frozenset({"list_signups"})
+#: details an admin sees (CHAT-MCP-5), and a strategy as blocks, which the
+#: assistant reads and changes only from stage 4 of the visual Studio
+#: (docs/design/visual-studio.md).
+KEPT_OUT_READS: frozenset[str] = frozenset(
+    {
+        "list_signups",
+        "get_block_catalogue",
+        "get_flow_schema",
+        "check_flow",
+        "get_draft_flow",
+        "get_strategy_flow",
+    }
+)
 
 #: Order tools: offered only when the envelope turns them on.
 ORDER_TOOLS: frozenset[str] = frozenset({"draft_order", "list_order_drafts"})
