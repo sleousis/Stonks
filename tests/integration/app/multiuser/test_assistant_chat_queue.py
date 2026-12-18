@@ -187,6 +187,16 @@ def test_chat_queue_12_an_edit_never_reruns_a_write_and_says_it_stands(
     client.patch(f"{API}/{cid}", json={"toolCategories": ["alerts"]}, headers=alice)
     first = _send(client, alice, cid, "alert me on UP", "c-00000001").json()
     _wait(app, first["turn"]["id"])
+    # a price alert waits on its preview card, so confirm it first
+    card = client.get(f"{API}/{cid}", headers=alice).json()["pendingInterrupt"]
+    assert card["toolCallId"] == "w1"
+    resumed = client.post(
+        f"/api/assistant/turns/{first['turn']['id']}/resume",
+        json={"interruptId": card["id"], "decision": "confirm"},
+        headers=alice,
+    )
+    assert resumed.status_code == 202, resumed.text
+    _wait(app, resumed.json()["turn"]["id"])
     assert bridge.finished.count("create_price_alert") == 1
 
     edit = _send(
@@ -224,3 +234,32 @@ def test_chat_queue_12_a_plain_message_has_no_standing_notice(app, client, peopl
     _wait(app, sent["turn"]["id"])
     detail = client.get(f"{API}/{cid}", headers=alice).json()
     assert not detail["messages"][-1]["meta"].get("notices")
+
+
+def test_chat_queue_12_the_standing_notice_stays_beside_the_disclaimer(
+    app, client, people, model, bridge
+):
+    alice = people["alice"]["headers"]
+    model.turns = [
+        Script(calls=(call("create_price_alert", {"ticker": "UP.US", "above": 10}, id="w1"),)),
+        Script(text="Alert set."),
+        Script(text="I would buy UP at this level."),
+    ]
+    cid = _chat(client, alice)
+    client.patch(f"{API}/{cid}", json={"toolCategories": ["alerts"]}, headers=alice)
+    first = _send(client, alice, cid, "alert me on UP", "c-00000001").json()
+    _wait(app, first["turn"]["id"])
+    card = client.get(f"{API}/{cid}", headers=alice).json()["pendingInterrupt"]
+    resumed = client.post(
+        f"/api/assistant/turns/{first['turn']['id']}/resume",
+        json={"interruptId": card["id"], "decision": "confirm"},
+        headers=alice,
+    )
+    _wait(app, resumed.json()["turn"]["id"])
+    edit = _send(
+        client, alice, cid, "should I buy UP?", "c-00000002", editOf=first["message"]["id"]
+    ).json()
+    _wait(app, edit["turn"]["id"])
+    answer = client.get(f"{API}/{cid}", headers=alice).json()["messages"][-1]
+    kinds = [n["kind"] for n in answer["meta"].get("notices") or []]
+    assert "standing_changes" in kinds and "disclaimer" in kinds

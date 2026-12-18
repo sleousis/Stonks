@@ -1714,7 +1714,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         if disclaimer.needs_disclaimer(state.text, drafted=bool(state.draft_ids)):
             # A draft or a buy or sell view repeats the first screen's line (CHAT-CONV-25).
             notice = {"kind": disclaimer.NOTICE_KIND, "messageId": mid, "data": {}}
-            meta["notices"] = [notice]
+            meta["notices"] = [*meta.get("notices", ()), notice]
             emit(ChatEvent("notice", notice, run_id=plan.turn_id))
         self.store.update_message(mid, meta=meta)
         if ending == "answered":
