@@ -32,14 +32,14 @@ ALTER TABLE strategy_reviews ADD COLUMN outcome TEXT NOT NULL DEFAULT 'passed'
     CHECK (outcome IN ('passed', 'watch', 'retire'));
 
 -- ---- status_changes gains 'review' ------------------------------------------
-CREATE TEMP TABLE _seq_122 AS SELECT name, seq FROM sqlite_sequence WHERE name = 'status_changes';
+CREATE TEMP TABLE _seq_125 AS SELECT name, seq FROM sqlite_sequence WHERE name = 'status_changes';
 
 DROP TRIGGER IF EXISTS strategies_status_audited;
 DROP TRIGGER IF EXISTS status_changes_no_update;
 DROP TRIGGER IF EXISTS status_changes_no_delete;
 DROP INDEX IF EXISTS idx_status_changes_strategy;
 
-CREATE TABLE status_changes_122 (
+CREATE TABLE status_changes_125 (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,
     strategy_id        TEXT,
     kind               TEXT NOT NULL DEFAULT 'status'
@@ -57,21 +57,21 @@ CREATE TABLE status_changes_122 (
     CHECK (kind <> 'review' OR strategy_id IS NOT NULL)
 );
 
-INSERT INTO status_changes_122 (id, strategy_id, kind, from_status, to_status, actor, reason,
+INSERT INTO status_changes_125 (id, strategy_id, kind, from_status, to_status, actor, reason,
     override, golive_passed, golive_report_json, created_at)
 SELECT id, strategy_id, kind, from_status, to_status, actor, reason, override, golive_passed,
     golive_report_json, created_at
 FROM status_changes;
 
 DROP TABLE status_changes;
-ALTER TABLE status_changes_122 RENAME TO status_changes;
+ALTER TABLE status_changes_125 RENAME TO status_changes;
 
-UPDATE sqlite_sequence SET seq = MAX(seq, (SELECT seq FROM _seq_122))
-WHERE name = 'status_changes' AND EXISTS (SELECT 1 FROM _seq_122);
+UPDATE sqlite_sequence SET seq = MAX(seq, (SELECT seq FROM _seq_125))
+WHERE name = 'status_changes' AND EXISTS (SELECT 1 FROM _seq_125);
 INSERT INTO sqlite_sequence (name, seq)
-SELECT name, seq FROM _seq_122
+SELECT name, seq FROM _seq_125
 WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'status_changes');
-DROP TABLE _seq_122;
+DROP TABLE _seq_125;
 
 CREATE INDEX IF NOT EXISTS idx_status_changes_strategy ON status_changes(strategy_id, id);
 
