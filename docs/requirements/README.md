@@ -40,10 +40,10 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [UX](ux.md) | Console experience | 195 | 144 | 48 | 3 | 176 | 10 | 9 | 0 |
 | [OPS](ops.md) | Operations | 240 | 156 | 76 | 8 | 194 | 14 | 32 | 0 |
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 137 | 22 | 6 | 0 |
-| [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 131 | 16 | 9 | 0 |
+| [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 132 | 15 | 9 | 0 |
 | [LEAD](lead.md) | Beyond the competitors | 225 | 147 | 68 | 10 | 3 | 70 | 152 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **3363** | **2296** | **937** | **130** | **2175** | **277** | **428** | **483** |
+| **Total** | | **3363** | **2296** | **937** | **130** | **2176** | **276** | **428** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys
