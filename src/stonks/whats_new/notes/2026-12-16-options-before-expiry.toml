@@ -6,5 +6,5 @@ en = "See an option idea before it expires"
 el = "Δείτε μια ιδέα με options πριν λήξει"
 
 [body]
-en = "The options page now draws what a position is worth today and on a day you pick, not only on the last day. It also shows how much the market expects each stock to move by each date, and a tap on any options word explains it in one line. Research only, nothing here trades."
-el = "Η σελίδα options δείχνει πλέον τι αξίζει μια θέση σήμερα και σε μια ημέρα που διαλέγετε, όχι μόνο την τελευταία ημέρα. Δείχνει επίσης πόσο περιμένει η αγορά να κινηθεί κάθε μετοχή ως κάθε ημερομηνία, και με ένα άγγιγμα σε κάθε όρο των options βλέπετε τι σημαίνει σε μία γραμμή. Μόνο για έρευνα, τίποτα εδώ δεν κάνει συναλλαγές."
+en = "The options page now draws what a position is worth today and on a day you pick, not only on the last day. It also shows how much the market expects each stock to move by each date and whether options on it cost more or less than usual this past year, and a tap on any options word explains it in one line. Research only, nothing here trades."
+el = "Η σελίδα options δείχνει πλέον τι αξίζει μια θέση σήμερα και σε μια ημέρα που διαλέγετε, όχι μόνο την τελευταία ημέρα. Δείχνει επίσης πόσο περιμένει η αγορά να κινηθεί κάθε μετοχή ως κάθε ημερομηνία και αν τα options της κοστίζουν περισσότερο ή λιγότερο από ό,τι συνήθως τον τελευταίο χρόνο, και με ένα άγγιγμα σε κάθε όρο των options βλέπετε τι σημαίνει σε μία γραμμή. Μόνο για έρευνα, τίποτα εδώ δεν κάνει συναλλαγές."

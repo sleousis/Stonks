@@ -9887,5 +9887,13 @@
   "Breakeven price": "Τιμή νεκρού σημείου",
   "Not evidence yet: this window holds {days} days of real option quotes, and a result needs {min}. Chain history is only collected from now on.": "Δεν αποτελεί ακόμη τεκμήριο: αυτό το διάστημα έχει {days} ημέρες πραγματικών τιμών δικαιωμάτων, ενώ ένα αποτέλεσμα χρειάζεται {min}. Το ιστορικό των αλυσίδων συλλέγεται μόνο από εδώ και πέρα.",
   "These quotes are from {date}, {n} trading days ago. Prices may have moved since.": "Αυτές οι τιμές είναι από {date}, πριν από {n} ημέρες συναλλαγών. Οι τιμές μπορεί να έχουν αλλάξει από τότε.",
-  "Vols and Greeks here use a flat interest rate: no recent Treasury yields are stored.": "Οι μεταβλητότητες και τα Greeks εδώ χρησιμοποιούν σταθερό επιτόκιο: δεν υπάρχουν αποθηκευμένες πρόσφατες αποδόσεις αμερικανικών κρατικών ομολόγων."
+  "Vols and Greeks here use a flat interest rate: no recent Treasury yields are stored.": "Οι μεταβλητότητες και τα Greeks εδώ χρησιμοποιούν σταθερό επιτόκιο: δεν υπάρχουν αποθηκευμένες πρόσφατες αποδόσεις αμερικανικών κρατικών ομολόγων.",
+  "IV rank": "Κατάταξη IV",
+  "IV percentile": "Εκατοστημόριο IV",
+  "Where today's implied volatility sits between its low (0) and high (100) over the lookback. High means options are dear compared with their own past.": "Πού βρίσκεται η σημερινή τεκμαρτή μεταβλητότητα ανάμεσα στο χαμηλό (0) και στο υψηλό (100) της περιόδου. Υψηλή τιμή σημαίνει ότι τα δικαιώματα είναι ακριβά σε σχέση με το παρελθόν τους.",
+  "The share of days in the lookback when implied volatility was lower than today. 80 means it was lower on 80 days in 100.": "Το ποσοστό των ημερών της περιόδου όπου η τεκμαρτή μεταβλητότητα ήταν χαμηλότερη από σήμερα. 80 σημαίνει ότι ήταν χαμηλότερη σε 80 ημέρες στις 100.",
+  "IV rank needs {min} days of history. {days} are stored so far.": "Η κατάταξη IV χρειάζεται {min} ημέρες ιστορικού. Έχουν αποθηκευτεί {days} μέχρι τώρα.",
+  "No IV history is stored for this underlying yet.": "Δεν έχει αποθηκευτεί ακόμη ιστορικό IV για αυτό το υποκείμενο.",
+  "Over the last {lookback} days: {bucket} day at-the-money IV {iv}, low {low}, high {high}, from {days} days of history.": "Τις τελευταίες {lookback} ημέρες: IV στο ταμείο {bucket} ημερών {iv}, χαμηλό {low}, υψηλό {high}, από {days} ημέρες ιστορικού.",
+  "IV {iv} sits at {rank} of 100 between its low of {low} and high of {high}.": "Η IV {iv} βρίσκεται στο {rank} από 100, ανάμεσα στο χαμηλό {low} και στο υψηλό {high}."
 }

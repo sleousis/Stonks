@@ -5003,6 +5003,23 @@ One book at one moment of a session. ``strategy_id`` is null for the whole portf
 |-------|------|----------|-------------|
 | `max_bar_age_seconds` | integer \| null | no |  |
 
+### IvRankView
+
+IV rank and IV percentile of the at-the-money vol of one expiry bucket, from the stored daily history (REQ-ADV-OPTVIEW-7, REQ-ADV-OPTDATA-10). Point in time: only history days on or before the chain's day are read.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `bucket_days` | integer | yes |  |
+| `days` | integer | yes |  |
+| `high` | number | yes |  |
+| `iv` | number | yes |  |
+| `lookback_days` | integer | yes |  |
+| `low` | number | yes |  |
+| `min_days` | integer | yes |  |
+| `percentile` | number \| null | no |  |
+| `rank` | number \| null | no |  |
+
 ### Job
 
 | Field | Type | Required | Description |
@@ -6675,6 +6692,7 @@ At-the-money term structure, one expiry's skew and the expected move to each exp
 |-------|------|----------|-------------|
 | `as_of` | date | yes |  |
 | `currency` | string \| null | no |  |
+| `iv_rank` | [IvRankView](#ivrankview) \| null | no |  |
 | `skew` | list[[SkewPointView](#skewpointview)] | yes |  |
 | `skew_expiry` | date \| null | no |  |
 | `spot` | number \| null | no |  |

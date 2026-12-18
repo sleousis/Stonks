@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 
 import { OptionsService } from '../../api/options.service';
-import { formatDate, formatPercent, formatPrice } from '../../core/format/format';
+import { formatDate, formatNumber, formatPercent, formatPrice } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { HelpTip } from '../../shared/ui/help-tip';
@@ -16,7 +16,8 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { SKEW_BOX, expectedMoveText, skewGeometry, volText } from './options-view';
 
 /**
- * Volatility of one stored chain (REQ-ADV-OPTVIEW-6): the at-the-money
+ * Volatility of one stored chain (REQ-ADV-OPTVIEW-6, -7): IV rank and IV
+ * percentile over the stated lookback from the stored history, the at-the-money
  * implied vol of each expiry with the move its straddle prices in, and the
  * skew of the expiry the chain shows. Read from the same day as the chain.
  * Research only.
@@ -42,6 +43,35 @@ import { SKEW_BOX, expectedMoveText, skewGeometry, volText } from './options-vie
       />
     } @else {
       @let v = vol.value();
+      <section class="iv-rank" [attr.aria-label]="'IV rank' | t">
+        @if (v.iv_rank; as r) {
+          @if (r.rank !== null && r.rank !== undefined) {
+            <dl class="rank-figures">
+              <div>
+                <dt>{{ 'IV rank' | t }} <app-help-tip term="iv_rank" /></dt>
+                <dd>{{ whole(r.rank) }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'IV percentile' | t }} <app-help-tip term="iv_percentile" /></dt>
+                <dd>{{ whole(r.percentile) }}</dd>
+              </div>
+            </dl>
+            <div class="range" role="img" [attr.aria-label]="rangeLabel()">
+              <span class="track"></span>
+              <span class="mark" [style.left.%]="clamp(r.rank)"></span>
+              <span class="end low">{{ volPct(r.low) }}</span>
+              <span class="end high">{{ volPct(r.high) }}</span>
+            </div>
+          } @else {
+            <p class="hint">
+              {{ 'IV rank needs {min} days of history. {days} are stored so far.' | t: { min: r.min_days, days: r.days } }}
+            </p>
+          }
+          <p class="hint">{{ rankNote() }}</p>
+        } @else {
+          <p class="hint">{{ 'No IV history is stored for this underlying yet.' | t }}</p>
+        }
+      </section>
       <div class="halves">
         <div class="term">
           <h3>{{ 'Term structure' | t }} <app-help-tip term="term_structure" /></h3>
@@ -154,6 +184,68 @@ import { SKEW_BOX, expectedMoveText, skewGeometry, volText } from './options-vie
     :host {
       display: block;
       min-width: 0;
+    }
+    .iv-rank {
+      display: grid;
+      gap: var(--space-2);
+      margin-bottom: var(--space-6);
+      max-width: 40rem;
+    }
+    .rank-figures {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2) var(--space-8);
+      margin: 0;
+    }
+    .rank-figures dt {
+      display: flex;
+      align-items: center;
+      gap: var(--space-1);
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+      font-weight: var(--weight-semibold);
+    }
+    .rank-figures dd {
+      margin: var(--space-1) 0 0;
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: var(--text-stat);
+      font-variant-numeric: tabular-nums slashed-zero;
+    }
+    .range {
+      position: relative;
+      height: 2.25rem;
+    }
+    .track {
+      position: absolute;
+      inset: 0.5rem 0 auto;
+      height: 2px;
+      background: var(--rule);
+    }
+    .mark {
+      position: absolute;
+      top: 0.125rem;
+      width: 2px;
+      height: 0.875rem;
+      margin-left: -1px;
+      background: var(--chart-line);
+    }
+    .end {
+      position: absolute;
+      bottom: 0;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+      font-variant-numeric: tabular-nums slashed-zero;
+    }
+    .end.low {
+      left: 0;
+    }
+    .end.high {
+      right: 0;
+    }
+    .iv-rank .hint {
+      margin: 0;
     }
     .halves {
       display: grid;
@@ -331,6 +423,40 @@ export class VolTermCard {
       },
     ),
   );
+
+  protected readonly rankNote = computed(() => {
+    const r = this.vol.hasValue() ? this.vol.value().iv_rank : null;
+    if (!r) return '';
+    return t(
+      'Over the last {lookback} days: {bucket} day at-the-money IV {iv}, low {low}, high {high}, from {days} days of history.',
+      {
+        lookback: r.lookback_days,
+        bucket: r.bucket_days,
+        iv: volText(r.iv),
+        low: volText(r.low),
+        high: volText(r.high),
+        days: r.days,
+      },
+    );
+  });
+  protected readonly rangeLabel = computed(() => {
+    const r = this.vol.hasValue() ? this.vol.value().iv_rank : null;
+    if (!r || r.rank === null || r.rank === undefined) return '';
+    return t('IV {iv} sits at {rank} of 100 between its low of {low} and high of {high}.', {
+      iv: volText(r.iv),
+      rank: this.whole(r.rank),
+      low: volText(r.low),
+      high: volText(r.high),
+    });
+  });
+
+  protected whole(n: number | null | undefined): string {
+    return n === null || n === undefined ? '–' : formatNumber(Math.round(n), { digits: 0 });
+  }
+
+  protected clamp(n: number | null | undefined): number {
+    return Math.min(100, Math.max(0, n ?? 0));
+  }
 
   protected day(d: string): string {
     return formatDate(d);

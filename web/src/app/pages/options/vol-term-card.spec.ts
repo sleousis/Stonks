@@ -67,6 +67,39 @@ describe('VolTermCard', () => {
     }
   });
 
+  it('shows IV rank and IV percentile over the stated lookback (OPTVIEW-7)', async () => {
+    await render(VOLATILITY);
+    const rank = el.querySelector('.iv-rank')!;
+    const figures = [...rank.querySelectorAll('dd')].map((d) => d.textContent!.trim());
+    expect(figures).toEqual(['45', '62']);
+    expect(rank.textContent).toContain('Over the last 365 days');
+    expect(rank.textContent).toContain('25.2%');
+    expect(rank.textContent).toContain('18.0%');
+    expect(rank.textContent).toContain('34.0%');
+    const terms = [...rank.querySelectorAll('app-help-tip button')].map((b) =>
+      b.getAttribute('aria-label'),
+    );
+    expect(terms).toEqual(['What is IV rank?', 'What is IV percentile?']);
+    const track = rank.querySelector('[role="img"]')!;
+    expect(track.getAttribute('aria-label')).toContain('45');
+  });
+
+  it('says how much IV history a rank still needs, or that none is stored', async () => {
+    await render({
+      ...VOLATILITY,
+      iv_rank: { ...VOLATILITY.iv_rank!, days: 6, rank: null, percentile: null },
+    });
+    expect(el.querySelector('.iv-rank')!.textContent).toContain(
+      'IV rank needs 20 days of history. 6 are stored so far.',
+    );
+    expect(el.querySelectorAll('.iv-rank dd')).toHaveLength(0);
+    TestBed.resetTestingModule();
+    await render({ ...VOLATILITY, iv_rank: null });
+    expect(el.querySelector('.iv-rank')!.textContent).toContain(
+      'No IV history is stored for this underlying yet.',
+    );
+  });
+
   it('draws the skew, puts dashed and calls solid, with a text summary', async () => {
     await render(VOLATILITY);
     const svg = el.querySelector('.skew figure svg')!;

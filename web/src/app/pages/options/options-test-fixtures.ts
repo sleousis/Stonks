@@ -201,6 +201,18 @@ export const VOLATILITY: OptionVolatilityView = {
     { strike: 105, log_moneyness: 0.036, iv: 0.25, right: 'call' },
     { strike: 110, log_moneyness: 0.083, iv: 0.245, right: 'call' },
   ],
+  iv_rank: {
+    bucket_days: 30,
+    as_of: '2026-03-31',
+    iv: 0.252,
+    low: 0.18,
+    high: 0.34,
+    lookback_days: 365,
+    days: 61,
+    min_days: 20,
+    rank: 45,
+    percentile: 62.3,
+  },
 };
 
 export const BACKTEST: OptionsBacktestView = {

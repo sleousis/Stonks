@@ -9647,9 +9647,9 @@ export type IndexView = {
 /**
  * IngestQualityView
  *
- * A bar run's quality summary (``ingest_runs.quality_json``,
+ * A run's quality summary (``ingest_runs.quality_json``,
  * REQ-DATA-ING-9): what was checked, set aside and warned about, and which
- * tickers a fallback supplier served.
+ * tickers a fallback supplier served. An option run fills the quote counts.
  */
 export type IngestQualityView = {
     /**
@@ -9660,6 +9660,14 @@ export type IngestQualityView = {
      * Bars Quarantined
      */
     bars_quarantined?: number;
+    /**
+     * Quotes Checked
+     */
+    quotes_checked?: number;
+    /**
+     * Quotes Flagged
+     */
+    quotes_flagged?: number;
     /**
      * Reasons
      */
@@ -9736,6 +9744,10 @@ export type IngestRunView = {
      */
     kind: string;
     quality?: IngestQualityView | null;
+    /**
+     * Rows Written
+     */
+    rows_written?: number | null;
     /**
      * Source
      */
@@ -10418,6 +10430,57 @@ export type IntradayStaleDataSettings = {
      * Max Bar Age Seconds
      */
     max_bar_age_seconds?: number | null;
+};
+
+/**
+ * IvRankView
+ *
+ * IV rank and IV percentile of the at-the-money vol of one expiry
+ * bucket, from the stored daily history (REQ-ADV-OPTVIEW-7,
+ * REQ-ADV-OPTDATA-10). Point in time: only history days on or before the
+ * chain's day are read.
+ */
+export type IvRankView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Bucket Days
+     */
+    bucket_days: number;
+    /**
+     * Days
+     */
+    days: number;
+    /**
+     * High
+     */
+    high: number;
+    /**
+     * Iv
+     */
+    iv: number;
+    /**
+     * Lookback Days
+     */
+    lookback_days: number;
+    /**
+     * Low
+     */
+    low: number;
+    /**
+     * Min Days
+     */
+    min_days: number;
+    /**
+     * Percentile
+     */
+    percentile?: number | null;
+    /**
+     * Rank
+     */
+    rank?: number | null;
 };
 
 /**
@@ -14963,6 +15026,10 @@ export type OptionChainView = {
      */
     models: Array<string>;
     /**
+     * Pricing Note
+     */
+    pricing_note?: string | null;
+    /**
      * Rows
      */
     rows: Array<OptionChainRow>;
@@ -14971,9 +15038,17 @@ export type OptionChainView = {
      */
     spot?: number | null;
     /**
+     * Stale
+     */
+    stale?: boolean;
+    /**
      * Synthetic
      */
     synthetic: boolean;
+    /**
+     * Trading Days Old
+     */
+    trading_days_old?: number;
     /**
      * Underlying
      */
@@ -15125,9 +15200,17 @@ export type OptionPayoffView = {
      */
     points: Array<PayoffPointView>;
     /**
+     * Pricing Note
+     */
+    pricing_note?: string | null;
+    /**
      * Spot
      */
     spot: number;
+    /**
+     * Stale
+     */
+    stale?: boolean;
     stress?: StressGridView | null;
     /**
      * Structure
@@ -15141,6 +15224,10 @@ export type OptionPayoffView = {
      * Today
      */
     today?: Array<PayoffPointView> | null;
+    /**
+     * Trading Days Old
+     */
+    trading_days_old?: number;
     /**
      * Underlying
      */
@@ -15302,6 +15389,7 @@ export type OptionVolatilityView = {
      * Currency
      */
     currency?: string | null;
+    iv_rank?: IvRankView | null;
     /**
      * Skew
      */
@@ -15407,6 +15495,14 @@ export type OptionsBacktestView = {
      */
     equity: Array<EquityPointView>;
     /**
+     * Evidence
+     */
+    evidence?: boolean;
+    /**
+     * Evidence Note
+     */
+    evidence_note?: string | null;
+    /**
      * Fills
      */
     fills: number;
@@ -15418,6 +15514,14 @@ export type OptionsBacktestView = {
      * Max Drawdown
      */
     max_drawdown?: number | null;
+    /**
+     * Min Real Quote Days
+     */
+    min_real_quote_days?: number;
+    /**
+     * Real Quote Days
+     */
+    real_quote_days?: number;
     /**
      * Rejected
      */
@@ -19735,6 +19839,12 @@ export type PortfolioGreeksView = {
      * Portfolio Id
      */
     portfolio_id: string;
+    /**
+     * Pricing Note
+     *
+     * One line when the options are priced at the flat fallback rate because no recent Treasury yields are stored (REQ-ADV-OPTPRICE-11).
+     */
+    pricing_note?: string | null;
     /**
      * Theta
      *
@@ -50771,6 +50881,10 @@ export type GetOptionVolatilityData = {
          * Expiry
          */
         expiry?: string | null;
+        /**
+         * Lookback Days
+         */
+        lookback_days?: number;
     };
     url: '/api/options/volatility/{underlying}';
 };

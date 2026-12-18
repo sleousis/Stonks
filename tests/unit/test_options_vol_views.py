@@ -1,7 +1,8 @@
-"""Options views behind the console (REQ-ADV-OPTVIEW-5, -6, -7): the payoff
+"""Options views behind the console (REQ-ADV-OPTVIEW-5, -6): the payoff
 before expiry from the pricing model, the at-the-money term structure, one
-expiry's skew, the expected move from the straddle, and IV rank and
-percentile over a lookback. Synthetic chains, worked against known vols."""
+expiry's skew and the expected move from the straddle. IV rank and
+percentile are tested with the IV history in test_options_data_iv_history.
+Synthetic chains, worked against known vols."""
 
 from __future__ import annotations
 
@@ -11,7 +12,6 @@ import pytest
 
 from stonks.core.options import OptionContract
 from stonks.options.chain import ChainSnapshot, OptionQuote
-from stonks.options.iv_rank import iv_rank
 from stonks.options.payoff import PayoffLeg, dated_payoff, expiry_payoff, structure_payoff
 from stonks.options.synthetic import SyntheticChainSpec, SyntheticOptionSource
 from stonks.options.term import expiry_skew, term_structure
@@ -162,38 +162,3 @@ def test_no_spot_means_no_term_structure(flat):
 
 
 # ---- IV rank and percentile (OPTVIEW-7) ------------------------------------------------
-
-
-def _history(values: list[float], end: date = date(2025, 12, 31)) -> list[tuple[date, float]]:
-    return [(end - timedelta(len(values) - 1 - i), v) for i, v in enumerate(values)]
-
-
-def test_iv_rank_and_percentile_over_the_lookback():
-    history = _history([0.2, 0.4, 0.3, 0.25, 0.35])
-    out = iv_rank(history, as_of=date(2025, 12, 31), lookback_days=365, min_days=5)
-    assert out is not None
-    assert out.current == 0.35
-    assert out.low == 0.2 and out.high == 0.4
-    assert out.rank == pytest.approx(75.0)
-    # Three of the four other days were below today's vol.
-    assert out.percentile == pytest.approx(75.0)
-    assert out.days == 5
-
-
-def test_iv_rank_reads_only_the_lookback_and_never_the_future():
-    old = [(date(2024, 1, 2), 0.9)]
-    recent = _history([0.2, 0.3, 0.25], end=date(2025, 6, 30))
-    future = [(date(2025, 7, 1), 0.01)]
-    out = iv_rank(old + recent + future, as_of=date(2025, 6, 30), lookback_days=90, min_days=3)
-    assert out is not None
-    assert out.high == 0.3 and out.low == 0.2 and out.current == 0.25
-    assert out.rank == pytest.approx(50.0)
-
-
-def test_iv_rank_needs_enough_days_and_a_range():
-    short = _history([0.2, 0.3])
-    assert iv_rank(short, as_of=date(2025, 12, 31), min_days=20) is None
-    flat = _history([0.3] * 30)
-    out = iv_rank(flat, as_of=date(2025, 12, 31), min_days=20)
-    assert out is not None and out.rank is None and out.percentile == 0.0
-    assert iv_rank([], as_of=date(2025, 12, 31)) is None

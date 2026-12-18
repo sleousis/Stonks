@@ -3244,7 +3244,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "From a stored chain: the at-the-money implied vol of each expiry\n(the term structure), the move to each expiry the at-the-money\nstraddle prices in, and the implied vol by strike of one expiry\n(the skew). Research only.",
+      "description": "From a stored chain: the at-the-money implied vol of each expiry\n(the term structure), the move to each expiry the at-the-money\nstraddle prices in, the implied vol by strike of one expiry (the\nskew), and the IV rank and IV percentile of the 30 day at-the-money\nvol over the lookback (null until 20 days of history). Research\nonly.",
       "input_schema": {
         "properties": {
           "as_of": {
@@ -3276,6 +3276,14 @@
             "default": null,
             "description": "the skew's expiry; default nearest 30 days out",
             "title": "Expiry"
+          },
+          "lookback_days": {
+            "default": 365,
+            "description": "IV rank lookback in calendar days",
+            "maximum": 1095,
+            "minimum": 30,
+            "title": "Lookback Days",
+            "type": "integer"
           },
           "underlying": {
             "description": "instrument id, e.g. AAPL.US or BTC-USD.CC",

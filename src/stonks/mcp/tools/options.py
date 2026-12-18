@@ -110,14 +110,21 @@ def register(t: ToolContext) -> None:
         expiry: Annotated[
             IsoDate | None, Field(description="the skew's expiry; default nearest 30 days out")
         ] = None,
+        lookback_days: Annotated[
+            int, Field(ge=30, le=1095, description="IV rank lookback in calendar days")
+        ] = 365,
     ) -> dict[str, Any]:
         """From a stored chain: the at-the-money implied vol of each expiry
         (the term structure), the move to each expiry the at-the-money
-        straddle prices in, and the implied vol by strike of one expiry
-        (the skew). Research only."""
+        straddle prices in, the implied vol by strike of one expiry (the
+        skew), and the IV rank and IV percentile of the 30 day at-the-money
+        vol over the lookback (null until 20 days of history). Research
+        only."""
         return await t.get(
             f"/api/options/volatility/{seg(underlying)}",
-            params=drop_none({"as_of": iso(as_of), "expiry": iso(expiry)}),
+            params=drop_none(
+                {"as_of": iso(as_of), "expiry": iso(expiry), "lookback_days": lookback_days}
+            ),
         )
 
     @server.tool(annotations=READ)

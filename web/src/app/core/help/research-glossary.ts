@@ -53,6 +53,8 @@ export const RESEARCH_KEYS = [
   'term_structure',
   'skew',
   'expected_move',
+  'iv_rank',
+  'iv_percentile',
   'payoff_chart',
   'value_before_expiry',
   'cost_to_open',
@@ -331,6 +333,20 @@ export const RESEARCH_GLOSSARY = {
       "How far the stock may move by expiry, read from the price of the call plus the put nearest today's price. A rough guide.",
     ),
     aliases: ['Implied move'],
+  },
+  iv_rank: {
+    term: msg('IV rank'),
+    short: msg(
+      "Where today's implied volatility sits between its low (0) and high (100) over the lookback. High means options are dear compared with their own past.",
+    ),
+    aliases: ['Implied volatility rank'],
+  },
+  iv_percentile: {
+    term: msg('IV percentile'),
+    short: msg(
+      'The share of days in the lookback when implied volatility was lower than today. 80 means it was lower on 80 days in 100.',
+    ),
+    aliases: ['Implied volatility percentile'],
   },
   payoff_chart: {
     term: msg('Payoff chart'),

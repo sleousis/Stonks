@@ -306,3 +306,32 @@ def test_a_chain_says_how_old_it_is_and_how_it_was_priced(client):
         headers=AUTH,
     ).json()
     assert payoff["stale"] is True and payoff["pricing_note"] == chain["pricing_note"]
+
+
+def test_volatility_shows_iv_rank_and_percentile_over_a_stated_lookback(client):
+    """REQ-ADV-OPTVIEW-7: from the stored daily at-the-money IV history
+    (REQ-ADV-OPTDATA-10), point in time, over the lookback the view names."""
+    view = client.get(
+        "/api/options/volatility/UP.US", params={"as_of": "2026-03-31"}, headers=AUTH
+    ).json()
+    rank = view["iv_rank"]
+    assert rank["bucket_days"] == 30 and rank["lookback_days"] == 365
+    assert rank["as_of"] == "2026-03-31" and rank["days"] >= rank["min_days"] == 20
+    assert 0 <= rank["rank"] <= 100 and 0 <= rank["percentile"] <= 100
+    assert rank["low"] <= rank["iv"] <= rank["high"]
+
+    # Never a day after the chain: an early chain has too little history.
+    early = client.get(
+        "/api/options/volatility/UP.US", params={"as_of": "2026-01-09"}, headers=AUTH
+    ).json()["iv_rank"]
+    assert early["as_of"] <= "2026-01-09" and early["days"] < 20
+    assert early["rank"] is None and early["percentile"] is None
+
+    short = client.get(
+        "/api/options/volatility/UP.US",
+        params={"as_of": "2026-03-31", "lookback_days": 30},
+        headers=AUTH,
+    ).json()["iv_rank"]
+    assert short["lookback_days"] == 30 and short["days"] < rank["days"]
+    bad = client.get("/api/options/volatility/UP.US", params={"lookback_days": 5}, headers=AUTH)
+    assert bad.status_code == 422

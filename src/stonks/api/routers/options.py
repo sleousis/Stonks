@@ -88,12 +88,17 @@ def get_volatility(
     services: ServicesDep,
     as_of: date | None = None,
     expiry: date | None = None,
+    lookback_days: Annotated[int, Query(ge=30, le=1095)] = 365,
 ) -> OptionVolatilityView:
     """The at-the-money implied vol of each expiry, the move to each expiry
-    the straddle prices in, and the skew of one expiry, from a stored
-    chain. ``as_of`` picks the last stored day on or before it; ``expiry``
-    picks the skew's expiry (nearest 30 days out by default)."""
-    return services.options.volatility(underlying, as_of=as_of, expiry=expiry)
+    the straddle prices in, the skew of one expiry, and the IV rank and IV
+    percentile of the chain's day over ``lookback_days`` calendar days of
+    stored at-the-money vol history, from a stored chain. ``as_of`` picks
+    the last stored day on or before it; ``expiry`` picks the skew's expiry
+    (nearest 30 days out by default)."""
+    return services.options.volatility(
+        underlying, as_of=as_of, expiry=expiry, lookback_days=lookback_days
+    )
 
 
 @router.get(

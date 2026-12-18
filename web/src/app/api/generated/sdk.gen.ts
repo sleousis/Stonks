@@ -5118,9 +5118,11 @@ export const listOptionUnderlyings = <ThrowOnError extends boolean = false>(opti
  * Get Volatility
  *
  * The at-the-money implied vol of each expiry, the move to each expiry
- * the straddle prices in, and the skew of one expiry, from a stored
- * chain. ``as_of`` picks the last stored day on or before it; ``expiry``
- * picks the skew's expiry (nearest 30 days out by default).
+ * the straddle prices in, the skew of one expiry, and the IV rank and IV
+ * percentile of the chain's day over ``lookback_days`` calendar days of
+ * stored at-the-money vol history, from a stored chain. ``as_of`` picks
+ * the last stored day on or before it; ``expiry`` picks the skew's expiry
+ * (nearest 30 days out by default).
  */
 export const getOptionVolatility = <ThrowOnError extends boolean = false>(options: Options<GetOptionVolatilityData, ThrowOnError>): RequestResult<GetOptionVolatilityResponses, GetOptionVolatilityErrors, ThrowOnError> => (options.client ?? client).get<GetOptionVolatilityResponses, GetOptionVolatilityErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

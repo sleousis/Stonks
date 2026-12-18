@@ -38,6 +38,12 @@ from stonks.options.data.freshness import (
     market_today,
     trading_days_since,
 )
+from stonks.options.data.iv_history import (
+    DEFAULT_LOOKBACK_DAYS,
+    MIN_HISTORY_DAYS,
+    IvHistoryStore,
+    IvStats,
+)
 from stonks.options.market import PricingMarket, pricing_note
 from stonks.options.payoff import (
     MAX_DTE,
@@ -238,6 +244,13 @@ class OptionPayoffView(BaseModel):
     #: The same on ``value_date``, when one was asked for.
     value_date: date | None = None
     dated: list[PayoffPointView] | None = None
+    #: US trading days from ``as_of`` to today (REQ-ADV-OPTDATA-14).
+    trading_days_old: int = 0
+    #: The chain is more than ``STALE_AFTER_TRADING_DAYS`` trading days old.
+    stale: bool = False
+    #: One line when the stress grid is priced at the flat fallback rate
+    #: (REQ-ADV-OPTPRICE-11).
+    pricing_note: str | None = None
 
 
 class TermPointView(BaseModel):
@@ -263,6 +276,30 @@ class SkewPointView(BaseModel):
     right: Literal["call", "put"]
 
 
+class IvRankView(BaseModel):
+    """IV rank and IV percentile of the at-the-money vol of one expiry
+    bucket, from the stored daily history (REQ-ADV-OPTVIEW-7,
+    REQ-ADV-OPTDATA-10). Point in time: only history days on or before the
+    chain's day are read."""
+
+    #: Days to expiry of the bucket the vol is read at.
+    bucket_days: int
+    #: The last history day on or before the chain's day.
+    as_of: date
+    iv: float
+    low: float
+    high: float
+    #: The calendar days of history the rank and percentile look back over.
+    lookback_days: int
+    #: History days inside the lookback, the last one included.
+    days: int
+    #: Days of history needed before a rank or percentile is given.
+    min_days: int
+    #: 0 to 100. ``null`` until ``days`` reaches ``min_days``.
+    rank: FiniteFloat = None
+    percentile: FiniteFloat = None
+
+
 class OptionVolatilityView(BaseModel):
     """At-the-money term structure, one expiry's skew and the expected move
     to each expiry (REQ-ADV-OPTVIEW-6). Research only."""
@@ -276,13 +313,8 @@ class OptionVolatilityView(BaseModel):
     skew: list[SkewPointView]
     synthetic: bool
     currency: str | None = None
-    #: US trading days from ``as_of`` to today (REQ-ADV-OPTDATA-14).
-    trading_days_old: int = 0
-    #: The chain is more than ``STALE_AFTER_TRADING_DAYS`` trading days old.
-    stale: bool = False
-    #: One line when the stress grid is priced at the flat fallback rate
-    #: (REQ-ADV-OPTPRICE-11).
-    pricing_note: str | None = None
+    #: ``null`` when no IV history is stored on or before the chain's day.
+    iv_rank: IvRankView | None = None
 
 
 class CoveredCallRowView(BaseModel):
@@ -708,15 +740,23 @@ class OptionsService:
         )
 
     def volatility(
-        self, underlying: str, *, as_of: date | None = None, expiry: date | None = None
+        self,
+        underlying: str,
+        *,
+        as_of: date | None = None,
+        expiry: date | None = None,
+        lookback_days: int = DEFAULT_LOOKBACK_DAYS,
     ) -> OptionVolatilityView:
         """The at-the-money term structure, the expected move to each expiry
-        and one expiry's skew of a stored chain (REQ-ADV-OPTVIEW-6)."""
+        and one expiry's skew of a stored chain (REQ-ADV-OPTVIEW-6), and the
+        IV rank and percentile of its day over ``lookback_days``
+        (REQ-ADV-OPTVIEW-7)."""
         with self._ctx.lake() as lake:
             store = OptionStore(lake)
             snap = self._snapshot(store, underlying, as_of)
             sources = store.sources([underlying], snap.as_of, snap.as_of)
             currency = _underlying_currency(lake, underlying)
+            stats = IvHistoryStore(lake).stats(underlying, snap.as_of, lookback_days=lookback_days)
         expiries = snap.expiries()
         if expiry is not None and expiry not in expiries:
             raise NotFoundError(
@@ -738,6 +778,7 @@ class OptionsService:
             ],
             synthetic=set(sources) == {SYNTHETIC_SOURCE},
             currency=currency,
+            iv_rank=_iv_rank_view(stats),
         )
 
     def covered_calls(
@@ -901,3 +942,20 @@ def _underlying_currency(lake: Any, underlying: str) -> str | None:
         return quote_units(lake, [underlying]).get(underlying)
     except Exception:  # a lake without the table still shows a chain
         return None
+
+
+def _iv_rank_view(stats: IvStats | None) -> IvRankView | None:
+    if stats is None:
+        return None
+    return IvRankView(
+        bucket_days=stats.bucket_days,
+        as_of=stats.as_of,
+        iv=stats.iv,
+        low=stats.low,
+        high=stats.high,
+        lookback_days=stats.lookback_days,
+        days=stats.days,
+        min_days=MIN_HISTORY_DAYS,
+        rank=stats.rank,
+        percentile=stats.percentile,
+    )

@@ -855,8 +855,10 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 From a stored chain: the at-the-money implied vol of each expiry
 (the term structure), the move to each expiry the at-the-money
-straddle prices in, and the implied vol by strike of one expiry
-(the skew). Research only.
+straddle prices in, the implied vol by strike of one expiry (the
+skew), and the IV rank and IV percentile of the 30 day at-the-money
+vol over the lookback (null until 20 days of history). Research
+only.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -865,6 +867,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | `underlying` | string | yes |  | instrument id, e.g. AAPL.US or BTC-USD.CC |
 | `as_of` | date \| null | no | `null` | the last stored day on or before it; default latest |
 | `expiry` | date \| null | no | `null` | the skew's expiry; default nearest 30 days out |
+| `lookback_days` | integer | no | `365` | IV rank lookback in calendar days |
 
 ### `get_options_live`
 
