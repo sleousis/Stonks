@@ -4,7 +4,8 @@ Ported from ``harmonic_patterns.py`` in neurotrader888's MIT-licensed
 ``TechnicalAnalysisAutomation`` repository
 (https://github.com/neurotrader888/TechnicalAnalysisAutomation, Copyright (c)
 neurotrader888). Independent re-implementation of the published algorithm;
-the pattern ratio templates are taken from that file.
+the pattern ratio templates are taken from that file (see
+``third_party/neurotrader888/``).
 
 Rule:
 
