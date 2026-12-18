@@ -58,7 +58,7 @@ from stonks.core.types import AssetClass, Order, Portfolio
 from stonks.features.regime_conditions import ConditionContext, build_condition
 from stonks.features.volatility import periods_per_year
 from stonks.store.corporate_actions import LakeCorporateActions
-from stonks.strategies._common import LakeBarCaches, as_datetime, iso
+from stonks.strategies._common import LakeBarCaches, as_datetime, iso, memo_scope
 from stonks.strategies._fundamentals import (
     FUNDAMENTAL_TABLES,
     MAX_PRICE_AGE_DAYS,
@@ -73,7 +73,7 @@ from stonks.strategies.rules.interpreter import (
     window_size,
 )
 from stonks.strategies.rules.spec import RuleSpec, apply_tunables, read_path, validate_spec
-from stonks.strategies.rules.templates import SMA_TREND_FOLLOWING
+from stonks.strategies.rules.templates import RIDE_THE_TREND
 
 RULE_STRATEGY_CLASS_PATH = "stonks.strategies.rule_based:RuleStrategy"
 
@@ -138,7 +138,7 @@ class RuleStrategy(BaseStrategy):
     # reads it off the instance).
     applicable_asset_classes: ClassVar[tuple[AssetClass, ...]] = _ALL_ASSET_CLASSES
     #: Spec used when ``params`` has none; :meth:`bind` overrides it.
-    default_spec: ClassVar[Mapping[str, Any]] = SMA_TREND_FOLLOWING.spec
+    default_spec: ClassVar[Mapping[str, Any]] = RIDE_THE_TREND.spec
 
     @classmethod
     def parameter_spec(cls) -> ParamSpace:
@@ -514,9 +514,11 @@ class RuleStrategy(BaseStrategy):
 
     def _asset_class(self, ticker: str, lake: Any) -> str:
         """The ticker's asset class; ``equity`` (the default class) when the
-        lake has no instrument profile for it."""
+        lake has no instrument profile for it. Read once a run: every
+        decision has its own view of the lake, and all of them share the
+        run's session (REQ-FLOW-SPEED-1)."""
         try:
-            cache = self._classes.setdefault(lake, {})
+            cache = self._classes.setdefault(memo_scope(lake), {})
         except TypeError:
             cache = {}
         if ticker not in cache:

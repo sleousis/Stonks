@@ -176,11 +176,6 @@ fieldset.plain {
   .describe {
     grid-column: 1 / -1;
   }
-  // The period's range to try sits on its own row, under the fields.
-  .field.tune:nth-child(n) {
-    grid-column: 1 / -1;
-    grid-row: auto;
-  }
 
   .field > label {
     font-size: var(--text-xs);
@@ -244,29 +239,4 @@ fieldset.plain {
   .input {
     flex: 0 1 8rem;
   }
-}
-
-// Tunable period: "from [ ] to [ ]" on one line (REQ-STRAT-STUDIO-20).
-.tune-range {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--text-sm);
-  color: var(--ink-2);
-
-  .input {
-    flex: 0 1 6rem;
-  }
-}
-
-.tune .hint {
-  margin: 0;
-}
-
-// Market filter: the ticker and its average side by side, stacked on phones.
-.market-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: var(--space-2);
-  margin-top: var(--space-2);
 }

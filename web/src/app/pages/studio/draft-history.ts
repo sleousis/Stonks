@@ -185,6 +185,8 @@ export class DraftHistory {
   readonly draft = input.required<Draft>();
   /** Saving and going back need `lab.run`. */
   readonly canEdit = input(false);
+  /** Changes with every saved change the draft itself does not show, such as a block edit. */
+  readonly stamp = input<string | null>(null);
   /** Saves what is pending first, so going back never drops an edit. */
   readonly ensureSaved = input<() => Promise<boolean>>(() => Promise.resolve(true));
   /** The draft after going back to a version. */
@@ -196,7 +198,9 @@ export class DraftHistory {
   protected readonly list = resource({
     // Loads once opened, and again after every save of the draft.
     params: () =>
-      this.opened() ? { id: this.draft().id, at: this.draft().updated_at } : undefined,
+      this.opened()
+        ? { id: this.draft().id, at: this.draft().updated_at, stamp: this.stamp() }
+        : undefined,
     loader: ({ params }) => this.studio.revisions(params.id, { limit: PAGE }),
   });
   protected readonly page = computed(() => (this.list.hasValue() ? this.list.value() : null));

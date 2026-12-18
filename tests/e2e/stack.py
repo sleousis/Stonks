@@ -311,6 +311,17 @@ def accept_notices(state: SqliteState, user_id: str) -> None:
     ConsentService(state).accept(user_id, list(versions), versions, actor="test:e2e")
 
 
+def _seen_the_studio(state: SqliteState, user_id: str) -> None:
+    """The seeded people have used the Studio before, so /studio opens their
+    list. A journey that wants a first visit adds a new person."""
+    from stonks.app.studio import STUDIO_FIRST_VISIT_STEP
+
+    state.execute(
+        "INSERT INTO onboarding_steps (user_id, step, state, updated_at) VALUES (?, ?, 'done', ?)",
+        [user_id, STUDIO_FIRST_VISIT_STEP, datetime.now(UTC).isoformat()],
+    )
+
+
 def _seed_people(state: SqliteState, box: SecretBox) -> tuple[Person, Person, str]:
     hasher = _HASHER
     users = UserRepository(state)
@@ -330,6 +341,7 @@ def _seed_people(state: SqliteState, box: SecretBox) -> tuple[Person, Person, st
     state.execute("UPDATE users SET display_name = 'Ada Admin' WHERE id = ?", [DEFAULT_OWNER_ID])
     for user_id in (DEFAULT_OWNER_ID, trader_user.id):
         accept_notices(state, user_id)
+        _seen_the_studio(state, user_id)
 
     portfolio = PortfolioRepository(state).create(
         Scope.for_user(trader_user), name=TRADER_PORTFOLIO_NAME, initial_cash=TRADER_CASH

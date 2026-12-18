@@ -275,7 +275,7 @@ describe('BacktestResultView with Phase 9 figures', () => {
     expect(why?.getAttribute('role')).toBe('status');
     expect(why?.textContent).toContain('Why nothing traded');
     expect(why?.textContent).toContain(
-      "dual_momentum trades only SPY.US, AGG.US, and none of them is in this backtest's universe.",
+      "Dual momentum trades only SPY.US, AGG.US, and none of them is in this backtest's universe.",
     );
   });
 });

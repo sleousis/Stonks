@@ -8,15 +8,22 @@ import {
   deleteDraft,
   disableDraft,
   duplicateDraft,
+  editDraftFlow,
   enableDraft,
+  getBlockCatalogue,
   getDraft,
+  getDraftChecks,
+  getDraftFlow,
   getDraftJobs,
+  getDraftTrialCheck,
   getStudioCapabilities,
   getRuleSpecSchema,
   listDraftBacktests,
   listDraftRevisions,
   listDrafts,
   listStudioTemplates,
+  moveDraftPracticeEnd,
+  openStudioFirstVisit,
   registerDraft,
   restoreDraftRevision,
   startDraftBacktest,
@@ -30,6 +37,7 @@ import type {
   DraftCreate,
   DraftLabRunRequest,
   DraftUpdate,
+  FlowEditRequest,
   ListDraftBacktestsData,
   ListDraftRevisionsData,
   ListDraftsData,
@@ -89,8 +97,24 @@ export class StudioService {
     return unwrap(restoreDraftRevision({ path: { draft_id: draftId, number: revision } }));
   }
 
+  /** How many of its names the daily trading run does not trade. */
+  trialCheck(draftId: string) {
+    return unwrap(getDraftTrialCheck({ path: { draft_id: draftId }, headers: SILENT_HEADERS }));
+  }
+
   delete(draftId: string) {
     return unwrap(deleteDraft({ path: { draft_id: draftId } }));
+  }
+
+  /** How often the strategy was checked and where its practice window ends (quiet on failure). */
+  checks(draftId: string) {
+    return unwrap(getDraftChecks({ path: { draft_id: draftId }, headers: SILENT_HEADERS }));
+  }
+
+  movePracticeEnd(draftId: string, practiceEnd: string) {
+    return unwrap(
+      moveDraftPracticeEnd({ path: { draft_id: draftId }, body: { practice_end: practiceEnd } }),
+    );
   }
 
   validate(draftId: string, body?: ValidateRequest | null) {
@@ -153,5 +177,28 @@ export class StudioService {
 
   templates() {
     return unwrap(listStudioTemplates());
+  }
+
+  /** The draft a person's first visit opens, or none on a later visit. Silent: the list opens either way. */
+  firstVisit() {
+    return unwrap(openStudioFirstVisit({ headers: SILENT_HEADERS }));
+  }
+
+  /** Every block, or those of the Add list that match `q` in English or Greek. */
+  catalogue(q = '') {
+    return unwrap(getBlockCatalogue({ query: q ? { q } : undefined }));
+  }
+
+  /** A rule draft as blocks, with its check and the revision to edit. */
+  flow(draftId: string) {
+    return unwrap(getDraftFlow({ path: { draft_id: draftId } }));
+  }
+
+  /**
+   * Typed edits on a named revision, all or none. Silent: the editor says
+   * what went wrong beside the block, in place of a toast.
+   */
+  editFlow(draftId: string, body: FlowEditRequest) {
+    return unwrap(editDraftFlow({ path: { draft_id: draftId }, body, headers: SILENT_HEADERS }));
   }
 }

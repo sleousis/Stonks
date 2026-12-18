@@ -16,6 +16,10 @@ const TEMPLATES: RuleTemplateView[] = [
     id: 'rsi_mean_reversion',
     title: 'RSI mean reversion',
     description: 'Buy oversold names.',
+    name: { en: 'RSI mean reversion', el: 'Επαναφορά RSI' },
+    idea: { en: 'Buy oversold names.', el: 'Αγορά υπερπουλημένων.' },
+    fails: { en: 'In a crash.', el: 'Σε κατάρρευση.' },
+    other_side: { en: 'Sellers in a hurry.', el: 'Βιαστικοί πωλητές.' },
     spec: RSI_TEMPLATE_SPEC,
   },
 ];
@@ -56,7 +60,10 @@ describe('StudioPage', () => {
     fixture.detectChanges();
   });
 
-  afterEach(() => controller.verify());
+  afterEach(() => {
+    controller.match('/api/studio/first-visit').forEach((r) => r.flush({ draft_id: null }));
+    controller.verify();
+  });
 
   async function settle(): Promise<void> {
     for (let i = 0; i < 4; i++) {
@@ -66,6 +73,8 @@ describe('StudioPage', () => {
   }
 
   async function load(drafts: Draft[], codeStrategies = true): Promise<void> {
+    // A later visit: no template draft to open.
+    controller.match('/api/studio/first-visit').forEach((r) => r.flush({ draft_id: null }));
     (await nextRequest(controller, '/api/studio/drafts')).flush(page(drafts));
     (await nextRequest(controller, '/api/studio/templates')).flush(TEMPLATES);
     (await nextRequest(controller, '/api/studio/capabilities')).flush({
@@ -318,5 +327,22 @@ describe('StudioPage', () => {
       expect(el.textContent).not.toContain('Traders and admins only.');
       expect(buttonNamed('Rename').disabled).toBe(false);
     });
+  });
+
+  it('opens the first visit on a template draft, never a blank page (REQ-FLOW-START-1)', async () => {
+    const visit = await nextRequest(controller, '/api/studio/first-visit', 'POST');
+    visit.flush({ draft_id: 'draft_first' });
+    await load([]);
+    expect(navigate).toHaveBeenCalledWith(['/studio', 'draft_first'], {
+      queryParams: { first: '1' },
+      replaceUrl: true,
+    });
+  });
+
+  it('shows when each template fails beside its idea', async () => {
+    await load([]);
+    [...el.querySelectorAll<HTMLButtonElement>('.starter')][1].click();
+    await settle();
+    expect(el.querySelector('.start-fails')?.textContent).toContain('When it fails: In a crash.');
   });
 });
