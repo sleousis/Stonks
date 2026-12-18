@@ -3999,7 +3999,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why there is no value: warming_up, missing, unfinished, upstream, error, no_series.",
+            "description": "Why there is no value. About the stock and the day: warming_up, not_published, stale, missing, not_member. About the flow: unfinished, upstream, error, no_series.",
             "title": "Reason"
           },
           "reason_text": {
@@ -12070,6 +12070,10 @@
           "check": {
             "$ref": "#/components/schemas/FlowCheck"
           },
+          "clock": {
+            "$ref": "#/components/schemas/Text",
+            "description": "When it decides and when it trades, the same in a test and the daily run."
+          },
           "document": {
             "$ref": "#/components/schemas/FlowDocument"
           },
@@ -12120,6 +12124,7 @@
           "document",
           "check",
           "notes",
+          "clock",
           "draft_id",
           "revision",
           "format",
@@ -19202,6 +19207,14 @@
           "trades_per_year": {
             "title": "Trades Per Year",
             "type": "number"
+          },
+          "unpriced": {
+            "description": "Held names with no price on the day. They stay held and their stops stay armed.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unpriced",
+            "type": "array"
           },
           "waiting": {
             "items": {
@@ -45735,6 +45748,10 @@
           "check": {
             "$ref": "#/components/schemas/FlowCheck"
           },
+          "clock": {
+            "$ref": "#/components/schemas/Text",
+            "description": "When it decides and when it trades, the same in a test and the daily run."
+          },
           "document": {
             "$ref": "#/components/schemas/FlowDocument"
           },
@@ -45794,6 +45811,7 @@
           "document",
           "check",
           "notes",
+          "clock",
           "draft_id",
           "revision",
           "format",
@@ -50941,6 +50959,10 @@
           "check": {
             "$ref": "#/components/schemas/FlowCheck"
           },
+          "clock": {
+            "$ref": "#/components/schemas/Text",
+            "description": "When it decides and when it trades, the same in a test and the daily run."
+          },
           "document": {
             "$ref": "#/components/schemas/FlowDocument"
           },
@@ -50961,6 +50983,7 @@
           "document",
           "check",
           "notes",
+          "clock",
           "strategy_id"
         ],
         "title": "StrategyFlow",

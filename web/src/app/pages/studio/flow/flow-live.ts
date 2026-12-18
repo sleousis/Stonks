@@ -16,6 +16,27 @@ export const WAIT_AGAIN_MS = 1500;
 const FETCH_POLL_MS = 2000;
 /** Names a person may add to the values, as the server allows. */
 export const OWN_NAMES = 5;
+/** How long a saved change waits for its values before it is said alone. */
+export const SAY_ALONE_MS = 4000;
+
+/** What a block says, to tell whether it changed between two answers. */
+function said(v: BlockValue): string {
+  return JSON.stringify([v.value ?? null, v.reason ?? null, v.count?.yes ?? null, !!v.not_used]);
+}
+
+/** The ISO day `n` calendar days after `day`. */
+function addDays(day: string, n: number): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** The next weekday after `day`: a weekend has no candles. */
+function nextWeekday(day: string): string {
+  let next = addDays(day, 1);
+  while ([0, 6].includes(new Date(`${next}T00:00:00Z`).getUTCDay())) next = addDays(next, 1);
+  return next;
+}
 
 export type LiveState = 'idle' | 'updating' | 'waiting' | 'failed' | 'ready';
 
@@ -53,11 +74,24 @@ export class FlowLive {
   /** A Fetch data job on its way, and what it said when it ended. */
   readonly fetching = signal(false);
   readonly fetched = signal('');
+  /** The blocks whose value changed in the newest answer (REQ-FLOW-MAP-7). */
+  readonly changed = signal<ReadonlySet<string>>(new Set());
+  /** Counts the answers that changed a value, so views flash once per answer. */
+  readonly flashes = signal(0);
+  /**
+   * Said once to a screen reader after a change, when its values settle:
+   * "Saved. Ready to test. Updated. 2 of 20 stocks say buy, was 5."
+   * Never one message per block (REQ-FLOW-A11Y-4).
+   */
+  readonly spoken = signal('');
 
   private seq = 0;
   private settle: ReturnType<typeof setTimeout> | null = null;
   private again: ReturnType<typeof setTimeout> | null = null;
   private poll: ReturnType<typeof setTimeout> | null = null;
+  /** A saved change whose words wait for its values. */
+  private sayAlone: ReturnType<typeof setTimeout> | null = null;
+  private waitingToSay = false;
 
   /** The values belong to an older version of the flow, or a newer one is on its way. */
   readonly stale = computed(() => {
@@ -68,6 +102,22 @@ export class FlowLive {
   readonly byId = computed(
     () => new Map<string, BlockValue>((this.answer()?.blocks ?? []).map((b) => [b.id, b])),
   );
+  /** The day the values are for: as answered, or as asked while a newer answer is on its way. */
+  private readonly shownDay = computed(() => {
+    const a = this.answer();
+    if (a?.day && !this.stale()) return a.day;
+    return this.day() ?? a?.day ?? null;
+  });
+  readonly canStepBack = computed(() => {
+    const day = this.shownDay();
+    return !!day && (this.answer()?.days ?? []).some((d) => d < day);
+  });
+  readonly canStepForward = computed(() => {
+    const day = this.shownDay();
+    const end = this.answer()?.practice_end;
+    return !!day && (!end || nextWeekday(day) <= end);
+  });
+
   /** "Updating", said beside the values with the reason they are grey. */
   readonly staleWords = computed(() => {
     if (this.state() === 'waiting') return this.message();
@@ -83,7 +133,70 @@ export class FlowLive {
       if (!id || !revision) return;
       untracked(() => this.schedule(id, body));
     });
+    // A saved change: its words wait until its values settle, or say alone.
+    effect(() => {
+      if (!this.editor.announcement()) return;
+      untracked(() => this.awaitValues());
+    });
     inject(DestroyRef).onDestroy(() => this.stop());
+  }
+
+  /**
+   * One trading day back, as the values listed it, or one weekday forward,
+   * never past the practice end (REQ-FLOW-PHONE-3).
+   */
+  stepDay(step: -1 | 1): void {
+    const day = this.shownDay();
+    if (!day) return;
+    if (step < 0) {
+      const before = (this.answer()?.days ?? []).filter((d) => d < day).at(-1);
+      if (before) this.day.set(before);
+      return;
+    }
+    if (this.canStepForward()) this.day.set(nextWeekday(day));
+  }
+
+  private awaitValues(): void {
+    this.waitingToSay = true;
+    if (this.sayAlone) clearTimeout(this.sayAlone);
+    this.sayAlone = setTimeout(() => this.sayNow(''), SAY_ALONE_MS);
+  }
+
+  /** Say the saved change once, with what its values changed. */
+  private sayNow(updated: string): void {
+    if (!this.waitingToSay) return;
+    this.waitingToSay = false;
+    if (this.sayAlone) clearTimeout(this.sayAlone);
+    this.sayAlone = null;
+    this.spoken.set([this.editor.announcement(), updated].filter(Boolean).join(' '));
+  }
+
+  private updatedWords(before: FlowValues | null, after: FlowValues): string {
+    const now = after.summary;
+    if (!now) return t('Updated.');
+    const was = before?.summary;
+    if (was && was.buy !== now.buy && was.of === now.of) {
+      return t('Updated. {buy} of {of} stocks say buy, was {was}.', {
+        buy: now.buy,
+        of: now.of,
+        was: was.buy,
+      });
+    }
+    return t('Updated. {buy} of {of} stocks say buy.', { buy: now.buy, of: now.of });
+  }
+
+  /** Which blocks say something else than in the answer before. */
+  private mark(before: FlowValues | null, after: FlowValues): void {
+    if (!before) return;
+    const old = new Map((before.blocks ?? []).map((b) => [b.id, said(b)]));
+    const moved = new Set(
+      (after.blocks ?? [])
+        .filter((b) => old.has(b.id) && old.get(b.id) !== said(b))
+        .map((b) => b.id),
+    );
+    if (!moved.size) return;
+    this.changed.set(moved);
+    this.flashes.update((n) => n + 1);
   }
 
   private body(): FlowValuesRequest {
@@ -171,6 +284,7 @@ export class FlowLive {
       if (n !== this.seq) return;
       this.state.set('failed');
       this.message.set(errorMessage(err));
+      this.sayNow('');
       return;
     }
     // A newer question was asked while this one was out: its answer wins.
@@ -184,9 +298,15 @@ export class FlowLive {
     if (answer.status === 'failed') {
       this.state.set('failed');
       this.message.set(say(answer.message) || t('The values could not be worked out.'));
+      this.sayNow('');
       return;
     }
+    const before = this.answer();
+    this.mark(before, answer);
     this.answer.set(answer);
+    if (answer.revision === this.editor.flow()?.revision) {
+      this.sayNow(this.updatedWords(before, answer));
+    }
     this.message.set('');
     // The values are for the revision the server read: an edit made since asks again.
     this.state.set('ready');
@@ -194,6 +314,8 @@ export class FlowLive {
 
   private stop(): void {
     this.seq++;
-    for (const timer of [this.settle, this.again, this.poll]) if (timer) clearTimeout(timer);
+    for (const timer of [this.settle, this.again, this.poll, this.sayAlone]) {
+      if (timer) clearTimeout(timer);
+    }
   }
 }

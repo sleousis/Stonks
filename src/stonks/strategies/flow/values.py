@@ -50,17 +50,45 @@ SHOWN_BARS = 500
 
 #: Why a block has no value for the chosen name and day.
 Reason = Literal[
-    "warming_up", "missing", "unfinished", "upstream", "error", "no_series", "not_used"
+    "warming_up",
+    "not_published",
+    "stale",
+    "missing",
+    "not_member",
+    "unfinished",
+    "upstream",
+    "error",
+    "no_series",
+    "not_used",
 ]
+
+#: The five reasons a value of the stock shown can be unknown on the day
+#: (REQ-FLOW-TIME-4, design section 9). The others are about the flow.
+DATA_REASONS: tuple[Reason, ...] = ("warming_up", "not_published", "stale", "missing", "not_member")
+
+#: Calendar days a last price may be older than the day shown before it is stale.
+STALE_DAYS = 7
 
 REASONS: dict[str, Words] = {
     "warming_up": Words(
         "Warming up: not enough candles yet on this day.",
         "Προθέρμανση: δεν υπάρχουν ακόμη αρκετά κεριά αυτή την ημέρα.",
     ),
+    "not_published": Words(
+        "Not published yet: no report of this company was out by this day.",
+        "Δεν έχει δημοσιευτεί ακόμη: καμία έκθεση αυτής της εταιρείας δεν είχε βγει ως αυτή την ημέρα.",
+    ),
+    "stale": Words(
+        "Stale: the last price of this stock is more than a week older than this day.",
+        "Παλιά τιμή: η τελευταία τιμή αυτής της μετοχής είναι πάνω από μία εβδομάδα παλαιότερη από αυτή την ημέρα.",
+    ),
     "missing": Words(
         "Missing: Stonks has no prices of this stock on this day.",
         "Λείπει: το Stonks δεν έχει τιμές αυτής της μετοχής αυτή την ημέρα.",
+    ),
+    "not_member": Words(
+        "Not a member: the strategy could not choose this stock on this day.",
+        "Εκτός λίστας: η στρατηγική δεν μπορούσε να επιλέξει αυτή τη μετοχή αυτή την ημέρα.",
     ),
     "unfinished": Words(
         "Finish this step to see its values.",
@@ -106,6 +134,13 @@ class ValuesRequest:
     names: Sequence[NameBars]
     ticker: str
     shown_bars: int = SHOWN_BARS
+    #: The day asked for, ISO. A last bar more than ``STALE_DAYS`` before it is stale.
+    day: str | None = None
+    #: The names the strategy could choose on the day, or ``None`` when not known.
+    members: frozenset[str] | None = None
+    #: The company figures of ``ticker`` as known on the day, by figure, when
+    #: the flow reads any. A figure that is ``None`` or absent is not published.
+    figures: Mapping[str, float | None] | None = None
 
 
 @dataclass
@@ -282,6 +317,9 @@ class _Work:
         return pair, True
 
     def _measure(self, node: Node, ind: Any, window: int) -> None:
+        if isinstance(ind, FundamentalIndicator) and self.request.figures is not None:
+            self.values[node.id] = self._figure(node, ind)
+            return
         if isinstance(ind, FundamentalIndicator) or not has_whole_series(ind):
             self.values[node.id] = _empty(node.id, "no_series", kind="number")
             return
@@ -306,8 +344,39 @@ class _Work:
             value["value"] = current
             if current is None:
                 value["reason"] = "warming_up"
+            elif self._stale():
+                value["reason"] = "stale"
             value["rows"] = []
         self.values[node.id] = value
+
+    def _figure(self, node: Node, ind: Any) -> dict[str, Any]:
+        """A company figure of the stock shown, as known on the day. It has no
+        chart here: only the day's value, or "not published yet"."""
+        value = _empty(node.id, None, kind="number")
+        if self.chosen is None:
+            value["reason"] = "missing"
+            return value
+        figures = self.request.figures or {}
+        raw = figures.get(ind.kind)
+        number = _number(float(raw)) if raw is not None else None
+        value["value"] = number
+        if number is None:
+            value["reason"] = "not_published"
+        value["rows"] = []
+        return value
+
+    def _stale(self) -> bool:
+        """The stock shown has no price within ``STALE_DAYS`` of the day asked for."""
+        if self.chosen is None or not len(self.chosen) or not self.request.day:
+            return False
+        last = self.chosen.timestamps[-1].astype("datetime64[D]")
+        asked = np.datetime64(self.request.day[:10], "D")
+        return bool((asked - last).astype(int) > STALE_DAYS)
+
+    def _outside(self) -> bool:
+        """The stock shown is not among the names the strategy could choose."""
+        members = self.request.members
+        return members is not None and self.request.ticker not in members
 
     # ---- condition blocks --------------------------------------------------------
 
@@ -338,8 +407,12 @@ class _Work:
         else:
             value["chart"] = [_truth(v) for v in truth]
             value["value"] = _truth(truth[-1]) if len(truth) else None
-            if value["value"] is None:
+            if self._outside():
+                value["reason"] = "not_member"
+            elif value["value"] is None:
                 value["reason"] = "warming_up"
+            elif self._stale():
+                value["reason"] = "stale"
         value["rows"] = _limit_rows(node)
         self.values[node.id] = value
 
@@ -447,16 +520,19 @@ def _replay(
     sold: list[str] = []
     waiting: list[str] = []
     candidates = 0
+    prices: dict[str, float] = {}
     for day in days:
         picks: list[tuple[float, str]] = []
         exits: set[str] = set()
-        prices: dict[str, float] = {}
+        prices = {}
         for bars in names:
             k = by_day[bars.ticker].get(day)
             if k is None:
                 continue
             s = series[bars.ticker]
-            prices[bars.ticker] = float(closes[bars.ticker][k])
+            close = float(closes[bars.ticker][k])
+            if math.isfinite(close):  # no price: no buy, and its stops wait for one
+                prices[bars.ticker] = close
             if s.buy[k]:
                 rank = float(s.values[rules.rank.by].current[k])
                 picks.append((rank if rules.rank.order == "desc" else -rank, bars.ticker))
@@ -513,6 +589,9 @@ def _replay(
         "candidates": candidates,
         "trades_per_year": round(trades / years, 1),
         "holds_ticker": ticker in held,
+        # Held with no price on the day: kept, and every stop stays armed
+        # until a price comes (REQ-FLOW-TIME-3). Unknown never sells.
+        "unpriced": sorted(t for t in held if t not in prices),
         "signals": signals,
         "ticker_says_buy": says,
     }

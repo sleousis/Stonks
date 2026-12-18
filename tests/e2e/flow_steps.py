@@ -18,11 +18,13 @@ def step(page: Page, name: str) -> Locator:
 
 
 def show(page: Page, view: str) -> None:
-    """Pick "Map" or "Steps" with the switch above the strategy."""
+    """Pick "Map", "Steps" or "In words" with the switch above the strategy."""
     choice = page.get_by_role("radiogroup", name="Show the strategy as").get_by_role(
         "radio", name=view, exact=True
     )
     choice.click()
     expect(choice).to_have_attribute("aria-checked", "true")
-    part = "app-flow-map .block" if view == "Map" else "app-flow-steps .step-main"
+    part = {"Map": "app-flow-map .block", "In words": "app-flow-words .said"}.get(
+        view, "app-flow-steps .step-main"
+    )
     expect(page.locator(part).first).to_be_visible()

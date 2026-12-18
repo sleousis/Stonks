@@ -3,18 +3,22 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 
 import { t } from '../../../../core/i18n/translate';
 import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
 import { BlockStateMark } from '../block-state';
 import { BlockValueMark } from '../block-value';
+import { flashChanged } from '../flash';
 import { ADD_WORDS, LANE_HINTS, addChoices } from '../flow-add';
 import { FlowEditor } from '../flow-editor';
 import { FlowLive } from '../flow-live';
@@ -130,6 +134,14 @@ export class FlowMap {
   });
 
   constructor() {
+    const injector = inject(Injector);
+    // Changed figures and their connections flash once as values settle (REQ-FLOW-MAP-7).
+    effect(() => {
+      const live = this.live;
+      if (!live?.flashes()) return;
+      const ids = untracked(() => live.changed());
+      afterNextRender(() => flashChanged(this.host.nativeElement, ids), { injector });
+    });
     afterNextRender(() => {
       const frame = this.host.nativeElement.querySelector<HTMLElement>('.frame');
       if (!frame) return;

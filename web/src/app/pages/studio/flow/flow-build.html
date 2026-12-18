@@ -1,4 +1,5 @@
-<p class="visually-hidden" aria-live="polite">{{ editor.announcement() }}</p>
+<!-- One summary once the values settle, never one per block (REQ-FLOW-A11Y-4). -->
+<p class="visually-hidden" aria-live="polite">{{ live.spoken() }}</p>
 
 @if (!editor.flow()) {
   @if (editor.loadError(); as err) {
@@ -12,7 +13,7 @@
   }
 } @else {
   @if (editor.refusal(); as r) {
-    <div class="callout refusal" data-tone="warn" role="alert">
+    <div class="callout refusal" data-tone="warn" role="alert" tabindex="-1">
       <p class="callout-title">
         {{
           editor.retryable()
@@ -66,7 +67,15 @@
 
   <app-values-strip />
 
-  @if (view() === 'map' && !(wide() && panel())) {
+  @if (view() === 'map' && !wide()) {
+    <!-- The phone map is for reading: changes are made in Steps (REQ-FLOW-PHONE-2). -->
+    <div class="read-only-map" role="note">
+      <p>{{ 'This map is for reading. Tap a block to see it.' | t }}</p>
+      <button type="button" class="btn btn-compact" (click)="choose('steps')">
+        {{ 'Edit in steps' | t }}
+      </button>
+    </div>
+  } @else if (view() !== 'steps' && !(wide() && panel())) {
     <div class="map-summary">
       <ng-container *ngTemplateOutlet="toFix" />
     </div>
@@ -80,7 +89,7 @@
           [direction]="wide() ? 'across' : 'down'"
           [selected]="open()"
           [adding]="adding()"
-          [readonly]="readonly()"
+          [readonly]="readonly() || !wide()"
           (opened)="openBlock($event)"
           (add)="addIn($event)"
         />
@@ -98,6 +107,8 @@
           />
         </div>
       }
+    } @else if (view() === 'words') {
+      <app-flow-words [selected]="open()" (opened)="openBlock($event)" />
     } @else {
       <app-flow-steps [selected]="open()" [readonly]="readonly()" (opened)="openBlock($event)" />
     }
@@ -171,6 +182,23 @@
       </ul>
     } @else {
       <p class="panel-sub ready">{{ 'Every step is set. It is ready to test.' | t }}</p>
+    }
+    @if (unused().length) {
+      <!-- Never dropped in silence: named before a test (REQ-FLOW-WIRE-5). -->
+      <p class="panel-sub unused">
+        {{
+          unused().length === 1
+            ? ('1 block is not used, so a test leaves it out:' | t)
+            : ('{n} blocks are not used, so a test leaves them out:' | t: { n: unused().length })
+        }}
+      </p>
+      <ul class="to-fix">
+        @for (u of unused(); track u.id) {
+          <li>
+            <button type="button" class="fix-link" (click)="openBlock(u.id)">{{ u.name }}</button>
+          </li>
+        }
+      </ul>
     }
   </div>
 </ng-template>

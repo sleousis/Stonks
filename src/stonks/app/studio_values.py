@@ -119,6 +119,11 @@ class HoldingsValue(BaseModel):
     candidates: int
     trades_per_year: float
     holds_ticker: bool
+    unpriced: list[str] = Field(
+        default_factory=list,
+        description="Held names with no price on the day. They stay held and their stops stay "
+        "armed.",
+    )
     signals: int
     ticker_says_buy: bool
 
@@ -128,7 +133,8 @@ class BlockValue(BaseModel):
     kind: Literal["number", "yes_no", "picks", "holdings", "names"] | None = None
     reason: str | None = Field(
         default=None,
-        description="Why there is no value: warming_up, missing, unfinished, upstream, error, "
+        description="Why there is no value. About the stock and the day: warming_up, "
+        "not_published, stale, missing, not_member. About the flow: unfinished, upstream, error, "
         "no_series.",
     )
     reason_text: Text | None = None
@@ -251,7 +257,19 @@ class StudioValues:
         if ticker is None:
             return base.model_copy(update={"status": "ready", "day": day})
         present = [b for b in bars.values() if b is not None]
-        job = ValuesRequest(document, present, ticker, settings.shown_bars)
+        figures = None
+        if _reads_figures(document):
+            with self._ctx.lake() as lake:
+                figures = self._figures(lake, ticker, day)
+        job = ValuesRequest(
+            document,
+            present,
+            ticker,
+            settings.shown_bars,
+            day=day.isoformat(),
+            members=frozenset(universe) if universe else None,
+            figures=figures,
+        )
         owner = principal.user_id if principal is not None else "local"
         ticket = self.worker().submit(
             owner or "local", draft_id, _fingerprint(flow.revision, ticker, day, names), job
@@ -285,6 +303,17 @@ class StudioValues:
             "SELECT id FROM instruments WHERE asset_class = ANY(?) ORDER BY id", [classes]
         )
         return [str(t) for t in frame["id"].tolist()] if not frame.empty else []
+
+    def _figures(self, lake: Any, ticker: str, day: date) -> dict[str, float | None]:
+        """The company figures of ``ticker`` as known on ``day`` (P12). Empty
+        when no report was out yet, so each figure says "not published yet"."""
+        from stonks.strategies._fundamentals import FundamentalsReader
+
+        try:
+            return dict(FundamentalsReader().metrics(ticker, day, lake))
+        except Exception:  # a soft fail: the figure says why it has no value
+            _log.warning("flow_values_figures_failed", ticker=ticker, exc_info=True)
+            return {}
 
     def _name_bars(self, lake: Any, ticker: str, interval: Interval, day: date) -> NameBars | None:
         """``ticker``'s bars up to ``day``, adjusted exactly as a backtest's bar
@@ -330,6 +359,17 @@ class StudioValues:
             while len(self._bars) > _KEEP_NAMES:
                 self._bars.popitem(last=False)
         return bars
+
+
+def _reads_figures(document: dict[str, Any]) -> bool:
+    """The flow holds a company figure block."""
+    from stonks.strategies.flow.measure import CompanyFigure
+    from stonks.strategies.flow.registry import get_block
+
+    return any(
+        isinstance(get_block(str(b.get("kind", ""))), CompanyFigure)
+        for b in document.get("blocks", [])
+    )
 
 
 def _sample(universe: list[str], draft_id: str, most: int) -> list[str]:

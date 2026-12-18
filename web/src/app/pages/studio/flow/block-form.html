@@ -18,6 +18,14 @@
       @if (v.scope; as scope) {
         <p class="scope">{{ say(scope) }}</p>
       }
+      @if (unpriced().length) {
+        <p class="callout unpriced" data-tone="warn" role="note">
+          {{
+            'No price for {names} on this day. It stays held and its stop stays armed until a price comes.'
+              | t: { names: unpriced().join(', ') }
+          }}
+        </p>
+      }
     }
     @if (kind(); as k) {
       <p class="about">{{ say(k.sentence) }}</p>
@@ -75,6 +83,7 @@
           [reads]="l.reads"
           [limit]="l.limit"
           [locked]="live?.stale() ?? true"
+          [count]="yesCount()"
           (moved)="moveLimit(l.row.path, !!l.row.flipped, $event.limit, $event.final)"
         />
       }

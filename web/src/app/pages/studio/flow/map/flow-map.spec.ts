@@ -81,6 +81,7 @@ describe('FlowBuild, the map', () => {
   afterEach(() => {
     delete (globalThis as { matchMedia?: unknown }).matchMedia;
     localStorage.removeItem(VIEW_KEY);
+    localStorage.removeItem(`${VIEW_KEY}.narrow`);
     // Block values are asked for on their own: they are tested where they are drawn.
     controller.match((r) => r.url.endsWith('/flow/values'));
     controller.verify();
@@ -209,17 +210,15 @@ describe('FlowBuild, the map', () => {
     await settle();
     expect(el.querySelector('app-sheet app-block-form')).toBeNull();
 
-    // A lane's Add list opens in the sheet too.
-    addIn('measure').click();
+    // The phone map is for reading: no Add, and it says "Edit in steps" (REQ-FLOW-PHONE-2).
+    expect(el.querySelector('app-flow-map .add-btn')).toBeNull();
+    expect(el.querySelector('.read-only-map')!.textContent).toContain('This map is for reading.');
+    button('Edit in steps').click();
     await settle();
-    const sheet = el.querySelector('app-sheet')!;
-    expect(sheet.querySelector('app-add-block')).not.toBeNull();
-    const add = [...sheet.querySelectorAll<HTMLButtonElement>('.choice')].find((b) =>
-      b.textContent?.includes('How hard it fell or rose'),
-    );
-    expect(add).toBeDefined();
-    // A narrow screen always opens on the steps: the choice is not kept.
+    expect(el.querySelector('app-flow-steps')).not.toBeNull();
+    // A narrow screen never opens on the map: that choice is not kept.
     expect(localStorage.getItem(VIEW_KEY)).toBe('map');
+    expect(localStorage.getItem(`${VIEW_KEY}.narrow`)).toBe('steps');
   });
 
   it('switches to the steps and back, and keeps the choice for the next visit', async () => {

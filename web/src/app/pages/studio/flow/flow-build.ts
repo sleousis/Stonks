@@ -6,13 +6,16 @@ import {
   Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 
 import type { CatalogueBlock } from '../../../api/models';
+import { SessionService } from '../../../core/auth/session.service';
 import { enumCodec, readStored, writeStored } from '../../../core/storage/stored';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
@@ -25,22 +28,35 @@ import { ADD_WORDS, type AddChoice, addChoices, addingEdits } from './flow-add';
 import { FlowEditor } from './flow-editor';
 import { FlowHead } from './flow-head';
 import { FlowLive } from './flow-live';
-import { type Lane, say } from './flow-model';
+import { type Lane, kinds, say, shortName } from './flow-model';
 import { FlowSteps } from './flow-steps';
+import { FlowWords } from './flow-words';
 import { FlowMap } from './map/flow-map';
 import { ValuesStrip } from './values-strip';
 
 /** From this width the settings sit beside the list (the desktop breakpoint). */
 export const WIDE_QUERY = '(min-width: 1100px)';
 
-export type FlowView = 'map' | 'steps';
-/** The view a person picked last, kept in this browser. */
+export type FlowView = 'map' | 'steps' | 'words';
+/** The view a person picked last on a wide screen, kept in this browser. */
 export const VIEW_KEY = 'stonks.studio.view';
-const VIEWS: readonly FlowView[] = ['map', 'steps'];
+const VIEWS: readonly FlowView[] = ['map', 'steps', 'words'];
+/** A narrow screen keeps Steps or In words. Its map is for reading, one tap away. */
+const NARROW_VIEWS: readonly FlowView[] = ['steps', 'words'];
 const VIEW_OPTIONS: readonly SegmentOption<FlowView>[] = [
   { value: 'map', label: msg('Map') },
   { value: 'steps', label: msg('Steps') },
+  { value: 'words', label: msg('In words') },
 ];
+
+/**
+ * Where the view a person picked is kept: per device size and per person,
+ * so a phone and a desktop, or two people on one computer, each keep their
+ * own (REQ-FLOW-STEP-4).
+ */
+export function viewKey(wide: boolean, person: string | null = null): string {
+  return `${VIEW_KEY}${wide ? '' : '.narrow'}${person ? `:${person}` : ''}`;
+}
 
 /** True when the shortcut belongs to the field being typed in, not to the editor. */
 function typing(target: EventTarget | null): boolean {
@@ -74,6 +90,7 @@ function typing(target: EventTarget | null): boolean {
     NgTemplateOutlet,
     TranslatePipe,
     FlowSteps,
+    FlowWords,
     FlowHead,
     FlowMap,
     BlockForm,
@@ -88,15 +105,22 @@ function typing(target: EventTarget | null): boolean {
   providers: [FlowLive],
   templateUrl: './flow-build.html',
   styleUrl: './flow-build.scss',
-  host: { '(keydown)': 'onKey($event)' },
+  host: {
+    '(keydown)': 'onKey($event)',
+    '(focusin)': 'focusIn()',
+    '(focusout)': 'focusOut($event)',
+  },
 })
 export class FlowBuild {
   protected readonly editor = inject(FlowEditor);
+  protected readonly live = inject(FlowLive);
   private readonly injector = inject(Injector);
+  private readonly person = inject(SessionService, { optional: true })?.me()?.user_id ?? null;
 
   readonly readonly = input(false);
 
   private readonly steps = viewChild(FlowSteps);
+  private readonly words = viewChild(FlowWords);
   private readonly form = viewChild(BlockForm);
   /** The map, once its code has loaded. */
   private readonly mapView = viewChild<{
@@ -108,10 +132,19 @@ export class FlowBuild {
   protected readonly wide = signal(true);
   protected readonly viewOptions = VIEW_OPTIONS;
   /** The view picked on a wide screen, kept for the next visit. */
-  protected readonly chosen = signal<FlowView>(readStored(VIEW_KEY, enumCodec(VIEWS), 'map'));
-  /** A narrow screen always opens the steps, with the map one tap away (REQ-FLOW-PHONE-1). */
-  private readonly narrowView = signal<FlowView>('steps');
+  protected readonly chosen = signal<FlowView>(
+    readStored(viewKey(true, this.person), enumCodec(VIEWS), 'map'),
+  );
+  /**
+   * A narrow screen opens the steps, or In words when that was picked last,
+   * with the map one tap away (REQ-FLOW-PHONE-1, REQ-FLOW-STEP-4).
+   */
+  private readonly narrowView = signal<FlowView>(
+    readStored(viewKey(false, this.person), enumCodec(NARROW_VIEWS), 'steps'),
+  );
   readonly view = computed<FlowView>(() => (this.wide() ? this.chosen() : this.narrowView()));
+  /** The lane of the block whose settings are open, for focus after a delete. */
+  private openLane: Lane | null = null;
 
   protected readonly selected = this.editor.selected;
   /** The block whose settings are open, while it still exists. */
@@ -124,6 +157,15 @@ export class FlowBuild {
     () => this.view() === 'steps' || !!this.open() || !!this.adding(),
   );
   protected readonly leftOut = computed(() => this.editor.flow()?.left_out ?? []);
+  /** Blocks that do not reach Holdings, with the names a person reads. */
+  protected readonly unused = computed(() => {
+    const doc = this.editor.document();
+    const catalogue = this.editor.catalogue();
+    return (this.editor.check()?.unused ?? []).map((id) => ({
+      id,
+      name: shortName(doc, catalogue, id),
+    }));
+  });
 
   /** The lane whose Add list is open beside the map. */
   protected readonly adding = signal<Lane | null>(null);
@@ -145,16 +187,68 @@ export class FlowBuild {
       media.addEventListener('change', change);
       inject(DestroyRef).onDestroy(() => media.removeEventListener('change', change));
     }
+    // The open block went away (deleted, or an undo took it): its settings
+    // close and focus goes to its lane's Add (REQ-FLOW-A11Y-4).
+    effect(() => {
+      const id = this.selected();
+      const doc = this.editor.document();
+      if (id && doc && !doc.blocks?.some((b) => b.id === id)) untracked(() => this.removed());
+    });
+    // A refused change: focus goes to the sentence that says why (REQ-FLOW-A11Y-4).
+    effect(() => {
+      if (!this.editor.refusal()) return;
+      afterNextRender(
+        () => (document.querySelector('app-flow-build .refusal') as HTMLElement | null)?.focus(),
+        { injector: this.injector },
+      );
+    });
+    // After any change, focus that lost its control (an undo took a block
+    // away) goes to the open block's settings, or to the first block.
+    effect(() => {
+      this.editor.flow();
+      untracked(() => afterNextRender(() => this.keepFocus(), { injector: this.injector }));
+    });
   }
 
+  /** Focus was in the editor and its control is gone: give it a fixed place. */
+  private keepFocus(): void {
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    if (!this.focusWasHere) return;
+    const form = this.form();
+    if (form && this.open()) form.focus();
+    else this.focusBlock(null);
+  }
+
+  /** Focus was last inside the editor. */
+  private focusWasHere = false;
+
+  protected focusIn(): void {
+    this.focusWasHere = true;
+  }
+
+  protected focusOut(event: FocusEvent): void {
+    const next = event.relatedTarget as Node | null;
+    if (next && !(event.currentTarget as HTMLElement).contains(next)) this.focusWasHere = false;
+  }
+
+  /**
+   * Map, Steps or In words. The block picked, the edits on their way and the
+   * undo list all live in the one editor, so a switch keeps them, and the
+   * choice is kept per device size and person (REQ-FLOW-STEP-4).
+   */
   protected choose(view: FlowView): void {
     this.adding.set(null);
     if (!this.wide()) {
       this.narrowView.set(view);
+      // The phone map is for reading: a phone opens on Steps or In words.
+      if (view !== 'map') writeStored(viewKey(false, this.person), view, enumCodec(NARROW_VIEWS));
       return;
     }
     this.chosen.set(view);
-    writeStored(VIEW_KEY, view, enumCodec(VIEWS), 'local', { removeWhen: (v) => v === 'map' });
+    writeStored(viewKey(true, this.person), view, enumCodec(VIEWS), 'local', {
+      removeWhen: (v) => v === 'map',
+    });
   }
 
   /** The sheet on a narrow screen was dismissed: close what it held. */
@@ -167,6 +261,8 @@ export class FlowBuild {
   protected openBlock(id: string): void {
     this.adding.set(null);
     this.selected.set(id);
+    const block = this.editor.document()?.blocks?.find((b) => b.id === id);
+    this.openLane = (block && kinds(this.editor.catalogue()).get(block.kind)?.lane) || null;
     afterNextRender(() => this.form()?.focus(), { injector: this.injector });
   }
 
@@ -177,12 +273,29 @@ export class FlowBuild {
     afterNextRender(() => this.focusBlock(id), { injector: this.injector });
   }
 
+  /** A block was deleted: focus goes to its lane's Add, or the first block (REQ-FLOW-A11Y-4). */
   protected removed(): void {
     this.selected.set(null);
-    afterNextRender(() => this.focusBlock(null), { injector: this.injector });
+    const lane = this.openLane;
+    afterNextRender(
+      () => {
+        const add = lane
+          ? document.querySelector<HTMLElement>(
+              `app-flow-build [data-lane="${lane}"] .add-btn, app-flow-build [id="add-${lane}-search"]`,
+            )
+          : null;
+        if (add) add.focus();
+        else this.focusBlock(null);
+      },
+      { injector: this.injector },
+    );
   }
 
   private focusBlock(id: string | null): void {
+    if (this.view() === 'words') {
+      this.words()?.focusBlock(id);
+      return;
+    }
     // The steps stand in for a map whose code could not load.
     const map = this.view() === 'map' ? this.mapView() : undefined;
     if (map) map.focusBlock(id);

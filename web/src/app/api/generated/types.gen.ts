@@ -2205,7 +2205,7 @@ export type BlockValue = {
     /**
      * Reason
      *
-     * Why there is no value: warming_up, missing, unfinished, upstream, error, no_series.
+     * Why there is no value. About the stock and the day: warming_up, not_published, stale, missing, not_member. About the flow: unfinished, upstream, error, no_series.
      */
     reason?: string | null;
     reason_text?: Text | null;
@@ -6523,6 +6523,10 @@ export type DraftCreate = {
  */
 export type DraftFlow = {
     check: FlowCheck;
+    /**
+     * When it decides and when it trades, the same in a test and the daily run.
+     */
+    clock: Text;
     document: FlowDocument;
     /**
      * Draft Id
@@ -10517,6 +10521,12 @@ export type HoldingsValue = {
      * Trades Per Year
      */
     trades_per_year: number;
+    /**
+     * Unpriced
+     *
+     * Held names with no price on the day. They stay held and their stops stay armed.
+     */
+    unpriced?: Array<string>;
     /**
      * Waiting
      */
@@ -25010,6 +25020,10 @@ export type RunningTurnView = {
  */
 export type SavedFlow = {
     check: FlowCheck;
+    /**
+     * When it decides and when it trades, the same in a test and the daily run.
+     */
+    clock: Text;
     document: FlowDocument;
     /**
      * Draft Id
@@ -27864,6 +27878,10 @@ export type StrategyFigures = {
  */
 export type StrategyFlow = {
     check: FlowCheck;
+    /**
+     * When it decides and when it trades, the same in a test and the daily run.
+     */
+    clock: Text;
     document: FlowDocument;
     /**
      * Notes

@@ -168,3 +168,34 @@
     flex-basis: 100%;
   }
 }
+
+// The phone map reads top to bottom. Changes are made in Steps (REQ-FLOW-PHONE-2).
+.read-only-map {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+
+  .btn {
+    min-height: var(--touch-min);
+  }
+}
+
+.refusal:focus {
+  outline: none;
+}
+
+.refusal:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.panel-sub.unused {
+  color: var(--ink-2);
+}

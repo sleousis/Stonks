@@ -143,4 +143,89 @@ describe('FlowLive', () => {
     (await nextRequest(controller, VALUES_URL, 'POST')).flush(values('rev1'));
     await tick();
   });
+
+  it('marks only the blocks whose value changed once values settle (REQ-FLOW-MAP-7)', async () => {
+    (await ask()).flush(
+      values('rev1', {
+        blocks: [
+          { id: 'rsi14', kind: 'number', value: 28.5, chart: [31, 28.5] },
+          { id: 'sma50', kind: 'number', value: 101, chart: [100, 101] },
+        ],
+      }),
+    );
+    await tick();
+    expect(live.flashes()).toBe(0);
+    expect(live.changed().size).toBe(0);
+    live.ticker.set('BBB.US');
+    TestBed.tick();
+    (await ask()).flush(
+      values('rev1', {
+        ticker: 'BBB.US',
+        blocks: [
+          { id: 'rsi14', kind: 'number', value: 44.1, chart: [40, 44.1] },
+          { id: 'sma50', kind: 'number', value: 101, chart: [100, 101] },
+        ],
+      }),
+    );
+    await tick();
+    expect(live.flashes()).toBe(1);
+    expect([...live.changed()]).toEqual(['rsi14']);
+  });
+
+  it('says one summary once the values settle after an edit, never one per block (REQ-FLOW-A11Y-4)', async () => {
+    (await ask()).flush(values('rev1', { summary: { buy: 5, of: 20, ticker_says_buy: false } }));
+    await tick();
+    expect(live.spoken()).toBe('');
+    // An edit is saved: the editor's own words wait for the values.
+    editor.flow.update((f) => (f ? { ...f, revision: 'rev2' } : f));
+    editor.announcement.set('Saved. Ready to test.');
+    TestBed.tick();
+    expect(live.spoken()).toBe('');
+    (await ask()).flush(values('rev2', { summary: { buy: 2, of: 20, ticker_says_buy: false } }));
+    await tick();
+    expect(live.spoken()).toBe('Saved. Ready to test. Updated. 2 of 20 stocks say buy, was 5.');
+  });
+
+  it('still says the change when the values do not come (REQ-FLOW-A11Y-4)', async () => {
+    (await ask()).flush(values('rev1'));
+    await tick();
+    editor.flow.update((f) => (f ? { ...f, revision: 'rev2' } : f));
+    editor.announcement.set('Saved. Ready to test.');
+    TestBed.tick();
+    (await ask()).flush({ detail: 'down' }, { status: 400, statusText: 'Bad Request' });
+    await tick();
+    expect(live.spoken()).toBe('Saved. Ready to test.');
+  });
+
+  it('steps one trading day back and one forward, never past the practice end (REQ-FLOW-PHONE-3)', async () => {
+    (await ask()).flush(
+      values('rev1', {
+        day: '2026-03-30',
+        days: ['2026-03-26', '2026-03-27', '2026-03-30'],
+        practice_end: '2026-03-31',
+      }),
+    );
+    await tick();
+    expect(live.canStepBack()).toBe(true);
+    live.stepDay(-1);
+    expect(live.day()).toBe('2026-03-27');
+    TestBed.tick();
+    (await ask()).flush(
+      values('rev1', {
+        day: '2026-03-27',
+        days: ['2026-03-26', '2026-03-27'],
+        practice_end: '2026-03-31',
+      }),
+    );
+    await tick();
+    // Friday to Monday: a weekend has no candles.
+    live.stepDay(1);
+    expect(live.day()).toBe('2026-03-30');
+    TestBed.tick();
+    (await ask()).flush(
+      values('rev1', { day: '2026-03-31', days: ['2026-03-31'], practice_end: '2026-03-31' }),
+    );
+    await tick();
+    expect(live.canStepForward()).toBe(false);
+  });
 });

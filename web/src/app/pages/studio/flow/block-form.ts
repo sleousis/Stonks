@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -37,7 +38,7 @@ import {
 import { FlowLive } from './flow-live';
 import { FlowRows, type SideOption } from './flow-rows';
 import { LimitLine } from './limit-line';
-import { limitAt, setLimitAt } from './value-words';
+import { countText, limitAt, setLimitAt } from './value-words';
 
 /**
  * The settings of one block: what it reads, its settings and, for a rule,
@@ -57,6 +58,8 @@ export class BlockForm {
   protected readonly live = inject(FlowLive, { optional: true });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  /** These settings were closed, so nothing is emitted any more. */
+  private gone = false;
 
   readonly blockId = input.required<string>();
   /** The block is gone: the parent moves focus on. */
@@ -126,6 +129,10 @@ export class BlockForm {
 
   /** What this block says on the day shown. */
   protected readonly value = computed(() => this.live?.byId().get(this.blockId()));
+  /** "Yes for 7 of 20 stocks", beside the limit line. */
+  protected readonly yesCount = computed(() => countText(this.value()));
+  /** Held names with no price on the day: their stops stay armed (REQ-FLOW-TIME-3). */
+  protected readonly unpriced = computed(() => this.value()?.holdings?.unpriced ?? []);
   /** Each condition that compares a measure with a fixed number, on its chart (REQ-FLOW-LIVE-12). */
   protected readonly limits = computed(() => {
     const live = this.live;
@@ -156,6 +163,10 @@ export class BlockForm {
       t('the limit in {name}', { name: this.name() }),
       final ? undefined : `limit:${block.id}:${path}`,
     );
+  }
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => (this.gone = true));
   }
 
   /** Focus the heading, so a keyboard user starts at the top of the settings. */
@@ -323,7 +334,8 @@ export class BlockForm {
     void this.editor
       .apply([{ op: 'remove_block', id: block.id }], { label: t('remove {name}', { name }) })
       .then((ok) => {
-        if (ok) this.removed.emit(block.id);
+        // The page may already have closed these settings when the block went.
+        if (ok && !this.gone) this.removed.emit(block.id);
       });
   }
 }

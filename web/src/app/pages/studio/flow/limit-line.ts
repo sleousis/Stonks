@@ -72,7 +72,31 @@ export function niceStep(range: number): number {
           <span class="handle-figure">{{ figureOf(shown()) }}</span>
         </div>
       </div>
+      <div class="nudge">
+        <button
+          type="button"
+          class="nudge-btn"
+          [disabled]="locked()"
+          [attr.aria-label]="'Lower the limit of {what}' | t: { what: reads() }"
+          (click)="nudge(-1)"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9" /></svg>
+        </button>
+        <span class="nudge-figure" aria-hidden="true">{{ figureOf(shown()) }}</span>
+        <button
+          type="button"
+          class="nudge-btn"
+          [disabled]="locked()"
+          [attr.aria-label]="'Raise the limit of {what}' | t: { what: reads() }"
+          (click)="nudge(1)"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9" /></svg>
+        </button>
+      </div>
       <p class="say">{{ sentence() }}</p>
+      @if (count()) {
+        <p class="count">{{ count() }}</p>
+      }
     </figure>
   `,
   styles: `
@@ -150,6 +174,65 @@ export function niceStep(range: number): number {
       color: var(--ink-2);
       font-size: var(--text-xs);
     }
+    .count {
+      color: var(--ink);
+      font-size: var(--text-xs);
+      font-weight: var(--weight-medium);
+    }
+    /* A minus and a plus of 44 px, so a phone never needs its keyboard (REQ-FLOW-PHONE-4). */
+    .nudge {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+    }
+    .nudge-btn {
+      display: grid;
+      place-items: center;
+      width: var(--touch-min);
+      height: var(--touch-min);
+      border: 1px solid var(--rule-control);
+      border-radius: var(--radius-sm);
+      background: var(--raise);
+      color: var(--ink);
+      cursor: pointer;
+      svg {
+        width: 16px;
+        height: 16px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.75;
+        stroke-linecap: round;
+      }
+      &:hover:not(:disabled) {
+        background: var(--hover);
+      }
+      &:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      &:disabled {
+        color: var(--muted);
+        cursor: default;
+        opacity: 0.5;
+      }
+    }
+    .nudge-figure {
+      font-family: var(--font-figure);
+      font-weight: var(--weight-figure);
+      font-size: var(--text-md);
+      font-variant-numeric: tabular-nums;
+    }
+    /* In a phone's sheet the chart, its line, the buttons and the count stay
+       in view above anything typed below them (REQ-FLOW-PHONE-4). */
+    :host-context(app-sheet) .limit {
+      position: sticky;
+      top: 0;
+      z-index: var(--z-raised);
+      padding-bottom: var(--space-2);
+      background: var(--raise);
+      box-shadow: 0 1px 0 var(--rule);
+    }
   `,
 })
 export class LimitLine {
@@ -162,6 +245,8 @@ export class LimitLine {
   readonly limit = input<number | null>(null);
   /** The values are older than the flow, so the line cannot move yet. */
   readonly locked = input(false);
+  /** How many of the names shown say yes on the day: "Yes for 7 of 20 stocks". */
+  readonly count = input('');
   /** A new limit; `final` is false while keys are still being pressed. */
   readonly moved = output<{ limit: number; final: boolean }>();
 
@@ -220,6 +305,14 @@ export class LimitLine {
 
   protected figureOf(n: number): string {
     return figure(n);
+  }
+
+  /** One step down or up, from the minus or the plus. Taps join into one undo step. */
+  protected nudge(dir: -1 | 1): void {
+    if (this.locked()) return;
+    const step = this.step();
+    const next = Math.round((this.current() + dir * step) / step) * step;
+    this.moved.emit({ limit: Number(next.toPrecision(12)), final: false });
   }
 
   private fromEvent(event: PointerEvent): number {

@@ -57,6 +57,7 @@ describe('FlowBuild, the step list', () => {
   afterEach(() => {
     delete (globalThis as { matchMedia?: unknown }).matchMedia;
     localStorage.removeItem(VIEW_KEY);
+    localStorage.removeItem(`${VIEW_KEY}.narrow`);
     // Block values are asked for on their own: they are tested where they are drawn.
     controller.match((r) => r.url.endsWith('/flow/values'));
     controller.verify();
@@ -312,5 +313,95 @@ describe('FlowBuild, the step list', () => {
       '>=',
       30,
     ]);
+  });
+
+  it('switches between Map, Steps and In words and keeps the block, the edits and undo (REQ-FLOW-STEP-4)', async () => {
+    await setup();
+    const editor = fixture.componentInstance.editor;
+    const form = await open('How hard it fell or rose');
+    change(form.querySelector<HTMLInputElement>('#set-period')!, '10');
+    await sent();
+    expect(editor.undoDepth()).toBe(1);
+
+    button('In words').click();
+    await settle();
+    expect(el.querySelector('app-flow-steps')).toBeNull();
+    const said = el.querySelector<HTMLElement>('app-flow-words [data-block="rsi14"]')!;
+    expect(said.getAttribute('aria-current')).toBe('true');
+    expect(el.querySelector('aside.panel app-block-form')).not.toBeNull();
+    expect(editor.undoDepth()).toBe(1);
+    expect(localStorage.getItem(VIEW_KEY)).toBe('words');
+
+    button('Steps').click();
+    await settle();
+    expect(row('How hard it fell or rose').getAttribute('aria-current')).toBe('true');
+    expect(editor.undoDepth()).toBe(1);
+    expect(localStorage.getItem(VIEW_KEY)).toBe('steps');
+    expect(localStorage.getItem(`${VIEW_KEY}.narrow`)).toBeNull();
+  });
+
+  it('keeps the view of a narrow screen apart from the wide one (REQ-FLOW-STEP-4)', async () => {
+    await setup(false);
+    button('In words').click();
+    await settle();
+    expect(localStorage.getItem(`${VIEW_KEY}.narrow`)).toBe('words');
+    expect(localStorage.getItem(VIEW_KEY)).toBe('steps');
+    controller.match((r) => r.url.endsWith('/flow/values'));
+    controller.verify();
+    TestBed.resetTestingModule();
+    await setup(false);
+    expect(el.querySelector('app-flow-words')).not.toBeNull();
+  });
+
+  it('tapping a sentence in words opens its block (REQ-FLOW-STEP-3)', async () => {
+    await setup();
+    button('In words').click();
+    await settle();
+    el.querySelector<HTMLButtonElement>('app-flow-words [data-block="hold"]')!.click();
+    await settle();
+    expect(el.querySelector('aside.panel app-block-form .form-title')!.textContent).toContain(
+      'Hold',
+    );
+  });
+
+  it('names the blocks that are not used before a test, and keeps them (REQ-FLOW-WIRE-5)', async () => {
+    await setup();
+    const editor = fixture.componentInstance.editor;
+    const flow = dipFlow();
+    flow.check = { ...flow.check, unused: ['sma50'] };
+    editor.flow.set(flow);
+    await settle();
+    expect(row('Average price').textContent).toContain('Not used');
+    const panel = el.querySelector('aside.panel')!;
+    expect(panel.textContent).toContain('1 block is not used, so a test leaves it out:');
+    button('Average price', panel).click();
+    await settle();
+    // Its settings are all still there.
+    expect(el.querySelector<HTMLInputElement>('aside.panel #set-period')!.value).toBe('50');
+  });
+
+  it('moves focus to the reason when a change is refused (REQ-FLOW-A11Y-4)', async () => {
+    await setup();
+    const form = await open('How hard it fell or rose');
+    change(form.querySelector<HTMLInputElement>('#set-period')!, '0');
+    const req = await nextRequest(controller, EDIT_URL, 'POST');
+    req.flush(
+      { title: 'The strategy has problems', detail: 'Length must be at least 1.', errors: [] },
+      { status: 422, statusText: 'Unprocessable' },
+    );
+    await settle();
+    await settle();
+    expect(document.activeElement?.classList.contains('refusal')).toBe(true);
+  });
+
+  it('after a delete, focus goes to the Add of the block’s lane (REQ-FLOW-A11Y-4)', async () => {
+    await setup();
+    const form = await open('Price');
+    button('Remove this block', form).click();
+    await sent();
+    await settle();
+    const lane = document.activeElement?.closest('[data-lane]');
+    expect(lane?.getAttribute('data-lane')).toBe('measure');
+    expect(document.activeElement?.classList.contains('add-btn')).toBe(true);
   });
 });

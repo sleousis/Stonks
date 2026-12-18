@@ -2031,7 +2031,7 @@ Everything a client needs to draw, label and check blocks.
 | `id` | string | yes |  |
 | `kind` | "number" \| "yes_no" \| "picks" \| "holdings" \| "names" \| null | no |  |
 | `not_used` | boolean | no |  |
-| `reason` | string \| null | no | Why there is no value: warming_up, missing, unfinished, upstream, error, no_series. |
+| `reason` | string \| null | no | Why there is no value. About the stock and the day: warming_up, not_published, stale, missing, not_member. About the flow: unfinished, upstream, error, no_series. |
 | `reason_text` | [Text](#text) \| null | no |  |
 | `rows` | list[[LimitRow](#limitrow)] \| null | no |  |
 | `scope` | [Text](#text) \| null | no | Said with a value that compares the names shown. |
@@ -3631,6 +3631,7 @@ A draft as blocks.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `check` | [FlowCheck](#flowcheck) | yes |  |
+| `clock` | [Text](#text) | yes | When it decides and when it trades, the same in a test and the daily run. |
 | `document` | [FlowDocument](#flowdocument) | yes |  |
 | `draft_id` | string | yes |  |
 | `format` | "rules" \| "blocks" | yes | `rules` until the first change, then `blocks` for good. |
@@ -5079,6 +5080,7 @@ What would be held among the names shown, on the day. An estimate, never the str
 | `sold` | list[string] | yes |  |
 | `ticker_says_buy` | boolean | yes |  |
 | `trades_per_year` | number | yes |  |
+| `unpriced` | list[string] | no | Held names with no price on the day. They stay held and their stops stay armed. |
 | `waiting` | list[string] | yes |  |
 | `weight` | number | yes |  |
 
@@ -10215,6 +10217,7 @@ A starting point, titled by its idea (REQ-FLOW-START-2).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `check` | [FlowCheck](#flowcheck) | yes |  |
+| `clock` | [Text](#text) | yes | When it decides and when it trades, the same in a test and the daily run. |
 | `document` | [FlowDocument](#flowdocument) | yes |  |
 | `draft_id` | string | yes |  |
 | `format` | "rules" \| "blocks" | yes | `rules` until the first change, then `blocks` for good. |
@@ -11291,6 +11294,7 @@ A registered rule strategy as blocks, to read only.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `check` | [FlowCheck](#flowcheck) | yes |  |
+| `clock` | [Text](#text) | yes | When it decides and when it trades, the same in a test and the daily run. |
 | `document` | [FlowDocument](#flowdocument) | yes |  |
 | `notes` | list[[FlowNote](#flownote)] | yes | Show these with the block and beside every result. |
 | `strategy_id` | string | yes |  |

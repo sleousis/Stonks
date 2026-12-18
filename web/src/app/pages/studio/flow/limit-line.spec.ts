@@ -47,4 +47,29 @@ describe('LimitLine (REQ-FLOW-LIVE-12)', () => {
     handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
     expect(moves).toEqual([]);
   });
+
+  it('has a minus and a plus of 44 px and says how many say yes (REQ-FLOW-PHONE-4)', () => {
+    const { fixture, el, moves } = make();
+    fixture.componentRef.setInput('count', 'Yes for 7 of 20 stocks');
+    fixture.detectChanges();
+    const [minus, plus] = [...el.querySelectorAll<HTMLButtonElement>('.nudge-btn')];
+    expect(minus.getAttribute('aria-label')).toBe('Lower the limit of RSI');
+    expect(plus.getAttribute('aria-label')).toBe('Raise the limit of RSI');
+    plus.click();
+    minus.click();
+    expect(moves).toEqual([
+      { limit: 30.5, final: false },
+      { limit: 29.5, final: false },
+    ]);
+    expect(el.querySelector('.count')?.textContent).toContain('Yes for 7 of 20 stocks');
+    expect(el.querySelector('.nudge-figure')?.textContent?.trim()).toBe('30.00');
+  });
+
+  it('keeps the minus and the plus still while the values are older than the flow', () => {
+    const { el, moves } = make(30, true);
+    for (const b of el.querySelectorAll<HTMLButtonElement>('.nudge-btn')) {
+      expect(b.disabled).toBe(true);
+    }
+    expect(moves).toEqual([]);
+  });
 });

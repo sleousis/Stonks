@@ -57,7 +57,12 @@
         }
       }
       @for (w of m.wires; track w.to + ':' + w.input) {
-        <path class="wire" [attr.d]="w.d" [attr.data-state]="wireState(w)" />
+        <path
+          class="wire"
+          [attr.d]="w.d"
+          [attr.data-state]="wireState(w)"
+          [attr.data-wire-to]="w.to"
+        />
       }
       @for (w of m.wires; track w.to + ':' + w.input) {
         <circle

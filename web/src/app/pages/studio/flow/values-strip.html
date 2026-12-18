@@ -17,16 +17,39 @@
       </label>
     }
     @if (answer(); as a) {
-      <label class="pick">
-        <span>{{ 'up to' | t }}</span>
-        <input
-          class="input day"
-          type="date"
-          [value]="a.day ?? ''"
-          [max]="a.practice_end ?? ''"
-          (change)="pickDay($any($event.target).value)"
-        />
-      </label>
+      <!-- The day: large steps one trading day back or forward, for one thumb (REQ-FLOW-PHONE-3). -->
+      <div class="day-pick" role="group" [attr.aria-label]="'The day the values are for' | t">
+        <button
+          type="button"
+          class="step-day"
+          [disabled]="!live.canStepBack()"
+          [attr.aria-label]="'One trading day back' | t"
+          [title]="'One trading day back' | t"
+          (click)="live.stepDay(-1)"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>
+        </button>
+        <label class="pick">
+          <span>{{ 'up to' | t }}</span>
+          <input
+            class="input day"
+            type="date"
+            [value]="a.day ?? ''"
+            [max]="a.practice_end ?? ''"
+            (change)="pickDay($any($event.target).value)"
+          />
+        </label>
+        <button
+          type="button"
+          class="step-day"
+          [disabled]="!live.canStepForward()"
+          [attr.aria-label]="'One trading day forward' | t"
+          [title]="'One trading day forward' | t"
+          (click)="live.stepDay(1)"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
+        </button>
+      </div>
       <p class="tape">
         <span>{{
           'Showing {shown} of {total} stocks' | t: { shown: a.shown, total: a.total }

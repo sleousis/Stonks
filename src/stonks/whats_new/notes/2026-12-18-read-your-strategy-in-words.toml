@@ -1,0 +1,10 @@
+kind = "new"
+link = "/studio"
+
+[title]
+en = "Read your strategy in words"
+el = "Διαβάστε τη στρατηγική σας με λόγια"
+
+[body]
+en = "A new In words view reads your strategy as plain sentences, and a tap opens a block. Each strategy says when it decides and when it trades. A block with no value says why, and on a phone you can step through the days and move a limit with minus and plus."
+el = "Η νέα προβολή Με λόγια διαβάζει τη στρατηγική σας σε απλές προτάσεις, και ένα πάτημα ανοίγει ένα μπλοκ. Κάθε στρατηγική λέει πότε αποφασίζει και πότε συναλλάσσεται. Ένα μπλοκ χωρίς τιμή λέει γιατί, και στο κινητό αλλάζετε ημέρα και όριο με το μείον και το συν."
