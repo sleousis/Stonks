@@ -29,8 +29,8 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [DATA](data.md) | Data | 170 | 115 | 47 | 8 | 151 | 11 | 8 | 0 |
 | [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 148 | 93 | 50 | 5 | 105 | 18 | 25 | 0 |
 | [LAB](lab.md) | Research lab | 170 | 127 | 37 | 6 | 144 | 6 | 20 | 0 |
-| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 154 | 20 | 18 | 0 |
-| [FLOW](flow.md) | Visual strategy building (Strategy Studio flows) | 144 | 112 | 31 | 1 | 0 | 13 | 131 | 0 |
+| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 155 | 19 | 18 | 0 |
+| [FLOW](flow.md) | Visual strategy building (Strategy Studio flows) | 144 | 112 | 31 | 1 | 17 | 14 | 113 | 0 |
 | [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 145 | 7 | 5 | 0 |
 | [EXEC](exec.md) | Execution | 180 | 123 | 49 | 8 | 162 | 14 | 4 | 0 |
 | [ACCT](acct.md) | Accounts, auth and settings | 191 | 142 | 43 | 6 | 177 | 11 | 3 | 0 |
@@ -43,7 +43,7 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 130 | 16 | 10 | 0 |
 | [LEAD](lead.md) | Beyond the competitors | 225 | 147 | 68 | 10 | 0 | 68 | 157 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **3361** | **2294** | **937** | **130** | **2125** | **271** | **482** | **483** |
+| **Total** | | **3361** | **2294** | **937** | **130** | **2143** | **271** | **464** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys

@@ -303,7 +303,7 @@
                   <app-backtest-result [result]="s.result" />
                 }
                 @case ('lab_run') {
-                  <app-lab-run-result [result]="s.result" [fetched]="fetched()">
+                  <app-lab-run-result [result]="s.result" [fetched]="fetched()" [ownNext]="ownNext()">
                     @if (next(); as n) {
                       <div
                         next-step
