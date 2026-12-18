@@ -204,7 +204,13 @@ describe('GoliveCheckList', () => {
     expect(seen.label).toBe('Seen through a crisis');
     expect(seen.value).toBe('2');
     expect(seen.limit).toBe('≥ 1');
-    const none = { name: 'crisis_window' as const, passed: false, value: null, limit: 1, detail: '' };
+    const none = {
+      name: 'crisis_window' as const,
+      passed: false,
+      value: null,
+      limit: 1,
+      detail: '',
+    };
     expect(checkRow(none).value).toBe('–');
     expect(checkFix(none, 's1')?.link?.query).toEqual({ strategy: 's1', preset: 'promotion' });
   });

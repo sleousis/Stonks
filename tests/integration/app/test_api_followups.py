@@ -24,6 +24,7 @@ INCUBATION_CHECKS = [
     "nonzero_costs",
     "hypothesis_recorded",
     "backtest_min_trades",
+    "crisis_window",
 ]
 
 
@@ -31,7 +32,9 @@ def test_golive_service_reports_every_check(services, seeded):
     view = GoLiveService(services.context).check(seeded["active_id"])
     assert view.strategy_id == seeded["active_id"]
     assert view.status == "active"
-    assert view.source == "portfolio"
+    # its own part of the default book (REQ-STRAT-GATE-17), from the row the
+    # seeded tick's risk monitor wrote for its sleeve
+    assert view.source == "sleeve"
     names = [c.name for c in view.checks]
     assert names == [*LEGACY_CHECKS, *INCUBATION_CHECKS]  # [golive] incubation = true
     # One paper day and no oos CAGR: the gate cannot pass yet.
@@ -92,7 +95,7 @@ def test_golive_schema_names_are_an_enum(client):
     schema = client.get("/openapi.json").json()["components"]["schemas"]
     assert "GoLiveReport" in schema
     names = schema["GoLiveCheckView"]["properties"]["name"]
-    assert set(names["enum"]) == {*LEGACY_CHECKS, *INCUBATION_CHECKS}
+    assert set(names["enum"]) == {*LEGACY_CHECKS, *INCUBATION_CHECKS, "short_borrow_costs"}
     checklist = schema["PromotionChecklistView"]["properties"]
     assert set(checklist) == {
         "n_trials_class",

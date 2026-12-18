@@ -122,7 +122,7 @@ def test_live_and_stopped_strategies_read_in_trader_words(env):
     stopped = _details(env, status="retired", policy=GoLivePolicy(incubation=False))
     _assert_plain(live)
     _assert_plain(stopped)
-    assert live["status"] == "Live, measured on the main portfolio's results"
+    assert live["status"] == "Live, measured on its own part of the main portfolio"
     assert stopped["status"] == "Stopped, so it has no paper trading record"
 
 
