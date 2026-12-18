@@ -107,7 +107,12 @@ def build_notifier(
                 _log.warning("notify.outbox.unconfigured", hint="no state DB path given")
                 continue
             children.append(_outbox_notifier(state_path, secrets))
-    return CompositeNotifier(children, min_level=config.min_level)
+    limiter = None
+    if state_path is not None and config.ops_limit.enabled:
+        from stonks.notify.ops_limit import OpsAlertLimiter
+
+        limiter = OpsAlertLimiter(state_path, config.ops_limit)
+    return CompositeNotifier(children, min_level=config.min_level, limiter=limiter)
 
 
 def _outbox_notifier(

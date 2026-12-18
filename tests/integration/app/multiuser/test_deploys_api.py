@@ -209,6 +209,16 @@ def test_everyone_signed_in_reads_the_version(client, people):
     assert client.get(f"{URL}/version").status_code == 401
 
 
+def test_only_admins_read_the_data_folder(client, people, settings):
+    """REQ-OPS-DEP-19: the data folder names a path on the server."""
+    from pathlib import Path
+
+    vic = client.get(f"{URL}/version", headers=people["vic"]["headers"]).json()
+    assert vic["data_folder"] is None
+    ada = client.get(f"{URL}/version", headers=people["ada"]["headers"]).json()
+    assert ada["data_folder"] == str(Path(settings.lake.path).resolve().parent)
+
+
 @pytest.fixture
 def agent(settings, auth) -> dict[str, str]:
     uid = add_user(settings.state.path, "deployer@example.com", Role.ADMIN)

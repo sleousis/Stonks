@@ -274,3 +274,30 @@ def test_disk_space_never_opens_the_trading_halt():
 
     # A full disk fails the writes themselves; buys are not stopped for it.
     assert "disk_space" not in OPERATIONAL_CHECKS
+
+
+def test_a_fresh_install_shows_no_data_yet_and_opens_no_halt(state, lake):
+    """REQ-OPS-HLT-17: an empty lake and no trading run ever is not a wall
+    of red: each ticker says "no data yet" with the next step, as a warning,
+    and the operational halt stays shut."""
+    from stonks.production.halts import list_halts, run_health
+
+    report = run_health(state, lake, ["AAPL.US", "MSFT.US"], HealthConfig(), now=NOW)
+    fresh = _by_name(report)["freshness:AAPL.US"]
+    assert not fresh.ok and fresh.warning
+    assert fresh.detail.startswith("no data yet")
+    assert "first data update" in fresh.detail
+    assert report.healthy, report.failures
+    assert list_halts(state) == []
+
+
+def test_missing_bars_after_a_trading_run_still_fail(state, lake):
+    """Once a trading run happened, an empty lake is lost data, not a fresh install."""
+    state.execute(
+        "INSERT INTO tick_runs (id, started_at, status) VALUES ('t1', ?, 'ok')",
+        [(NOW - timedelta(days=1)).isoformat()],
+    )
+    report = check_health(state, lake, ["AAPL.US"], HealthConfig(), now=NOW)
+    check = _by_name(report)["freshness:AAPL.US"]
+    assert not check.ok and not check.warning
+    assert check.detail == "no daily bars"

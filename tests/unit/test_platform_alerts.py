@@ -76,6 +76,16 @@ def test_warnings_go_to_admins_and_criticals_do_not():
     assert result.warnings == 1 and result.criticals == 1
 
 
+def test_a_warning_says_nothing_was_stopped_and_links_its_runbook():
+    """REQ-OPS-HLT-12: what broke, what was done, the runbook."""
+    sent = []
+    run_pass(_alerts([_row("disk_low:c"), _row("gpu_hot")]), sent.append, lambda key: False)
+    disk, gpu = sent
+    assert "Nothing was stopped." in disk.body
+    assert "docs/runbooks/disk-full.md" in disk.body
+    assert "docs/runbooks/health-check-failed.md" in gpu.body
+
+
 def test_nothing_is_sent_while_the_deployer_updates():
     sent = []
     result = run_pass(

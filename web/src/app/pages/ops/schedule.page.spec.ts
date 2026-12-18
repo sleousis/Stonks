@@ -294,6 +294,13 @@ describe('SchedulePage', () => {
       expect(el.textContent).not.toMatch(/\bsucceeded\b/i);
     });
 
+    it('reads the scheduler state out in a polite live region (REQ-OPS-XC-12)', () => {
+      const live = el.querySelector('[aria-live="polite"]')!;
+      expect(live.getAttribute('aria-atomic')).toBe('true');
+      expect(live.textContent).toContain('The scheduler is running.');
+      expect(live.textContent).toMatch(/recent runs? failed\./);
+    });
+
     it('names a checked backup by when it was made, not by its id', async () => {
       el.querySelector<HTMLButtonElement>('button[aria-label^="Verify the backup from"]')!.click();
       (await nextRequest(http, `/api/backups/${BACKUP.id}/verify`, 'POST')).flush({

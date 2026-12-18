@@ -387,6 +387,11 @@ max_data_job_age_days = 4
 # A warning when nobody confirmed for this long where the keys are kept
 # (REQ-OPS-ABS-4).
 key_location_confirm_days = 365
+# REQ-OPS-DEP-22: the time server the clock check asks (NTP) at start and in
+# each health run, and the most the server clock may be off. Empty turns the
+# check off.
+clock_server = "pool.ntp.org"
+max_clock_skew_seconds = 2.0
 
 [backtest.costs]
 # Transaction costs for lab runs, backtests and simulated tick fills
@@ -760,6 +765,15 @@ deliver_in_serve = "auto"
 [notify.webhook]
 # Set the URL via STONKS_NOTIFY_WEBHOOK_URL in .env; it usually embeds a token.
 timeout_seconds = 5.0
+
+[notify.ops_limit]
+# REQ-OPS-HLT-15: on the webhook and the admins' outbox, the same ops problem
+# goes out at most once per repeat_minutes, and more than burst_count alerts
+# in burst_minutes are folded into one summary. The alerts feed keeps all.
+enabled = true
+repeat_minutes = 60
+burst_count = 10
+burst_minutes = 10
 
 [wake]
 # While stonks serve runs the scheduler, it keeps the machine awake from an

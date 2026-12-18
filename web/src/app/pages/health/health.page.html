@@ -23,13 +23,44 @@
 </app-page-header>
 <app-health-tabs />
 
+<!-- Status changes are read out, politely (REQ-OPS-XC-12). -->
+<p class="visually-hidden" aria-live="polite" aria-atomic="true">{{ liveStatus() }}</p>
+
+<!-- An old report, or one the server could not renew, is marked (REQ-OPS-HLT-18). -->
+@if (staleNote(); as note) {
+  <section
+    *appSection
+    class="stale callout"
+    data-tone="warn"
+    role="status"
+    aria-labelledby="stale-title"
+  >
+    <span class="glyph" aria-hidden="true"></span>
+    <div class="stale-text">
+      <h2 id="stale-title">{{ 'Out of date' | t }}</h2>
+      <p>{{ note }}</p>
+    </div>
+    <button
+      type="button"
+      class="btn"
+      [disabled]="refreshing()"
+      [attr.aria-busy]="refreshing()"
+      (click)="refresh()"
+    >
+      {{ refreshing() ? ('Refreshing…' | t) : ('Refresh now' | t) }}
+    </button>
+  </section>
+}
+
 <!-- The verdict: one sentence first, the counts in muted meta (F96). ----->
 @if (report.error(); as err) {
-  <app-error-state
-    [title]="'Could not load the health report' | t"
-    [error]="err"
-    (retry)="report.reload()"
-  />
+  @if (!staleNote()) {
+    <app-error-state
+      [title]="'Could not load the health report' | t"
+      [error]="err"
+      (retry)="report.reload()"
+    />
+  }
 } @else if (!report.hasValue()) {
   <app-loading-state [label]="'Running health checks' | t" [rows]="2" />
 } @else {
@@ -263,6 +294,22 @@
           "
         />
       }
+    } @else if (noDataYet()) {
+      <!-- A fresh install: no wall of red, the next step instead (REQ-OPS-HLT-17). -->
+      <app-empty-state
+        [title]="'No data yet' | t"
+        [message]="
+          canRunChecks()
+            ? ('Stonks has no prices yet, so there is nothing to check. Next step: run the first data update. This list fills in after it.'
+              | t)
+            : ('Stonks has no prices yet. An admin runs the first data update, then this list fills in.'
+              | t)
+        "
+      >
+        @if (canRunChecks()) {
+          <a class="btn btn-primary" routerLink="/data">{{ 'Open data updates' | t }}</a>
+        }
+      </app-empty-state>
     } @else if (staleRows().length === 0) {
       <p class="all-fresh callout" data-tone="gain" role="status">
         {{
@@ -304,6 +351,11 @@
   @if (server(); as v) {
     <p class="server muted">
       {{ 'Server version' | t }} <span class="num">{{ v }}</span>
+      @if (dataFolder(); as folder) {
+        <span class="data-folder"
+          >{{ 'Data folder' | t }} <code>{{ folder }}</code></span
+        >
+      }
       <a routerLink="/ops/deploys">{{ 'Deploys' | t }}</a>
       <a routerLink="/ops/logs">{{ 'Logs' | t }}</a>
     </p>

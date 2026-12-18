@@ -340,6 +340,23 @@ export class SchedulePage {
       ? this.schedule.value().recent.filter((r) => /fail|error/i.test(r.status ?? '')).length
       : 0,
   );
+  /**
+   * What a screen reader hears when the schedule's state changes: is the
+   * scheduler running, and how many recent runs failed (REQ-OPS-XC-12).
+   */
+  protected readonly liveStatus = computed(() => {
+    const state = this.scheduler();
+    if (!state || state.running === null) return '';
+    const head = state.running ? t('The scheduler is running.') : t('No scheduler is running.');
+    const failed = this.failedRecent();
+    const tail =
+      failed === 0
+        ? t('No recent run failed.')
+        : failed === 1
+          ? t('1 recent run failed.')
+          : t('{n} recent runs failed.', { n: failed });
+    return `${head} ${tail}`;
+  });
   /** One sentence from the schedule: is it running, and what runs next. */
   protected readonly standfirst = computed(() => {
     const state = this.scheduler();

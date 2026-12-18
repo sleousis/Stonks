@@ -216,13 +216,17 @@ class RunStore:
 
     def job_summaries(self) -> dict[str, dict[str, Any]]:
         """Per job: the latest run's status and time, the last success
-        time (``succeeded`` only) and the count of running rows."""
+        time (``succeeded`` only), the count of running rows and of runs
+        that passed on a retry (``recovered``, REQ-OPS-HLT-13)."""
         with self._state() as s:
             rows = s.sql(
                 "SELECT job_name, "
                 " MAX(CASE WHEN status = 'succeeded' THEN finished_at END) AS last_success, "
                 " MAX(started_at) AS last_started, "
-                " SUM(CASE WHEN status = 'running' THEN 1 ELSE 0 END) AS running "
+                " SUM(CASE WHEN status = 'running' THEN 1 ELSE 0 END) AS running, "
+                " SUM(CASE WHEN status = 'succeeded'"
+                "  AND CAST(json_extract(detail_json, '$.attempts') AS INTEGER) > 1"
+                "  THEN 1 ELSE 0 END) AS recovered "
                 "FROM scheduled_runs GROUP BY job_name"
             )
             latest = s.sql(
@@ -237,6 +241,7 @@ class RunStore:
                 "last_started": _parse(r["last_started"]),
                 "last_status": status.get(r["job_name"]),
                 "running": int(r["running"] or 0),
+                "recovered": int(r["recovered"] or 0),
             }
             for r in rows
         }

@@ -338,6 +338,9 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | `backfill_stalled` (Backfill is moving) | A running backfill stored nothing for more than N minutes, waits on purpose (the budget reset) left out. It never opens the operational halt. See [backfill.md](backfill.md#when-it-stalls). | `stalled_backfill_minutes` (90) |
 | `data_job:<job>` (Scheduled update) | A scheduled data job (prices, metadata, universes, calendars, borrow) last succeeded more than N days ago, or its newest run failed. A warning: it never makes the report unhealthy. The watchdog sends the alert for a missed run. The Data page shows the same ages (`GET /api/data/jobs`). | `max_data_job_age_days` (4) |
 | `key_locations` (Where the keys are kept) | A warning: nobody recorded where the keys are kept, or the last confirmation is older than N days. It never names the place. See [Where the keys are kept](#where-the-keys-are-kept). | `key_location_confirm_days` (365) |
+| `clock` (Server clock) | The server clock is more than N seconds off a time server (NTP). A time server that does not answer is a warning. `stonks serve` also asks once at start and logs a skew. It never opens the operational halt. Empty `clock_server` turns it off. See [runbooks/health-check-failed.md](runbooks/health-check-failed.md). | `clock_server` (`pool.ntp.org`), `max_clock_skew_seconds` (2) |
+
+On a fresh install (no bar in the lake and no trading run yet) each `freshness:<ticker>` check is a warning that says "no data yet" and names the first data update, so the report stays healthy and no halt opens.
 
 `risk_halts` (Trading stops) lists the halts in force and fails while one is. Passing `var_violations` says `not enough days yet` until a portfolio has enough scored days, and `within band` after; the console shows the first as "Not enough data yet". The console's Health page gives every check its name, a one-line meaning and the detail in plain words (`health-state.ts`), and admins get a link to act on a failing one.
 
@@ -767,13 +770,15 @@ What alerts:
 | tick | error | The tick raised (recorded as `error`, exit non-zero). |
 | tick | warning | Status `partial` (naming each failed portfolio and its error), or the broker rejected orders. |
 | tick | warning | A corporate action waits for its ex-date bar. |
-| health (scheduled job and `health --notify`) | error | A check failed. It alerts again only when the failing checks or their details change, or once a day while they stay the same. A warning check never alerts. |
+| health (scheduled job and `health --notify`) | error | A check failed. The alert says what broke, whether trading was stopped, and links the runbook for each check. It alerts again only when the failing checks or their details change, or once a day while they stay the same. A warning check never alerts. |
 | health | info | The checks pass again after an alert ("stonks health check recovered"), sent once. |
-| scheduler | error | A job failed or missed its deadline. A data job that retries (see [Runs and catch-up](#runs-and-catch-up)) alerts once, when its last try fails. |
+| scheduler | error | A job failed or missed its deadline. A data job that retries (see [Runs and catch-up](#runs-and-catch-up)) alerts once, when its last try fails. A run that passed on a retry never alerts: it logs `scheduler.run_recovered` and counts in `stonks_scheduled_job_recovered_runs_total`. |
 | `stonks serve` | error | The app crashed 3 times within an hour (Windows service, see [deploy.md](deploy.md)). |
 | ingest | warning | Quarantined bars, many warnings, or fallback used. |
 
 Orders the risk rules clip or drop are not alerts; they are listed under `risk_adjustments` in the tick summary.
+
+Rate limits (`[notify.ops_limit]`): on the webhook and the admins' outbox the same problem goes out at most once an hour, and more than 10 alerts in 10 minutes on one channel are folded into one "Many ops alerts at once" summary. The alerts feed on the Health page keeps every alert.
 
 ## Push and per-user notifications
 

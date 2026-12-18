@@ -41,7 +41,7 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError
 from stonks.app.serialize import UtcDatetime, UtcText
-from stonks.auth.policy import Permission, require
+from stonks.auth.policy import Permission, allowed, require
 from stonks.auth.principal import Principal
 
 if TYPE_CHECKING:
@@ -202,6 +202,11 @@ class VersionView(BaseModel):
     source: Literal["release", "checkout", "unknown"] = Field(
         description="release: a deployed release folder. checkout: a git checkout. "
         "unknown: neither."
+    )
+    data_folder: str | None = Field(
+        default=None,
+        description="The folder that holds the market data file. Admins only "
+        "(REQ-OPS-DEP-19), null for everyone else.",
     )
 
 
@@ -767,8 +772,14 @@ class DeployService:
 
     # -- reads
 
-    def version(self) -> VersionView:
-        return running_version()
+    def version(self, principal: Principal | None = None) -> VersionView:
+        """The running version for everyone signed in. Admins also get the
+        data folder (REQ-OPS-DEP-19)."""
+        view = running_version()
+        if principal is None or not allowed(principal, Permission.OPERATIONS_RUN):
+            return view
+        folder = Path(self._ctx.settings.lake.path).resolve().parent
+        return view.model_copy(update={"data_folder": str(folder)})
 
     def overview(self, principal: Principal) -> DeploysView:
         require(principal, Permission.DEPLOY_MANAGE)

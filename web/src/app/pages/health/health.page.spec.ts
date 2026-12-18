@@ -106,6 +106,7 @@ describe('HealthPage', () => {
     report: HealthReportView = REPORT,
     ticksPage: Page<TickRun> = NO_TICKS,
     schedule: object = RUNNING,
+    version: object = {},
   ): Promise<void> {
     (await nextRequest(http, '/api/health/report')).flush(report);
     (await nextRequest(http, '/api/deploys/version')).flush({
@@ -114,6 +115,7 @@ describe('HealthPage', () => {
       short_sha: 'abcdef1',
       pr: 112,
       source: 'release',
+      ...version,
     });
     const ingest = await nextRequest(http, '/api/ingest/runs');
     expect(ingest.request.urlWithParams).toContain('status=error');
@@ -427,6 +429,78 @@ describe('HealthPage', () => {
     expect(text).not.toContain('Ask your admin');
     expect(el.textContent).not.toMatch(/\[[a-z_.]+\]/);
     expect(el.textContent).not.toContain('ingest');
+  });
+
+  it('marks a report older than 10 minutes as out of date, with a refresh (REQ-OPS-HLT-18)', async () => {
+    await flushAll();
+    const stale = el.querySelector('.stale')!;
+    expect(stale.getAttribute('role')).toBe('status');
+    expect(stale.textContent).toContain('more than 10 minutes ago');
+    const again = [...stale.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Refresh now'),
+    )!;
+    again.click();
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/alerts')).flush({ items: [], total: 0, limit: 20, offset: 0 });
+    await flushAll({ ...REPORT, checked_at: new Date().toISOString() });
+    expect(el.querySelector('.stale')).toBeNull();
+  });
+
+  it('keeps the last report and says the server could not be reached (REQ-OPS-HLT-18)', async () => {
+    await flushAll({ ...REPORT, checked_at: new Date().toISOString() });
+    expect(el.querySelector('.stale')).toBeNull();
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Refresh')!.click();
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/health/report')).flush(
+      { detail: 'down' },
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+    await tick();
+    fixture.detectChanges();
+    const stale = el.querySelector('.stale')!;
+    expect(stale.textContent).toContain('Could not reach Stonks. This is the last report, from');
+    expect(el.querySelector('app-error-state')).toBeNull();
+  });
+
+  it('shows "no data yet" with the next step on a fresh install, never red (REQ-OPS-HLT-17)', async () => {
+    const noData =
+      'no data yet: run the first data update (Data > Updates in the console, or stonks ingest prices)';
+    await flushAll({
+      ...REPORT,
+      healthy: true,
+      checks: [
+        { name: 'freshness:AAPL.US', ok: false, warning: true, detail: noData },
+        { name: 'freshness:MSFT.US', ok: false, warning: true, detail: noData },
+        { name: 'stuck_ticks', ok: true, detail: 'none' },
+      ],
+    });
+    const overall = el.querySelector('.overall')!;
+    expect(overall.getAttribute('data-level')).toBe('good');
+    expect(overall.textContent).toContain('Nothing failed, but not every check ran');
+    const fresh = el.querySelector('[aria-labelledby="fresh-title"]')!.textContent!;
+    expect(fresh).toContain('No data yet');
+    expect(fresh).toContain('first data update');
+    expect(fresh).not.toContain('Failed');
+  });
+
+  it('reads the verdict out in a polite live region (REQ-OPS-XC-12)', async () => {
+    await flushAll();
+    const live = el.querySelector('[aria-live="polite"]')!;
+    expect(live.getAttribute('aria-atomic')).toBe('true');
+    expect(live.textContent).toContain('Something needs a look soon.');
+    expect(live.textContent).toContain('2 of 6 checks failed');
+  });
+
+  it('shows the data folder when the server sends it to an admin (REQ-OPS-DEP-19)', async () => {
+    await flushAll(REPORT, NO_TICKS, RUNNING, { data_folder: '/srv/stonks/data' });
+    const server = el.querySelector('.server')!.textContent!;
+    expect(server).toContain('Data folder');
+    expect(server).toContain('/srv/stonks/data');
+  });
+
+  it('shows no data folder to anyone else', async () => {
+    await flushAll();
+    expect(el.querySelector('.server')!.textContent).not.toContain('Data folder');
   });
 
   it('keeps Run checks now for admins', async () => {

@@ -241,7 +241,18 @@ def test_ingest_skips_closed_days(settings, monkeypatch):
     assert source.calls == []
 
 
+def _traded_before(settings) -> None:
+    """A trading run happened here, so an empty lake is lost data, not a
+    fresh install (REQ-OPS-HLT-17)."""
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO tick_runs (id, started_at, status)"
+            " VALUES ('t-before', '2026-09-24T21:00:00+00:00', 'ok')"
+        )
+
+
 def test_health_failure_alerts_itself(settings):
+    _traded_before(settings)
     ctx, notifier = _ctx(settings, "health", date(2026, 9, 25))
     out = get_action("health")(ctx)  # no bars at all -> stale
     assert out.status == "failed" and out.alerted
@@ -251,12 +262,21 @@ def test_health_failure_alerts_itself(settings):
 
 
 def test_health_repeats_no_alert_for_the_same_failure(settings):
+    _traded_before(settings)
     ctx, notifier = _ctx(settings, "health", date(2026, 9, 25))
     get_action("health")(ctx)
     later = replace(ctx, now=ctx.now + timedelta(hours=4))
     out = get_action("health")(later)
     assert out.status == "failed" and out.alerted  # the scheduler adds no alert of its own
     assert len(notifier.sent) == 1
+
+
+def test_health_on_a_fresh_install_says_no_data_yet_and_stays_quiet(settings):
+    """REQ-OPS-HLT-17: no bar and no trading run yet is not a failure."""
+    ctx, notifier = _ctx(settings, "health", date(2026, 9, 25))
+    out = get_action("health")(ctx)
+    assert out.status == "succeeded", out.detail
+    assert notifier.sent == []
 
 
 def test_report_writes_html(settings, tmp_path):

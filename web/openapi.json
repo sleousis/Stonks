@@ -17010,6 +17010,11 @@
         "additionalProperties": false,
         "description": "Thresholds for ``stonks health`` (``[production.health]``).",
         "properties": {
+          "clock_server": {
+            "default": "pool.ntp.org",
+            "title": "Clock Server",
+            "type": "string"
+          },
           "delivery_waiting_minutes": {
             "default": 5,
             "minimum": 1.0,
@@ -17056,6 +17061,12 @@
             "minimum": 0.0,
             "title": "Max Bar Age Days",
             "type": "integer"
+          },
+          "max_clock_skew_seconds": {
+            "default": 2.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Max Clock Skew Seconds",
+            "type": "number"
           },
           "max_data_job_age_days": {
             "default": 4,
@@ -57468,6 +57479,18 @@
             ],
             "title": "Built At"
           },
+          "data_folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The folder that holds the market data file. Admins only (REQ-OPS-DEP-19), null for everyone else.",
+            "title": "Data Folder"
+          },
           "pr": {
             "anyOf": [
               {
@@ -80715,7 +80738,7 @@
     },
     "/api/deploys/version": {
       "get": {
-        "description": "The version this server runs: the package version and, when known,\nthe commit and pull request it was built from.",
+        "description": "The version this server runs: the package version and, when known,\nthe commit and pull request it was built from. Admins also read the\ndata folder (REQ-OPS-DEP-19).",
         "operationId": "getAppVersion",
         "responses": {
           "200": {

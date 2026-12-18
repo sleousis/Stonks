@@ -44,8 +44,21 @@ const BROKER_PREFIX = 'broker:';
 /** "latest bar 2026-09-19 (7d old, max 4d)" */
 const AGE_RE = /\((\d+)d old, max (\d+)d\)/;
 
+/** What the server says for a ticker on a fresh install (REQ-OPS-HLT-17). */
+const NO_DATA_YET = 'no data yet';
+
+/** A fresh install's freshness check: nothing failed, the first data update is still to come. */
+export function isNoDataYet(check: HealthCheckView): boolean {
+  return (
+    !check.ok &&
+    !!check.warning &&
+    check.name.startsWith(FRESHNESS_PREFIX) &&
+    check.detail.startsWith(NO_DATA_YET)
+  );
+}
+
 export function checkLevel(check: HealthCheckView): HealthLevel {
-  if (check.ok) return 'good';
+  if (check.ok || isNoDataYet(check)) return 'good';
   if (check.detail.startsWith('check error')) return 'critical';
   if (check.name.startsWith(FRESHNESS_PREFIX)) {
     const m = AGE_RE.exec(check.detail);
@@ -81,6 +94,8 @@ export interface FreshnessRow {
   ticker: string;
   level: HealthLevel;
   detail: string;
+  /** A fresh install: no price stored yet (REQ-OPS-HLT-17). */
+  noData: boolean;
 }
 
 export interface LeveledCheck extends HealthCheckView {
@@ -106,6 +121,7 @@ export function splitChecks(checks: readonly HealthCheckView[]): {
         ticker: c.name.slice(FRESHNESS_PREFIX.length),
         level,
         detail: plainDetail(c),
+        noData: isNoDataYet(c),
       });
     } else if (!c.name.startsWith(BROKER_PREFIX) && !idle(c)) {
       other.push({ ...c, level });
@@ -336,6 +352,12 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
     title: msg('Notification sender'),
     meaning: msg('Something is running that sends alerts to push, email, Telegram and webhooks.'),
   },
+  clock: {
+    title: msg('Server clock'),
+    meaning: msg(
+      'The server clock matches a time server within 2 seconds, so scheduled runs start on time.',
+    ),
+  },
   notification_dead: {
     title: msg('Notifications given up'),
     meaning: msg('Alerts that could not be delivered in the last 24 hours, by channel.'),
@@ -404,6 +426,7 @@ export function checkOutcome(check: HealthCheckView): CheckOutcome {
  * data or has never run counts as not run, never as passed.
  */
 export function checkState(check: HealthCheckView): CheckState {
+  if (isNoDataYet(check)) return 'not_run';
   if (!check.ok) return 'failed';
   if (check.detail === NOT_RUN || checkOutcome(check) === 'no_data') return 'not_run';
   return 'passed';
@@ -411,6 +434,7 @@ export function checkState(check: HealthCheckView): CheckState {
 
 /** The pill for one check: its word and tone. */
 export function checkPill(check: HealthCheckView): { label: string; tone: PillTone } {
+  if (isNoDataYet(check)) return { label: t('No data yet'), tone: 'neutral' };
   if (check.ok && check.detail === NOT_RUN) return { label: t('Not run yet'), tone: 'neutral' };
   if (checkOutcome(check) === 'no_data') return { label: CHECK_WORDS.no_data, tone: 'neutral' };
   const level = checkLevel(check);
@@ -437,6 +461,7 @@ export function plainDetail(check: HealthCheckView): string {
   let m: RegExpExecArray | null;
   if (check.name.startsWith(FRESHNESS_PREFIX) || check.name === 'freshness') {
     if (d === 'no daily bars') return t('No daily prices stored yet.');
+    if (d.startsWith(NO_DATA_YET)) return t('No data yet. Next step: run the first data update.');
     if ((m = /^latest bar (\S+) \((\d+)d old/.exec(d))) {
       return plural(
         Number(m[2]),
@@ -467,6 +492,15 @@ export function plainDetail(check: HealthCheckView): string {
       break;
     case 'lake_open':
       if (d === 'open') return t('The file is open.');
+      break;
+    case 'clock':
+      if ((m = /^(\S+) s ahead of the time server/.exec(d))) {
+        return t('Ahead of the time server by {n} s.', { n: m[1] });
+      }
+      if ((m = /^(\S+) s behind the time server/.exec(d))) {
+        return t('Behind the time server by {n} s.', { n: m[1] });
+      }
+      if (d.startsWith('not checked')) return t('Not checked: the time server did not answer.');
       break;
     case 'stuck_ticks':
       if ((m = /^running > (\d+)m: (.*)$/.exec(d))) {
@@ -730,4 +764,23 @@ export function degradedTitle(block: DegradedBlock): string {
 /** Where to look at a degraded block, when a page shows it. */
 export function degradedLink(block: DegradedBlock): string | null {
   return DEGRADED[block]?.link ?? null;
+}
+
+/** A report older than this is marked stale (REQ-OPS-HLT-18). */
+export const REPORT_STALE_MS = 10 * 60_000;
+
+/**
+ * Is the report on screen out of date: older than 10 minutes, or the server
+ * could not be reached on the last try (REQ-OPS-HLT-18).
+ */
+export function reportAge(
+  checkedAt: string | null,
+  now: number,
+  unreachable: boolean,
+): { stale: boolean; reason: 'old' | 'unreachable' | null } {
+  if (unreachable) return { stale: true, reason: 'unreachable' };
+  if (checkedAt && now - Date.parse(checkedAt) > REPORT_STALE_MS) {
+    return { stale: true, reason: 'old' };
+  }
+  return { stale: false, reason: null };
 }

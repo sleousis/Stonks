@@ -4590,6 +4590,7 @@ Thresholds for ``stonks health`` (``[production.health]``).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `clock_server` | string | no |  |
 | `delivery_waiting_minutes` | integer | no |  |
 | `expect_power_backup` | boolean | no |  |
 | `failed_signin_warn_per_day` | integer | no |  |
@@ -4598,6 +4599,7 @@ Thresholds for ``stonks health`` (``[production.health]``).
 | `late_fire_lookback_hours` | integer | no |  |
 | `late_fire_minutes` | integer | no |  |
 | `max_bar_age_days` | integer | no |  |
+| `max_clock_skew_seconds` | number | no |  |
 | `max_data_job_age_days` | integer | no |  |
 | `min_free_disk_gb` | number | no |  |
 | `min_free_disk_pct` | number | no |  |
@@ -12464,6 +12466,7 @@ What the app runs: the package version and, when known, the commit.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `built_at` | string \| null | no |  |
+| `data_folder` | string \| null | no | The folder that holds the market data file. Admins only (REQ-OPS-DEP-19), null for everyone else. |
 | `pr` | integer \| null | no |  |
 | `sha` | string \| null | no |  |
 | `short_sha` | string \| null | no |  |

@@ -2932,7 +2932,8 @@ export const rollbackDeploy = <ThrowOnError extends boolean = false>(options: Op
  * Get App Version
  *
  * The version this server runs: the package version and, when known,
- * the commit and pull request it was built from.
+ * the commit and pull request it was built from. Admins also read the
+ * data folder (REQ-OPS-DEP-19).
  */
 export const getAppVersion = <ThrowOnError extends boolean = false>(options?: Options<GetAppVersionData, ThrowOnError>): RequestResult<GetAppVersionResponses, GetAppVersionErrors, ThrowOnError> => (options?.client ?? client).get<GetAppVersionResponses, GetAppVersionErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

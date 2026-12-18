@@ -59,6 +59,7 @@ from stonks.app.services import Services
 from stonks.app.signal_drain import app_drain_port, set_drain_port
 from stonks.config import Settings
 from stonks.logging import REQUEST_ID_HEADER, get_logger
+from stonks.ops.clock_check import start_clock_check
 from stonks.ops.wake import WakeKeeper, start_wake_keeper
 
 _log = get_logger("stonks.api")
@@ -133,6 +134,10 @@ def create_app(
         # Held, parked and queued jobs start after the app serves (CD-57).
         svc.drain.resume_after_start()
         access_watch.start()
+        # Is the server clock right (REQ-OPS-DEP-22): asked on a helper
+        # thread, so a start never waits on the network.
+        health_cfg = svc.context.settings.production.health
+        start_clock_check(health_cfg.clock_server, health_cfg.max_clock_skew_seconds)
 
     async def run_chat(stop: anyio.Event) -> None:
         """The agentic chat's turns run here, not in the requests (D2). It

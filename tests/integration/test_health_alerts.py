@@ -89,3 +89,43 @@ def test_without_a_state_db_every_failure_alerts():
     notify_health_change(_report(T0, ("a", "x")), rec, None)
     notify_health_change(_report(T0 + timedelta(hours=4), ("a", "x")), rec, None)
     assert len(rec.sent) == 2
+
+
+def test_the_alert_names_what_was_done_and_links_each_runbook(state):
+    """REQ-OPS-HLT-12: what broke, what the system did, the runbook."""
+    rec = Recorder()
+    report = _report(
+        T0,
+        ("freshness:AAPL.US", "latest bar 2026-12-01"),
+        ("disk_space", "3 GB free"),
+    )
+    assert notify_health_change(report, rec, state)
+    [n] = rec.sent
+    assert "freshness:AAPL.US: latest bar 2026-12-01" in n.message
+    assert "Trading is stopped for everyone until the checks pass" in n.message
+    assert "docs/runbooks/data-stale.md" in n.message
+    assert "docs/runbooks/disk-full.md" in n.message
+    assert n.fields["runbooks"] == ["docs/runbooks/data-stale.md", "docs/runbooks/disk-full.md"]
+    assert n.fields["trading_stopped"] is True
+
+
+def test_an_alert_that_stops_nothing_says_trading_goes_on(state):
+    rec = Recorder()
+    assert notify_health_change(_report(T0, ("notification_backlog", "3 waiting")), rec, state)
+    [n] = rec.sent
+    assert "Trading goes on" in n.message
+    # a check without its own runbook gets the general one
+    assert "docs/runbooks/health-check-failed.md" in n.message
+
+
+def test_every_runbook_an_alert_names_exists():
+    from pathlib import Path
+
+    from stonks.platform_alerts import service as platform
+    from stonks.production.health import RUNBOOKS, runbook_for
+
+    root = Path(__file__).resolve().parents[2]
+    named = {*RUNBOOKS.values(), runbook_for("anything_else")}
+    named |= {*platform.RUNBOOKS.values(), platform.runbook_for("anything_else")}
+    for path in named:
+        assert (root / path).is_file(), path

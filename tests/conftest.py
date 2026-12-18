@@ -157,6 +157,10 @@ def _isolate_environment(request: pytest.FixtureRequest, monkeypatch: pytest.Mon
     # (REQ-OPS-HLT-9) and the backup's space check (REQ-OPS-BAK-21) see a
     # roomy disk unless a test sets its own.
     monkeypatch.setattr("stonks.ops.disk.disk_space", _roomy_disk)
+    # The clock check (REQ-OPS-DEP-22) never asks a real time server: the
+    # clock is right unless a test injects its own source.
+    monkeypatch.setattr("stonks.ops.clock_check.clock_offset", lambda server: 0.0)
+    monkeypatch.setattr("stonks.ops.clock_check._cache", {})
 
 
 def _roomy_disk(path: object) -> DiskSpace:
