@@ -117,6 +117,7 @@ class AssistantRuntime:
         builder: TurnBuilder,
         finisher: TurnFinisher | None = None,
         on_idle: Callable[[str], None] | None = None,
+        on_sweep: Callable[[], object] | None = None,
         structured_wait: Callable[[], float] = lambda: 600.0,
         pause_data: PauseData | None = None,
     ) -> None:
@@ -132,6 +133,8 @@ class AssistantRuntime:
         self._builder = builder
         self._finisher = finisher
         self.on_idle = on_idle
+        #: Run with every event sweep: erases idle temporary chats (CHAT-PRIV-9).
+        self.on_sweep = on_sweep
         self._structured_wait = structured_wait
         self._pause_data = pause_data
         #: Monotonic time from which running turns pause; None: no restart.
@@ -172,6 +175,8 @@ class AssistantRuntime:
                 if time.monotonic() - last_sweep >= SWEEP_SECONDS:
                     last_sweep = time.monotonic()
                     self.events.sweep()
+                    if self.on_sweep is not None:
+                        self.on_sweep()
             except Exception as exc:  # never let housekeeping kill the runtime
                 _log.warning("assistant.housekeeping_failed", error=type(exc).__name__)
 

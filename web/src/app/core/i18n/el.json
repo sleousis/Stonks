@@ -10236,5 +10236,16 @@
   "Delete memory: {text}": "Διαγραφή σημείωσης: {text}",
   "New memory": "Νέα σημείωση",
   "Something every chat should know": "Κάτι που πρέπει να ξέρει κάθε συνομιλία",
-  "Remember": "Απομνημόνευση"
+  "Remember": "Απομνημόνευση",
+  "Temporary chat": "Προσωρινή συνομιλία",
+  "Temporary chat. It is not saved, not in your chats or search, and is erased 5 minutes after the last answer.": "Προσωρινή συνομιλία. Δεν αποθηκεύεται, δεν εμφανίζεται στις συνομιλίες σας ούτε στην αναζήτηση και σβήνεται 5 λεπτά μετά την τελευταία απάντηση.",
+  "Use by person": "Χρήση ανά άτομο",
+  "Assistant use by person, counts only": "Χρήση του βοηθού ανά άτομο, μόνο μετρήσεις",
+  "Tool calls": "Κλήσεις εργαλείων",
+  "Changes made": "Αλλαγές που έγιναν",
+  "Refused calls": "Κλήσεις που απορρίφθηκαν",
+  "Planted instructions": "Κρυμμένες εντολές",
+  "Freezes": "Παγώματα",
+  "Shared for review": "Κοινοποιήθηκαν για έλεγχο",
+  "Counts from the last 30 days. Chat text is never shown here. An answer reaches you only when its owner shares it for review.": "Μετρήσεις των τελευταίων 30 ημερών. Το κείμενο των συνομιλιών δεν εμφανίζεται ποτέ εδώ. Μια απάντηση φτάνει σε εσάς μόνο όταν ο κάτοχός της τη μοιραστεί για έλεγχο."
 }

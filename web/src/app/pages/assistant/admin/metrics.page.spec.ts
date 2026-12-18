@@ -200,4 +200,32 @@ describe('AssistantMetricsPage', () => {
     expect(roleWords('odd')).toBe('odd');
     expect(caseWords('promoted')).toBe('In the checks');
   });
+
+  it('CHAT-PRIV-10: lists use by person as counts only, with flagged figures marked', async () => {
+    const { el } = await render(
+      api({
+        metrics: vi.fn(async () => ({
+          rows: [],
+          people: [
+            {
+              userId: 'usr_1',
+              name: 'Alice',
+              toolCalls: 12,
+              writes: 2,
+              refused: 1,
+              injectionFlags: 1,
+              freezes: 0,
+              sharedCases: 3,
+            },
+          ],
+        })),
+      }),
+    );
+    expect(el.querySelector('#people-title')?.textContent).toBe('Use by person');
+    const cells = [...el.querySelectorAll('.people tbody tr > *')].map((c) =>
+      c.textContent?.trim(),
+    );
+    expect(cells).toEqual(['Alice', '12', '2', '1', '1', '0', '3']);
+    expect(el.querySelectorAll('.people .flagged')).toHaveLength(1);
+  });
 });

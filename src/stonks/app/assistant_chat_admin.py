@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
+from stonks.accounts.audit import AuditLog
 from stonks.app.assistant_views import (
     AssistantMetricsView,
     CaseDetailView,
@@ -27,11 +28,13 @@ from stonks.app.assistant_views import (
     ChatError,
     EvalCandidateView,
     MetricsRowView,
+    PersonUsageView,
     RemoteModelView,
 )
 from stonks.assistant import chat_retention
 from stonks.assistant import skills as skills_mod
 from stonks.assistant.chat_store import now_iso
+from stonks.assistant.guard import FREEZE_AUDIT_ACTION
 from stonks.assistant.privacy import scrub
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -264,10 +267,20 @@ class ChatAdminMixin:
             ids = [
                 r["id"]
                 for r in state.sql(
-                    "SELECT id FROM assistant_conversations WHERE owner_id = ? ORDER BY created_at",
+                    "SELECT id FROM assistant_conversations WHERE owner_id = ?"
+                    " AND temporary = 0 ORDER BY created_at",
                     [uid],
                 )
             ]
+            # a temporary chat and its files are never exported (CHAT-PRIV-9)
+            skip = {
+                f
+                for r in state.sql(
+                    "SELECT id FROM assistant_conversations WHERE owner_id = ? AND temporary = 1",
+                    [uid],
+                )
+                for f in chat_retention.chat_files(state, str(r["id"]))
+            }
         # The zip goes to a spooled temp file and streams out in chunks: up to
         # the whole attachment quota per person never sits in memory at once.
         with tempfile.SpooledTemporaryFile(max_size=EXPORT_CHUNK_BYTES) as buffer:
@@ -286,6 +299,8 @@ class ChatAdminMixin:
                         [uid],
                     )
                 for r in rows:
+                    if r["id"] in skip:
+                        continue
                     try:
                         # write() copies the file in blocks, never the whole file at once
                         archive.write(
@@ -366,7 +381,10 @@ class ChatAdminMixin:
                     [since],
                 )
             }
+            people = self._usage_by_person(state, since)
+            AuditLog(state).record_admin_read(principal.actor, "assistant_usage")
         return AssistantMetricsView(
+            people=people,
             rows=[
                 MetricsRowView(
                     model=r["model"],
@@ -379,8 +397,45 @@ class ChatAdminMixin:
                     failed_share=r["failed"],
                 )
                 for r in rows
-            ]
+            ],
         )
+
+    @staticmethod
+    def _usage_by_person(state: Any, since: str) -> list[PersonUsageView]:
+        """Counts per person from the append-only audit rows, which outlive
+        a purged chat, and the shared cases (CHAT-PRIV-10). No text."""
+        rows = state.sql(
+            "SELECT u.id, u.display_name,"
+            " (SELECT COUNT(*) FROM assistant_tool_audit a WHERE a.user_id = u.id"
+            "  AND a.created_at >= ?) AS calls,"
+            " (SELECT COUNT(*) FROM assistant_tool_audit a WHERE a.user_id = u.id"
+            "  AND a.created_at >= ? AND a.write = 1 AND a.status = 'done') AS writes,"
+            " (SELECT COUNT(*) FROM assistant_tool_audit a WHERE a.user_id = u.id"
+            "  AND a.created_at >= ? AND a.status = 'not_run') AS refused,"
+            " (SELECT COUNT(*) FROM assistant_tool_audit a WHERE a.user_id = u.id"
+            "  AND a.created_at >= ? AND a.injection_flag = 1) AS flags,"
+            " (SELECT COUNT(*) FROM audit_log l WHERE l.target_kind = 'user'"
+            "  AND l.target_id = u.id AND l.action = ? AND l.created_at >= ?) AS freezes,"
+            " (SELECT COUNT(*) FROM assistant_cases c WHERE c.user_id = u.id"
+            "  AND c.created_at >= ?) AS shared"
+            " FROM users u WHERE u.kind = 'human'",
+            [since, since, since, since, FREEZE_AUDIT_ACTION, since, since],
+        )
+        out = [
+            PersonUsageView(
+                user_id=str(r["id"]),
+                name=str(r["display_name"]),
+                tool_calls=int(r["calls"]),
+                writes=int(r["writes"]),
+                refused=int(r["refused"]),
+                injection_flags=int(r["flags"]),
+                freezes=int(r["freezes"]),
+                shared_cases=int(r["shared"]),
+            )
+            for r in rows
+        ]
+        used = [p for p in out if p.tool_calls or p.freezes or p.shared_cases]
+        return sorted(used, key=lambda p: (-p.tool_calls, p.name.lower()))
 
     # ---- shared cases ------------------------------------------------------------------------
 
@@ -573,6 +628,16 @@ class ChatAdminMixin:
         for file_id, owner in files:
             self.attachments.delete(owner, file_id)
         return purged
+
+    def purge_temporary(self, *, now: datetime | None = None) -> int:
+        """Erase every temporary chat idle past the reattach window
+        (CHAT-PRIV-9), with a tombstone each. Its audit rows stay."""
+        now = now or datetime.now(UTC)
+        with self._ctx.state() as state:
+            ids = chat_retention.due_temporary(state, self.config, now)
+        for cid, owner in ids:
+            self._purge_one(cid, owner, now)
+        return len(ids)
 
     def purge_now(self, principal: Principal, conversation_id: str) -> None:
         """Delete forever now (CHAT-LIST-14): purge one of your chats in

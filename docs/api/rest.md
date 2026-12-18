@@ -1592,6 +1592,7 @@ One server-sent event of a turn. ``kind`` is also the SSE event name.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `people` | list[[PersonUsageView](#personusageview)] | no |  |
 | `rows` | list[[MetricsRowView](#metricsrowview)] | yes |  |
 
 ### AssistantResumeRequest
@@ -2920,6 +2921,7 @@ A chat's kept model and thinking choice.
 | `portfolioId` | string \| null | no |  |
 | `researchOnly` | boolean | no | Offer no write tool at all in this conversation. |
 | `skillId` | string \| null | no |  |
+| `temporary` | boolean | no | A temporary chat: never listed, searched, exported or shared for review, and erased once its last turn ended longer ago than the reattach window. |
 | `thinking` | boolean | no |  |
 | `title` | string | no |  |
 
@@ -2952,6 +2954,7 @@ A chat's kept model and thinking choice.
 | `skill` | [SkillRefView](#skillrefview) \| null | no |  |
 | `sourceConversationId` | string \| null | no |  |
 | `staleRefs` | list[[ContextRefView](#contextrefview)] | no |  |
+| `temporary` | boolean | no | A temporary chat: never listed, searched, exported or shared for review, and erased a few minutes after its last answer. |
 | `thinking` | boolean | no |  |
 | `title` | string | yes |  |
 | `titleSource` | "auto" \| "user" \| "fallback" | no |  |
@@ -3003,6 +3006,7 @@ A chat's kept model and thinking choice.
 | `running` | boolean | no | A turn runs in this chat now. |
 | `skill` | [SkillRefView](#skillrefview) \| null | no |  |
 | `sourceConversationId` | string \| null | no |  |
+| `temporary` | boolean | no | A temporary chat: never listed, searched, exported or shared for review, and erased a few minutes after its last answer. |
 | `thinking` | boolean | no |  |
 | `title` | string | yes |  |
 | `titleSource` | "auto" \| "user" \| "fallback" | no |  |
@@ -8343,6 +8347,21 @@ An earlier return series of the portfolio, kept readable after a move between pa
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `signed_out` | integer | yes |  |
+
+### PersonUsageView
+
+One person's assistant use over the last 30 days (CHAT-PRIV-10): counts only, never message text.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `freezes` | integer | no |  |
+| `injectionFlags` | integer | no | Tool results that read like instructions to the model. |
+| `name` | string | yes |  |
+| `refused` | integer | no | Tool calls refused or not run. |
+| `sharedCases` | integer | no | Answers the person shared for review. |
+| `toolCalls` | integer | no |  |
+| `userId` | string | yes |  |
+| `writes` | integer | no | Write tools that ran. |
 
 ### PersonView
 

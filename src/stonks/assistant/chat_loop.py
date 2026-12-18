@@ -59,6 +59,7 @@ from stonks.assistant.context import (
 from stonks.assistant.errors import ModelTimeout
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.guard import Gate
+from stonks.assistant.injection import looks_like_injection
 from stonks.assistant.markup import StreamSplitter, parse_tool_block
 from stonks.assistant.model import (
     ChatMessage,
@@ -1755,6 +1756,7 @@ class ChatTurn:
             duration_ms=duration_ms,
             write=writes,
             change_summary=(change or {}).get("summary"),
+            injection_flag=looks_like_injection(short.text),
         )
         s.trace.append(
             {

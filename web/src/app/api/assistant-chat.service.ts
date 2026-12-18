@@ -53,6 +53,7 @@ export class AssistantChatService {
       thinking?: boolean;
       model?: string | null;
       mode?: 'ask' | 'auto' | 'research' | null;
+      temporary?: boolean;
     } = {},
   ) {
     return unwrap(createAssistantConversation({ body }));

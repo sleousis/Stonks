@@ -394,6 +394,19 @@ describe('ChatSession', () => {
     expect(api['create'].mock.calls[0][0]).toMatchObject({ mode: 'research' });
   });
 
+  it('CHAT-PRIV-9: a chat made with the Temporary chat toggle on is created temporary', async () => {
+    await session.open(null, 'new');
+    session.newChatTemporary(true);
+    await session.send({ text: 'Hi', attachmentIds: [], contextRefs: [] });
+    expect(api['create'].mock.calls[0][0]).toMatchObject({ temporary: true });
+  });
+
+  it('CHAT-PRIV-9: a normal new chat asks for no temporary chat', async () => {
+    await session.open(null, 'new');
+    await session.send({ text: 'Hi', attachmentIds: [], contextRefs: [] });
+    expect(api['create'].mock.calls[0][0]).not.toHaveProperty('temporary');
+  });
+
   it('CHAT-QUEUE-1: queued sends reach the server one at a time, in the order typed', async () => {
     // ACHAT-E2E-31 saw Alpha, Charlie, Bravo: two posts in flight at once
     // reached the server out of order.

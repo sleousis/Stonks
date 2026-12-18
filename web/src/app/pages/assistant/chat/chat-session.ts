@@ -1034,10 +1034,13 @@ export class ChatSession {
     // changes). A mode the server does not open to this person (a viewer, a
     // halt) is refused with 409; the chat is then made with the server's own.
     const mode = this.createMode ?? this.mode();
-    const body = model ? { thinking, model, mode } : { thinking, mode };
+    const temporary = this.createTemporary ? { temporary: true } : {};
+    const body = model ? { thinking, model, mode, ...temporary } : { thinking, mode, ...temporary };
     const created = await withTimeout(this.api.create(body)).catch((e: unknown) => {
       if (e instanceof ApiError && e.status === 409) {
-        return withTimeout(this.api.create(model ? { thinking, model } : { thinking }));
+        return withTimeout(
+          this.api.create(model ? { thinking, model, ...temporary } : { thinking, ...temporary }),
+        );
       }
       throw e;
     });
@@ -1643,6 +1646,13 @@ export class ChatSession {
   /** Sets the mode a new chat is created in: the one its pill shows (CHAT-SAFE-6). */
   newChatMode(mode: ChatMode): void {
     this.createMode = mode;
+  }
+
+  /** A new chat is made temporary (CHAT-PRIV-9): kept out of every list and erased soon. */
+  private createTemporary = false;
+
+  newChatTemporary(on: boolean): void {
+    this.createTemporary = on;
   }
 
   async setMode(mode: ChatMode): Promise<boolean> {

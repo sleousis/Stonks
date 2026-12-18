@@ -1566,6 +1566,13 @@
       },
       "AssistantMetricsView": {
         "properties": {
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/PersonUsageView"
+            },
+            "title": "People",
+            "type": "array"
+          },
           "rows": {
             "items": {
               "$ref": "#/components/schemas/MetricsRowView"
@@ -8330,6 +8337,12 @@
             ],
             "title": "Skillid"
           },
+          "temporary": {
+            "default": false,
+            "description": "A temporary chat: never listed, searched, exported or shared for review, and erased once its last turn ended longer ago than the reattach window.",
+            "title": "Temporary",
+            "type": "boolean"
+          },
           "thinking": {
             "default": false,
             "title": "Thinking",
@@ -8533,6 +8546,12 @@
             },
             "title": "Stalerefs",
             "type": "array"
+          },
+          "temporary": {
+            "default": false,
+            "description": "A temporary chat: never listed, searched, exported or shared for review, and erased a few minutes after its last answer.",
+            "title": "Temporary",
+            "type": "boolean"
           },
           "thinking": {
             "default": false,
@@ -8900,6 +8919,12 @@
               }
             ],
             "title": "Sourceconversationid"
+          },
+          "temporary": {
+            "default": false,
+            "description": "A temporary chat: never listed, searched, exported or shared for review, and erased a few minutes after its last answer.",
+            "title": "Temporary",
+            "type": "boolean"
           },
           "thinking": {
             "default": false,
@@ -35778,6 +35803,59 @@
           "signed_out"
         ],
         "title": "PersonSignedOutView",
+        "type": "object"
+      },
+      "PersonUsageView": {
+        "description": "One person's assistant use over the last 30 days (CHAT-PRIV-10):\ncounts only, never message text.",
+        "properties": {
+          "freezes": {
+            "default": 0,
+            "title": "Freezes",
+            "type": "integer"
+          },
+          "injectionFlags": {
+            "default": 0,
+            "description": "Tool results that read like instructions to the model.",
+            "title": "Injectionflags",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "refused": {
+            "default": 0,
+            "description": "Tool calls refused or not run.",
+            "title": "Refused",
+            "type": "integer"
+          },
+          "sharedCases": {
+            "default": 0,
+            "description": "Answers the person shared for review.",
+            "title": "Sharedcases",
+            "type": "integer"
+          },
+          "toolCalls": {
+            "default": 0,
+            "title": "Toolcalls",
+            "type": "integer"
+          },
+          "userId": {
+            "title": "Userid",
+            "type": "string"
+          },
+          "writes": {
+            "default": 0,
+            "description": "Write tools that ran.",
+            "title": "Writes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "userId",
+          "name"
+        ],
+        "title": "PersonUsageView",
         "type": "object"
       },
       "PersonView": {

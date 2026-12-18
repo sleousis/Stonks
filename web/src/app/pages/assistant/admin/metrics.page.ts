@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 
 import { AssistantService } from '../../../api/assistant.service';
 import type {
@@ -226,6 +226,55 @@ export function evalWords(s: AssistantStatusView): string {
       }
     </section>
 
+    @if (people().length) {
+      <section *appSection class="page-section people" aria-labelledby="people-title">
+        <div class="section-head">
+          <h2 id="people-title">{{ 'Use by person' | t }}</h2>
+        </div>
+        <p class="lead">
+          {{
+            'Counts from the last 30 days. Chat text is never shown here. An answer reaches you only when its owner shares it for review.'
+              | t
+          }}
+        </p>
+        <div class="table-wrap">
+          <table class="table">
+            <caption class="visually-hidden">
+              {{
+                'Assistant use by person, counts only' | t
+              }}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">{{ 'Person' | t }}</th>
+                <th scope="col" class="num">{{ 'Tool calls' | t }}</th>
+                <th scope="col" class="num">{{ 'Changes made' | t }}</th>
+                <th scope="col" class="num">{{ 'Refused calls' | t }}</th>
+                <th scope="col" class="num">{{ 'Planted instructions' | t }}</th>
+                <th scope="col" class="num">{{ 'Freezes' | t }}</th>
+                <th scope="col" class="num">{{ 'Shared for review' | t }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (p of people(); track p.userId) {
+                <tr>
+                  <th scope="row">{{ p.name }}</th>
+                  <td class="num">{{ p.toolCalls }}</td>
+                  <td class="num">{{ p.writes }}</td>
+                  <td class="num">{{ p.refused }}</td>
+                  <td class="num" [class.flagged]="p.injectionFlags > 0">
+                    {{ p.injectionFlags }}
+                  </td>
+                  <td class="num" [class.flagged]="p.freezes > 0">{{ p.freezes }}</td>
+                  <td class="num">{{ p.sharedCases }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
     <section *appSection class="page-section" aria-labelledby="default-title">
       <div class="section-head">
         <h2 id="default-title">{{ 'Default model' | t }}</h2>
@@ -400,6 +449,10 @@ export function evalWords(s: AssistantStatusView): string {
     .table-wrap {
       overflow-x: auto;
     }
+    .flagged {
+      color: var(--warn);
+      font-weight: var(--weight-bold);
+    }
     .facts {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
@@ -487,6 +540,7 @@ export class AssistantMetricsPage {
   private readonly toasts = inject(ToastService);
   protected readonly metrics = signal<AssistantMetrics | null>(null);
   protected readonly error = signal<unknown>(null);
+  protected readonly people = computed(() => this.metrics()?.people ?? []);
   protected readonly status = signal<AssistantStatusView | null>(null);
   protected readonly statusError = signal<unknown>(null);
   protected readonly candidates = signal<EvalCandidateView[] | null>(null);

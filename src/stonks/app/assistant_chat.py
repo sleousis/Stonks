@@ -245,6 +245,7 @@ class AssistantChatService(
             builder=self._build_turn,
             finisher=self._finished,
             on_idle=self._dispatch,
+            on_sweep=self.purge_temporary,
             pause_data=self.pause_data,
         )
         self.runtime.gate = self._model_gate
@@ -814,6 +815,7 @@ class AssistantChatService(
             skill_id=body.skill_id,
             portfolio_id=body.portfolio_id,
             thinking=body.thinking,
+            temporary=body.temporary,
         )
         if body.model is not None:
             self.store.update(conv.id, model=self._catalog_id(body.model))
@@ -2126,6 +2128,7 @@ class AssistantChatService(
             portfolio_id=conv.portfolio_id,
             thinking=conv.thinking,
             source=(conv.id, message_id),
+            temporary=conv.temporary,
         )
         parent: int | None = None
         for m in copy:
@@ -2148,7 +2151,14 @@ class AssistantChatService(
         message = self.store.message(message_id)
         if message is None or message.role != "assistant":
             raise ChatError("No such answer.", code="not_found", status=404)
-        self._owned(principal, message.conversation_id, live=False)
+        conv = self._owned(principal, message.conversation_id, live=False)
+        if body.share_for_review and conv.temporary:
+            # a temporary chat never feeds the review set or evals (CHAT-PRIV-9)
+            raise ChatError(
+                "A temporary chat is not kept, so it cannot be shared for review.",
+                code="temporary",
+                status=409,
+            )
         self.store.set_feedback(message_id, body.rating, body.note)
         if body.share_for_review:
             self.share_case(principal.user_id, message_id)
