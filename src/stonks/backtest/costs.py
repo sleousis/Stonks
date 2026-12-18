@@ -377,6 +377,15 @@ class AssetClassCostModel:
     def market_stats_spec(self) -> MarketStatsSpec | None:
         return self._spec
 
+    @property
+    def settings(self) -> CostModelSettings:
+        return self._settings
+
+    @property
+    def algo(self) -> AlgoCostAssumption | None:
+        """The execution algo's cost factors, ``None`` for plain orders."""
+        return self._algo
+
     def cost(self, trade: Trade) -> TradeCost:
         costs = self._settings.for_asset_class(trade.asset_class)
         temporary, permanent = self.impact_components(trade)

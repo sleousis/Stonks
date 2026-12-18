@@ -572,6 +572,23 @@ class IngestPipeline:
             kind="insider_filings", units=[({"ticker": t}, partial(ingest, t)) for t in tickers]
         )
 
+    def run_filed_facts(self, tickers: Sequence[str]) -> IngestRunResult:
+        """Pull each company's statement figures as filed, every correction
+        a new version with its filing's accession number and ``known_at``,
+        into ``filed_fact_versions`` (REQ-LEAD-HIST-8). One ticker is one
+        unit."""
+        sid = self._source.source_id
+
+        def ingest(ticker: str) -> dict[str, Any]:
+            frame = _rows_to_df(list(self._source.fetch_filed_facts(ticker)))
+            if not frame.empty:
+                frame["source"] = sid
+            return {"rows": self._lake.upsert_filed_facts(frame)}
+
+        return self._run_units(
+            kind="filed_facts", units=[({"ticker": t}, partial(ingest, t)) for t in tickers]
+        )
+
     def run_institutional_holdings(
         self, filers: Sequence[str], since: date | None = None, until: date | None = None
     ) -> IngestRunResult:
