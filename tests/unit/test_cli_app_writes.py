@@ -344,9 +344,9 @@ READS = {
     "options chain", "options covered-calls", "options strategies", "options stress",
     "options surface", "orders list", "orders preview", "plan preview", "pnl",
     "report", "retention show", "screener list", "screener metrics", "screener run", "tax dividends",
-    "tax gains", "tax lots", "tax pack", "tca calibrate", "tca intraday", "universe history",
-    "universe list", "universe listed", "universe members", "universe show", "registry swap-check",
-    "registry calibration",
+    "tax gains", "tax lots", "tax pack", "tca calibrate", "tca intraday", "universe coverage",
+    "universe history", "universe list", "universe listed", "universe members", "universe show",
+    "registry swap-check", "registry calibration",
 }  # fmt: skip
 #: Write the state database only, which takes many writers, so they work
 #: next to the running app.
@@ -386,7 +386,9 @@ def test_every_command_is_classified():
     assert unknown == set()
 
 
-@pytest.mark.parametrize("line", ["tca refresh", "db info", "universe list"])
+@pytest.mark.parametrize(
+    "line", ["tca refresh", "db info", "universe list", "universe coverage sp500"]
+)
 def test_the_rest_end_with_one_sentence(app, monkeypatch, capsys, line):
     monkeypatch.setattr("sys.argv", ["stonks", *line.split()])
     with pytest.raises(SystemExit) as code:
