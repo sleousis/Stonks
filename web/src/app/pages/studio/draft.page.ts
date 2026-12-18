@@ -503,6 +503,10 @@ export class DraftPage {
     if (this.draft()?.id !== id) return false;
     this.saving.set(true); // holds the save of edits back, and starts it after
     try {
+      // The name is part of the blocks: a block change on its way was made on
+      // the revision before the rename, so it goes first or it is refused.
+      if (!this.isCode()) await this.flow.settled();
+      if (this.draft()?.id !== id) return false;
       // A rule draft's blocks keep their own revision in the flow editor, so
       // only a code draft names the revision its rename started from.
       const body = this.isCode() ? { name, base_revision: this.revision() } : { name };

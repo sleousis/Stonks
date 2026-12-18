@@ -483,6 +483,30 @@ describe('DraftPage', () => {
       expect(el.querySelector('h1')?.textContent).toContain('Dip buyer v2');
       expect(document.activeElement).toBe(renameButton());
     });
+
+    it('waits for a block change on its way before it renames, so neither is lost', async () => {
+      const page = fixture.componentInstance as unknown as {
+        flow: { apply(edits: unknown[]): Promise<boolean> };
+        nameDraft: { set(v: string): void };
+        rename(): Promise<void>;
+      };
+      const change = page.flow.apply([{ op: 'set_interval', interval: '1w' }]);
+      const edit = await nextRequest(controller, EDITS, 'POST');
+      page.nameDraft.set('Dip buyer v2');
+      const renaming = page.rename();
+      await tick(5);
+      // The rename would move the revision under the change on its way.
+      expect(controller.match((r) => r.method === 'PATCH')).toEqual([]);
+      edit.flush(saved(dipFlow(), [{ op: 'set_interval', interval: '1d' }], 'rev2'));
+      expect(await change).toBe(true);
+      const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH');
+      req.flush(makeDraft({ name: 'Dip buyer v2' }));
+      (await nextRequest(controller, '/api/studio/drafts/draft_abc123/flow')).flush(
+        dipFlow({ revision: 'rev3' }),
+      );
+      await renaming;
+      await settle();
+    });
   });
 
   it.each([true, false])(
