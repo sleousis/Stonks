@@ -8,7 +8,8 @@
 #   2. it starts under an init (compose.pc.yaml sets init: true) and turns
 #      healthy;
 #   3. `stonks db init` runs in its own container (serve holds the lake);
-#   4. the console is built in and the app runs as uid 10001;
+#   4. the console and the licence notices are built in, and the app runs
+#      as uid 10001;
 #   5. `docker stop` ends the app by itself: exit code 0 or 143 (SIGTERM
 #      handled), never 137 (SIGKILL after the grace period), no OOM kill,
 #      and well inside the grace period. Under Compose the api drains on
@@ -62,8 +63,11 @@ fi
 # ---- 3. Migrations in their own container ------------------------------------
 docker run --rm "$IMAGE" stonks db init
 
-# ---- 4. Console and user -----------------------------------------------------
+# ---- 4. Console, notices and user ------------------------------------------
 docker exec "$NAME" test -f /app/web/dist/index.html
+docker exec "$NAME" test -s /app/THIRD_PARTY_LICENSES.txt
+docker exec "$NAME" test -f /app/THIRD_PARTY_NOTICES.md
+docker exec "$NAME" test -f /app/web/dist/3rdpartylicenses.txt
 docker exec "$NAME" sh -c 'test "$(id -u)" = 10001'
 
 # ---- 5. docker stop ends the app by itself -----------------------------------

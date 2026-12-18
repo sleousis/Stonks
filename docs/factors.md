@@ -60,6 +60,33 @@ Each setup is also a screener metric, `setup_<id>`, for example `setup_nr7`. Exp
 
 A formula uses the fields `$open`, `$high`, `$low`, `$close` and `$volume` and functions such as `Ref`, `Mean`, `Std`, `Sum`, `Max`, `Min`, `Rank`, `CSRank`, `Corr`, `Slope`, `Rsquare`, `Resi`, `Quantile`, `IdxMax`, `IdxMin`, `Delta`, `Log`, `Abs`, `Sign`, `Greater`, `Less` and `If`. It compiles to DuckDB window SQL.
 
+### Across names on each date
+
+These work on each date's members (REQ-LEAD-RANK-3):
+
+| Function | What it gives |
+|---|---|
+| `CSRank(x)` | Percentile rank, 0 to 1 |
+| `CSZScore(x)` | Distance from the mean in standard deviations |
+| `CSDemean(x)` | `x` minus the mean |
+| `CSWinsorize(x, lo, hi)` | `x` clipped to its `lo` and `hi` quantiles, such as 0.05 and 0.95 |
+| `Mask(x, cond)` | `x` where `cond` is not 0, else empty |
+
+Each cross-section function takes an optional last argument, a group:
+
+- `sector`: the sector known on that date, from the sector versions (P12).
+- `size`: small, mid or large, by the mean dollar volume of the last 20 bars, split into three equal groups each date.
+
+```bash
+uv run stonks factors check 'CSRank($close / Ref($close, 20), sector)'
+```
+
+A name with no group, or whose group has fewer than 10 names with a value that date, is compared with the whole universe instead. The engine flags those cells (`group_fallbacks` in `factors/engine.py`) and logs how many there were.
+
+An empty cell is left out of every cross-section. So `CSZScore(Mask(x, cond))` uses the mean and spread of the names that pass `cond` only, and the rest stay empty. `CSDemean` and `CSWinsorize` need a value without units, such as a ratio, because each name's price level is in its own adjusted units.
+
+The names follow zipline's grouped `rank`, `zscore`, `demean` and `winsorize`. They were rebuilt from the idea, and no code was copied.
+
 ```bash
 uv run stonks factors check '$close / Ref($close, 20) - 1'
 ```
@@ -112,6 +139,30 @@ A tear sheet shows, for any factor:
 Returns start at the next open and never read past the window end. Universes under 10 tickers come back `n/a`. Values are raw: a `-1` factor that works shows a negative IC. Sector and asset class are today's labels, not point in time.
 
 For a factor with a source, the tear sheet adds **Source and decay**: the IC and the top minus bottom spread split into the paper's sample, the years after it and before publication, and the years after publication. McLean and Pontiff found returns about a third lower after publication.
+
+## Rank tests
+
+A rank test asks what a factor would have earned as a portfolio, after costs. On each decision bar it splits the scored names into 5, 10 or 20 equal buckets (bucket 1 holds the lowest values) and holds each bucket at equal weight until the next decision.
+
+```bash
+uv run stonks factors ranktest mom_12_1 --universe-id sp500 \
+  --start 2015-01-01 --end 2025-01-01 --buckets 10 --every-bars 21 --benchmark SPY.US
+```
+
+```mermaid
+flowchart LR
+  S[Scores at each decision] --> K[Buckets 1 to N]
+  K --> B[One book per bucket]
+  U[Every scored name] --> E[Equal-weight book]
+  B --> C[Fill at the next open, priced by backtest.costs]
+  E --> C
+  C --> R[Yearly return, excess, names, turnover, cost]
+  R --> H[Whole window, first half, second half]
+```
+
+Each bucket is simulated by `lab/vectorized.py` with the backtest's own cost model, so its return is after spread, impact, fees and commissions. The equal-weight universe gets the same costs, so the excess over it is fair. The benchmark is a buy and hold of a ticker, `EW` or `auto`. A test checks the books against the event engine on the same cases. Two simplifications: buys that cash cannot pay shrink together, and every order fills in full at the open. Prices are total return, so dividends are reinvested.
+
+Each test is one trial in the `factor_bench` family (P2), scored by the top bucket's yearly return less the bottom bucket's. `--no-record` skips the ledger for a dry look. `uv run python -m tools.rank_test_bench` times the bucket books on synthetic prices.
 
 ## The factor bench
 
