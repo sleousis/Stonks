@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "The assistant shows where its numbers come from"
+el = "Ο βοηθός δείχνει από πού έρχονται οι αριθμοί του"
+
+[body]
+en = "Each number in an assistant answer has a small dot that shows where it came from. Numbers not found in your data are underlined and say so. An answer warns you when prices are a few days old, and test results say they are past results, not a promise."
+el = "Κάθε αριθμός σε μια απάντηση του βοηθού έχει μια μικρή τελεία που δείχνει από πού προήλθε. Οι αριθμοί που δεν βρέθηκαν στα δεδομένα σας είναι υπογραμμισμένοι. Μια απάντηση σας προειδοποιεί όταν οι τιμές είναι λίγων ημερών, και τα αποτελέσματα δοκιμών λένε ότι δεν είναι υπόσχεση."

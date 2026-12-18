@@ -32,6 +32,7 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
+from stonks.app.fair_tests import Sender
 from stonks.app.lab import LabRunOptions, LabRunRequest, execute_lab_run
 from stonks.app.strategies import StrategyRef
 from stonks.core.cancel import checkpoint
@@ -107,6 +108,8 @@ class _Payload:
     settings: Any
     request: LabRunRequest
     snapshot_path: Path
+    #: Whose sweep it is: their checks are counted (REQ-FLOW-HONEST-14).
+    owner_id: str | None = None
 
 
 @dataclass
@@ -143,6 +146,7 @@ def _run_task(worker: _WorkerState, task: SweepTask) -> SweepRow:
             fixed_params=pinned,
             # pools never nest: the tuner runs in this worker
             parallel=ParallelSettings(max_workers=1),
+            sender=Sender(owner_id=payload.owner_id),
         ).result
     except Exception as exc:  # one broken strategy must not end the sweep
         _log.warning(
@@ -165,6 +169,7 @@ def _run_task(worker: _WorkerState, task: SweepTask) -> SweepRow:
         survival={
             r.test_id: {
                 "passed": bool(r.passed),
+                "not_needed": bool(r.not_needed),
                 "metrics": {k: _finite(v) for k, v in dict(r.metrics).items()},
             }
             for r in result.survival_reports
@@ -202,6 +207,7 @@ def run_sweep(
     on_row: Callable[[SweepRow], None] | None = None,
     checkpoint: Callable[[], None] = checkpoint,
     whole_rows: Callable[[], AbstractContextManager[Any]] = nullcontext,
+    owner_id: str | None = None,
 ) -> list[SweepRow]:
     """Run every task; ``request`` carries the shared lab options and the
     basket (``universe``). Rows come back in task order.
@@ -210,7 +216,8 @@ def run_sweep(
     not run again. ``on_row`` gets each new row as it finishes.
     ``checkpoint`` (a cancel, or the job memory guard) is called between
     tasks, and ``whole_rows`` is held while they run, so a restart never
-    cuts one in the middle."""
+    cuts one in the middle. ``owner_id`` is the person the results are
+    shown to."""
     if request.registers:
         raise ValueError("a sweep never registers strategies")
     if not tasks:
@@ -230,7 +237,7 @@ def run_sweep(
         snapshot_tickers(request, tasks, default_benchmark=settings.lab.benchmark),
         end=request.end,
     ) as snapshot:
-        payload = _Payload(settings, request, snapshot.path)
+        payload = _Payload(settings, request, snapshot.path, owner_id)
         if planned_workers(len(tasks), settings=parallel) > 1:
             with whole_rows():
                 return run_tasks(
@@ -312,7 +319,7 @@ def row_record(row: SweepRow) -> dict[str, Any]:
         "error": row.error or "",
     }
     for test_id, report in row.survival.items():
-        record[f"{test_id}.passed"] = report["passed"]
+        record[f"{test_id}.passed"] = "" if report.get("not_needed") else report["passed"]
         for name, value in sorted(report["metrics"].items()):
             record[f"{test_id}.{name}"] = value
     return record
