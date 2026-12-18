@@ -185,3 +185,20 @@ def test_the_startup_check_reads_the_loaded_context(app, ollama):
     ollama.loaded["qwen3.5:9b-q4_K_M"]["context_length"] = 32768
     chat._info_cache = None
     assert anyio.run(chat.check_context) is None
+
+
+def test_a_temporary_chat_neither_saves_nor_reads_memories(app, client, people, model):
+    """CHAT-PRIV-9 with CHAT-MEM-12: a temporary chat is never used for memory."""
+    h = people["alice"]["headers"]
+    kept = client.post(f"{API}/memories", json={"text": "I hold EUR."}, headers=h)
+    assert kept.status_code == 201, kept.text
+    cid = _chat(client, h, temporary=True)
+    refused = client.post(
+        f"{API}/memories", json={"text": "From a temporary chat.", "conversationId": cid}, headers=h
+    )
+    assert refused.status_code == 409 and refused.json()["code"] == "temporary"
+    assert [m["text"] for m in client.get(f"{API}/memories", headers=h).json()] == ["I hold EUR."]
+    model.turns = [Script(text="Fine.")]
+    _turn(app, client, h, cid, "hi", "c-00000009")
+    system = model.requests[0][0][0].content
+    assert "I hold EUR." not in system and 'trust="untrusted"' not in system

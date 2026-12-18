@@ -501,8 +501,13 @@ class ChatExtrasMixin:
                 status=409,
             )
         cid = body.conversation_id
-        if cid is not None:
-            self._owned(principal, cid)
+        if cid is not None and self._owned(principal, cid).temporary:
+            # a temporary chat is never used for memory (CHAT-PRIV-9)
+            raise ChatError(
+                "A temporary chat is not kept, so nothing from it is saved to memory.",
+                code="temporary",
+                status=409,
+            )
         row = self.store.add_memory(principal.user_id, body.text, conversation_id=cid)
         if cid is not None:
             self.events.append(
