@@ -30,7 +30,7 @@ flowchart LR
    uv run stonks halts list
    ```
 
-2. Read the drift report for the portfolio (console, Health page). Note each ticker, the quantity Stonks expects and the quantity IBKR holds.
+2. Read the drift report for the portfolio (console, Health page, or `uv run stonks reconcile show <id>`). Each line gives what Stonks expects, what IBKR holds, the difference, its value and a likely cause. The cause is a suggestion: check it before you act on it.
 3. Find the cause. The usual ones:
    - **A manual trade** in TWS or the app on the same account. Either reverse it, or record it as a manual order so the ledger knows.
    - **A missed fill**: an execution the ledger has not booked. Run a reconcile: `uv run stonks live reconcile --portfolio <id>`. Fills are booked once per execution id, so running it twice is safe.
@@ -51,6 +51,10 @@ A `cash` or `settled_cash` item means the broker's cash moved more than Stonks c
 2. The rest is usually the owner's own activity: a hand trade, a deposit, a withdrawal, interest or a fee. Without a Flex statement Stonks cannot see these. Set up Flex (`[brokers.ibkr.flex] query_id` and `STONKS_IBKR_FLEX_TOKEN`) and most of these explain themselves.
 3. Flex usually runs a day behind, so a flow can warn once and then be explained the next day.
 4. A rest that matches none of these is worth a look at the IBKR activity statement. If you want cash differences to halt buys, set `[production.live.reconcile] cash_is_drift = true`.
+
+## Account rule numbers
+
+A `rules_mismatch` item means the broker counts your settled cash or your day trades differently. It only warns. Orders already use the stricter number. A gap that stays for days usually means trades Stonks does not know of.
 
 ## Statement items
 

@@ -218,7 +218,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `backup`: `[backup]` target and retention | 05:00 UTC daily | 120 min |
 | `offsite_backup`: the newest backup, encrypted, to the `[backup.offsite]` bucket (see [Backups off the machine](#backups-off-the-machine)); skips while it is off | 05:45 UTC daily | 240 min |
 | `restore_drill`: restore the newest copy from the bucket, or the newest local backup while off-machine backup is off, into a scratch folder, timed against the RTO. It runs when the last drill is 30 days old | Sunday 06:30 UTC | none |
-| `connections_sync`: broker connections whose sync is due | every hour | none |
+| `connections_sync`: broker connections whose sync is due | every 5 minutes | none |
 | `broker_health`: probes each IB Gateway (see Live trading) | every 5 minutes | none |
 | `ibkr_reauth_reminder`: push to approve the weekly IBKR login | Sunday 18:00 New York | none |
 | `live_sod_check`: reconcile each live portfolio with its broker (see Live trading) | open - 60 min | none |
@@ -1215,7 +1215,8 @@ uv run python -m stonks.connections rotate-keys       # after adding a new maste
 - Credentials come from `STONKS_CONNECT_<FIELD>` or a hidden prompt, never from arguments, and are sealed with the master key from `STONKS_SECRET_KEYS`. Keep the old keys listed after a new one until `rotate-keys` has run.
 - SnapTrade needs `STONKS_SNAPTRADE_CLIENT_ID` and `STONKS_SNAPTRADE_CONSUMER_KEY` and connects through its portal (`connect snaptrade --redirect URL`, then `callback`).
 - A sync writes one `portfolio_snapshots` row per portfolio and day (`source` other than `tick`), and is safe to repeat.
-- The scheduler's `connections_sync` job runs `sync --due` every hour. Without the scheduler, run it from cron or a timer.
+- The scheduler's `connections_sync` job runs `sync --due` every 5 minutes. It syncs only what is due: every 15 minutes in US market hours and every hour otherwise (`[connections] market_hours_sync_minutes`, `off_hours_sync_minutes`). Without the scheduler, run it from cron or a timer.
+- Each connection shows one state: never synced, syncing, synced, out of date (no sync for twice its interval) or failed, with the reason and the next try. Every portfolio that reads a connection which is out of date or failed says so, with a button to sync now. The server decides it in `connections/sync_state.py`. Imported files never go out of date.
 
 ### eToro
 
@@ -1307,7 +1308,7 @@ Phase 19 is built up to 19.18: the IBKR adapter (`execution/brokers/ibkr/`), the
 
 ### IB Gateway health
 
-List the gateways under `[brokers.ibkr.gateways.<name>]` (`host`, `port`, `mode`, `portfolios`). Credentials never go there: the IBKR login lives in the gateway's Docker secret files (`deploy/ibkr/README.md`).
+List the gateways under `[brokers.ibkr.gateways.<name>]` (`host`, `port`, `mode`, `portfolios`, or `claimable = true` for a spare one a person takes for their own login). Credentials never go there: the IBKR login lives in the gateway's Docker secret files (`deploy/ibkr/README.md`).
 
 - `broker_health` probes each gateway every 5 minutes and stores the result in `broker_gateway_status`.
 - After `alert_after_failures` failed checks in a row (2), the owners of its portfolios and the admins get one high-urgency push a day.
@@ -1315,6 +1316,8 @@ List the gateways under `[brokers.ibkr.gateways.<name>]` (`host`, `port`, `mode`
 - A short outage only skips the day. Yesterday's decisions are never sent late.
 - The same job watches IBKR's Order Efficiency Ratio: the day's order messages (orders and cancels) divided by the orders that filled plus one. IBKR calls more than 20 excessive. From 15 on, on a day with at least 100 messages, the owners of the gateway's portfolios get one push a day, and one more when the ratio passes 20. Set it under `[brokers.ibkr.efficiency]`. The gateway card on Health shows today's ratio. A changed order counts as two messages, because Stonks cancels and sends a new one. The count is Stonks' own, kept in `broker_order_messages` with a hashed account id, and covers only orders Stonks sent.
 - `ibkr_reauth_reminder` pushes on Sunday evening: approve the IBKR login on your phone.
+- Admins see each gateway on the Health page: connected, logged in, on the right account, the last good check and the next weekly login. Traders see only their own portfolios there, with the broker connected or unavailable since when.
+- The urgent alerts open the matching section of the console's runbook page, Help, When something stops (`/help/runbooks`). The server commands for the same cases are in `docs/runbooks/`.
 
 ### Tickets and the submit window
 

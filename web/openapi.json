@@ -4936,6 +4936,72 @@
         "title": "BrokerQuoteView",
         "type": "object"
       },
+      "BrokerSyncView": {
+        "description": "How fresh the broker connection a portfolio reads is\n(REQ-EXEC-CONN-12).",
+        "properties": {
+          "connection_id": {
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "last_sync_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sync At"
+          },
+          "next_sync_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Sync At"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "state": {
+            "enum": [
+              "never_synced",
+              "syncing",
+              "synced",
+              "stale",
+              "error"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "connection_id",
+          "provider",
+          "state"
+        ],
+        "title": "BrokerSyncView",
+        "type": "object"
+      },
       "BtwRequest": {
         "additionalProperties": false,
         "properties": {
@@ -6296,6 +6362,29 @@
         "title": "CircuitBreakerSettings",
         "type": "object"
       },
+      "ClaimGatewayRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "maxLength": 16,
+            "minLength": 1,
+            "title": "Account Id",
+            "type": "string"
+          },
+          "gateway": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Gateway",
+            "type": "string"
+          }
+        },
+        "required": [
+          "gateway",
+          "account_id"
+        ],
+        "title": "ClaimGatewayRequest",
+        "type": "object"
+      },
       "ClaimResult": {
         "properties": {
           "job": {
@@ -7102,6 +7191,17 @@
             "title": "Status",
             "type": "string"
           },
+          "sync_state": {
+            "enum": [
+              "never_synced",
+              "syncing",
+              "synced",
+              "stale",
+              "error"
+            ],
+            "title": "Sync State",
+            "type": "string"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -7119,7 +7219,8 @@
           "consecutive_failures",
           "next_sync_at",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "sync_state"
         ],
         "title": "ConnectionView",
         "type": "object"
@@ -12289,9 +12390,49 @@
             ],
             "title": "Broker"
           },
+          "cause": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending_fill",
+                  "external_trade",
+                  "corporate_action",
+                  "cash_movement",
+                  "late_report"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "detail": {
             "title": "Detail",
             "type": "string"
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference"
           },
           "explained": {
             "title": "Explained",
@@ -12322,6 +12463,28 @@
               }
             ],
             "title": "Ours"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticker"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
           }
         },
         "required": [
@@ -16278,6 +16441,14 @@
             },
             "title": "Gateways",
             "type": "array"
+          },
+          "portfolios": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PortfolioBrokerView"
+            },
+            "title": "Portfolios",
+            "type": "array"
           }
         },
         "required": [
@@ -16289,6 +16460,17 @@
       },
       "GatewayView": {
         "properties": {
+          "account_matches": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Matches"
+          },
           "checked": {
             "title": "Checked",
             "type": "boolean"
@@ -16371,12 +16553,27 @@
             ],
             "title": "Latency Ms"
           },
+          "logged_in": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logged In"
+          },
           "mode": {
             "enum": [
               "paper",
               "live"
             ],
             "title": "Mode",
+            "type": "string"
+          },
+          "next_reauth_at": {
+            "title": "Next Reauth At",
             "type": "string"
           },
           "order_efficiency": {
@@ -16422,6 +16619,7 @@
           "down_since",
           "consecutive_failures",
           "fault",
+          "next_reauth_at",
           "detail",
           "latency_ms",
           "order_efficiency",
@@ -18295,6 +18493,57 @@
           }
         },
         "title": "IbkrFixedFees",
+        "type": "object"
+      },
+      "IbkrGatewayChoice": {
+        "description": "An IB Gateway for a person's own IBKR login (REQ-EXEC-CONN-10).",
+        "properties": {
+          "account_mask": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Mask"
+          },
+          "claimed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claimed At"
+          },
+          "mode": {
+            "enum": [
+              "paper",
+              "live"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "yours": {
+            "title": "Yours",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "mode",
+          "yours"
+        ],
+        "title": "IbkrGatewayChoice",
         "type": "object"
       },
       "IbkrTieredFees": {
@@ -36689,6 +36938,63 @@
         "title": "PortfolioBlockerView",
         "type": "object"
       },
+      "PortfolioBrokerView": {
+        "description": "One of your portfolios that trades through a gateway.",
+        "properties": {
+          "mode": {
+            "enum": [
+              "paper",
+              "live"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "paused_books": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PausedBookView"
+            },
+            "title": "Paused Books",
+            "type": "array"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "portfolio_name": {
+            "title": "Portfolio Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "connected",
+              "unavailable",
+              "not_checked"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "unavailable_since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Since"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "portfolio_name",
+          "mode",
+          "status"
+        ],
+        "title": "PortfolioBrokerView",
+        "type": "object"
+      },
       "PortfolioCreate": {
         "additionalProperties": false,
         "description": "A new paper portfolio of yours (simulated fills on the Stonks ledger).\nBroker portfolios come from linking a broker connection.",
@@ -37019,6 +37325,17 @@
               }
             ],
             "title": "Broker Connection Id"
+          },
+          "broker_sync": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BrokerSyncView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How fresh the broker connection it reads is; null without a connection."
           },
           "cash": {
             "anyOf": [
@@ -76095,7 +76412,7 @@
     },
     "/api/brokers/gateways": {
       "get": {
-        "description": "Each IB Gateway the broker health check watches: connected or not,\nthe last good check, and the auto subscriptions it paused. Portfolio\nnames and paused books show for your own portfolios only.",
+        "description": "``portfolios``: each of your portfolios that trades through an IB\nGateway, with the broker connected or unavailable since when, and the\nauto subscriptions the outage paused. ``gateways`` is for admins and\nempty for everyone else: connected, logged in, on the right account, the\nlast good check and the next weekly login of each gateway.",
         "operationId": "getBrokerGateways",
         "responses": {
           "200": {
@@ -78694,6 +79011,255 @@
         "tags": [
           "connections"
         ]
+      }
+    },
+    "/api/connections/gateways": {
+      "get": {
+        "description": "The IB Gateways for a person's own IBKR login: yours, and the ones an\nadmin prepared that are free to take. Another person's never shows.",
+        "operationId": "listConnectionGateways",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IbkrGatewayChoice"
+                  },
+                  "title": "Response Listconnectiongateways",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Gateways",
+        "tags": [
+          "connections"
+        ]
+      },
+      "post": {
+        "description": "Take a free gateway for your own IBKR account. It serves only your\nportfolios from then on. The IBKR login is typed on the server, never\nhere. 409 when the gateway or the account is taken.",
+        "operationId": "claimConnectionGateway",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimGatewayRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IbkrGatewayChoice"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Claim Gateway",
+        "tags": [
+          "connections"
+        ],
+        "x-permission": "connection.manage"
+      }
+    },
+    "/api/connections/gateways/{name}": {
+      "delete": {
+        "description": "Give up your own gateway. 409 while a portfolio still reads it. Nobody\ncan take it again until an admin has cleared its login.",
+        "operationId": "releaseConnectionGateway",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Release Gateway",
+        "tags": [
+          "connections"
+        ],
+        "x-permission": "connection.manage"
       }
     },
     "/api/connections/keys": {

@@ -1795,6 +1795,15 @@ cli = ["python -m stonks.connections list", "python -m stonks.connections accoun
 mcp = ["list_connections", "get_connection_accounts"]
 
 [[capability]]
+id = "connections.gateways"
+domain = "connections"
+title = "Take or give up an IB Gateway for your own IBKR login"
+routes = ["GET /api/connections/gateways", "POST /api/connections/gateways", "DELETE /api/connections/gateways/{name}"]
+console = ["listConnectionGateways", "claimConnectionGateway", "releaseConnectionGateway"]
+cli = { limited = "the admin names an owner in [brokers.ibkr.gateways] instead" }
+mcp = { limited = "part of connecting, which MCP cannot do" }
+
+[[capability]]
 id = "connections.connect"
 domain = "connections"
 title = "Connect by keys or the provider's sign-in page"

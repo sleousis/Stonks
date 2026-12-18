@@ -8,8 +8,11 @@ vendor objects are only touched there).
 
 :func:`retry_until` reconnects with exponential backoff and jitter, capped
 at 60 seconds between tries, until a deadline. :class:`TokenBucket` paces
-requests per gateway so a burst of sync or health calls never starves the
-submit path (IBKR allows about 50 messages a second).
+the requests of one gateway session so a burst of sync or health calls
+never starves the submit path (IBKR allows about 50 messages a second).
+Work inside :func:`priority_lane` (a submit, a cancel) takes its tokens
+without waiting, and the reads after it wait longer instead
+(REQ-EXEC-BRK-14).
 
 Nothing here knows IBKR, so it is tested without a gateway.
 """
@@ -21,7 +24,8 @@ import concurrent.futures
 import random
 import threading
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 
@@ -116,9 +120,25 @@ def retry_until[T](
             attempt += 1
 
 
+_lane = threading.local()
+
+
+@contextmanager
+def priority_lane() -> Generator[None]:
+    """Requests this thread makes inside the block never wait for a token."""
+    before = getattr(_lane, "priority", False)
+    _lane.priority = True
+    try:
+        yield
+    finally:
+        _lane.priority = before
+
+
 class TokenBucket:
     """At most ``rate`` requests a second on average, bursts up to
-    ``capacity``. :meth:`acquire` blocks until a token is free."""
+    ``capacity``. :meth:`acquire` blocks until its tokens are free, except in
+    the :func:`priority_lane`. It never sleeps holding the lock, so a waiting
+    read cannot hold up a cancel."""
 
     def __init__(
         self,
@@ -138,13 +158,30 @@ class TokenBucket:
         self._last = monotonic()
         self._lock = threading.Lock()
 
-    def acquire(self) -> None:
+    def _refill(self) -> None:
+        now = self._monotonic()
+        self._tokens = min(self.capacity, self._tokens + (now - self._last) * self.rate)
+        self._last = now
+
+    def charge(self, count: int = 1) -> None:
+        """Take ``count`` tokens now, into debt if need be. Never waits."""
         with self._lock:
-            while True:
-                now = self._monotonic()
-                self._tokens = min(self.capacity, self._tokens + (now - self._last) * self.rate)
-                self._last = now
-                if self._tokens >= 1.0:
-                    self._tokens -= 1.0
+            self._refill()
+            self._tokens -= count
+
+    def acquire(self, count: int = 1) -> None:
+        """Take the tokens of a request that sends ``count`` messages. One
+        bigger than the bucket waits for a full one and leaves a debt."""
+        if getattr(_lane, "priority", False):
+            self.charge(count)
+            return
+        need = min(float(count), self.capacity)
+        while True:
+            with self._lock:
+                self._refill()
+                # the tolerance keeps float rounding from adding a tiny sleep
+                if self._tokens >= need - 1e-9:
+                    self._tokens -= count
                     return
-                self._sleep((1.0 - self._tokens) / self.rate)
+                wait = (need - self._tokens) / self.rate
+            self._sleep(wait)

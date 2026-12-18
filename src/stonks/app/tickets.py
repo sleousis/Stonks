@@ -452,6 +452,7 @@ class TicketService:
         ``live_submit`` job's work, for an operator). Audited first, so a
         send that fails half way still says who started it."""
         require(principal, Permission.OPERATIONS_RUN)
+        from stonks.production.corporate_actions import actions_reader
         from stonks.production.settings_builder import submit_broker_opener
         from stonks.production.submit import submit_tickets
 
@@ -468,6 +469,7 @@ class TicketService:
                 submit_broker_opener(settings, state),
                 risk=settings.production.risk,
                 live=settings.production.live,
+                actions_for=actions_reader(self._ctx.lake),
             )
         return TicketSubmitResult(
             sent=result.sent,

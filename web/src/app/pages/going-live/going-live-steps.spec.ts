@@ -1,6 +1,7 @@
 import type {
   ConnectionView,
-  GatewayView,
+  GatewayHealthView,
+  PortfolioBrokerView,
   LiveStageView,
   ProviderView,
   SubscriptionView,
@@ -45,6 +46,7 @@ function conn(over: Partial<ConnectionView> = {}): ConnectionView {
     status: 'active',
     last_sync_at: null,
     last_sync_status: null,
+    sync_state: 'never_synced',
     last_error: null,
     consecutive_failures: 0,
     next_sync_at: null,
@@ -54,35 +56,19 @@ function conn(over: Partial<ConnectionView> = {}): ConnectionView {
   };
 }
 
-function gateway(over: Partial<GatewayView> = {}): GatewayView {
+function link(over: Partial<PortfolioBrokerView> = {}): PortfolioBrokerView {
   return {
-    gateway: 'paper',
+    portfolio_id: 'pf_b',
+    portfolio_name: 'Sam at IBKR',
     mode: 'paper',
-    connected: true,
-    checked: true,
-    last_check_at: null,
-    last_ok_at: null,
-    down_since: null,
-    consecutive_failures: 0,
-    fault: null,
-    detail: null,
-    latency_ms: null,
-    order_efficiency: {
-      day: '2026-09-27',
-      submitted: 8,
-      cancelled: 2,
-      executed: 3,
-      ratio: 2.5,
-      warn_ratio: 15,
-      limit: 20,
-      status: 'ok',
-    },
-    paused_at: null,
-    your_portfolios: ['Sam at IBKR'],
-    paused_books: [],
-    paused_elsewhere: 0,
+    status: 'connected',
     ...over,
   };
+}
+
+/** What the server tells everyone: their own portfolios, never a gateway. */
+function health(...portfolios: PortfolioBrokerView[]): GatewayHealthView {
+  return { configured: true, gateways: [], portfolios };
 }
 
 const STAGE: LiveStageView = {
@@ -127,7 +113,7 @@ function facts(over: Partial<GoingLiveFacts> = {}): GoingLiveFacts {
   return {
     portfolio: BROKER,
     isAdmin: false,
-    gateways: { configured: true, gateways: [gateway()] },
+    gateways: health(link()),
     connections: [conn()],
     providers: [IBKR, SNAP],
     stage: STAGE,
@@ -233,13 +219,9 @@ describe('goingLiveSteps', () => {
     expect(none['gateway'].detail).not.toContain('IB Gateway');
     const admin = byKey(facts({ isAdmin: true, gateways: { configured: false, gateways: [] } }));
     expect(admin['gateway'].link).toMatchObject({ path: '/health' });
-    const down = byKey(
-      facts({ gateways: { configured: true, gateways: [gateway({ connected: false })] } }),
-    );
+    const down = byKey(facts({ gateways: health(link({ status: 'unavailable' })) }));
     expect(down['gateway'].detail).toContain('down right now');
-    const other = byKey(
-      facts({ gateways: { configured: true, gateways: [gateway({ your_portfolios: [] })] } }),
-    );
+    const other = byKey(facts({ gateways: health() }));
     expect(other['gateway'].detail).toContain('not for this portfolio');
   });
 

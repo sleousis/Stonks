@@ -3375,7 +3375,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "IB Gateway health: connected or not, the last good check, and the\nauto books of yours a gateway outage paused.",
+      "description": "Broker health: which of your portfolios reach their broker, since\nwhen one does not, and the auto books of yours the outage paused.\nAdmins also get each IB Gateway (login, account, last good check,\nnext weekly login).",
       "input_schema": {
         "properties": {},
         "title": "get_broker_gatewaysArguments",

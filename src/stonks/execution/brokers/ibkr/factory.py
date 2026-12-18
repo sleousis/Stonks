@@ -57,20 +57,22 @@ def pick_gateway(
     config: IbkrBrokerConfig, *, gateway: str | None = None, portfolio_id: str | None = None
 ) -> tuple[str, IbkrGatewayConfig]:
     """The gateway named ``gateway``, else the one listing ``portfolio_id``,
-    else the only gateway. Anything else is a configuration error."""
+    else the only one the admin set up (a person's own gateway serves only
+    what it lists). Anything else is a configuration error."""
     if not config.gateways:
         raise BrokerError("no IB Gateway is configured ([brokers.ibkr.gateways])")
     if gateway is not None:
         found = config.gateways.get(gateway)
-        if found is None:
+        if found is None or found.spare:
             raise BrokerError(f"no IB Gateway named {gateway!r} in [brokers.ibkr.gateways]")
         return gateway, found
     if portfolio_id is not None:
         for name, gw in sorted(config.gateways.items()):
             if portfolio_id in gw.portfolios:
                 return name, gw
-    if len(config.gateways) == 1:
-        return next(iter(config.gateways.items()))
+    ready = {name: gw for name, gw in config.gateways.items() if not gw.claimable}
+    if len(ready) == 1:
+        return next(iter(ready.items()))
     raise BrokerError(
         f"several IB Gateways are configured and none lists portfolio {portfolio_id!r}"
     )

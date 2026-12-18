@@ -208,7 +208,33 @@ Owner decision EXEC3 (REQ-EXEC-CONN-10): each person who brings their own IBKR l
 | `ib-gateway-2-paper` | `ibkr-2-paper` | `2_paper_username.txt`, `2_paper_password.txt` |
 | `ib-gateway-2-live` | `ibkr-2-live` | `2_live_username.txt`, `2_live_password.txt` |
 
-1. That person creates their own secondary IBKR username (see [A dedicated username](#a-dedicated-username)) and types it into the secret files on the server, as above.
+### The person takes it in the console
+
+1. You prepare a spare gateway once, with no name on it:
+
+   ```toml
+   [brokers.ibkr.gateways.login2_paper]
+   host = "ib-gateway-2-paper"
+   port = 4004
+   mode = "paper"
+   claimable = true
+   ```
+
+2. The person opens Broker connections, takes the gateway under "Your own Interactive Brokers login" and enters their IBKR account number. From then on it serves only them. Stonks never asks for the login there.
+3. The person creates their own secondary IBKR username (see [A dedicated username](#a-dedicated-username)) and types it at the server's terminal. Nothing is shown or logged:
+
+   ```bash
+   bash deploy/scripts/ibkr-login.sh 2 paper
+   cd deploy && docker compose --profile ibkr-2-paper up -d --force-recreate ib-gateway-2-paper
+   ```
+
+4. They approve the login on their phone, then connect Interactive Brokers in the console and pick the gateway. Stonks refuses it when it is logged in to another account than the one they entered.
+
+When the person gives the gateway up, or deletes their account, nobody can take it again: the container may still hold their login. Clear it with `bash deploy/scripts/ibkr-login.sh 2 paper --clear`, remove the container as the script says, and offer it again under a new name in TOML.
+
+### Or the admin sets it up by hand
+
+1. That person creates their own secondary IBKR username and types it with the same script.
 2. Add the gateway to TOML and name its owner by Stonks user id (`stonks users list`). Never an email:
 
 ```toml
@@ -223,7 +249,7 @@ account_id = "U..."      # their account, not a secret
 
 3. Start the profile. The weekly 2FA approval goes to that person's phone, not yours.
 
-A gateway with an `owner` refuses to connect for a portfolio that person does not own. The client ids stay per role (`[brokers.ibkr.client_ids]`): each gateway is its own IBKR session, so the same ids never collide. For a third login, copy the pair in `deploy/compose.yaml` with the next number.
+A gateway with an `owner`, taken in the console or named in TOML, refuses every other person: they do not see it, cannot connect or sync through it, and it never serves a portfolio that person does not own. The client ids stay per role (`[brokers.ibkr.client_ids]`): each gateway is its own IBKR session, so the same ids never collide. For a third login, copy the pair in `deploy/compose.yaml` with the next number.
 
 ## Order precautions stay bypassed
 

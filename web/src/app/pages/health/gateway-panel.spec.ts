@@ -27,6 +27,9 @@ function gateway(over: Partial<GatewayView> = {}): GatewayView {
     fault: null,
     detail: 'port open',
     latency_ms: 3,
+    logged_in: true,
+    account_matches: true,
+    next_reauth_at: '2026-10-04T22:00:00Z',
     order_efficiency: {
       day: '2026-09-27',
       submitted: 8,
@@ -52,6 +55,8 @@ const DOWN = gateway({
   down_since: '2026-09-25T14:05:00Z',
   consecutive_failures: 12,
   fault: 'login_refused',
+  logged_in: false,
+  account_matches: null,
   detail: 'ConnectionRefusedError',
   paused_at: '2026-09-27T14:00:00Z',
   paused_books: [
@@ -117,6 +122,40 @@ describe('GatewayPanel', () => {
   it('says when no gateway is set up', async () => {
     const el = await render({ configured: false, gateways: [] });
     expect(el.textContent).toContain('No broker gateway');
+  });
+
+  it('tells a trader only whether the broker is there (REQ-EXEC-OPS-8)', async () => {
+    const el = await render({
+      configured: true,
+      gateways: [],
+      portfolios: [
+        { portfolio_id: 'a', portfolio_name: 'Main live', mode: 'live', status: 'connected' },
+        {
+          portfolio_id: 'b',
+          portfolio_name: 'Second',
+          mode: 'paper',
+          status: 'unavailable',
+          unavailable_since: '2026-09-25T14:05:00Z',
+          paused_books: DOWN.paused_books,
+        },
+      ],
+    });
+    expect(el.querySelector('h2')?.textContent).toBe('Your broker link');
+    expect(el.querySelector('.gateway')).toBeNull();
+    const [up, down] = [...el.querySelectorAll('.books li')];
+    expect(up.textContent).toContain('Broker connected');
+    expect(down.textContent).toContain('Broker unavailable since');
+    expect(down.querySelector('a')?.getAttribute('href')).toBe('/strategies/momentum_3fa9c21b');
+    expect(el.querySelector('.down')?.textContent).toContain('1 down');
+  });
+
+  it('shows an admin the login, the account and the next weekly login', async () => {
+    const el = await render({ configured: true, gateways: [gateway(), DOWN] });
+    const facts = (id: string) =>
+      [...el.querySelectorAll(`[data-testid="${id}"]`)].map((n) => n.textContent?.trim());
+    expect(facts('logged-in')).toEqual(['Yes', 'No']);
+    expect(facts('account-matches')).toEqual(['Yes', 'Not known']);
+    expect(facts('next-login')[0]).toMatch(/^2026-10-0[45] /);
   });
 
   it('shows the order messages of the day and warns near the limit', async () => {

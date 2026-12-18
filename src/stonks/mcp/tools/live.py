@@ -88,6 +88,8 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def get_broker_gateways() -> dict[str, Any]:
-        """IB Gateway health: connected or not, the last good check, and the
-        auto books of yours a gateway outage paused."""
+        """Broker health: which of your portfolios reach their broker, since
+        when one does not, and the auto books of yours the outage paused.
+        Admins also get each IB Gateway (login, account, last good check,
+        next weekly login)."""
         return await t.get("/api/brokers/gateways")
