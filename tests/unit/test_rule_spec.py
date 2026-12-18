@@ -63,7 +63,12 @@ def test_templates_validate(name):
 
 
 def test_three_templates():
-    assert {"rsi_mean_reversion", "sma_trend_following", "donchian_breakout"} == set(TEMPLATES)
+    assert {
+        "rsi_mean_reversion",
+        "sma_trend_following",
+        "donchian_breakout",
+        "good_companies",
+    } == set(TEMPLATES)
 
 
 def test_round_trip_dump_is_stable():

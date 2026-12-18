@@ -160,16 +160,16 @@ def check_sweep_limits(limits: LabLimitSettings, *, n_strategies: int, n_tickers
 def lockbox_start(today: date, months: int) -> date | None:
     """The first day of the lockbox (``months`` before ``today``), or
     ``None`` when the lockbox is off."""
-    if months <= 0:
-        return None
-    month = today.month - months
-    year = today.year
-    while month <= 0:
-        month += 12
-        year -= 1
-    day = today.day
+    return None if months <= 0 else add_months(today, -months)
+
+
+def add_months(day: date, months: int) -> date:
+    """``day`` moved by ``months``, on the month's last day when it has no
+    such day (31 March minus one month: the last day of February)."""
+    year, month = divmod(day.year * 12 + day.month - 1 + months, 12)
+    number = day.day
     while True:
         try:
-            return date(year, month, day)
-        except ValueError:  # 31 March minus one month: the last day of February
-            day -= 1
+            return date(year, month + 1, number)
+        except ValueError:
+            number -= 1

@@ -36,6 +36,10 @@ CATALOGS = {
     "/api/assistant/skills",
     "/api/assistant/skills/{skill_id}/versions",
     "/api/assistant/admin/cases",
+    # The suggested orders of one chat, read whole by the open chat every
+    # few seconds (CHAT-GENUI-19). Bounded by that chat, whose detail route
+    # also answers its messages whole.
+    "/api/assistant/conversations/{conversation_id}/suggested-orders",
     # One row per quota kind and per notice: set by the code, not by use.
     "/api/account/quotas",
     "/api/auth/consents",

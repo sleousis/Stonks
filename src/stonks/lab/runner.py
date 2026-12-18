@@ -48,12 +48,14 @@ from typing import Any
 
 from stonks.config import Settings, configured_secrets
 from stonks.core.cancel import Cancelled, checkpoint
+from stonks.core.params import tunable_only
 from stonks.core.progress import current, plan, step
 from stonks.core.protocols import (
     Objective,
     Strategy,
     SurvivalReport,
     Tuner,
+    survived,
 )
 from stonks.ingest.redact import format_exception
 from stonks.lab.dataset import LabDataset
@@ -77,6 +79,7 @@ from stonks.lab.trials import (
     LAB_RUN_STOPPED_MESSAGE,
     LabRunContext,
     LabRunSpec,
+    LineageEvidence,
     TrialLedger,
     TrialMatrix,
     TrialRecord,
@@ -175,6 +178,12 @@ def with_strategy_references(
         _log.info("lab.references.unavailable", error=str(exc))
         return dataset
     return with_references(strategy_data_tickers(strategy))
+
+
+def one_setting(strategy_cls: type[Strategy], fixed_params: Mapping[str, Any] | None) -> bool:
+    """Whether ``strategy_cls`` has no tunable value left once
+    ``fixed_params`` are pinned."""
+    return not tunable_only(fix_params(strategy_cls.parameter_spec(), dict(fixed_params or {})))
 
 
 def suite_dataset(dataset: Any, strategy: Strategy) -> Any:
@@ -280,6 +289,7 @@ class LabRunner:
         parallel: ParallelSettings | None = None,
         job_id: str | None = None,
         parking: RunParking | None = None,
+        lineage: LineageEvidence | None = None,
     ) -> None:
         """``ledger`` persists runs and trials (``None``: in-memory only);
         ``settings`` feeds the manifest's config hash and default costs.
@@ -294,7 +304,10 @@ class LabRunner:
         ``job_id`` is the job running the run, stored on its ledger row.
         ``parking`` (needs a ``ledger``) keeps the finished trials when a
         restart parks the run and goes on from them after the start
-        (:mod:`stonks.lab.trial_memory`)."""
+        (:mod:`stonks.lab.trial_memory`). ``lineage`` is what the person
+        already saw of this strategy: the luck bar counts it
+        (REQ-FLOW-HONEST-4)."""
+        self._lineage = lineage
         self._tuner = tuner
         self._objective = objective
         self._suite = suite
@@ -327,6 +340,7 @@ class LabRunner:
         ``family`` names the research session the run belongs to (roadmap
         22.9): tests that count trials see the whole family's count."""
         class_path = f"{strategy_cls.__module__}:{strategy_cls.__name__}"
+        budget = self._budget_for(strategy_cls, fixed_params)
         if self._heatmap is not None:  # a bad axis name fails before any work
             pick_axes(strategy_cls.parameter_spec(), self._heatmap, set(fixed_params or {}))
         # the pretraining cutoff rule (roadmap 23.11) and the check that the
@@ -371,7 +385,7 @@ class LabRunner:
                     premortem=premortem,
                     tuner=type(self._tuner).__name__,
                     objective=str(getattr(self._objective, "name", type(self._objective).__name__)),
-                    budget=self._budget,
+                    budget=budget,
                     seed=tuner_seed if isinstance(tuner_seed, int) else None,
                     dataset=manifest.get("dataset") or {},
                     manifest=manifest,
@@ -427,6 +441,14 @@ class LabRunner:
             if resumed is not None:
                 TrialMemory.forget(self._ledger.trials_dir, run_id)
         return result
+
+    def _budget_for(
+        self, strategy_cls: type[Strategy], fixed_params: Mapping[str, Any] | None
+    ) -> int:
+        """One trial when nothing is left to tune: the same setting tried
+        again is no second trial, and copies of it have no spread for the
+        luck bar to measure (REQ-FLOW-HONEST-4)."""
+        return 1 if one_setting(strategy_cls, fixed_params) else self._budget
 
     def _resumable(self, manifest: dict[str, Any], memory: TrialMemory | None) -> str | None:
         """The parked ledger run this one goes on with, its trials loaded
@@ -531,7 +553,7 @@ class LabRunner:
         setup = TuningSetup(
             tuner=self._tuner,
             objective=self._objective,
-            budget=self._budget,
+            budget=self._budget_for(strategy_cls, fixed_params),
             fixed_params=dict(fixed_params or {}),
         )
         sink = _TrialCollector(self._ledger, run_id, recorded=recorded)
@@ -592,6 +614,8 @@ class LabRunner:
             n_trials_family=n_family,
             n_trials_searched=n_searched,
             family=family,
+            one_setting=one_setting(strategy_cls, fixed_params),
+            lineage=self._lineage,
         )
         suite = self._suite_for(strategy)
         for test in suite.tests:
@@ -611,7 +635,7 @@ class LabRunner:
             if heatmap is not None:
                 heatmap = self._overlay(heatmap, strategy_cls, setup, reports)
             # RS-39: an empty suite tested nothing, so it can't pass
-            verdict = "pass" if reports and all(r.passed for r in reports) else "fail"
+            verdict = "pass" if survived(reports) else "fail"
 
         _log.info(
             "lab.survival.done",
@@ -761,7 +785,11 @@ class LabRunner:
                 self._tuner,
                 self._objective,
                 self._suite.tests,
-                budget=self._budget,
+                budget=(
+                    self._budget
+                    if strategy_cls is None
+                    else self._budget_for(strategy_cls, fixed_params)
+                ),
                 heatmap=self._heatmap,
                 fixed_params=fixed_params,
             )
