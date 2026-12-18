@@ -75,6 +75,21 @@ describe('UniverseDetailPage', () => {
     req.flush({ universe_id: 'us-big', as_of: asOf, tickers, count: tickers.length });
   }
 
+  const COVERAGE = {
+    universe_id: 'us-big',
+    expected: 2,
+    years: [
+      { year: 2025, as_of: '2025-06-30', members: 2, share: 1, thin: false },
+      { year: 2026, as_of: '2026-06-30', members: 2, share: 1, thin: false },
+    ],
+    thin_until: null,
+    warning: null,
+  };
+
+  async function flushCoverage(body: object = COVERAGE): Promise<void> {
+    (await nextRequest(http, '/api/universes/us-big/coverage')).flush(body);
+  }
+
   beforeEach(async () => {
     confirm = vi.fn().mockResolvedValue(true);
     TestBed.configureTestingModule({
@@ -98,10 +113,93 @@ describe('UniverseDetailPage', () => {
     (await nextRequest(http, '/api/universes/us-big')).flush(UNIVERSE);
     await flushMembers(['AAPL.US', 'MSFT.US']);
     await flushHistory();
+    await flushCoverage();
     await settle();
   });
 
   afterEach(() => http.verify());
+
+  it('counts the members per year and warns when the history thins (REQ-UNIV-SET-20)', async () => {
+    const section = el.querySelector('[aria-labelledby="coverage-title"]')!;
+    expect(section.textContent).toContain('against 2 today');
+    expect(section.querySelector('.thin')).toBeNull();
+    // Newest year first.
+    const years = [...section.querySelectorAll('tbody tr')].map((tr) => tr.textContent);
+    expect(years[0]).toContain('2026');
+
+    fixture.componentInstance['coverage'].reload();
+    fixture.detectChanges();
+    await flushCoverage({
+      universe_id: 'us-big',
+      expected: 500,
+      years: [
+        { year: 2010, as_of: '2010-06-30', members: 304, share: 0.608, thin: true },
+        { year: 2026, as_of: '2026-06-30', members: 500, share: 1, thin: false },
+      ],
+      thin_until: 2010,
+      warning: 'The history thins out going back.',
+    });
+    await settle();
+    expect(section.querySelector('.thin')?.textContent).toContain(
+      'Backtests up to 2010 may favour the names that survived.',
+    );
+    expect(section.textContent).toContain('61%, thin');
+  });
+
+  it('says when the count fails, with a retry, and when there is nothing to count', async () => {
+    fixture.componentInstance['coverage'].reload();
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/universes/us-big/coverage')).flush(
+      { title: 'Server error', status: 500, detail: 'The lake is busy.' },
+      { status: 500, statusText: 'Server error' },
+    );
+    await settle();
+    const section = el.querySelector('[aria-labelledby="coverage-title"]')!;
+    expect(section.querySelector('app-error-state')?.textContent).toContain(
+      'Could not count the members per year',
+    );
+    [...section.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('Try again'))!
+      .click();
+    await flushCoverage({ universe_id: 'us-big', expected: null, years: [] });
+    await settle();
+    expect(section.querySelector('app-empty-state')?.textContent).toContain('Nothing to count yet');
+  });
+
+  it('marks members out of date, and names the zone of the refresh time (SET-26, XC-12)', async () => {
+    expect(el.querySelector('.out-of-date')).toBeNull();
+    expect(el.querySelector('.facts .zone')?.textContent).toContain('Your time,');
+    fixture.componentInstance['universe'].set({ ...UNIVERSE, stale: true });
+    fixture.detectChanges();
+    expect(el.querySelector('.out-of-date')?.textContent).toContain(
+      'The members may be out of date.',
+    );
+    // A failed refresh has its own notice, so the two never stack.
+    fixture.componentInstance['universe'].set({
+      ...UNIVERSE,
+      stale: true,
+      refresh_failed_at: '2026-09-26T06:00:00Z',
+      refresh_error: 'No answer.',
+    });
+    fixture.detectChanges();
+    expect(el.querySelector('.out-of-date')).toBeNull();
+    expect(el.querySelector('.refresh-failed')).not.toBeNull();
+  });
+
+  it('labels the members date, and a UTC default as such (SET-14, XC-12)', async () => {
+    const members = el.querySelector('[aria-labelledby="members-title"]')!;
+    expect(members.querySelector('#m-date-hint')?.textContent).toContain('A calendar day.');
+    expect(members.querySelector('.section-head')?.textContent).not.toContain('UTC');
+    fixture.componentInstance['members'].set({
+      universe_id: 'us-big',
+      as_of: '2026-09-26',
+      tickers: ['AAPL.US'],
+      count: 1,
+      as_of_default: true,
+    });
+    fixture.detectChanges();
+    expect(members.querySelector('.section-head')?.textContent).toContain('today in UTC');
+  });
 
   it('shows the facts, the definition and members today', () => {
     expect(el.querySelector('h1')!.textContent).toContain('US large caps');
@@ -131,6 +229,7 @@ describe('UniverseDetailPage', () => {
     (await nextRequest(http, '/api/universes/us-big')).flush(list);
     await flushMembers([]);
     await flushHistory([]);
+    await flushCoverage();
     for (let i = 0; i < 4; i++) {
       await tick();
       second.detectChanges();
@@ -148,6 +247,7 @@ describe('UniverseDetailPage', () => {
     (await nextRequest(http, '/api/universes/us-big')).flush({ ...list, member_count: 2 });
     await flushMembers(['AAPL.US', 'MSFT.US']);
     await flushHistory();
+    await flushCoverage();
     for (let i = 0; i < 4; i++) {
       await tick();
       second.detectChanges();
@@ -194,6 +294,7 @@ describe('UniverseDetailPage', () => {
     (await nextRequest(http, '/api/universes/us-big')).flush(UNIVERSE);
     await flushMembers(['AAPL.US', 'MSFT.US']);
     await flushHistory();
+    await flushCoverage();
     await settle();
     const error = el.querySelector('app-job-progress app-error-state')!;
     expect(error.textContent).toContain('Refresh finished, but its result could not load');
@@ -267,6 +368,7 @@ describe('UniverseDetailPage', () => {
     (await nextRequest(http, '/api/universes/us-big')).flush({ ...UNIVERSE, member_count: 5 });
     await flushMembers(['AAPL.US', 'MSFT.US', 'NVDA.US']);
     await flushHistory();
+    await flushCoverage();
     await settle();
     expect(success).toHaveBeenCalledWith('Refreshed US large caps: 3 members today.');
     const result = el.querySelector('[aria-label="Refresh result"]')!;

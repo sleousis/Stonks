@@ -66,8 +66,9 @@ def register(t: ToolContext) -> None:
     async def get_universe_members(
         universe_id: UniverseId, as_of: IsoDate | None = None
     ) -> dict[str, Any]:
-        """Members of a universe on a date (default today), point in time:
-        names that later died are members on the days they were listed."""
+        """Members of a universe on a date (default today's UTC date, and
+        ``as_of_default`` is then true), point in time: names that later
+        died are members on the days they were listed."""
         return await t.get(
             f"/api/universes/{seg(universe_id)}/members", drop_none({"as_of": iso(as_of)})
         )
@@ -120,6 +121,13 @@ def register(t: ToolContext) -> None:
             f"/api/universes/{seg(universe_id)}/history",
             drop_none({"ticker": ticker, "limit": limit, "offset": offset}),
         )
+
+    @server.tool(annotations=READ)
+    async def get_universe_coverage(universe_id: UniverseId) -> dict[str, Any]:
+        """Members per year (on 30 June) against today's count. ``warning``
+        says when the history thins out going back, so backtests over those
+        years may favour the names that survived."""
+        return await t.get(f"/api/universes/{seg(universe_id)}/coverage")
 
     @server.tool(annotations=READ)
     async def list_universe_exchanges() -> dict[str, Any]:

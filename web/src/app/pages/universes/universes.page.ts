@@ -115,7 +115,7 @@ export class UniversesPage {
     const rows = this.universes.hasValue() ? this.universes.value() : [];
     const members = rows.reduce((n, u) => n + (u.member_count ?? 0), 0);
     const behind = rows.filter(
-      (u) => isStale(u) || !u.refreshed_at || !!u.refresh_failed_at,
+      (u) => isStale(u) || !u.refreshed_at || !!u.refresh_failed_at || !!u.stale,
     ).length;
     const last = rows
       .map((u) => u.refreshed_at)
@@ -144,6 +144,20 @@ export class UniversesPage {
 
   // ---- create -------------------------------------------------------------
   protected readonly creating = signal(false);
+  /** The kind the create form starts as, from the empty page's first steps. */
+  protected readonly startKind = signal<UniverseView['kind'] | null>(null);
+
+  /** The New universe button: a plain form, not the kind a first step picked. */
+  protected toggleCreate(): void {
+    this.startKind.set(null);
+    this.creating.set(!this.creating());
+  }
+
+  /** Open the create form as `kind` (a screen is a rule, an index is an index). */
+  protected startAs(kind: UniverseView['kind']): void {
+    this.startKind.set(kind);
+    this.creating.set(true);
+  }
 
   /** The definition changed after the last refresh: the members are behind. */
   protected readonly stale = isStale;

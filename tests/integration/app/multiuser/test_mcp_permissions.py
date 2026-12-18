@@ -549,6 +549,9 @@ CASES: dict[str, Case] = {
     "get_universe_history": _c(
         "GET", "/api/universes/{universe_id}/history", lambda i: {"universe_id": "u_perm"}
     ),
+    "get_universe_coverage": _c(
+        "GET", "/api/universes/{universe_id}/coverage", lambda i: {"universe_id": "u_perm"}
+    ),
     "list_universe_exchanges": _c("GET", "/api/universes/exchanges"),
     "update_universe": _c(
         "PUT",

@@ -205,6 +205,41 @@ class UniverseStore:
                 )
         return len(merged)
 
+    def first_dated_change(self, universe_id: str) -> date | None:
+        """The earliest day a member joined or left, ``None`` when every
+        span runs from the start and is still open (a plain list)."""
+        row = self._lake.con.execute(
+            """
+            SELECT min(d) FROM (
+              SELECT start_date AS d FROM universe_membership
+               WHERE universe_id = ? AND start_date > ?
+              UNION ALL
+              SELECT end_date FROM universe_membership
+               WHERE universe_id = ? AND end_date IS NOT NULL
+            )
+            """,
+            [universe_id, EARLIEST, universe_id],
+        ).fetchone()
+        return _to_date(row[0]) if row else None
+
+    def members_on_days(self, universe_id: str, days: list[date]) -> dict[date, int]:
+        """Distinct members on each of ``days``, in one query."""
+        if not days:
+            return {}
+        rows = self._lake.con.execute(
+            """
+            SELECT s.d, count(DISTINCT m.ticker)
+              FROM (SELECT unnest(?::DATE[]) AS d) s
+              LEFT JOIN universe_membership m
+                ON m.universe_id = ? AND m.start_date <= s.d
+               AND (m.end_date IS NULL OR m.end_date > s.d)
+             GROUP BY s.d
+            """,
+            [days, universe_id],
+        ).fetchall()
+        found = {_to_date(r[0]): int(r[1]) for r in rows}
+        return {d: found.get(d, 0) for d in days}
+
     def membership_history(
         self, universe_id: str, *, ticker: str | None = None, limit: int, offset: int = 0
     ) -> tuple[list[MembershipSpan], int]:

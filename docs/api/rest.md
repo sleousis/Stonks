@@ -1089,6 +1089,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/universes/{universe_id}` | Get Universe | sign-in |  | [UniverseView](#universeview) |
 | PUT | `/api/universes/{universe_id}` | Update Universe | `lab.run` | [UniverseUpdate](#universeupdate) | [UniverseView](#universeview) |
 | DELETE | `/api/universes/{universe_id}` | Delete Universe | `universe.admin` |  | [UniverseView](#universeview) |
+| GET | `/api/universes/{universe_id}/coverage` | Get Coverage | sign-in |  | [UniverseCoverage](#universecoverage) |
 | POST | `/api/universes/{universe_id}/ensure` | Ensure Data | `lab.run` | [EnsureDataRequest](#ensuredatarequest) | [Job](#job) |
 | GET | `/api/universes/{universe_id}/history` | Get History | sign-in |  | [Page_MembershipSpanView_](#page_membershipspanview_) |
 | GET | `/api/universes/{universe_id}/members` | Get Members | sign-in |  | [UniverseMembers](#universemembers) |
@@ -6522,6 +6523,18 @@ Monte-Carlo permutation test settings (survival test ``permutation``).
 | `toolsets` | list[string] \| null | no |  |
 | `user_id` | string | yes |  |
 | `via` | "session" \| "token" \| "legacy" \| "cli" \| "scheduler" \| "assistant" \| "telegram" | yes |  |
+
+### MembersInYear
+
+How many members the history names on one day of a year.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `members` | integer | yes |  |
+| `share` | number \| null | no |  |
+| `thin` | boolean | no |  |
+| `year` | integer | yes |  |
 
 ### MembershipSpanView
 
@@ -12528,6 +12541,18 @@ Something besides the import's own rows that an undo changes.
 | `message` | string | yes |  |
 | `rows` | integer | yes |  |
 
+### UniverseCoverage
+
+Members per year against the expected count (REQ-UNIV-SET-20).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `expected` | integer \| null | no |  |
+| `thin_until` | integer \| null | no |  |
+| `universe_id` | string | yes |  |
+| `warning` | string \| null | no |  |
+| `years` | list[[MembersInYear](#membersinyear)] | no |  |
+
 ### UniverseCreate
 
 | Field | Type | Required | Description |
@@ -12552,6 +12577,7 @@ Something besides the import's own rows that an undo changes.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `as_of` | date | yes |  |
+| `as_of_default` | boolean | no |  |
 | `count` | integer | yes |  |
 | `tickers` | list[string] | yes |  |
 | `universe_id` | string | yes |  |
@@ -12618,6 +12644,8 @@ One thing that uses a universe, in a refused delete (409 ``universe_in_use``).
 | `refreshed_at` | date-time \| null | no |  |
 | `shared` | boolean | no |  |
 | `spec` | object | yes |  |
+| `stale` | boolean | no |  |
+| `stale_reason` | string \| null | no |  |
 | `trading` | boolean | no |  |
 | `updated_at` | date-time \| null | no |  |
 

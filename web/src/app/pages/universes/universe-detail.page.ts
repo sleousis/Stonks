@@ -15,6 +15,7 @@ import { Router, RouterLink } from '@angular/router';
 import type {
   EnsureDataRequest,
   EnsureReport,
+  MembersInYear,
   MembershipSpanView,
   UniverseRefreshView,
   UniverseUser,
@@ -24,7 +25,13 @@ import { UniversesService } from '../../api/universes.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
-import { formatDate, formatNumber, isoDay } from '../../core/format/format';
+import {
+  formatDate,
+  formatNumber,
+  formatPercent,
+  isoDay,
+  zoneName,
+} from '../../core/format/format';
 import { ApiError } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { DateTimePipe, NumPipe } from '../../shared/format.pipes';
@@ -123,6 +130,48 @@ export class UniverseDetailPage {
   protected readonly members = resource({
     params: () => ({ id: this.id(), asOf: this.asOf() }),
     loader: ({ params }) => this.api.members(params.id, params.asOf),
+  });
+
+  /** Times on this page are in the person's zone, named once (REQ-UNIV-XC-12). */
+  protected readonly zone = zoneName();
+
+  // ---- members per year (REQ-UNIV-SET-20) ---------------------------------
+  protected readonly coverage = resource({
+    params: () => ({ id: this.id() }),
+    loader: ({ params }) => this.api.coverage(params.id),
+  });
+  /** Newest year first: the thin years are the old ones at the end. */
+  protected readonly coverageRows = computed<MembersInYear[]>(() =>
+    this.coverage.hasValue() ? [...(this.coverage.value().years ?? [])].reverse() : [],
+  );
+  protected readonly coverageColumns: TableColumn<MembersInYear>[] = [
+    { key: 'year', label: msg('Year'), mobile: 'title', display: (y) => String(y.year) },
+    { key: 'as_of', label: msg('Counted on'), display: (y) => formatDate(y.as_of) },
+    { key: 'members', label: msg('Members'), format: 'integer', mobile: 'figure' },
+    {
+      key: 'share',
+      label: msg('Of today'),
+      value: (y) => y.share ?? null,
+      display: (y) =>
+        y.share == null
+          ? '–'
+          : y.thin
+            ? t('{share}, thin', { share: formatPercent(y.share, { digits: 0 }) })
+            : formatPercent(y.share, { digits: 0 }),
+      mobile: 'inline',
+    },
+  ];
+  protected readonly coverageKey = (y: MembersInYear) => String(y.year);
+
+  /**
+   * "480 on 10 Mar 2026". A date the server picked (no date asked) is the
+   * UTC date, and says so (REQ-UNIV-SET-14).
+   */
+  protected readonly membersLine = computed(() => {
+    if (!this.members.hasValue()) return '';
+    const m = this.members.value();
+    const values = { n: formatNumber(m.count, { digits: 0 }), date: formatDate(m.as_of) };
+    return m.as_of_default ? t('{n} on {date}, today in UTC', values) : t('{n} on {date}', values);
   });
 
   /** Narrows the member table to tickers containing this text. */
@@ -278,6 +327,7 @@ export class UniverseDetailPage {
       if (last?.status === 'succeeded') {
         this.members.reload();
         this.history.reload();
+        this.coverage.reload();
         const result = await this.refreshResult.load(() => this.api.refreshResult(job.id));
         if (result) {
           this.toasts.success(

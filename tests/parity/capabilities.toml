@@ -297,6 +297,15 @@ cli = "stonks universe history"
 mcp = "get_universe_history"
 
 [[capability]]
+id = "universes.coverage"
+domain = "universes"
+title = "Members per year against today's count, warned when the history thins out"
+routes = ["GET /api/universes/{universe_id}/coverage"]
+console = "getUniverseCoverage"
+cli = "stonks universe coverage"
+mcp = "get_universe_coverage"
+
+[[capability]]
 id = "universes.exchanges"
 domain = "universes"
 title = "Exchanges our instruments name, for an exchange universe"
