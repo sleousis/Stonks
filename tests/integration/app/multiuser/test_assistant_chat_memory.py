@@ -201,4 +201,4 @@ def test_a_temporary_chat_neither_saves_nor_reads_memories(app, client, people, 
     model.turns = [Script(text="Fine.")]
     _turn(app, client, h, cid, "hi", "c-00000009")
     system = model.requests[0][0][0].content
-    assert "I hold EUR." not in system and 'trust="untrusted"' not in system
+    assert "I hold EUR." not in system and "<memory trust" not in system
