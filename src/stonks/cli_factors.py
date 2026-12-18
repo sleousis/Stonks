@@ -1,5 +1,6 @@
 """``stonks factors``: the factor library, formula checks, values at a date,
-tear sheets and dataset exports (roadmap 22.2, 22.3, 22.8).
+tear sheets, rank tests and dataset exports (roadmap 22.2, 22.3, 22.8,
+REQ-LEAD-RANK-7).
 
 Mounted by :mod:`stonks.cli`. Research only: the commands read the lake and
 write nothing but the files you name and the panel cache."""
@@ -250,6 +251,88 @@ def _print_sheet(sheet: Any) -> None:
                 f"  {p.period.replace('_', ' ')}: {p.n_dates} dates, mean IC "
                 f"{_fmt(p.mean_ic, '{:+.3f}')}, t {_fmt(p.t_stat_hac, '{:+.2f}')}"
             )
+
+
+@app.command("ranktest")
+def ranktest(
+    factor: str = typer.Argument(..., help="a library factor id or a formula"),
+    start: str = typer.Option(..., "--start", help="YYYY-MM-DD"),
+    end: str = typer.Option(..., "--end", help="YYYY-MM-DD"),
+    tickers: str | None = _TICKERS,
+    universe_id: str | None = _UNIVERSE,
+    interval: str = typer.Option("1d", "--interval"),
+    buckets: int = typer.Option(10, "--buckets", help="5, 10 or 20"),
+    every_bars: int = typer.Option(21, "--every-bars", min=1, help="decide every N bars"),
+    benchmark: str = typer.Option("auto", "--benchmark", help="a ticker, EW, auto or none"),
+    cash: float = typer.Option(1_000_000.0, "--cash", help="starting money of each bucket"),
+    no_record: bool = typer.Option(
+        False, "--no-record", help="do not count the test in the trial ledger"
+    ),
+    json_path: str | None = typer.Option(None, "--json", help="write the result as JSON"),
+) -> None:
+    """A rank test: the names in buckets by the factor on each decision
+    bar, each bucket a book with the backtest's costs. Yearly return,
+    excess over the equal-weight universe and the benchmark, names and
+    turnover, for the whole window and each half."""
+    from stonks.app.factors import RankTestRequest
+
+    if buckets not in (5, 10, 20):
+        raise typer.BadParameter("choose 5, 10 or 20", param_hint="--buckets")
+
+    def run() -> Any:
+        request = RankTestRequest(
+            factor=factor,
+            start=require_day(start, "--start"),
+            end=require_day(end, "--end"),
+            interval=interval,
+            n_buckets=buckets,  # type: ignore[arg-type]  # checked above
+            every_bars=every_bars,
+            benchmark=benchmark,
+            cash=cash,
+            record=not no_record,
+            **_universe(tickers, universe_id),
+        )
+        return _service().rank_test(request)
+
+    result = call(run)
+    if json_path is not None:
+        Path(json_path).write_text(json.dumps(result.to_dict(), indent=2), encoding="utf-8")
+    _print_rank_test(factor, result)
+
+
+def _print_rank_test(factor: str, result: Any) -> None:
+    head = f"{factor}: {result.window[0]} to {result.window[1]}, {result.n_decisions} decisions"
+    if result.status != "ok":
+        console.print(f"{head}\n{result.status}: {result.note}")
+        return
+    for i, period in enumerate(("whole", "first_half", "second_half")):
+        table = Table(title=f"{head} ({period.replace('_', ' ')})")
+        for col in ("bucket", "yearly", "vs universe", "vs benchmark", "names", "turnover", "cost"):
+            table.add_column(col)
+        rows = [(str(b.bucket), b.periods[i]) for b in result.buckets]
+        rows.append(("universe", result.universe[i]))
+        for label, p in rows:
+            if label == str(result.top_bucket):
+                label += " (top)"
+            table.add_row(
+                label,
+                _fmt(p.yearly_return, "{:+.2%}"),
+                _fmt(p.excess_universe, "{:+.2%}"),
+                _fmt(_finite(p.excess_benchmark), "{:+.2%}"),
+                _fmt(_finite(p.names), "{:.1f}"),
+                _fmt(_finite(p.turnover), "{:.2f}"),
+                _fmt(_finite(p.cost), "{:.2%}"),
+            )
+        console.print(table)
+        console.print(
+            f"top less bottom {_fmt(_finite(result.spread.get(period)), '{:+.2%}')} a year, "
+            f"benchmark {result.benchmark or 'none'} "
+            f"{_fmt(_finite(result.benchmark_return.get(period)), '{:+.2%}')} a year"
+        )
+
+
+def _finite(x: float | None) -> float | None:
+    return x if x is not None and x == x and abs(x) != float("inf") else None
 
 
 @app.command("bench")

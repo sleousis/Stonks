@@ -146,7 +146,7 @@ def ingest_edgar(
     until: str | None,
 ) -> None:
     chosen = set(split_csv(kinds))
-    for kind in ("filings", "insiders", "holdings"):
+    for kind in ("filings", "insiders", "holdings", "facts"):
         if kind not in chosen:
             continue
         names = {"filers": split_csv(filers)} if kind == "holdings" else {}

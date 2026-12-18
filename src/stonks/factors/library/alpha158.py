@@ -1,5 +1,6 @@
 """An Alpha158-style factor set (roadmap 22.8), ported from Qlib's
-``Alpha158`` handler (MIT licence, Microsoft).
+``Alpha158`` handler (MIT licence, Copyright (c) Microsoft Corporation, see
+``third_party/qlib/``).
 
 157 price and volume features: nine candlestick (Kbar) shapes, three price
 ratios, and 29 rolling features at windows of 5, 10, 20, 30 and 60 bars.

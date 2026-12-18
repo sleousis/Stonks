@@ -119,6 +119,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks backup restore-snapshot` | It fills a new data folder on the server before an app runs there. |
 | `stonks db init` | The app migrates both databases itself when it starts. |
 | `stonks factors bench` | It only counts its trials in the ledger. The app has no bench job yet. |
+| `stonks factors ranktest` | It only counts its test in the ledger. The app has no rank test job yet. |
 | `stonks halts drill` | It works on a scratch copy and a simulated broker, so nothing real stops. |
 | `stonks live reconcile` | The app does it by itself before it sends orders. |
 | `stonks mcp` | It is a client of the app. |
@@ -394,10 +395,13 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/studio/drafts/{draft_id}/backtests` | - |
 | `POST /api/studio/drafts/{draft_id}/disable` | - |
 | `POST /api/studio/drafts/{draft_id}/enable` | - |
+| `POST /api/studio/drafts/{draft_id}/flow/edits` | - |
 | `POST /api/studio/drafts/{draft_id}/lab-runs` | - |
 | `POST /api/studio/drafts/{draft_id}/practice-end` | - |
 | `POST /api/studio/drafts/{draft_id}/register` | - |
 | `POST /api/studio/drafts/{draft_id}/validate` | - |
+| `POST /api/studio/first-visit` | - |
+| `POST /api/studio/flow/check` | - |
 | `POST /api/studio/spec/validate` | - |
 | `POST /api/subscriptions` | - |
 | `PATCH /api/subscriptions/{subscription_id}` | - |

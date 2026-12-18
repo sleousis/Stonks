@@ -4,7 +4,8 @@ The input relation holds one row per ticker and bar: ``ticker``,
 ``timestamp``, the fields ``open``, ``high``, ``low``, ``close`` and
 ``volume`` in *fully adjusted* units, the adjustment factors ``pf``
 (prices) and ``vf`` (volumes) that turned raw bars into those units, and
-``member`` (the ticker was in the universe on that date). See
+``member`` (the ticker was in the universe on that date) and ``grp_sector``
+(the sector known on that date, empty when unknown). See
 :mod:`stonks.factors.engine` for how it is built.
 
 Rolling operators are window functions over each ticker's rows ordered by
@@ -19,9 +20,21 @@ Rules the SQL follows:
   (no partial warm-up values);
 - division by zero, the log of a non-positive value and a non-finite
   result are empty (NULL), never infinite;
-- ``CSRank`` ranks only members with a value (average rank / count, as
-  pandas ``rank(pct=True)``);
-- the result, and every ``CSRank`` input, is rescaled from fully adjusted
+- a cross-section operator (``CSRank``, ``CSZScore``, ``CSDemean``,
+  ``CSWinsorize``) sees only members with a value on the date, so a
+  ``Mask`` that empties a cell also leaves it out of the statistics.
+  ``CSRank`` is the average rank / count, as pandas ``rank(pct=True)``;
+  ``CSZScore`` divides by the population standard deviation and is empty
+  when that is 0; ``CSWinsorize`` clips to linear-interpolated quantiles;
+- with a group (REQ-LEAD-RANK-3) the operator works within the names that
+  share the group on the date. ``sector`` reads ``grp_sector``. ``size``
+  splits the date's members with a full trailing dollar volume window
+  (:data:`~stonks.factors.expression.SIZE_WINDOW` bars, in the units known
+  on each date) into :data:`SIZE_GROUPS` equal-count groups, small to large.
+  A name with no group, or whose group has fewer than
+  :data:`MIN_GROUP_NAMES` names with a value, uses the whole universe, and
+  the output column ``group_fallback`` says so;
+- the result, and every cross-section input, is rescaled from fully adjusted
   units to the units known on its own date using its dimension
   (:func:`stonks.factors.expression.dims`), so a later split or dividend
   never changes an earlier value.
@@ -31,9 +44,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from stonks.factors.expression import Call, Const, Dim, Field, Node, dims
+from stonks.factors.expression import SIZE_WINDOW, Call, Const, Dim, Field, Node, dims
 
-__all__ = ["compile_sql"]
+__all__ = ["MIN_GROUP_NAMES", "SIZE_GROUPS", "compile_sql"]
+
+#: A group with fewer names than this on a date uses the whole universe
+#: (REQ-LEAD-RANK-3).
+MIN_GROUP_NAMES = 10
+#: Equal-count size groups per date: small, mid and large.
+SIZE_GROUPS = 3
+
+#: Trailing dollar volume, ``Mean($close * $volume, SIZE_WINDOW)``.
+_DOLLAR_VOLUME: Node = Call(
+    "Mean", (Call("Mul", (Field("close"), Field("volume"))), Const(float(SIZE_WINDOW)))
+)
 
 _ORDER = "PARTITION BY ticker ORDER BY timestamp"
 
@@ -66,6 +90,8 @@ class _Compiler:
     #: ``layers[k]`` holds the ``(column, sql)`` pairs computed over ``t{k}``.
     layers: list[list[tuple[str, str]]] = field(default_factory=list)
     memo: dict[str, tuple[str, int]] = field(default_factory=dict)
+    #: Columns flagging rows where a grouped operator used the universe.
+    fallbacks: list[str] = field(default_factory=list)
 
     def column(self, sql: str, level: int) -> tuple[str, int]:
         """A new column holding ``sql`` (a window over ``t{level}``)."""
@@ -92,12 +118,60 @@ class _Compiler:
             parts = [self.compile(a) for a in node.series]
             return _scalar(node.op, [p[0] for p in parts]), max(p[1] for p in parts)
         if kind == "cross":
-            arg = node.series[0]
-            sql, level = self.compile(arg)
-            return self.column(_csrank(_rescale(sql, dims(arg))), level)
+            return self._cross(node)
         parts = [self.compile(a) for a in node.series]
         level = max(p[1] for p in parts)
         return self.column(_rolling(node, [p[0] for p in parts]), level)
+
+    def group_key(self, group: str) -> tuple[str, int]:
+        """``(column, level)`` of each row's group label."""
+        if group == "sector":
+            return "grp_sector", 0
+        key = f"group:{group}"
+        if key not in self.memo:
+            sql, level = self.compile(_DOLLAR_VOLUME)
+            dv = _rescale(sql, dims(_DOLLAR_VOLUME))
+            out = f"(({dv}) IS NULL OR NOT member)"
+            tile = f"NTILE({SIZE_GROUPS}) OVER (PARTITION BY timestamp, {out} ORDER BY {dv})"
+            self.memo[key] = self.column(f"(CASE WHEN {out} THEN NULL ELSE {tile} END)", level)
+        return self.memo[key]
+
+    def _cross(self, node: Call) -> tuple[str, int]:
+        arg = node.series[0]
+        sql, level = self.compile(arg)
+        x = _rescale(sql, dims(arg))
+        out = f"(({x}) IS NULL OR NOT member)"
+        whole = _cross_value(node, x, f"timestamp, {out}")
+        if node.group is None:
+            return self.column(f"(CASE WHEN {out} THEN NULL ELSE {whole} END)", level)
+        g, g_level = self.group_key(node.group)
+        level = max(level, g_level)
+        count = f"COUNT(*) OVER (PARTITION BY timestamp, {out}, {g})"
+        fallback = f"(({g}) IS NULL OR {count} < {MIN_GROUP_NAMES})"
+        grouped = _cross_value(node, x, f"timestamp, {out}, {g}")
+        value = f"(CASE WHEN {out} THEN NULL WHEN {fallback} THEN {whole} ELSE {grouped} END)"
+        flag, _ = self.column(f"(CASE WHEN {out} THEN NULL ELSE {fallback} END)", level)
+        self.fallbacks.append(flag)
+        return self.column(value, level)
+
+
+def _cross_value(node: Call, x: str, partition: str) -> str:
+    """The cross-section operator over the rows of ``partition``."""
+    p = f"(PARTITION BY {partition})"
+    if node.op == "CSRank":
+        ordered = f"(PARTITION BY {partition} ORDER BY {x})"
+        count = f"COUNT(*) OVER {p}"
+        return f"((RANK() OVER {ordered} + CUME_DIST() OVER {ordered} * {count}) / (2.0 * {count}))"
+    if node.op == "CSZScore":
+        return f"(({x} - AVG({x}) OVER {p}) / NULLIF(STDDEV_POP({x}) OVER {p}, 0))"
+    if node.op == "CSDemean":
+        return f"({x} - AVG({x}) OVER {p})"
+    if node.op == "CSWinsorize":
+        lo, hi = node.params
+        low = f"QUANTILE_CONT({x}, {lo!r}) OVER {p}"
+        high = f"QUANTILE_CONT({x}, {hi!r}) OVER {p}"
+        return f"GREATEST(LEAST({x}, {high}), {low})"
+    raise AssertionError(f"no SQL for cross {node.op}")  # pragma: no cover
 
 
 def _scalar(op: str, a: list[str]) -> str:
@@ -128,6 +202,8 @@ def _scalar(op: str, a: list[str]) -> str:
         return f"CAST(SIGN({x}) AS DOUBLE)"
     if op == "If":
         return f"(CASE WHEN ({x}) IS NULL THEN NULL WHEN ({x}) <> 0 THEN {y} ELSE {a[2]} END)"
+    if op == "Mask":
+        return f"(CASE WHEN ({y}) IS NOT NULL AND ({y}) <> 0 THEN {x} END)"
     if op in ("Greater", "Less"):
         fn = "GREATEST" if op == "Greater" else "LEAST"
         return f"(CASE WHEN {x} IS NULL OR {y} IS NULL THEN NULL ELSE {fn}({x}, {y}) END)"
@@ -193,20 +269,12 @@ def _rolling(node: Call, a: list[str]) -> str:
     raise AssertionError(f"no SQL for rolling {op}")  # pragma: no cover
 
 
-def _csrank(x: str) -> str:
-    out = f"(({x}) IS NULL OR NOT member)"
-    ordered = f"(PARTITION BY timestamp, {out} ORDER BY {x})"
-    whole = f"(PARTITION BY timestamp, {out})"
-    count = f"COUNT(*) OVER {whole}"
-    return (
-        f"(CASE WHEN {out} THEN NULL ELSE "
-        f"(RANK() OVER {ordered} + CUME_DIST() OVER {ordered} * {count}) / (2.0 * {count}) END)"
-    )
-
-
 def compile_sql(node: Node, source: str) -> str:
-    """A query over ``source`` returning ``ticker, timestamp, value`` for
-    every member row, ``value`` in the units known on that row's date."""
+    """A query over ``source`` returning ``ticker, timestamp, value,
+    group_fallback`` for every member row, ``value`` in the units known on
+    that row's date. ``group_fallback`` is true when a grouped operator
+    used the whole universe for the row on its date (a row inside a
+    rolling window of a grouped value is flagged for its own date only)."""
     compiler = _Compiler()
     sql, level = compiler.compile(node)
     root = _rescale(sql, dims(node))
@@ -220,9 +288,11 @@ def compile_sql(node: Node, source: str) -> str:
         cols = ", ".join(f"{expr} AS {name}" for name, expr in columns)
         ctes.append(f"t{k + 1} AS (SELECT *, {cols} FROM t{k})")
     value = f"CAST({root} AS DOUBLE)"
+    flags = " OR ".join(f"COALESCE({c}, FALSE)" for c in compiler.fallbacks) or "FALSE"
     return (
         f"WITH {', '.join(ctes)} "
         f"SELECT ticker, timestamp, "
-        f"CASE WHEN isfinite({value}) THEN {value} END AS value "
+        f"CASE WHEN isfinite({value}) THEN {value} END AS value, "
+        f"({flags}) AS group_fallback "
         f"FROM t{level} WHERE member"
     )
