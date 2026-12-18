@@ -245,7 +245,10 @@ import { ResearchOnly } from '../../shared/ui/research-only';
           @if (r.benchmark; as b) {
             <section class="bench" aria-labelledby="obt-bench-title">
               <h4 id="obt-bench-title">
-                {{ 'Against buy and hold of {underlyings}' | t: { underlyings: b.underlyings.join(', ') } }}
+                {{
+                  'Against buy and hold of {underlyings}'
+                    | t: { underlyings: b.underlyings.join(', ') }
+                }}
               </h4>
               <p class="bench-note">
                 {{ 'The same starting cash, split evenly and held over the same days.' | t }}
