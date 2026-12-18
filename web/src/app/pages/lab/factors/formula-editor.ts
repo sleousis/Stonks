@@ -31,6 +31,10 @@ export const FORMULA_FUNCTIONS = [
   'Min',
   'Rank',
   'CSRank',
+  'CSZScore',
+  'CSDemean',
+  'CSWinsorize',
+  'Mask',
   'Corr',
   'Slope',
   'Rsquare',
@@ -117,6 +121,12 @@ export const FORMULA_FUNCTIONS = [
       <p>
         {{
           'A formula may not read ahead: Ref with a negative offset is refused. Compare prices as ratios, such as $close / Ref($close, 20), so a later split does not change the value.'
+            | t
+        }}
+      </p>
+      <p>
+        {{
+          'To compare a name only with its own sector or size group, add sector or size at the end, such as CSRank($close / Ref($close, 20), sector). A group with fewer than 10 names uses the whole list. Mask(x, condition) leaves out the names that fail the condition.'
             | t
         }}
       </p>

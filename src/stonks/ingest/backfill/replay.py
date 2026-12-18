@@ -26,8 +26,8 @@ class ReplaySource(DataSource):
     exception is raised again). The key is the ticker, ``COUNTRY:indicator``
     for macro, ``BASEQUOTE`` for FX, the calendar's name for calendars, the
     index code, the exchange code, ``curve:year`` for Treasury rates,
-    ``EXCHANGE:offset`` for identifiers, ``filings:``, ``insiders:`` or
-    ``holdings:`` before a ticker or filer, the market for borrow rates and
+    ``EXCHANGE:offset`` for identifiers, ``filings:``, ``insiders:``,
+    ``facts:`` or ``holdings:`` before a ticker or filer, the market for borrow rates and
     the chain for TVL."""
 
     #: The rows came through the vendor source's own answer guard when
@@ -123,6 +123,9 @@ class ReplaySource(DataSource):
         self, ticker: str, since: date | None = None, until: date | None = None
     ) -> Iterable[Any]:
         return self._get(f"insiders:{ticker}")
+
+    def fetch_filed_facts(self, ticker: str) -> Iterable[Any]:
+        return self._get(f"facts:{ticker}")
 
     def fetch_institutional_holdings(
         self, filer_cik: str, since: date | None = None, until: date | None = None
