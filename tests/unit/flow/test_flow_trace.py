@@ -55,10 +55,21 @@ def _day(i: int) -> str:
     return pd.Timestamp(NAMES[0].timestamps[i]).date().isoformat()
 
 
+def _buys() -> dict[str, Any]:
+    """The dip with only its RSI row: the synthetic bars never have RSI under
+    30 above the average, so the full dip never buys on them."""
+    doc = dip()
+    block(doc, "buy")["set"] = {"all": [["a", "<", 30]]}
+    return doc
+
+
+BUYS = _buys()
+
+
 def _a_buy() -> tuple[str, str]:
     """A day and a name the replay bought on it."""
     for i in range(len(NAMES[0]) - 1, 560, -1):
-        hold = _block(_values(day=_day(i)), "hold")["holdings"]
+        hold = _block(_values(BUYS, day=_day(i)), "hold")["holdings"]
         if hold["bought"]:
             return _day(i), hold["bought"][0]
     raise AssertionError("no buy in the synthetic bars")
@@ -77,7 +88,7 @@ def test_values_on_a_day_are_the_values_of_the_bars_cut_at_that_day() -> None:
     assert stepped["day"] == alone["day"] == day
     assert stepped["days"] == alone["days"]
     for mine, theirs in zip(stepped["blocks"], alone["blocks"], strict=True):
-        assert mine["value"] == theirs["value"], mine["id"]
+        assert mine.get("value") == theirs.get("value"), mine["id"]
         assert mine.get("chart") == theirs.get("chart"), mine["id"]
         assert mine.get("holdings") == theirs.get("holdings"), mine["id"]
 
@@ -106,7 +117,7 @@ def test_the_price_line_stops_at_the_day_until_what_happened_next_is_asked() -> 
 
 def test_a_buy_says_why_in_one_sentence_with_the_real_numbers() -> None:
     day, ticker = _a_buy()
-    answer = _values(day=day, ticker=ticker)
+    answer = _values(BUYS, day=day, ticker=ticker)
     trace = answer["trace"]
     assert trace["decision"] == "bought"
     rsi = number(_block(answer, "rsi")["value"])
@@ -118,7 +129,7 @@ def test_a_buy_says_why_in_one_sentence_with_the_real_numbers() -> None:
 
 def test_the_path_runs_from_the_names_to_the_result_in_order() -> None:
     day, ticker = _a_buy()
-    trace = _values(day=day, ticker=ticker)["trace"]
+    trace = _values(BUYS, day=day, ticker=ticker)["trace"]
     path = trace["path"]
     assert path[0] == "names"
     assert path.index("rsi") < path.index("buy") < path.index("hold") < path.index("size")
@@ -171,7 +182,7 @@ def test_the_block_that_stopped_every_name_is_marked() -> None:
     assert stopped["id"] == "buy"
     assert "never said yes for any of these 20 stocks" in stopped["text"]["en"]
     assert "RSI never went under your limit of 1." in stopped["text"]["en"]
-    assert _values()["stopped_by"] is None
+    assert _values(BUYS)["stopped_by"] is None
 
 
 # ---- REQ-FLOW-TRACE-4: the day before, the day after, the next signal ---------------------
@@ -211,3 +222,4 @@ def test_numbers_read_the_same_in_both_languages() -> None:
     assert number(152.31).en == "152.3"
     assert number(12345.6).en == "12,346" and number(12345.6).el == "12.346"
     assert number(0.01234).en == "0.0123" and number(0.01234).el == "0,0123"
+    assert number(10.0).en == "10" and number(30).el == "30"

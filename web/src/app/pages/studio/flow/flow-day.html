@@ -26,11 +26,11 @@
         [attr.aria-pressed]="live.later()"
         (click)="toggleLater()"
       >
-        {{ live.later() ? ('Hide what happened next' | t) : ('Show what happened next' | t) }}
+        {{ 'Show what happened next' | t }}
       </button>
     </div>
 
-    @if (a.prices.length) {
+    @if (a.prices?.length) {
       <figure class="chart">
         <svg
           class="plot"
@@ -58,7 +58,7 @@
         <input
           type="range"
           min="0"
-          [max]="days().length - 1"
+          [max]="slideDays().length - 1"
           step="1"
           [value]="index()"
           [attr.aria-valuetext]="sliderWords()"
@@ -91,14 +91,16 @@
           [attr.aria-pressed]="live.why()"
           (click)="toggleWhy()"
         >
-          {{ live.why() ? ('Stop lighting the path' | t) : ('Light the path on the map' | t) }}
+          {{ 'Light the path on the map' | t }}
         </button>
         <ol class="path" [attr.aria-label]="'The path to this decision' | t">
           @for (s of steps(); track s.id) {
             <li class="step" [attr.data-said]="s.said" [class.first-no]="tr.first_no === s.id">
               <button type="button" class="step-open" (click)="opened.emit(s.id)">
                 <span class="step-name">{{ s.name }}</span>
-                <span class="step-said">{{ saidWords[s.said] | t }}</span>
+                @if (s.said !== 'value') {
+                  <span class="step-said">{{ saidWords[s.said] | t }}</span>
+                }
                 <span class="step-text">{{ say(s.text) }}</span>
               </button>
             </li>

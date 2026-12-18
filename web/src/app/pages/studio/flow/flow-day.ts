@@ -6,7 +6,7 @@ import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { FlowEditor } from './flow-editor';
 import { FlowLive } from './flow-live';
-import { say, shortName } from './flow-model';
+import { blocksOf, kinds, nameOf, roleOf, say, shortName } from './flow-model';
 
 const W = 640;
 const H = 120;
@@ -51,6 +51,11 @@ export class FlowDay {
 
   protected readonly answer = this.live.answer;
   protected readonly days = computed(() => this.answer()?.days ?? []);
+  /** The slider's days: the days shown, then the days after when shown. */
+  protected readonly slideDays = computed(() => [
+    ...this.days(),
+    ...(this.answer()?.later?.days ?? []),
+  ]);
   protected readonly index = computed(() => {
     const a = this.answer();
     const days = this.days();
@@ -66,7 +71,7 @@ export class FlowDay {
     if (!all.length) return null;
     const lo = Math.min(...all);
     const hi = Math.max(...all);
-    const count = (this.answer()?.prices.length ?? 0) + (this.later()?.prices.length ?? 0);
+    const count = (this.answer()?.prices?.length ?? 0) + (this.later()?.prices.length ?? 0);
     return { lo, hi: hi === lo ? lo + 1 : hi, count: Math.max(2, count) };
   });
 
@@ -91,7 +96,7 @@ export class FlowDay {
   });
   protected readonly dayX = computed(() => {
     const s = this.scale();
-    const n = this.answer()?.prices.length ?? 0;
+    const n = this.answer()?.prices?.length ?? 0;
     return s && n ? ((n - 1) / (s.count - 1)) * W : W;
   });
 
@@ -128,21 +133,30 @@ export class FlowDay {
   protected readonly steps = computed(() =>
     (this.trace()?.steps ?? []).map((s) => ({
       ...s,
-      name: shortName(this.editor.document(), this.editor.catalogue(), s.id),
+      name: this.blockName(s.id),
     })),
   );
   protected readonly stopped = computed(() => this.answer()?.stopped_by ?? null);
   protected readonly stoppedName = computed(() => {
     const s = this.stopped();
-    return s ? shortName(this.editor.document(), this.editor.catalogue(), s.id) : '';
+    return s ? this.blockName(s.id) : '';
   });
+
+  /** The name the map and the steps give the block ("Buy when"). */
+  private blockName(id: string): string {
+    const doc = this.editor.document();
+    const catalogue = this.editor.catalogue();
+    const block = blocksOf(doc).find((b) => b.id === id);
+    if (!block) return shortName(doc, catalogue, id);
+    return nameOf({ block, kind: kinds(catalogue).get(block.kind) ?? null, role: roleOf(doc, id) });
+  }
 
   protected price(value: number | null | undefined): string {
     return value == null ? '' : formatNumber(value);
   }
 
   protected slide(value: string): void {
-    const day = this.days()[Number(value)];
+    const day = this.slideDays()[Number(value)];
     if (day) this.live.goToDay(day);
   }
 

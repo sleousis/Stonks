@@ -126,7 +126,7 @@ def number(value: float) -> Words:
     if not math.isfinite(value):
         return Words("unknown", "άγνωστο")
     size = abs(value)
-    if size >= 1000:
+    if size >= 1000 or value == int(value):
         en = f"{value:,.0f}"
     elif size >= 1 or value == 0:
         en = f"{value:.1f}".removesuffix(".0") if size >= 100 else f"{value:.1f}"
@@ -581,7 +581,7 @@ class Tracer:
             ).fill(d=n_days, n=len(per_name))
             row = self._never_row(self.nodes[block_id], measures)
             if row is not None:
-                text = Words(f"{text.en} {row.en}", f"{text.el} {row.el}")
+                text = Words("{a} {b}", "{a} {b}").fill(a=text, b=row)
             return {"id": block_id, "text": text.__dict__}
         return None
 

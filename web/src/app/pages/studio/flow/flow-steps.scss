@@ -133,8 +133,11 @@
   border-color: var(--ink-2);
 }
 
+// Steps back by its ground and edge, never by opacity: its words keep their
+// contrast.
 .step.off-path .step-main {
-  opacity: 0.5;
+  border-color: var(--rule);
+  background: var(--sunk);
 }
 
 .step.said-no .step-main {
