@@ -800,3 +800,57 @@ def test_a_halt_for_a_stuck_run_and_a_dry_run_leave_no_data_note(world):
 def test_a_day_with_every_price_leaves_no_data_note(world):
     world.tick(DAY1)
     assert _data_notes(world) == []
+
+
+# ---- REQ-STRAT-XA-3, REQ-ACCT-SUB-14: a status change tells every follower once ---------
+
+
+def _status_notices(world, strategy_id: str) -> list[dict]:
+    rows = world.state.sql(
+        "SELECT user_id, category, title, body FROM notification_outbox"
+        " WHERE dedupe_key LIKE ? ORDER BY user_id",
+        [f"strategy_status:{strategy_id}:%"],
+    )
+    return [dict(r) for r in rows]
+
+
+def test_xa3_a_demotion_tells_every_follower_once_with_the_status_and_reason(world):
+    world.subs.subscribe(world.carol, strategy_id="bh_up", mode=Mode.NOTIFY)
+    world.registry.set_status("bh_up", "shadow", actor="service:system", reason="quit rule")
+    notices = _status_notices(world, "bh_up")
+    by_user = {n["user_id"]: n for n in notices}
+    # Alice (paper), Bob (auto) and Carol (notify), one notice each
+    assert len(notices) == 3
+    assert set(by_user) == {world.alice.user_id, world.bob.user_id, world.carol.user_id}
+    for notice in notices:
+        # the plain name people read, never the registry key (UX-27), after
+        # the PAPER or LIVE stamp a notice about one book carries (NOTIF-FEED-7)
+        title = notice["title"].split(" \u00b7 ", 1)[-1]
+        assert title.startswith("Bh up is now")
+        assert "bh_up" not in notice["title"]
+        assert "quit rule" in notice["body"]
+        assert "on trial" in notice["body"].lower()
+    # SUB-14: Bob's auto follow paused, and his one notice says so
+    assert "paused" in by_user[world.bob.user_id]["body"]
+    assert "paused" not in by_user[world.carol.user_id]["body"]
+    # no second "auto trading paused" notice on top of it
+    bob_rows = world.state.sql(
+        "SELECT category FROM notification_outbox WHERE user_id = ?", [world.bob.user_id]
+    )
+    assert [r["category"] for r in bob_rows] == ["risk"]
+
+
+def test_sub14_a_retirement_pauses_approve_follows_with_a_reason_naming_it(world):
+    _approve(world)
+    world.registry.set_status("bh_up", "retired", actor="t", reason="gone for good")
+    sub = world.subs.get(world.bob, world.bob_auto)
+    assert sub.paused_reason == "strategy_not_active: retired"
+    [bob] = [n for n in _status_notices(world, "bh_up") if n["user_id"] == world.bob.user_id]
+    assert "stopped" in bob["body"].lower() and "gone for good" in bob["body"]
+    assert "paused" in bob["body"]
+
+
+def test_xa3_a_change_with_no_followers_sends_nothing(world):
+    world.state.execute("DELETE FROM subscriptions WHERE strategy_id = 'bh_flat'")
+    world.registry.set_status("bh_flat", "shadow", actor="t", reason="quiet")
+    assert _status_notices(world, "bh_flat") == []

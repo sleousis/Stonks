@@ -37144,6 +37144,71 @@
         "title": "PortfolioGreeksView",
         "type": "object"
       },
+      "PortfolioLimitsUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "limits": {
+            "additionalProperties": true,
+            "title": "Limits",
+            "type": "object"
+          },
+          "reason": {
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "limits",
+          "reason"
+        ],
+        "title": "PortfolioLimitsUpdate",
+        "type": "object"
+      },
+      "PortfolioLimitsView": {
+        "description": "One portfolio's own limits (REQ-ACCT-PF-6).",
+        "properties": {
+          "effective": {
+            "$ref": "#/components/schemas/RiskPolicy"
+          },
+          "ignored": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ignored",
+            "type": "array"
+          },
+          "mine": {
+            "additionalProperties": true,
+            "title": "Mine",
+            "type": "object"
+          },
+          "owner": {
+            "additionalProperties": true,
+            "title": "Owner",
+            "type": "object"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "system": {
+            "$ref": "#/components/schemas/RiskPolicy"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "system",
+          "owner",
+          "mine",
+          "effective",
+          "ignored"
+        ],
+        "title": "PortfolioLimitsView",
+        "type": "object"
+      },
       "PortfolioNotes": {
         "properties": {
           "own_exits_ignored": {
@@ -37256,6 +37321,35 @@
           "created_at"
         ],
         "title": "PortfolioShareView",
+        "type": "object"
+      },
+      "PortfolioStatusUpdate": {
+        "additionalProperties": false,
+        "description": "Pause, resume or archive one of your portfolios (REQ-ACCT-PF-5).",
+        "properties": {
+          "reason": {
+            "description": "Why, kept in the audit log.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "description": "active: trades. paused: trades nothing, syncs and values go on. archived: as paused, and read-only until it is active again.",
+            "enum": [
+              "active",
+              "paused",
+              "archived"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "reason"
+        ],
+        "title": "PortfolioStatusUpdate",
         "type": "object"
       },
       "PortfolioSubmitView": {
@@ -105047,6 +105141,194 @@
         "x-permission": "live.manage"
       }
     },
+    "/api/portfolios/{portfolio_id}/risk-limits": {
+      "get": {
+        "description": "One of your portfolios' own risk limits, next to the system and\nowner limits and what the book follows.",
+        "operationId": "getPortfolioRiskLimits",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioLimitsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Portfolio Risk Limits",
+        "tags": [
+          "portfolio"
+        ],
+        "x-permission": "data.read"
+      },
+      "put": {
+        "description": "Replace one of your portfolios' own risk limits (a partial risk\npolicy, ``{}`` clears them). They only make the system and owner limits\nstricter: a looser value is listed in ``ignored``. Needs a ``reason``.\nA broker portfolio needs the trader role.",
+        "operationId": "setPortfolioRiskLimits",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortfolioLimitsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioLimitsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Portfolio Risk Limits",
+        "tags": [
+          "portfolio"
+        ],
+        "x-permission": "paper.manage"
+      }
+    },
     "/api/portfolios/{portfolio_id}/shares": {
       "get": {
         "description": "The people who may read the order tickets of one of your portfolios.",
@@ -105352,6 +105634,106 @@
           }
         ],
         "summary": "Unshare Portfolio",
+        "tags": [
+          "portfolio"
+        ],
+        "x-permission": "paper.manage"
+      }
+    },
+    "/api/portfolios/{portfolio_id}/status": {
+      "put": {
+        "description": "Pause, resume or archive one of your portfolios. A paused portfolio\ntrades nothing while its broker syncs and values go on. An archived one\nis read-only until it is active again. Leaving active pauses its approve\nand auto follows, and a resume leaves them paused. Needs a ``reason``.\nA broker portfolio needs the trader role.",
+        "operationId": "setPortfolioStatus",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortfolioStatusUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioSummaryView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Portfolio Status",
         "tags": [
           "portfolio"
         ],

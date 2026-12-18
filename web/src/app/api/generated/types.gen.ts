@@ -20408,6 +20408,54 @@ export type PortfolioGreeksView = {
 };
 
 /**
+ * PortfolioLimitsUpdate
+ */
+export type PortfolioLimitsUpdate = {
+    /**
+     * Limits
+     */
+    limits: {
+        [key: string]: unknown;
+    };
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log.
+     */
+    reason: string;
+};
+
+/**
+ * PortfolioLimitsView
+ *
+ * One portfolio's own limits (REQ-ACCT-PF-6).
+ */
+export type PortfolioLimitsView = {
+    effective: RiskPolicy;
+    /**
+     * Ignored
+     */
+    ignored: Array<string>;
+    /**
+     * Mine
+     */
+    mine: {
+        [key: string]: unknown;
+    };
+    /**
+     * Owner
+     */
+    owner: {
+        [key: string]: unknown;
+    };
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    system: RiskPolicy;
+};
+
+/**
  * PortfolioNotes
  */
 export type PortfolioNotes = {
@@ -20489,6 +20537,26 @@ export type PortfolioShareView = {
      * Id
      */
     id: string;
+};
+
+/**
+ * PortfolioStatusUpdate
+ *
+ * Pause, resume or archive one of your portfolios (REQ-ACCT-PF-5).
+ */
+export type PortfolioStatusUpdate = {
+    /**
+     * Reason
+     *
+     * Why, kept in the audit log.
+     */
+    reason: string;
+    /**
+     * Status
+     *
+     * active: trades. paused: trades nothing, syncs and values go on. archived: as paused, and read-only until it is active again.
+     */
+    status: 'active' | 'paused' | 'archived';
 };
 
 /**
@@ -55165,6 +55233,98 @@ export type ChooseLiveStopsResponses = {
 
 export type ChooseLiveStopsResponse = ChooseLiveStopsResponses[keyof ChooseLiveStopsResponses];
 
+export type GetPortfolioRiskLimitsData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/risk-limits';
+};
+
+export type GetPortfolioRiskLimitsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPortfolioRiskLimitsError = GetPortfolioRiskLimitsErrors[keyof GetPortfolioRiskLimitsErrors];
+
+export type GetPortfolioRiskLimitsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PortfolioLimitsView;
+};
+
+export type GetPortfolioRiskLimitsResponse = GetPortfolioRiskLimitsResponses[keyof GetPortfolioRiskLimitsResponses];
+
+export type SetPortfolioRiskLimitsData = {
+    body: PortfolioLimitsUpdate;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/risk-limits';
+};
+
+export type SetPortfolioRiskLimitsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetPortfolioRiskLimitsError = SetPortfolioRiskLimitsErrors[keyof SetPortfolioRiskLimitsErrors];
+
+export type SetPortfolioRiskLimitsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PortfolioLimitsView;
+};
+
+export type SetPortfolioRiskLimitsResponse = SetPortfolioRiskLimitsResponses[keyof SetPortfolioRiskLimitsResponses];
+
 export type ListPortfolioSharesData = {
     body?: never;
     path: {
@@ -55317,6 +55477,52 @@ export type UnsharePortfolioResponses = {
 };
 
 export type UnsharePortfolioResponse = UnsharePortfolioResponses[keyof UnsharePortfolioResponses];
+
+export type SetPortfolioStatusData = {
+    body: PortfolioStatusUpdate;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/status';
+};
+
+export type SetPortfolioStatusErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetPortfolioStatusError = SetPortfolioStatusErrors[keyof SetPortfolioStatusErrors];
+
+export type SetPortfolioStatusResponses = {
+    /**
+     * Successful Response
+     */
+    200: PortfolioSummaryView;
+};
+
+export type SetPortfolioStatusResponse = SetPortfolioStatusResponses[keyof SetPortfolioStatusResponses];
 
 export type GetPortfolioTradingScopeData = {
     body?: never;

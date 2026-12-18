@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Mapping, Sequence
+from datetime import UTC, date, datetime
 from typing import Any
 
 from stonks.accounts.audit import AuditLog, iso_now
@@ -25,6 +26,20 @@ from stonks.store.state import SqliteState
 
 class ArchiveRefused(AccountsError):
     """A portfolio with business still open at the broker cannot be archived."""
+
+
+class PortfolioArchived(AccountsError):
+    """An archived portfolio is read-only until it is made active again
+    (REQ-ACCT-PF-5)."""
+
+
+def refuse_archived(portfolio: Portfolio) -> None:
+    """Raise :class:`PortfolioArchived` for an archived portfolio."""
+    if portfolio.status == "archived":
+        raise PortfolioArchived(
+            f"portfolio {portfolio.name!r} is archived, so it cannot change. "
+            "Make it active again first"
+        )
 
 
 class PortfolioRepository:
@@ -104,8 +119,11 @@ class PortfolioRepository:
         reason: str | None = None,
     ) -> Portfolio:
         """Replace the portfolio's own limits. The audit row keeps the old
-        and new limits, the actor and the reason (REQ-PORT-RULE-21)."""
+        and new limits, the actor and the reason (REQ-PORT-RULE-21). An
+        archived portfolio is read-only (REQ-ACCT-PF-5)."""
         before = self.get(scope, portfolio_id)
+        if not scope.is_service:
+            refuse_archived(before)
         stored = partial_risk_policy(overrides)
         with self._state.transaction():
             self._state.execute(
@@ -133,6 +151,7 @@ class PortfolioRepository:
 
     def rename(self, scope: Scope, portfolio_id: str, name: str) -> Portfolio:
         before = self._editable(scope, portfolio_id)
+        refuse_archived(before)
         with self._state.transaction():
             self._state.execute("UPDATE portfolios SET name = ? WHERE id = ?", [name, portfolio_id])
             self._audit.record(
@@ -145,12 +164,33 @@ class PortfolioRepository:
             )
         return self.get(scope, portfolio_id)
 
-    def set_status(self, scope: Scope, portfolio_id: str, status: PortfolioStatus) -> Portfolio:
-        """Archiving needs a quiet book first (REQ-EXEC-X-11, P28): no
+    def set_status(
+        self,
+        scope: Scope,
+        portfolio_id: str,
+        status: PortfolioStatus,
+        *,
+        reason: str | None = None,
+    ) -> Portfolio:
+        """Pause, resume or archive a portfolio (REQ-ACCT-PF-5). The tick
+        builds books for active portfolios only, so a paused or archived one
+        trades nothing. Its broker syncs go on and its holdings are still
+        valued. An archived one is read-only until it is active again.
+
+        Archiving needs a quiet book first (REQ-EXEC-X-11, P28): no
         working orders, no waiting tickets and no live stage, so nothing is
-        left at the broker with no page to see or cancel it."""
+        left at the broker with no page to see or cancel it.
+
+        Leaving active also pauses the book's running approve and auto
+        follows, so a resume never restarts real orders by itself: each
+        follow comes back through its own checklist (P28). The audit row
+        keeps the old and new status and the reason."""
+        if status not in ("active", "paused", "archived"):
+            raise AccountsError(f"status must be active, paused or archived, got {status!r}")
         before = self._editable(scope, portfolio_id)
-        if status == "archived" and before.status != "archived":
+        if status == before.status:
+            return before
+        if status == "archived":
             from stonks.connections.unlink_guard import unlink_blockers
 
             blockers = unlink_blockers(self._state, [portfolio_id])
@@ -160,12 +200,31 @@ class PortfolioRepository:
             self._state.execute(
                 "UPDATE portfolios SET status = ? WHERE id = ?", [status, portfolio_id]
             )
+            details: dict[str, Any] = {"from": before.status, "to": status}
+            if reason is not None:
+                details["reason"] = reason
+            if status != "active":
+                from stonks.production.auto_pause import pause_portfolio_auto, portfolio_reason
+
+                paused = pause_portfolio_auto(
+                    self._state,
+                    portfolio_id,
+                    portfolio_reason(status, reason),
+                    as_of=_today(),
+                    notify=False,
+                )
+                if paused:
+                    details["follows_paused"] = paused
             self._audit.record(
                 scope.actor,
                 "portfolio.status",
                 "portfolio",
                 portfolio_id,
                 portfolio_id=portfolio_id,
-                details={"from": before.status, "to": status},
+                details=details,
             )
         return self.get(scope, portfolio_id)
+
+
+def _today() -> date:
+    return datetime.now(UTC).date()

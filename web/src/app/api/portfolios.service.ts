@@ -8,6 +8,7 @@ import {
   listPortfolioShares,
   listPortfolios,
   renamePortfolio,
+  setPortfolioStatus,
   setPortfolioTradingScope,
   sharePortfolio,
   unsharePortfolio,
@@ -15,6 +16,7 @@ import {
 import type {
   PortfolioCreate,
   PortfolioShareView,
+  PortfolioStatusUpdate,
   PortfolioSummaryView,
   TradingScopeUpdate,
   TradingScopeView,
@@ -42,6 +44,18 @@ export class PortfoliosService {
   /** Rename one of the caller's portfolios (404 when it isn't theirs). */
   rename(id: string, name: string): Promise<PortfolioRef> {
     return unwrap(renamePortfolio({ path: { portfolio_id: id }, body: { name } }));
+  }
+
+  /**
+   * Pause, resume or archive one of the caller's portfolios, with a reason
+   * for the audit log (REQ-ACCT-PF-5).
+   */
+  setStatus(
+    id: string,
+    status: PortfolioStatusUpdate['status'],
+    reason: string,
+  ): Promise<PortfolioRef> {
+    return unwrap(setPortfolioStatus({ path: { portfolio_id: id }, body: { status, reason } }));
   }
 
   /** What a portfolio may open: asset classes and markets. Silent, the sheet shows a failure. */
