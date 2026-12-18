@@ -4,16 +4,17 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
 import type { DraftValidation } from '../../api/models';
+import { CATALOGUE, dipFlow, saved } from '../../../testing/block-fixtures';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { provideFakeChart } from '../../../testing/fake-chart';
 import { nextRequest, tick } from '../../../testing/http';
 import { lockboxView } from '../../../testing/lab-fixtures';
-import { RSI_TEMPLATE_SPEC, SCHEMA, makeDraft } from '../../../testing/studio-fixtures';
+import { makeDraft } from '../../../testing/studio-fixtures';
 import { AUTOSAVE_MS, DraftPage } from './draft.page';
 
-const VALID: DraftValidation = { valid: true, issues: [] };
+const EDITS = '/api/studio/drafts/draft_abc123/flow/edits';
 const allowed = signal(true);
 
 describe('DraftPage', () => {
@@ -45,8 +46,7 @@ describe('DraftPage', () => {
     fixture.detectChanges();
     el = fixture.nativeElement;
     (await nextRequest(controller, '/api/studio/drafts/draft_abc123')).flush(makeDraft());
-    (await nextRequest(controller, '/api/studio/schema')).flush(SCHEMA);
-    await settle();
+    await openFlow('draft_abc123');
   });
 
   afterEach(() => {
@@ -79,16 +79,32 @@ describe('DraftPage', () => {
     }
   }
 
-  /** Answer the debounced background validation. */
-  async function answerValidation(result: DraftValidation): Promise<unknown> {
-    const req = await nextRequest(controller, '/api/studio/spec/validate', 'POST', 2000);
-    req.flush(result);
+  /** A rule draft opens as blocks: its flow, and the catalogue once. */
+  async function openFlow(id: string, catalogue = true): Promise<void> {
+    (await nextRequest(controller, `/api/studio/drafts/${id}/flow`)).flush(
+      dipFlow({ draft_id: id }),
+    );
+    if (catalogue) (await nextRequest(controller, '/api/studio/blocks')).flush(CATALOGUE);
     await settle();
-    return req.request.body;
+  }
+
+  /** Opens a code draft in place of the rule draft. */
+  async function openCode(source: string | null = 'class S: pass'): Promise<void> {
+    fixture.componentRef.setInput('id', 'draft_code');
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/studio/drafts/draft_code')).flush(
+      makeDraft({ id: 'draft_code', kind: 'code', source_code: source, spec: {} }),
+    );
+    await settle();
+  }
+
+  function button(text: string): HTMLButtonElement {
+    return [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes(text),
+    )!;
   }
 
   it('shows a missing draft as gone, with a way back and no retry', async () => {
-    await answerValidation(VALID);
     fixture.componentRef.setInput('id', 'missing-draft');
     fixture.detectChanges();
     (await nextRequest(controller, '/api/studio/drafts/missing-draft')).flush(
@@ -104,107 +120,148 @@ describe('DraftPage', () => {
     expect(back?.classList).toContain('btn');
   });
 
-  it('validates the spec against the API and shows it as valid', async () => {
-    const body = (await answerValidation(VALID)) as { spec: unknown };
-    expect(body.spec).toEqual({ ...RSI_TEMPLATE_SPEC, description: '' });
+  it('opens a rule draft on its map, with nothing to save (REQ-FLOW-MAP-1)', async () => {
     expect(el.querySelector('h1')?.textContent).toContain('RSI dip buyer');
-    expect(el.textContent).toContain('Valid');
+    // The map's code loads on its own.
+    for (let i = 0; i < 100 && !el.querySelector('app-flow-map .block'); i++) await settle();
+    expect(el.querySelector('app-flow-build app-flow-map .block')).not.toBeNull();
+    expect(el.querySelector('app-rule-builder')).toBeNull();
+    expect(el.querySelector('.save-state')?.textContent).toContain('Saved');
+    expect(el.querySelector('#tab-build .tab-badge')).toBeNull();
   });
 
-  it('maps API validation issues to the exact fields and lists them', async () => {
-    await answerValidation({
-      valid: false,
-      issues: [
-        { path: 'entry.conditions[0].right.value', message: 'Input should be a finite number' },
-        { path: 'sizing.max_positions', message: 'Input should be less than or equal to 100' },
-      ],
+  it('a change saves at once and Undo in the top bar takes it back (REQ-FLOW-MAP-6, REQ-FLOW-PHONE-1)', async () => {
+    const undo = el.querySelector<HTMLButtonElement>('.undo-bar .undo')!;
+    expect(undo.disabled).toBe(true);
+    const interval = el.querySelector<HTMLSelectElement>('#flow-interval')!;
+    interval.value = '1w';
+    interval.dispatchEvent(new Event('change'));
+    const req = await nextRequest(controller, EDITS, 'POST');
+    expect(req.request.body).toEqual({
+      revision: 'rev1',
+      edits: [{ op: 'set_interval', interval: '1w' }],
     });
-
-    expect(el.textContent).toContain('2 problems');
-    const summary = el.querySelector('.issues') as HTMLElement;
-    expect(summary.textContent).toContain('entry › condition 1 › right › value');
-    expect(summary.textContent).toContain('less than or equal to 100');
-
-    const maxPos = el.querySelector('#rb-max-pos') as HTMLInputElement;
-    expect(maxPos.getAttribute('aria-invalid')).toBe('true');
-    const cond = el.querySelector('[data-node="entry.conditions[0]"]') as HTMLElement;
-    expect(cond.textContent).toContain('finite number');
-
-    // "Go to field" focuses the control the issue points at.
-    const link = [...summary.querySelectorAll('button')].find((b) =>
-      b.textContent?.includes('max_positions'),
-    );
-    link?.click();
-    expect(document.activeElement).toBe(maxPos);
-  });
-
-  it('saves an edit on its own, without a click or a toast (REQ-STRAT-STUDIO-14)', async () => {
-    await answerValidation(VALID);
-    const period = el.querySelector('#rb-ind-period-0') as HTMLInputElement;
-    period.value = '10';
-    period.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-    const req = await nextRequest(
-      controller,
-      '/api/studio/drafts/draft_abc123',
-      'PATCH',
-      AUTOSAVE_MS + 2000,
-    );
-    const sent = req.request.body as { spec: { indicators: { period?: number }[] } };
-    expect(sent.spec.indicators[0].period).toBe(10);
-    req.flush(makeDraft({ spec: sent.spec }));
+    req.flush(saved(dipFlow(), [{ op: 'set_interval', interval: '1d' }]));
     await settle();
-    expect(el.querySelector('.save-bar')).toBeNull();
-    expect(el.querySelector('.save-btn')?.textContent).toContain('Saved');
-    controller.match('/api/studio/spec/validate').forEach((r) => r.flush(VALID));
+    expect(undo.disabled).toBe(false);
+    expect(undo.getAttribute('aria-label')).toBe('Undo: how long each candle is');
+    // Nothing goes through the old rules PATCH.
+    expect(controller.match((r) => r.method === 'PATCH')).toEqual([]);
+
+    undo.click();
+    const back = await nextRequest(controller, EDITS, 'POST');
+    expect((back.request.body as { edits: unknown }).edits).toEqual([
+      { op: 'set_interval', interval: '1d' },
+    ]);
+    back.flush(saved(dipFlow(), [{ op: 'set_interval', interval: '1w' }]));
+    await settle();
+    expect(el.querySelector<HTMLButtonElement>('.undo-bar .redo')!.disabled).toBe(false);
   });
 
-  describe('saving while typing (UX-05)', () => {
-    const page = () =>
-      fixture.componentInstance as unknown as {
-        save(): Promise<boolean>;
-        dirty(): boolean;
-      };
+  it('counts the steps to fix on the Build tab and on the Test tab', async () => {
+    const flow = dipFlow();
+    flow.check = {
+      ...flow.check,
+      ready: false,
+      rules: null,
+      problems: [
+        {
+          code: 'x',
+          blocks: ['buy'],
+          field: 'all',
+          weight: 'unfinished',
+          message: { en: 'This rule has no condition yet.', el: 'x' },
+          fix: { text: { en: 'Add a condition.', el: 'y' }, edits: [] },
+        },
+      ],
+    };
+    (
+      fixture.componentInstance as unknown as { flow: { flow: { set(f: unknown): void } } }
+    ).flow.flow.set(flow);
+    await settle();
+    expect(el.querySelector('#tab-build .tab-badge')?.textContent?.trim()).toBe('1');
+    expect(button('Check on sample data').disabled).toBe(true);
+    expect(el.querySelector('#panel-test')?.textContent).toContain('One step needs setting up.');
+  });
 
-    async function editName(value: string): Promise<void> {
-      const name = el.querySelector('#rb-name') as HTMLInputElement;
-      name.value = value;
-      name.dispatchEvent(new Event('input'));
+  it('sends the hypothesis typed on the Test tab as one change (REQ-STRAT-STUDIO-23)', async () => {
+    fixture.componentRef.setInput('tab', 'test');
+    fixture.detectChanges();
+    await settle();
+    const box = el.querySelector('#t-hypothesis') as HTMLTextAreaElement;
+    box.value = 'Forced sellers overshoot, then the price comes back.';
+    box.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const leaving = fixture.componentInstance.canLeave();
+    const req = await nextRequest(controller, EDITS, 'POST');
+    expect((req.request.body as { edits: unknown }).edits).toEqual([
+      { op: 'set_text', hypothesis: 'Forced sellers overshoot, then the price comes back.' },
+    ]);
+    req.flush(saved(dipFlow(), [{ op: 'set_text', hypothesis: '' }]));
+    expect(await leaving).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('asks before leaving only when a change could not be saved', async () => {
+    expect(await fixture.componentInstance.canLeave()).toBe(true);
+    fixture.componentRef.setInput('tab', 'test');
+    fixture.detectChanges();
+    await settle();
+    const box = el.querySelector('#t-hypothesis') as HTMLTextAreaElement;
+    box.value = 'Lost words';
+    box.dispatchEvent(new Event('input'));
+    confirm.mockResolvedValueOnce(false);
+    const staying = fixture.componentInstance.canLeave();
+    (await nextRequest(controller, EDITS, 'POST')).flush(
+      { title: 'Server error', status: 500, detail: 'down' },
+      { status: 500, statusText: 'Server Error' },
+    );
+    expect(await staying).toBe(false);
+    expect(confirm).toHaveBeenCalled();
+  });
+
+  describe('code drafts save while typing (UX-05)', () => {
+    const page = () =>
+      fixture.componentInstance as unknown as { save(): Promise<boolean>; dirty(): boolean };
+
+    function type(value: string): void {
+      const source = el.querySelector('#code-source') as HTMLTextAreaElement;
+      source.value = value;
+      source.dispatchEvent(new Event('input'));
       fixture.detectChanges();
     }
 
-    it('edit during save keeps dirty true', async () => {
-      await answerValidation(VALID);
-      await editName('First');
-      const saving = page().save();
-      const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH');
-      expect((req.request.body as { spec: { name: string } }).spec.name).toBe('First');
-      // The trader keeps typing while the request is in flight.
-      await editName('Second');
-      req.flush(makeDraft({ spec: (req.request.body as { spec: Record<string, unknown> }).spec }));
-      expect(await saving).toBe(true);
-      await settle();
-      expect(page().dirty()).toBe(true);
-      // The rest saves on its own.
-      const rest = await nextRequest(
+    it('saves an edit on its own, and keeps one typed during the save (REQ-STRAT-STUDIO-14)', async () => {
+      await openCode();
+      type('First');
+      const req = await nextRequest(
         controller,
-        '/api/studio/drafts/draft_abc123',
+        '/api/studio/drafts/draft_code',
         'PATCH',
         AUTOSAVE_MS + 2000,
       );
-      const spec = (rest.request.body as { spec: Record<string, unknown> }).spec;
-      expect(spec['name']).toBe('Second');
-      rest.flush(makeDraft({ spec }));
+      expect((req.request.body as { source_code: string }).source_code).toBe('First');
+      type('Second');
+      req.flush(makeDraft({ id: 'draft_code', kind: 'code', source_code: 'First', spec: {} }));
+      await settle();
+      expect(page().dirty()).toBe(true);
+      const rest = await nextRequest(
+        controller,
+        '/api/studio/drafts/draft_code',
+        'PATCH',
+        AUTOSAVE_MS + 2000,
+      );
+      expect((rest.request.body as { source_code: string }).source_code).toBe('Second');
+      rest.flush(makeDraft({ id: 'draft_code', kind: 'code', source_code: 'Second', spec: {} }));
       await settle();
       expect(page().dirty()).toBe(false);
-      controller.match('/api/studio/spec/validate').forEach((r) => r.flush(VALID));
     });
 
     it('keeps the edit and says so when a save fails, and saves it on Retry', async () => {
-      await answerValidation(VALID);
-      await editName('Offline edit');
+      await openCode();
+      type('Offline edit');
       const saving = page().save();
-      (await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH')).flush(
+      (await nextRequest(controller, '/api/studio/drafts/draft_code', 'PATCH')).flush(
         { title: 'Server error', status: 500, detail: 'the disk is full' },
         { status: 500, statusText: 'Server Error' },
       );
@@ -212,52 +269,34 @@ describe('DraftPage', () => {
       await settle();
       const bar = el.querySelector('.save-bar')!;
       expect(bar.querySelector('[role=alert]')!.textContent).toContain('still on this page');
-      expect((el.querySelector('#rb-name') as HTMLInputElement).value).toBe('Offline edit');
-      // It does not keep sending the version that failed.
       await tick(AUTOSAVE_MS + 200);
       expect(controller.match((r) => r.method === 'PATCH')).toEqual([]);
-
       bar.querySelector<HTMLButtonElement>('.btn-primary')!.click();
-      const again = await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH');
-      const spec = (again.request.body as { spec: Record<string, unknown> }).spec;
-      expect(spec['name']).toBe('Offline edit');
-      again.flush(makeDraft({ spec }));
+      const again = await nextRequest(controller, '/api/studio/drafts/draft_code', 'PATCH');
+      expect((again.request.body as { source_code: string }).source_code).toBe('Offline edit');
+      again.flush(
+        makeDraft({ id: 'draft_code', kind: 'code', source_code: 'Offline edit', spec: {} }),
+      );
       await settle();
       expect(el.querySelector('.save-bar')).toBeNull();
-      controller.match('/api/studio/spec/validate').forEach((r) => r.flush(VALID));
-    });
-
-    it('keeps the hypothesis typed on the Test tab with the rules (REQ-STRAT-STUDIO-23)', async () => {
-      await answerValidation(VALID);
-      fixture.componentRef.setInput('tab', 'test');
-      fixture.detectChanges();
-      await settle();
-      const box = el.querySelector('#t-hypothesis') as HTMLTextAreaElement;
-      box.value = 'Forced sellers overshoot, then the price comes back.';
-      box.dispatchEvent(new Event('input'));
-      fixture.detectChanges();
-      const saving = page().save();
-      const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH');
-      const spec = (req.request.body as { spec: Record<string, unknown> }).spec;
-      expect(spec['hypothesis']).toBe('Forced sellers overshoot, then the price comes back.');
-      req.flush(makeDraft({ spec }));
-      expect(await saving).toBe(true);
-      controller.match('/api/studio/spec/validate').forEach((r) => r.flush(VALID));
     });
 
     describe('the draft changed somewhere else (REQ-FLOW-VER-2)', () => {
+      // A rule draft changes through its blocks, whose edits name their own
+      // revision (flow-editor.spec.ts). A code draft saves with base_revision.
       const MOVED = {
         title: 'Conflict',
         status: 409,
         detail: 'The draft was changed somewhere else since you opened it.',
         code: 'draft_moved',
       };
+      const URL = '/api/studio/drafts/draft_code';
 
       async function refuse(): Promise<void> {
-        await answerValidation(VALID);
-        await editName('Mine');
+        await openCode();
+        type('Mine');
         const saving = page().save();
-        const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH');
+        const req = await nextRequest(controller, URL, 'PATCH');
         expect((req.request.body as { base_revision: number }).base_revision).toBe(1);
         req.flush(MOVED, { status: 409, statusText: 'Conflict' });
         expect(await saving).toBe(false);
@@ -268,17 +307,13 @@ describe('DraftPage', () => {
           (b) => b.textContent?.trim() === text,
         )!;
 
-      afterEach(() => {
-        controller.match('/api/studio/spec/validate').forEach((r) => r.flush(VALID));
-      });
-
       it('keeps the edits, saves nothing more and offers both choices', async () => {
         await refuse();
         expect(el.querySelector('.save-bar [role=alert]')!.textContent).toContain(
           'changed somewhere else',
         );
-        expect((el.querySelector('#rb-name') as HTMLInputElement).value).toBe('Mine');
-        await editName('Mine again');
+        expect((el.querySelector('#code-source') as HTMLTextAreaElement).value).toBe('Mine');
+        type('Mine again');
         await tick(AUTOSAVE_MS + 200);
         expect(controller.match((r) => r.method === 'PATCH')).toEqual([]);
         expect(choice('Keep mine as a copy')).toBeTruthy();
@@ -287,38 +322,43 @@ describe('DraftPage', () => {
       it('opens the newer one without them', async () => {
         await refuse();
         choice('Open the newer one').click();
-        const spec = { ...makeDraft().spec, name: 'Theirs' };
-        (await nextRequest(controller, '/api/studio/drafts/draft_abc123')).flush(
-          makeDraft({ spec, revision: 5 }),
+        (await nextRequest(controller, URL)).flush(
+          makeDraft({
+            id: 'draft_code',
+            kind: 'code',
+            source_code: 'Theirs',
+            spec: {},
+            revision: 5,
+          }),
         );
         await settle();
-        expect((el.querySelector('#rb-name') as HTMLInputElement).value).toBe('Theirs');
+        expect((el.querySelector('#code-source') as HTMLTextAreaElement).value).toBe('Theirs');
         expect(el.querySelector('.save-bar')).toBeNull();
-        await editName('On top');
+        type('On top');
         const saving = page().save();
-        const next = await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH');
+        const next = await nextRequest(controller, URL, 'PATCH');
         expect((next.request.body as { base_revision: number }).base_revision).toBe(5);
         next.flush(
           makeDraft({
-            spec: (next.request.body as { spec: Record<string, unknown> }).spec,
+            id: 'draft_code',
+            kind: 'code',
+            source_code: 'On top',
+            spec: {},
             revision: 6,
           }),
         );
         expect(await saving).toBe(true);
       });
 
-      it('keeps them as a copy that shares the count', async () => {
+      it('keeps them as a copy', async () => {
         const go = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
         await refuse();
         choice('Keep mine as a copy').click();
         const req = await nextRequest(controller, '/api/studio/drafts', 'POST');
-        expect(req.request.body).toMatchObject({
-          name: 'RSI dip buyer (my copy)',
-          kind: 'rule',
-          copy_of: 'draft_abc123',
-          spec: { name: 'Mine' },
-        });
-        req.flush(makeDraft({ id: 'draft_copy', name: 'RSI dip buyer (my copy)' }));
+        expect(req.request.body).toMatchObject({ kind: 'code', source_code: 'Mine' });
+        expect((req.request.body as { name: string }).name).toContain('(my copy)');
+        expect(req.request.body).not.toHaveProperty('copy_of');
+        req.flush(makeDraft({ id: 'draft_copy', kind: 'code', source_code: 'Mine', spec: {} }));
         await settle();
         expect(go).toHaveBeenCalledWith(['/studio', 'draft_copy']);
         expect(page().dirty()).toBe(false);
@@ -326,10 +366,10 @@ describe('DraftPage', () => {
     });
 
     it('a rename waits for the save before it and starts from its revision', async () => {
-      await answerValidation(VALID);
-      await editName('Rules');
+      await openCode();
+      type('Rules');
       const saving = page().save();
-      const save = await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH');
+      const save = await nextRequest(controller, '/api/studio/drafts/draft_code', 'PATCH');
       const p = fixture.componentInstance as unknown as {
         nameDraft: { set(v: string): void };
         rename(): Promise<void>;
@@ -338,51 +378,52 @@ describe('DraftPage', () => {
       const renaming = p.rename();
       await tick(5);
       expect(controller.match((r) => r.method === 'PATCH')).toEqual([]);
-      const spec = (save.request.body as { spec: Record<string, unknown> }).spec;
-      save.flush(makeDraft({ spec, revision: 2 }));
+      save.flush(
+        makeDraft({ id: 'draft_code', kind: 'code', source_code: 'Rules', spec: {}, revision: 2 }),
+      );
       await saving;
-      const rename = await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH');
+      const rename = await nextRequest(controller, '/api/studio/drafts/draft_code', 'PATCH');
       expect(rename.request.body).toEqual({ name: 'New name', base_revision: 2 });
-      rename.flush(makeDraft({ spec, name: 'New name', revision: 3 }));
+      rename.flush(
+        makeDraft({
+          id: 'draft_code',
+          kind: 'code',
+          source_code: 'Rules',
+          spec: {},
+          name: 'New name',
+          revision: 3,
+        }),
+      );
       await renaming;
-      controller.match('/api/studio/spec/validate').forEach((r) => r.flush(VALID));
     });
 
     it('two save() calls send one PATCH', async () => {
-      await answerValidation(VALID);
-      await editName('Once');
+      await openCode();
+      type('Once');
       const a = page().save();
       const b = page().save();
-      const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH');
+      const req = await nextRequest(controller, '/api/studio/drafts/draft_code', 'PATCH');
       await tick(5);
       expect(controller.match((r) => r.method === 'PATCH')).toEqual([]);
-      req.flush(makeDraft({ spec: (req.request.body as { spec: Record<string, unknown> }).spec }));
+      req.flush(makeDraft({ id: 'draft_code', kind: 'code', source_code: 'Once', spec: {} }));
       expect(await a).toBe(true);
       expect(await b).toBe(true);
-      await settle();
-      expect(page().dirty()).toBe(false);
-      controller.match('/api/studio/spec/validate').forEach((r) => r.flush(VALID));
     });
   });
 
   it('shows no performance figure and no count while editing (REQ-FLOW-HONEST-1, -5)', async () => {
-    await answerValidation(VALID);
-    const period = el.querySelector('#rb-ind-period-0') as HTMLInputElement;
-    period.value = '9';
-    period.dispatchEvent(new Event('change'));
-    await settle();
+    // The strategy is open as blocks, ready to change.
+    expect(el.querySelector('app-flow-map .block, app-flow-steps .step-main')).not.toBeNull();
     for (const at of ['app-page-header', '#panel-build']) {
       const text = el.querySelector(at)!.textContent!;
       for (const word of ['Sharpe', 'Yearly return', 'Win rate', 'checked', 'can be tuned'])
         expect(text, `${at} ${word}`).not.toContain(word);
     }
-    // The only writes an edit makes are the save and the check of the rules.
-    const posts = controller.match((r) => r.method === 'POST');
-    expect(posts.every((r) => r.request.url.endsWith('/spec/validate'))).toBe(true);
+    // Opening and reading the blocks writes nothing.
+    expect(controller.match((r) => r.method === 'POST')).toEqual([]);
   });
 
   it('opens the Test tab from ?tab=test ("Test again", NB-09)', async () => {
-    await answerValidation(VALID);
     fixture.componentRef.setInput('tab', 'test');
     fixture.detectChanges();
     await settle();
@@ -390,7 +431,6 @@ describe('DraftPage', () => {
   });
 
   it('a registered draft shows the note (UX-63)', async () => {
-    await answerValidation(VALID);
     expect(el.querySelector('#registered-note')).toBeNull();
     fixture.componentRef.setInput('id', 'draft_reg');
     fixture.detectChanges();
@@ -402,60 +442,19 @@ describe('DraftPage', () => {
         strategy_status: 'shadow',
       }),
     );
-    await settle();
+    await openFlow('draft_reg', false);
     const note = el.querySelector('#panel-build #registered-note');
     expect(note?.textContent).toContain('no longer change');
     expect(note?.querySelector('a')?.getAttribute('href')).toBe('/strategies/rule_rsi_v1');
-    await answerValidation(VALID);
-  });
-
-  it('asks to sign in again, in plain words, when the rule check is refused (UX-63)', async () => {
-    const req = await nextRequest(controller, '/api/studio/spec/validate', 'POST', 2000);
-    req.flush({ detail: 'no' }, { status: 401, statusText: 'Unauthorized' });
-    await settle();
-    const text = el.textContent ?? '';
-    expect(text).not.toContain('API token');
-    expect(text).toContain('Sign in again to check the rules');
-  });
-
-  it('saves before leaving, and asks only when that fails', async () => {
-    await answerValidation(VALID);
-    expect(await fixture.componentInstance.canLeave()).toBe(true);
-    const name = el.querySelector('#rb-name') as HTMLInputElement;
-    const type = (value: string) => {
-      name.value = value;
-      name.dispatchEvent(new Event('input'));
-      fixture.detectChanges();
-    };
-    type('Kept');
-    const leaving = fixture.componentInstance.canLeave();
-    const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH');
-    req.flush(makeDraft({ spec: (req.request.body as { spec: Record<string, unknown> }).spec }));
-    expect(await leaving).toBe(true);
-    expect(confirm).not.toHaveBeenCalled();
-
-    type('Lost');
-    confirm.mockResolvedValueOnce(false);
-    const staying = fixture.componentInstance.canLeave();
-    (await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH')).flush(
-      { title: 'Server error', status: 500, detail: 'down' },
-      { status: 500, statusText: 'Server Error' },
-    );
-    expect(await staying).toBe(false);
-    expect(confirm).toHaveBeenCalled();
-    await settle();
-    controller.match('/api/studio/spec/validate').forEach((r) => r.flush(VALID));
   });
 
   describe('rename focus (UI-21)', () => {
     const renameButton = () => el.querySelector<HTMLButtonElement>('#draft-rename-button')!;
 
     it('focuses the name field after render and Cancel returns focus to Rename', async () => {
-      await answerValidation(VALID);
       renameButton().click();
       render();
       expect(document.activeElement?.id).toBe('draft-rename');
-
       const cancel = [...el.querySelectorAll<HTMLButtonElement>('.rename button')].find(
         (b) => b.textContent?.trim() === 'Cancel',
       )!;
@@ -465,8 +464,7 @@ describe('DraftPage', () => {
       expect(document.activeElement).toBe(renameButton());
     });
 
-    it('returns focus to Rename after saving the new name', async () => {
-      await answerValidation(VALID);
+    it('returns focus to Rename after saving the new name, and reads the steps again', async () => {
       renameButton().click();
       render();
       const input = el.querySelector<HTMLInputElement>('#draft-rename')!;
@@ -476,21 +474,46 @@ describe('DraftPage', () => {
       (el.querySelector('form.rename') as HTMLFormElement).dispatchEvent(new Event('submit'));
       const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH');
       req.flush(makeDraft({ name: 'Dip buyer v2' }));
+      // The name is part of the blocks: their revision changed.
+      (await nextRequest(controller, '/api/studio/drafts/draft_abc123/flow')).flush(
+        dipFlow({ revision: 'rev2' }),
+      );
       await settle();
       render();
       expect(el.querySelector('h1')?.textContent).toContain('Dip buyer v2');
       expect(document.activeElement).toBe(renameButton());
+    });
+
+    it('waits for a block change on its way before it renames, so neither is lost', async () => {
+      const page = fixture.componentInstance as unknown as {
+        flow: { apply(edits: unknown[]): Promise<boolean> };
+        nameDraft: { set(v: string): void };
+        rename(): Promise<void>;
+      };
+      const change = page.flow.apply([{ op: 'set_interval', interval: '1w' }]);
+      const edit = await nextRequest(controller, EDITS, 'POST');
+      page.nameDraft.set('Dip buyer v2');
+      const renaming = page.rename();
+      await tick(5);
+      // The rename would move the revision under the change on its way.
+      expect(controller.match((r) => r.method === 'PATCH')).toEqual([]);
+      edit.flush(saved(dipFlow(), [{ op: 'set_interval', interval: '1d' }], 'rev2'));
+      expect(await change).toBe(true);
+      const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123', 'PATCH');
+      req.flush(makeDraft({ name: 'Dip buyer v2' }));
+      (await nextRequest(controller, '/api/studio/drafts/draft_abc123/flow')).flush(
+        dipFlow({ revision: 'rev3' }),
+      );
+      await renaming;
+      await settle();
     });
   });
 
   it.each([true, false])(
     'shows the raw error of a failed check to admins only (%s)',
     async (admin) => {
-      await answerValidation(VALID);
       vi.spyOn(TestBed.inject(SessionService), 'isAdmin').mockReturnValue(admin);
-      [...el.querySelectorAll<HTMLButtonElement>('button')]
-        .find((b) => b.textContent?.includes('Check on sample data'))!
-        .click();
+      button('Check on sample data').click();
       const message = 'Failed while scoring the sample data: KeyError on line 3 of the code.';
       (await nextRequest(controller, '/api/studio/drafts/draft_abc123/validate', 'POST')).flush({
         valid: false,
@@ -512,13 +535,7 @@ describe('DraftPage', () => {
   );
 
   it('says plainly that code strategies are off, with no server settings', async () => {
-    await answerValidation(VALID);
-    fixture.componentRef.setInput('id', 'draft_code');
-    fixture.detectChanges();
-    (await nextRequest(controller, '/api/studio/drafts/draft_code')).flush(
-      makeDraft({ id: 'draft_code', kind: 'code', source_code: null, spec: {} }),
-    );
-    await settle();
+    await openCode(null);
     const text = el.textContent ?? '';
     expect(text).toContain('Code strategies are turned off on this server. Ask your admin.');
     expect(text).not.toContain('allow_code_strategies');
@@ -526,25 +543,16 @@ describe('DraftPage', () => {
     expect(text).not.toContain('[api]');
   });
 
-  it('disables save, rename and checks without lab.run, and skips background validation', async () => {
-    await answerValidation(VALID);
+  it('disables changes, rename and checks without lab.run', async () => {
     allowed.set(false);
     fixture.detectChanges();
-    expect(el.querySelector<HTMLButtonElement>('#draft-rename-button')!.disabled).toBe(true);
-    const check = [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
-      b.textContent?.includes('Check on sample data'),
-    )!;
-    expect(check.disabled).toBe(true);
-    expect(el.querySelector('app-page-header')?.textContent).toContain('Traders and admins only.');
-
-    const name = el.querySelector('#rb-name') as HTMLInputElement;
-    name.value = 'Changed';
-    name.dispatchEvent(new Event('input'));
     await settle();
-    await tick(500);
-    expect(controller.match('/api/studio/spec/validate')).toEqual([]);
-    expect((el.querySelector('.save-btn') as HTMLButtonElement).disabled).toBe(true);
-    await tick(AUTOSAVE_MS + 200);
-    expect(controller.match((r) => r.method === 'PATCH')).toEqual([]);
+    expect(el.querySelector<HTMLButtonElement>('#draft-rename-button')!.disabled).toBe(true);
+    expect(button('Check on sample data').disabled).toBe(true);
+    expect(el.querySelector('app-page-header')?.textContent).toContain('Traders and admins only.');
+    expect(el.querySelector<HTMLButtonElement>('.undo-bar .undo')!.disabled).toBe(true);
+    expect(el.querySelector('.lane-add')).toBeNull();
+    expect(el.querySelector('app-flow-map .add-btn')).toBeNull();
+    expect(el.querySelector<HTMLSelectElement>('#flow-interval')!.disabled).toBe(true);
   });
 });

@@ -1,0 +1,167 @@
+@let m = map();
+@if (!down()) {
+  <div class="tools" role="group" [attr.aria-label]="'Map size' | t">
+    <button
+      type="button"
+      class="btn btn-ghost btn-compact tool"
+      [disabled]="!canZoomOut()"
+      [attr.aria-label]="'Zoom out' | t"
+      [title]="'Zoom out' | t"
+      (click)="zoomBy(-1)"
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9" /></svg>
+    </button>
+    <span class="zoom-figure" aria-live="polite">{{ zoomWords() }}</span>
+    <button
+      type="button"
+      class="btn btn-ghost btn-compact tool"
+      [disabled]="!canZoomIn()"
+      [attr.aria-label]="'Zoom in' | t"
+      [title]="'Zoom in' | t"
+      (click)="zoomBy(1)"
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9" /></svg>
+    </button>
+  </div>
+}
+
+<div
+  class="frame"
+  [class.down]="down()"
+  role="region"
+  [attr.aria-label]="'Map of your strategy' | t"
+  (keydown)="onKey($event)"
+>
+  <div
+    class="stage"
+    [style.width.px]="m.width"
+    [style.height.px]="m.height"
+    [style.zoom]="down() ? null : zoom()"
+    [class.has-lit]="!!lit()"
+    [class.dense]="m.wires.length > 40"
+  >
+    <svg
+      class="wires"
+      aria-hidden="true"
+      [attr.width]="m.width"
+      [attr.height]="m.height"
+      [attr.viewBox]="'0 0 ' + m.width + ' ' + m.height"
+    >
+      @for (l of m.lanes; track l.lane; let first = $first) {
+        @if (!first) {
+          @if (down()) {
+            <line class="lane-rule" x1="0" [attr.x2]="m.width" [attr.y1]="l.y" [attr.y2]="l.y" />
+          } @else {
+            <line class="lane-rule" [attr.x1]="l.x" [attr.x2]="l.x" y1="0" [attr.y2]="m.height" />
+          }
+        }
+      }
+      @for (w of m.wires; track w.to + ':' + w.input) {
+        <path class="wire" [attr.d]="w.d" [attr.data-state]="wireState(w)" />
+      }
+      @for (w of m.wires; track w.to + ':' + w.input) {
+        <circle
+          class="port"
+          r="3"
+          [attr.cx]="w.end.x"
+          [attr.cy]="w.end.y"
+          [attr.data-state]="wireState(w)"
+        />
+      }
+    </svg>
+
+    <ol class="lanes" [attr.aria-label]="'Your strategy, lane by lane' | t">
+      @for (l of lanes(); track l.lane) {
+        <li
+          class="lane"
+          [attr.data-lane]="l.lane"
+          [attr.aria-labelledby]="'map-lane-' + l.lane"
+          [style.left.px]="l.x"
+          [style.width.px]="l.w"
+          [style.top.px]="l.y"
+          [style.height.px]="l.h"
+        >
+          <div class="lane-head">
+            <span class="lane-number" aria-hidden="true">{{ l.number }}</span>
+            <div class="lane-words">
+              <h2 class="lane-name" [id]="'map-lane-' + l.lane">{{ l.name }}</h2>
+              <p class="lane-hint">{{ hints[l.lane] | t }}</p>
+            </div>
+          </div>
+
+          @if (l.nodes.length) {
+            <ol class="blocks">
+              @for (n of l.nodes; track n.id) {
+                @let st = state(n);
+                <li
+                  class="node"
+                  [style.left.px]="n.x - l.x"
+                  [style.top.px]="n.y - l.y"
+                  [style.width.px]="n.w"
+                  [style.height.px]="n.h"
+                >
+                  <button
+                    type="button"
+                    class="block"
+                    [attr.data-block]="n.id"
+                    [attr.data-state]="st"
+                    [class.selected]="selected() === n.id"
+                    [class.lit]="lit() === n.id"
+                    [attr.aria-current]="selected() === n.id ? 'true' : null"
+                    (click)="opened.emit(n.id)"
+                    (mouseenter)="pointed.set(n.id)"
+                    (mouseleave)="pointed.set(null)"
+                    (focus)="pointed.set(n.id)"
+                    (blur)="pointed.set(null)"
+                  >
+                    <span class="block-name">{{ name(n) }}</span>
+                    <span class="block-sentence">{{ sentence(n) }}</span>
+                    <app-block-state class="block-state" [state]="st" [label]="stateWords(n)" />
+                    <span class="visually-hidden">{{ reads(n) }}</span>
+                    @for (note of notes().get(n.id) ?? []; track $index) {
+                      <span class="visually-hidden">{{ note }}</span>
+                    }
+                  </button>
+                </li>
+              }
+            </ol>
+          }
+
+          @if (!readonly() && l.addLabel) {
+            <button
+              type="button"
+              class="add-btn"
+              [class.open]="adding() === l.lane"
+              [attr.aria-expanded]="adding() === l.lane"
+              [style.left.px]="l.add.x - l.x"
+              [style.top.px]="l.add.y - l.y"
+              [style.width.px]="l.add.w"
+              [style.height.px]="l.add.h"
+              (click)="add.emit(l.lane)"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
+              <span>{{ l.addLabel }}</span>
+            </button>
+          }
+
+          @if (l.foot; as foot) {
+            <p
+              class="sells"
+              [class.never]="neverSells()"
+              [style.left.px]="foot.x - l.x"
+              [style.top.px]="(!readonly() && l.addLabel ? foot.y : l.add.y) - l.y"
+              [style.width.px]="foot.w"
+            >
+              @if (neverSells()) {
+                <svg class="sells-mark" viewBox="0 0 12 12" aria-hidden="true">
+                  <path d="M6 1.5 10.8 10H1.2Z" />
+                </svg>
+              }
+              <span>{{ sells() }}</span>
+            </p>
+          }
+        </li>
+      }
+    </ol>
+  </div>
+</div>

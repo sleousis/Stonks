@@ -6,9 +6,12 @@ import {
   createDraft,
   deleteDraft,
   disableDraft,
+  editDraftFlow,
   enableDraft,
+  getBlockCatalogue,
   getDraft,
   getDraftChecks,
+  getDraftFlow,
   getDraftJobs,
   getDraftTrialCheck,
   getStudioCapabilities,
@@ -17,6 +20,7 @@ import {
   listDrafts,
   listStudioTemplates,
   moveDraftPracticeEnd,
+  openStudioFirstVisit,
   registerDraft,
   startDraftBacktest,
   startDraftLabRun,
@@ -29,6 +33,7 @@ import type {
   DraftCreate,
   DraftLabRunRequest,
   DraftUpdate,
+  FlowEditRequest,
   ListDraftBacktestsData,
   ListDraftsData,
   SpecValidateRequest,
@@ -147,5 +152,28 @@ export class StudioService {
 
   templates() {
     return unwrap(listStudioTemplates());
+  }
+
+  /** The draft a person's first visit opens, or none on a later visit. Silent: the list opens either way. */
+  firstVisit() {
+    return unwrap(openStudioFirstVisit({ headers: SILENT_HEADERS }));
+  }
+
+  /** Every block, or those of the Add list that match `q` in English or Greek. */
+  catalogue(q = '') {
+    return unwrap(getBlockCatalogue({ query: q ? { q } : undefined }));
+  }
+
+  /** A rule draft as blocks, with its check and the revision to edit. */
+  flow(draftId: string) {
+    return unwrap(getDraftFlow({ path: { draft_id: draftId } }));
+  }
+
+  /**
+   * Typed edits on a named revision, all or none. Silent: the editor says
+   * what went wrong beside the block, in place of a toast.
+   */
+  editFlow(draftId: string, body: FlowEditRequest) {
+    return unwrap(editDraftFlow({ path: { draft_id: draftId }, body, headers: SILENT_HEADERS }));
   }
 }
