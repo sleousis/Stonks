@@ -386,4 +386,3 @@ def vendor_checks(
         )
     )
     return checks
-

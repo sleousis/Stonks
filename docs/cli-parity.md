@@ -238,6 +238,8 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/calendars/push/run` | - |
 | `POST /api/calendars/push/{provider}/connect` | - |
 | `POST /api/calendars/refresh` | `stonks calendars refresh` |
+| `POST /api/connections/gateways` | - |
+| `DELETE /api/connections/gateways/{name}` | - |
 | `POST /api/connections/keys` | - |
 | `POST /api/connections/portal` | - |
 | `DELETE /api/connections/{connection_id}` | - |
@@ -348,8 +350,10 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/portfolios/{portfolio_id}/live/stage/demote` | `stonks live stage demote` |
 | `POST /api/portfolios/{portfolio_id}/live/stage/promote` | `stonks live stage promote` |
 | `PUT /api/portfolios/{portfolio_id}/live/stops` | - |
+| `PUT /api/portfolios/{portfolio_id}/risk-limits` | - |
 | `POST /api/portfolios/{portfolio_id}/shares` | - |
 | `DELETE /api/portfolios/{portfolio_id}/shares/{share_id}` | - |
+| `PUT /api/portfolios/{portfolio_id}/status` | - |
 | `PUT /api/portfolios/{portfolio_id}/trading-scope` | - |
 | `POST /api/price-alerts` | `stonks price-alerts create` |
 | `POST /api/price-alerts/evaluate` | `stonks price-alerts run` |
