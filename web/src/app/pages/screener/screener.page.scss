@@ -407,10 +407,13 @@
     }
   }
 
-  // a full 44 px press area around the checkbox on a phone card
+  // A full 44 px press area around the checkbox on a phone card. The gap
+  // above clears the ticker link's touch padding (14 px under its text),
+  // so the link never covers the box (axe target-size).
   .pick-hit {
     width: 44px;
     height: 44px;
+    margin-block-start: var(--space-2);
     margin-inline-start: -10px;
   }
 }
