@@ -192,6 +192,31 @@ describe('NotificationsPage', () => {
     expect(el.textContent).toContain('Nothing unread');
   });
 
+  it('keeps Unread only in the address, so Back and a shared link return to it (REQ-UX-NAV-12)', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/?show=unread');
+    fixture = TestBed.createComponent(NotificationsPage);
+    fixture.detectChanges();
+    const req = await nextRequest(http, '/api/notifications');
+    expect(req.request.urlWithParams).toContain('unread_only=true');
+    req.flush({ items: [FILL], unread_count: 1 });
+    await settle();
+    button(fixture.nativeElement as HTMLElement, 'All')!.click();
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/notifications')).flush(FEED);
+    await settle();
+    expect(router.url).not.toContain('show=');
+  });
+
+  it('writes the filter into the address when it changes (REQ-UX-NAV-12)', async () => {
+    const { el } = await render();
+    button(el, 'Unread only')!.click();
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/notifications')).flush({ items: [], unread_count: 0 });
+    await settle();
+    expect(TestBed.inject(Router).url).toContain('show=unread');
+  });
+
   it('explains what lands here when the feed is empty', async () => {
     const { el } = await render({ items: [], unread_count: 0 });
     expect(el.textContent).toContain('No notifications yet');

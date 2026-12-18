@@ -18,6 +18,7 @@ import { formatAgo, formatDateTime, formatTime, formatWeekday } from '../../core
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PrivateTextPipe } from '../../core/privacy/private-text.pipe';
+import { queryState } from '../../core/router/url-state';
 import { nextTradingRun } from '../../core/schedule/job-labels';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { NotificationFeedService, appLink } from '../../core/notify/notification-feed.service';
@@ -353,7 +354,8 @@ export class NotificationFeed {
     { value: 'all', label: msg('All') },
     { value: 'unread', label: msg('Unread only') },
   ];
-  protected readonly show = signal<'all' | 'unread'>('all');
+  /** All or Unread only, kept in the address (`?show=unread`, REQ-UX-NAV-12). */
+  protected readonly show = queryState<'all' | 'unread'>('show', 'all', ['all', 'unread']);
   protected readonly unreadOnly = computed(() => this.show() === 'unread');
   /** Bumped when the filter changes, so an older page from the last filter is dropped (UX-33). */
   private filterEpoch = 0;
@@ -386,6 +388,13 @@ export class NotificationFeed {
     effect(() => {
       if (this.feed.hasValue()) this.counter.set(this.feed.value().unread_count);
     });
+    // The filter came from the address (Back, a link): drop an older page still on its way.
+    let lastShow = this.show();
+    effect(() => {
+      const show = this.show();
+      if (show !== lastShow) this.filterEpoch += 1;
+      lastShow = show;
+    });
     // A link outside the console opened one of these rows: show it as read.
     effect(() => {
       const id = this.counter.opened();
@@ -400,6 +409,7 @@ export class NotificationFeed {
     if (value === this.show()) return;
     this.filterEpoch += 1;
     this.show.set(value);
+    // Back or a link can change the filter too: the effect above drops a stale page then.
   }
 
   protected link(n: FeedItemView): string | null {

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/notifications"
+
+[title]
+en = "Back takes you to the same view"
+el = "Το Πίσω σας φέρνει στην ίδια προβολή"
+
+[body]
+en = "Approvals, Notifications and Costs now remember the tab or filter you picked in the page link. Going back, or sharing the link, opens the same view."
+el = "Οι Εγκρίσεις, οι Ειδοποιήσεις και τα Κόστη θυμούνται πλέον την καρτέλα ή το φίλτρο που διαλέξατε στον σύνδεσμο της σελίδας. Αν πάτε πίσω ή μοιραστείτε τον σύνδεσμο, ανοίγει η ίδια προβολή."
