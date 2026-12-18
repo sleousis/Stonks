@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   effect,
+  inject,
   input,
   output,
   signal,
@@ -20,6 +21,7 @@ import { VersionNav } from './version-nav';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
 import { personZone } from '../../../core/format/format';
+import { ConnectivityService } from '../../../core/pwa/connectivity.service';
 
 export const COLLAPSE_LINES = 12;
 
@@ -129,8 +131,9 @@ export function localLine(m: ChatMessage): string | null {
           <button
             type="button"
             class="ghost"
+            data-action="edit"
             [attr.aria-label]="'Edit message' | t"
-            [attr.aria-disabled]="running() ? 'true' : null"
+            [attr.aria-disabled]="running() || offline() ? 'true' : null"
             (click)="onEdit()"
           >
             {{ 'Edit' | t }}
@@ -138,8 +141,8 @@ export function localLine(m: ChatMessage): string | null {
         }
         <app-message-time [at]="m.createdAt" [timeZone]="timeZone()" />
       </div>
-      @if (blocked() && running()) {
-        <p class="blocked" role="status">{{ waitWords }}</p>
+      @if (blocked() && (running() || offline())) {
+        <p class="blocked" role="status">{{ offline() ? offWords : waitWords }}</p>
       }
     }
   `,
@@ -278,10 +281,14 @@ export class UserMessage {
   /** Edit was tried while a turn runs: the reason shows until it ends (CHAT-QUEUE-15). */
   protected readonly blocked = signal(false);
   protected readonly waitWords = COPY['C-EDIT-3'];
+  /** Offline the chat is read-only: Edit waits for the connection (CHAT-PHONE-17). */
+  private readonly net = inject(ConnectivityService, { optional: true });
+  protected readonly offline = computed(() => !(this.net?.online() ?? true));
+  protected readonly offWords = COPY['C-OFF-READ'];
 
   constructor() {
     effect(() => {
-      if (!this.running()) untracked(() => this.blocked.set(false));
+      if (!this.running() && !this.offline()) untracked(() => this.blocked.set(false));
     });
   }
   protected readonly line = computed(() => localLine(this.message()));
@@ -315,7 +322,7 @@ export class UserMessage {
   }
 
   protected onEdit(): void {
-    if (this.running()) {
+    if (this.running() || this.offline()) {
       this.blocked.set(true);
       return;
     }
