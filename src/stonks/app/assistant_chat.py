@@ -313,6 +313,18 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             return None
         return slot
 
+    def _load_estimate(self, cfg: AssistantConfig) -> float | None:
+        """The usual load time of the chat's model from the slot's recent
+        loads, or None while too few are known (CHAT-STREAM-6)."""
+        slot = getattr(self._legacy, "slot", None)
+        if slot is None or not cfg.enabled:
+            return None
+        try:
+            return slot.estimate(cfg.model_name)
+        except Exception as exc:  # the status never fails over an estimate
+            _log.warning("assistant.load_estimate_failed", error=type(exc).__name__)
+            return None
+
     def _placement(self, cfg: AssistantConfig) -> str | None:
         """Where the chat's model runs now (``gpu``, ``partial``, ``cpu``),
         or None when no slot knows (CHAT-FAIL-19)."""
@@ -532,6 +544,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             loaded=loaded,
             loading=since is not None,
             loading_since=datetime.fromtimestamp(since, UTC) if since is not None else None,
+            load_estimate_seconds=self._load_estimate(cfg),
             gpu_share=gpu_share,
             context_floor_ok=context_ok,
             ollama_version=info.version if info else None,

@@ -1690,6 +1690,18 @@
           "limits": {
             "$ref": "#/components/schemas/LimitsView"
           },
+          "loadEstimateSeconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The usual load time of the model (median of recent loads); null until enough loads were seen (CHAT-STREAM-6).",
+            "title": "Loadestimateseconds"
+          },
           "loaded": {
             "default": false,
             "title": "Loaded",

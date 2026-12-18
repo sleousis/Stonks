@@ -99,6 +99,8 @@ export interface RunUsage {
   elapsedMs?: number | null;
   modelCalls?: number;
   toolMs?: number;
+  /** Loop steps that ran tools (CHAT-STREAM-11). */
+  toolSteps?: number;
 }
 
 export interface RunFinishedEvent extends Base {

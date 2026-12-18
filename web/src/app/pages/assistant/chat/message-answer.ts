@@ -132,7 +132,7 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
       [ending]="m.ending"
       [error]="m.error"
       [outcome]="m.outcome"
-      [maxSteps]="maxSteps()"
+      [maxSteps]="m.summary?.toolSteps ?? maxSteps()"
       [isAdmin]="isAdmin()"
       [autoRetry]="watched()"
       (act)="endingAct.emit($event)"

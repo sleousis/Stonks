@@ -81,8 +81,6 @@ const EN = {
   'C-STAT-13': msg('Waiting for the model'),
   'C-STAT-14': msg('Stopping'),
   'C-STAT-15': msg('Finishing a change before it stops'),
-  'C-STAT-16': (label: string, n: number, max: number) =>
-    t('{label} · step {n} of {max}', { label, n, max }),
   'C-STAT-2-model': (model: string) => t('Loading {model} into memory', { model }),
 
   // Live layer (status line, thinking, plan, ending summary)

@@ -1025,6 +1025,12 @@ export type AssistantStatusView = {
     isAdmin?: boolean;
     limits: LimitsView;
     /**
+     * Loadestimateseconds
+     *
+     * The usual load time of the model (median of recent loads); null until enough loads were seen (CHAT-STREAM-6).
+     */
+    loadEstimateSeconds?: number | null;
+    /**
      * Loaded
      */
     loaded?: boolean;

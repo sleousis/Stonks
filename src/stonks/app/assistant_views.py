@@ -189,6 +189,11 @@ class AssistantStatusView(Camel):
     loading_since: UtcDatetime | None = Field(
         default=None, description="When the running load started; null when none runs."
     )
+    load_estimate_seconds: float | None = Field(
+        default=None,
+        description="The usual load time of the model (median of recent loads);"
+        " null until enough loads were seen (CHAT-STREAM-6).",
+    )
     gpu_share: float | None = Field(default=None, description="size_vram / size, 0 to 1.")
     context_tokens: int | None = None
     context_floor_ok: bool = True

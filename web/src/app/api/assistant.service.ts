@@ -72,6 +72,7 @@ export function toStatus(v: AssistantStatusView): AssistantStatus {
     retryInS: null,
     loading: v.loading ?? false,
     loadingSince: v.loadingSince ?? null,
+    loadEstimateSeconds: v.loadEstimateSeconds ?? null,
   };
 }
 

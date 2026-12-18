@@ -221,6 +221,8 @@ class TurnState:
     eval_ms: int = 0
     tool_ms: int = 0
     steps: int = 0
+    #: Loop steps that ran tool calls (CHAT-STREAM-11).
+    tool_steps: int = 0
     trace: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     tool_payloads: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     not_checked: list[dict[str, str]] = field(default_factory=list[dict[str, str]])
@@ -378,7 +380,6 @@ class ChatTurn:
     # ---- the turn ---------------------------------------------------------------
 
     async def run(self) -> TurnState:
-        cfg = self._cfg
         try:
             all_infos = {i.name: i for i in await self._bridge.tools()}
         except Exception as exc:
@@ -390,7 +391,7 @@ class ChatTurn:
             await self._resume(all_infos)
             if self.state.ending:
                 return self.state
-        max_steps = cfg.max_steps + self.input.extra_steps
+        max_steps = self._max_steps
         for step in range(1, max_steps + 1):
             self.state.steps = step
             if step > 1:
@@ -406,6 +407,7 @@ class ChatTurn:
                 self.emit("step_finished", {"stepName": name})
                 return self.state
             if turn.tool_calls:
+                self.state.tool_steps += 1
                 await self._tool_step(turn, infos)
                 self.emit("step_finished", {"stepName": name})
                 if self.state.ending:
@@ -624,7 +626,7 @@ class ChatTurn:
         """The status the first delta of a kind sets, once per model call."""
         if self._in_call and self._call_phase != phase:
             self._call_phase = phase
-            self.status(phase, step=self.state.steps, maxSteps=self._cfg.max_steps)
+            self.status(phase, step=self.state.steps, maxSteps=self._max_steps)
 
     def _count(self, chars: int) -> None:
         """Count streamed characters; at most once a second, an estimate."""
@@ -687,7 +689,14 @@ class ChatTurn:
             "elapsedMs": int((self._clock() - self._started) * 1000),
             "modelCalls": s.model_calls,
             "toolMs": s.tool_ms,
+            "toolSteps": s.tool_steps,
         }
+
+    @property
+    def _max_steps(self) -> int:
+        """The step limit of this run: the setting plus what Keep going
+        added (CHAT-STREAM-10, CHAT-STREAM-11)."""
+        return self._cfg.max_steps + self.input.extra_steps
 
     def _tools_part(self) -> None:
         if self.state.last_part != "tools":
@@ -1454,7 +1463,7 @@ class ChatTurn:
         self.status(
             "tool",
             step=s.steps,
-            maxSteps=self._cfg.max_steps,
+            maxSteps=self._max_steps,
             toolLabel=_label(info.name),
             label=catalog.status_label(info.name, args_text),
         )
@@ -1813,7 +1822,10 @@ class ChatTurn:
         )
         notes = [ChatMessage("system", n) for n in self.input.notes]
         if self.input.continue_text:
-            notes.append(ChatMessage("assistant", self.input.continue_text))
+            # the cut answer is usually the path's leaf already: send it once (CHAT-STREAM-8)
+            last = turns[-1][-1] if turns and turns[-1] else None
+            if last is None or last.role != "assistant" or last.content != self.input.continue_text:
+                notes.append(ChatMessage("assistant", self.input.continue_text))
             notes.append(ChatMessage("user", "Continue exactly where you stopped."))
         fixed = estimate_tokens(system) + tools_tokens(specs)
         reserve = self._cfg.max_tokens + (self._cfg.reasoning_budget if self.input.thinking else 0)
