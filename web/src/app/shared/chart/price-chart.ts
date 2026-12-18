@@ -132,10 +132,15 @@ import { ChartViewButtons, type ChartViewState } from './chart-view';
       flex-wrap: wrap;
       align-items: baseline;
       gap: var(--space-1) var(--space-4);
-      min-height: 22px;
+      /* Tab stops here (REQ-UNIV-MKT-12), so it is a full target. */
+      min-height: 24px;
       margin-bottom: var(--space-2);
       font-size: var(--text-sm);
       color: var(--ink-2);
+      @include bp.coarse {
+        align-items: center;
+        min-height: var(--touch-min);
+      }
     }
     .time {
       color: var(--muted);
@@ -225,6 +230,8 @@ import { ChartViewButtons, type ChartViewState } from './chart-view';
       /* One line that scrolls sideways, so it never wraps under the bottom
          bar (F66); a finger covers the pointer, so no floating card. */
       .legend {
+        align-items: center;
+        min-height: var(--touch-min);
         flex-wrap: nowrap;
         overflow-x: auto;
         scrollbar-width: none;
