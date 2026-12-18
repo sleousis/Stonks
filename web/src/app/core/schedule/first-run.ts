@@ -23,3 +23,20 @@ export function firstRunText(
     time: formatTime(at),
   });
 }
+
+/** When the next trading run is, in one sentence, or why there is none to name. */
+export function nextRunText(
+  jobs: readonly ScheduledJobView[],
+  schedulerStopped: boolean,
+  now = Date.now(),
+): string {
+  if (schedulerStopped) {
+    return t('Trading runs are stopped until an admin restarts the scheduler.');
+  }
+  const at = nextTradingRun(jobs, now)?.next_run_at;
+  if (!at) return t('No trading run is scheduled yet.');
+  return t('The next trading run is on {day} at {time}.', {
+    day: formatLongDay(new Date(at)),
+    time: formatTime(at),
+  });
+}
