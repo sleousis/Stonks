@@ -98,6 +98,7 @@ const EN = {
   'C-MEM-9': msg('Use my memory in this chat'),
 
   'C-OFF-1': msg('Offline. You can read chats; new messages wait for the connection.'),
+  'C-OFF-READ': msg('Offline. This works again when the connection returns.'),
   'C-STATE-1': msg('Assistant not set up. Set the model address in Settings, then reload.'),
   'C-STATE-2': msg('Assistant not set up. Ask your admin.'),
   'C-ERR-9': msg('Sign in again. Your message is kept.'),

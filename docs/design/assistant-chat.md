@@ -408,6 +408,15 @@ writes memory. A chat can leave memory out (`memoryOff`).
 
 - `GET /admin/metrics`: per model and prompt version over 30 days, with
   thumbs-down rate and unverified share next to speed.
+- Each turn stores `unverified_share` (figures no tool returned, over the
+  figures checked) and `claims_flagged` (answers the claim check caught).
+- No engagement figure (turns per person, session length, return rate) is
+  a target. A review reads usage only next to the thumbs-down rate and the
+  unverified share (CHAT-OBS-17).
+- The eval set's trading cases (`assistant/eval_trading.py`) cover halts,
+  live stages, the pre-open gap, a split, mixed currencies, a viewer, a
+  name on several exchanges, the vendor budget, a regenerate, quarantined
+  data and trade nudges.
 - Shared cases: a thumbs-down with "share for review" freezes the answer.
   Promote strips personal data and writes it to `evals_cases/`.
 - `POST /admin/default-model` changes the model only when

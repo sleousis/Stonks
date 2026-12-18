@@ -504,6 +504,7 @@ class AssistantRuntime:
                 "model_calls": state.model_calls,
                 "tool_ms": state.tool_ms,
                 "model_digest": state.model_digest,
+                "claims_flagged": state.claims_flagged,
                 **state.grounding_metrics,
             },
             flags={
