@@ -1421,6 +1421,15 @@ cli = ["stonks schedule next", "stonks schedule runs"]
 mcp = "get_schedule"
 
 [[capability]]
+id = "schedule.job_runs"
+domain = "ops"
+title = "Every recent run of one scheduled job, with its outcome and time taken"
+routes = ["GET /api/schedule/jobs/{job}/runs"]
+console = "getScheduledJobRuns"
+cli = "stonks schedule runs"
+mcp = { limited = "admin run history, get_schedule carries each job's last run" }
+
+[[capability]]
 id = "schedule.run_now"
 domain = "ops"
 title = "Run a scheduled job now"
