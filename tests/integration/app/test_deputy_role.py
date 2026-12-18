@@ -176,7 +176,9 @@ def test_stopping_cancels_the_orders_working_at_the_broker(settings, seeded, mon
     halts = HaltService(AppContext(settings))
     asked = []
     monkeypatch.setattr(
-        halts, "_cancel_working", lambda state, scope, halt, ip: asked.append((scope, halt.scope))
+        halts,
+        "_cancel_working",
+        lambda state, scope, halt, ip, pressed: asked.append((scope, halt.scope)),
     )
     who = session_principal(user_id, Role.DEPUTY, mfa_fresh=False)
     halts.engage_kill(who, KillSwitchRequest(scope="global", reason="away"))
