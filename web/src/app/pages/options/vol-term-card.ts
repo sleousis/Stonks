@@ -64,7 +64,10 @@ import { SKEW_BOX, expectedMoveText, skewGeometry, volText } from './options-vie
             </div>
           } @else {
             <p class="hint">
-              {{ 'IV rank needs {min} days of history. {days} are stored so far.' | t: { min: r.min_days, days: r.days } }}
+              {{
+                'IV rank needs {min} days of history. {days} are stored so far.'
+                  | t: { min: r.min_days, days: r.days }
+              }}
             </p>
           }
           <p class="hint">{{ rankNote() }}</p>
