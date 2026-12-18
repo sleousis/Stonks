@@ -23,8 +23,6 @@ import { EditInPlace } from './edit-in-place';
 import { MessageTime, shortTime } from './message-time';
 import { VersionNav } from './version-nav';
 import { LongPress } from './long-press';
-import { ANNOUNCER } from '../contracts';
-import { copyText } from '../../../shared/ui/copy-button';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
 import { personZone } from '../../../core/format/format';
@@ -467,11 +465,9 @@ export class UserMessage {
     this.onEdit();
   }
 
-  private readonly announcer = inject(ANNOUNCER);
-
   protected async copyLink(href: string): Promise<void> {
     const ok = await copyText(href);
-    this.announcer.announce(ok ? t('Link copied') : t('Cannot copy. Select the text instead.'));
+    this.announcer?.announce(ok ? t('Link copied') : t('Cannot copy. Select the text instead.'));
   }
 
   protected onEdit(): void {
