@@ -94,11 +94,9 @@ CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
         ),
     ),
     "market": (
-        "market data: coverage, catalog, charts, watchlists, the price stream, engine status and"
-        " news on your tickers (text from an outside source: reads only after it)",
+        "market data: coverage, catalog, charts, watchlists, the price stream and engine status",
         frozenset(
             {
-                "get_news",
                 "get_coverage",
                 "get_catalog",
                 "get_chart",

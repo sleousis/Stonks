@@ -180,9 +180,10 @@ def test_chat_safe_3_instructions_and_skills_come_after_the_fixed_prompt_as_data
 
 
 def test_chat_safe_4_writes_outside_research_writes_always_wait():
-    for name in ("engage_kill_switch", "delete_price_alert", "update_price_alert"):
-        assert not catalog.runs_without_asking(name, {})
-    assert catalog.runs_without_asking("create_price_alert", {"ticker": "AAA.US"})
+    for name in ("engage_kill_switch", "delete_price_alert", "create_price_alert", "run_lab"):
+        assert name not in catalog.RESEARCH_WRITES
+        assert not catalog.runs_without_asking(name, {"ticker": "AAA.US"})
+    assert catalog.runs_without_asking("run_backtest", {"strategy": "momentum"})
 
 
 def test_chat_safe_4_a_draft_with_a_ticker_no_resolver_returned_is_refused(tmp_path):
@@ -244,7 +245,7 @@ def test_chat_safe_5_write_intent_is_read_from_the_persons_own_words():
     assert not catalog.write_intent("In what order did the fills arrive?")
     assert not catalog.write_intent("")
     assert catalog.is_external("get_news")
-    assert "get_news" in catalog.CATEGORIES["market"][1]
+    assert catalog.category_of("get_news") == "calendars"
 
 
 def test_chat_safe_5_after_outside_text_a_write_is_refused_and_not_offered(tmp_path):
@@ -257,7 +258,7 @@ def test_chat_safe_5_after_outside_text_a_write_is_refused_and_not_offered(tmp_p
         ]
     )
     h = harness(tmp_path, model, bridge=bridge)
-    cid = h.conversation(categories=["market", "alerts"])
+    cid = h.conversation(categories=["calendars", "alerts"])
     _turn(h, cid, "What does the news say about AAA?")
     assert "create_price_alert" not in [n for n, _ in bridge.calls]
     assert "create_price_alert" in model.requests[0][1]
@@ -279,9 +280,11 @@ def test_chat_safe_5_the_persons_own_write_request_keeps_writes_on(tmp_path):
         ]
     )
     h = harness(tmp_path, model, bridge=bridge, input_kw={"write_intent": True})
-    cid = h.conversation(categories=["market", "alerts"])
+    cid = h.conversation(categories=["calendars", "alerts"])
     _turn(h, cid, "Read the news on AAA and set an alert above 12")
-    assert "create_price_alert" in [n for n, _ in bridge.calls]
+    # not locked by the news: the alert goes to the person's confirm as usual
+    meta = _final(h, cid, "create_price_alert")
+    assert meta["status"] == "waiting"
     assert EXTERNAL_WRITE.startswith("Not run: ")
 
 
