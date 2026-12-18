@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from stonks.app.errors import AppError
-from stonks.app.serialize import UtcDatetime
+from stonks.app.serialize import UtcDatetime, UtcText
 
 
 class Camel(BaseModel):
@@ -836,7 +836,7 @@ class EvalCandidateView(Camel):
     model: str
     pass_rate: float
     tool_call_validity: float
-    run_at: str
+    run_at: UtcText
     passes: bool = Field(description="Scores no lower than the current default.")
     current: bool = Field(description="The default model now.")
 

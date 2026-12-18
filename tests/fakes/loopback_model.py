@@ -23,6 +23,9 @@ from typing import Any
 #: The failures it can play.
 SCENARIOS = ("stall_first", "stall_mid", "drop", "busy_503", "oom_500", "malformed")
 
+#: How long "drop" waits after its first words before the reset.
+DROP_AFTER_SECONDS = 0.5
+
 OOM = "model requires more system memory (12.4 GiB) than is available (6.1 GiB)"
 
 
@@ -83,6 +86,9 @@ class _Handler(BaseHTTPRequestHandler):
                 self._stream_head()
                 self.wfile.write(_sse({"role": "assistant", "content": "The price"}))
                 self.wfile.flush()
+                # Let the client read the first words: a reset throws away
+                # bytes still unread, and the test checks the partial is kept.
+                stop.wait(DROP_AFTER_SECONDS)
                 # a reset, not a clean end: the server died mid-answer
                 linger = struct.pack("hh" if os.name == "nt" else "ii", 1, 0)
                 self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, linger)

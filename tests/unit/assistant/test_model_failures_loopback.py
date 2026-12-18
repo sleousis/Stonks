@@ -42,7 +42,8 @@ def test_a_model_failure_ends_plainly_with_valid_history(tmp_path, scenario, cod
             model,
             base_url=url,
             first_byte_timeout_seconds=0.5,
-            idle_timeout_seconds=0.5,
+            # "drop" pauses before its reset so the partial is read: no idle cut
+            idle_timeout_seconds=5.0 if scenario == "drop" else 0.5,
         )
         cid = h.conversation()
 
