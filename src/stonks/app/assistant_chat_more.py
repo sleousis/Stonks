@@ -202,14 +202,17 @@ class ChatExtrasMixin:
         from stonks.assistant import catalog, guard
 
         require(principal, Permission.READ)
+        with self._ctx.state() as state:
+            gate = guard.gate_for(state, principal.user_id, self.config.envelope)
         categories: tuple[str, ...] = ()
         research_only = False
         if body.conversation_id:
             conv = self._owned(principal, body.conversation_id)
-            categories = tuple(conv.tool_categories)
+            # the categories a request carries now, after the schema budget
+            categories = catalog.effective_categories(
+                conv.tool_categories, order_tools=gate.order_tools
+            )
             research_only = conv.research_only or conv.mode == "research"
-        with self._ctx.state() as state:
-            gate = guard.gate_for(state, principal.user_id, self.config.envelope)
         research_only = research_only or gate.research_only
         bridge = self._bridge(principal)
         try:
