@@ -1,0 +1,357 @@
+// The map: ruled lanes on a sunk ground, blocks as raised sheets with a
+// hairline edge and no shadow, wires as hairlines under them. Cobalt marks
+// only the open block, its wires and the Add buttons (actions). Nothing
+// moves but a short fade of the wires; reduced motion turns it off.
+
+:host {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: var(--space-1);
+}
+
+.tool {
+  width: var(--touch-min);
+  padding: 0;
+
+  svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+  }
+}
+
+.zoom-figure {
+  min-width: 3.5ch;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.frame {
+  position: relative;
+  overflow: auto;
+  max-height: max(28rem, calc(100dvh - var(--header-h, 0px) - 15rem));
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--sunk);
+  overscroll-behavior: contain;
+  scrollbar-color: var(--rule-control) transparent;
+  scrollbar-width: thin;
+}
+
+.stage {
+  position: relative;
+}
+
+.wires {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.lane-rule {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+
+.wire {
+  fill: none;
+  stroke: var(--rule-control);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  transition:
+    stroke var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+
+  &[data-state='lit'] {
+    stroke: var(--accent);
+    stroke-width: 1.75;
+  }
+
+  &[data-state='dim'] {
+    opacity: 0.3;
+  }
+}
+
+// Many connections: they step back until a block is picked, so the blocks lead.
+.dense .wire:not([data-state='lit']) {
+  opacity: 0.45;
+}
+
+.dense .wire[data-state='dim'] {
+  opacity: 0.2;
+}
+
+.port {
+  fill: var(--raise);
+  stroke: var(--rule-control);
+  stroke-width: 1.25;
+  transition: opacity var(--dur-fast) var(--ease-out);
+
+  &[data-state='lit'] {
+    fill: var(--accent);
+    stroke: var(--accent);
+  }
+
+  &[data-state='dim'] {
+    opacity: 0.3;
+  }
+}
+
+.lanes,
+.blocks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lane {
+  position: absolute;
+  top: 0;
+  height: 100%;
+}
+
+.lane-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5) 0;
+}
+
+.lane-number {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--rule-control);
+  border-radius: 50%;
+  background: var(--raise);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.lane-words {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lane-name {
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  line-height: 22px;
+}
+
+.lane-hint {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.node {
+  position: absolute;
+}
+
+// Every block is the same size, so the layout never has to measure words.
+// The full sentence is in its settings and read out to a screen reader.
+.block {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--raise);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+
+  &:hover,
+  &.lit {
+    border-color: var(--rule-control);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  &.selected {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  &[data-state='not_used'] {
+    border-style: dashed;
+    background: color-mix(in srgb, var(--raise) 55%, var(--sunk));
+
+    .block-name,
+    .block-sentence {
+      color: var(--muted);
+    }
+  }
+}
+
+// The name may take two lines, the sentence what is left, the state the foot.
+.block-name {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  max-height: calc(2 * 1.3em);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.block-sentence {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  max-height: calc(2 * 1.4em);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.block-state {
+  align-self: end;
+}
+
+.add-btn {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border: 1px dashed var(--rule-control);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+
+  span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+  }
+
+  &:hover,
+  &.open {
+    border-style: solid;
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.sells {
+  position: absolute;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+
+  &.never {
+    color: var(--ink);
+    font-weight: var(--weight-medium);
+  }
+}
+
+.sells-mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  transform: translateY(1px);
+}
+
+// The phone map: lanes one under the other, the page scrolls rather than
+// the frame, and a block reads as one line of name and one of sentence.
+.frame.down {
+  max-height: none;
+  overflow: hidden;
+
+  .lane-head {
+    padding: var(--space-4) var(--space-3) 0;
+  }
+
+  .block-name,
+  .block-sentence {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+
+  .block-name {
+    max-height: 1.3em;
+  }
+
+  .block-sentence {
+    max-height: 1.4em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wire,
+  .port,
+  .block,
+  .add-btn {
+    transition: none;
+  }
+}
