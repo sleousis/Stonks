@@ -19,7 +19,7 @@ UPDATE users SET must_change_password = 1
  WHERE kind = 'human' AND origin = 'admin' AND id <> 'usr_owner'
    AND password_hash IS NOT NULL AND last_login_at IS NULL AND deleted_at IS NULL;
 
-CREATE TABLE account_tokens_122 (
+CREATE TABLE account_tokens_124 (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     purpose     TEXT NOT NULL CHECK (purpose IN
@@ -30,15 +30,15 @@ CREATE TABLE account_tokens_122 (
     used_at     TEXT,
     revoked_at  TEXT
 );
-INSERT INTO account_tokens_122
+INSERT INTO account_tokens_124
     SELECT id, user_id, purpose, token_hash, created_at, expires_at, used_at, revoked_at
       FROM account_tokens;
 DROP INDEX IF EXISTS idx_account_tokens_user;
 DROP TABLE account_tokens;
-ALTER TABLE account_tokens_122 RENAME TO account_tokens;
+ALTER TABLE account_tokens_124 RENAME TO account_tokens;
 CREATE INDEX IF NOT EXISTS idx_account_tokens_user ON account_tokens(user_id, purpose);
 
-CREATE TABLE account_emails_122 (
+CREATE TABLE account_emails_124 (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id          TEXT REFERENCES users(id) ON DELETE CASCADE,
     purpose          TEXT NOT NULL CHECK (purpose IN
@@ -55,11 +55,11 @@ CREATE TABLE account_emails_122 (
     created_at       TEXT NOT NULL,
     sent_at          TEXT
 );
-INSERT INTO account_emails_122
+INSERT INTO account_emails_124
     SELECT id, user_id, purpose, to_address, subject, body_sealed, status, attempts,
            next_attempt_at, last_error, created_at, sent_at
       FROM account_emails;
 DROP INDEX IF EXISTS idx_account_emails_due;
 DROP TABLE account_emails;
-ALTER TABLE account_emails_122 RENAME TO account_emails;
+ALTER TABLE account_emails_124 RENAME TO account_emails;
 CREATE INDEX IF NOT EXISTS idx_account_emails_due ON account_emails(status, next_attempt_at);
