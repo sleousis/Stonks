@@ -151,6 +151,25 @@ def _capable(setting: Any, name: str, reported: frozenset[str]) -> bool:
     return name in reported
 
 
+def declared_capabilities(cfg: AssistantConfig) -> CapabilitiesView:
+    """What the chat may offer on a server Stonks does not probe (an OpenAI
+    endpoint such as Strata, vLLM or a llama.cpp server): a setting forced
+    on or off wins, else the catalog entry of the default model says. A
+    model outside the catalog offers tools only."""
+    spec = cfg.find(cfg.model)
+
+    def declared(setting: Any, supported: bool) -> bool:
+        if setting is True or setting is False:
+            return bool(setting)
+        return spec is not None and supported
+
+    return CapabilitiesView(
+        tools=cfg.tools is not False,
+        vision=declared(cfg.vision, spec.supports_vision if spec else False),
+        thinking=declared(cfg.thinking, spec.supports_thinking if spec else False),
+    )
+
+
 #: A chat is named by this many words of its first message until the model
 #: titles it, and when the model title fails (CHAT-FAIL-29).
 FALLBACK_TITLE_WORDS = 6
@@ -443,10 +462,14 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         is_admin = principal.role.value == "admin"
         info = await self._model_info()
         warnings: list[StatusWarningView] = []
-        caps = CapabilitiesView(
-            tools=cfg.tools is not False,
-            vision=cfg.vision is True,
-            thinking=cfg.thinking is True,
+        caps = (
+            declared_capabilities(cfg)
+            if info is None  # OpenAI endpoints are not probed
+            else CapabilitiesView(
+                tools=cfg.tools is not False,
+                vision=cfg.vision is True,
+                thinking=cfg.thinking is True,
+            )
         )
         reachable = cfg.enabled and info is None  # OpenAI endpoints are not probed
         loaded = False
