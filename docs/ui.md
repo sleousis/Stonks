@@ -325,6 +325,31 @@ The result views live in `shared/lab-results/`: `<app-backtest-result>`,
 checks) and `<app-figure-grid>`. The Lab page and Studio's backtest and lab
 panels both use them.
 
+A rule strategy's result carries a `summary` from the server
+(`stonks.app.flow_result`), and both views then show it with
+`<app-flow-result>`. Use that component for every result of a rule strategy
+or a flow. It has one order on every screen size:
+
+1. One verdict sentence (`flow-words.ts` has the English and Greek for each
+   code, and the API's own sentence stands in for a code it does not know).
+2. One chart: the strategy, holding the same stocks, and the benchmark, all
+   from 100.
+3. Three figures: made, worst drop, finished trades. The first two name what
+   holding did.
+4. The newest trades, 5 at first.
+5. How often it was checked, how many numbers can be tuned, the last day of
+   data, each with a help tip, and the line that says it is simulated.
+6. One next step with its reason. The page passes the steps it has a button
+   for (`[actions]`) and gets the tapped one (`(act)`). A page with a step of
+   its own projects it as `next-step` and sets `[ownNext]`, so there is never a
+   second one.
+7. More figures: each yearly figure beside both ways of holding, then what
+   the page projects as `more`.
+
+Under 30 finished trades or under a year the yearly return, the Sharpe and
+the win rate read "Too few trades to judge". The server leaves them out of
+every result, so an older page or a script never shows them either.
+
 The API sends non-finite figures (a Sharpe with no variance, a payoff ratio
 with no losing trades) as `null`. Show them as **n/a**, never 0 or a dash:
 `formatMetric(key, value)` and `metricLabel(key)` in `shared/metrics.ts` do
@@ -367,10 +392,14 @@ from sending one (REQ-LAB-DATA-17):
   window that ends the day before the lockbox: the simple test, the Lab run
   tab, Sweeps, a factor's lab run and Studio's Test tab. The start comes
   from `GET /api/lab/lockbox`. Until it answers, 12 months stand in.
-- Studio's Test tab has one window for the backtest and the lab run. The
-  backtest reads up to today. The lab run ends the day before the lockbox,
-  and the setup says so. One window keeps the form short, and the backtest
-  still sees the recent months.
+- Studio's Test tab has one window for the backtest and the lab run. Both end
+  at the strategy's practice end (REQ-FLOW-HONEST-7), and the setup says so.
+  `<app-practice-note>` (`pages/studio/practice-note.ts`) shows that day, how
+  often the strategy was checked, and moves the day forward. A draft in
+  Python has no practice end: its backtest reads up to today and its lab run
+  ends the day before the lockbox.
+- A result of a rule strategy says where it stopped and how often the
+  strategy was checked (`<app-flow-result>` in `shared/lab-results`).
 - A window that reaches into the lockbox shows a note next to the window
   (`<app-lockbox-note>`, `pages/lab/lockbox-note.ts`) with an
   **End on** button that names the day before the lockbox. The run is held
@@ -867,13 +896,32 @@ top of Settings, System. It reads `GET /api/settings/system` through
   Results and Playbooks. The calendar is a month grid of radius 4 squares,
   Monday first, tinted up soft or down soft by the day's realised P&L, with
   the week's total at the end of each row and the months listed beside it.
+  A day opens its closed trades in a sheet (`journal-day-sheet.ts`). On a
+  phone the week column goes, so each day is at least 44px, and the week
+  totals are a list under the grid.
   Results group by filter pills, and playbooks show as chips. A review (tags, mistakes, playbook,
-  followed or broke the plan, a note) needs `portfolio.manage`. See
+  followed or broke the plan, a note) needs `portfolio.manage`. Tags and
+  mistakes used before are pills to tap (`label-picks.ts`), the review field
+  grows with its text (`appGrowText`), and on a phone Save stays above the
+  bottom nav or the keyboard. With no trade yet, every view shows
+  `<app-first-trade>` with the next step. See
   [the journal](journal.md).
 - **Order tickets.** `ConfirmService.confirm({ ticket: { lines, side, live } })`
   shows a confirmation as an order ticket: `<app-side-tag>` (solid B, outlined
   S), mono figures and `<app-mode-stamp>` (grey PAPER, brass LIVE). A real
   trading run confirms this way. Brass means real money only.
+- **Viewers on the books pages.** Someone without `portfolio.manage` reads
+  every books page and its exports. Controls that write are left out, not
+  switched off: the day note, the review, the tax settings
+  (`tax-settings-view.ts`) and the lot picks show as text, and
+  `/connections/import` says why it is closed (`import-gate.page.ts`).
+- **Hidden money on the books pages.** Hide money amounts masks the calendar's
+  short figures, the axis of money and candle charts, the first stop on a
+  chart, amounts in the books history and amounts written in notes and
+  reviews. Percentages and R stay.
+- **Small tables on a phone.** A hand-built table uses `cards.stack`
+  (`styles/_money-cards.scss`): the name and the `.card-money` cell on the
+  first line, the rest below with their labels.
 - **Stamps on money pages.** Every books page (Journal, Insights, Risk, Cash
   flows, Behaviour, Tax) puts `<app-book-stamp stamp />` in its page header,
   beside the H1. It shows the shown portfolio's PAPER, BROKER PAPER, LIVE or
@@ -991,6 +1039,13 @@ flowchart LR
   Saving or Saved. A save that fails keeps your edits on the page, says why
   and offers Retry. It also tries again at the next edit. Rename changes the
   name.
+- **Two places at once.** Each save names the revision it started from
+  (`base_revision`). When the draft was changed somewhere else since, nothing
+  is saved (409 `draft_moved`), your edits stay on the page, and you pick
+  **Keep mine as a copy** (a new draft that keeps the count of checks) or
+  **Open the newer one**.
+- **No figures while editing.** An edit never starts a test. A result on the
+  Test tab that ran on older rules says so above it.
 - **Why it should work.** The first lab run of a draft asks for a hypothesis
   of at least 20 characters (P1, `#t-hypothesis` on the Test tab). It is
   saved with the rules (`RuleSpec.hypothesis`), recorded with each lab run and
@@ -1007,13 +1062,19 @@ flowchart LR
 - **Keyboard.** An edit that swaps or removes the control in use moves focus
   to the nearest one. Dialogs give focus back to the button that opened them,
   also when it was switched off while the go-live check loaded.
-- **No trades.** A backtest whose buy rule was never true says so in one
-  line and what to try: more tickers, a longer window or a looser rule.
+- **No trades.** A backtest whose buy rule was never true says why, and
+  its next step is to loosen the strictest buy rule.
 - **Ship.** The owner of a draft puts it on trial (`strategy.trial`, paper
   only), after a confirm that says three things: later edits do not change the
   strategy, everyone on this install will see its name, rules and results, and
   approval will need a lab run with the Full tests (the promotion suite),
-  because it starts with no robustness reports.
+  because it starts with no robustness reports. Before that the tab names up
+  to 5 stocks the daily trading run does not trade
+  (`GET /api/studio/drafts/{id}/trial-check`). On trial it says when the next
+  trading run is, where its trades show and how to get its signals as alerts.
+- **Follow.** The follow panel says when the picked portfolio ignores the
+  strategy's own stops and sizing, and when its score is not on one scale with
+  the other strategies there (`GET /api/subscriptions/notes`).
   The tab then says it is on trial and offers Approve, Open the strategy and
   See its trial results. The owner approves it and steps it back there, as on
   the strategy page (a reason, the go-live check, a hold to confirm).
@@ -1748,7 +1809,8 @@ flowchart LR
 | `<app-partial-note>` | `shared/ui/states.ts` | "2 of 5 did not load: AAA.US, BBB.US." with Try again: a short result is never silent |
 | `<app-halt-note>`, `HaltStateService.holding()`, `haltBlockedText()` | `shared/ui/halt-note.ts`, `core/halts/` | The halt at the top of a page that can act on the portfolio, and the same words beside an action it turns off |
 | `firstRunText()` | `core/schedule/first-run.ts` | When a portfolio with no P&L gets its first figures |
-| `<app-no-book>`, `bookState()` | `shared/ui/no-book.ts` | A money page for someone with no portfolio |
+| `<app-no-book>`, `bookState()` | `shared/ui/no-book.ts` | A money page for someone with no portfolio. `importCsv` adds Import a CSV, as the books pages do |
+| `<app-first-trade>` | `shared/ui/first-trade.ts` | A page that fills in with the first trade: follow a strategy, place an order or import a CSV |
 | `<app-orders-tabs>` | `pages/orders/orders-tabs.ts` | Three tabs that fit a phone: Orders, New order and Fills. Rebalance is a header button, See trading runs a link above the list, status filters are pills, and Trade costs and Journal are tabs of the Trade workspace |
 | `<app-segmented>` | `shared/ui/segmented.ts` | One choice out of a few. `emphasis="strong"` fills the picked option solid, for Buy or Sell and the order type on the manual ticket |
 | `<app-copy-button>`, `copyText()`, `downloadText()` | `shared/ui/copy-button.ts` | Copy with a visible message when the clipboard is blocked |

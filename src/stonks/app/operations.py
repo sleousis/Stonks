@@ -31,6 +31,7 @@ from stonks.insights.models import ReturnFigure
 from stonks.insights.returns import mwr, mwr_is_annualized, net_flows, twr
 from stonks.production.halts import HEALTH_ACTOR, read_health, run_health
 from stonks.production.health import HealthCheck
+from stonks.production.live.stamp import BookStamps
 from stonks.production.pnl import PnlRow, load_corrections, load_pnl, stale_as_of
 from stonks.production.pnl_costs import cost_split
 from stonks.production.universe import EmptyUniverseError, production_tickers
@@ -89,6 +90,9 @@ class PnlSeries(BaseModel):
     rows: list[PnlRowView]
     #: The portfolio's base currency (real portfolios only, roadmap 20.5).
     base_currency: str | None = None
+    #: The book trades real money (LIVE); false is paper money (PAPER).
+    #: ``None`` for a shadow book, which is never money (CHAT-GENUI-7).
+    live: bool | None = None
     #: ``rows`` revalued in the base currency: cash as is, each holding at
     #: that day's close and FX rate. ``None`` for shadow books, or when a
     #: held currency has no FX rate on some day (see ``fx_missing``).
@@ -423,6 +427,7 @@ class OperationsService:
                 value_change=_value_change(points, flows) if not flow_missing else None,
             )
             corrections = load_corrections(state, portfolio_id, since=since)
+            live = BookStamps(state, self._ctx.settings).live(portfolio_id)
         base_rows, missing, fx_as_of = self._base_rows(snapshots, base, since)
         if flow_missing:
             missing = sorted({*missing, flow_missing})
@@ -433,6 +438,7 @@ class OperationsService:
             strategy_id=None,
             rows=[_pnl_view(r) for r in rows],
             base_currency=base,
+            live=live,
             base_rows=base_rows,
             fx_missing=missing,
             net_flows=net_flows(points, flows),

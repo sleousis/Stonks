@@ -8,7 +8,7 @@ import {
   OTHER_DATES,
   sharpeWithTries,
 } from '../../shared/lab-results/compare-results';
-import { benchmarkName, numOrNa, pctOrNa } from '../../shared/lab-results/result-figures';
+import { TOO_FEW, benchmarkName, numOrNa, pctOrNa } from '../../shared/lab-results/result-figures';
 import { settingLabel, settingText } from '../../shared/lab-results/trial-settings';
 import { intervalWord } from './rule-spec';
 import { type SpecLine, specLines } from './spec-words';
@@ -72,6 +72,11 @@ export function backtestSide(x: DraftBacktest): CompareSide {
   };
 }
 
+/** A yearly figure or a Sharpe, unless the trades are too few to judge (REQ-FLOW-HONEST-10). */
+function judged(r: BacktestResult, text: () => string): string {
+  return r.summary?.judged === false ? t(TOO_FEW) : text();
+}
+
 /** The figures, the rules and the test setup of two backtests of one draft. */
 export function backtestGroups(a: DraftBacktest, b: DraftBacktest, tries: number): CompareGroup[] {
   const row = (label: string, value: (r: BacktestResult) => string, help?: string): CompareRow => ({
@@ -97,13 +102,13 @@ export function backtestGroups(a: DraftBacktest, b: DraftBacktest, tries: number
       title: msg('Results'),
       rows: [
         row(msg('Total return'), (r) => pctOrNa(r.final_return, true), 'total_return'),
-        row(msg('Yearly return'), (r) => pctOrNa(r.cagr, true), 'cagr'),
-        row('Sharpe', (r) => sharpeWithTries(r.sharpe, tries), 'sharpe'),
+        row(msg('Yearly return'), (r) => judged(r, () => pctOrNa(r.cagr, true)), 'cagr'),
+        row('Sharpe', (r) => judged(r, () => sharpeWithTries(r.sharpe, tries)), 'sharpe'),
         row(msg('Worst drop'), (r) => pctOrNa(r.max_drawdown), 'max_drawdown'),
         row(msg('Trades'), (r) => numOrNa(r.trade_count, 0)),
         row(
           msg('Yearly return over the benchmark'),
-          (r) => pctOrNa(r.benchmark?.excess_cagr, true),
+          (r) => judged(r, () => pctOrNa(r.benchmark?.excess_cagr, true)),
           'excess_cagr',
         ),
       ],

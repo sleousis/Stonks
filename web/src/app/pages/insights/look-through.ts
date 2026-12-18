@@ -165,8 +165,8 @@ export function lookThroughRows(
                       <span class="detail">{{ r.detail }}</span>
                     }
                   </th>
-                  <td class="num">{{ money(r.value) }}</td>
-                  <td class="num weight">{{ pct(r.weight) }}</td>
+                  <td class="num card-money">{{ money(r.value) }}</td>
+                  <td class="num weight" [attr.data-label]="'Weight' | t">{{ pct(r.weight) }}</td>
                 </tr>
               }
             </tbody>
@@ -198,6 +198,11 @@ export function lookThroughRows(
     </section>
   `,
   styles: `
+    @use 'money-cards' as cards;
+
+    .rows {
+      @include cards.stack;
+    }
     :host {
       display: block;
       min-width: 0;

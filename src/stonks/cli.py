@@ -1071,7 +1071,7 @@ def registry_show(strategy_id: str) -> None:
         for col in ("test_id", "passed", "metrics"):
             rtable.add_column(col)
         for r in reports:
-            rtable.add_row(r.test_id, "yes" if r.passed else "no", str(dict(r.metrics)))
+            rtable.add_row(r.test_id, _passed_word(r), str(dict(r.metrics)))
         console.print(rtable)
     finally:
         state.close()
@@ -2157,6 +2157,26 @@ _BENCHMARK = typer.Option(
 )
 
 
+def _passed_word(report: Any) -> str:
+    """The "passed" cell of a survival report."""
+    return "not needed" if report.not_needed else "yes" if report.passed else "no"
+
+
+def _print_check(check: Any) -> None:
+    """Say where a rule strategy's window was cut and how often it was
+    checked (REQ-FLOW-HONEST-7, -14)."""
+    if check is None:
+        return
+    if check.asked_end is not None:
+        console.print(
+            f"[yellow]The window ends on {check.practice_end}, not {check.asked_end}: "
+            "later months are kept back for the final check.[/yellow]"
+        )
+    if check.data_changed:
+        console.print("Data changed since you last saw this test.")
+    console.print(f"checks of this strategy so far: {check.n_checks}")
+
+
 def _validated_strategy(strategy: str, params: str) -> tuple[type, dict]:
     import json
 
@@ -2415,6 +2435,7 @@ def lab_run(
     from stonks.app.serialize import to_jsonable
     from stonks.app.strategies import StrategyRef
     from stonks.core.interval import Interval
+    from stonks.strategies.rules.meaning import rule_inside
 
     # -- validate everything before touching the lake ------------------------
     strategy_cls, pinned = _validated_strategy(strategy, params)
@@ -2511,7 +2532,12 @@ def lab_run(
     except ValueError as exc:  # pydantic ValidationError is a ValueError
         raise typer.BadParameter(str(exc)) from None
 
-    opening = _cli_lockbox(settings, end_d, open_lockbox)
+    if open_lockbox is not None:
+        request = request.model_copy(update={"open_lockbox_reason": open_lockbox})
+    # A rule strategy's window is cut at its practice end, not refused
+    # (REQ-FLOW-HONEST-7).
+    cuts = open_lockbox is None and rule_inside(strategy_cls, pinned) is not None
+    opening = None if cuts else _cli_lockbox(settings, end_d, open_lockbox)
     ensure_source = None
     if ensure_data:
         from stonks.universes import commands as universe_commands
@@ -2528,8 +2554,6 @@ def lab_run(
                 running.refuse(f"it fetches missing bars from {DEFAULT_SOURCE_ID}: omit --source")
             body = request.model_dump(mode="json", exclude_none=True)
             body["strategy"]["params"] = pinned
-            if open_lockbox is not None:
-                body["open_lockbox_reason"] = open_lockbox
             running.job("/api/lab/runs", body, what="lab run")
         return
     _record_cli_lockbox(settings, opening, [class_path], start_d, end_d)
@@ -2562,6 +2586,7 @@ def lab_run(
         lake.close()
         state.close()
     result, registered_id = execution.result, execution.registered_id
+    _print_check(execution.check)
     preflight = execution.view().preflight
     for issue in preflight.issues if preflight else []:
         console.print(f"[yellow]preflight {issue.severity} [{issue.code}][/yellow] {issue.message}")
@@ -2571,7 +2596,7 @@ def lab_run(
         table.add_column(col)
     for rep in result.survival_reports:
         metrics = ", ".join(f"{k}={v:.4g}" for k, v in sorted(rep.metrics.items()))
-        table.add_row(rep.test_id, "yes" if rep.passed else "no", metrics)
+        table.add_row(rep.test_id, _passed_word(rep), metrics)
     console.print(f"run: {result.run_id}")
     console.print(f"best params: {dict(result.best_params)}")
     console.print(
@@ -2579,7 +2604,9 @@ def lab_run(
         f"[{result.n_trials_run} trials, {result.n_trials_class} for this class]"
     )
     console.print(table)
-    if execution.benchmark is not None:
+    if execution.summary is not None:
+        console.print(execution.summary.verdict.message, markup=False, highlight=False)
+    if execution.benchmark is not None and (execution.summary is None or execution.summary.judged):
         s = execution.benchmark.stats
         console.print(
             f"vs {execution.benchmark.curve.name} (validation): "
@@ -2616,6 +2643,7 @@ def lab_run(
                 {
                     "test_id": rep.test_id,
                     "passed": rep.passed,
+                    "not_needed": rep.not_needed,
                     "metrics": dict(rep.metrics),
                     "notes": rep.notes,
                 }
@@ -2780,6 +2808,8 @@ def lab_sweep(
         )
     except ValueError as exc:  # pydantic ValidationError is a ValueError
         raise typer.BadParameter(str(exc)) from None
+    if open_lockbox is not None:
+        request = request.model_copy(update={"open_lockbox_reason": open_lockbox})
     parallel = _parallel_settings(settings, workers)
     try:
         lake = _open_lake(settings.lake.path)
@@ -2792,8 +2822,6 @@ def lab_sweep(
                 )
             body = request.model_dump(mode="json", exclude_none=True, exclude={"strategy"})
             body["strategies"] = sorted({t.strategy_id for t in tasks})
-            if open_lockbox is not None:
-                body["open_lockbox_reason"] = open_lockbox
             running.job("/api/lab/sweeps", body, what="lab sweep")
         return
     console.print(
@@ -3154,6 +3182,7 @@ def _write_tear_sheet(
         TearSheetWindow,
         render_backtest_tear_sheet,
         tear_sheet_request,
+        tear_sheet_sender,
     )
 
     try:
@@ -3173,7 +3202,10 @@ def _write_tear_sheet(
     try:
         request = tear_sheet_request(context, target, window)
         html = render_backtest_tear_sheet(
-            context, request, CatalogService(default_strategy_sources())
+            context,
+            request,
+            CatalogService(default_strategy_sources()),
+            sender=tear_sheet_sender(context, target),
         )
     except AppError as exc:
         raise typer.BadParameter(str(exc), param_hint="--backtest") from None

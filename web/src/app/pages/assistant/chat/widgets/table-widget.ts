@@ -1,13 +1,23 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 import type { Widget } from '../../../../api/assistant-events';
-import { formatMoney, formatNumber } from '../../../../core/format/format';
+import { formatMoney, formatNumber, formatPercent } from '../../../../core/format/format';
 import { MdTable } from '../../../../shared/markdown/md-table';
 import type { MdCell } from '../../../../shared/markdown/markdown-renderer';
 import { escapeHtml } from '../../../../shared/markdown/sanitize';
 import { asPnl, asTable, type Cell } from './widget-data';
 import { WIDGET_STYLES } from './widget-styles';
-import { t } from '../../../../core/i18n/translate';
+import { msg, t } from '../../../../core/i18n/translate';
+
+/** Column words of a positions widget, keyed by the server's field (CHAT-GENUI-2). */
+const POSITION_HEADS: Record<string, string> = {
+  ticker: msg('Ticker'),
+  quantity: msg('Quantity'),
+  price: msg('Price'),
+  market_value: msg('Market value'),
+  weight: msg('Weight'),
+  unrealized_pnl: msg('Unrealized P&L'),
+};
 
 function cell(v: Cell): MdCell {
   const text = v === null ? '–' : typeof v === 'number' ? formatNumber(v) : v;
@@ -60,7 +70,19 @@ export class TableWidget {
     }
     const table = asTable(w.data);
     if (!table) return null;
-    return { head: table.columns.map((c) => cell(c)), rows: table.rows.map((r) => r.map(cell)) };
+    if (w.kind !== 'positions')
+      return { head: table.columns.map((c) => cell(c)), rows: table.rows.map((r) => r.map(cell)) };
+    const weight = table.columns.indexOf('weight');
+    return {
+      head: table.columns.map((c) => cell(POSITION_HEADS[c] ? t(POSITION_HEADS[c]) : c)),
+      rows: table.rows.map((r) =>
+        r.map((v, i) => {
+          if (i !== weight || typeof v !== 'number') return cell(v);
+          const text = formatPercent(v);
+          return { html: escapeHtml(text), text };
+        }),
+      ),
+    };
   });
 }
 

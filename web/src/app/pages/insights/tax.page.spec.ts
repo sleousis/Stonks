@@ -101,6 +101,7 @@ describe('TaxPage', () => {
   const reads: string[] = [];
   const reloadPortfolios = vi.fn().mockResolvedValue(undefined);
   let current: { kind: string; trading: string; live_stage?: string } | null;
+  let selected: string | null;
 
   beforeEach(() => {
     allowed = true;
@@ -113,6 +114,7 @@ describe('TaxPage', () => {
     reads.length = 0;
     reloadPortfolios.mockClear();
     current = null;
+    selected = 'pf_1';
     TestBed.configureTestingModule({
       providers: [
         ...provideApi(),
@@ -121,7 +123,7 @@ describe('TaxPage', () => {
         {
           provide: PortfolioContextService,
           useValue: {
-            selectedId: () => 'pf_1',
+            selectedId: () => selected,
             current: () => current,
             live: () => false,
             state: () => 'ready',
@@ -386,11 +388,18 @@ describe('TaxPage', () => {
     expect(localDay(new Date(2026, 0, 5))).toBe('2026-01-05');
   });
 
-  it('disables changes for people who may not manage the portfolio', async () => {
+  it('shows a viewer the settings as text, with no control (REQ-BOOKS-ROLE-2)', async () => {
     allowed = false;
     await render();
-    expect(el.querySelector<HTMLInputElement>('#tax-base')!.disabled).toBe(true);
-    expect(saveButton().disabled).toBe(true);
+    expect(el.querySelector('form')).toBeNull();
+    expect(saveButton()).toBeUndefined();
+    const facts = el.querySelector('app-tax-settings-view')!.textContent ?? '';
+    expect(facts).toContain('USD');
+    expect(facts).toContain('United States');
+    expect(facts).toContain('Oldest first (FIFO)');
+    expect(facts).toContain('Wash sale adjustment');
+    // The yearly files are reading, so they stay.
+    expect(el.textContent).toContain('Realized gains CSV');
   });
 
   it('offers this year and the five before it', () => {
@@ -398,6 +407,15 @@ describe('TaxPage', () => {
       2026, 2025, 2024, 2023, 2022, 2021,
     ]);
   });
+  it('asks for no estimate before a portfolio is known', async () => {
+    selected = null;
+    fixture = TestBed.createComponent(TaxPage);
+    fixture.detectChanges();
+    await tick(5);
+    const asked = http.match(() => true).map((r) => r.request.url.split('?')[0]);
+    expect(asked).not.toContain('/api/tax/year');
+  });
+
   it('shows the tax owed this year', async () => {
     await render();
     const card = el.querySelector('app-tax-year-card')!;

@@ -42,6 +42,7 @@ import { currencyChoices } from './currencies';
 import { InsightsNav } from './insights-nav';
 import { isReadOnly } from '../../shared/ui/portfolio-picker';
 import { LotPicks } from './lot-picks';
+import { TaxSettingsReadOnly } from './tax-settings-view';
 import { TaxYearCard } from './tax-year-card';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -130,6 +131,7 @@ export function changePoints(change: TaxSettingsChangeView): string[] {
     Segmented,
     PermissionNote,
     LotPicks,
+    TaxSettingsReadOnly,
     TaxYearCard,
     LoadingState,
     ErrorState,
@@ -151,6 +153,7 @@ export function changePoints(change: TaxSettingsChangeView): string[] {
 
     @if (book() === 'none') {
       <app-no-book
+        importCsv
         [message]="'Tax settings and yearly files show here once you have a portfolio.' | t"
       />
     } @else {
@@ -174,6 +177,8 @@ export function changePoints(change: TaxSettingsChangeView): string[] {
               />
             } @else if (!settings.hasValue()) {
               <app-loading-state [label]="'Loading the tax settings' | t" [rows]="4" />
+            } @else if (!canManage()) {
+              <app-tax-settings-view [settings]="settings.value()" />
             } @else {
               <form class="form-grid" (submit)="$event.preventDefault(); save()" novalidate>
                 @if (locked()) {
