@@ -1897,6 +1897,8 @@ uv run stonks options chain AAPL.US --as-of 2025-06-02                          
 uv run stonks options backtest vertical_spread --underlyings AAPL.US --start 2025-01-01 --end 2025-12-31
 ```
 
+Each backtest is a trial in the lab's trial ledger and prints its run id. `uv run stonks lab verify <run id>` backtests it again from its manifest and says whether the chains, the bars or the score changed. The result also shows buy and hold of the underlyings over the same days.
+
 EODHD serves US options as a separate Marketplace subscription (not part of All-In-One). `ingest` keeps strikes within 30% of spot and expiries within a year by default (`--strike-band`, `--max-expiry-days`). Each run writes one `ingest_runs` row of kind `options`, and a failed underlying is a soft fail.
 
 ## Live options

@@ -6,13 +6,16 @@ strategies and structures, draws a structure's expiry payoff, and runs an
 options backtest with its validation as a background job.
 
 Research only: nothing here places an order or writes to the lake. The
-job writes nothing but its own row.
+job writes its own row and one trial ledger run with its manifest
+(:mod:`stonks.options.reproduce`), so the deflated Sharpe counts every run
+of a strategy and ``stonks lab verify`` can rerun it. The result shows buy
+and hold of the underlyings beside it (:mod:`stonks.options.benchmark`).
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date
 from typing import Any, Literal, Self
 
@@ -29,11 +32,20 @@ from stonks.app.strategies import SurvivalReportView
 from stonks.core.options import OptionContract
 from stonks.core.progress import current, plan, step
 from stonks.fx.units import quote_units
+from stonks.lab.trials import LAB_RUN_STOPPED_MESSAGE, LabRunSpec, TrialLedger, TrialRecord
+from stonks.logging import get_logger
 from stonks.options.analytics import IvReason, analyze, shown_iv
+from stonks.options.benchmark import buy_and_hold
 from stonks.options.chain import ChainSnapshot, OptionQuote
 from stonks.options.covered_calls import covered_call_yield
 from stonks.options.payoff import MAX_DTE, PayoffLeg, payoff_structures, structure_payoff
 from stonks.options.pricing import default_model_for
+from stonks.options.reproduce import (
+    NO_CHECKS_MESSAGE,
+    OPTIONS_OBJECTIVE,
+    options_class_path,
+    options_manifest,
+)
 from stonks.options.risk import OptionRiskView, stress_grid
 from stonks.options.store import OptionStore, UnderlyingSummary
 from stonks.options.strategies import option_strategy_catalog
@@ -46,6 +58,8 @@ SYNTHETIC_SOURCE = "synthetic"
 #: The expiry a chain shows when none is asked for: nearest this many days.
 DEFAULT_CHAIN_DTE = 30
 MAX_UNDERLYINGS = 10
+
+_log = get_logger("stonks.app.options")
 
 Ticker = Field(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9._\-]+$")
 
@@ -279,6 +293,18 @@ class EquityPointView(BaseModel):
     value: float
 
 
+class OptionsBenchmarkView(BaseModel):
+    """Buy and hold of the underlyings over the same days, from the same
+    starting cash split evenly (REQ-ADV-OPTBT-11)."""
+
+    underlyings: list[str]
+    final_return: FiniteFloat = None
+    sharpe: FiniteFloat = None
+    max_drawdown: FiniteFloat = None
+    cagr: FiniteFloat = None
+    equity: list[EquityPointView]
+
+
 class OptionsBacktestView(BaseModel):
     strategy: str
     underlyings: list[str]
@@ -302,6 +328,16 @@ class OptionsBacktestView(BaseModel):
     validation: list[SurvivalReportView]
     #: ``passed`` when every check passed, ``not_run`` without validation.
     verdict: Literal["passed", "failed", "not_run"]
+    #: Buy and hold of the underlyings over the same days; null when they
+    #: have no price in the window.
+    benchmark: OptionsBenchmarkView | None = None
+    #: The trial ledger run this backtest is recorded as (``stonks lab
+    #: verify <lab_run_id>`` reruns it); null when the ledger could not be
+    #: written.
+    lab_run_id: str | None = None
+    #: Runs of this strategy in the ledger so far, this one included: the
+    #: deflated Sharpe check counts at least these.
+    trials: int | None = None
 
 
 # ---- helpers -------------------------------------------------------------------------
@@ -434,7 +470,16 @@ class OptionsService:
         self._runner = runner
         self._portfolio = portfolio
         if runner is not None:
-            runner.register(OPTIONS_BACKTEST_JOB, self._handle_backtest, restart="wait")
+            # Cooperative: the day loop checks for a cancel on every day
+            # (REQ-ADV-OPTBT-12). A drain waits for it: a rerun would count
+            # a second trial in the ledger.
+            runner.register(
+                OPTIONS_BACKTEST_JOB,
+                self._handle_backtest,
+                cancellable=True,
+                restart="wait",
+                parks=False,
+            )
 
     # ---- reads ---------------------------------------------------------------------
 
@@ -624,15 +669,17 @@ class OptionsService:
     def run_backtest(
         self, request: OptionsBacktestRequest, progress: JobContext | None = None
     ) -> OptionsBacktestView:
+        """Backtest ``request`` and run its validation checks. The run is one
+        trial of its strategy in the trial ledger, pre-registered with a
+        manifest before it starts (REQ-ADV-OPTBT-9, -10), and the deflated
+        Sharpe check counts every run of the strategy so far."""
         from stonks.backtest.options_engine import (
             OptionMarketData,
             OptionsBacktestConfig,
             OptionsBacktester,
         )
-        from stonks.options.validation import (
-            OptionValidationSettings,
-            validate_option_strategy,
-        )
+        from stonks.backtest.report import compute_report
+        from stonks.core.cancel import Cancelled
 
         cls = self._strategy(request)
         params = request.params or None
@@ -640,32 +687,57 @@ class OptionsService:
             data = OptionMarketData.from_lake(lake, request.underlyings, request.start, request.end)
             sources = OptionStore(lake).sources(request.underlyings, request.start, request.end)
             currency = price_currency(lake, request.underlyings)
+            manifest = options_manifest(
+                self._ctx.settings,
+                lake,
+                strategy=request.strategy,
+                params=request.params,
+                underlyings=request.underlyings,
+                start=request.start,
+                end=request.end,
+                cash=request.cash,
+            )
         config = OptionsBacktestConfig(
             start=request.start,
             end=request.end,
             underlyings=request.underlyings,
             initial_cash=request.cash,
         )
-        plan([("backtest", "Backtesting", 5), ("checks", "Running the validation checks", 5)])
-        with step("backtest", "Backtesting", weight=5, detail=request.strategy):
-            result = OptionsBacktester(cls(params), data, config).run()
-        reports: list[SurvivalReportView] = []
-        if request.validation:
-            with step("checks", "Running the validation checks", weight=5):
-                reports = [
-                    SurvivalReportView(
-                        test_id=r.test_id, passed=r.passed, metrics=dict(r.metrics), notes=r.notes
-                    )
-                    for r in validate_option_strategy(
-                        cls, params, data, config, OptionValidationSettings(n_trials=request.trials)
-                    )
-                ]
-        else:
-            current().child_status("checks", "skipped")
-        r = result.report
+        ledger = _OptionsLedgerRun(self._ctx, options_class_path(cls))
+        ledger.start(request, manifest, None if progress is None else progress.job_id)
+        try:
+            plan([("backtest", "Backtesting", 5), ("checks", "Running the validation checks", 5)])
+            with step("backtest", "Backtesting", weight=5, detail=request.strategy):
+                result = OptionsBacktester(cls(params), data, config).run()
+            r = result.report
+            trials = ledger.record(request, r.sharpe, r.n_bars, result.n_fills)
+            reports = self._validate(request, cls, params, data, config, trials)
+        except Cancelled:
+            ledger.stop()
+            raise
+        except BaseException as exc:
+            ledger.fail(exc)
+            raise
         verdict: Literal["passed", "failed", "not_run"] = (
             "not_run" if not reports else "passed" if all(x.passed for x in reports) else "failed"
         )
+        ledger.finish(verdict, request.params)
+        closes = data.adjusted or data.closes
+        held = buy_and_hold(closes, request.underlyings, r.equity_dates, request.cash)
+        benchmark = None
+        if held is not None:
+            b = compute_report("buy_and_hold", r.equity_dates, held)
+            benchmark = OptionsBenchmarkView(
+                underlyings=request.underlyings,
+                final_return=b.final_return,
+                sharpe=b.sharpe,
+                max_drawdown=b.max_drawdown,
+                cagr=b.cagr,
+                equity=[
+                    EquityPointView(date=d, value=v)
+                    for d, v in zip(r.equity_dates, held, strict=True)
+                ],
+            )
         return OptionsBacktestView(
             strategy=request.strategy,
             underlyings=request.underlyings,
@@ -688,10 +760,134 @@ class OptionsService:
             validation=reports,
             verdict=verdict,
             currency=currency,
+            benchmark=benchmark,
+            lab_run_id=ledger.run_id,
+            trials=trials,
         )
+
+    def _validate(
+        self,
+        request: OptionsBacktestRequest,
+        cls: type[OptionStrategy],
+        params: dict[str, Any] | None,
+        data: Any,
+        config: Any,
+        trials: int | None,
+    ) -> list[SurvivalReportView]:
+        """The validation checks, the deflated Sharpe deflated for the
+        ledger's trials of the strategy or the request's, the larger."""
+        from stonks.options.validation import (
+            OptionValidationSettings,
+            validate_option_strategy,
+        )
+
+        if not request.validation:
+            current().child_status("checks", "skipped")
+            return []
+        n_trials = max(request.trials, trials or 1)
+        with step("checks", "Running the validation checks", weight=5):
+            return [
+                SurvivalReportView(
+                    test_id=r.test_id, passed=r.passed, metrics=dict(r.metrics), notes=r.notes
+                )
+                for r in validate_option_strategy(
+                    cls, params, data, config, OptionValidationSettings(n_trials=n_trials)
+                )
+            ]
 
     def _handle_backtest(self, params: dict[str, Any], ctx: JobContext) -> OptionsBacktestView:
         return self.run_backtest(OptionsBacktestRequest.model_validate(params), progress=ctx)
+
+
+class _OptionsLedgerRun:
+    """One options backtest in the trial ledger (REQ-ADV-OPTBT-9). Best
+    effort: a ledger that cannot be written is logged and never fails the
+    backtest, and ``run_id`` stays ``None``."""
+
+    def __init__(self, context: AppContext, class_path: str) -> None:
+        self._ctx = context
+        self.class_path = class_path
+        self.run_id: str | None = None
+
+    def _write[T](self, what: str, fn: Callable[[TrialLedger], T]) -> T | None:
+        try:
+            with self._ctx.state() as state:
+                return fn(TrialLedger(state, self._ctx.settings.registry.artifacts_dir))
+        except Exception as exc:
+            _log.warning("options.ledger_failed", step=what, run_id=self.run_id, error=str(exc))
+            return None
+
+    def start(self, request: OptionsBacktestRequest, manifest: dict[str, Any], job_id: str | None):
+        spec = LabRunSpec(
+            strategy_class=self.class_path,
+            objective=OPTIONS_OBJECTIVE,
+            budget=1,
+            dataset={
+                "kind": "options",
+                "underlyings": list(request.underlyings),
+                "full_window": [request.start.isoformat(), request.end.isoformat()],
+                "cash": request.cash,
+            },
+            manifest=manifest,
+            job_id=job_id,
+        )
+        self.run_id = self._write("start", lambda ledger: ledger.start_run(spec))
+
+    def record(
+        self, request: OptionsBacktestRequest, sharpe: float, n_bars: int, fills: int
+    ) -> int | None:
+        """Store the run's one trial; returns the strategy's trials so far."""
+        run_id = self.run_id
+        if run_id is None:
+            return None
+        trial = TrialRecord(
+            trial_index=0, params=dict(request.params), score=sharpe, n_bars=n_bars, n_trades=fills
+        )
+
+        def write(ledger: TrialLedger) -> int:
+            ledger.record_trials(run_id, [trial])
+            return ledger.n_trials(self.class_path)
+
+        return self._write("record", write)
+
+    def finish(self, verdict: str, params: dict[str, Any]) -> None:
+        run_id = self.run_id
+        if run_id is None:
+            return
+        error = NO_CHECKS_MESSAGE if verdict == "not_run" else None
+        self._write(
+            "finish",
+            lambda ledger: ledger.finish_run(
+                run_id,
+                "pass" if verdict == "passed" else "fail",
+                error=error,
+                best_trial_index=0,
+                best_params=dict(params),
+            ),
+        )
+
+    def stop(self) -> None:
+        run_id = self.run_id
+        if run_id is not None:
+            self._write(
+                "stop",
+                lambda ledger: ledger.finish_run(run_id, "error", error=LAB_RUN_STOPPED_MESSAGE),
+            )
+
+    def fail(self, exc: BaseException) -> None:
+        run_id = self.run_id
+        if run_id is not None:
+            detail = f"{type(exc).__name__}: {exc}"
+            self._write(
+                "fail",
+                lambda ledger: ledger.finish_run(
+                    run_id, "error", error=OPTIONS_RUN_FAILED_MESSAGE, error_detail=detail
+                ),
+            )
+
+
+#: What the ledger says of an options backtest that stopped on an error.
+OPTIONS_RUN_FAILED_MESSAGE = "The options backtest stopped because of an error."
 
 
 def _underlying_currency(lake: Any, underlying: str) -> str | None:

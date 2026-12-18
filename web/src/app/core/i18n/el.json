@@ -10116,5 +10116,13 @@
   "Pick a block to change it, or add one with a lane’s Add button.": "Διαλέξτε ένα μπλοκ για να το αλλάξετε ή προσθέστε ένα με το κουμπί Προσθήκη μιας στήλης.",
   "Map size": "Μέγεθος χάρτη",
   "Map of your strategy": "Χάρτης της στρατηγικής σας",
-  "Your strategy, lane by lane": "Η στρατηγική σας, στήλη στήλη"
+  "Your strategy, lane by lane": "Η στρατηγική σας, στήλη στήλη",
+  "Against buy and hold of {underlyings}": "Σε σύγκριση με την απλή διακράτηση: {underlyings}",
+  "The same starting cash, split evenly and held over the same days.": "Το ίδιο αρχικό κεφάλαιο, μοιρασμένο εξίσου και διακρατημένο τις ίδιες ημέρες.",
+  "Buy and hold return": "Απόδοση απλής διακράτησης",
+  "Buy and hold Sharpe": "Sharpe απλής διακράτησης",
+  "Buy and hold max drawdown": "Μέγιστη πτώση απλής διακράτησης",
+  "Return over buy and hold": "Απόδοση πάνω από την απλή διακράτηση",
+  "Buy and hold": "Απλή διακράτηση",
+  "Buy and hold of the underlyings returned {return} over the same days.": "Η απλή διακράτηση των υποκείμενων απέδωσε {return} τις ίδιες ημέρες."
 }

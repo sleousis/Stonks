@@ -16,7 +16,9 @@ the same answer on today's data? It takes the stored manifest of a lab run
    shorting, fills, construction, benchmark, embargo), scores the trial's
    params with the run's objective on the train window with the seed the
    trial ran with (``lab_trials.seed``), and compares with the stored
-   score.
+   score. An options backtest (``manifest["kind"]``) is backtested again
+   with the options backtester instead, and its stored option chains are
+   compared too (:mod:`stonks.options.reproduce`).
 
 The result has *moved* when the score changed by more than ``tolerance``.
 A changed fingerprint alone is reported, not judged: a restated bar that
@@ -232,6 +234,21 @@ def verify(
         except Exception as exc:
             _log.warning("lab.verify.fingerprint_failed", target=target.target, error=str(exc))
             errors.append("the data it read could not be compared")
+    chains = manifest.get("chain_fingerprint")
+    if isinstance(chains, dict) and chains.get("window"):  # an options backtest
+        try:
+            from stonks.options.reproduce import chain_changes
+
+            moved_chains = chain_changes(lake, chains)
+            if moved_chains:
+                data_changed = True
+                changed = sorted({*changed, *moved_chains})
+                tables = sorted({*tables, "option_quotes"})
+            elif data_changed is None:
+                data_changed = False
+        except Exception as exc:
+            _log.warning("lab.verify.chains_failed", target=target.target, error=str(exc))
+            errors.append("the option chains it read could not be compared")
     stored_config = manifest.get("config_hash")
     config_changed = (
         None
@@ -302,7 +319,10 @@ def _rescore(
     from stonks.lab.objectives import objective_factories
     from stonks.lab.parallel import _call_seeded, task_seeds
     from stonks.lab.tuning.base import _run_trial, _TrialState
+    from stonks.options.reproduce import OPTIONS_RUN_KIND, rescore
 
+    if target.manifest.get("kind") == OPTIONS_RUN_KIND:  # the options backtester
+        return rescore(target.manifest, target.params, lake)
     catalog = dict(objectives or objective_factories())
     make = catalog.get(str(target.objective))
     if make is None:

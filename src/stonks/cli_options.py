@@ -126,42 +126,52 @@ def backtest(
     end: str = typer.Option(..., "--end"),
     cash: float = typer.Option(100_000.0, "--cash"),
     validate: bool = typer.Option(False, "--validate", help="also run the survival checks"),
-    trials: int = typer.Option(1, "--trials", help="trials run so far, for the deflated Sharpe"),
+    trials: int = typer.Option(
+        1,
+        "--trials",
+        help="trials run outside the ledger, for the deflated Sharpe (the ledger count is used when larger)",
+    ),
 ) -> None:
-    """Backtest an options strategy on the lake's chains."""
-    from stonks.backtest.options_engine import (
-        OptionMarketData,
-        OptionsBacktestConfig,
-        OptionsBacktester,
-    )
-    from stonks.cli import _open_lake, _settings
-    from stonks.options.strategies import resolve_option_strategy
-    from stonks.options.validation import OptionValidationSettings, validate_option_strategy
+    """Backtest an options strategy on the lake's chains. The run is one
+    trial of the strategy in the trial ledger (``stonks lab verify <run>``
+    reruns it), shown next to buy and hold of the underlyings."""
+    from stonks.app.options import OptionsBacktestRequest
+    from stonks.cli_common import call
 
     first, last = require_day(start, "--start"), require_day(end, "--end")
-    try:
-        cls = resolve_option_strategy(strategy)
-    except ValueError as exc:
-        raise typer.BadParameter(str(exc)) from exc
-    settings = _settings()
-    tickers = split_csv(underlyings)
-    with _open_lake(settings.lake.path) as lake:
-        data = OptionMarketData.from_lake(lake, tickers, first, last)
-    config = OptionsBacktestConfig(start=first, end=last, underlyings=tickers, initial_cash=cash)
-    result = OptionsBacktester(cls(), data, config).run()
-    r = result.report
-    _console().print(
-        f"{strategy}: {r.n_bars} days, return {r.final_return:.2%}, Sharpe {r.sharpe:.2f} "
-        f"(1 trial), max drawdown {r.max_drawdown:.2%}, {result.n_fills} fills, "
-        f"{len(result.rejections)} rejected"
+    request = call(
+        lambda: OptionsBacktestRequest(
+            strategy=strategy,
+            underlyings=split_csv(underlyings),
+            start=first,
+            end=last,
+            cash=cash,
+            validation=validate,
+            trials=trials,
+        )
     )
-    if validate:
-        for report in validate_option_strategy(
-            cls, None, data, config, OptionValidationSettings(n_trials=trials)
-        ):
-            mark = "[green]pass[/green]" if report.passed else "[red]fail[/red]"
-            metrics = ", ".join(f"{k} {v:.3g}" for k, v in report.metrics.items())
-            _console().print(f"  {report.test_id}: {mark} ({metrics})")
+    view = call(lambda: _options_service().run_backtest(request))
+    _console().print(
+        f"{strategy}: {view.days} days, return {_pct(view.final_return)}, "
+        f"Sharpe {_num(view.sharpe)} ({view.trials or 1} trials of this strategy so far), "
+        f"max drawdown {_pct(view.max_drawdown)}, {view.fills} fills, {view.rejected} rejected"
+    )
+    if view.benchmark is not None:
+        b = view.benchmark
+        _console().print(
+            f"  buy and hold of {', '.join(b.underlyings)}: return {_pct(b.final_return)}, "
+            f"Sharpe {_num(b.sharpe)}, max drawdown {_pct(b.max_drawdown)}"
+        )
+    for report in view.validation:
+        mark = "[green]pass[/green]" if report.passed else "[red]fail[/red]"
+        metrics = ", ".join(f"{k} {v:.3g}" for k, v in report.metrics.items())
+        _console().print(f"  {report.test_id}: {mark} ({metrics})")
+    if view.lab_run_id:
+        _console().print(f"  ledger run {view.lab_run_id} (stonks lab verify {view.lab_run_id})")
+
+
+def _num(x: float | None) -> str:
+    return "n/a" if x is None else f"{x:.2f}"
 
 
 def _options_service() -> Any:

@@ -477,6 +477,16 @@ def backtest_fingerprint(
         return None
 
 
+def tickers_fingerprint(
+    lake: Any, tickers: Iterable[str], start: Any, end: Any, interval: str = "1d"
+) -> dict[str, Any]:
+    """The fingerprint of plain tickers over a window, for a run that reads
+    no :class:`LabDataset` (an options backtest's underlyings): every bar
+    from the first stored one to ``end`` and the corporate actions, in the
+    shape :func:`refingerprint` recomputes."""
+    return _fingerprint(lake, sorted(set(tickers)), [], interval, start, end, warmup_days=None)
+
+
 def refingerprint(lake: Any, stored: dict[str, Any]) -> dict[str, Any]:
     """A stored :func:`data_fingerprint` recomputed on ``lake`` today: the
     same tickers, references, window, interval, warm-up and tables, so the

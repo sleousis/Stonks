@@ -15,7 +15,7 @@ import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { JOB_FETCH, JOB_POLL_MS } from '../../core/jobs/jobs.service';
 import { OptionsBacktest } from './options-backtest';
-import { BACKTEST, STRATEGIES, UNDERLYING, job } from './options-test-fixtures';
+import { BACKTEST, BENCHMARK, STRATEGIES, UNDERLYING, job } from './options-test-fixtures';
 
 const VIEWER: MeView = { ...TRADER, role: 'viewer', scopes: ['read'] };
 
@@ -58,7 +58,13 @@ describe('OptionsBacktest', () => {
     }
     if (path === '/api/jobs/ob-2') return req.flush(job('ob-2'));
     if (path === '/api/options/backtests/ob-2/result') {
-      return req.flush({ ...BACKTEST, synthetic: false, verdict: 'passed', validation: [] });
+      return req.flush({
+        ...BACKTEST,
+        synthetic: false,
+        verdict: 'passed',
+        validation: [],
+        benchmark: BENCHMARK,
+      });
     }
     throw new Error(`unexpected ${req.request.method} ${path}`);
   }
@@ -96,6 +102,31 @@ describe('OptionsBacktest', () => {
     expect(el.textContent).not.toContain('never evidence');
     expect(el.querySelector('app-time-series-chart')).not.toBeNull();
     expect(el.querySelector('.checks')).toBeNull();
+  });
+
+  it('shows buy and hold of the underlying beside the result', async () => {
+    await render(TRADER);
+    const select = el.querySelector<HTMLSelectElement>('#obt-strategy')!;
+    select.value = 'vertical_spread';
+    select.dispatchEvent(new Event('change'));
+    [...el.querySelectorAll('button')]
+      .find((b) => b.textContent!.trim() === 'Run backtest')!
+      .click();
+    await settle();
+    const bench = el.querySelector('.bench')!;
+    expect(bench.textContent).toContain('Against buy and hold of AAPL.US');
+    expect(bench.textContent).toContain('Buy and hold return');
+    // 1.2 percent against 2.5 percent held: 1.3 points behind.
+    expect(bench.textContent).toContain('-1.3');
+    const view = fixture.componentInstance as unknown as {
+      series(r: unknown): { id: string; color: string }[];
+    };
+    const lines = view.series({ ...BACKTEST, benchmark: BENCHMARK });
+    expect(lines.map((l) => [l.id, l.color])).toEqual([
+      ['equity', 'primary'],
+      ['benchmark', 'muted'],
+    ]);
+    expect(view.series({ ...BACKTEST, benchmark: null }).map((l) => l.id)).toEqual(['equity']);
   });
 
   it('backtests the underlyings picked in the ticker field', async () => {

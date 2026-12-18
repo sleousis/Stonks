@@ -242,6 +242,34 @@ import { ResearchOnly } from '../../shared/ui/research-only';
               <dd>{{ r.days }}</dd>
             </div>
           </dl>
+          @if (r.benchmark; as b) {
+            <section class="bench" aria-labelledby="obt-bench-title">
+              <h4 id="obt-bench-title">
+                {{ 'Against buy and hold of {underlyings}' | t: { underlyings: b.underlyings.join(', ') } }}
+              </h4>
+              <p class="bench-note">
+                {{ 'The same starting cash, split evenly and held over the same days.' | t }}
+              </p>
+              <dl class="figures">
+                <div>
+                  <dt>{{ 'Buy and hold return' | t }}</dt>
+                  <dd><app-value [text]="pct(b.final_return)" /></dd>
+                </div>
+                <div>
+                  <dt>{{ 'Buy and hold Sharpe' | t }}</dt>
+                  <dd><app-value [text]="num(b.sharpe)" /></dd>
+                </div>
+                <div>
+                  <dt>{{ 'Buy and hold max drawdown' | t }}</dt>
+                  <dd><app-value [text]="pct(b.max_drawdown)" /></dd>
+                </div>
+                <div>
+                  <dt>{{ 'Return over buy and hold' | t }}</dt>
+                  <dd><app-value [text]="excess(r)" /></dd>
+                </div>
+              </dl>
+            </section>
+          }
           @if (series(r).length) {
             <app-time-series-chart
               [ariaLabel]="'Options backtest equity' | t"
@@ -346,6 +374,16 @@ import { ResearchOnly } from '../../shared/ui/research-only';
         font-variant-numeric: tabular-nums slashed-zero;
       }
     }
+    .bench {
+      display: grid;
+      gap: var(--space-2);
+      min-width: 0;
+    }
+    .bench-note {
+      margin: 0;
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+    }
     .checks {
       display: grid;
       gap: var(--space-2);
@@ -443,12 +481,20 @@ export class OptionsBacktest {
     return checkLabel(id);
   }
 
+  /** The strategy's return minus buy and hold's, signed; the empty mark when either is unknown. */
+  protected excess(r: OptionsBacktestView): string {
+    const mine = r.final_return;
+    const held = r.benchmark?.final_return;
+    if (mine == null || held == null) return MISSING;
+    return formatPercent(mine - held, { signed: true });
+  }
+
   protected series(r: OptionsBacktestView): ChartSeries[] {
     if (!r.equity.length) return [];
-    return [
+    const lines: ChartSeries[] = [
       {
         id: 'equity',
-        label: t('Equity'),
+        label: r.benchmark ? t('Strategy') : t('Equity'),
         kind: 'line',
         color: 'primary',
         format: 'money',
@@ -456,16 +502,36 @@ export class OptionsBacktest {
         points: r.equity.map((p) => ({ time: p.date, value: p.value })),
       },
     ];
+    if (r.benchmark?.equity.length) {
+      // The same starting cash, so both lines share one money axis.
+      lines.push({
+        id: 'benchmark',
+        label: t('Buy and hold'),
+        kind: 'line',
+        color: 'muted',
+        format: 'money',
+        currency: r.currency,
+        points: r.benchmark.equity.map((p) => ({ time: p.date, value: p.value })),
+      });
+    }
+    return lines;
   }
 
   protected chartSummary(r: OptionsBacktestView): string {
     const values = { strategy: optionsStrategyName(r.strategy), days: r.days };
-    return r.final_return == null
-      ? t('Equity of {strategy} over {days} days, with no final return.', values)
-      : t('Equity of {strategy} over {days} days, ending at a return of {return}.', {
-          ...values,
-          return: this.pct(r.final_return),
-        });
+    const text =
+      r.final_return == null
+        ? t('Equity of {strategy} over {days} days, with no final return.', values)
+        : t('Equity of {strategy} over {days} days, ending at a return of {return}.', {
+            ...values,
+            return: this.pct(r.final_return),
+          });
+    const held = r.benchmark?.final_return;
+    return held == null
+      ? text
+      : `${text} ${t('Buy and hold of the underlyings returned {return} over the same days.', {
+          return: this.pct(held),
+        })}`;
   }
 
   /** The ticker fields, so a submit waits for typed codes to be checked first. */

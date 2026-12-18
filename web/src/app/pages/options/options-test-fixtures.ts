@@ -6,6 +6,7 @@ import type {
   OptionStructureView,
   OptionUnderlyingView,
   OptionsBacktestView,
+  OptionsBenchmarkView,
 } from '../../api/models';
 
 /** Test data for the options page's specs. */
@@ -145,6 +146,19 @@ export const PAYOFF: OptionPayoffView = {
   max_gain: 800,
   breakevens: [102],
   synthetic: true,
+};
+
+export const BENCHMARK: OptionsBenchmarkView = {
+  underlyings: ['AAPL.US'],
+  final_return: 0.025,
+  sharpe: 1.1,
+  max_drawdown: -0.01,
+  cagr: 0.1,
+  equity: [
+    { date: '2026-01-02', value: 100000 },
+    { date: '2026-01-05', value: 101000 },
+    { date: '2026-01-06', value: 102500 },
+  ],
 };
 
 export const BACKTEST: OptionsBacktestView = {
