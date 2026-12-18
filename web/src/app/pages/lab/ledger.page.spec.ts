@@ -394,6 +394,34 @@ describe('LedgerRunPage', () => {
     expect(el.textContent).toContain('140');
   });
 
+  it('shows a loading state until the run arrives (REQ-LAB-STATE-1)', async () => {
+    TestBed.configureTestingModule({
+      providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(LedgerRunPage);
+    fixture.componentRef.setInput('runId', 'lab_1');
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('app-loading-state')?.textContent).toContain('Loading the run');
+    expect(el.querySelector('app-error-state')).toBeNull();
+    expect(el.querySelector('app-empty-state')).toBeNull();
+    expect(el.querySelector('app-export-button')).toBeNull();
+
+    const detail: LedgerRunDetail = { ...run(1), trials: [], outcome: null };
+    for (let i = 0; i < 4; i++) {
+      await tick();
+      for (const req of http.match(() => true)) {
+        if (req.request.url.endsWith('/lab_1')) req.flush(detail);
+        else if (req.request.url.includes('/catalog/strategies')) req.flush(CATALOG);
+        else req.flush(LAB_OBJECTIVES);
+      }
+      fixture.detectChanges();
+    }
+    expect(el.querySelector('app-loading-state')).toBeNull();
+    expect(el.textContent).toContain(run(1).hypothesis!);
+  });
+
   it('says a missing run is gone, links back and offers no export', async () => {
     TestBed.configureTestingModule({
       providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
