@@ -8,7 +8,11 @@ For each ticker held or targeted, with ``E`` the book's total value:
   buffer_fraction * target``;
 - outside that band the trade goes only to the nearest band edge, so small
   wiggles in the target don't churn the book;
-- a trade smaller than ``min_trade_weight * E`` is skipped (exits excepted).
+- a trade smaller than ``min_trade_weight * E`` is skipped (exits excepted);
+- money a plan added (``plan_cash``, REQ-LEAD-BUY-2) is not held back by
+  the band or the smallest change: after the trades above, up to that much
+  of the cash left buys the tickers furthest below their target first, never
+  past it (the water filling of :mod:`stonks.portfolio.contributions`).
 
 The result is safe for a long-only cash account: targets must be >= 0,
 sells never exceed the position, and buys are scaled down pro rata so they
@@ -60,10 +64,13 @@ def orders_from_targets(
     as_of: date,
     strategy_id: str = DEFAULT_STRATEGY_ID,
     allow_short: bool = False,
+    plan_cash: float = 0.0,
 ) -> list[Order]:
     """Orders that move ``portfolio`` towards ``target_weights`` (fractions
     of total value). Sells first, then buys, each in ticker order.
-    ``allow_short`` accepts negative targets (see the module doc)."""
+    ``allow_short`` accepts negative targets (see the module doc).
+    ``plan_cash``: money a plan added for the strategy to invest (long-only
+    books)."""
     if not 0.0 <= buffer_fraction <= 0.5:
         raise ValueError(f"buffer_fraction must be in [0, 0.5], got {buffer_fraction}")
     if min_trade_weight < 0:
@@ -133,9 +140,44 @@ def orders_from_targets(
             strategy_id=strategy_id,
         )
 
+    buying = {t: q * scale for t, q in trades.items() if q > 0 and q * scale > 0}
+    left = budget - sum(q * prices[t] for t, q in buying.items())
+    if plan_cash > 0 and left > 0:
+        _invest_plan_cash(buying, target_weights, portfolio, prices, equity, min(plan_cash, left))
     sells = [order(t, "sell", -q) for t, q in trades.items() if q < 0]
-    buys = [order(t, "buy", q * scale) for t, q in trades.items() if q > 0 and q * scale > 0]
+    buys = [order(t, "buy", buying[t]) for t in sorted(buying)]
     return sells + buys
+
+
+def _invest_plan_cash(
+    buying: dict[str, float],
+    target_weights: Mapping[str, float],
+    portfolio: Portfolio,
+    prices: Mapping[str, float],
+    equity: float,
+    money: float,
+) -> None:
+    """Add buys worth ``money`` to ``buying``, furthest below target first
+    (REQ-LEAD-BUY-2)."""
+    from stonks.portfolio.contributions import water_fill
+
+    gaps = []
+    for ticker, target in target_weights.items():
+        price = _price(prices, ticker)
+        if price is None or target <= 0:
+            continue
+        held = portfolio.positions.get(ticker, 0.0) + buying.get(ticker, 0.0)
+        gap = target * equity - held * price
+        if gap > 1e-9:
+            gaps.append((ticker, gap))
+    if not gaps:
+        return
+    gaps.sort(key=lambda x: (-x[1], x[0]))
+    spend = min(money, sum(g for _, g in gaps))
+    for ticker, amount in water_fill(gaps, spend).items():
+        if amount > 0:
+            buying[ticker] = buying.get(ticker, 0.0) + amount / prices[ticker]
+    _log.info("portfolio.orders.plan_cash", invested=spend, offered=money)
 
 
 def _long_short_orders(

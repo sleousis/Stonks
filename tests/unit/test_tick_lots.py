@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from stonks.config import Settings
+from stonks.core.types import Order
 from stonks.portfolio.lots import LotSettings
 from stonks.production.settings_builder import build_tick_settings
 from stonks.production.tick import TickSettings
@@ -31,3 +32,22 @@ def test_live_books_keep_ticker_lot_sizes():
 def test_builder_passes_backtest_lots():
     settings = Settings(backtest={"lots": {"profile": "whole"}})
     assert build_tick_settings(settings, ["X.US"]).lots.profile == "whole"
+
+
+def test_a_live_book_takes_its_brokers_answer_per_instrument():
+    """REQ-LEAD-BUY-7: a broker portfolio (eToro) is sized in the fractions
+    its broker accepts, whole shares where it gives no answer."""
+    from stonks.portfolio.lots import InstrumentLot
+    from stonks.production.tick import _book_lots
+
+    class Broker:
+        def lot_specs(self, tickers):
+            return {"A.US": InstrumentLot(fractional=True)} if "A.US" in tickers else {}
+
+    settings = TickSettings(universe=["A.US"])
+    broker = Broker()
+    rule = _book_lots(settings, broker)
+    buys = [Order(client_id=f"c:{t}", ticker=t, side="buy", quantity=1.5) for t in ("A.US", "B.US")]
+    out = rule.size(buys, {}, {"A.US": 10.0, "B.US": 10.0}, {})
+    assert {o.ticker: o.quantity for o in out.orders} == {"A.US": 1.5, "B.US": 1.0}
+    assert _book_lots(settings, None).profile.name == "fractional"

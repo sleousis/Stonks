@@ -24,11 +24,22 @@ Returns are time and money weighted from these flows
   it was (REQ-BOOKS-CF-7). The mistaken money sits in the daily values until
   then, so dating the correction today keeps every return right.
 - Another person's portfolio is a 404, admins included.
+- A plan records its own deposit on its due date
+  (:meth:`CashFlowService.record_for_plan`, REQ-LEAD-CASH-2). The row is
+  made by ``plan:<plan id>`` and listed with source ``plan``. A due date is
+  deposited at most once: the check and the write share one write lock, so a
+  repeat or a crash in between never writes a second row. While a trading
+  run works, it waits and tries again, and says ``retry`` when it ran out of
+  tries, so the plan's job can come back later. Stonks never moves money
+  from a bank or a card: on a simulated portfolio this is the money the
+  person said they set aside, and broker books are refused as for anyone.
 """
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Literal
 
@@ -43,7 +54,7 @@ from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.fx import load_fx_rates
-from stonks.insights.flows import RecordedFlow, recorded_flows
+from stonks.insights.flows import RecordedFlow, flow_source, plan_actor, recorded_flows
 from stonks.production.live.stages import REAL_MONEY, get_stage
 from stonks.production.prices import load_prices
 from stonks.production.tick import _load_or_seed_portfolio, _snapshot_portfolio
@@ -111,7 +122,10 @@ class CashFlowView(BaseModel):
     kind: Literal["deposit", "withdrawal"]
     amount: float
     currency: str = Field(description="The currency of amount.")
-    source: Literal["manual", "broker"]
+    source: Literal["manual", "broker", "plan"] = Field(
+        description="manual: typed by a person. broker: from the broker sync. plan: made by a"
+        " regular investing plan on its date."
+    )
     note: str | None = None
     reverses_id: int | None = Field(
         default=None, description="The mistaken flow this entry takes back."
@@ -126,6 +140,22 @@ class CashFlowView(BaseModel):
     fx_rate: float | None = Field(
         default=None, description="Units of currency per unit of original_currency, as recorded."
     )
+
+
+class _AlreadyDeposited(Exception):
+    def __init__(self, flow_id: int) -> None:
+        self.flow_id = flow_id
+
+
+@dataclass(frozen=True)
+class PlanDeposit:
+    """What :meth:`CashFlowService.record_for_plan` did."""
+
+    #: ``recorded``: written now. ``already``: the date had its deposit.
+    #: ``retry``: a trading run was working on every try; nothing written.
+    outcome: Literal["recorded", "already", "retry"]
+    flow: CashFlowView | None = None
+    retry_after: int | None = None
 
 
 def _view(portfolio_id: str, f: RecordedFlow) -> CashFlowView:
@@ -166,6 +196,45 @@ class CashFlowService:
     def record(self, who: Who, portfolio_id: str, body: CashFlowCreate) -> CashFlowView:
         return self._write(who, portfolio_id, body)
 
+    def record_for_plan(
+        self,
+        who: Who,
+        portfolio_id: str,
+        *,
+        plan_id: str,
+        due: date,
+        amount: float,
+        currency: str | None = None,
+        attempts: int = 1,
+        wait: Callable[[float], None] = time.sleep,
+    ) -> PlanDeposit:
+        """Record plan ``plan_id``'s deposit of ``amount`` for ``due`` on
+        one of the owner's simulated portfolios, at most once per date
+        (REQ-LEAD-CASH-2). ``who`` is the plan's owner. A running trading
+        run is waited out up to ``attempts`` times."""
+        body = CashFlowCreate(
+            kind="deposit",
+            amount=amount,
+            currency=currency,
+            flow_date=due,
+            note=f"Plan deposit for {due.isoformat()}",
+        )
+        plan = (plan_actor(plan_id), due)
+        for attempt in range(max(attempts, 1)):
+            try:
+                view = self._write(who, portfolio_id, body, plan=plan)
+            except _AlreadyDeposited as done:
+                with self._ctx.state() as state:
+                    flows = recorded_flows(state, portfolio_id)
+                found = next(f for f in flows if f.id == done.flow_id)
+                return PlanDeposit("already", _view(portfolio_id, found))
+            except TickRunningError:
+                if attempt + 1 < max(attempts, 1):
+                    wait(TICK_RETRY_SECONDS)
+                continue
+            return PlanDeposit("recorded", view)
+        return PlanDeposit("retry", retry_after=TICK_RETRY_SECONDS)
+
     def reverse(
         self, who: Who, portfolio_id: str, flow_id: int, body: CashFlowReverse | None = None
     ) -> CashFlowView:
@@ -200,8 +269,10 @@ class CashFlowService:
         body: CashFlowCreate,
         *,
         reverses: RecordedFlow | None = None,
+        plan: tuple[str, date] | None = None,
     ) -> CashFlowView:
         scope = _scope(who)
+        actor = plan[0] if plan else scope.actor
         if isinstance(who, Principal):
             require(who, Permission.PORTFOLIO_MANAGE)
         elif not (scope.is_service or Role(scope.role).can_trade):
@@ -214,6 +285,8 @@ class CashFlowService:
             account = self._owned(state, who, portfolio_id)
             if account.kind == "broker" or get_stage(state, portfolio_id) in REAL_MONEY:
                 raise ConflictError(_FROM_SYNC)
+            if plan is not None:
+                _check_plan_deposit(state, portfolio_id, plan)
             if state.sql("SELECT 1 FROM tick_runs WHERE status = 'running' LIMIT 1"):
                 raise TickRunningError()
             latest = state.sql(
@@ -264,6 +337,8 @@ class CashFlowService:
                 # manual order may have written it since.
                 if state.sql("SELECT 1 FROM tick_runs WHERE status = 'running' LIMIT 1"):
                     raise TickRunningError()
+                if plan is not None:
+                    _check_plan_deposit(state, portfolio_id, plan)
                 if _snapshot_marker(state, portfolio_id) != marker:
                     raise ConflictError("the book changed while the flow was checked; try again")
                 if reverses is not None and state.sql(
@@ -281,7 +356,7 @@ class CashFlowService:
                         amount,
                         body.note,
                         iso_now(),
-                        scope.actor,
+                        actor,
                         *original,
                         reverses.id if reverses else None,
                     ],
@@ -296,7 +371,7 @@ class CashFlowService:
                     }
                 _snapshot_portfolio(state, None, book, prices, day, portfolio_id=portfolio_id)
                 AuditLog(state).record(
-                    scope.actor,
+                    actor,
                     f"cash_flow.{'reversal' if reverses else body.kind}",
                     "portfolio",
                     portfolio_id,
@@ -311,7 +386,7 @@ class CashFlowService:
             kind=body.kind,
             amount=amount,
             currency=base,
-            source="manual",
+            source=flow_source(actor),  # type: ignore[arg-type]
             note=body.note,
             reverses_id=reverses.id if reverses else None,
             original_amount=original[0],
@@ -340,6 +415,18 @@ class CashFlowService:
             return owned_portfolio(state, _scope(who), portfolio_id)
         except NotFound as exc:
             raise NotFoundError(str(exc)) from None
+
+
+def _check_plan_deposit(state: SqliteState, portfolio_id: str, plan: tuple[str, date]) -> None:
+    """Raise :class:`_AlreadyDeposited` when the plan's date has its deposit."""
+    actor, due = plan
+    found = state.sql(
+        "SELECT id FROM portfolio_cash_flows WHERE portfolio_id = ? AND created_by = ?"
+        " AND flow_date = ? AND kind = 'deposit' AND reverses_id IS NULL ORDER BY id LIMIT 1",
+        [portfolio_id, actor, due.isoformat()],
+    )
+    if found:
+        raise _AlreadyDeposited(int(found[0]["id"]))
 
 
 def _snapshot_marker(state: SqliteState, portfolio_id: str) -> int:

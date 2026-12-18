@@ -21,8 +21,10 @@ What it does, and refuses, follows ``docs/design/etoro.md``:
   Stonks order (``broker_order_id`` ``close:<id>,<id>``) through
   reconciliation, and read back from the ledger later.
 
-Capabilities: ``OrderStateSource``, ``OrderCanceller``, ``AccountReader``
-and ``OpenOrderSource``. ``real_money`` is true for a real account, so the
+Capabilities: ``OrderStateSource``, ``OrderCanceller``, ``AccountReader``,
+``OpenOrderSource`` and ``LotSource`` (:meth:`EtoroBroker.lot_specs`: how
+each instrument trades, so a book is sized in the fractions eToro accepts,
+REQ-LEAD-BUY-7). ``real_money`` is true for a real account, so the
 stage guard holds opening orders below the Real money stages.
 """
 
@@ -59,6 +61,7 @@ from stonks.execution.brokers.etoro.account import Env, EtoroAccount, EtoroPosit
 from stonks.execution.brokers.etoro.client import OutcomeUnknown
 from stonks.execution.brokers.etoro.instruments import EtoroInstrument, InstrumentCatalog
 from stonks.logging import get_logger
+from stonks.portfolio.lots import InstrumentLot
 
 _log = get_logger("stonks.execution.brokers.etoro")
 
@@ -303,6 +306,27 @@ class EtoroBroker:
 
     def close(self) -> None:
         self._client.close()
+
+    # ---- lots (REQ-LEAD-BUY-7) -----------------------------------------------------------
+
+    def lot_specs(self, tickers: Sequence[str]) -> dict[str, InstrumentLot]:
+        """How each of ``tickers`` trades here, from eToro's eligibility
+        rules: fractions or whole units, and the minimum position as the
+        smallest order (USD). A ticker eToro does not list, or whose rules
+        cannot be read now, is left out, so sizing uses whole shares."""
+        out: dict[str, InstrumentLot] = {}
+        for ticker in tickers:
+            try:
+                rules = self._rules(self._resolve(ticker))
+            except Exception as exc:  # one instrument never stops the others
+                _log.info("etoro.lot_spec_unknown", ticker=ticker, error=type(exc).__name__)
+                continue
+            out[ticker] = InstrumentLot(
+                fractional=not rules.whole_units,
+                step=1.0 if rules.whole_units else None,
+                min_notional=rules.min_exposure if rules.min_exposure else None,
+            )
+        return out
 
     # ---- opens ---------------------------------------------------------------------------
 

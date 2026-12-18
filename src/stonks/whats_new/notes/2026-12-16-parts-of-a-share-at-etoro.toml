@@ -1,0 +1,10 @@
+kind = "better"
+link = "/orders"
+
+[title]
+en = "Buy parts of a share at eToro"
+el = "Αγοράστε μέρος μιας μετοχής στο eToro"
+
+[body]
+en = "If your portfolio trades through eToro, Stonks now buys parts of a share where eToro allows it, so less of your money sits unused. Where eToro sells only whole shares, Stonks buys whole shares."
+el = "Αν το χαρτοφυλάκιό σας συναλλάσσεται μέσω eToro, το Stonks αγοράζει πλέον μέρος μιας μετοχής όπου το eToro το επιτρέπει, ώστε να μένουν λιγότερα χρήματά σας αχρησιμοποίητα. Όπου το eToro πουλά μόνο ολόκληρες μετοχές, το Stonks αγοράζει ολόκληρες μετοχές."
