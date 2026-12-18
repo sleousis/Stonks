@@ -26,6 +26,7 @@ const EN = {
   'C-ENV-8': msg('What the assistant can do now'),
   'C-ENV-8-LINK': msg('Stop trading'),
   'C-HEAD-1': msg('No skill'),
+  'C-HEAD-1-GONE': msg('Skill deleted'),
   'C-HEAD-4': msg('Thinking'),
 
   'C-SEND-6': msg('Too many messages.'),
@@ -236,6 +237,37 @@ export const copy = {
   skillSaved: (name: string, v: number) => t('Saved {name}, version {v}.', { name, v }), // C-SKILL-12
   skillDiscard: (name: string) => t('Discard changes to {name}?', { name }), // C-SKILL-13
   skillImport: (reason: string) => t('Cannot import: {reason}.', { reason }), // C-SKILL-14
+  skillDryRun: (d: { offered: readonly unknown[]; anyTool: boolean; researchOnly: boolean }) => {
+    const n = d.offered.length;
+    const head = d.anyTool
+      ? n === 1
+        ? t('Any tool this chat may use: 1 tool.')
+        : t('Any tool this chat may use: {n} tools.', { n })
+      : n === 0
+        ? t('In this chat it would use no tools.')
+        : n === 1
+          ? t('In this chat it would use 1 tool:')
+          : t('In this chat it would use {n} tools:', { n });
+    return d.researchOnly
+      ? `${head} ${t('This chat is research only, so tools that change things stay out.')}`
+      : head;
+  }, // C-SKILL-15
+  skillToolOut: (reason: string, category: string | null) => {
+    switch (reason) {
+      case 'never':
+        return t('never used in the chat. Do this in Stonks itself.');
+      case 'order_tools_off':
+        return t('needs order tools, which an admin keeps off.');
+      case 'category_off':
+        return t('its group, {category}, is off in this chat.', { category: category ?? '' });
+      case 'research_only':
+        return t('it changes things, and this chat is research only.');
+      case 'unknown':
+        return t('not a tool the assistant knows.');
+      default:
+        return t('not available to your account.');
+    }
+  }, // C-SKILL-16
   suggestedBy: (time: string, quote: string) =>
     t('Suggested by the assistant from your message at {time}: "{quote}"', { time, quote }), // C-ORD-18
   get conversationDeleted(): string {

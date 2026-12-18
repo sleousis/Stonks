@@ -99,6 +99,19 @@ describe('SkillEditor', () => {
       delete: vi.fn(async () => undefined),
       import: vi.fn(),
       export: vi.fn(async () => '---\nname: review\n---'),
+      dryRun: vi.fn(async () => ({
+        offered: [{ tool: 'get_portfolio', label: 'Read your portfolio' }],
+        notOffered: [
+          {
+            tool: 'draft_order',
+            label: 'Suggest an order',
+            reason: 'order_tools_off',
+            category: null,
+          },
+        ],
+        anyTool: false,
+        researchOnly: false,
+      })),
     };
     confirm = vi.fn(async () => true);
     toasts = { success: vi.fn(), error: vi.fn() };
@@ -207,5 +220,39 @@ describe('SkillEditor', () => {
     await cmp.remove();
     expect(confirm.mock.calls[0][0].message).toBe(copy.skillDelete('review'));
     expect(api['delete']).toHaveBeenCalledWith('sk1');
+  });
+
+  it('CHAT-SKILL-14: Check tools shows what the unsaved skill would offer, and why the rest stay out', async () => {
+    const { el, fixture, cmp } = await mount(null);
+    cmp.form.set({
+      name: 'cash',
+      description: 'd',
+      body: 'b',
+      tools: ['get_portfolio', 'draft_order'],
+    });
+    fixture.detectChanges();
+    const button = [...el.querySelectorAll('button')].find((b) =>
+      b.textContent!.includes('Check tools'),
+    )!;
+    button.click();
+    await tick();
+    fixture.detectChanges();
+    expect(api['dryRun']).toHaveBeenCalledWith(['get_portfolio', 'draft_order'], null);
+    expect(api['create']).not.toHaveBeenCalled();
+    const text = el.querySelector('#skill-dry')!.textContent!;
+    expect(text).toContain('In this chat it would use 1 tool:');
+    expect(text).toContain('Read your portfolio');
+    expect(text).toContain('Suggest an order: ' + copy.skillToolOut('order_tools_off', null));
+  });
+
+  it('CHAT-SKILL-14: changing the tools clears an old check', async () => {
+    const { el, fixture, cmp } = await mount(null);
+    await cmp.dryRun();
+    fixture.detectChanges();
+    expect(cmp.dry()).not.toBeNull();
+    (el.querySelector('input[name="skill-tools"]') as HTMLInputElement).dispatchEvent(
+      new Event('change'),
+    );
+    expect(cmp.dry()).toBeNull();
   });
 });

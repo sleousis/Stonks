@@ -53,6 +53,8 @@ from stonks.app.assistant_views import (
     SearchPage,
     SeenSet,
     SendResult,
+    SkillDryRun,
+    SkillDryRunView,
     SkillImport,
     SkillVersionView,
     SkillView,
@@ -853,6 +855,20 @@ async def import_skill(
 ) -> SkillView:
     """A skill from a SKILL.md text."""
     return services.assistant_chat.import_skill(principal, body.text)
+
+
+@router.post(
+    "/skills/dry-run",
+    response_model=SkillDryRunView,
+    operation_id="dryRunAssistantSkill",
+    dependencies=READ,
+)
+async def dry_run_skill(
+    body: SkillDryRun, services: ServicesDep, principal: PrincipalDep
+) -> SkillDryRunView:
+    """The tools a skill would offer in a turn now, before it is saved.
+    Nothing is saved and no tool runs."""
+    return await services.assistant_chat.dry_run_skill(principal, body)
 
 
 @router.get("/skills/{skill_id}", response_model=SkillView, operation_id="getAssistantSkill")

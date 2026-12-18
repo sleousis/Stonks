@@ -67,3 +67,32 @@ async def test_a_limited_token_gets_only_prompts_whose_tools_it_has():
     async with Client(_server(toolsets={"decisions"})) as client:
         names = {p.name for p in (await client.list_prompts()).prompts}
     assert "morning_check" not in names
+
+
+# ---- the chat's built-in skills as prompts (CHAT-SKILL-11) ------------------------
+
+
+@pytest.mark.anyio
+async def test_builtin_skills_are_mcp_prompts_with_typed_arguments():
+    from stonks.assistant.skills import BUILTINS
+
+    async with Client(_server()) as client:
+        listed = {p.name: p for p in (await client.list_prompts()).prompts}
+        metric = listed["skill_explain_metric"]
+        assert metric.description == BUILTINS["builtin:explain-metric"].description
+        args = {a.name: a.required for a in metric.arguments or []}
+        assert args == {"metric": True, "strategy_id": False}
+        got = await client.get_prompt("skill_explain_metric", {"metric": "Sharpe"})
+        text = got.messages[0].content.text  # type: ignore[union-attr]
+        assert "- metric: Sharpe" in text
+        assert BUILTINS["builtin:explain-metric"].body in text
+        review = await client.get_prompt("skill_portfolio_review", {})
+        assert "Use only these tools: get_portfolio" in review.messages[0].content.text  # type: ignore[union-attr]
+
+
+@pytest.mark.anyio
+async def test_a_skill_prompt_needs_every_tool_it_names():
+    async with Client(_server(toolsets={"decisions"})) as client:
+        names = {p.name for p in (await client.list_prompts()).prompts}
+    assert "skill_portfolio_review" not in names
+    assert "skill_explain_metric" in names  # it names no tools

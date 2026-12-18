@@ -42,6 +42,17 @@ describe('HeaderChips', () => {
     expect(el.textContent).toContain(COPY['C-HEAD-1']);
   });
 
+  it('CHAT-SKILL-12: a deleted pinned skill reads Skill deleted, never its old name', () => {
+    const { el } = render({
+      status: status(),
+      researchOnly: false,
+      chat: chat('a', '2026-12-06T08:00:00Z', { skillName: null, skillDeleted: true }),
+    });
+    const chip = el.querySelector('button.chip.gone')!;
+    expect(chip.textContent).toContain(COPY['C-HEAD-1-GONE']);
+    expect(el.textContent).not.toContain(COPY['C-HEAD-1']);
+  });
+
   it('CHAT-SAFE-6: a freeze reads Paused until HH:MM with the reason', () => {
     const s = status({
       envelope: {

@@ -93,6 +93,7 @@ export function envelopeText(
             type="button"
             class="chip"
             [class.unset]="!chat()?.skillName"
+            [class.gone]="!!chat()?.skillDeleted"
             [attr.aria-label]="'Skill: {name}' | t: { name: skillText() }"
             (click)="opened.emit('skill')"
           >
@@ -279,6 +280,9 @@ export function envelopeText(
     .chip.unset {
       color: var(--ink-2);
     }
+    .chip.gone {
+      border-style: dashed;
+    }
     .chip.env[data-tone='warn'] {
       border-color: var(--warn);
     }
@@ -382,7 +386,12 @@ export class HeaderChips {
   protected readonly envTone = computed(() =>
     this.status()?.envelope.mode === 'frozen' ? 'warn' : null,
   );
-  protected readonly skillText = computed(() => this.chat()?.skillName ?? COPY['C-HEAD-1']);
+  /** A deleted skill reads as such, so the chip never claims one that is gone (CHAT-SKILL-12). */
+  protected readonly skillText = computed(() => {
+    const c = this.chat();
+    if (c?.skillDeleted) return COPY['C-HEAD-1-GONE'];
+    return c?.skillName ?? COPY['C-HEAD-1'];
+  });
   protected readonly thinkingOn = computed(
     () => !!this.chat()?.thinking && !!this.status()?.capabilities.thinking,
   );

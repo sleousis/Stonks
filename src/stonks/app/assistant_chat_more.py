@@ -5,7 +5,7 @@ kept apart so each file reads in one sitting."""
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -20,9 +20,14 @@ from stonks.app.assistant_views import (
     MentionView,
     PrefsUpdate,
     PrefsView,
+    SkillDryRun,
+    SkillDryRunView,
+    SkillRefView,
+    SkillToolOutView,
     SkillVersionView,
     SkillView,
     SkillWrite,
+    ToolRefView,
 )
 from stonks.assistant import skills as skills_mod
 from stonks.assistant.attachments import Attachment, AttachmentError, AttachmentStore
@@ -56,6 +61,9 @@ def skill_view(s: Skill, *, with_body: bool = True) -> SkillView:
         read_only=s.read_only,
         deleted=s.deleted,
         updated_at=_dt(s.updated_at),
+        owner=s.owner,
+        argument_hint=s.argument_hint,
+        steps=list(s.steps),
     )
 
 
@@ -80,6 +88,33 @@ def _skill_error(exc: SkillError) -> ChatError:
         exc.code, 422
     )
     return ChatError(str(exc), code=exc.code, status=status, extensions=exc.extra)
+
+
+def _why_out(
+    name: str,
+    categories: tuple[str, ...],
+    *,
+    order_tools: bool,
+    research_only: bool,
+    known: bool,
+    read_only: bool,
+) -> tuple[Any, str | None]:
+    """Why a turn would not offer a tool a skill names, as a code the
+    console words (the same order of checks as ``catalog.why_not_offered``)."""
+    from stonks.assistant import catalog
+
+    if name in catalog.NEVER:
+        return "never", None
+    if name in catalog.ORDER_TOOLS and not order_tools:
+        return "order_tools_off", None
+    category = catalog.category_of(name)
+    if not known and category is None and name not in catalog.DEFAULT_TOOLS:
+        return "unknown", None
+    if category is not None and category not in categories:
+        return "category_off", category
+    if research_only and not read_only:
+        return "research_only", None
+    return "not_available", None
 
 
 def _attachment_error(exc: AttachmentError) -> ChatError:
@@ -152,14 +187,106 @@ class ChatExtrasMixin:
                 body.base_version,
             )
         except SkillError as exc:
+            if exc.code == "skill_conflict":
+                # the newer version itself, so the editor can show it (CHAT-SKILL-13)
+                newer = self.skill_store.get(principal.user_id, skill_id)
+                if newer is not None:
+                    exc.extra["current"] = skill_view(newer).model_dump(mode="json")
             raise _skill_error(exc) from None
         return skill_view(skill)
+
+    async def dry_run_skill(self, principal: Principal, body: SkillDryRun) -> SkillDryRunView:
+        """The tools a skill would offer in a turn now, before it is saved
+        (CHAT-SKILL-14). The same rule as the turn (``catalog.turn_tools``),
+        against this person's gate and, with a chat, its categories and mode."""
+        from stonks.assistant import catalog, guard
+
+        require(principal, Permission.READ)
+        with self._ctx.state() as state:
+            gate = guard.gate_for(state, principal.user_id, self.config.envelope)
+        categories: tuple[str, ...] = ()
+        research_only = False
+        if body.conversation_id:
+            conv = self._owned(principal, body.conversation_id)
+            # the categories a request carries now, after the schema budget
+            categories = catalog.effective_categories(
+                conv.tool_categories, order_tools=gate.order_tools
+            )
+            research_only = conv.research_only or conv.mode == "research"
+        research_only = research_only or gate.research_only
+        bridge = self._bridge(principal)
+        try:
+            import anyio
+
+            with anyio.fail_after(10):
+                infos = {i.name: i for i in await bridge.tools()}
+        except Exception as exc:
+            _log.warning("assistant.dry_run_tools_failed", error=type(exc).__name__)
+            infos = {}
+        finally:
+            await bridge.aclose()
+        infos = {n: i for n, i in infos.items() if n not in catalog.NEVER}
+        read_only = {n: i.read_only for n, i in infos.items()}
+        allowed = body.allowed_tools
+        out = catalog.turn_tools(
+            infos,
+            categories,
+            order_tools=gate.order_tools,
+            research_only=research_only,
+            read_only=read_only,
+            allowed=allowed,
+        )
+        missing: list[SkillToolOutView] = []
+        for name in dict.fromkeys(allowed or ()):
+            if name in out:
+                continue
+            reason, category = _why_out(
+                name,
+                categories,
+                order_tools=gate.order_tools,
+                research_only=research_only,
+                known=name in infos,
+                read_only=read_only.get(name, True),
+            )
+            missing.append(
+                SkillToolOutView(
+                    tool=name, label=catalog.label(name), reason=reason, category=category
+                )
+            )
+        return SkillDryRunView(
+            offered=[ToolRefView(tool=n, label=catalog.label(n)) for n in sorted(out)],
+            not_offered=missing,
+            any_tool=allowed is None,
+            research_only=research_only,
+        )
 
     def delete_skill(self, principal: Principal, skill_id: str) -> None:
         skill = self._skill(principal, skill_id)
         if skill.read_only:
             raise ChatError("Built-in skills cannot be deleted.", code="read_only", status=409)
-        self.skill_store.delete(principal.user_id, skill_id)
+        if self.skill_store.delete(principal.user_id, skill_id):
+            self._skill_deleted(principal.user_id, skill)
+
+    def _skill_deleted(self, owner_id: str, skill: Skill) -> None:
+        """Each chat that pins the skill stays usable (CHAT-SKILL-12): its
+        chip turns to Skill deleted, its turns run with no skill, and the
+        transcript says so once, on the last answer and live."""
+        ref = {"id": skill.id, "name": skill.name, "deleted": True}
+        for conv in self.store.pinned_to_skill(owner_id, skill.id):
+            self.events.append(conv.id, ChatEvent("conversation", {"skill": ref}))
+            leaf = self.store.message(conv.active_leaf_id) if conv.active_leaf_id else None
+            if leaf is None or leaf.role != "assistant":
+                continue
+            notice = {"kind": "skill_deleted", "data": {"skill": skill.name}}
+            self.store.update_message(leaf.id, meta={"notices": [notice]})
+            self.events.append(conv.id, ChatEvent("notice", {**notice, "messageId": leaf.id}))
+
+    def skill_ref(self, owner_id: str, skill_id: str) -> SkillRefView:
+        """The chat's pinned skill for its chip: a deleted one shows as deleted."""
+        skill = self.skill_store.get(owner_id, skill_id, include_deleted=True)
+        if skill is None:
+            return SkillRefView(id=skill_id, name=skill_id, deleted=True)
+        return SkillRefView(id=skill.id, name=skill.name, deleted=skill.deleted)
 
     def skill_versions(
         self,
@@ -365,10 +492,29 @@ class ChatExtrasMixin:
         if prefs.instructions.strip():
             body = prefs.instructions.replace("</instructions", "&lt;/instructions")
             lines.append(f'<instructions trust="user">\n{body}\n</instructions>')
-        skill = self.skill_store.get(owner_id, skill_id) if skill_id else None
+        store = self.skill_store
+        skill = store.get(owner_id, skill_id) if skill_id else None
+        # names and descriptions only; a body loads when picked or with
+        # load_skill (CHAT-SKILL-6)
+        index = skills_mod.index_block(store.list(owner_id), picked=skill.id if skill else None)
+        if index:
+            lines.append(index)
         if skill is not None:
             lines.append(skills_mod.prompt_block(skill))
         return "\n".join(lines), skill
+
+    def skill_loader(self, owner_id: str) -> Callable[[str], str | None]:
+        """``load_skill`` for one person's turn: a body by name, built-in or
+        their own, as their words (CHAT-SKILL-6, CHAT-SKILL-7)."""
+        store = self.skill_store
+
+        def load(name: str) -> str | None:
+            for found in store.list(owner_id):
+                if found.name == name:
+                    return skills_mod.prompt_block(found)
+            return None
+
+        return load
 
     # ---- titles ------------------------------------------------------------------------------
 

@@ -234,6 +234,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/assistant/model/warm': 'data.read',
   'POST /api/assistant/research': 'lab.run',
   'POST /api/assistant/skills': 'data.read',
+  'POST /api/assistant/skills/dry-run': 'data.read',
   'POST /api/assistant/skills/import': 'data.read',
   'POST /api/assistant/turns/{turn_id}/continue': 'data.read',
   'POST /api/assistant/turns/{turn_id}/keep-going': 'data.read',

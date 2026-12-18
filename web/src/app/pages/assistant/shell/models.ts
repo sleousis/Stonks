@@ -63,6 +63,8 @@ export interface ChatSummary {
   archived: boolean;
   skillId: string | null;
   skillName: string | null;
+  /** The pinned skill was deleted: turns run with no skill (CHAT-SKILL-12). */
+  skillDeleted?: boolean;
   portfolioId: string | null;
   portfolioName: string | null;
   portfolioLive: boolean;
@@ -141,6 +143,23 @@ export interface Skill extends SkillSummary {
   updatedAt: string | null;
   /** Tools in the list the role can no longer run (C-SKILL-10). */
   lostTools: readonly string[];
+}
+
+/** A tool a skill names that a turn would not offer, and why (CHAT-SKILL-14). */
+export interface SkillToolOut {
+  tool: string;
+  label: string;
+  reason:
+    'never' | 'order_tools_off' | 'category_off' | 'research_only' | 'not_available' | 'unknown';
+  category: string | null;
+}
+
+/** The tools a skill would offer in a turn now, before it is saved (CHAT-SKILL-14). */
+export interface SkillDryRun {
+  offered: readonly { tool: string; label: string }[];
+  notOffered: readonly SkillToolOut[];
+  anyTool: boolean;
+  researchOnly: boolean;
 }
 
 export interface SkillWrite {

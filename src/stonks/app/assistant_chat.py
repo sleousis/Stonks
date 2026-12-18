@@ -652,6 +652,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         running = self.store.running_in(conv.id) is not None
         waiting = bool(self.store.open_interrupts(conv.id))
         view = conversation_view(conv, running=running, waiting_card=waiting)
+        if conv.skill_id:  # CHAT-SKILL-12: a deleted skill shows as deleted
+            view = view.model_copy(update={"skill": self.skill_ref(conv.owner_id, conv.skill_id)})
         if conv.portfolio_id:
             view = view.model_copy(
                 update={"portfolio": self._portfolio_ref(conv.owner_id, conv.portfolio_id)}
@@ -1555,16 +1557,17 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         attachments = self.attachments
 
         def offered(infos: dict[str, Any], state: TurnState) -> dict[str, Any]:
-            names = catalog.offered(conv_now().tool_categories, order_tools=gate.order_tools)
-            research_only = gate.research_only or conv.research_only
-            out = {
-                n: i for n, i in infos.items() if n in names and (i.read_only or not research_only)
-            }
-            if allowed is not None:  # a skill narrows the tools, never widens them
-                out = {n: i for n, i in out.items() if n in allowed}
-            if state.external_seen:  # CHAT-SAFE-5: after external text, reads only
-                out = {n: i for n, i in out.items() if i.read_only}
-            return out
+            # a skill narrows the tools, never widens them; after external
+            # text only reads stay (CHAT-SAFE-5)
+            return catalog.turn_tools(
+                infos,
+                conv_now().tool_categories,
+                order_tools=gate.order_tools,
+                research_only=gate.research_only or conv.research_only,
+                read_only={n: i.read_only for n, i in infos.items()},
+                allowed=allowed,
+                reads_only=state.external_seen,
+            )
 
         def conv_now() -> Any:
             return self.store.conversation(plan.conversation_id) or conv
@@ -1632,6 +1635,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 research_only=conv.research_only or conv.mode == "research",
                 allowed_tools=self.store.allowed_tools(conv.id),
                 portfolio_id=pinned,
+                skill_steps=skill.steps if skill is not None else (),
                 resume=plan.extra.get("resume"),
                 continue_text=plan.extra.get("continue_text"),
                 notes=tuple(plan.extra.get("notes", ())),
@@ -1652,6 +1656,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             images_for=images_for,
             suggest=suggest,
             write_check=write_check,
+            skill_loader=self.skill_loader(principal.user_id),
             confirm_details=confirm_details,
         )
         return turn, bridge.aclose
