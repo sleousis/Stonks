@@ -36,6 +36,8 @@ import { ConfirmCard } from './tools/confirm-card';
 import { type QuestionAnswer, QuestionCard } from './tools/question-card';
 import { Transcript } from './transcript';
 import { ApiError } from '../../../core/http/api-error';
+import { markSeen, unreadAnswer } from './seen-answers';
+import { answerSelection } from './ask-about';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
 import { jsonCodec, readStored, writeStored } from '../../../core/storage/stored';
@@ -82,7 +84,13 @@ export function recallScroll(key: string): number | null {
   providers: [ChatSession, LiveClock],
   host: { '(document:keydown)': 'onKey($event)' },
   template: `
-    <div #scroller class="scroller" [class.caret-rest]="caretRest()" (scroll)="onScroll()">
+    <div
+      #scroller
+      class="scroller"
+      data-region="transcript"
+      [class.caret-rest]="caretRest()"
+      (scroll)="onScroll()"
+    >
       <div class="column">
         @if (session.source(); as src) {
           <p class="branched">
@@ -140,6 +148,20 @@ export function recallScroll(key: string): number | null {
         }
       </div>
     </div>
+    @if (askAbout(); as a) {
+      <!-- Text selected in an answer can be quoted into the composer (CHAT-CONV-18). -->
+      <button
+        type="button"
+        class="ask-about"
+        [style.top.px]="a.top"
+        [style.left.px]="a.left"
+        (pointerdown)="$event.preventDefault()"
+        (mousedown)="$event.preventDefault()"
+        (click)="askAboutSelection()"
+      >
+        {{ 'Ask about this' | t }}
+      </button>
+    }
     <div class="dock">
       <div class="column">
         @if (follow.showJump()) {
@@ -162,6 +184,7 @@ export function recallScroll(key: string): number | null {
           (focusComposer)="composer()?.focus()"
         />
         <app-composer
+          data-region="composer"
           [draftKey]="draftKey()"
           [conversationId]="conversationId()"
           [editing]="editingId() !== null || queueEditId() !== null"
@@ -179,6 +202,23 @@ export function recallScroll(key: string): number | null {
     </div>
   `,
   styles: `
+    .ask-about {
+      position: fixed;
+      z-index: var(--z-menu);
+      min-height: var(--touch-min);
+      padding: 0 var(--space-3);
+      border: 1px solid var(--rule-control);
+      border-radius: var(--r-pill);
+      background: var(--raise);
+      color: var(--ink);
+      font: inherit;
+      font-size: var(--text-sm);
+      box-shadow: var(--shadow-overlay);
+      cursor: pointer;
+    }
+    .ask-about:hover {
+      background: var(--sunk);
+    }
     :host {
       display: flex;
       flex-direction: column;
@@ -353,6 +393,10 @@ export class ChatView {
   /** "While you were away: ..." above the composer (C-LIVE-6). */
   protected readonly recap = this.away.line;
   private readonly tabSignal = new TabSignal();
+  /** The chat whose finished answers count as seen once in sight (CHAT-CONV-21). */
+  private seenFor: string | null = null;
+  /** Text selected inside one answer and where to offer "Ask about this" (CHAT-CONV-18). */
+  protected readonly askAbout = signal<{ text: string; top: number; left: number } | null>(null);
 
   constructor() {
     const destroyRef = inject(DestroyRef);
@@ -370,6 +414,7 @@ export class ChatView {
           return;
         }
         openedKey = id ?? 'new';
+        this.seenFor = null;
         this.editingId.set(null);
         this.queueEditId.set(null);
         void this.session.open(id, key, focus).then(() => this.restoreScroll(id, focus));
@@ -477,12 +522,22 @@ export class ChatView {
       untracked(() => {
         this.tabSignal.update(running, waiting);
         this.away.update(s, running);
+        // An answer that finishes in sight is read (CHAT-CONV-21).
+        const visible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
+        if (!running && s.conversationId && s.conversationId === this.seenFor && visible)
+          markSeen(s.conversationId, s.messages);
       });
     });
     // A send dismisses the recap.
     effect(() => {
       this.session.isRunning();
       untracked(() => this.away.dismissOnSend(this.session.messages()));
+    });
+    const onSelection = () => this.readSelection();
+    if (typeof document !== 'undefined') document.addEventListener('selectionchange', onSelection);
+    destroyRef.onDestroy(() => {
+      if (typeof document !== 'undefined')
+        document.removeEventListener('selectionchange', onSelection);
     });
     const on = () => this.online.set(true);
     const off = () => this.online.set(false);
@@ -526,6 +581,20 @@ export class ChatView {
     queueMicrotask(() => {
       const el = this.scroller()?.nativeElement;
       if (!el) return;
+      // An answer that finished while you were away opens at its start (CHAT-CONV-21).
+      const messages = this.session.state().messages;
+      const unread = id && focus === null ? unreadAnswer(id, messages) : null;
+      if (id) {
+        markSeen(id, messages);
+        this.seenFor = id;
+      }
+      if (unread) {
+        const msg = el.querySelector<HTMLElement>(`[data-key="${CSS.escape(unread.key)}"]`);
+        if (msg && typeof msg.scrollIntoView === 'function') {
+          msg.scrollIntoView({ block: 'start' });
+          return;
+        }
+      }
       if (focus !== null) {
         const msg = el.querySelector<HTMLElement>(`[data-message-id="${focus}"]`);
         if (msg) {
@@ -540,7 +609,37 @@ export class ChatView {
     });
   }
 
+  /** Offer "Ask about this" above text selected in one answer (CHAT-CONV-18). */
+  private readSelection(): void {
+    const root = this.scroller()?.nativeElement;
+    const sel = typeof window === 'undefined' ? null : window.getSelection();
+    const text = root ? answerSelection(sel, root) : null;
+    if (!text || !sel) {
+      if (this.askAbout()) this.askAbout.set(null);
+      return;
+    }
+    const range = sel.getRangeAt(0);
+    const box =
+      typeof range.getBoundingClientRect === 'function'
+        ? range.getBoundingClientRect()
+        : (sel.anchorNode?.parentElement?.getBoundingClientRect() ?? null);
+    const width = typeof window === 'undefined' ? 1024 : window.innerWidth;
+    const top = box ? (box.top > 60 ? box.top - 52 : box.bottom + 8) : 8;
+    const left = box ? Math.min(Math.max(8, box.left + box.width / 2 - 80), width - 168) : 8;
+    this.askAbout.set({ text, top, left });
+  }
+
+  protected askAboutSelection(): void {
+    const a = this.askAbout();
+    if (!a) return;
+    this.session.quote(a.text);
+    this.askAbout.set(null);
+    window.getSelection()?.removeAllRanges();
+  }
+
   protected onScroll(): void {
+    // The Ask about this button follows its selection.
+    if (this.askAbout()) this.readSelection();
     this.follow.onScroll(this.session.isRunning());
   }
 

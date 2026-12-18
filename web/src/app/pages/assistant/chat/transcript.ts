@@ -15,6 +15,7 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 
+import type { Figure } from '../../../api/assistant-events';
 import { ConfirmService } from '../../../core/confirm/confirm.service';
 import { ANNOUNCER, type AttachmentRef, STATUS_PORT } from '../contracts';
 import { ChatSession } from './chat-session';
@@ -39,6 +40,27 @@ export function stepMessage(current: number, count: number, key: string): number
   if (key === 'ArrowUp') return current < 0 ? count - 1 : Math.max(0, current - 1);
   if (key === 'ArrowDown') return current < 0 ? null : Math.min(count - 1, current + 1);
   return null;
+}
+
+function isPlainEnter(e: KeyboardEvent): boolean {
+  return e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
+}
+
+/**
+ * Where Enter on a focused message lands (CHAT-KEY-10): the first action of an
+ * answer (Copy), or a question's Edit (focusable even while an answer runs,
+ * where it says why it waits), else its first button. Null when the message
+ * has no action yet.
+ */
+export function messageActionEntry(message: HTMLElement): HTMLElement | null {
+  const copy = [
+    ...message.querySelectorAll<HTMLButtonElement>('app-message-actions [role="group"] button'),
+  ].find((b) => !b.disabled);
+  return (
+    copy ??
+    message.querySelector<HTMLElement>('button[data-action="edit"]') ??
+    message.querySelector<HTMLElement>('button:not([disabled])')
+  );
 }
 
 /**
@@ -127,6 +149,8 @@ export function stepMessage(current: number, count: number, key: string): number
               (recheckOrder)="recheckOrder.emit($event)"
               (undo)="undo.emit($event)"
               (showStep)="showStep($event)"
+              (compute)="computeFigure($event)"
+              (openLink)="openLink($event)"
             />
           }
         </article>
@@ -451,6 +475,20 @@ export class Transcript {
     if (m.id !== null) void this.session.feedback(m.id, f.rating, f.note, f.share ?? false);
   }
 
+  /** "Compute it": ask the assistant to work the figure out from Stonks data (CHAT-GRND-15). */
+  protected computeFigure(f: Figure): void {
+    void this.session.send({
+      text: COPY['C-GRND-18'](f.text),
+      attachmentIds: [],
+      contextRefs: [],
+    });
+  }
+
+  /** "See why" on a data-quality mark: the page that shows the reason (CHAT-GRND-17). */
+  protected openLink(link: string): void {
+    if (link.startsWith('/')) void this.router?.navigateByUrl(link);
+  }
+
   protected showStep(toolCallId: string): void {
     const el = this.host.nativeElement.querySelector<HTMLElement>(
       `button[data-tool-call="${CSS.escape(toolCallId)}"]`,
@@ -459,8 +497,20 @@ export class Transcript {
     el?.focus();
   }
 
-  /** Alt+Up / Alt+Down between messages (CHAT-KEY-10). */
+  /**
+   * Alt+Up / Alt+Down between messages, and Enter on a focused message opens
+   * its actions (CHAT-KEY-10).
+   */
   protected onKey(e: KeyboardEvent): void {
+    if (e.isComposing) return;
+    const target = e.target instanceof HTMLElement ? e.target : null;
+    if (isPlainEnter(e) && target?.matches('article.msg')) {
+      const entry = messageActionEntry(target);
+      if (!entry) return;
+      e.preventDefault();
+      entry.focus();
+      return;
+    }
     if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
     const items = Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>('article.msg'));
     const current = items.findIndex((el) => el.contains(document.activeElement));
