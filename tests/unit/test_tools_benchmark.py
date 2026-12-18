@@ -223,6 +223,13 @@ def test_the_preview_section_times_a_paper_and_a_broker_book(tmp_path):
     assert out["live_p95_seconds"] < 5.0  # REQ-EXEC-MAN-19
 
 
+def test_the_rules_section_times_each_template(tmp_path):
+    """REQ-FLOW-SPEED-1."""
+    out = benchmark.bench_rules(2, templates=("sma_trend_following",), repeats=1, keep=tmp_path)
+    assert (out["tickers"], out["bars"]) == (2, 252)
+    assert out["sma_trend_following"] > 0
+
+
 def test_the_parser_knows_the_throughput_sections():
     sections = (
         "ingest",

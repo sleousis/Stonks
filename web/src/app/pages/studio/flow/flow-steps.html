@@ -1,0 +1,74 @@
+<ol class="lanes" [attr.aria-label]="'Your strategy, step by step' | t">
+  @for (l of lanes(); track l.lane; let n = $index) {
+    <li class="lane" [attr.data-lane]="l.lane" [attr.aria-labelledby]="'lane-' + l.lane">
+      <div class="lane-head">
+        <span class="lane-number" aria-hidden="true">{{ n + 1 }}</span>
+        <div class="lane-words">
+          <h2 class="lane-name" [id]="'lane-' + l.lane">{{ l.name }}</h2>
+          <p class="lane-hint">{{ hints[l.lane] | t }}</p>
+        </div>
+      </div>
+
+      @if (l.rows.length) {
+        <ol class="steps">
+          @for (row of l.rows; track row.block.id) {
+            @let st = state(row);
+            <li class="step" [class.selected]="selected() === row.block.id" [attr.data-state]="st">
+              <button
+                type="button"
+                class="step-main"
+                [attr.data-block]="row.block.id"
+                [attr.aria-current]="selected() === row.block.id ? 'true' : null"
+                (click)="opened.emit(row.block.id)"
+              >
+                <span class="step-top">
+                  <span class="step-name">{{ name(row) }}</span>
+                  <app-block-state [state]="st" [label]="stateWords(row)" />
+                </span>
+                <span class="step-sentence">{{ sentence(row) }}</span>
+                <span class="visually-hidden">{{ reads(row) }}</span>
+                @for (note of notes().get(row.block.id) ?? []; track $index) {
+                  <span class="step-note">{{ note }}</span>
+                }
+              </button>
+            </li>
+          }
+        </ol>
+      }
+
+      @if (l.lane === 'decide') {
+        <p class="sells" [class.never]="neverSells()">
+          @if (neverSells()) {
+            <svg class="sells-mark" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M6 1.5 10.8 10H1.2Z" />
+            </svg>
+          }
+          {{ sells() }}
+        </p>
+      }
+
+      @if (adding() === l.lane) {
+        <app-add-block
+          [id]="'add-' + l.lane"
+          [lane]="l.lane"
+          [catalogue]="catalogue()"
+          [title]="addTitle()"
+          (picked)="pick($event)"
+          (cancelled)="closeAdd()"
+        />
+      } @else if (!readonly()) {
+        @let adds = addOptions(l.lane);
+        @if (adds.length) {
+          <div class="lane-add">
+            @for (a of adds; track a.label) {
+              <button type="button" class="btn btn-compact add-btn" (click)="runAdd(l.lane, a)">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
+                {{ a.label }}
+              </button>
+            }
+          </div>
+        }
+      }
+    </li>
+  }
+</ol>

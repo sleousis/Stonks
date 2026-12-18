@@ -80,7 +80,8 @@ def test_runner_binds_its_tuning_setup_to_tests_that_accept_one():
     tuner, objective = _FixedTuner(0.5), _Objective()
     binding, plain = _BindingTest(), _PlainTest()
     LabRunner(tuner, objective, SurvivalSuite([binding, plain]), budget=7).run(BuyAndHold, _ds())
-    assert binding.bound == TuningSetup(tuner=tuner, objective=objective, budget=7)
+    # nothing to tune, so the budget is one trial (REQ-FLOW-HONEST-4)
+    assert binding.bound == TuningSetup(tuner=tuner, objective=objective, budget=1)
 
 
 # ---- fixed (non-tunable) params ------------------------------------------------

@@ -57,6 +57,23 @@ flowchart LR
 - It reads option chains, payoffs and the engine's status. It cannot place an
   option order, change an approval level, or start or stop the engine.
 
+## Tools and categories
+
+- A chat starts with about twenty tools. The rest sit in categories the
+  model turns on when it needs them, or finds with its tool search. With many
+  categories on, one request keeps the newest ones and stays under 45 tool
+  schemas. An older category comes back when it is turned on again.
+- Read tools join a category from their MCP annotations and toolset: a tool
+  marked read only, and not destructive, in a toolset such as universes,
+  screener, factors or calendars is reachable with no list to edit. Writes
+  never join that way. Each write the chat offers is reviewed for what an
+  admin could reach with it, and every write outside the research writes asks
+  you first.
+- The tool list is built once per process and shared. Its version, a hash of
+  the tools and their annotations, is recorded with every turn.
+- `search_my_chats` searches your own earlier chats and gives a link to each
+  match, so an answer can point you to where you talked about something.
+
 ## Honest answers
 
 - An answer that says something was started, created or is running is
@@ -74,6 +91,50 @@ flowchart LR
   card reaches you, so a card never shows a call that cannot do what it says.
 - Asked to improve a Python strategy, the assistant tunes that strategy's
   own class in the lab. It does not rewrite it as a simpler rule draft.
+
+## Checked numbers
+
+After each answer Stonks checks its figures against the tool results of
+that turn.
+
+- A figure a tool returned gets a small dot. The dot names the tool, what
+  it was about (a ticker or a portfolio) and when the data was true, and
+  opens that tool's card.
+- A figure no tool returned is underlined and says "Unverified". A money or
+  return figure the model worked out itself says "Not from Stonks data". A
+  total that adds a PAPER and a LIVE book says they are kept apart.
+- A count read from a list that was cut short is never taken as checked.
+- Dates and named events that no tool or message in the turn holds say
+  "From model memory, not checked". So do years after the model's training
+  cutoff.
+- An answer opens with a short warning when its prices are older than the
+  last market close ("Prices as of 10 Dec close, 2 sessions old") or when
+  the broker sync is old or failed.
+- Ask about a past day (for example "my book on 2025-06-30") and every tool
+  that can answer for that day gets it. The answer opens with "As known on
+  30 Jun", and the "About this answer" list names the tools that could only
+  use today's data.
+- Backtest results carry "Backtest, not a promise" and forecasts "Model
+  forecast".
+- Figures written as 1.234,56 or 12,5 % are read as well as 1,234.56.
+- A figure marked "Not from Stonks data" offers "Compute it". It asks the
+  assistant to work the figure out with `compute_figure`, which does the sum
+  in Stonks over values a tool returned in that turn.
+- When more than a third of the numbers are not checked, the answer opens
+  with "Most numbers here are not checked against Stonks data".
+- A figure of a ticker with prices set aside by the data checks, or of a lab
+  run whose data check found a gap, says "Data quality issue" with the
+  reason, and "See why" opens the list of set-aside prices.
+- Figures in different currencies are never added up. A figure written with
+  the wrong currency, or with none while the answer mixes currencies, is
+  flagged.
+- A backtest or lab answer says whether its test window starts after the
+  model's training cutoff. A window that starts before it is not clean
+  evidence, because the model may remember those prices. A research session
+  started from the chat uses the chat's model and its cutoff.
+- Figures from a broker-synced portfolio state the last sync time. A sync
+  that failed, or that is older than the last market close, opens the
+  answer with a warning.
 
 ## Never stuck
 
