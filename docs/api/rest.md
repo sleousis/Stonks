@@ -970,6 +970,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/studio/blocks` | Block Catalogue | sign-in |  | [BlockCatalogue](#blockcatalogue) |
 | GET | `/api/studio/capabilities` | Capabilities | sign-in |  | [StudioCapabilities](#studiocapabilities) |
 | GET | `/api/studio/drafts` | List Drafts | sign-in |  | [Page_Draft_](#page_draft_) |
 | POST | `/api/studio/drafts` | Create Draft | `lab.run` | [DraftCreate](#draftcreate) | [Draft](#draft) |
@@ -981,14 +982,20 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/studio/drafts/{draft_id}/checks` | Get Draft Checks | `lab.run` |  | [FlowChecksView](#flowchecksview) |
 | POST | `/api/studio/drafts/{draft_id}/disable` | Disable Draft | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/enable` | Enable Draft | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) | [Draft](#draft) |
+| GET | `/api/studio/drafts/{draft_id}/flow` | Get Draft Flow | sign-in |  | [DraftFlow](#draftflow) |
+| POST | `/api/studio/drafts/{draft_id}/flow/edits` | Edit Draft Flow | `lab.run` | [FlowEditRequest](#floweditrequest) | [SavedFlow](#savedflow) |
 | GET | `/api/studio/drafts/{draft_id}/jobs` | Get Draft Jobs | sign-in |  | [DraftJobs](#draftjobs) |
 | POST | `/api/studio/drafts/{draft_id}/lab-runs` | Start Lab Run | `lab.run` | [DraftLabRunRequest](#draftlabrunrequest) | [Job](#job) |
 | POST | `/api/studio/drafts/{draft_id}/practice-end` | Move Draft Practice End | `lab.run` | [PracticeEndUpdate](#practiceendupdate) | [FlowChecksView](#flowchecksview) |
 | POST | `/api/studio/drafts/{draft_id}/register` | Register Draft | `strategy.trial` |  | [Draft](#draft) |
 | GET | `/api/studio/drafts/{draft_id}/trial-check` | Get Draft Trial Check | `lab.run` |  | [TrialCheckView](#trialcheckview) |
 | POST | `/api/studio/drafts/{draft_id}/validate` | Validate Draft | `lab.run` | [ValidateRequest](#validaterequest) \| null | [DraftValidation](#draftvalidation) |
+| POST | `/api/studio/first-visit` | First Visit | `lab.run` |  | [FirstVisit](#firstvisit) |
+| POST | `/api/studio/flow/check` | Check Flow | `lab.run` | [FlowCheckRequest](#flowcheckrequest) | [FlowCheck](#flowcheck) |
+| GET | `/api/studio/flow/schema` | Flow Schema | sign-in |  | object |
 | GET | `/api/studio/schema` | Schema | sign-in |  | object |
 | POST | `/api/studio/spec/validate` | Validate Spec | `lab.run` | [SpecValidateRequest](#specvalidaterequest) | [DraftValidation](#draftvalidation) |
+| GET | `/api/studio/strategies/{strategy_id}/flow` | Strategy Flow | sign-in |  | [StrategyFlow](#strategyflow) |
 | GET | `/api/studio/templates` | Templates | sign-in |  | list[[RuleTemplateView](#ruletemplateview)] |
 
 ## subscriptions endpoints
@@ -1135,6 +1142,8 @@ it leaves a `request.refused` row in the audit log.
 | `consent_required` | 403 | You have not accepted the current terms. | Read and accept the terms, then try again. Audited. |
 | `csrf_failed` | 403 | The session check failed. | Reload the page and try again. |
 | `disk_low` | 507 | The server is low on disk, so uploads are paused. | Ask your admin to free some space. |
+| `draft_changed` | 409 | The strategy draft was changed somewhere else. | Open the draft again and repeat the change. |
+| `draft_is_blocks` | 409 | The draft has blocks that version 1 rules cannot hold. | Change the draft as blocks. |
 | `draft_moved` | 409 | The draft was changed somewhere else since you opened it. | Open the newer one, or keep yours as a copy. |
 | `draft_not_recheckable` | 409 | Only an expired draft, or one whose price moved, can be checked again. | Review the draft in Approvals. |
 | `draft_voided` | 409 | This order draft is no longer valid. | Make a new draft. |
@@ -1143,6 +1152,8 @@ it leaves a `request.refused` row in the audit log.
 | `empty` | 422 | The message or file is empty. | Add some content and send it again. |
 | `error` | 400 | The request failed for a reason with no code of its own. | Read the detail, fix the request and try again. |
 | `eval_gate` | 409 | The model did not pass the assistant's evaluation. | Pick a model that passed, or run the evaluation again. |
+| `flow_refused` | 422 | The strategy's blocks do not fit together, so nothing was saved. | Read the problems in errors. Each names the block, the field and one fix. |
+| `flow_unfinished` | 422 | The strategy is not finished, so it cannot be tested yet. | Read the problems in errors, finish those blocks and test again. |
 | `forbidden` | 403 | Your role cannot do this. | Ask an admin if you need it. Audited. |
 | `heavy_queue_full` | 429 | You have too many data or export jobs waiting. | Wait for one to finish, or cancel one. |
 | `idempotency_key_in_flight` | 409 | The first request with this key is still running. | Wait a moment, then send it again with the same key. |
@@ -1311,6 +1322,16 @@ The last request for trader access.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `messageId` | integer | yes |  |
+
+### AddBlock
+
+Add a block, with its settings and connections.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `at` | integer \| null | no | Place in the list. Default: last. |
+| `block` | [NewBlock](#newblock) | yes |  |
+| `op` | "add_block" | yes |  |
 
 ### AdjustmentView
 
@@ -1984,6 +2005,30 @@ A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``). Ratios
 | `tracking_error` | number \| null | yes |  |
 | `up_capture` | number \| null | yes |  |
 
+### BlockCatalogue
+
+Everything a client needs to draw, label and check blocks.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `blocks` | list[[CatalogueBlock](#catalogueblock)] | yes | In the order of the Add list. |
+| `lanes` | list[[CatalogueLane](#cataloguelane)] | yes |  |
+| `limits` | dict[str, integer] | yes |  |
+| `questions` | list[[CatalogueQuestion](#cataloguequestion)] | yes | The groups of the Add list, in order. |
+| `states` | list[[CatalogueState](#cataloguestate)] | yes | In order: the first that applies is shown. |
+| `types` | list[[CatalogueType](#cataloguetype)] | yes |  |
+
+### BlockView
+
+Where a block sits on the map and how it looks there.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `collapsed` | boolean | no |  |
+| `colour` | string \| null | no |  |
+| `x` | number \| null | no |  |
+| `y` | number \| null | no |  |
+
 ### Blocker
 
 | Field | Type | Required | Description |
@@ -2385,6 +2430,89 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | `reverses_id` | integer \| null | no | The mistaken flow this entry takes back. |
 | `source` | "manual" \| "broker" | yes |  |
 
+### CatalogueBlock
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asset_class` | string \| null | yes | The one asset class it has values for. |
+| `hindsight` | [Text](#text) \| null | yes | Show this with the block and every result. |
+| `inputs` | list[[CatalogueInput](#catalogueinput)] | yes |  |
+| `kind` | string | yes |  |
+| `lane` | "choose_from" \| "measure" \| "decide" \| "how_much" \| "holdings" | yes |  |
+| `name` | [Text](#text) | yes |  |
+| `named_inputs` | "names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets" \| null | yes | Also takes any number of inputs of this type, each under a name of its own. |
+| `offered` | boolean | yes | In the Add list. Others only open older strategies. |
+| `outputs` | list["names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets"] | yes |  |
+| `question` | string | yes | Id of the question it answers. |
+| `sentence` | [Text](#text) | yes |  |
+| `settings` | list[[CatalogueSetting](#cataloguesetting)] | yes |  |
+| `trade_name` | [Text](#text) | yes |  |
+| `version` | integer | yes |  |
+
+### CatalogueChoice
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes | The value to send. |
+| `name` | [Text](#text) | yes |  |
+
+### CatalogueInput
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `label` | [Text](#text) | yes |  |
+| `name` | string | yes |  |
+| `required` | boolean | yes |  |
+| `takes` | "names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets" | yes |  |
+
+### CatalogueLane
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | "choose_from" \| "measure" \| "decide" \| "how_much" \| "holdings" | yes |  |
+| `name` | [Text](#text) | yes |  |
+
+### CatalogueQuestion
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `text` | [Text](#text) | yes |  |
+
+### CatalogueSetting
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `above` | number \| null | yes | The value must be greater than this. |
+| `below` | number \| null | yes | The value must be less than this. |
+| `choices` | list[[CatalogueChoice](#cataloguechoice)] \| null | yes |  |
+| `default` | any | yes | What a setting that is left out means. |
+| `help` | [Text](#text) \| null | yes |  |
+| `label` | [Text](#text) | yes |  |
+| `maximum` | number \| null | yes |  |
+| `minimum` | number \| null | yes |  |
+| `name` | string | yes |  |
+| `required` | boolean | yes |  |
+| `stamped` | boolean | yes | Stonks writes it. An edit cannot. |
+| `type` | "whole" \| "number" \| "yes_no" \| "choice" \| "choices" \| "text" \| "texts" \| "rows" \| "row" | yes | `choices` is several of a list, `texts` a list of texts, `rows` a list of conditions and `row` one condition. |
+| `unit` | "candles" \| "share" \| "names" \| "times" \| null | yes |  |
+
+### CatalogueState
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | "off" \| "not_used" \| "needs_setup" \| "failed" \| "check_this" \| "updating" \| "ready" | yes |  |
+| `name` | [Text](#text) | yes |  |
+
+### CatalogueType
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `gives` | [Text](#text) | yes | Ends a sentence: "The average price is a number". |
+| `id` | "names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets" | yes |  |
+| `name` | [Text](#text) | yes |  |
+| `needs` | [Text](#text) | yes | Ends a sentence: "Buy needs a yes or no". |
+
 ### CategoryVolumeView
 
 | Field | Type | Required | Description |
@@ -2590,6 +2718,17 @@ Which CSV column holds which field. Only ``date`` is required, plus either a ``t
 | `backup_keys` | [KeyPlaceRequest](#keyplacerequest) | yes |  |
 | `bucket_access` | [KeyPlaceRequest](#keyplacerequest) | yes |  |
 | `secret_keys` | [KeyPlaceRequest](#keyplacerequest) | yes |  |
+
+### Connect
+
+Connect a block (``from``) to an input of another, in place of what was there.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `from` | string | yes |  |
+| `input` | string | yes |  |
+| `op` | "connect" | yes |  |
+| `to` | string | yes |  |
 
 ### ConnectWithKeysRequest
 
@@ -3052,6 +3191,12 @@ A trading day's note: the plan before, the review after. Replaces what was there
 | `updated_at` | string | yes |  |
 | `updated_by` | string | yes |  |
 
+### Decides
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `interval` | string | no |  |
+
 ### DeclineAccessRequest
 
 | Field | Type | Required | Description |
@@ -3274,6 +3419,16 @@ How many alerts each category sent you, and which come once a day.
 | `send_time` | string | yes |  |
 | `timezone` | string | yes |  |
 
+### Disconnect
+
+Take a connection off.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `input` | string | yes |  |
+| `op` | "disconnect" | yes |  |
+| `to` | string | yes |  |
+
 ### DisconnectView
 
 | Field | Type | Required | Description |
@@ -3360,6 +3515,7 @@ The four DORA figures over the last ``window_days`` (REQ-OPS-CD-38).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `created_at` | string | yes |  |
+| `format` | "rules" \| "blocks" | no | `blocks` once a rule draft was changed as blocks (`GET /api/studio/drafts/{id}/flow`). |
 | `id` | string | yes |  |
 | `kind` | "rule" \| "code" | yes |  |
 | `name` | string | yes |  |
@@ -3427,10 +3583,26 @@ A draft's finished backtests, newest first, and how often the draft was tried (P
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `copy_of` | string \| null | no | One of your rule drafts this one is a copy of. The copy counts as the same strategy: its checks and the months kept back stay together. |
+| `flow` | object \| null | no | A rule draft as a document of blocks, in place of `spec`. |
 | `kind` | "rule" \| "code" | no |  |
 | `name` | string | yes |  |
 | `source_code` | string \| null | no |  |
 | `spec` | object | no |  |
+
+### DraftFlow
+
+A draft as blocks.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `check` | [FlowCheck](#flowcheck) | yes |  |
+| `document` | [FlowDocument](#flowdocument) | yes |  |
+| `draft_id` | string | yes |  |
+| `format` | "rules" \| "blocks" | yes | `rules` until the first change, then `blocks` for good. |
+| `left_out` | list[string] | yes | Parts of an unfinished version 1 draft that no block can hold. They stay in the draft until the first change. |
+| `notes` | list[[FlowNote](#flownote)] | yes | Show these with the block and beside every result. |
+| `revision` | string | yes | Send it with the next change. |
+| `view` | dict[str, [BlockView](#blockview)] | yes | Where each block sits. Never a rule. |
 
 ### DraftJob
 
@@ -4224,6 +4396,42 @@ A current report (8-K) a company filed (roadmap 23.13).
 | `tick_id` | string \| null | yes |  |
 | `ticker` | string | yes |  |
 
+### FirstVisit
+
+What the Studio opens: a template draft on the first visit, else nothing.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `draft_id` | string \| null | yes |  |
+
+### FlowBlock
+
+One block: what it is, its settings, and which blocks feed it.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `in` | object | no | What it reads: the name of the input and the id of the block that feeds it. |
+| `kind` | string | yes |  |
+| `set` | object | no | Settings. One that is left out has its default. |
+| `v` | integer | no | Version of the block's maths. |
+
+### FlowCheck
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `meaning` | string \| null | yes | A code of what the strategy does. Layout, order, ids and texts do not change it. |
+| `problems` | list[[FlowProblem](#flowproblem)] | yes |  |
+| `ready` | boolean | yes | It can be tested. |
+| `rules` | object \| null | yes | The version 1 rule spec it runs as, or null while it cannot be tested. |
+| `unused` | list[string] | yes | Blocks that do not reach Holdings. |
+
+### FlowCheckRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `document` | object | yes |  |
+
 ### FlowChecksView
 
 How often a strategy was checked and which months are kept back.
@@ -4255,6 +4463,34 @@ What holding made over the same days. Holding is shown without trading costs, wh
 | `worst_drop` | number \| null | yes |  |
 | `yearly` | number \| null | yes | Null when the result has too few trades to judge. |
 
+### FlowDocument
+
+A strategy as blocks.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `blocks` | list[[FlowBlock](#flowblock)] | no |  |
+| `decides` | [Decides](#decides) | no |  |
+| `description` | string | no |  |
+| `format` | "stonks.flow" | no |  |
+| `hypothesis` | string | no | Why it should work (P1). |
+| `name` | string | no |  |
+| `version` | 1 | no |  |
+
+### FlowEditRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `edits` | list[[AddBlock](#addblock) \| [RemoveBlock](#removeblock) \| [SetFields](#setfields) \| [Connect](#connect) \| [Disconnect](#disconnect) \| [SetText](#settext) \| [SetInterval](#setinterval) \| [SetView](#setview)] | yes |  |
+| `revision` | string | yes | The revision the edits were made on. |
+
+### FlowFix
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `edits` | list[object] | yes | Edits that do it, for one tap. Empty when a person has to decide. |
+| `text` | [Text](#text) | yes |  |
+
 ### FlowLuck
 
 The Sharpe of the strategy beside the best one that ``tries`` strategies with no skill would show on as many days. The tries are taken as unrelated.
@@ -4274,6 +4510,25 @@ The one next step, and why.
 | `code` | "loosen" \| "longer" \| "costs_on" \| "prices" \| "change_one" \| "write_why" \| "new_idea" \| "lab" \| "trial" \| "follow" | yes |  |
 | `message` | string | yes |  |
 | `reason` | string | yes |  |
+
+### FlowNote
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `block` | string | yes |  |
+| `made_on` | string \| null | yes |  |
+| `text` | [Text](#text) | yes |  |
+
+### FlowProblem
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `blocks` | list[string] | yes |  |
+| `code` | string | yes |  |
+| `field` | string | yes |  |
+| `fix` | [FlowFix](#flowfix) | yes |  |
+| `message` | [Text](#text) | yes |  |
+| `weight` | "refused" \| "unfinished" \| "warning" | yes | `refused` cannot be saved, `unfinished` cannot be tested, `warning` stops nothing. |
 
 ### FlowResultView
 
@@ -6539,6 +6794,18 @@ The admin's model block (CHAT-MODEL-33).
 |-------|------|----------|-------------|
 | `max_net` | number \| null | no |  |
 | `min_net` | number \| null | no |  |
+
+### NewBlock
+
+The block to add. Without an ``id`` the server picks one.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string \| null | no |  |
+| `in` | object | no |  |
+| `kind` | string | yes |  |
+| `set` | object | no |  |
+| `v` | integer \| null | no | Default: the newest version. |
 
 ### NewsItem
 
@@ -9258,6 +9525,15 @@ A release as the console shows it: never its folder on the PC.
 | `accepted` | boolean | yes |  |
 | `host` | string | yes |  |
 
+### RemoveBlock
+
+Remove a block and every connection to it.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `op` | "remove_block" | yes |  |
+
 ### RequestOutcome
 
 What became of one POST, looked up by its ``Idempotency-Key``.
@@ -9780,10 +10056,16 @@ Type: "viewer" \| "trader" \| "admin"
 
 ### RuleTemplateView
 
+A starting point, titled by its idea (REQ-FLOW-START-2).
+
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `description` | string | yes |  |
+| `fails` | [Text](#text) | yes |  |
 | `id` | string | yes |  |
+| `idea` | [Text](#text) | yes |  |
+| `name` | [Text](#text) | yes |  |
+| `other_side` | [Text](#text) | yes |  |
 | `spec` | object | yes |  |
 | `title` | string | yes |  |
 
@@ -9823,6 +10105,20 @@ Type: "viewer" \| "trader" \| "admin"
 | `startedAt` | date-time | yes |  |
 | `status` | object \| null | no | The run's last stonks.status value (the true phase). |
 | `usage` | object \| null | no | The run's last stonks.usage value. |
+
+### SavedFlow
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `check` | [FlowCheck](#flowcheck) | yes |  |
+| `document` | [FlowDocument](#flowdocument) | yes |  |
+| `draft_id` | string | yes |  |
+| `format` | "rules" \| "blocks" | yes | `rules` until the first change, then `blocks` for good. |
+| `left_out` | list[string] | yes | Parts of an unfinished version 1 draft that no block can hold. They stay in the draft until the first change. |
+| `notes` | list[[FlowNote](#flownote)] | yes | Show these with the block and beside every result. |
+| `revision` | string | yes | Send it with the next change. |
+| `undo` | list[object] | yes | Edits that take this change back. |
+| `view` | dict[str, [BlockView](#blockview)] | yes | Where each block sits. Never a rule. |
 
 ### SavedMappingRef
 
@@ -10205,6 +10501,46 @@ One self-update decision (REQ-OPS-CD-35, CD-63): after a deploy, or when the dep
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `signed_out` | integer | yes |  |
+
+### SetFields
+
+Change settings of a block. ``null`` puts a setting back to its default.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `op` | "set_fields" | yes |  |
+| `set` | object | yes |  |
+
+### SetInterval
+
+Change how often the strategy decides, such as ``1d``.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `interval` | string | yes |  |
+| `op` | "set_interval" | yes |  |
+
+### SetText
+
+Change the name, the description or the hypothesis.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `description` | string \| null | no |  |
+| `hypothesis` | string \| null | no |  |
+| `name` | string \| null | no |  |
+| `op` | "set_text" | yes |  |
+
+### SetView
+
+Move, colour or collapse a block. This never changes the strategy. ``null`` puts the block back where the layout would place it.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `op` | "set_view" | yes |  |
+| `view` | [BlockView](#blockview) \| null | yes |  |
 
 ### ShadowDecisionView
 
@@ -10843,6 +11179,17 @@ How to read the result figures of one strategy.
 | `trials` | integer \| null | no | Lab trials run on its class before it was registered. |
 | `unavailable` | boolean | no | The figures could not be worked out for this strategy. |
 | `unavailable_detail` | string \| null | no | Why they are unavailable (admins only). |
+
+### StrategyFlow
+
+A registered rule strategy as blocks, to read only.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `check` | [FlowCheck](#flowcheck) | yes |  |
+| `document` | [FlowDocument](#flowdocument) | yes |  |
+| `notes` | list[[FlowNote](#flownote)] | yes | Show these with the block and beside every result. |
+| `strategy_id` | string | yes |  |
 
 ### StrategyMetadataView
 
@@ -11579,6 +11926,15 @@ What a test notification queued: its feed id and one delivery per enabled channe
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `deliveries` | integer | yes |  |
+
+### Text
+
+One text in both console languages.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `el` | string | yes |  |
+| `en` | string | yes |  |
 
 ### TickRequest
 
