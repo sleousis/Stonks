@@ -219,6 +219,9 @@ describe('LedgerPage for a first-time trader (REQ-LAB-UI-9)', () => {
     http.match('/api/lab/lockbox').forEach((r) => r.flush(lockboxView()));
     await labelsFrom(http, fixture);
     expect(fixture.nativeElement.querySelector('app-starter-run button')).toBeNull();
+    // The hidden first test names the role it needs (REQ-UX-ROLE-10).
+    const note = fixture.nativeElement.querySelector('app-starter-run app-permission-note');
+    expect(note?.textContent).toContain('Run a first test');
     http.verify();
   });
 });

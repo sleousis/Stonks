@@ -11,8 +11,9 @@ import {
 import type { LabRunRequest, StrategyClassInfo } from '../../api/models';
 import { SystemService } from '../../api/system.service';
 import { SessionService } from '../../core/auth/session.service';
-import { t } from '../../core/i18n/translate';
+import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { PermissionNote } from '../../shared/ui/permission-note';
 import { strategyTitle } from './lab-requests';
 import { windowFromMemory } from './lab-memory';
 import { LabLockboxState } from './lockbox-state.service';
@@ -55,15 +56,16 @@ export function tickerWords(tickers: readonly string[], shown = 3): string {
 /**
  * One tap to a first lab run, inside the empty state of the Lab history
  * (REQ-LAB-UI-9). It reads the starter funds from the server and emits the
- * request; the page starts it. Renders nothing for someone who cannot run
- * lab jobs, or while the starter set is unknown.
+ * request; the page starts it. Someone who cannot run lab jobs reads the
+ * role it needs instead (REQ-UX-ROLE-10). Renders nothing while the starter
+ * set is unknown.
  *
  *   <app-starter-run [classes]="classes" [busy]="starting()" (start)="run($event)" />
  */
 @Component({
   selector: 'app-starter-run',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe],
+  imports: [TranslatePipe, PermissionNote],
   template: `
     @if (request(); as r) {
       <div class="starter">
@@ -84,6 +86,8 @@ export function tickerWords(tickers: readonly string[], shown = 3): string {
           }}
         </p>
       </div>
+    } @else if (!canRun()) {
+      <app-permission-note permission="lab.run" [action]="action" />
     }
   `,
   styles: `
@@ -111,7 +115,9 @@ export class StarterRun {
   private readonly session = inject(SessionService);
   private readonly system = inject(SystemService);
   private readonly lockbox = inject(LabLockboxState);
-  private readonly canRun = computed(() => this.session.can('lab.run'));
+  protected readonly canRun = computed(() => this.session.can('lab.run'));
+  /** The hidden button, named in the permission note. */
+  protected readonly action = msg('Run a first test');
 
   /** The starter funds, read only for someone who may run them. */
   private readonly starter = resource({
