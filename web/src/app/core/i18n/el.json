@@ -4186,6 +4186,7 @@
   "Off: answer at once": "Όχι: απάντηση αμέσως",
   "Off: no risk check runs, so orders go out without the limits below.": "Όχι: δεν εκτελείται κανένας έλεγχος κινδύνου, οπότε οι εντολές στέλνονται χωρίς τα παρακάτω όρια.",
   "Offline, and trading is stopped for {scope}.": "Εκτός σύνδεσης, και οι συναλλαγές έχουν σταματήσει για {scope}.",
+  "Offline. This works again when the connection returns.": "Εκτός σύνδεσης. Αυτό λειτουργεί ξανά όταν επιστρέψει η σύνδεση.",
   "Offline. You can read chats; new messages wait for the connection.": "Εκτός σύνδεσης. Μπορείτε να διαβάζετε συνομιλίες· τα νέα μηνύματα περιμένουν τη σύνδεση.",
   "Old": "Παλιά",
   "Old order cancelled": "Παλιά εντολή ακυρώθηκε",

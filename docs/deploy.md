@@ -615,7 +615,8 @@ docker compose exec model-server ollama pull <model>
 - The image is pinned by tag and digest to the version the PC runs natively (0.40.21). Update both on purpose.
 - The chat needs a 32k context. `qwen3.5:9b-q4_K_M` fits that in about 8 GB of VRAM; the status line warns when part of the model runs on the CPU.
 - Ollama 0.32.1 or newer parses tool calls of Qwen3.5 and Gemma 4 well. Stonks reads the version at startup and logs a warning below that, and the status page warns too.
-- Any other OpenAI-compatible endpoint (vLLM, a llama.cpp server) works too. Point `STONKS_AI_BASE_URL` at it, ending in `/v1`.
+- Any other OpenAI-compatible endpoint (Strata, vLLM, a llama.cpp server) works too. Point `STONKS_AI_BASE_URL` at it, ending in `/v1`.
+- [Strata](operations.md#strata) runs mixture of experts models such as Qwen4 35B-A3B on a 10 GB card, natively on Windows. It has no Compose service here: run it on the host on `127.0.0.1:8091`, with a hidden scheduled task "Strata server" like the Ollama one. It needs about 13 GB of RAM beside the card, so check the WSL memory limit first. Keep Ollama as the fallback.
 - A host outside your LAN must be accepted by an admin before any chat text goes to it.
 - Chat attachments live under `data/assistant/attachments` next to the state file. Back up the `data` volume as usual.
 - The chat needs four Ollama settings. The `model-server` service sets them, and its healthcheck fails when one is missing:
