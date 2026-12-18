@@ -80,7 +80,7 @@ from pydantic import Field
 
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.config import GoLivePolicy
-from stonks.core.protocols import SurvivalReport
+from stonks.core.protocols import SurvivalReport, needed
 from stonks.production.ledger import ledger_filter
 from stonks.production.pnl import PnlRow, daily_pnl, load_pnl
 from stonks.production.tca import cost_comparison
@@ -594,9 +594,10 @@ def _min_trades_check(period: PaperPeriod, policy: GoLivePolicy) -> GoLiveCheck:
 
 
 def _survival_check(period: PaperPeriod, policy: GoLivePolicy) -> GoLiveCheck:
-    passed_n = sum(1 for r in period.reports if r.passed)
-    total_n = len(period.reports)
-    failed_ids = [_test_name(r.test_id) for r in period.reports if not r.passed]
+    reports = needed(period.reports)
+    passed_n = sum(1 for r in reports if r.passed)
+    total_n = len(reports)
+    failed_ids = [_test_name(r.test_id) for r in reports if not r.passed]
     if policy.require_all_survival_passed:
         ok = total_n > 0 and passed_n == total_n
         detail = (

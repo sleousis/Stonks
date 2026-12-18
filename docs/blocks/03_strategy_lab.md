@@ -171,7 +171,7 @@ The trial family is the run's own trials plus every run of the same research fam
 
 A result has moved when the score changed by more than `[lab.verify] tolerance`, or can no longer be scored. Changed data alone is reported, not judged: a restated revenue figure does not move a price-only strategy. The CLI exits 1 when a result moved.
 
-Every check is kept in `lab_verify_checks` (state migration 122). The latest check of a run decides its `stale` flag in the ledger: the score moved, or the data or the universe under it changed. The console shows "Stale since the check on <date>" on the run and in Lab history, and every run says when it read its data (REQ-LAB-STATE-3, REQ-UX-RESIL-7). A newer check that finds the result again clears the label.
+Every check is kept in `lab_verify_checks` (state migration 124). The latest check of a run decides its `stale` flag in the ledger: the score moved, or the data or the universe under it changed. The console shows "Stale since the check on <date>" on the run and in Lab history, and every run says when it read its data (REQ-LAB-STATE-3, REQ-UX-RESIL-7). A newer check that finds the result again clears the label.
 
 In the console, Lab, More tools, Check again (`/lab/verify`) starts a check for a run id, a strategy id, or every strategy of `[lab.verify] statuses`, and lists recent checks. A run's page and a strategy's Where it came from link to it as Check it again (REQ-LAB-REPRO-7). REST: `GET /api/lab/verify/checks?target=`.
 

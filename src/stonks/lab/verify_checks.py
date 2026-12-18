@@ -1,7 +1,7 @@
 """Stored lab verify checks (REQ-LAB-STATE-3, REQ-LAB-REPRO-7).
 
 Every report a verify run produces is kept in ``lab_verify_checks``
-(state migration 122), so the console can show the last check of a run
+(state migration 124), so the console can show the last check of a run
 and label a result stale: a later verify found that its score moved, or
 that the data or the universe under it changed. The latest check decides:
 a newer check that found the same result again clears the label.
