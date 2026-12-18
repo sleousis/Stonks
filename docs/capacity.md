@@ -196,7 +196,7 @@ Measured by the slowdown gate on a GitHub Linux runner (2026-12-14), one run. Th
 | tick_20_portfolios | 5 strategies, 20 portfolios, 30 tickers, best of 4 ticks | 1.25x baseline, warns over 5 s | CI fails (REQ-OPS-PERF-2) |
 | tick_full | 20 strategies, 50 portfolios, 500 tickers, best of 2 ticks | 1.5x baseline or over 5 min | warning (REQ-QUAL-PERF-5) |
 | ingest | daily prices for 300 tickers, best of 3 days | 1.5x baseline | CI fails (REQ-DATA-STORE-16) |
-| screener | every screen metric on 5,000 synthetic tickers with 300 days of bars, best of 3 | 1.5x baseline, warns over 2 s | CI fails (REQ-UNIV-SCR-12) |
+| screener | every screen metric on 5,000 synthetic tickers with 300 days of bars, best of 3 | 1.5x baseline, warns over 2 s (about 36 s today, see docs/universes.md) | CI fails (REQ-UNIV-SCR-12) |
 | risk | one book, 100 positions, every rule on | 1.5x baseline or over 1 s | warning |
 | tickets | p95 of 20 approvals of 50 tickets | 1.5x baseline or over 2 s | warning |
 | registry | slowest read with 2,000 strategies and 20 versions each | 1.5x baseline or over 1 s | warning |
