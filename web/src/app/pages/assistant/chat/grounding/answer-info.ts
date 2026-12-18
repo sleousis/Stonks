@@ -3,17 +3,16 @@ import { ChangeDetectionStrategy, Component, computed, input, signal } from '@an
 import type { Grounding } from '../../../../api/assistant-events';
 import type { AnswerInfo as AnswerFacts } from '../chat-state';
 import { COPY } from '../copy';
-import { dayMonth, shortTime } from '../message-time';
+import { dayMonth } from '../message-time';
 import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
 import { t } from '../../../../core/i18n/translate';
 import { activeFormat, personZone } from '../../../../core/format/format';
 
 export interface AnswerInfoView {
   lines: string[];
-  stale: string | null;
 }
 
-/** What the answer's info popover says: data range, staleness, what was not checked, memory claims. */
+/** What the answer's info popover says: data range, what was not checked, memory claims. */
 /** What shaped the answer (CHAT-SAFE-30) and its speed (CHAT-OBS-3). */
 export function shapedBy(f: AnswerFacts | null): string[] {
   if (!f) return [];
@@ -43,13 +42,16 @@ export function answerInfo(
   g: Grounding | null,
   facts: AnswerFacts | null,
   timeZone: string,
-  now: number,
 ): AnswerInfoView {
   const lines: string[] = shapedBy(facts);
-  if (!g) return { lines, stale: null };
+  if (!g) return { lines };
+  // The oldest and newest tool data, as times in the person's zone (CHAT-GRND-4).
   if (g.asOf)
     lines.push(
-      COPY['C-GRND-10'](dayMonth(g.asOf.oldest, timeZone), dayMonth(g.asOf.newest, timeZone)),
+      COPY['C-GRND-10'](
+        dayMonth(g.asOf.oldest, timeZone, 'en-GB', true),
+        dayMonth(g.asOf.newest, timeZone, 'en-GB', true),
+      ),
     );
   const verified = g.figures.filter((f) => f.status === 'verified').length;
   if (g.figures.length)
@@ -62,17 +64,7 @@ export function answerInfo(
   for (const n of g.notChecked) lines.push(COPY['C-GRND-5'](n.what, n.reason));
   if (g.memoryClaims.length)
     lines.push(`${COPY['C-GRND-14']}: ${g.memoryClaims.map((m) => m.text).join(', ')}`);
-  let stale: string | null = null;
-  if (g.stale?.kind === 'prices')
-    stale = COPY['C-GRND-6'](g.stale.day ?? '', g.stale.sessions ?? 1);
-  if (g.stale?.kind === 'broker_sync' && g.stale.at) {
-    const mins = Math.max(1, Math.round((now - g.stale.at) / 60000));
-    stale = COPY['C-GRND-13'](
-      shortTime(g.stale.at, timeZone),
-      mins < 90 ? t('{n} min ago', { n: mins }) : t('{n} h ago', { n: Math.round(mins / 60) }),
-    );
-  }
-  return { lines, stale };
+  return { lines };
 }
 
 /** The answer's "i" button with its sources and limits (spec 9.4 grounding). */
@@ -81,9 +73,6 @@ export function answerInfo(
   selector: 'app-answer-info',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (view().stale; as s) {
-      <p class="stale">{{ s }}</p>
-    }
     <button
       type="button"
       class="info"
@@ -105,16 +94,10 @@ export function answerInfo(
   `,
   styles: `
     /* Its parts join the answer's figures line (.meta): the button sits
-       after the note, the stale line above it and the list under it. */
+       after the note and the list under it. The stale line opens the
+       answer instead (message-answer, CHAT-GRND-5). */
     :host {
       display: contents;
-    }
-    .stale {
-      flex-basis: 100%;
-      order: -1;
-      margin: 0;
-      color: var(--warn-ink, var(--ink-2));
-      font-size: var(--text-sm);
     }
     .info {
       display: inline-grid;
@@ -160,9 +143,8 @@ export class AnswerInfo {
   readonly grounding = input<Grounding | null>(null);
   readonly facts = input<AnswerFacts | null>(null);
   readonly timeZone = input(personZone());
-  readonly now = input(0);
   protected readonly open = signal(false);
   protected readonly view = computed(() =>
-    answerInfo(this.grounding(), this.facts(), this.timeZone(), this.now()),
+    answerInfo(this.grounding(), this.facts(), this.timeZone()),
   );
 }

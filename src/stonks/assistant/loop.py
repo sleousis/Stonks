@@ -42,7 +42,7 @@ from typing import Any, Literal
 
 import anyio
 
-from stonks.assistant import catalog
+from stonks.assistant import catalog, disclaimer
 from stonks.assistant.grounding import (
     check_grounding,
     flag_note,
@@ -717,9 +717,19 @@ class AgentLoop:
             yield AssistantEvent("done", {"steps": 0, "pending_action_id": None})
             return
         status, steps = "failed", 0
+        answer: list[str] = []
         try:
             async for event in events:
+                if event.kind == "text":
+                    answer.append(str(event.data.get("delta", "")))
                 if event.kind == "done":
+                    if not event.data.get("pending_action_id") and disclaimer.needs_disclaimer(
+                        "".join(answer), drafted=bool(self._draft_ids)
+                    ):
+                        # A draft or a buy or sell view repeats the line (CHAT-CONV-25).
+                        yield AssistantEvent(
+                            "notice", {"code": disclaimer.NOTICE_KIND, "message": disclaimer.TEXT}
+                        )
                     steps = int(event.data.get("steps") or 0)
                     if status in ("failed", "running"):
                         status = "paused" if event.data.get("pending_action_id") else "done"

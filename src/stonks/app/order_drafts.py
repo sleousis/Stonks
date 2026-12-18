@@ -63,6 +63,7 @@ from stonks.production.order_drafts import (
     holding_halts,
     list_drafts,
     mark_placed,
+    record_currencies,
 )
 from stonks.store.state import SqliteState
 
@@ -375,7 +376,7 @@ class OrderDraftService:
                     raise ConflictError(f"This portfolio cannot trade it: {why}.")
             with self._ctx.lake() as lake, state.transaction():
                 try:
-                    draft, _ = create_draft(
+                    draft, created = create_draft(
                         state,
                         lake,
                         DraftRequest(
@@ -396,6 +397,15 @@ class OrderDraftService:
                     )
                 except DraftRefused as exc:
                     raise ConflictError(str(exc)) from None
+                if created:  # the card shows both currencies (CHAT-GENUI-24)
+                    record_currencies(
+                        state,
+                        lake,
+                        draft,
+                        cap_currency=self._ctx.settings.assistant.envelope.cap_currency
+                        if source == "assistant"
+                        else None,
+                    )
         return self._view(draft)
 
     def recheck(self, principal: Principal, draft_id: str) -> OrderDraftView:

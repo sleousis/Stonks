@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from stonks.app.catalog import class_path_of
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
+from stonks.app.fair_tests import TestCheck, counted_signals
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.strategies import StrategyRef, StrategyService
 from stonks.core.interval import Interval
@@ -96,6 +97,8 @@ class SignalICView(BaseModel):
     ic_horizon: int | None = None
     #: Mean IC at ``ic_horizon``: the strategy's IC estimate.
     ic_estimate: float | None = None
+    #: Set for a rule strategy: where its window stopped and how often it was checked.
+    checks: TestCheck | None = None
 
 
 def _interval(code: str) -> Interval:
@@ -123,8 +126,17 @@ class SignalService:
         """Score the signal and count the look as a trial of its strategy
         class (REQ-LAB-SIG-6), under the job's owner when it runs as a job."""
         strategy = self._strategies.resolve(request.strategy)
-        parallel = self._ctx.settings.lab.parallel
-        with self._ctx.lake() as lake:
+        settings = self._ctx.settings
+        with (
+            self._ctx.lake() as lake,
+            counted_signals(
+                settings,
+                strategy,
+                request,
+                job_id=job_id,
+                strategy_id=request.strategy.strategy_id,
+            ) as (request, watch),
+        ):
             dataset = LabDataset(
                 lake=lake,
                 universe=list(request.universe),
@@ -139,11 +151,12 @@ class SignalService:
                 request.every_bars,
                 n_quantiles=request.n_quantiles,
                 min_names=request.min_names,
-                max_workers=parallel.max_workers or None,
+                max_workers=settings.lab.parallel.max_workers or None,
             )
+            checks = watch.show()
         payload = result.to_dict()
         self._record(class_path_of(type(strategy)), payload, request, job_id)
-        return SignalICView.model_validate(payload)
+        return SignalICView.model_validate(payload | {"checks": checks})
 
     def _record(
         self,

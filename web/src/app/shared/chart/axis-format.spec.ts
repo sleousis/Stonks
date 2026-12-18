@@ -1,5 +1,5 @@
-import { activeFormat, browserFormat } from '../../core/format/format';
-import { axisFormatter, axisTick, flatRange } from './axis-format';
+import { MONEY_MASK, activeFormat, browserFormat } from '../../core/format/format';
+import { axisFormatter, axisTick, flatRange, priceAxisFormat } from './axis-format';
 
 describe('axisFormatter', () => {
   beforeEach(() => activeFormat.set({ locale: 'en-US', timeZone: 'UTC', dateStyle: 'iso' }));
@@ -55,6 +55,14 @@ describe('flatRange', () => {
 
   it('leaves an empty series alone', () => {
     expect(flatRange([])).toBeNull();
+  });
+});
+
+describe('priceAxisFormat (REQ-BOOKS-X-10)', () => {
+  it('masks the price axis while money is hidden', () => {
+    expect(priceAxisFormat(false)).toMatchObject({ type: 'price', precision: 2 });
+    const hidden = priceAxisFormat(true);
+    expect(hidden.formatter?.()).toBe(MONEY_MASK);
   });
 });
 

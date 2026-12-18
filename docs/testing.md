@@ -110,6 +110,7 @@ Every journey runs twice, on a desktop (1280 by 800) and on a phone (375 by 812)
 | Phone rules | `test_phone_rules.py` opens every page at 360 and 430 px wide, and the money and research pages again with something on them: a waiting ticket, an order with errors, a halt, screen results, calendar tables, a payoff. None scrolls sideways, every control is at least 44 x 44 px, and nothing shows only on hover. The measurements are in `tests/e2e/phone_rules.py`, proven on planted faults |
 | Empty install | On its own stack with nothing loaded, the Data page and the setup guide say so and name the one step: an admin adds a key and loads prices, anyone else asks an admin |
 | No broker | On its own stack with no broker, no connection and a Telegram bot whose sends land in a file: a Studio draft is tested, put on trial, approved with the override and followed in Alerts only, Telegram is linked and kept for signals only, and after a trading run the signal is in the feed and in Telegram while no order or fill exists ([without-a-broker.md](without-a-broker.md)) |
+| Books pages | Every Journal, Insights and Import page with trades in the book: axe, phone cards with the money first, hidden money across a reload, a calendar day's trades in a sheet, the review form on a phone, a viewer with no write control and a 403 on each forced write, and the next step named with no portfolio or no fill |
 
 Each journey also checks:
 
