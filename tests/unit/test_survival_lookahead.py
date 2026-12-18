@@ -18,7 +18,7 @@ from stonks.core.interval import Interval
 from stonks.lab.survival.lookahead import _cut, _lake_copy
 from stonks.lab.survival.registry import build_survival_test, survival_test_names
 from stonks.strategies.rule_based import RuleStrategy
-from stonks.strategies.rules.templates import SMA_TREND_FOLLOWING
+from stonks.strategies.rules.templates import RIDE_THE_TREND
 from tests.fixtures.signal_research import (
     FutureReturnSignal,
     NextGapSignal,
@@ -117,14 +117,14 @@ def test_next_gap_signal_fails(lake):
 
 
 def test_honest_studio_rule_passes(lake):
-    strategy = RuleStrategy({"spec": SMA_TREND_FOLLOWING.spec})
+    strategy = RuleStrategy({"spec": RIDE_THE_TREND.spec})
     report = _test().run(strategy, dataset_for(lake, TICKERS))
     assert report.passed, report.notes
     assert report.metrics["signals_checked"] > 0
 
 
 def test_peeking_studio_rule_fails(lake):
-    strategy = PeekingRule({"spec": SMA_TREND_FOLLOWING.spec})
+    strategy = PeekingRule({"spec": RIDE_THE_TREND.spec})
     report = _test().run(strategy, dataset_for(lake, TICKERS))
     assert not report.passed
     assert report.metrics["lookahead_mismatches"] > 0
@@ -156,7 +156,7 @@ def test_warm_up_gate_fails_when_set(lake):
 
 
 def test_rule_with_enough_warm_up_is_stable(lake):
-    strategy = RuleStrategy({"spec": SMA_TREND_FOLLOWING.spec})
+    strategy = RuleStrategy({"spec": RIDE_THE_TREND.spec})
     report = _test(warmup_bars=120).run(strategy, dataset_for(lake, TICKERS))
     assert report.metrics["warmup_checked"] > 0
     assert report.metrics["warmup_mismatches"] == 0
