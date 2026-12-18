@@ -15,6 +15,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`cancel_order`](#cancel_order) | guarded | yes |
 | [`change_order`](#change_order) | guarded | yes |
 | [`check_factor_expression`](#check_factor_expression) | read | no |
+| [`check_flow`](#check_flow) | read | no |
 | [`check_model_swap`](#check_model_swap) | read | no |
 | [`compare_tickers`](#compare_tickers) | read | no |
 | [`confirm_rebalance`](#confirm_rebalance) | guarded | yes |
@@ -30,6 +31,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`delete_universe`](#delete_universe) | guarded | yes |
 | [`disable_draft`](#disable_draft) | guarded | yes |
 | [`draft_order`](#draft_order) | job | no |
+| [`edit_draft_flow`](#edit_draft_flow) | job | no |
 | [`edit_journal_note`](#edit_journal_note) | job | no |
 | [`enable_draft`](#enable_draft) | guarded | yes |
 | [`engage_kill_switch`](#engage_kill_switch) | guarded | yes |
@@ -38,6 +40,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_api_health`](#get_api_health) | read | no |
 | [`get_bars`](#get_bars) | read | no |
 | [`get_behaviour_report`](#get_behaviour_report) | read | no |
+| [`get_block_catalogue`](#get_block_catalogue) | read | no |
 | [`get_broker`](#get_broker) | read | no |
 | [`get_broker_gateways`](#get_broker_gateways) | read | no |
 | [`get_calendar`](#get_calendar) | read | no |
@@ -47,10 +50,13 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_coverage`](#get_coverage) | read | no |
 | [`get_covered_call_yields`](#get_covered_call_yields) | read | no |
 | [`get_draft`](#get_draft) | read | no |
+| [`get_draft_checks`](#get_draft_checks) | read | no |
+| [`get_draft_flow`](#get_draft_flow) | read | no |
 | [`get_earnings_warnings`](#get_earnings_warnings) | read | no |
 | [`get_execution_algo_settings`](#get_execution_algo_settings) | read | no |
 | [`get_factor`](#get_factor) | read | no |
 | [`get_factor_values`](#get_factor_values) | read | no |
+| [`get_flow_schema`](#get_flow_schema) | read | no |
 | [`get_fx_rate`](#get_fx_rate) | read | no |
 | [`get_golive_report`](#get_golive_report) | read | no |
 | [`get_health_report`](#get_health_report) | read | no |
@@ -98,6 +104,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_shadow_pnl`](#get_shadow_pnl) | read | no |
 | [`get_strategy`](#get_strategy) | read | no |
 | [`get_strategy_agreement`](#get_strategy_agreement) | read | no |
+| [`get_strategy_flow`](#get_strategy_flow) | read | no |
 | [`get_strategy_history`](#get_strategy_history) | read | no |
 | [`get_stream_status`](#get_stream_status) | read | no |
 | [`get_studio_capabilities`](#get_studio_capabilities) | read | no |
@@ -248,6 +255,18 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 |-------|------|----------|---------|-------------|
 | `expression` | string | yes |  |  |
 
+### `check_flow`
+
+Check a strategy as blocks without saving it: ready, and every
+problem with the block, the field and one fix (its edits can go to
+edit_draft_flow).
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `document` | object | yes |  | a strategy as blocks (see get_flow_schema): blocks, and for each the blocks it reads under in |
+
 ### `check_model_swap`
 
 The swap check of a candidate against the version in use: test
@@ -314,6 +333,18 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 |-------|------|----------|---------|-------------|
 | `portfolio_id` | string \| null | no | `null` | one of your portfolios (not found otherwise); default: your own book |
 | `since` | string \| null | no | `null` |  |
+
+### `get_block_catalogue`
+
+The blocks a strategy is made of: what each gives and reads, its
+settings with bounds, and its names in English and Greek. Search to
+keep the answer short, for example 'average' or 'fallen'.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `search` | string | no | `""` | words of a name, English or Greek |
 
 ### `get_broker`
 
@@ -429,6 +460,33 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 |-------|------|----------|---------|-------------|
 | `draft_id` | string | yes |  |  |
 
+### `get_draft_checks`
+
+How often a rule draft's strategy was checked, with its copies, and
+its practice end: the last day a backtest or lab run of it reads.
+Later months are kept back for a final check, so a window past it is
+cut. The more checks, the likelier a good result is luck: say the
+count next to one. Only a person moves the practice end, in the
+Studio.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `draft_id` | string | yes |  |  |
+
+### `get_draft_flow`
+
+One rule draft as blocks, with its layout, its check and the
+revision edit_draft_flow needs. Say its notes with every result: they
+mark names chosen knowing what happened later.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `draft_id` | string | yes |  |  |
+
 ### `get_earnings_warnings`
 
 Which of ``tickers`` report earnings before the next open of
@@ -477,6 +535,14 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | `as_of` | date | yes |  | YYYY-MM-DD |
 | `universe` | list[string] \| null | no | `null` | instrument ids; or name a stored universe_id |
 | `universe_id` | string \| null | no | `null` | a stored universe id (or give universe) |
+
+### `get_flow_schema`
+
+JSON Schema of a strategy as blocks: every block kind with its settings, bounds and inputs.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+No inputs.
 
 ### `get_fx_rate`
 
@@ -1062,6 +1128,17 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `portfolio_id` | string \| null | no | `null` | one of your portfolios (not found otherwise); default: your own book |
+
+### `get_strategy_flow`
+
+A registered rule strategy as blocks, to read only. Copy its
+document into create_draft (flow) to change it.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `strategy_id` | string | yes |  |  |
 
 ### `get_strategy_history`
 
@@ -2212,7 +2289,7 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
 ### `create_draft`
 
 Create a Studio draft (saved, not registered, never traded). Rule
-drafts take a spec; code drafts (kind code) take source_code, run only
+drafts take a spec, or a flow (the strategy as blocks); code drafts (kind code) take source_code, run only
 in the sandbox and are refused (403) unless get_studio_capabilities
 says code_strategies is true. Test a draft with validate_draft.
 
@@ -2224,6 +2301,7 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 | `spec` | object \| null | no | `null` | rule spec (see get_rule_schema); constructor params for code drafts |
 | `kind` | "rule" \| "code" | no | `"rule"` |  |
 | `source_code` | string \| null | no | `null` | Python source of a code draft: one subclass of stonks.strategies.base.BaseStrategy with an id, a hypothesis (why it should work, needed before a lab run), parameter_spec() (a list of stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs only in the sandbox (no network, secrets or files). Needs code_strategies on |
+| `flow` | object \| null | no | `null` | a strategy as blocks (see get_flow_schema): blocks, and for each the blocks it reads under in |
 
 ### `create_price_alert`
 
@@ -2289,6 +2367,21 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 | `portfolio_id` | string \| null | no | `null` | one of your portfolios (not found otherwise); default: your own book |
 | `order_type` | "market" \| "limit" | no | `"market"` |  |
 | `limit_price` | number \| null | no | `null` |  |
+
+### `edit_draft_flow`
+
+Change a rule draft as blocks: all edits or none. Give the revision
+of get_draft_flow (or of the last change). A 409 means somebody else
+changed the draft: read it again. The answer has the new revision and
+undo, the edits that take the change back.
+
+Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `draft_id` | string | yes |  |  |
+| `revision` | string | yes |  |  |
+| `edits` | list[object] | yes |  | in order, each with op: add_block {block: {id, kind, set, in}}, remove_block {id}, set_fields {id, set} (null is the default), connect {to, input, from}, disconnect {to, input}, set_text {name, description, hypothesis}, set_interval {interval}, set_view {id, view: {x, y, colour, collapsed}} (layout only) |
 
 ### `edit_journal_note`
 
@@ -2387,14 +2480,14 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 ### `run_ingest`
 
 Queue a market-data update into the lake from the configured vendor,
-or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders`` and ``holdings`` SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. Returns
+or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders``, ``holdings`` and ``facts`` (statement figures as filed) SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. Returns
 the job; use wait_for_job for the outcome.
 
 Safety: writes, non-destructive, not idempotent, open world. Needs confirm: no.
 
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "aggregate" \| "all_intervals" \| "statement_audit" | yes |  |  |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "statement_audit" | yes |  |  |
 | `source` | "eodhd" \| "yahoo" \| "defillama" \| null | no | `null` | data source; the default one when left out (see list_sources) |
 | `tickers` | list[string] \| null | no | `null` | instrument ids; or use exchange |
 | `exchange` | string \| null | no | `null` | update a whole exchange |
@@ -2525,10 +2618,12 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 | `max_trials` | integer \| null | no | `null` | tuning trials, at most the setting |
 | `max_proposals` | integer \| null | no | `null` | proposals, at most the setting |
 | `max_cpu_seconds` | number \| null | no | `null` | compute seconds, at most the setting |
+| `model` | string \| null | no | `null` | the assistant model id that proposes; it needs a training cutoff. Default: the default model |
 
 ### `update_draft`
 
-Overwrite fields of a draft (only the ones given). A registered
+Overwrite fields of a draft (only the ones given). Pass the revision
+you read, so a change made meanwhile is never lost. A registered
 strategy keeps the version it was registered with.
 
 Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
@@ -2539,6 +2634,7 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
 | `name` | string \| null | no | `null` |  |
 | `spec` | object \| null | no | `null` | replaces the spec |
 | `source_code` | string \| null | no | `null` | Python source of a code draft: one subclass of stonks.strategies.base.BaseStrategy with an id, a hypothesis (why it should work, needed before a lab run), parameter_spec() (a list of stonks.core.params.ParameterSpec), estimate_return(ticker, as_of, lake) -> float and decide(my_picks, portfolio, prices, as_of) -> list of stonks.core.types.Order. Runs only in the sandbox (no network, secrets or files). Needs code_strategies on |
+| `base_revision` | integer \| null | no | `null` | revision of the draft you read; refused if it moved on |
 
 ### `update_price_alert`
 
@@ -2949,7 +3045,8 @@ Safety: writes, destructive, idempotent, open world. Needs confirm: **yes**.
 ### `register_draft`
 
 Put a draft's strategy on trial (a test book, never traded until
-enabled). Without confirm=true returns a preview and changes nothing.
+enabled). Without confirm=true returns a preview and changes nothing:
+its daily_run says which of its names the daily run does not trade.
 
 Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes**.
 

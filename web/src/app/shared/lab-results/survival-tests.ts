@@ -17,7 +17,7 @@ export interface SurvivalTestInfo {
 }
 
 /**
- * Every robustness test the engine runs (24, plus a legacy alias), in the
+ * Every robustness test the engine runs (25, plus a legacy alias), in the
  * order a suite runs them. The server's `stonks.lab.survival.registry`
  * discovers them; `production/golive.py` names them the same way.
  */
@@ -195,6 +195,13 @@ export const SURVIVAL_TESTS: readonly SurvivalTestInfo[] = [
       'Guards against a forecasting model with no skill: it must beat simple forecasts, such as tomorrow equals today.',
     ),
   },
+  {
+    id: 'lookahead',
+    label: msg('No peeking ahead'),
+    hint: msg(
+      'Guards against a strategy that sees the future: cuts the data at each decision and checks its signals stay the same.',
+    ),
+  },
   // Legacy alias of `mcpt`, still in stored reports.
   {
     id: 'permutation',
@@ -269,6 +276,11 @@ const NOTE_WORDS: readonly [RegExp, (m: RegExpExecArray) => string][] = [
   [/^matrix/, () => t('It did not hold up across different retest lengths.')],
 ];
 
+/** The tests that judged a run: one that was not needed neither passes nor fails. */
+export function neededReports<T extends { not_needed?: boolean }>(reports: readonly T[]): T[] {
+  return reports.filter((r) => !r.not_needed);
+}
+
 /** Why a test passed, when its notes say nothing plain. */
 const PASS_WORDS: Readonly<Record<string, string>> = {
   oos: msg('It did well on data the search never saw.'),
@@ -295,7 +307,14 @@ const FAIL_WORDS: Readonly<Record<string, string>> = {
  * notes when the engine wrote a known reason, else from the test's id.
  * Raw notes ("window=val", "insufficient trades: 5 < 20") never show.
  */
-export function testReason(report: { test_id: string; passed: boolean; notes: string }): string {
+export function testReason(report: {
+  test_id: string;
+  passed: boolean;
+  notes: string;
+  not_needed?: boolean;
+}): string {
+  if (report.not_needed)
+    return t('Not needed: the strategy has one setting, so nothing was picked from many.');
   const tickers = /universe has (\d+) tickers?; .*needs at least (\d+)/.exec(report.notes ?? '');
   if (tickers)
     return t('It needs at least {need} tickers, this run had {n}.', {

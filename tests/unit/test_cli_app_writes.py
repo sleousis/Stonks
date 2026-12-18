@@ -130,11 +130,12 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
     ("ingest borrow --markets usa", [("POST", INGEST, {"kind": "borrow", "markets": ["usa"]})]),
     ("ingest funds --tickers SPY.US", [("POST", INGEST, {"kind": "funds"})]),
     (
-        "ingest edgar --tickers AAPL.US --filers 1067983 --kinds filings,insiders,holdings",
+        "ingest edgar --tickers AAPL.US --filers 1067983 --kinds filings,insiders,holdings,facts",
         [
             ("POST", INGEST, {"kind": "filings", "tickers": ["AAPL.US"]}),
             ("POST", INGEST, {"kind": "insiders", "tickers": ["AAPL.US"]}),
             ("POST", INGEST, {"kind": "holdings", "filers": ["1067983"]}),
+            ("POST", INGEST, {"kind": "facts", "tickers": ["AAPL.US"]}),
         ],
     ),
     (
@@ -337,9 +338,10 @@ def test_pinned_lab_params_go_along(app):
 #: Read the lake, or only print. While the app holds it they end with one
 #: sentence and exit code 3: the console and the API show the same thing.
 READS = {
-    "calendars earnings-check", "calendars news", "calendars show", "data quarantine list",
+    "audit filed-facts", "calendars earnings-check", "calendars news", "calendars show",
+    "data quarantine list",
     "db info", "factors bench", "factors check", "factors dataset", "factors list",
-    "factors show", "factors tearsheet", "factors values", "ingest exchanges", "lab ic",
+    "factors ranktest", "factors show", "factors tearsheet", "factors values", "ingest exchanges", "lab ic",
     "lab importance", "lab objectives", "lab tuners", "live preview", "options backtest",
     "options chain", "options covered-calls", "options strategies", "options stress",
     "options surface", "orders list", "orders preview", "plan preview", "pnl",

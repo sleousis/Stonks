@@ -27,7 +27,7 @@ Lake migration 020 adds three tables. Every source fills the same columns with t
 
 The report date of an earnings row can move. The fiscal period is the key, so a moved date updates the row in place.
 
-Lake migration 033 gives `earnings_calendar` and `dividend_calendar` a `_versions` twin (P12). Each change is kept with `known_at`, the time Stonks first saw it. Writing the same values again adds no version. A backtest reads the calendar as it was known at its decision: `PointInTimeLake.get_earnings_calendar_as_known()` returns the report date and estimate of that moment, even when they moved later.
+Lake migration 034 gives `earnings_calendar` and `dividend_calendar` a `_versions` twin (P12). Each change is kept with `known_at`, the time Stonks first saw it. Writing the same values again adds no version. A backtest reads the calendar as it was known at its decision: `PointInTimeLake.get_earnings_calendar_as_known()` returns the report date and estimate of that moment, even when they moved later.
 
 `date_status` says whether the company confirmed the report date. The console shows "Estimated" on an estimated date. The EODHD calendar does not say, so its rows leave it empty.
 

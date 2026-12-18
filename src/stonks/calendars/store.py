@@ -3,7 +3,7 @@ reads the console shows (migration 002 tables ``news``, ``news_sentiment``).
 
 Writes are idempotent upserts keyed as in the migration. Earnings and
 dividend rows also keep every change in their ``_versions`` twin
-(migration 033) with ``known_at``, the time Stonks first saw it, so a
+(migration 034) with ``known_at``, the time Stonks first saw it, so a
 backtest reads the calendar as it was known at its decision (P12,
 REQ-UNIV-CAL-4). Reads take a date
 window and an optional ticker list; an empty list reads nothing (a scope

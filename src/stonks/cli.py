@@ -835,7 +835,9 @@ def ingest_edgar(
         None, "--filers", help="manager CIKs for 13F holdings, e.g. 1067983"
     ),
     kinds: str = typer.Option(
-        "filings,insiders", "--kinds", help="comma-separated: filings, insiders, holdings"
+        "filings,insiders",
+        "--kinds",
+        help="comma-separated: filings, insiders, holdings, facts (statement figures as filed)",
     ),
     since: str | None = typer.Option(
         None, "--since", help="earliest acceptance day (YYYY-MM-DD)", callback=_validate_iso_date
@@ -845,21 +847,24 @@ def ingest_edgar(
     ),
 ) -> None:
     """Pull SEC EDGAR filings into the lake: filings with
-    their acceptance time and 8-K items, Form 4 insider trades and 13F
-    holdings. Needs \\[sources.edgar] user_agent (a name and an email)."""
+    their acceptance time and 8-K items, Form 4 insider trades, 13F
+    holdings and statement figures as filed, each correction a new version.
+    Needs \\[sources.edgar] user_agent (a name and an email)."""
     from stonks.ingest.sources.base import DataSourceError
     from stonks.ingest.sources.edgar import EdgarDataSource
 
     chosen = {k.strip() for k in kinds.split(",") if k.strip()}
-    unknown = chosen - {"filings", "insiders", "holdings"}
+    unknown = chosen - {"filings", "insiders", "holdings", "facts"}
     if unknown or not chosen:
         raise typer.BadParameter(
-            "--kinds takes filings, insiders and holdings", param_hint="--kinds"
+            "--kinds takes filings, insiders, holdings and facts", param_hint="--kinds"
         )
     names = _parse_tickers(tickers) if tickers else []
     ciks = [c.strip() for c in (filers or "").split(",") if c.strip()]
-    if chosen & {"filings", "insiders"} and not names:
-        raise typer.BadParameter("name --tickers for filings or insiders", param_hint="--tickers")
+    if chosen & {"filings", "insiders", "facts"} and not names:
+        raise typer.BadParameter(
+            "name --tickers for filings, insiders or facts", param_hint="--tickers"
+        )
     if "holdings" in chosen and not ciks:
         raise typer.BadParameter("name --filers for holdings", param_hint="--filers")
     if not all(c.isdigit() for c in ciks):
@@ -881,6 +886,8 @@ def ingest_edgar(
             _print_result(pipeline.run_insider_filings(names, since=since_d, until=until_d))
         if "holdings" in chosen:
             _print_result(pipeline.run_institutional_holdings(ciks, since=since_d, until=until_d))
+        if "facts" in chosen:
+            _print_result(pipeline.run_filed_facts(names))
 
 
 @ingest_app.command("aggregate")
@@ -1055,7 +1062,7 @@ def registry_show(strategy_id: str) -> None:
         for col in ("test_id", "passed", "metrics"):
             rtable.add_column(col)
         for r in reports:
-            rtable.add_row(r.test_id, "yes" if r.passed else "no", str(dict(r.metrics)))
+            rtable.add_row(r.test_id, _passed_word(r), str(dict(r.metrics)))
         console.print(rtable)
     finally:
         state.close()
@@ -1956,6 +1963,63 @@ def audit_statements_cmd(
     _print_audit(report)
 
 
+_DATA_SET_OPT = typer.Option(
+    ...,
+    "--data-set",
+    exists=True,
+    help="an SEC financial statement data set: its zip or a folder with sub.txt and num.txt",
+)
+_LAKE_COPY_OPT = typer.Option(
+    None,
+    "--lake",
+    help="the lake file to read (default the \\[lake] path, a backup copy works too)",
+)
+_MISSES_CSV_OPT = typer.Option(None, "--misses-csv", help="write every miss here")
+
+
+@audit_app.command("filed-facts")
+def audit_filed_facts_cmd(
+    data_set: Path = _DATA_SET_OPT,
+    tickers: str | None = typer.Option(
+        None, "--tickers", callback=check_tickers, help="comma-separated tickers, default all"
+    ),
+    lake_path: Path | None = _LAKE_COPY_OPT,
+    tolerance: float = typer.Option(0.005, "--tolerance", min=0.0, help="0.005 is 0.5%"),
+    min_match_rate: float = typer.Option(0.99, "--min-match-rate", min=0.0, max=1.0),
+    misses_csv: Path | None = _MISSES_CSV_OPT,
+) -> None:
+    """Check the statement figures stored as filed against the SEC's own
+    data set for the same filings (REQ-LEAD-HIST-10). Reads the lake only.
+    Exits 1 when fewer than --min-match-rate are within --tolerance."""
+    from stonks.ingest.sources.sec_data_sets import read_financial_statement_data_set
+    from stonks.store.filed_facts_check import check_filed_facts
+    from stonks.store.lake import DuckDBLake
+
+    reference = read_financial_statement_data_set(data_set)
+    lake = DuckDBLake(lake_path or _settings().lake.path, read_only=True)
+    try:
+        stored = lake.get_filed_facts(_parse_tickers(tickers) if tickers else None)
+    finally:
+        lake.close()
+    result = check_filed_facts(
+        stored, reference, tolerance=tolerance, min_match_rate=min_match_rate
+    )
+    if misses_csv is not None:
+        result.misses.to_csv(misses_csv, index=False)
+    colour = "green" if result.passed else "red"
+    console.print(
+        f"filed figures: [{colour}]{result.matched} of {result.compared}[/{colour}]"
+        f" within {tolerance:.1%} ({result.match_rate:.2%}, needs {min_match_rate:.0%})"
+    )
+    for miss in result.misses.head(20).to_dict("records"):
+        console.print(
+            f"  {miss['reason']}: {miss['ticker']} {miss['concept']} {miss['period_end']}"
+            f" {miss['accession_number']} stored {miss['value']} SEC {miss['reference_value']}"
+        )
+    if not result.passed:
+        raise typer.Exit(code=1)
+
+
 lab_app = typer.Typer(help="Strategy lab: tune, fit and run survival tests")
 app.add_typer(lab_app, name="lab")
 
@@ -2139,6 +2203,26 @@ _BENCHMARK = typer.Option(
     "--benchmark",
     help="auto|EW|<ticker>|none; default \\[lab] benchmark",
 )
+
+
+def _passed_word(report: Any) -> str:
+    """The "passed" cell of a survival report."""
+    return "not needed" if report.not_needed else "yes" if report.passed else "no"
+
+
+def _print_check(check: Any) -> None:
+    """Say where a rule strategy's window was cut and how often it was
+    checked (REQ-FLOW-HONEST-7, -14)."""
+    if check is None:
+        return
+    if check.asked_end is not None:
+        console.print(
+            f"[yellow]The window ends on {check.practice_end}, not {check.asked_end}: "
+            "later months are kept back for the final check.[/yellow]"
+        )
+    if check.data_changed:
+        console.print("Data changed since you last saw this test.")
+    console.print(f"checks of this strategy so far: {check.n_checks}")
 
 
 def _validated_strategy(strategy: str, params: str) -> tuple[type, dict]:
@@ -2399,6 +2483,7 @@ def lab_run(
     from stonks.app.serialize import to_jsonable
     from stonks.app.strategies import StrategyRef
     from stonks.core.interval import Interval
+    from stonks.strategies.rules.meaning import rule_inside
 
     # -- validate everything before touching the lake ------------------------
     strategy_cls, pinned = _validated_strategy(strategy, params)
@@ -2495,7 +2580,12 @@ def lab_run(
     except ValueError as exc:  # pydantic ValidationError is a ValueError
         raise typer.BadParameter(str(exc)) from None
 
-    opening = _cli_lockbox(settings, end_d, open_lockbox)
+    if open_lockbox is not None:
+        request = request.model_copy(update={"open_lockbox_reason": open_lockbox})
+    # A rule strategy's window is cut at its practice end, not refused
+    # (REQ-FLOW-HONEST-7).
+    cuts = open_lockbox is None and rule_inside(strategy_cls, pinned) is not None
+    opening = None if cuts else _cli_lockbox(settings, end_d, open_lockbox)
     ensure_source = None
     if ensure_data:
         from stonks.universes import commands as universe_commands
@@ -2512,8 +2602,6 @@ def lab_run(
                 running.refuse(f"it fetches missing bars from {DEFAULT_SOURCE_ID}: omit --source")
             body = request.model_dump(mode="json", exclude_none=True)
             body["strategy"]["params"] = pinned
-            if open_lockbox is not None:
-                body["open_lockbox_reason"] = open_lockbox
             running.job("/api/lab/runs", body, what="lab run")
         return
     _record_cli_lockbox(settings, opening, [class_path], start_d, end_d)
@@ -2546,6 +2634,7 @@ def lab_run(
         lake.close()
         state.close()
     result, registered_id = execution.result, execution.registered_id
+    _print_check(execution.check)
     preflight = execution.view().preflight
     for issue in preflight.issues if preflight else []:
         console.print(f"[yellow]preflight {issue.severity} [{issue.code}][/yellow] {issue.message}")
@@ -2555,7 +2644,7 @@ def lab_run(
         table.add_column(col)
     for rep in result.survival_reports:
         metrics = ", ".join(f"{k}={v:.4g}" for k, v in sorted(rep.metrics.items()))
-        table.add_row(rep.test_id, "yes" if rep.passed else "no", metrics)
+        table.add_row(rep.test_id, _passed_word(rep), metrics)
     console.print(f"run: {result.run_id}")
     console.print(f"best params: {dict(result.best_params)}")
     console.print(
@@ -2563,7 +2652,9 @@ def lab_run(
         f"[{result.n_trials_run} trials, {result.n_trials_class} for this class]"
     )
     console.print(table)
-    if execution.benchmark is not None:
+    if execution.summary is not None:
+        console.print(execution.summary.verdict.message, markup=False, highlight=False)
+    if execution.benchmark is not None and (execution.summary is None or execution.summary.judged):
         s = execution.benchmark.stats
         console.print(
             f"vs {execution.benchmark.curve.name} (validation): "
@@ -2600,6 +2691,7 @@ def lab_run(
                 {
                     "test_id": rep.test_id,
                     "passed": rep.passed,
+                    "not_needed": rep.not_needed,
                     "metrics": dict(rep.metrics),
                     "notes": rep.notes,
                 }
@@ -2764,6 +2856,8 @@ def lab_sweep(
         )
     except ValueError as exc:  # pydantic ValidationError is a ValueError
         raise typer.BadParameter(str(exc)) from None
+    if open_lockbox is not None:
+        request = request.model_copy(update={"open_lockbox_reason": open_lockbox})
     parallel = _parallel_settings(settings, workers)
     try:
         lake = _open_lake(settings.lake.path)
@@ -2776,8 +2870,6 @@ def lab_sweep(
                 )
             body = request.model_dump(mode="json", exclude_none=True, exclude={"strategy"})
             body["strategies"] = sorted({t.strategy_id for t in tasks})
-            if open_lockbox is not None:
-                body["open_lockbox_reason"] = open_lockbox
             running.job("/api/lab/sweeps", body, what="lab sweep")
         return
     console.print(
@@ -3138,6 +3230,7 @@ def _write_tear_sheet(
         TearSheetWindow,
         render_backtest_tear_sheet,
         tear_sheet_request,
+        tear_sheet_sender,
     )
 
     try:
@@ -3157,7 +3250,10 @@ def _write_tear_sheet(
     try:
         request = tear_sheet_request(context, target, window)
         html = render_backtest_tear_sheet(
-            context, request, CatalogService(default_strategy_sources())
+            context,
+            request,
+            CatalogService(default_strategy_sources()),
+            sender=tear_sheet_sender(context, target),
         )
     except AppError as exc:
         raise typer.BadParameter(str(exc), param_hint="--backtest") from None
