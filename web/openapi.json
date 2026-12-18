@@ -57330,6 +57330,17 @@
             ],
             "title": "Score Delta"
           },
+          "snapshot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot"
+          },
           "stale": {
             "default": false,
             "title": "Stale",
@@ -57399,6 +57410,16 @@
           "alert": {
             "default": false,
             "title": "Alert",
+            "type": "boolean"
+          },
+          "on_snapshot": {
+            "default": false,
+            "title": "On Snapshot",
+            "type": "boolean"
+          },
+          "take_missing_snapshots": {
+            "default": false,
+            "title": "Take Missing Snapshots",
             "type": "boolean"
           },
           "targets": {

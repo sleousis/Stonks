@@ -81,6 +81,7 @@ const JOB_KINDS: Readonly<Record<string, string>> = {
   screen_alerts_run: msg('Screen alerts'),
   index_fetch: msg('Fetching an index'),
   lab_verify: msg('Verifying runs'),
+  lab_strategy_snapshot: msg('Keeping a copy of the data'),
   model_retrain: msg('Retraining'),
   assistant_research: msg('Assistant research'),
   tick: msg('Trading run'),

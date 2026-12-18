@@ -549,6 +549,13 @@ lease_seconds = 120
 # strategies of `statuses` and alerts on the ones that moved.
 tolerance = 0.05
 statuses = ["active"]
+# A read-only lake snapshot of every strategy that turns active is kept, so
+# `stonks lab verify --snapshot` can rescore it on the exact data after a
+# vendor restatement (REQ-LAB-REPRO-9). They use at most `snapshot_max_gb`:
+# over it, retired strategies' snapshots go oldest first, an active one stays.
+# `snapshot_dir` defaults to `strategy_snapshots` next to the lake.
+keep_snapshots = true
+snapshot_max_gb = 50
 
 [lab.limits]
 # The largest request the lab takes (owner LAB8), refused in words before

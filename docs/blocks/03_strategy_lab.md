@@ -175,6 +175,15 @@ Every check is kept in `lab_verify_checks` (state migration 124). The latest che
 
 In the console, Lab, More tools, Check again (`/lab/verify`) starts a check for a run id, a strategy id, or every strategy of `[lab.verify] statuses`, and lists recent checks. A run's page and a strategy's Where it came from link to it as Check it again (REQ-LAB-REPRO-7). REST: `GET /api/lab/verify/checks?target=`.
 
+### Kept snapshots (REQ-LAB-REPRO-9, owner LAB5)
+
+When a strategy turns active, a `lab_strategy_snapshot` job copies the lake into a read-only snapshot kept for that strategy. Promotion never waits on the copy, and the weekly `lab_verify` job takes any that are missing. `stonks lab verify --snapshot <strategy>` (or `on_snapshot` in `POST /api/lab/verify`) then rescores on that copy, so a vendor restatement in the live lake cannot move it.
+
+- One snapshot per strategy, under `strategy_snapshots` next to the lake (`[lab.verify] snapshot_dir`). Parquet bars are hard links and count once.
+- They use at most `[lab.verify] snapshot_max_gb` (50). Over it, snapshots of retired and unregistered strategies go oldest first. Active and shadow strategies keep theirs, and no new one is taken while there is no room.
+- A rescore on a snapshot is not kept as a check, so it never sets or clears the stale label.
+- The copy is taken at promotion, not at the lab run. Data restated between the two still shows as changed.
+
 ### The manifest (BL-06, P46)
 
 Every lab run stores a manifest in `lab_runs.manifest_json` and in the artifact's `meta.json`. It holds what it takes to rerun the result:

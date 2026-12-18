@@ -108,6 +108,9 @@ class VerifyReport:
     restored_since_run: str | None = None
     #: The backup the lake had last been restored from when the run read it.
     run_on_restored_lake: str | None = None
+    #: The kept strategy snapshot it was rescored on (REQ-LAB-REPRO-9),
+    #: ``None`` for the live lake.
+    snapshot: str | None = None
     error: str | None = None
 
     @property
@@ -169,6 +172,7 @@ class VerifyReport:
             "stale": self.stale,
             "restored_since_run": self.restored_since_run,
             "run_on_restored_lake": self.run_on_restored_lake,
+            "snapshot": self.snapshot,
             "error": self.error,
         }
 

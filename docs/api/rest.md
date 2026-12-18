@@ -12423,6 +12423,7 @@ One stored check of one result (REQ-LAB-REPRO-7).
 | `run_id` | string \| null | yes |  |
 | `run_on_restored_lake` | string \| null | no |  |
 | `score_delta` | number \| null | yes |  |
+| `snapshot` | string \| null | no |  |
 | `stale` | boolean | no |  |
 | `stored_score` | number \| null | yes |  |
 | `target` | string | yes |  |
@@ -12435,6 +12436,8 @@ One stored check of one result (REQ-LAB-REPRO-7).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `alert` | boolean | no |  |
+| `on_snapshot` | boolean | no |  |
+| `take_missing_snapshots` | boolean | no |  |
 | `targets` | list[string] | no |  |
 | `tolerance` | number \| null | no |  |
 

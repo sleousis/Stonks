@@ -1,0 +1,11 @@
+kind = "better"
+link = "/lab"
+audience = "admins"
+
+[title]
+en = "A copy of the data for every approved strategy"
+el = "Ένα αντίγραφο των δεδομένων για κάθε εγκεκριμένη στρατηγική"
+
+[body]
+en = "When a strategy is approved, Stonks keeps a copy of the data as it was that day. Its result can then be checked again on exactly that data, even after old prices change. Copies of stopped strategies are cleared first when space runs low."
+el = "Όταν εγκρίνεται μια στρατηγική, το Stonks κρατά ένα αντίγραφο των δεδομένων όπως ήταν εκείνη την ημέρα. Έτσι το αποτέλεσμά της μπορεί να ελεγχθεί ξανά ακριβώς σε αυτά, ακόμη κι αν αλλάξουν παλιές τιμές. Όταν ο χώρος δεν φτάνει, σβήνονται πρώτα τα αντίγραφα των στρατηγικών που σταμάτησαν."

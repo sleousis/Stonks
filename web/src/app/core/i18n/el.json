@@ -10018,5 +10018,6 @@
   "read on {date}": "διαβάστηκαν στις {date}",
   "Stale since {date}": "Παρωχημένο από {date}",
   "The data under it changed, the score did not.": "Τα δεδομένα από κάτω άλλαξαν, η βαθμολογία όχι.",
-  "It could only be checked in part.": "Ελέγχθηκε μόνο εν μέρει."
+  "It could only be checked in part.": "Ελέγχθηκε μόνο εν μέρει.",
+  "Keeping a copy of the data": "Φύλαξη αντιγράφου των δεδομένων"
 }

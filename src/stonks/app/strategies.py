@@ -11,6 +11,7 @@ audit row. Views carry each strategy's metadata card (BL-26) and history.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from typing import Any, Literal, Self
 
@@ -286,6 +287,10 @@ class StrategyService:
     def __init__(self, context: AppContext, catalog: CatalogService) -> None:
         self._ctx = context
         self._catalog = catalog
+        #: Called with the strategy id after it turned active, outside the
+        #: status transaction (the kept lake snapshot, REQ-LAB-REPRO-9). A
+        #: hook that raises is logged and never fails the promotion.
+        self.on_active: list[Callable[[str], None]] = []
 
     def list(
         self, *, status: str | None = None, q: str | None = None, limit: int, offset: int
@@ -373,7 +378,17 @@ class StrategyService:
         then needs the strategy's author or an admin."""
         if principal is not None and status != "active":
             self.require_manager(principal, strategy_id)
-        change_status(self._ctx, strategy_id, status, actor=actor, reason=reason, override=override)
+        change = change_status(
+            self._ctx, strategy_id, status, actor=actor, reason=reason, override=override
+        )
+        if change is not None and status == "active":
+            for hook in self.on_active:
+                try:
+                    hook(strategy_id)
+                except Exception as exc:
+                    _log.warning(
+                        "strategy.on_active_failed", strategy_id=strategy_id, error=str(exc)
+                    )
         return self.get(strategy_id, principal)
 
     def require_manager(self, principal: Principal, strategy_id: str) -> None:

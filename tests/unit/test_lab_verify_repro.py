@@ -224,6 +224,6 @@ def test_the_read_time_is_found_in_a_manifest_sqlite_cannot_parse() -> None:
         sort_keys=True,
     )
     assert "NaN" in text
-    assert _read_at(text) == "2026-04-02T08:30:00+00:00"
+    assert _read_at(text) == datetime(2026, 4, 2, 8, 30, tzinfo=UTC)
     assert _read_at("{}") is None
     assert _read_at(None) is None

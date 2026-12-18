@@ -31386,6 +31386,10 @@ export type VerifyReportView = {
      */
     score_delta: number | null;
     /**
+     * Snapshot
+     */
+    snapshot?: string | null;
+    /**
      * Stale
      */
     stale?: boolean;
@@ -31419,6 +31423,14 @@ export type VerifyRequest = {
      * Alert
      */
     alert?: boolean;
+    /**
+     * On Snapshot
+     */
+    on_snapshot?: boolean;
+    /**
+     * Take Missing Snapshots
+     */
+    take_missing_snapshots?: boolean;
     /**
      * Targets
      */

@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -320,13 +321,18 @@ def _run_view(
 _CREATED_AT = re.compile(r'"created_at": "([0-9T:.+\-]{10,40})"')
 
 
-def _read_at(manifest_json: Any) -> str | None:
+def _read_at(manifest_json: Any) -> datetime | None:
     """When the run read its data, for a manifest SQLite cannot parse (one
     with a NaN, which Python's JSON writes): found in the text instead."""
     if not isinstance(manifest_json, str):
         return None
     found = _CREATED_AT.search(manifest_json)
-    return found.group(1) if found else None
+    if not found:
+        return None
+    try:
+        return datetime.fromisoformat(found.group(1))
+    except ValueError:
+        return None
 
 
 def _edge(window: Any, i: int) -> str | None:
