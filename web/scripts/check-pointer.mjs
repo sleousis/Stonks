@@ -40,6 +40,8 @@ export const HOVERS = {
   'src/app/pages/landing/landing.page.html': 'Marks the row under the mouse as decoration.',
   'src/app/shared/ui/toast-outlet.ts': 'Holds the message: keyboard focus holds it too.',
   'src/app/shell/running-jobs.ts': 'Opens the list: a press or Enter opens it too.',
+  'src/app/pages/studio/flow/map/flow-map.html':
+    'Lights the connections of the block under the mouse: keyboard focus or a tap on the block lights them too.',
 };
 
 const DRAG =
