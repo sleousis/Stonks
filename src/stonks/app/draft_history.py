@@ -23,6 +23,10 @@ REVISION_JOIN = timedelta(minutes=10)
 CONTENT = ("name", "spec_json", "source_code", "flow_json", "view_json")
 
 
+def _now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
 def actor_of(actor: str | None, owner_id: str | None) -> str:
     """Who a revision or an audit row names: the caller, else the draft's
     owner, else the Studio itself (the shell on an install with no people)."""
@@ -48,7 +52,7 @@ def record_revision(
         "SELECT * FROM draft_revisions WHERE draft_id = ? ORDER BY number DESC LIMIT 1",
         [draft_id],
     )
-    now = datetime.now(UTC).isoformat()
+    now = _now()
     if last and change in ("edited", "renamed"):
         newest = last[0]
         if [newest[column] for column in CONTENT] == content:
@@ -83,5 +87,5 @@ def put_back(state: Any, draft_id: str, revision: Any) -> None:
     sets = ", ".join(f"{column} = ?" for column in CONTENT)
     state.execute(
         f"UPDATE strategy_drafts SET {sets}, updated_at = ?, revision = revision + 1 WHERE id = ?",
-        [*(revision[column] for column in CONTENT), datetime.now(UTC).isoformat(), draft_id],
+        [*(revision[column] for column in CONTENT), _now(), draft_id],
     )

@@ -795,6 +795,15 @@ cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
 mcp = ["get_flow_schema", "check_flow", "get_strategy_flow"]
 
 [[capability]]
+id = "studio.versions"
+domain = "studio"
+title = "A draft's versions, going back to one, and copies"
+routes = ["GET /api/studio/drafts/{draft_id}/revisions", "POST /api/studio/drafts/{draft_id}/revisions/{number}/restore", "POST /api/studio/drafts/{draft_id}/duplicate", "POST /api/studio/drafts/from-strategy/{strategy_id}"]
+console = ["listDraftRevisions", "restoreDraftRevision", "duplicateDraft", "createDraftFromStrategy"]
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = { limited = "a person goes back or copies in the Studio, and create_draft copies rules" }
+
+[[capability]]
 id = "studio.first_visit"
 domain = "studio"
 title = "A person's first visit opens a template as a private draft"

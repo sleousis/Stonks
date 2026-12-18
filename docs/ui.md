@@ -1064,22 +1064,25 @@ flowchart LR
   also when it was switched off while the go-live check loaded.
 - **No trades.** A backtest whose buy rule was never true says why, and
   its next step is to loosen the strictest buy rule.
-- **Versions.** Each save of a draft is kept as a version, and edits by one
-  person within 10 minutes join one version (Versions, under Check on the
-  Build tab). Go back puts an earlier version's name and rules into the
-  draft as a new version, so nothing is lost
+- **Versions.** Each saved change of a draft is kept as a version, a block
+  change as well as a rename or a code save, and changes by one person
+  within 10 minutes join one version (Versions, below the steps). Moving a
+  block alone is not a version. Go back puts an earlier version's name,
+  rules and blocks into the draft as a new version, so nothing is lost
   (`GET /api/studio/drafts/{id}/revisions`).
 - **Copies.** Duplicate copies a draft as "Copy of ...", on the list and on
-  the draft. A strategy built from Studio rules offers Copy into a new draft
-  on its page.
-- **Tunable periods.** An indicator's period can be marked "Let the lab try
-  other periods", with a range, for at most 3 values per draft (STRAT6). A
-  lab run of the draft tunes them and counts every try (P2). Numbers in a
-  rule and the risk exits can be marked in the JSON (`RuleSpec.tunables`).
-- **Market filter.** Buy only while the market (`SPY.US` by default) is
-  above its average, or while the VIX is at or below a level. The filter
-  holds back new buys and never sells (`RuleSpec.regime`, conditions from
-  `features/regime_conditions.py`). A sign without data keeps it open.
+  the draft, with its blocks. A copy of your own draft counts as the same
+  strategy for the checks count. A strategy built from Studio rules offers
+  Copy into a new draft on its page.
+- **Tunable values.** Version 1 rules can mark up to 3 numbers as tunable
+  (`RuleSpec.tunables`, STRAT6), and a lab run of the draft tunes them and
+  counts every try (P2). Blocks have no tunable mark yet, so a draft opened
+  as blocks lists its tunables as left out.
+- **Market filter.** The Hold step can buy only while the market (`SPY.US`
+  by default) is above its average, or while the VIX is at or below a
+  level. The filter holds back new buys and never sells (`RuleSpec.regime`,
+  conditions from `features/regime_conditions.py`). A sign without data
+  keeps it open.
 - **Two yardsticks.** A backtest result against a ticker benchmark (a code
   draft, the Lab page) also shows the equal-weight universe, bought on the
   first day and held (P15). A rule draft's result shows both already.

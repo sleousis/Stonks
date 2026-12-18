@@ -9,12 +9,13 @@ from datetime import datetime, timedelta
 
 import pytest
 
+import stonks.app.draft_history as history_module
 import stonks.app.studio as studio_module
 from stonks.app.context import AppContext
+from stonks.app.draft_history import REVISION_JOIN
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.services import Services, default_strategy_sources
 from stonks.app.studio import (
-    REVISION_JOIN,
     DraftCreate,
     DraftUpdate,
     RuleStrategySource,
@@ -54,6 +55,7 @@ class _Clock:
 def clock(monkeypatch) -> _Clock:
     c = _Clock()
     monkeypatch.setattr(studio_module, "_now", c)
+    monkeypatch.setattr(history_module, "_now", c)
     return c
 
 
@@ -130,6 +132,59 @@ def test_revisions_go_with_their_draft(studio, svc):
     with svc.context.state() as state:
         left = state.sql("SELECT COUNT(*) FROM draft_revisions WHERE draft_id = ?", [draft.id])
     assert left[0][0] == 0
+
+
+def _edit_blocks(studio, draft_id: str, *edits: dict) -> None:
+    from stonks.app.studio_flow import FlowEditRequest
+
+    revision = studio.flow.get(draft_id).revision
+    studio.flow.edit(
+        draft_id, FlowEditRequest.model_validate({"revision": revision, "edits": list(edits)})
+    )
+
+
+def _period(studio, draft_id: str) -> int:
+    with studio._ctx.state() as state:
+        flow = state.sql("SELECT flow_json FROM strategy_drafts WHERE id = ?", [draft_id])[0][0]
+    fast = next(b for b in json.loads(flow)["blocks"] if b["id"] == "fast")
+    return fast["set"]["period"]
+
+
+def test_a_blocks_edit_is_a_version_and_going_back_brings_the_blocks_back(studio, clock):
+    draft = studio.create_draft(DraftCreate(name="Trend", spec=TREND), owner_id=None)
+    clock.at += REVISION_JOIN + timedelta(minutes=1)
+    _edit_blocks(studio, draft.id, {"op": "set_fields", "id": "fast", "set": {"period": 7}})
+    clock.at += REVISION_JOIN + timedelta(minutes=1)
+    _edit_blocks(studio, draft.id, {"op": "set_fields", "id": "fast", "set": {"period": 9}})
+    # a move of a block alone is not a version
+    _edit_blocks(studio, draft.id, {"op": "set_view", "id": "fast", "view": {"x": 40, "y": 8}})
+
+    history = studio.revisions(draft.id, limit=10, offset=0)
+    assert [(r.number, r.change) for r in history.items] == [
+        (3, "edited"),
+        (2, "edited"),
+        (1, "created"),
+    ]
+    before = studio.get_draft(draft.id).revision
+    restored = studio.restore_revision(draft.id, 2)
+    assert _period(studio, draft.id) == 7
+    assert restored.spec["indicators"][0]["period"] == 7
+    assert restored.revision == before + 1  # a page opened before cannot overwrite it
+
+
+def test_a_copy_keeps_the_blocks_and_counts_as_the_same_strategy(studio, svc):
+    draft = studio.create_draft(DraftCreate(name="Trend", spec=TREND), owner_id=None)
+    _edit_blocks(studio, draft.id, {"op": "set_fields", "id": "fast", "set": {"period": 7}})
+    copy = studio.duplicate_draft(draft.id)
+    assert _period(studio, copy.id) == 7
+    assert copy.name == "Copy of Trend"
+    assert studio.flow.get(copy.id).document.name == "Copy of Trend"
+    with svc.context.state() as state:
+        rows = state.sql(
+            "SELECT id, lineage_id FROM strategy_drafts WHERE id IN (?, ?)", [draft.id, copy.id]
+        )
+    lineages = {r["id"]: r["lineage_id"] for r in rows}
+    assert lineages[copy.id] is not None and lineages[copy.id] == lineages[draft.id]
 
 
 # ---- duplicate and start from a strategy -----------------------------------

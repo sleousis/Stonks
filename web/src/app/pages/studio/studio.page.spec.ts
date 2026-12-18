@@ -123,10 +123,10 @@ describe('StudioPage', () => {
       'sma_trend_following',
       'donchian_breakout',
     ].map((id) => ({
+      ...TEMPLATES[0],
       id,
       title: `Template ${id}`,
-      description: 'A start.',
-      spec: RSI_TEMPLATE_SPEC,
+      name: { en: `Template ${id}`, el: `Πρότυπο ${id}` },
     }));
     (await nextRequest(controller, '/api/studio/drafts')).flush(page([]));
     (await nextRequest(controller, '/api/studio/templates')).flush(three);
