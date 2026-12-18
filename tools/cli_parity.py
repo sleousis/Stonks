@@ -164,6 +164,7 @@ READS: frozenset[str] = frozenset({
     "universe history", "universe listed", "universe members", "users list", "users signups",
     "lab ic", "lab importance", "lab objectives", "lab tuners", "halts list", "reconcile list",
     "reconcile show", "tca summary", "tca journal", "tca order", "tca intraday", "tca calibrate",
+    "tca note-history", "tca quality",
     "journal trades", "journal show", "journal calendar", "journal breakdown", "journal mistakes",
     "journal playbooks", "journal labels", "options chain", "options strategies",
     "options backtest", "options covered-calls", "options stress", "options surface",
