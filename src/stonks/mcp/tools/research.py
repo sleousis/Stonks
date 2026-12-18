@@ -36,6 +36,14 @@ def register(t: ToolContext) -> None:
         max_cpu_seconds: Annotated[
             float | None, Field(gt=0, description="compute seconds, at most the setting")
         ] = None,
+        model: Annotated[
+            str | None,
+            Field(
+                max_length=64,
+                description="the assistant model id that proposes; it needs a training "
+                "cutoff. Default: the default model",
+            ),
+        ] = None,
     ) -> dict[str, Any]:
         """Start an AI research session: the assistant's model proposes lab
         trials for the goal and runs them under the session's budgets. Every
@@ -55,6 +63,7 @@ def register(t: ToolContext) -> None:
                 "max_trials": max_trials,
                 "max_proposals": max_proposals,
                 "max_cpu_seconds": max_cpu_seconds,
+                "model": model,
             }
         )
         return await t.post("/api/assistant/research", body)
