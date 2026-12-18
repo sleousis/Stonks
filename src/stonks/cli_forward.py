@@ -25,11 +25,8 @@ from typing import Any, NoReturn
 
 import click
 import typer
-from rich.console import Console
 
-from stonks.cli_common import ExitCode
-
-console = Console()
+from stonks.cli_common import ExitCode, console, err_console
 
 #: Seconds to wait for a route that answers with its result. A job route
 #: answers at once.
@@ -43,7 +40,7 @@ def app_url(settings: Any) -> str:
 
 
 def _stop(message: str, code: int) -> NoReturn:
-    console.print(message, style="red", markup=False)
+    err_console.print(message, style="red", markup=False)
     raise typer.Exit(code=code)
 
 

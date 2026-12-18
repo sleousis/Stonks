@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import Any
 
 import typer
-from rich.console import Console
+
+from stonks.cli_common import JSON_FLAG, console, err_console, print_json
 
 app = typer.Typer(help="Tax settings and yearly tax exports", no_args_is_help=True)
 
@@ -57,7 +58,7 @@ def _emit(text: str, out: Path | None) -> None:
         typer.echo(text, nl=False)
         return
     out.write_text(text, encoding="utf-8")
-    Console(stderr=True).print(f"wrote {out}")
+    err_console.print(f"wrote {out}")
 
 
 @app.command("gains")
@@ -66,10 +67,14 @@ def gains(
     portfolio: str | None = _PORTFOLIO,
     user: str | None = _USER,
     out: Path | None = _OUT,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Realized gains per lot disposed in the year, as CSV."""
     context, service = _service()
     _, pf = _target(context, user, portfolio)
+    if as_json:
+        print_json(_call(lambda: service.gains_list(pf, year)))
+        return
     _emit(_call(lambda: service.gains_csv(pf, year)), out)
 
 
@@ -79,10 +84,14 @@ def dividends(
     portfolio: str | None = _PORTFOLIO,
     user: str | None = _USER,
     out: Path | None = _OUT,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Dividends and withholding with an ex-date in the year, as CSV."""
     context, service = _service()
     _, pf = _target(context, user, portfolio)
+    if as_json:
+        print_json(_call(lambda: service.dividends_list(pf, year)))
+        return
     _emit(_call(lambda: service.dividends_csv(pf, year)), out)
 
 
@@ -94,6 +103,7 @@ def lots(
     portfolio: str | None = _PORTFOLIO,
     user: str | None = _USER,
     out: Path | None = _OUT,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Open lots with cost basis and holding period on a day, as CSV."""
     from datetime import date
@@ -104,6 +114,9 @@ def lots(
         raise typer.BadParameter("use YYYY-MM-DD", param_hint="--as-of") from None
     context, service = _service()
     _, pf = _target(context, user, portfolio)
+    if as_json:
+        print_json(_call(lambda: service.open_lots_list(pf, day)))
+        return
     _emit(_call(lambda: service.open_lots_csv(pf, day)), out)
 
 
@@ -120,7 +133,7 @@ def pack(
     body = _call(lambda: service.pack(pf, year))
     target = out or Path(f"tax-pack-{pf}-{year}.zip")
     target.write_bytes(body)
-    Console(stderr=True).print(f"wrote {target}")
+    err_console.print(f"wrote {target}")
 
 
 @app.command("settings")
@@ -136,6 +149,7 @@ def settings(
     domicile: str | None = typer.Option(
         None, "--domicile", help="cy only: domiciled | non_domiciled (SDC on dividends)"
     ),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Show a portfolio's tax settings, or change the ones you pass."""
     from pydantic import ValidationError as PydanticError
@@ -159,14 +173,17 @@ def settings(
         view = _call(lambda: service.update_settings(scope, pf, body))
     else:
         view = _call(lambda: service.settings(pf))
-    Console().print(
+    if as_json:
+        print_json(view)
+        return
+    console.print(
         f"{view.portfolio_id}: base {view.base_currency}, {view.jurisdiction}, "
         f"lots {view.lot_method}, wash sales {'on' if view.wash_sales else 'off'}"
         + (f", {view.domicile.replace('_', '-')}" if view.jurisdiction == "cy" else "")
     )
     if view.exemption:
-        Console().print(view.exemption)
+        console.print(view.exemption)
     if view.adviser_note:
-        Console().print(view.adviser_note)
+        console.print(view.adviser_note)
     if view.matching_rule:
-        Console().print(view.matching_rule)
+        console.print(view.matching_rule)

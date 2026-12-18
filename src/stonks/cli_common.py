@@ -14,6 +14,12 @@ logic lives here, and heavy imports stay inside the functions so
 - :func:`parse_day`, :func:`require_day` and :func:`split_csv` parse
   option values, and :func:`check_tickers`, :func:`json_object` and
   :func:`bar_interval` refuse a bad one.
+- :data:`console` prints results to stdout and :data:`err_console` prints
+  errors and progress to stderr (REQ-API-CLI-5). Both leave color out when
+  ``NO_COLOR`` is set or their stream is no terminal (REQ-API-CLI-6), and
+  color never carries a meaning no word says (REQ-API-CLI-16).
+- :data:`JSON_FLAG` is the ``--json`` option of every list or show command
+  and :func:`print_json` its output (REQ-API-CLI-4).
 - :func:`confirm` and :func:`typed_phrase` are the only two ways a command
   asks a question. Both refuse at once when nobody sits at a terminal, so
   a scheduled run never hangs on a prompt (REQ-API-CLI-9, REQ-API-CLI-17).
@@ -375,6 +381,41 @@ def bar_interval(value: str) -> str:
     return value
 
 
+# ---- output ---------------------------------------------------------------------------
+
+
+class ShellConsole:
+    """Rich output on stdout or stderr. A fresh console per call, so the
+    stream, its width and ``NO_COLOR`` are read when a command prints."""
+
+    def __init__(self, *, stderr: bool = False) -> None:
+        self._stderr = stderr
+
+    def print(self, *args: Any, **kwargs: Any) -> None:
+        from rich.console import Console
+
+        Console(stderr=self._stderr).print(*args, **kwargs)
+
+
+#: What a command was asked for: tables, values, the result sentence.
+console = ShellConsole()
+#: Refusals, errors, warnings about the command itself and progress.
+err_console = ShellConsole(stderr=True)
+
+#: ``--json`` of a list or show command.
+JSON_FLAG = typer.Option(False, "--json", help="print JSON to stdout, and nothing else there")
+
+
+def print_json(data: Any) -> None:
+    """``data`` (models, dataclasses, dates, plain values) as JSON on
+    stdout: plain text with no color and no wrapping, NaN as ``null``."""
+    import json
+
+    from stonks.app.serialize import to_jsonable
+
+    typer.echo(json.dumps(to_jsonable(data), indent=2, allow_nan=False))
+
+
 # ---- questions ----------------------------------------------------------------------
 
 
@@ -390,7 +431,11 @@ def confirm(question: str, *, yes: bool) -> None:
         return
     if not interactive():
         raise typer.BadParameter("this asks before it goes on, and no one is here: add --yes")
-    if not typer.confirm(question):
+    from stonks.cli_progress import quiet
+
+    with quiet():
+        agreed = typer.confirm(question, err=True)
+    if not agreed:
         raise typer.Abort()
 
 
@@ -400,4 +445,7 @@ def typed_phrase(prompt: str, *, unchanged: str) -> str:
     error. ``unchanged`` says what did not happen."""
     if not interactive():
         raise typer.BadParameter(f"this needs words typed at a terminal; {unchanged}")
-    return typer.prompt(prompt)
+    from stonks.cli_progress import quiet
+
+    with quiet():
+        return typer.prompt(prompt, err=True)

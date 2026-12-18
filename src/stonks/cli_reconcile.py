@@ -14,9 +14,9 @@ import json
 from typing import Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
+from stonks.cli_common import JSON_FLAG, console, err_console, print_json
 from stonks.core.progress import counted
 from stonks.execution.drift import DriftItem
 
@@ -29,14 +29,6 @@ _STATUS_STYLE = {
     "outage": "yellow",
     "fault": "red",
 }
-
-
-class _LazyConsole:
-    def print(self, *args: Any, **kwargs: Any) -> None:
-        Console().print(*args, **kwargs)
-
-
-console = _LazyConsole()
 
 
 def _state() -> Any:
@@ -58,6 +50,7 @@ def _styled(status: str) -> str:
 def list_cmd(
     portfolio: str | None = typer.Option(None, "--portfolio", help="one portfolio id"),
     limit: int = typer.Option(20, "--limit", min=1, max=500),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """The latest reconcile reports, newest first."""
     from stonks.production.live.checks import list_reports
@@ -67,6 +60,9 @@ def list_cmd(
         reports = list_reports(state, portfolio_ids=[portfolio] if portfolio else None, limit=limit)
     finally:
         state.close()
+    if as_json:
+        print_json(reports)
+        return
     if not reports:
         console.print("no reconcile reports")
         return
@@ -105,7 +101,9 @@ def _items_table(title: str, items: tuple[DriftItem, ...]) -> Table:
 
 
 @app.command("show")
-def show_cmd(report_id: str = typer.Argument(..., help="a report id (rec_...)")) -> None:
+def show_cmd(
+    report_id: str = typer.Argument(..., help="a report id (rec_...)"), as_json: bool = JSON_FLAG
+) -> None:
     """One report: every unexplained item, what the check explained itself,
     and the owner's own positions and orders it kept apart."""
     from stonks.production.live.checks import get_report
@@ -116,8 +114,11 @@ def show_cmd(report_id: str = typer.Argument(..., help="a report id (rec_...)"))
     finally:
         state.close()
     if report is None:
-        console.print(f"[red]error[/red]: no reconcile report {report_id!r}")
+        err_console.print(f"[red]error[/red]: no reconcile report {report_id!r}")
         raise typer.Exit(code=1)
+    if as_json:
+        print_json(report)
+        return
     console.print(
         f"{report.id}: {report.portfolio_id} {report.kind} check on {report.as_of} "
         f"at {report.taken_at}: {_styled(report.status)}"
@@ -155,7 +156,7 @@ def run_cmd(
     try:
         config = settings.brokers.ibkr
         if not any(portfolio in gw.portfolios for gw in config.gateways.values()):
-            console.print(
+            err_console.print(
                 f"[red]error[/red]: no IB Gateway lists portfolio {portfolio!r} "
                 "([brokers.ibkr.gateways.<name>] portfolios)"
             )
@@ -219,7 +220,7 @@ def settle_stop_cmd(
             state, client_id, actor=shell_actor(), reason=reason, price=price, filled_at=filled_at
         )
     except SettleError as exc:
-        console.print(f"[red]error[/red]: {exc}")
+        err_console.print(f"[red]error[/red]: {exc}")
         raise typer.Exit(code=1) from None
     finally:
         state.close()
