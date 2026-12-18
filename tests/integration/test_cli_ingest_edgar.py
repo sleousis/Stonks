@@ -64,3 +64,17 @@ def test_ingests_filings_insiders_and_holdings(workdir, monkeypatch):
         assert len(lake.get_institutional_holdings(filer_cik="0001067983")) == 3
     finally:
         lake.close()
+
+
+def test_ingests_statement_figures_as_filed(workdir, monkeypatch):
+    from tests.unit.test_sec_company_facts import AGENT, _Session
+
+    source = EdgarDataSource(user_agent=AGENT, session=_Session(), sleep=lambda s: None)
+    monkeypatch.setattr(EdgarDataSource, "from_config", classmethod(lambda cls, cfg: source))
+    out = CliRunner().invoke(app, ["ingest", "edgar", "--tickers", "AAPL.US", "--kinds", "facts"])
+    assert out.exit_code == 0, out.output
+    lake = DuckDBLake(workdir / "data" / "lake.duckdb")
+    try:
+        assert len(lake.get_filed_facts(["AAPL.US"])) == 6
+    finally:
+        lake.close()

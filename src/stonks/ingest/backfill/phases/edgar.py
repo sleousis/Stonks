@@ -1,5 +1,6 @@
 """SEC EDGAR, a free source with its own rate limit (no EODHD budget):
-every filing and the Form 4 insider trades of each active US stock, plus
+every filing and the Form 4 insider trades of each active US stock (and,
+with ``facts`` in ``edgar_kinds``, its statement figures as filed), plus
 the 13F holdings of the managers in ``edgar_filers``, each with its
 acceptance time as ``known_at``.
 
@@ -68,6 +69,8 @@ class EdgarPhase(BackfillPhase):
             out[f"filings:{unit.key}"] = list(source.fetch_filings(unit.key))
         if "insiders" in kinds:
             out[f"insiders:{unit.key}"] = list(source.fetch_insider_filings(unit.key))
+        if "facts" in kinds:
+            out[f"facts:{unit.key}"] = list(source.fetch_filed_facts(unit.key))
         return out
 
     def write(
@@ -83,6 +86,8 @@ class EdgarPhase(BackfillPhase):
                     result = pipeline.run_institutional_holdings([name])
                 elif kind == "filings":
                     result = pipeline.run_filings([name])
+                elif kind == "facts":
+                    result = pipeline.run_filed_facts([name])
                 else:
                     result = pipeline.run_insider_filings([name])
                 if result.tickers_failed:
