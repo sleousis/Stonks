@@ -1,17 +1,31 @@
-"""Studio starter template: Donchian breakout."""
+"""Studio starting point: Buy a new high."""
 
 from __future__ import annotations
 
-from stonks.strategies.rules.templates._base import RuleTemplate, cmp, ind
+from stonks.strategies.rules.templates._base import RuleTemplate, Said, cmp, ind
 
 TEMPLATE = RuleTemplate(
     id="donchian_breakout",
-    title="Donchian breakout",
-    description="Buys when the price closes above its highest close of the last 20 days. "
-    "Sells below the lowest of the last 10 days, or after a 10% fall.",
+    name=Said("Buy a new high", "Αγορά σε νέο υψηλό"),
+    idea=Said(
+        "Buys when the price closes above its highest close of the last 20 days. Sells under "
+        "the lowest of the last 10 days, or after a 10% fall.",
+        "Αγοράζει όταν η τιμή κλείνει πάνω από το υψηλότερο κλείσιμο των τελευταίων 20 "
+        "ημερών. Πουλά κάτω από το χαμηλότερο των τελευταίων 10 ημερών ή μετά από πτώση 10%.",
+    ),
+    fails=Said(
+        "Many new highs fall straight back, so it takes many small losses while it waits "
+        "for a big move.",
+        "Πολλά νέα υψηλά γυρίζουν αμέσως πίσω, οπότε παίρνει πολλές μικρές ζημιές μέχρι να "
+        "έρθει μια μεγάλη κίνηση.",
+    ),
+    other_side=Said(
+        "Sellers who think a stock at a new high is too dear to keep.",
+        "Πωλητές που θεωρούν μια μετοχή σε νέο υψηλό πολύ ακριβή για να την κρατήσουν.",
+    ),
     spec={
         "version": 1,
-        "name": "Donchian breakout",
+        "name": "Buy a new high",
         "interval": "1d",
         "universe": {"asset_classes": ["equity"]},
         "indicators": [

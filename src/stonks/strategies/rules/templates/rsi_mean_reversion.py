@@ -1,34 +1,46 @@
-"""Studio starter template: RSI mean reversion."""
+"""Studio starting point: Buy the dip in strong stocks."""
 
 from __future__ import annotations
 
-from stonks.strategies.rules.templates._base import RuleTemplate, cmp, const, ind
+from stonks.strategies.rules.templates._base import RuleTemplate, Said, cmp, const, ind
 
 TEMPLATE = RuleTemplate(
     id="rsi_mean_reversion",
-    title="RSI mean reversion",
-    description="Buys a stock that fell hard (RSI under 30) while still above its 50 day "
-    "average. Sells when it recovers.",
+    name=Said("Buy the dip in strong stocks", "Αγορά στην πτώση δυνατών μετοχών"),
+    idea=Said(
+        "Buys a stock in a long rise after a few sharp down days, while it still trades above "
+        "its 200 day average. Sells when it bounces back.",
+        "Αγοράζει μια μετοχή σε μακρά άνοδο μετά από λίγες απότομες πτωτικές ημέρες, ενώ μένει "
+        "πάνω από τον μέσο όρο 200 ημερών. Πουλά όταν ανακάμψει.",
+    ),
+    fails=Said(
+        "In a crash strong stocks keep falling too, and a dip turns into a slide.",
+        "Σε μια κατάρρευση πέφτουν και οι δυνατές μετοχές, και η πτώση γίνεται κατρακύλα.",
+    ),
+    other_side=Said(
+        "Sellers in a hurry, such as funds that must cut risk at once.",
+        "Πωλητές που βιάζονται, όπως ταμεία που πρέπει να μειώσουν αμέσως τον κίνδυνο.",
+    ),
     spec={
         "version": 1,
-        "name": "RSI mean reversion",
+        "name": "Buy the dip in strong stocks",
         "interval": "1d",
         "universe": {"asset_classes": ["equity"]},
         "indicators": [
-            {"id": "rsi14", "kind": "rsi", "period": 14},
-            {"id": "sma50", "kind": "sma", "period": 50},
+            {"id": "rsi2", "kind": "rsi", "period": 2},
+            {"id": "sma200", "kind": "sma", "period": 200},
             {"id": "close", "kind": "close"},
         ],
         "entry": {
             "type": "all",
             "conditions": [
-                cmp(ind("rsi14"), "<", const(30)),
-                cmp(ind("close"), ">", ind("sma50")),
+                cmp(ind("rsi2"), "<", const(10)),
+                cmp(ind("close"), ">", ind("sma200")),
             ],
         },
-        "exit": cmp(ind("rsi14"), ">", const(55)),
+        "exit": cmp(ind("rsi2"), ">", const(70)),
         "exit_when_entry_false": False,
-        "rank": {"by": "rsi14", "order": "asc"},
+        "rank": {"by": "rsi2", "order": "asc"},
         "sizing": {"max_positions": 5, "allocation": 1.0},
         "risk": {"stop_loss_pct": 0.08, "take_profit_pct": None},
     },

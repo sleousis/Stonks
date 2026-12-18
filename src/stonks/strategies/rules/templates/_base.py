@@ -7,13 +7,32 @@ from typing import Any
 
 
 @dataclass(frozen=True)
+class Said:
+    """One text in English and Greek."""
+
+    en: str
+    el: str
+
+
+@dataclass(frozen=True)
 class RuleTemplate:
     id: str
-    title: str
-    description: str
+    name: Said
+    idea: Said
+    fails: Said
+    other_side: Said
     spec: dict[str, Any]
-    #: Where the Studio lists it: lower comes first, then by id.
+    #: Where the Studio lists it, lower first, then by id. A fixed reading
+    #: order, never a past return (P1).
     order: int = 100
+
+    @property
+    def title(self) -> str:
+        return self.name.en
+
+    @property
+    def description(self) -> str:
+        return self.idea.en
 
 
 def ind(id_: str) -> dict[str, str]:

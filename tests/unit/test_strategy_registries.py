@@ -76,14 +76,22 @@ def test_a_new_template_module_is_found(on_path):
         "xc7_templates",
         {
             "late": """
-                from stonks.strategies.rules.templates import RuleTemplate
+                from stonks.strategies.rules.templates import RuleTemplate, Said
 
-                TEMPLATE = RuleTemplate(id="late", title="Late", description="L.", spec={}, order=2)
+                S = Said("Late", "Late")
+
+                TEMPLATE = RuleTemplate(
+                    id="late", name=S, idea=S, fails=S, other_side=S, spec={}, order=2
+                )
             """,
             "early": """
-                from stonks.strategies.rules.templates import RuleTemplate
+                from stonks.strategies.rules.templates import RuleTemplate, Said
 
-                TEMPLATE = RuleTemplate(id="early", title="Early", description="E.", spec={}, order=1)
+                S = Said("Early", "Early")
+
+                TEMPLATE = RuleTemplate(
+                    id="early", name=S, idea=S, fails=S, other_side=S, spec={}, order=1
+                )
             """,
             "helpers": "X = 1\n",
         },
@@ -92,7 +100,12 @@ def test_a_new_template_module_is_found(on_path):
 
 
 def test_the_studio_templates_keep_their_order():
-    assert list(TEMPLATES) == ["rsi_mean_reversion", "sma_trend_following", "donchian_breakout"]
+    assert list(TEMPLATES) == [
+        "rsi_mean_reversion",
+        "sma_trend_following",
+        "donchian_breakout",
+        "good_companies",
+    ]
 
 
 def test_indicator_kinds_come_from_the_spec_models():

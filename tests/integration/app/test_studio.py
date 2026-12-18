@@ -171,7 +171,7 @@ def test_draft_crud(studio):
 
     updated = studio.update_draft(draft.id, DraftUpdate(name="Renamed", spec=SMA))
     assert updated.name == "Renamed"
-    assert updated.spec["name"] == "SMA trend following"
+    assert updated.spec["name"] == "Ride the trend"
     assert updated.updated_at >= draft.updated_at
 
     page = studio.list_drafts(limit=10, offset=0)

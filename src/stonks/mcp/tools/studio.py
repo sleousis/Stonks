@@ -68,6 +68,12 @@ ROUTE_READS: tuple[RouteRead, ...] = (
         "conditions, ranking. Use it to write a draft's spec.",
     ),
     RouteRead(
+        "get_flow_schema",
+        "/api/studio/flow/schema",
+        "JSON Schema of a strategy as blocks: every block kind with its settings, bounds and "
+        "inputs.",
+    ),
+    RouteRead(
         "get_studio_capabilities",
         "/api/studio/capabilities",
         "What the Studio allows on this server: whether Python code drafts are allowed "
@@ -100,6 +106,27 @@ SourceCode = Annotated[
 ]
 
 
+StrategyBlocks = Annotated[
+    dict[str, Any],
+    Field(
+        description="a strategy as blocks (see get_flow_schema): blocks, and for each the blocks "
+        "it reads under in"
+    ),
+]
+FlowEdits = Annotated[
+    list[dict[str, Any]],
+    Field(
+        min_length=1,
+        max_length=500,
+        description="in order, each with op: add_block {block: {id, kind, set, in}}, "
+        "remove_block {id}, set_fields {id, set} (null is the default), "
+        "connect {to, input, from}, disconnect {to, input}, "
+        "set_text {name, description, hypothesis}, set_interval {interval}, "
+        "set_view {id, view: {x, y, colour, collapsed}} (layout only)",
+    ),
+]
+
+
 #: Fields of a draft or its check that never leave through a tool: what a
 #: tool returns is read by a model (REQ-STRAT-SEC-7).
 _WITHHELD = frozenset({"source_code", "error_detail"})
@@ -124,6 +151,46 @@ def register(t: ToolContext) -> None:
         return _shown(await t.post("/api/studio/spec/validate", {"spec": spec}))
 
     @server.tool(annotations=READ)
+    async def get_block_catalogue(
+        search: Annotated[
+            str, Field(max_length=100, description="words of a name, English or Greek")
+        ] = "",
+    ) -> dict[str, Any]:
+        """The blocks a strategy is made of: what each gives and reads, its
+        settings with bounds, and its names in English and Greek. Search to
+        keep the answer short, for example 'average' or 'fallen'."""
+        return await t.get("/api/studio/blocks", {"q": search})
+
+    @server.tool(annotations=READ)
+    async def check_flow(document: StrategyBlocks) -> dict[str, Any]:
+        """Check a strategy as blocks without saving it: ready, and every
+        problem with the block, the field and one fix (its edits can go to
+        edit_draft_flow)."""
+        return await t.post("/api/studio/flow/check", {"document": document})
+
+    @server.tool(annotations=READ)
+    async def get_draft_flow(draft_id: str) -> dict[str, Any]:
+        """One rule draft as blocks, with its layout, its check and the
+        revision edit_draft_flow needs. Say its notes with every result: they
+        mark names chosen knowing what happened later."""
+        return await t.get(draft_path(draft_id, "flow"))
+
+    @server.tool(annotations=EDIT)
+    async def edit_draft_flow(draft_id: str, revision: str, edits: FlowEdits) -> dict[str, Any]:
+        """Change a rule draft as blocks: all edits or none. Give the revision
+        of get_draft_flow (or of the last change). A 409 means somebody else
+        changed the draft: read it again. The answer has the new revision and
+        undo, the edits that take the change back."""
+        body = {"revision": revision, "edits": edits}
+        return await t.post(draft_path(draft_id, "flow/edits"), body)
+
+    @server.tool(annotations=READ)
+    async def get_strategy_flow(strategy_id: str) -> dict[str, Any]:
+        """A registered rule strategy as blocks, to read only. Copy its
+        document into create_draft (flow) to change it."""
+        return await t.get(f"/api/studio/strategies/{seg(strategy_id)}/flow")
+
+    @server.tool(annotations=READ)
     async def list_drafts(limit: Limit = 50, offset: Offset = 0) -> dict[str, Any]:
         """Studio drafts (strategies being edited), with status and registered strategy."""
         page = await t.get("/api/studio/drafts", {"limit": limit, "offset": offset}, hints=HINTS)
@@ -146,18 +213,31 @@ def register(t: ToolContext) -> None:
         path = draft_path(draft_id, "backtests")
         return await t.get(path, {"limit": limit, "offset": offset}, hints=HINTS)
 
+    @server.tool(annotations=READ)
+    async def get_draft_checks(draft_id: str) -> dict[str, Any]:
+        """How often a rule draft's strategy was checked, with its copies, and
+        its practice end: the last day a backtest or lab run of it reads.
+        Later months are kept back for a final check, so a window past it is
+        cut. The more checks, the likelier a good result is luck: say the
+        count next to one. Only a person moves the practice end, in the
+        Studio."""
+        return await t.get(draft_path(draft_id, "checks"), hints=HINTS)
+
     @server.tool(annotations=JOB)
     async def create_draft(
         name: DraftName,
         spec: Spec | None = None,
         kind: Literal["rule", "code"] = "rule",
         source_code: SourceCode = None,
+        flow: StrategyBlocks | None = None,
     ) -> dict[str, Any]:
         """Create a Studio draft (saved, not registered, never traded). Rule
-        drafts take a spec; code drafts (kind code) take source_code, run only
+        drafts take a spec, or a flow (the strategy as blocks); code drafts (kind code) take source_code, run only
         in the sandbox and are refused (403) unless get_studio_capabilities
         says code_strategies is true. Test a draft with validate_draft."""
-        body = drop_none({"name": name, "kind": kind, "spec": spec, "source_code": source_code})
+        body = drop_none(
+            {"name": name, "kind": kind, "spec": spec, "source_code": source_code, "flow": flow}
+        )
         return _shown(await t.post("/api/studio/drafts", body, hints=HINTS))
 
     @server.tool(annotations=EDIT)
@@ -166,12 +246,18 @@ def register(t: ToolContext) -> None:
         name: Annotated[str | None, Field(min_length=1, max_length=100)] = None,
         spec: Annotated[dict[str, Any] | None, Field(description="replaces the spec")] = None,
         source_code: SourceCode = None,
+        base_revision: Annotated[
+            int | None,
+            Field(ge=1, description="revision of the draft you read; refused if it moved on"),
+        ] = None,
     ) -> dict[str, Any]:
-        """Overwrite fields of a draft (only the ones given). A registered
+        """Overwrite fields of a draft (only the ones given). Pass the revision
+        you read, so a change made meanwhile is never lost. A registered
         strategy keeps the version it was registered with."""
         body = drop_none({"name": name, "spec": spec, "source_code": source_code})
         if not body:
             raise ToolError("update_draft needs at least one of name, spec, source_code")
+        body |= drop_none({"base_revision": base_revision})
         return _shown(await t.patch(draft_path(draft_id), body, hints=HINTS))
 
     @server.tool(annotations=JOB)
@@ -317,6 +403,11 @@ def register(t: ToolContext) -> None:
             if action != "register" and sid:
                 strategy = await t.get(f"/api/strategies/{seg(sid)}")
             extra = {k: v for k, v in (body or {}).items() if k != "actor"}
+            if action == "register":  # names that test well and then never trade
+                try:
+                    extra["daily_run"] = await t.get(draft_path(draft_id, "trial-check"))
+                except ToolError as err:  # a preview needs no token, this check does
+                    extra["daily_run"] = {"not_checked": str(err)}
             return draft_preview(draft, action, strategy) | extra
         updated = await t.post(draft_path(draft_id, action), body, hints=HINTS | STATUS_HINTS)
         return applied(
@@ -328,7 +419,8 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=GUARDED_CREATE)
     async def register_draft(draft_id: str, confirm: Confirm = False) -> dict[str, Any]:
         """Put a draft's strategy on trial (a test book, never traded until
-        enabled). Without confirm=true returns a preview and changes nothing."""
+        enabled). Without confirm=true returns a preview and changes nothing:
+        its daily_run says which of its names the daily run does not trade."""
         return await guarded(draft_id, "register", confirm)
 
     @server.tool(annotations=STATUS_CHANGE)
