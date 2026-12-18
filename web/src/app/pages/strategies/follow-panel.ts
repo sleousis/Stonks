@@ -92,6 +92,11 @@ export const FOLLOW_MODES = MODES.filter(
                       : ('No portfolio' | t)
                   }}</span>
                 </app-follow-control>
+                @if (s.mode !== 'notify') {
+                  @for (line of notesFor(s.portfolio_id); track line) {
+                    <p class="book-note">{{ line }}</p>
+                  }
+                }
               </li>
             }
           </ul>
@@ -180,6 +185,9 @@ export const FOLLOW_MODES = MODES.filter(
                   'Paper trades never reach a real broker account.' | t
                 }}</span>
               </div>
+              @for (line of notesFor(portfolioId()); track line) {
+                <p class="book-note callout" data-tone="warn">{{ line }}</p>
+              }
             }
           }
           <div class="actions">
@@ -226,6 +234,12 @@ export const FOLLOW_MODES = MODES.filter(
     .lead,
     .days,
     .author {
+      max-width: 70ch;
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+    }
+    .book-note {
+      margin: var(--space-2) 0 0;
       max-width: 70ch;
       color: var(--ink-2);
       font-size: var(--text-sm);
@@ -392,6 +406,11 @@ export class FollowPanel {
       })
     );
   });
+  /** What your portfolios do differently with a rule strategy (REQ-FLOW-TEST-3). */
+  private readonly notes = resource({
+    params: () => ({ id: this.strategyId() }),
+    loader: ({ params }) => this.api.notes(params.id),
+  });
   protected readonly portfolios = computed(() =>
     this.ctx.options().filter((p) => p.status !== 'archived'),
   );
@@ -420,6 +439,30 @@ export class FollowPanel {
   }
 
   protected readonly modeLabel = modeLabel;
+
+  /** One sentence for each thing this portfolio does differently with the strategy. */
+  protected notesFor(portfolioId: string | null | undefined): string[] {
+    const n = this.notes.hasValue()
+      ? this.notes.value().find((x) => x.portfolio_id === portfolioId)
+      : undefined;
+    if (!n) return [];
+    return [
+      ...(n.own_exits_ignored
+        ? [
+            t(
+              "This portfolio picks the sizes itself and ignores the strategy's own stops and sizing.",
+            ),
+          ]
+        : []),
+      ...(n.scores_differ
+        ? [
+            t(
+              'Its score is not on the same scale as the other strategies there, so which one trades can be down to the scale.',
+            ),
+          ]
+        : []),
+    ];
+  }
 
   protected portfolioName(id: string): string {
     return this.ctx.options().find((p) => p.id === id)?.name ?? t('one of your portfolios');
