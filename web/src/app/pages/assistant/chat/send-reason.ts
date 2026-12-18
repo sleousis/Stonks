@@ -87,8 +87,11 @@ export function sendView(c: SendContext): SendView {
   const mode: SendView['mode'] = c.running ? (hasContent ? 'queue' : 'stop') : 'send';
   if (mode === 'stop') return { mode, disabled: false, reason: null, note: null, counter, over };
 
+  // Offline, the status check fails too: that says nothing about the model,
+  // so the message waits for the connection instead (CHAT-CONV-24, CHAT-PHONE-17).
+  const block = !c.online && c.block?.reason === 'model_offline' ? null : c.block;
   let reason: string | null = null;
-  if (c.block) reason = blockReason(c.block, c);
+  if (block) reason = blockReason(block, c);
   else if (over) reason = COPY['C-SEND-3'];
   else if (mode === 'queue' && c.queueFull) reason = COPY['C-QUEUE-full'];
   else if (!hasContent) reason = COPY['C-SEND-1'];
