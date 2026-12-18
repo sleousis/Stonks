@@ -16,6 +16,7 @@ instead of a new account.
 from __future__ import annotations
 
 import sqlite3
+import unicodedata
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
@@ -63,6 +64,26 @@ SignupStatus = Literal["check_email", "awaiting_approval"]
 VerifyStatus = Literal["verified", "awaiting_approval"]
 
 NAME_MAX = 80
+
+#: Zero-width joiners that some scripts (Persian, Indic, emoji) need inside
+#: a name. Every other invisible format or control character is refused.
+_NAME_JOINERS = frozenset({"\u200c", "\u200d"})
+
+
+def clean_display_name(raw: str | None) -> str:
+    """A sign-up name in any script (REQ-QUAL-I18N-8): spaces collapsed and
+    Unicode NFC, so the same name typed two ways is stored once. Control
+    and hidden format characters (a right-to-left override, a zero-width
+    space) are refused, since they make one name look like another."""
+    name = unicodedata.normalize("NFC", " ".join((raw or "").split()))
+    if not 1 <= len(name) <= NAME_MAX:
+        raise FieldError("display_name", "name_invalid", f"use 1 to {NAME_MAX} characters")
+    hidden = {"Cc", "Cf", "Cs", "Co"}
+    if any(unicodedata.category(ch) in hidden and ch not in _NAME_JOINERS for ch in name):
+        raise FieldError("display_name", "name_invalid", "remove hidden characters from the name")
+    return name
+
+
 ANONYMOUS = "anonymous"
 SYSTEM = "service:system"
 
@@ -214,9 +235,7 @@ class SignupService:
                 with self._state() as state:
                     self._blocked(state, "domain", ip)
             raise FieldError("email", exc.code, str(exc)) from None
-        name = " ".join((display_name or "").split())
-        if not 1 <= len(name) <= NAME_MAX:
-            raise FieldError("display_name", "name_invalid", f"use 1 to {NAME_MAX} characters")
+        name = clean_display_name(display_name)
         # Always the policy and argon2, for a new and a known address alike.
         password_hash = self._auth.hash_new_password(password, email=address, name=name)
         # The answer depends only on whether this server can send email,

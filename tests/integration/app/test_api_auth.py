@@ -885,6 +885,51 @@ def test_signed_out_cannot_set_a_language(remote):
     assert remote.put("/api/auth/me/language", json={"language": "el"}).status_code in (401, 403)
 
 
+# ---- region format on the account (REQ-QUAL-I18N-4) ----------------------------
+
+
+def test_me_has_no_region_format_until_the_person_picks_one(remote, settings):
+    add_user(settings.state.path, "alice@example.com")
+    _sign_in(remote, "alice@example.com")
+    assert remote.get("/api/auth/me").json()["number_locale"] is None
+
+
+def test_the_region_format_is_kept_on_the_account_and_audited(remote, settings):
+    uid = add_user(settings.state.path, "alice@example.com")
+    s = _sign_in(remote, "alice@example.com")
+    resp = remote.put("/api/auth/me/format", json={"number_locale": "de-DE"}, headers=s["csrf"])
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"number_locale": "de-DE"}
+    assert remote.get("/api/auth/me").json()["number_locale"] == "de-DE"
+    with SqliteState(settings.state.path) as state:
+        assert UserRepository(state).get(uid).number_locale == "de-DE"
+        audit = state.sql(
+            "SELECT details_json FROM audit_log WHERE action = 'user.number_locale'"
+            " AND target_id = ?",
+            [uid],
+        )
+    assert len(audit) == 1 and '"de-DE"' in audit[0]["details_json"]
+    cleared = remote.put("/api/auth/me/format", json={"number_locale": None}, headers=s["csrf"])
+    assert cleared.json() == {"number_locale": None}
+    assert remote.get("/api/auth/me").json()["number_locale"] is None
+
+
+@pytest.mark.parametrize("bad", ["", "x", "de_DE", "de-DE; DROP", "a" * 40, "12-34"])
+def test_a_region_format_that_is_no_locale_tag_is_refused(remote, settings, bad):
+    add_user(settings.state.path, "alice@example.com")
+    s = _sign_in(remote, "alice@example.com")
+    resp = remote.put("/api/auth/me/format", json={"number_locale": bad}, headers=s["csrf"])
+    assert resp.status_code == 422
+    assert remote.get("/api/auth/me").json()["number_locale"] is None
+
+
+def test_the_region_format_needs_the_csrf_header(remote, settings):
+    add_user(settings.state.path, "alice@example.com")
+    _sign_in(remote, "alice@example.com")
+    resp = remote.put("/api/auth/me/format", json={"number_locale": "de-DE"})
+    assert resp.status_code == 403
+
+
 # ---- time zone on the account (REQ-ACCT-ID-9) ------------------------------------------
 
 

@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { anyEmail } from '../../core/auth/email';
 
 import type { AttentionView, Role, UserView } from '../../api/models';
 import { PeopleService } from '../../api/people.service';
@@ -287,7 +288,7 @@ export class AdminUsersPage {
   protected readonly busy = this.actions.busy.asReadonly();
   protected readonly form = this.fb.group({
     display_name: ['', [Validators.required, Validators.maxLength(100)]],
-    email: ['', [Validators.required, Validators.email, Validators.maxLength(320)]],
+    email: ['', [Validators.required, anyEmail, Validators.maxLength(320)]],
     role: ['trader' as Role, [Validators.required]],
     password: [
       '',

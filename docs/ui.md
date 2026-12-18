@@ -598,10 +598,18 @@ writeStored(KEY, mode, CODEC, 'local', { removeWhen: (m) => m === 'system' });
   `formatQuantity`. Currency, rounding and signs:
   [How figures are shown](design/figures.md).
   Numeric cells get `.num` (mono tabular figures). Never call `Intl` or
-  `toLocaleString` yourself: the formatters follow the trader's locale, time
-  zone and date style from Settings (`FormatService`, kept in `localStorage`)
-  and re-render when they change. Defaults: the browser's locale and zone,
-  ISO dates (`2026-09-26`). Date-only values are never shifted by zone.
+  `toLocaleString` yourself: the formatters follow the trader's region
+  format, time zone and date style from Settings (`FormatService`) and
+  re-render when they change. Signed in, the region format and the zone are
+  kept on the account (`number_locale` and `timezone` in `GET
+  /api/auth/me`, `PUT /api/auth/me/format` and `/me/timezone`), so
+  `1.234,56 €` for de-DE follows the person to every browser
+  (REQ-QUAL-I18N-4). Signed out, the choice stays in `localStorage`.
+  Defaults: the browser's locale and zone, ISO dates (`2026-09-26`).
+  Date-only values are never shifted by zone.
+- Exports are for machines and never follow the region format: CSV files
+  write a dot decimal with no grouping and times in ISO 8601 UTC
+  (`2026-12-15T10:30:00Z`, `stonks.app.exports`).
 - Sentence case, plain verbs, buttons name the action ("Run tick", not "OK").
   Errors say what failed and what to do; empty states say what will fill the
   space and how.
@@ -612,6 +620,14 @@ Every metric shows a "?" tip with one plain sentence and a link to the
 in-app glossary (`/help/glossary#<key>`, account menu, Help). The text
 lives in one file, `core/help/glossary.ts`, and the glossary page is built
 from it. Tips close when the page scrolls.
+
+Help also has task pages (REQ-UX-HELP-4) at `/help/tasks/<id>`: stop
+trading, approve or reject a trade, test an idea, get signals without a
+broker and trade with real money. Each is a short page of steps in the
+console's own button names, the page that does it, and beside the steps the
+words they use, each from the glossary with a link to its entry. They live in
+`core/help/tasks.ts` (one entry per task) and `pages/help/help-task.page.ts`.
+The How do I list on the Help page links each task to its page.
 
 - `app-stat-tile` and `app-data-table` headers add the tip on their own when
   the label is in the glossary ("Sharpe", "Max drawdown", "CAGR"...). Pass
@@ -1875,6 +1891,27 @@ sit outside the app frame on one ticket, `app-public-sheet`:
 - System settings, Sign-up and quotas: the mode, the new role, limits.
 - A viewer opens paper portfolios and follows on paper (`paper.manage`).
   Live trading needs the Trader role.
+- Names and addresses in any script (REQ-QUAL-I18N-8): the form checks an
+  address with `core/auth/email.ts` (`anyEmail`, which takes
+  `zoë@example.com` and `χρήστης@παράδειγμα.ελ`, where Angular's own check
+  takes ASCII only), and the server keeps names and addresses in Unicode NFC.
+  A name with hidden characters (a direction override, a zero-width space) is
+  refused. Mail to a domain outside ASCII goes to its ASCII form, and a
+  mailbox name outside ASCII goes out as UTF-8 mail.
+
+## State inventory
+
+Every page and section is to list its states, each with a test
+(REQ-UX-STATE-1). The shared states are `shared/ui/states.ts` (loading,
+slow, failed with retry, empty, stale with its as-of time, partial). The
+pages below have their inventory written. A state that cannot happen on a
+page says so.
+
+| Page | First use | Empty | Loading, slow | Partial, stale | Error | No access | Offline | Success |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Help (`/help/glossary`) | Same as success: the page is built in, no data to load | "No term matches" (`glossary.page.spec.ts`) | None: no request | None | None | Open to every signed-in role (`help.routes.ts`) | Works: no request | Tasks, five steps, glossary (`glossary.page.spec.ts`) |
+| Help task (`/help/tasks/<id>`) | Same as success | An unknown task says so and lists the others (`help-task.page.spec.ts`) | None: no request | None | None | Open to every signed-in role | Works: no request | Steps, action, words (`help-task.page.spec.ts`) |
+| Create account (`/signup`) | The form (`signup.page.spec.ts`) | None | The form shows while the config loads | Closed while open keeps the typed values (`signup.page.spec.ts`) | Field and form errors, rate limit (`signup.page.spec.ts`) | Closed sign-up replaces the form (`signup.page.spec.ts`) | The send fails with a plain error and keeps the values (`signup.page.spec.ts`) | Goes to Check your email or Waiting (`signup.page.spec.ts`) |
 
 ## Portfolio picker
 
@@ -1913,7 +1950,16 @@ incubating, go live and "paper trading strategies" in prose
 capitalised labels). Routes, API paths, snake ids, styles and bindings are
 skipped. The glossary is allowlisted, since it explains the system names on
 purpose, and so are the nav and command search keywords, where people may
-still type "kill switch". `node scripts/check-copy.mjs src/app/pages/lab`
+still type "kill switch".
+
+The pages of a first session (landing, sign-up, welcome, Today, the demo,
+the strategy list and page with its Follow panel, and alerts, listed in
+`FIRST_SESSION`) also fail on a word a newcomer must not meet bare
+(REQ-UX-COPY-12): shadow, tick, survival suite, deflated Sharpe, PBO,
+notify, auto, approve mode and stage gate. Say the glossary word instead
+(robustness tests, Alerts only, Automatic, stage checks), or put
+`<app-help-tip term="...">` for that word in the same file.
+`node scripts/check-copy.mjs src/app/pages/lab`
 checks one folder. The rule's own specs are `scripts/check-copy.test.mjs`.
 The words are in `scripts/copy-words.json`, shared with
 `tools/copy_check.py`, which reads the CLI help, alerts, Telegram, the

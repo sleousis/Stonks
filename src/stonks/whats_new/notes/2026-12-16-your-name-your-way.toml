@@ -1,0 +1,10 @@
+kind = "better"
+link = "/profile"
+
+[title]
+en = "Your name, your address, your number style"
+el = "Το όνομά σας, η διεύθυνσή σας, οι αριθμοί σας"
+
+[body]
+en = "Sign up with your name in any alphabet and an email address with accents or Greek letters. The number style you pick in your profile, such as 1.234,56 €, now follows you to every device."
+el = "Εγγραφείτε με το όνομά σας σε όποιο αλφάβητο θέλετε και με διεύθυνση email που έχει τόνους ή ελληνικά γράμματα. Ο τρόπος που διαλέγετε για τους αριθμούς στο προφίλ σας, όπως 1.234,56 €, σας ακολουθεί πλέον σε κάθε συσκευή."

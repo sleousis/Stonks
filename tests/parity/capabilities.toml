@@ -1896,6 +1896,15 @@ cli = { limited = "a console preference; the shell has no language" }
 mcp = { limited = "a console preference, set from a browser session" }
 
 [[capability]]
+id = "auth.number_format"
+domain = "accounts"
+title = "Keep your region format for figures and dates on your account"
+routes = ["PUT /api/auth/me/format"]
+console = "setMyFormat"
+cli = { limited = "a console preference; the shell prints machine formats" }
+mcp = { limited = "a console preference, set from a browser session" }
+
+[[capability]]
 id = "auth.timezone"
 domain = "accounts"
 title = "Set your time zone"

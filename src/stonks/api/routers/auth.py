@@ -192,6 +192,9 @@ class MeView(BaseModel):
     idle_sign_out_seconds: int | None = None
     #: The console language kept on the account; null follows the browser.
     language: UiLanguage | None = None
+    #: The region format for figures and dates kept on the account (a BCP 47
+    #: tag such as ``de-DE``); null follows the browser (REQ-QUAL-I18N-4).
+    number_locale: str | None = None
     #: The IANA time zone on the account; null until one is set (then times
     #: follow the browser, and messages use UTC).
     timezone: str | None = None
@@ -217,6 +220,15 @@ class LanguageRequest(BaseModel):
 
 class LanguageView(BaseModel):
     language: UiLanguage | None
+
+
+class FormatRequest(BaseModel):
+    #: A BCP 47 tag such as ``de-DE``; null goes back to the browser's.
+    number_locale: str | None = Field(max_length=64)
+
+
+class FormatView(BaseModel):
+    number_locale: str | None
 
 
 class TimezoneRequest(BaseModel):
@@ -957,6 +969,7 @@ def _me_view(principal: Principal, auth: AuthService) -> MeView:
         if principal.via == "session"
         else None,
         language=info.user.language,
+        number_locale=info.user.number_locale,
         timezone=info.user.timezone if info.user.timezone_set_at else None,
         access_request=access_request_view(info.access_request) if info.access_request else None,
     )
@@ -972,6 +985,20 @@ def set_my_language(body: LanguageRequest, principal: PrincipalDep, auth: AuthDe
     """Keep the console language on your account (REQ-QUAL-I18N-9), so
     every browser you sign in on opens in it. Null follows the browser."""
     return LanguageView(language=auth.set_language(principal, body.language).language)
+
+
+@router.put(
+    "/me/format",
+    response_model=FormatView,
+    operation_id="setMyFormat",
+    dependencies=needs(Permission.ACCOUNT_SELF),
+)
+def set_my_format(body: FormatRequest, principal: PrincipalDep, auth: AuthDep) -> FormatView:
+    """Keep the region format for figures and dates on your account
+    (REQ-QUAL-I18N-4), so every browser you sign in on shows ``1.234,56 €``
+    or ``€1,234.56`` the same way. Null follows the browser."""
+    user = auth.set_number_locale(principal, body.number_locale)
+    return FormatView(number_locale=user.number_locale)
 
 
 @router.put(

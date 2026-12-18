@@ -32,13 +32,23 @@ describe('GlossaryPage', () => {
       'stop',
       'approve',
       'halt',
+      'test',
       'follow',
+      'signals',
       'live',
       'alerts',
     ]);
-    const approve = el.querySelector<HTMLAnchorElement>('[data-task="approve"] a')!;
-    expect(approve.getAttribute('href')).toBe('/orders?tab=approvals');
-    expect(el.querySelector('[data-task="live"] a')!.getAttribute('href')).toBe('/going-live');
+    const links = (id: string) =>
+      [...el.querySelectorAll<HTMLAnchorElement>(`[data-task="${id}"] a`)].map((a) =>
+        a.getAttribute('href'),
+      );
+    expect(links('approve')).toEqual(['/help/tasks/approve', '/orders?tab=approvals']);
+    expect(links('live')).toEqual(['/help/tasks/live', '/going-live']);
+    // REQ-UX-HELP-4: every task page is reachable from How do I.
+    for (const id of ['stop', 'approve', 'test', 'signals', 'live']) {
+      expect(links(id)[0]).toBe(`/help/tasks/${id}`);
+    }
+    expect(links('halt')).toEqual(['/ops/halts']);
   });
 
   it('lists every glossary term with an anchor named after its key', () => {
