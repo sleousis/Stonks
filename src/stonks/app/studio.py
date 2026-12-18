@@ -81,6 +81,7 @@ from stonks.app.plain_errors import plain_code_errors, strategy_failure
 from stonks.app.serialize import UtcDatetime, UtcText, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyStatus, change_status
 from stonks.app.strategy_access import record_author, require_manager
+from stonks.app.studio_flow import DraftFormat, FlowError, StudioFlow, Text, is_blocks
 from stonks.app.user_strategies import code_sandbox, load_user_strategy, user_strategies_dir
 from stonks.auth.principal import Principal
 from stonks.core.interval import Interval
@@ -98,6 +99,7 @@ from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH, RuleStrategy
 from stonks.strategies.rules import TEMPLATES, RuleSpecError, rule_spec_json_schema, validate_spec
 from stonks.strategies.rules.meaning import meaning_hash
 from stonks.strategies.rules.sample import SampleLake, synthetic_bars
+from stonks.strategies.rules.templates import FIRST_TEMPLATE, Said
 
 STUDIO_BACKTEST_JOB = "studio_backtest"
 STUDIO_LAB_RUN_JOB = "studio_lab_run"
@@ -164,10 +166,36 @@ class StudioCapabilities(BaseModel):
 
 
 class RuleTemplateView(BaseModel):
+    """A starting point, titled by its idea (REQ-FLOW-START-2)."""
+
     id: str
+    #: The English name, for clients that show one language.
     title: str
+    #: What it does, in English.
     description: str
+    name: Text
+    #: What it does.
+    idea: Text
+    #: When it fails.
+    fails: Text
+    #: Who might be on the other side of its trades.
+    other_side: Text
     spec: dict[str, Any]
+
+
+class FirstVisit(BaseModel):
+    """What the Studio opens: a template draft on the first visit, else nothing."""
+
+    #: The private draft the first visit opens, or null on a later visit.
+    draft_id: str | None
+
+
+#: The onboarding step that records a person's first visit to the Studio.
+STUDIO_FIRST_VISIT_STEP = "studio_first_visit"
+
+
+def _text(said: Said) -> Text:
+    return Text(en=said.en, el=said.el)
 
 
 class DraftCreate(BaseModel):
@@ -177,6 +205,10 @@ class DraftCreate(BaseModel):
     #: constructor params for code drafts.
     spec: dict[str, Any] = Field(default_factory=dict)
     source_code: str | None = Field(default=None, max_length=_MAX_SOURCE_CHARS)
+    flow: dict[str, Any] | None = Field(
+        default=None,
+        description="A rule draft as a document of blocks, in place of `spec`.",
+    )
     copy_of: str | None = Field(
         default=None,
         max_length=64,
@@ -200,6 +232,8 @@ class DraftCreate(BaseModel):
             raise ValueError("copy_of is only for rule drafts")
         if self.kind == "code" and not (self.source_code or "").strip():
             raise ValueError("code drafts need source_code")
+        if self.flow is not None and (self.kind != "rule" or self.spec):
+            raise ValueError("flow is only allowed on rule drafts, and in place of spec")
         return self
 
 
@@ -220,7 +254,13 @@ class Draft(BaseModel):
     id: str
     name: str
     kind: DraftKind
+    #: The rules it runs as. Empty while a draft made of blocks is unfinished.
     spec: dict[str, Any]
+    format: DraftFormat = Field(
+        default="rules",
+        description="`blocks` once a rule draft was changed as blocks "
+        "(`GET /api/studio/drafts/{id}/flow`).",
+    )
     #: ``None`` for rule drafts, and for code drafts while code strategies
     #: are disabled.
     source_code: str | None
@@ -380,6 +420,7 @@ class StudioService:
         self._ctx = context
         self._lab = lab
         self._runner = runner
+        self.flow = StudioFlow(context)
         # Cooperative, like API backtests: stops within one bar of a cancel.
         runner.register(
             STUDIO_BACKTEST_JOB, self._handle_code_backtest, cancellable=True, restart="wait"
@@ -394,9 +435,43 @@ class StudioService:
 
     def templates(self) -> list[RuleTemplateView]:
         return [
-            RuleTemplateView(id=t.id, title=t.title, description=t.description, spec=t.spec)
+            RuleTemplateView(
+                id=t.id,
+                title=t.title,
+                description=t.description,
+                name=_text(t.name),
+                idea=_text(t.idea),
+                fails=_text(t.fails),
+                other_side=_text(t.other_side),
+                spec=t.spec,
+            )
             for t in TEMPLATES.values()
         ]
+
+    def first_visit(self, principal: Principal | None) -> FirstVisit:
+        """A person's first visit opens "Buy the dip in strong stocks" as a
+        private draft, never a blank page. Every later visit, or a person who
+        already has drafts, opens the list (REQ-FLOW-START-1)."""
+        if principal is None or principal.scope.is_service or not principal.user_id:
+            return FirstVisit(draft_id=None)
+        user_id = principal.user_id
+        with self._ctx.state() as state, state.transaction():
+            fresh = state.execute(
+                "INSERT INTO onboarding_steps (user_id, step, state, updated_at)"
+                " VALUES (?, ?, 'done', ?) ON CONFLICT (user_id, step) DO NOTHING",
+                [user_id, STUDIO_FIRST_VISIT_STEP, _now()],
+            )
+            if fresh.rowcount == 0:
+                return FirstVisit(draft_id=None)
+            owned = state.sql("SELECT 1 FROM strategy_drafts WHERE owner_id = ? LIMIT 1", [user_id])
+        if owned:
+            return FirstVisit(draft_id=None)
+        template = TEMPLATES[FIRST_TEMPLATE]
+        draft = self.create_draft(
+            DraftCreate(name=template.name.en, kind="rule", spec=template.spec), owner_id=user_id
+        )
+        _log.info("studio.first_visit", draft_id=draft.id)
+        return FirstVisit(draft_id=draft.id)
 
     def schema(self) -> dict[str, Any]:
         return rule_spec_json_schema()
@@ -437,6 +512,19 @@ class StudioService:
         self._guard(body.kind)
         draft_id = f"draft_{uuid.uuid4().hex[:12]}"
         now = _now()
+        row: dict[str, Any] = {
+            "id": draft_id,
+            "name": body.name,
+            "kind": body.kind,
+            "spec_json": json.dumps(to_jsonable(body.spec), sort_keys=True),
+            "source_code": body.source_code,
+            "status": "draft",
+            "created_at": now,
+            "updated_at": now,
+            "owner_id": owner_id,
+        }
+        if body.flow is not None:
+            row |= self.flow.new(body.flow, name=body.name)
         with self._ctx.state() as state:
             if body.copy_of is not None:
                 source = self._row(state, body.copy_of)
@@ -447,18 +535,9 @@ class StudioService:
                 if source["kind"] != "rule":
                     raise ValidationError("copy_of is only for rule drafts")
             state.execute(
-                "INSERT INTO strategy_drafts (id, name, kind, spec_json, source_code, status, "
-                "created_at, updated_at, owner_id) VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?)",
-                [
-                    draft_id,
-                    body.name,
-                    body.kind,
-                    json.dumps(to_jsonable(body.spec), sort_keys=True),
-                    body.source_code,
-                    now,
-                    now,
-                    owner_id,
-                ],
+                f"INSERT INTO strategy_drafts ({', '.join(row)}) "
+                f"VALUES ({', '.join('?' * len(row))})",
+                list(row.values()),
             )
             if body.kind == "rule":
                 FairTests(self._ctx.settings, state).start_draft(draft_id, copy_of=body.copy_of)
@@ -469,7 +548,8 @@ class StudioService:
         """Save the fields given. A change that started from an older
         revision is refused (``DraftMovedError``). One that changes nothing
         is accepted and adds no revision, so a save whose answer got lost can
-        be sent again."""
+        be sent again. On a draft made of blocks the name and the rules
+        become edits of its document."""
         with self._ctx.state() as state, state.transaction():
             row = self._row(state, draft_id)
             if body.source_code is not None and row["kind"] != "code":
@@ -491,12 +571,23 @@ class StudioService:
                         "this draft was changed somewhere else since you opened it, so your "
                         "change was not saved. Open the newer one, or keep yours as a copy"
                     )
-                columns = ", ".join(f"{column} = ?" for column in new)
-                state.execute(
-                    f"UPDATE strategy_drafts SET {columns}, updated_at = ?,"
-                    " revision = revision + 1 WHERE id = ?",
-                    [*new.values(), _now(), draft_id],
-                )
+                if is_blocks(row):
+                    # The document is the draft: the name and the rules change
+                    # it, and the flow's write adds the revision.
+                    self.flow.replace(
+                        state,
+                        row,
+                        name=new.get("name"),
+                        spec=body.spec if "spec_json" in new else None,
+                    )
+                else:
+                    columns = ", ".join(f"{column} = ?" for column in new)
+                    state.execute(
+                        f"UPDATE strategy_drafts SET {columns}, updated_at = ?,"
+                        " revision = revision + 1 WHERE id = ?",
+                        [*new.values(), _now(), draft_id],
+                    )
+        # Read after the transaction ends, so the answer is what was saved.
         return self.get_draft(draft_id)
 
     def delete_draft(self, draft_id: str) -> Draft:
@@ -532,10 +623,13 @@ class StudioService:
             return DraftValidation(valid=smoke.ok, issues=issues, smoke=smoke, error_detail=detail)
 
         try:
-            validate_spec(draft.spec)
+            spec = (self.flow.rules(draft.id) or validate_spec(draft.spec)).model_dump(mode="json")
+        except FlowError as exc:
+            issues = [ValidationIssue(path=p.path, message=p.message.en) for p in exc.problems]
+            return DraftValidation(valid=False, issues=issues)
         except RuleSpecError as exc:
             return DraftValidation(valid=False, issues=_issues(exc))
-        factory = lambda: RuleStrategy({"spec": draft.spec})  # noqa: E731
+        factory = lambda: RuleStrategy({"spec": spec})  # noqa: E731
         if request.tickers and Path(self._ctx.settings.lake.path).exists():
             with self._ctx.state() as state:
                 end = FairTests(self._ctx.settings, state).practice_end_of(draft.id)
@@ -555,7 +649,7 @@ class StudioService:
         draft = self.get_draft(draft_id)
         _parse_interval(request.interval)
         if draft.kind == "rule":
-            spec = _valid_spec(draft.spec)
+            spec = self._rules(draft)
             ref = StrategyRef(class_path=RULE_STRATEGY_CLASS_PATH, params={"spec": spec})
             job = self._lab.submit_backtest(
                 BacktestRequest(strategy=ref, **request.model_dump()),
@@ -647,7 +741,7 @@ class StudioService:
         if draft.kind == "rule":
             request, asked = self._lab.cut_to_practice(
                 RuleStrategy,
-                {"spec": _valid_spec(draft.spec)},
+                {"spec": self._rules(draft)},
                 request,
                 owner_id=owner_id,
                 draft_id=draft.id,
@@ -660,7 +754,7 @@ class StudioService:
             )
         params: dict[str, Any] = {"draft_id": draft.id, "kind": draft.kind, **asked}
         if draft.kind == "rule":
-            spec = _valid_spec(draft.spec)
+            spec = self._rules(draft)
             own = spec["hypothesis"]
             if says_too_little(own) and not says_too_little(request.hypothesis):
                 own = spec["hypothesis"] = (request.hypothesis or "").strip()
@@ -776,7 +870,7 @@ class StudioService:
                 f"draft {draft_id} is already registered as {draft.registered_strategy_id}"
             )
         if draft.kind == "rule":
-            strategy: Any = RuleStrategy({"spec": _valid_spec(draft.spec)})
+            strategy: Any = RuleStrategy({"spec": self._rules(draft)})
         else:
             strategy = self._checked_code(draft).cls(dict(draft.spec))
         self._register(draft.id, draft.name, strategy, [])
@@ -873,6 +967,12 @@ class StudioService:
         self._guard(rows[0]["kind"])
         return rows[0]
 
+    def _rules(self, draft: Draft) -> dict[str, Any]:
+        """The complete rules a rule draft runs as, or a plain sentence on
+        what is missing."""
+        spec = self.flow.rules(draft.id)
+        return spec.model_dump(mode="json") if spec is not None else _valid_spec(draft.spec)
+
     def _view(self, state: Any, row: Any) -> Draft:
         sid = row["registered_strategy_id"]
         status = None
@@ -885,6 +985,7 @@ class StudioService:
             name=row["name"],
             kind=row["kind"],
             spec=json.loads(row["spec_json"] or "{}"),
+            format="blocks" if is_blocks(row) else "rules",
             source_code=row["source_code"] if show_source else None,
             status=row["status"],
             registered_strategy_id=sid,
