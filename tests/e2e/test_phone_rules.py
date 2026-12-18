@@ -412,7 +412,7 @@ def test_options_and_the_engine_keep_the_phone_rules(browse, stack):
     expect(page.get_by_text(re.compile(r"Expiry \d{4}-\d{2}-\d{2}, \d+ days out"))).to_be_visible()
     _settle(page, "/options")
     _check(page, "options")
-    page.get_by_label("Structure").select_option(label="Bull call spread")
+    page.get_by_label("Structure", exact=True).select_option(label="Bull call spread")
     page.get_by_label("Days to expiry").fill("30")
     page.get_by_role("button", name="Draw payoff").click()
     expect(page.locator("app-payoff-diagram").get_by_role("img")).to_be_visible()
