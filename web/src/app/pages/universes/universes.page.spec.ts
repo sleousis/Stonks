@@ -121,6 +121,19 @@ describe('UniversesPage', () => {
     );
   });
 
+  it('opens New universe as a plain form after a first step picked a kind', () => {
+    const page = fixture.componentInstance as unknown as {
+      startAs(kind: string): void;
+      toggleCreate(): void;
+      startKind(): string | null;
+    };
+    page.startAs('index');
+    expect(page.startKind()).toBe('index');
+    page.toggleCreate();
+    page.toggleCreate();
+    expect(page.startKind()).toBeNull();
+  });
+
   it('has loading, error with retry, and a first-time empty state (REQ-UNIV-SET-27)', async () => {
     const page2 = TestBed.createComponent(UniversesPage);
     const el2: HTMLElement = page2.nativeElement;

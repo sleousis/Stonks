@@ -6,7 +6,7 @@
       class="btn btn-primary"
       [attr.aria-expanded]="creating()"
       aria-controls="create-panel"
-      (click)="creating.set(!creating())"
+      (click)="toggleCreate()"
     >
       {{ creating() ? ('Close form' | t) : ('New universe' | t) }}
     </button>
