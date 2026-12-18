@@ -85,6 +85,28 @@ Whether a trade uses real money depends only on the **portfolio stage**. The fol
 | Sandbox | Where a code strategy runs: walled off from Stonks, the internet and everyone's data. |
 | Stopped: it ran too long | A code strategy step passed its time limit and was stopped. |
 
+## Block words
+
+A strategy drawn in Build a strategy is made of blocks. The words of each block, in English and Greek, live in its own module in `src/stonks/strategies/flow/blocks/`, and `GET /api/studio/blocks` returns them. Never write a block's name, a setting or an error in the console.
+
+| Words people see | Greek | Meaning |
+|---|---|---|
+| Block | Μπλοκ | One box of a strategy. Never node. |
+| Connection | Σύνδεση | What one block reads from another. Never edge, wire or port. |
+| Choose from, Measure, Decide, How much, Holdings | Επιλογή από, Μέτρηση, Απόφαση, Πόσα, Θέσεις | The five columns, in the order a strategy works. |
+| Names, Prices, Number, Yes or no, Score, Picks, Targets | See the catalogue | The seven things a connection carries. |
+| Off, Not used, Needs setup, Failed, Check this, Updating, Ready | Κλειστό, Δεν χρησιμοποιείται, Χρειάζεται ρύθμιση, Απέτυχε, Ελέγξτε το, Ενημερώνεται, Έτοιμο | What a block says about itself. The first that applies is shown. |
+| Chosen knowing what happened later | Επιλέχθηκαν γνωρίζοντας τι έγινε αργότερα | Names typed by hand. Shown with the block and beside every result. |
+| Map | Χάρτης | The blocks left to right through the five columns, from 1100 px wide. Never "graph", "canvas" or "flow". |
+| Steps | Βήματα | The step list: the blocks top to bottom in the order the strategy works. Never "graph" or "flow". |
+| Buy when, Sell when | Αγορά όταν, Πώληση όταν | A rule that feeds Hold's buy or sell. |
+| Never sells by its own rule | Δεν πουλά ποτέ με δικό της κανόνα | Said when a strategy has no sell rule and no stop. |
+| Undo, Redo | Αναίρεση, Επανάληψη | Takes back the last change to the steps, or does it again. |
+| Try another idea | Δοκιμάστε άλλη ιδέα | On the first visit, beside the template it opened. |
+| Buy the dip in strong stocks, Ride the trend, Buy a new high, Good companies at a fair price | See the templates | Starting ideas, titled by idea. Never by a past return. |
+
+The Studio never shows node, edge, port, graph, DAG, schema, lineage or hash, never calls a block value live and never uses Follow for picking a stock. `tests/unit/flow/test_studio_words.py` fails on them.
+
 ## Status words
 
 One word per state, on every page.
@@ -212,6 +234,14 @@ A new account is a Trader with paper money at once. Real money is each trader's 
 | Hypothesis | What edge a strategy exploits and who pays for it, written before the run. A run that registers a strategy and every sweep need one of at least 20 characters. |
 | What could go wrong | The premortem: how the strategy is expected to fail. Needed with the hypothesis. |
 | Lockbox | The last 12 months before today, kept back from every lab run and sweep so a final check sees data nobody tuned on. Only an admin opens it, with a reason. |
+| Practice window, practice end | The months every test of a Studio strategy may read, and their last day. It is fixed when the strategy is made, a year before that day, and only moves forward, by hand. |
+| Check | One new result seen for a strategy. "This strategy was checked 3 times so far." The same test again adds none. |
+| Luck check | A rule strategy's Sharpe beside the best one that as many rules with no skill would show on as many days. Said in words, never as a chance in percent. |
+| Too few trades to judge | Under 30 finished trades or under a year. It stands in place of the yearly return, the Sharpe and the win rate. |
+| Holding the same stocks | Equal parts of the tested stocks, bought on the first day and kept. Never "equal-weight universe" on a rule strategy's result. |
+| More figures | The fold under a rule strategy's result with the Sharpe and everything else. |
+| Already looked at these months | An earlier test read past the practice end, so those months are not new for the final check. |
+| Not needed | A robustness test that has nothing to judge, such as the overfitting tests for a strategy with one setting. Neither passed nor failed. |
 | Open the lockbox | The admin's action on a lab run: the run may read the lockbox, and the reason is recorded. |
 | Lab jobs at once | The fairness cap: each person runs at most 2 lab jobs and queues at most 10 more. Admins are exempt. |
 | Stalled | A lab run whose progress has not moved for 30 minutes. Its owner and the admins get one alert. Nothing stops it. |
@@ -413,6 +443,12 @@ The console speaks English and Greek (owner decision QUAL10, REQ-QUAL-I18N-9). T
 |---|---|
 | Draft, On trial, Approved, Retired | Πρόχειρο, Σε δοκιμή, Εγκεκριμένη, Αποσυρμένη |
 | Alerts only, Paper, Approve each trade, Automatic | Μόνο ειδοποιήσεις, Εικονικά, Έγκριση κάθε συναλλαγής, Αυτόματα |
+| Check, checks so far | Έλεγχος, έλεγχοι ως τώρα |
+| Luck check | Έλεγχος τύχης |
+| Too few trades to judge | Πολύ λίγες συναλλαγές για να κριθεί |
+| Holding the same stocks | Διακράτηση των ίδιων μετοχών |
+| More figures | Περισσότερα νούμερα |
+| Keep mine as a copy, Open the newer one | Κράτηση των δικών μου ως αντίγραφο, Άνοιγμα του νεότερου |
 | Put on trial, Approve, Back on trial, Retire | Θέση σε δοκιμή, Έγκριση, Πίσω σε δοκιμή, Απόσυρση |
 | Paper portfolio | Εικονικό χαρτοφυλάκιο |
 | Real money, live portfolio | Πραγματικά χρήματα, χαρτοφυλάκιο με πραγματικά χρήματα |

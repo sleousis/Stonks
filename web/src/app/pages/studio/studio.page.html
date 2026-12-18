@@ -41,6 +41,9 @@
               />
               <span class="start-title">{{ o.title }}</span>
               <span class="start-desc">{{ o.description }}</span>
+              @if (o.fails) {
+                <span class="start-fails">{{ 'When it fails: {why}' | t: { why: o.fails } }}</span>
+              }
             </label>
           }
         </div>
