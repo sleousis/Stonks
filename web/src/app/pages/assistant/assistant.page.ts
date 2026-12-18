@@ -51,7 +51,7 @@ import { ContextMeter } from './shell/context-meter';
 import { COPY, copy } from './shell/copy';
 import { EmptyChat } from './shell/empty-chat';
 import { EnvelopeSheet, haltScope } from './shell/envelope-sheet';
-import { type ChipSheet, HeaderChips } from './shell/header-chips';
+import { type ChipRemoval, type ChipSheet, HeaderChips } from './shell/header-chips';
 import { KeyboardViewport } from './shell/keyboard-viewport';
 import type { ChatSummary, Prefs, SearchHit, Starter } from './shell/models';
 import { NotSetUp } from './shell/not-set-up';
@@ -60,6 +60,8 @@ import { SessionGuard, SessionSheet } from './shell/session-guard';
 import { SettingsSheet } from './shell/settings-sheet';
 import { SheetStack } from './shell/sheet-stack';
 import { ShortcutSheet } from './shell/shortcut-sheet';
+import { lastAnswerText } from './shell/last-answer';
+import { nextRegion } from './shell/regions';
 import { type PageShortcut, isMac, matchPageShortcut } from './shell/shortcuts';
 import { ModelSlotStore } from './shell/model-slot-store';
 import { StatusStore } from './shell/status-store';
@@ -436,6 +438,13 @@ export class AssistantPage {
     this.sheet.set(which);
   }
 
+  /** A header chip's remove button, one tap (CHAT-CONV-23). */
+  protected removeChip(which: ChipRemoval): void {
+    if (which === 'skill') void this.removeSkill();
+    else if (which === 'portfolio') void this.setPortfolio(null);
+    else this.bus.run({ id: 'think', arg: 'off' });
+  }
+
   protected closeSheet(): void {
     this.sheet.set(null);
   }
@@ -667,16 +676,15 @@ export class AssistantPage {
     el.querySelector<HTMLTextAreaElement>('.chat textarea')?.focus();
   }
 
-  /** Copy the last answer, or the Nth from the end, as plain text and say so (CHAT-KEY-1). */
+  /** Copy the last answer, or the Nth from the end, as plain text and say so (CHAT-KEY-7). */
   private async copyLast(nth = 1): Promise<void> {
-    const el = this.host.nativeElement as HTMLElement;
-    const answers = el.querySelectorAll<HTMLElement>(
-      '.msg[data-role="assistant"], [data-message-role="assistant"]',
-    );
-    const last = answers[answers.length - nth];
-    if (!last) return;
+    const text = lastAnswerText(this.host.nativeElement as HTMLElement, nth);
+    if (text === null) {
+      this.announcer.announce(t('There is no answer to copy yet.'));
+      return;
+    }
     try {
-      await navigator.clipboard.writeText(last.innerText.trim());
+      await navigator.clipboard.writeText(text);
       this.announcer.announce(COPY['C-A11Y-19']);
     } catch {
       this.toasts.error(t('Could not copy. Select the text and copy it instead.'));
@@ -685,18 +693,7 @@ export class AssistantPage {
 
   /** F6 and Shift+F6 move between the list, the header, the chat and the message box. */
   private moveRegion(step: 1 | -1): void {
-    const el = this.host.nativeElement as HTMLElement;
-    const regions = [...el.querySelectorAll<HTMLElement>('[data-region]')].filter(
-      (r) => r.offsetParent !== null || r.getClientRects().length > 0,
-    );
-    if (!regions.length) return;
-    const now = regions.findIndex((r) => r.contains(this.doc.activeElement));
-    const next = regions[(now + step + regions.length) % regions.length];
-    const target = next.matches('[data-region="composer"]')
-      ? next.querySelector<HTMLElement>('textarea')
-      : next;
-    if (target === next) next.setAttribute('tabindex', '-1');
-    (target ?? next).focus();
+    nextRegion(this.host.nativeElement as HTMLElement, this.doc.activeElement, step)?.focus();
   }
 
   private touchX: number | null = null;

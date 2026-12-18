@@ -521,6 +521,8 @@ Groups, sleeves, several own-sized strategies in one portfolio, code blocks, opt
 - The one production list every strategy is scored on (`app/ticks.py`), and the universes that following opens to everyone (`universes/usage.py`).
 - Jobs as threads that share the app's memory (`app/memory_guard.py`), the save without a revision check (`app/studio.py`), the service worker that fetches all scripts in advance (`web/ngsw-config.json`), and the default trader role (`config/default.toml`).
 
+**Run on 2026-12-14, when stage 0 started:** a lab run of one fixed rule did 20 trials with no spread and a luck bar of exactly 0, as read. `tests/integration/test_fair_counting.py` keeps the fix.
+
 **Worked out by hand:** 20 tries on 5 years give about 0.85 and 45 give about 1.0 in the formula of `stats/sharpe.py`, if the tries are unrelated and the spread is pure noise.
 
 **Measured roughly** on synthetic data while other work ran: backtest time per name and bar, indicator time, and the RSI difference.
@@ -531,7 +533,6 @@ Groups, sleeves, several own-sized strategies in one portfolio, code blocks, opt
 
 - Foblex Flow on our Angular version, its touch quality and its real size.
 - Preview and quick test speed on the real lake, or during a backfill.
-- Whether the luck bar behaves as described in a real lab run. It was read, not run.
 - Whether a look counter changes how people behave. We found no study. REQ-FLOW-GOAL-3 tests it.
 - The numbers 30 trades, 100 blocks, 10 assistant looks and the speed targets are our starting values.
 

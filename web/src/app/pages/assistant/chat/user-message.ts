@@ -131,6 +131,7 @@ export function localLine(m: ChatMessage): string | null {
           <button
             type="button"
             class="ghost"
+            data-action="edit"
             [attr.aria-label]="'Edit message' | t"
             [attr.aria-disabled]="running() || offline() ? 'true' : null"
             (click)="onEdit()"

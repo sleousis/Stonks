@@ -251,6 +251,28 @@ describe('AssistantPage', () => {
     expect(page.chat()?.thinking).toBe(true);
   });
 
+  it('CHAT-CONV-23: a header chip is removed in one tap', async () => {
+    let row = chat('c1', new Date().toISOString(), {
+      skillId: 'sk1',
+      skillName: 'review',
+      portfolioId: 'pf_1',
+      portfolioName: 'Main',
+    });
+    conversations['page'] = vi.fn(async () => ({ items: [row], nextCursor: null }));
+    conversations['update'] = vi.fn(async (_id: string, p: object) => (row = { ...row, ...p }));
+    await mount('/assistant/c1');
+    const remove = (label: string) =>
+      [...el.querySelectorAll<HTMLButtonElement>('.chips-full button.remove')]
+        .find((b) => b.getAttribute('aria-label') === label)!
+        .click();
+    remove('Unpin portfolio Main');
+    await settle();
+    expect(conversations['update']).toHaveBeenCalledWith('c1', { portfolioId: null });
+    remove('Remove skill review');
+    await settle();
+    expect(conversations['update']).toHaveBeenCalledWith('c1', { skillId: null });
+  });
+
   it('CHAT-PERF-6: warms the model on open and at most once a minute', async () => {
     await mount();
     expect(assistant['warm']).toHaveBeenCalledTimes(1);
@@ -314,7 +336,7 @@ describe('AssistantPage', () => {
     expect(el.textContent).toContain('Keyboard shortcuts');
   });
 
-  it('CHAT-KEY-7: Alt+N starts a new chat', async () => {
+  it('CHAT-KEY-1: Alt+N starts a new chat', async () => {
     await mount('/assistant/c1');
     document.body.dispatchEvent(
       new KeyboardEvent('keydown', {
@@ -327,6 +349,57 @@ describe('AssistantPage', () => {
     );
     await settle();
     expect(page.id()).toBeNull();
+  });
+
+  it('CHAT-KEY-7: Ctrl+Shift+C copies the words of the last answer and says so', async () => {
+    await mount('/assistant/c1');
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const said = vi.spyOn(page['announcer'], 'announce');
+    el.querySelector('.transcript')!.insertAdjacentHTML(
+      'beforeend',
+      `<article class="msg" data-role="assistant"><div class="answer" aria-busy="false">
+        <app-markdown class="text"><p>AAPL is up 2%.</p></app-markdown></div>
+        <div role="group"><button>Copy</button></div></article>`,
+    );
+    const e = new KeyboardEvent('keydown', {
+      key: 'C',
+      code: 'KeyC',
+      ctrlKey: true,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.body.dispatchEvent(e);
+    await settle();
+    expect(e.defaultPrevented).toBe(true);
+    expect(writeText).toHaveBeenCalledWith('AAPL is up 2%.');
+    expect(said).toHaveBeenCalledWith(COPY['C-A11Y-19']);
+  });
+
+  it('CHAT-KEY-7: with no answer yet, Ctrl+Shift+C says there is nothing to copy', async () => {
+    await mount();
+    const said = vi.spyOn(page['announcer'], 'announce');
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'C',
+        code: 'KeyC',
+        ctrlKey: true,
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await settle();
+    expect(said).toHaveBeenCalledWith('There is no answer to copy yet.');
+  });
+
+  it('CHAT-KEY-9: the list, the header, the transcript and the composer are F6 regions', async () => {
+    await mount('/assistant/c1');
+    const regions = [...el.querySelectorAll('[data-region]')].map((r) =>
+      r.getAttribute('data-region'),
+    );
+    expect(regions).toEqual(['list', 'header', 'transcript', 'composer']);
   });
 
   it('CHAT-PHONE-1: the list button switches a phone to the list screen', async () => {
