@@ -134,12 +134,14 @@ class ReplaySettings(BaseModel):
 
 class TcaAlertSettings(BaseModel):
     """``[production.live.tca_alert]``: tell the owner and the admins when
-    live orders cost more than the cost model expects (REQ-EXEC-OPS-5)."""
+    live orders cost more than the cost model expects (REQ-EXEC-OPS-5),
+    over the whole portfolio, one strategy or one order type."""
 
     model_config = ConfigDict(extra="forbid")
 
     enabled: bool = True
-    #: The newest filled real-money orders measured together.
+    #: The newest filled real-money orders measured together. A strategy or
+    #: an order type needs this many of its own.
     fills: int = Field(default=20, ge=5)
     #: The gap (realised shortfall minus the estimate, in bps of the traded
     #: value) that is still fine. It alerts when the whole 95% interval of

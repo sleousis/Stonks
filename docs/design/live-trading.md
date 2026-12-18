@@ -609,7 +609,7 @@ sequenceDiagram
 | Stage demoted from real money | high | owner, admins |
 | Any other stage change | normal | owner, and admins when it reaches real money |
 
-"TCA gap outside the band" means the whole 95% interval of the mean gap of the newest 20 filled orders lies above `[production.live.tca_alert] band_bps`. The admins' copies name no portfolio.
+"TCA gap outside the band" means the whole 95% interval of the mean gap of the newest 20 filled orders lies above `[production.live.tca_alert] band_bps`. The whole portfolio, each strategy and each order type is checked on its own newest 20, and one alert names the strategies and order types. `tca_gap_alerts` keeps what was said, so each is named again only after 20 new fills. The admins' copies name no portfolio, strategy or order type.
 
 High urgency skips quiet hours, as the notification design says.
 

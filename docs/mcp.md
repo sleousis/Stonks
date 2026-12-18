@@ -278,7 +278,7 @@ Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`,
 | `list_notifications` (your feed and unread count) | `GET /api/notifications` |
 | `get_notification_preferences` (channel switches per category, event alert kinds, quiet hours) | `GET /api/notifications/preferences` |
 | `list_alerts` (system alerts) | `GET /api/alerts` |
-| `get_tca_summary`, `list_trade_journal`, `get_order_tca` | `GET /api/tca/...` |
+| `get_tca_summary`, `get_execution_quality`, `list_trade_journal`, `get_order_tca` | `GET /api/tca/...` |
 | `list_halts` | `GET /api/halts` |
 | `list_portfolios`, `list_trading_modes`, `list_subscriptions` | `GET /api/portfolios[/trading-modes]`, `GET /api/subscriptions` |
 | `list_universes`, `get_universe`, `get_universe_members` | `GET /api/universes/...` |

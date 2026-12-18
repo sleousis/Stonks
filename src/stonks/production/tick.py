@@ -227,7 +227,12 @@ from stonks.production.shadow import (
 from stonks.production.signals import record_signals, signals_recorded
 from stonks.production.strategy_stops import GATE as STRATEGY_STOP_GATE
 from stonks.production.strategy_stops import gate_stopped, stopped_strategies
-from stonks.production.tca import annotate_orders, decision_values, tca_recorded
+from stonks.production.tca import (
+    annotate_orders,
+    decision_values,
+    record_arrival_quote,
+    tca_recorded,
+)
 from stonks.production.tick_deadline import TickDeadline, TickTimeoutError
 from stonks.production.tick_lock import tick_lock
 from stonks.production.tickets import (
@@ -1931,6 +1936,10 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     #: ``status_reason`` per client id (simulated partial fills).
     reasons: dict[str, str] = {}
 
+    #: The quotes the live safeguards read for this decision.
+    live = risk_context.live if risk_context is not None else None
+    live_quotes = live.quotes if live is not None else {}
+
     def place_external(order: Order) -> None:
         """The order row is committed as 'pending' *before* the broker sees
         the order, so no crash can leave a submitted order unrecorded: the
@@ -1942,6 +1951,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         nonlocal placed, fills_count, any_failure
         with state.transaction():
             _record_order(state, order, status="pending", portfolio_id=scope)
+            record_arrival_quote(state, order.client_id, live_quotes.get(order.ticker))
         try:
             sender.place_order(order)
         except OrderRejectedError as exc:

@@ -11,7 +11,7 @@ from pydantic import Field
 from stonks.mcp.tools.common import EDIT, READ, WRITE, ToolContext, add_alias, drop_none
 
 GroupBy = Annotated[
-    Literal["all", "strategy", "ticker", "portfolio", "day", "week", "month"],
+    Literal["all", "strategy", "ticker", "portfolio", "algo", "order_type", "day", "week", "month"],
     Field(description="how to group the orders"),
 ]
 Day = Annotated[str | None, Field(description="YYYY-MM-DD")]
@@ -45,6 +45,20 @@ def register(t: ToolContext) -> None:
             }
         )
         return await t.get("/api/tca/summary", params=query)
+
+    @server.tool(annotations=READ)
+    async def get_execution_quality(
+        month: Annotated[
+            str, Field(pattern=r"^(19|20|21)\d{2}-(0[1-9]|1[0-2])$", description="like 2026-03")
+        ],
+        portfolio_id: str | None = None,
+    ) -> dict[str, Any]:
+        """How one month's orders were filled, by order type (limit on
+        open, collared limit, limit, stop, algo, market): fill rate, price
+        improvement in bps (positive: better than the market it met) and
+        cost against the cost model. ``series`` says paper or live."""
+        query = drop_none({"month": month, "portfolio_id": portfolio_id})
+        return await t.get("/api/tca/quality", params=query)
 
     @server.tool(annotations=READ)
     async def list_trade_journal(

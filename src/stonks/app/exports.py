@@ -180,6 +180,10 @@ class ExportService:
         )
 
     def journal(self, portfolio_id: str) -> CsvExport:
+        """Every order with its reason, costs and notes, the stage it was
+        placed on, and its money in the base currency at the rate of its
+        decision day (REQ-BOOKS-TCA-13). Without a rate those cells stay
+        empty."""
         header = [
             "client_id",
             "created_at",
@@ -196,10 +200,20 @@ class ExportService:
             "total_cost_bps",
             "next_session_move_bps",
             "notes",
+            "currency",
+            "stage",
+            "paper_or_live",
+            "base_currency",
+            "fx_rate",
+            "fx_date",
+            "filled_value_base",
+            "shortfall_base",
+            "opportunity_cost_base",
         ]
         entries, cut = self._paged(
             lambda limit, offset: self._tca.journal(portfolio_id, limit=limit, offset=offset).items
         )
+        money = self._tca.money(portfolio_id, entries)
         return _export(
             header,
             entries,
@@ -220,6 +234,15 @@ class ExportService:
                 e.shortfall.total_bps if e.shortfall else None,
                 e.next_session_move_bps,
                 " | ".join(n.note for n in e.notes),
+                e.currency,
+                (m := money[e.client_id]).stage,
+                m.series,
+                m.base_currency,
+                m.fx_rate,
+                m.fx_date.isoformat() if m.fx_date else None,
+                m.filled_notional,
+                m.shortfall,
+                m.opportunity_cost,
             ],
             lambda e: e.created_at,
         )

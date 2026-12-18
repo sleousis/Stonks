@@ -54,9 +54,18 @@ from stonks.backtest.costs import CostModel, Trade
 from stonks.core.types import Fill, Order, OrderSide
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_columns, ledger_filter
+from stonks.production.order_kinds import (
+    PLAIN_ROUTE,
+    OrderKind,
+    OrderRoute,
+    kind_key,
+    order_kind,
+    order_routes,
+)
 from stonks.store.bars import prices_relation
 
 if TYPE_CHECKING:
+    from stonks.execution.brokers.base import Quote
     from stonks.store.lake import DuckDBLake
     from stonks.store.state import SqliteState
 
@@ -77,14 +86,18 @@ ShortfallMissing = Literal["no_decision_price"]
 
 #: How :func:`summarize` groups orders.
 #: ``algo``: the execution algo that worked the order (``plain`` for none,
-#: roadmap 23.16).
-GroupBy = Literal["all", "strategy", "ticker", "portfolio", "algo", "day", "week", "month"]
+#: roadmap 23.16). ``order_type``: the kind of order that reached the market,
+#: an algo by its name (:mod:`stonks.production.order_kinds`).
+GroupBy = Literal[
+    "all", "strategy", "ticker", "portfolio", "algo", "order_type", "day", "week", "month"
+]
 GROUP_BYS: tuple[GroupBy, ...] = (
     "all",
     "strategy",
     "ticker",
     "portfolio",
     "algo",
+    "order_type",
     "day",
     "week",
     "month",
@@ -386,6 +399,17 @@ class OrderTca:
     context: Mapping[str, Any] | None = None
     #: The execution algo that worked it (``None``: a plain order).
     algo: str | None = None
+    #: What kind of order reached the market.
+    kind: OrderKind = "market"
+    #: When the order was recorded, right before it was sent.
+    created_at: datetime | None = None
+    #: The live quote Stonks held when it sent the order.
+    arrival_bid: float | None = None
+    arrival_ask: float | None = None
+
+    @property
+    def kind_key(self) -> str:
+        return kind_key(self.kind, self.algo)
 
 
 @dataclass
@@ -443,6 +467,8 @@ def group_key(row: OrderTca, by: GroupBy) -> str:
         return row.portfolio_id or "(none)"
     if by == "algo":
         return row.algo or "plain"
+    if by == "order_type":
+        return row.kind_key
     day = row.decided_at.date() if row.decided_at is not None else None
     if day is None:
         return "(unknown)"
@@ -593,6 +619,22 @@ def decision_values(order: Order) -> dict[str, Any]:
     }
 
 
+def record_arrival_quote(state: SqliteState, client_id: str, quote: Quote | None) -> None:
+    """Keep the live quote held when ``client_id`` was sent, the first one
+    only. A delayed, one-sided or crossed quote is not the market the order
+    met, so it is left out."""
+    if quote is None or quote.delayed or "arrival_bid" not in ledger_columns(state, "orders"):
+        return
+    bid, ask = _positive(quote.bid), _positive(quote.ask)
+    if bid is None or ask is None or ask < bid:
+        return
+    state.execute(
+        "UPDATE orders SET arrival_bid = ?, arrival_ask = ?, arrival_quote_at = ?"
+        " WHERE client_id = ? AND arrival_quote_at IS NULL",
+        [bid, ask, _iso(quote.as_of), client_id],
+    )
+
+
 def load_order_tca(
     state: SqliteState,
     portfolio_id: str | None,
@@ -602,10 +644,12 @@ def load_order_tca(
     strategy_id: str | None = None,
     ticker: str | None = None,
     client_id: str | None = None,
+    default_broker: str = "simulated",
 ) -> list[OrderTca]:
     """Shortfall of every order of ``portfolio_id`` (``None``: every
     portfolio, admin reads only) that recorded a decision price, oldest
-    first."""
+    first. ``default_broker`` (``[brokers] kind``) says how the default
+    portfolio's orders reach the market, for their ``kind``."""
     if not tca_recorded(state):
         return []
     where, params = _tca_filter(
@@ -626,7 +670,15 @@ def load_order_tca(
     if not orders:
         return []
     fills = _fills_by_order(state, [r["client_id"] for r in orders])
-    return [_order_tca(dict(r), fills.get(r["client_id"], [])) for r in orders]
+    routes = order_routes(state, default_broker)
+    return [
+        _order_tca(
+            dict(r),
+            fills.get(r["client_id"], []),
+            routes.get(dict(r).get("portfolio_id") or "", PLAIN_ROUTE),
+        )
+        for r in orders
+    ]
 
 
 def count_without_decision(
@@ -708,7 +760,9 @@ def _fills_by_order(state: SqliteState, client_ids: Sequence[str]) -> dict[str, 
     return out
 
 
-def _order_tca(row: Mapping[str, Any], legs: Sequence[FillLeg]) -> OrderTca:
+def _order_tca(
+    row: Mapping[str, Any], legs: Sequence[FillLeg], route: OrderRoute = PLAIN_ROUTE
+) -> OrderTca:
     shortfall = compute_shortfall(
         row["side"],
         float(row["decision_price"]),
@@ -729,6 +783,10 @@ def _order_tca(row: Mapping[str, Any], legs: Sequence[FillLeg]) -> OrderTca:
         shortfall=shortfall,
         context=_context_of(row.get("decision_context_json")),
         algo=row.get("exec_algo"),
+        kind=order_kind(row, route),
+        created_at=_parse_ts(row.get("created_at")),
+        arrival_bid=_positive(row.get("arrival_bid")),
+        arrival_ask=_positive(row.get("arrival_ask")),
     )
 
 
@@ -836,6 +894,18 @@ class JournalNote:
     note: str
     created_at: str
     updated_at: str
+    #: How many versions are kept, the current text included.
+    versions: int = 1
+
+
+@dataclass(frozen=True)
+class JournalNoteVersion:
+    """One saved text of a note (REQ-BOOKS-TCA-12)."""
+
+    version: int
+    note: str
+    saved_by: str
+    saved_at: str
 
 
 @dataclass(frozen=True)
@@ -941,14 +1011,18 @@ def journal(
     return entries, total
 
 
+_NOTES = (
+    "SELECT n.*, (SELECT COUNT(*) FROM journal_note_versions v WHERE v.note_id = n.id)"
+    " AS versions FROM journal_notes n"
+)
+
+
 def _notes_by_order(state: SqliteState, client_ids: Sequence[str]) -> dict[str, list[JournalNote]]:
     out: dict[str, list[JournalNote]] = {}
     for start in range(0, len(client_ids), 500):
         chunk = list(client_ids[start : start + 500])
         marks = ",".join("?" for _ in chunk)
-        for r in state.sql(
-            f"SELECT * FROM journal_notes WHERE order_client_id IN ({marks}) ORDER BY id", chunk
-        ):
+        for r in state.sql(f"{_NOTES} WHERE n.order_client_id IN ({marks}) ORDER BY n.id", chunk):
             out.setdefault(r["order_client_id"], []).append(_note(r))
     return out
 
@@ -961,6 +1035,7 @@ def _note(row: sqlite3.Row) -> JournalNote:
         note=row["note"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        versions=max(1, int(row["versions"])),
     )
 
 
@@ -995,9 +1070,9 @@ def add_note(
 
 def get_note(state: SqliteState, note_id: int, portfolio_id: str | None) -> JournalNote:
     params: list[Any] = [note_id]
-    sql = "SELECT * FROM journal_notes WHERE id = ?"
+    sql = f"{_NOTES} WHERE n.id = ?"
     if portfolio_id is not None:
-        sql += " AND portfolio_id = ?"
+        sql += " AND n.portfolio_id = ?"
         params.append(portfolio_id)
     rows = state.sql(sql, params)
     if not rows:
@@ -1015,17 +1090,41 @@ def update_note(
     now: datetime | None = None,
 ) -> JournalNote:
     """Replace a note's text. Only its author may (anyone else reads it as
-    missing)."""
+    missing). The text it replaces stays in :func:`note_history`, and
+    saving the same text again changes nothing."""
     text = _clean(note)
     current = get_note(state, note_id, portfolio_id)
     if current.author != author:
         raise JournalError(f"note {note_id} not found")
+    if current.note == text:
+        return current
     with state.transaction():
         state.execute(
             "UPDATE journal_notes SET note = ?, updated_at = ? WHERE id = ?",
             [text, _iso(now or datetime.now(UTC)), note_id],
         )
     return get_note(state, note_id, portfolio_id)
+
+
+def note_history(
+    state: SqliteState, note_id: int, portfolio_id: str | None
+) -> list[JournalNoteVersion]:
+    """Every saved text of a note, newest first (triggers of migration 128
+    write them)."""
+    get_note(state, note_id, portfolio_id)
+    return [
+        JournalNoteVersion(
+            version=int(r["version"]),
+            note=r["note"],
+            saved_by=r["saved_by"],
+            saved_at=r["saved_at"],
+        )
+        for r in state.sql(
+            "SELECT version, note, saved_by, saved_at FROM journal_note_versions"
+            " WHERE note_id = ? ORDER BY version DESC",
+            [note_id],
+        )
+    ]
 
 
 def _clean(note: str) -> str:

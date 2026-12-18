@@ -16,6 +16,7 @@ class JournalHook(AccountDataHook):
         "trade_labels",
         "trade_annotations",
         "trade_review_versions",
+        "journal_note_versions",
         "journal_notes",
         "journal_day_notes",
         "journal_review_images",

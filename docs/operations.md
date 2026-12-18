@@ -834,7 +834,7 @@ The scheduler runs the delivery worker, and `stonks serve` runs it while no sche
 | `order` | Orders rejected or not reconciled (high on real money), orders waiting for approval (normal). | see left |
 | `risk` | Halts, limits, broker drift and failures. | high on real money |
 | `risk` | A live stage moved: the owner, and the admins when real money is involved. | high when real money is left, else normal |
-| `risk` | Live orders cost more than the cost model expects over the newest 20 fills (`[production.live.tca_alert]`): the owner and the admins. | normal |
+| `risk` | Live orders cost more than the cost model expects over the newest 20 fills of the portfolio, of one strategy or of one order type (`[production.live.tca_alert]`): the owner and the admins. One alert names all that stand out, and each is named again only after 20 new fills. | normal |
 | `briefing` | The assistant's morning note, with its own switches apart from `system`. A teaser that opens the briefing's own conversation. | normal |
 
 A delivery older than its category allows is marked `expired` and never sent, on any channel, whether it waited for a retry or for quiet hours: `signal`, `price_alert` and `briefing` 12 hours, the rest 24 hours (`TTL_SECONDS` in `notify/events.py`).
@@ -1887,11 +1887,13 @@ Every order the tick places records its decision: the price the strategy decided
 
 ```bash
 uv run stonks tca summary                     # the default portfolio, all orders
-uv run stonks tca summary --by strategy       # or ticker, portfolio, day, week, month
+uv run stonks tca summary --by strategy       # or ticker, portfolio, algo, order_type, day, week, month
+uv run stonks tca quality --month 2026-11     # one month by order type
 uv run stonks tca journal --since 2026-09-01  # orders with reason, outcome and notes
 uv run stonks tca order <client-id>           # one order in full
 uv run stonks tca note <client-id> "text"     # add a note
 uv run stonks tca edit-note <note-id> "text"  # change your note
+uv run stonks tca note-history <note-id>      # every saved text of a note
 uv run stonks tca refresh                     # fill next-session prices from the lake
 ```
 
@@ -1906,6 +1908,18 @@ The summary shows implementation shortfall in basis points of the traded value a
 - `model` and `gap`: the cost model's estimate and the realised shortfall minus that estimate. A gap that stays above zero means the cost model is too cheap.
 
 An order with no decision price (a manual order placed while prices were stale, or an imported trade) has no shortfall. The journal keeps its row with the reason, and the summary leaves it out and says how many it left out.
+
+### Execution quality by month
+
+The journal's Costs view, `GET /api/tca/quality` and `stonks tca quality` show one month by order type: limit on open, limit with a price collar (Stonks set the limit), a limit a person set, stop, each algo, and market. A month with real-money orders shows only those, and says how many paper orders it left out.
+
+- **Fill rate**: the filled share of what was ordered, by value. Orders still working and orders the broker refused do not count.
+- **Price improvement**: positive when fills beat the market they met. That market is the live quote Stonks held when it sent the order (the ask for a buy, the bid for a sell), kept in `orders.arrival_bid` and `arrival_ask`. Stonks reads a quote before it sends an opening ticket while the price band is on, and for the orders a run sends without a ticket. Without a live quote with both sides it is the arrival price, and `against_quote` says how many orders had a quote.
+- **Cost against the model**: the shortfall minus the cost model's estimate.
+
+Orders are weighed in the portfolio's base currency. An order whose currency has no FX rate is left out and counted.
+
+An edit to an order note keeps the earlier text (`journal_note_versions`, append-only). A note edited before this was kept starts with the text it had then.
 
 The next session's open and close arrive a day later. The tick fills them in after every run, and `stonks tca refresh` does it by hand. For an external broker the arrival price is that next open. For a paper book it is the open it filled at, before costs.
 

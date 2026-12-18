@@ -978,19 +978,43 @@ def _book_return(
     return now / before - 1.0 if before > 0 else None
 
 
-def tca_gaps(state: SqliteState, portfolio_id: str, start: date, end: date) -> list[float]:
+@dataclass(frozen=True)
+class OrderGap:
+    """One filled order's realised cost over the estimate."""
+
+    gap_bps: float
+    strategy_id: str | None
+    #: The kind of order, an algo by name (``production.order_kinds``).
+    kind: str
+
+
+def order_gaps(
+    state: SqliteState,
+    portfolio_id: str,
+    start: date,
+    end: date,
+    *,
+    default_broker: str = "simulated",
+) -> list[OrderGap]:
     """Realised shortfall minus the estimate, per filled order decided in
-    ``[start, end]``, in bps."""
+    ``[start, end]``, in bps, oldest first."""
     from stonks.production.tca import load_order_tca
 
-    out: list[float] = []
-    for row in load_order_tca(state, portfolio_id, since=start, until=end):
+    out: list[OrderGap] = []
+    for row in load_order_tca(
+        state, portfolio_id, since=start, until=end, default_broker=default_broker
+    ):
         realised, expected = row.shortfall.total_bps, row.shortfall.expected_bps
         if realised is None or expected is None or row.shortfall.filled_notional <= 0:
             continue
         if math.isfinite(realised - expected):
-            out.append(realised - expected)
+            out.append(OrderGap(realised - expected, row.strategy_id, row.kind_key))
     return out
+
+
+def tca_gaps(state: SqliteState, portfolio_id: str, start: date, end: date) -> list[float]:
+    """The :func:`order_gaps` as plain numbers."""
+    return [g.gap_bps for g in order_gaps(state, portfolio_id, start, end)]
 
 
 def mean_ci(values: Sequence[float]) -> tuple[float | None, float | None]:

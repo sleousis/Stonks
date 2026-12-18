@@ -392,12 +392,11 @@ def adjust_orders_for_splits(
 
 def _stop_rescale(state: SqliteState, ratio: float) -> tuple[str, list[float]]:
     """The ``stop_price`` part of a split's order update (migration 028): a
-    working stop (a protective stop, roadmap 19.10) moves with the shares."""
-    if not any(
-        r["name"] == "stop_price" for r in state.sql("SELECT name FROM pragma_table_info('orders')")
-    ):
-        return "", []
-    return ", stop_price = stop_price / ?", [ratio]
+    working stop (a protective stop, roadmap 19.10) moves with the shares.
+    So does the arrival quote its fills are judged against (migration 128)."""
+    known = {r["name"] for r in state.sql("SELECT name FROM pragma_table_info('orders')")}
+    moved = [c for c in ("stop_price", "arrival_bid", "arrival_ask") if c in known]
+    return "".join(f", {c} = {c} / ?" for c in moved), [ratio] * len(moved)
 
 
 def _rescale_fills(
