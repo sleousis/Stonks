@@ -37,6 +37,13 @@ intraday broker (``engine/sim_broker.py``) and for IBKR:
   first. A ticker with a working order of the book is ``held`` until that
   order settles. The simulated broker keeps the backtest's model (a
   deferred rest carries next to new orders), so it is not held there.
+- **The price band** (``collar``, REQ-ADV-ROUTER-7). Just before an order is
+  sent it goes through the ``price_band`` risk rule
+  (:class:`~stonks.engine.price_collar.PriceCollar`): a market order
+  leaves as a limit near the last bar close and a limit is only tightened.
+  An opening order the rule refuses, or one the rule could not check, is
+  ``rejected``. A closing order always goes out. The broker's own collar
+  (IBKR) stays behind it.
 - **Per event** :meth:`IntradayRouter.on_bar_close` lets the simulated
   broker fill its working orders against the new bars (next-bar fills, P21),
   then reconciles the book's open orders through
@@ -156,6 +163,7 @@ class IntradayRouter:
         clock: Clock = SYSTEM_CLOCK,
         hold_working: bool = False,
         on_reject: Callable[[RejectedOrder], object] | None = None,
+        collar: Callable[[Order], Order] | None = None,
     ) -> None:
         if not isinstance(broker, OrderStateSource):
             raise TypeError("the intraday router needs a broker that looks orders up by client id")
@@ -166,6 +174,8 @@ class IntradayRouter:
         self.hold_working = hold_working
         #: Hears each order the broker refused, once (the owner's alert).
         self.on_reject = on_reject
+        #: The price band: the order to send, or ``OrderRejectedError``.
+        self.collar = collar
         self.ready = False
         self.last_reconcile: ReconcileSummary | None = None
         self._log = _log.bind(portfolio_id=portfolio_id)
@@ -252,10 +262,18 @@ class IntradayRouter:
             return RouteAck(cid, order.ticker, "rejected", None, str(exc))
         if order.decided_at is None:
             order = replace(order, decided_at=self.clock.now())
+        refused: OrderRejectedError | None = None
+        if self.collar is not None:
+            try:
+                order = self.collar(order)
+            except OrderRejectedError as exc:
+                refused = exc  # on the ledger and to the owner, as a broker's refusal
         with self.state.transaction():
             _record_order(self.state, order, status="pending", portfolio_id=self.portfolio_id)
             record_owner(self.state, cid, order.strategy_id or owner)
         try:
+            if refused is not None:
+                raise refused
             self.broker.place_order(order)
         except OrderRejectedError as exc:
             self._log.warning("router.rejected", client_id=cid, error=str(exc))

@@ -84,6 +84,10 @@ model_books = "all"
 # through [backtest.execution] and [backtest.costs], as a backtest does. The
 # next tick books it. "close": fill at once at the latest close (old).
 paper_fills = "next_open"
+# Paper books run the same order controls as books at a broker: the caps of
+# [production.risk.rules.live_notional_caps] and live_share_caps, and the
+# price_band limit (REQ-PORT-PRE-9). false: paper orders have no such caps.
+paper_controls = true
 # A tick that runs longer than this sends one admin alert. It never stops the
 # tick. Each tick records its seconds per phase and per book in its summary.
 tick_budget_minutes = 10.0
