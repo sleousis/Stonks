@@ -396,6 +396,32 @@
         "open_world": false,
         "read_only": true
       },
+      "description": "Check a strategy as blocks without saving it: ready, and every\nproblem with the block, the field and one fix (its edits can go to\nedit_draft_flow).",
+      "input_schema": {
+        "properties": {
+          "document": {
+            "additionalProperties": true,
+            "description": "a strategy as blocks (see get_flow_schema): blocks, and for each the blocks it reads under in",
+            "title": "Document",
+            "type": "object"
+          }
+        },
+        "required": [
+          "document"
+        ],
+        "title": "check_flowArguments",
+        "type": "object"
+      },
+      "name": "check_flow",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
       "description": "The swap check of a candidate against the version in use: test\nbook days, drawdown and return against the model in use over the same\ndays, each with value, limit and pass or fail. Read it before\nswap_model_version: an override skips exactly these checks.",
       "input_schema": {
         "properties": {
@@ -579,9 +605,23 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Create a Studio draft (saved, not registered, never traded). Rule\ndrafts take a spec; code drafts (kind code) take source_code, run only\nin the sandbox and are refused (403) unless get_studio_capabilities\nsays code_strategies is true. Test a draft with validate_draft.",
+      "description": "Create a Studio draft (saved, not registered, never traded). Rule\ndrafts take a spec, or a flow (the strategy as blocks); code drafts (kind code) take source_code, run only\nin the sandbox and are refused (403) unless get_studio_capabilities\nsays code_strategies is true. Test a draft with validate_draft.",
       "input_schema": {
         "properties": {
+          "flow": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "description": "a strategy as blocks (see get_flow_schema): blocks, and for each the blocks it reads under in",
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Flow"
+          },
           "kind": {
             "default": "rule",
             "enum": [
@@ -1264,6 +1304,47 @@
         "open_world": false,
         "read_only": false
       },
+      "description": "Change a rule draft as blocks: all edits or none. Give the revision\nof get_draft_flow (or of the last change). A 409 means somebody else\nchanged the draft: read it again. The answer has the new revision and\nundo, the edits that take the change back.",
+      "input_schema": {
+        "properties": {
+          "draft_id": {
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "edits": {
+            "description": "in order, each with op: add_block {block: {id, kind, set, in}}, remove_block {id}, set_fields {id, set} (null is the default), connect {to, input, from}, disconnect {to, input}, set_text {name, description, hypothesis}, set_interval {interval}, set_view {id, view: {x, y, colour, collapsed}} (layout only)",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Edits",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "draft_id",
+          "revision",
+          "edits"
+        ],
+        "title": "edit_draft_flowArguments",
+        "type": "object"
+      },
+      "name": "edit_draft_flow",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": true,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": false
+      },
       "description": "Replace the text of one of your journal notes.",
       "input_schema": {
         "properties": {
@@ -1637,6 +1718,30 @@
         "type": "object"
       },
       "name": "get_behaviour_report",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "The blocks a strategy is made of: what each gives and reads, its\nsettings with bounds, and its names in English and Greek. Search to\nkeep the answer short, for example 'average' or 'fallen'.",
+      "input_schema": {
+        "properties": {
+          "search": {
+            "default": "",
+            "description": "words of a name, English or Greek",
+            "maxLength": 100,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "title": "get_block_catalogueArguments",
+        "type": "object"
+      },
+      "name": "get_block_catalogue",
       "needs_confirm": false
     },
     {
@@ -2078,6 +2183,30 @@
         "open_world": false,
         "read_only": true
       },
+      "description": "One rule draft as blocks, with its layout, its check and the\nrevision edit_draft_flow needs. Say its notes with every result: they\nmark names chosen knowing what happened later.",
+      "input_schema": {
+        "properties": {
+          "draft_id": {
+            "title": "Draft Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "draft_id"
+        ],
+        "title": "get_draft_flowArguments",
+        "type": "object"
+      },
+      "name": "get_draft_flow",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
       "description": "Which of ``tickers`` report earnings before the next open of\ntheir market. An order placed now fills after the report.",
       "input_schema": {
         "properties": {
@@ -2209,6 +2338,22 @@
         "type": "object"
       },
       "name": "get_factor_values",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "JSON Schema of a strategy as blocks: every block kind with its settings, bounds and inputs.",
+      "input_schema": {
+        "properties": {},
+        "title": "toolArguments",
+        "type": "object"
+      },
+      "name": "get_flow_schema",
       "needs_confirm": false
     },
     {
@@ -3832,6 +3977,30 @@
         "type": "object"
       },
       "name": "get_strategy_agreement",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "A registered rule strategy as blocks, to read only. Copy its\ndocument into create_draft (flow) to change it.",
+      "input_schema": {
+        "properties": {
+          "strategy_id": {
+            "title": "Strategy Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "strategy_id"
+        ],
+        "title": "get_strategy_flowArguments",
+        "type": "object"
+      },
+      "name": "get_strategy_flow",
       "needs_confirm": false
     },
     {
@@ -8422,7 +8591,7 @@
         "open_world": true,
         "read_only": false
       },
-      "description": "Queue a market-data update into the lake from the configured vendor,\nor from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders`` and ``holdings`` SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. Returns\nthe job; use wait_for_job for the outcome.",
+      "description": "Queue a market-data update into the lake from the configured vendor,\nor from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders``, ``holdings`` and ``facts`` (statement figures as filed) SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. Returns\nthe job; use wait_for_job for the outcome.",
       "input_schema": {
         "properties": {
           "chains": {
@@ -8545,6 +8714,7 @@
               "filings",
               "insiders",
               "holdings",
+              "facts",
               "aggregate",
               "all_intervals",
               "statement_audit"

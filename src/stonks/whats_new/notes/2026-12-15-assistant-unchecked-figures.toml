@@ -1,0 +1,11 @@
+kind = "fixed"
+link = "/assistant"
+audience = "admins"
+
+[title]
+en = "See how many assistant figures were not checked"
+el = "Δείτε πόσα νούμερα του βοηθού δεν ελέγχθηκαν"
+
+[body]
+en = "The assistant's quality figures now show the share of numbers in its answers that no data backed. You see it next to how much the assistant was used and how often people disliked an answer."
+el = "Τα στοιχεία ποιότητας του βοηθού δείχνουν πλέον τι ποσοστό των νούμερων στις απαντήσεις του δεν στηρίχτηκε σε δεδομένα. Το βλέπετε δίπλα στο πόσο χρησιμοποιήθηκε ο βοηθός και στο πόσο συχνά δεν άρεσε μια απάντηση."

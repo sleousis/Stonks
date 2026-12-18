@@ -109,6 +109,16 @@
   }
 }
 
+// Below desktop the result sits under the form. The form, once the strategy
+// list arrives, runs past the fold, so while it loads it holds a screen's
+// height: Result and the footer start out of view and never jump
+// (REQ-UX-PAGE-8).
+.form-panel:has(> app-loading-state) {
+  @include bp.below-desktop {
+    min-height: 100svh;
+  }
+}
+
 .side {
   display: grid;
   gap: var(--section-gap);

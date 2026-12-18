@@ -36,12 +36,15 @@ from stonks.store.state import SqliteState
 # ---- the catalog -------------------------------------------------------------------
 
 
-def test_default_catalog_is_gemma_then_qwen_with_thinking_off():
+def test_default_catalog_is_gemma_then_qwen_then_qwen4_with_thinking_off():
     cfg = AssistantConfig()
-    assert [m.id for m in cfg.models] == ["gemma", "qwen"]
+    assert [m.id for m in cfg.models] == ["gemma", "qwen", "qwen4"]
     # the owner's decision of 2026-12-06: Gemma by default, thinking off
     assert cfg.model == "gemma" and cfg.thinking_default == "off"
-    gemma, qwen = cfg.models
+    gemma, qwen, qwen4 = cfg.models
+    # the mixture of experts model served by Strata (2026-12-18)
+    assert qwen4.model == "qwen4-35b-a3b-compact" and qwen4.cutoff is None
+    assert qwen4.supports_thinking and not qwen4.supports_vision
     assert gemma.model == "gemma4:12b-it-q4_K_M" and gemma.label == "Gemma 4 12B"
     assert gemma.cutoff == date(2025, 1, 31)
     assert qwen.model == "qwen3.5:9b-q4_K_M" and qwen.cutoff is None
@@ -56,6 +59,7 @@ def test_the_shipped_toml_matches_the_owner_decision():
     assert {m.id: m.model for m in cfg.models} == {
         "gemma": "gemma4:12b-it-q4_K_M",
         "qwen": "qwen3.5:9b-q4_K_M",
+        "qwen4": "qwen4-35b-a3b-compact",
     }
     assert cfg.cutoff_for("gemma") == date(2025, 1, 31)
     assert cfg.cutoff_for("qwen") is None
@@ -146,7 +150,7 @@ def test_env_overrides_the_assistant(monkeypatch):
     assert cfg.thinking_default == "on" and cfg.thinking_on
     assert cfg.research.model_cutoff == date(2025, 3, 31)
     # the TOML's catalog and research budgets stay
-    assert [m.id for m in cfg.models] == ["gemma", "qwen"]
+    assert [m.id for m in cfg.models] == ["gemma", "qwen", "qwen4"]
     assert cfg.research.max_trials == 200
 
 

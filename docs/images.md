@@ -30,7 +30,7 @@ flowchart LR
 | Size | the image is over 1.5 GB (`IMAGE_MAX_MB`, default 1536) |
 | Start | the container is not healthy within 2 minutes, under an init as in Compose |
 | Migrations | `stonks db init` fails in its own container |
-| Build | the console is missing or the app does not run as uid 10001 |
+| Build | the console or the licence notices (`THIRD_PARTY_LICENSES.txt`, `THIRD_PARTY_NOTICES.md`, `web/dist/3rdpartylicenses.txt`) are missing, or the app does not run as uid 10001 |
 | Stop | `docker stop` has to kill the app (exit 137 or the full grace period), the app was OOM killed, or it exits with a code other than 0 or 143 |
 
 The stop check matters because Compose stops the api with SIGTERM. The api must drain and exit by itself, never wait to be killed.

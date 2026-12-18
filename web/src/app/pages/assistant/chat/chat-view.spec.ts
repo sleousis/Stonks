@@ -8,6 +8,7 @@ import { ConfirmService } from '../../../core/confirm/confirm.service';
 import { ANNOUNCER, ATTACHMENTS_PORT, STATUS_PORT } from '../contracts';
 import { ChatSession } from './chat-session';
 import { ChatView, recallScroll, rememberScroll } from './chat-view';
+import { ReadingAnchor } from './reading-anchor';
 import { newMessage } from './chat-state';
 import { COPY } from './copy';
 import { order } from './testing';
@@ -175,6 +176,51 @@ describe('stk-chat-view', () => {
     rememberScroll('cnv_a', 420);
     expect(recallScroll('cnv_a')).toBe(420);
     expect(recallScroll('cnv_b')).toBeNull();
+  });
+
+  it('CHAT-PHONE-15: a resize (rotation, split screen, keyboard) keeps the reading position, or the end while following', async () => {
+    const callbacks: ResizeObserverCallback[] = [];
+    const real = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(cb: ResizeObserverCallback) {
+        callbacks.push(cb);
+      }
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+    } as unknown as typeof ResizeObserver;
+    const note = vi.spyOn(ReadingAnchor.prototype, 'note');
+    const restore = vi.spyOn(ReadingAnchor.prototype, 'restore');
+    try {
+      const { el, f } = setup();
+      await f.whenStable();
+      const scroller = el.querySelector<HTMLElement>('.scroller')!;
+      const size = (w: number, h: number) =>
+        [
+          { target: scroller, contentRect: { width: w, height: h } },
+        ] as unknown as ResizeObserverEntry[];
+      const fire = (w: number, h: number) =>
+        callbacks.forEach((cb) => cb(size(w, h), {} as ResizeObserver));
+      expect(callbacks.length).toBeGreaterThan(0);
+      fire(360, 500); // the first measure only records the size
+      expect(restore).not.toHaveBeenCalled();
+      scroller.dispatchEvent(new Event('scroll'));
+      expect(note).toHaveBeenCalled();
+      // The reader is above the end: the place is kept.
+      const view = f.debugElement.children[0].componentInstance as ChatView;
+      (
+        view as unknown as { follow: { following: { set(v: boolean): void } } }
+      ).follow.following.set(false);
+      fire(640, 300);
+      expect(restore).toHaveBeenCalledTimes(1);
+      // Same size again (a scroll-only change): nothing moves.
+      fire(640, 300);
+      expect(restore).toHaveBeenCalledTimes(1);
+    } finally {
+      globalThis.ResizeObserver = real;
+      note.mockRestore();
+      restore.mockRestore();
+    }
   });
 
   it('CHAT-FAIL: a load error shows inline with Retry, never a blank page', () => {
