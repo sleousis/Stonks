@@ -786,6 +786,24 @@ cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
 mcp = ["get_block_catalogue", "get_draft_flow", "edit_draft_flow"]
 
 [[capability]]
+id = "studio.flow_values"
+domain = "studio"
+title = "Block values as you edit: what each block says for one stock up to one day"
+routes = ["POST /api/studio/drafts/{draft_id}/flow/values"]
+console = "getFlowValues"
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = "get_flow_values"
+
+[[capability]]
+id = "studio.test_cost"
+domain = "studio"
+title = "What a test of a draft would cost before it starts"
+routes = ["POST /api/studio/drafts/{draft_id}/estimate"]
+console = "estimateDraftTest"
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = "estimate_draft_test"
+
+[[capability]]
 id = "studio.flow_reads"
 domain = "studio"
 title = "A strategy as blocks: its schema, a check without saving, a registered strategy"

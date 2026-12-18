@@ -82,6 +82,7 @@ from stonks.app.serialize import UtcDatetime, UtcText, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyStatus, change_status
 from stonks.app.strategy_access import record_author, require_manager
 from stonks.app.studio_flow import DraftFormat, FlowError, StudioFlow, Text, is_blocks
+from stonks.app.studio_values import StudioValues, pause_reason
 from stonks.app.user_strategies import code_sandbox, load_user_strategy, user_strategies_dir
 from stonks.auth.principal import Principal
 from stonks.core.interval import Interval
@@ -99,6 +100,7 @@ from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH, RuleStrategy
 from stonks.strategies.rules import TEMPLATES, RuleSpecError, rule_spec_json_schema, validate_spec
 from stonks.strategies.rules.meaning import meaning_hash
 from stonks.strategies.rules.sample import SampleLake, synthetic_bars
+from stonks.strategies.rules.cost import Rates, bars_between, estimate
 from stonks.strategies.rules.templates import FIRST_TEMPLATE, Said
 
 STUDIO_BACKTEST_JOB = "studio_backtest"
@@ -333,6 +335,22 @@ class DraftBacktestRequest(_Window, BacktestOptions):
     (the draft is the strategy)."""
 
 
+class CostEstimate(BaseModel):
+    """What a test would cost before it starts (REQ-FLOW-LIMIT-2). Over the
+    limit the test does not start: the message offers fewer names or a lab
+    job, and the window is never shortened."""
+
+    seconds: float = Field(description="About how long the test would take.")
+    limit_seconds: float
+    over: bool
+    names: int
+    bars: int
+    blocks: int
+    window: int = Field(description="Bars the longest measure reads.")
+    names_that_fit: int = Field(description="Most names that fit the limit over the same window.")
+    message: Text
+
+
 class DraftLabRunRequest(_Window, LabRunOptions):
     """A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A
     rule draft's spec is fixed (it has no tunable parameters); a code
@@ -421,6 +439,10 @@ class StudioService:
         self._lab = lab
         self._runner = runner
         self.flow = StudioFlow(context)
+        #: Block values as you edit, worked out in their own process (FLOW12).
+        self.values = StudioValues(
+            context, self.flow, paused=lambda: pause_reason(runner, lambda: context.settings)
+        )
         # Cooperative, like API backtests: stops within one bar of a cancel.
         runner.register(
             STUDIO_BACKTEST_JOB, self._handle_code_backtest, cancellable=True, restart="wait"
@@ -650,6 +672,9 @@ class StudioService:
         _parse_interval(request.interval)
         if draft.kind == "rule":
             spec = self._rules(draft)
+            cost = self._cost(spec, request)
+            if cost.over:
+                raise ValidationError(cost.message.en)
             ref = StrategyRef(class_path=RULE_STRATEGY_CLASS_PATH, params={"spec": spec})
             job = self._lab.submit_backtest(
                 BacktestRequest(strategy=ref, **request.model_dump()),
@@ -674,6 +699,60 @@ class StudioService:
         )
         self._record_run(draft.id, job, "backtest")
         return job
+
+    def estimate_test(
+        self, draft_id: str, request: DraftBacktestRequest, principal: Principal | None = None
+    ) -> CostEstimate:
+        """What a test of the draft would cost, before it starts
+        (REQ-FLOW-LIMIT-2). Nothing runs and nothing counts."""
+        draft = self.get_draft(draft_id, principal)
+        if draft.kind != "rule":
+            raise ValidationError("Only a strategy made of rules has an estimate.")
+        _parse_interval(request.interval)
+        return self._cost(self._rules(draft), request)
+
+    def _cost(self, spec: dict[str, Any], request: DraftBacktestRequest) -> CostEstimate:
+        limits = self._ctx.settings.studio.tests
+        rules = validate_spec(spec)
+        bars = bars_between(request.start, request.end, _parse_interval(request.interval))
+        found = estimate(
+            rules,
+            names=len(request.universe),
+            bars=bars,
+            rates=Rates(
+                limits.seconds_per_name_bar,
+                limits.seconds_per_block,
+                limits.seconds_per_window_bar,
+            ),
+            limit=limits.max_seconds,
+        )
+        over = limits.max_seconds > 0 and found.seconds > limits.max_seconds
+        took, most = _duration(found.seconds), _duration(limits.max_seconds)
+        if over:
+            message = Said(
+                f"This test would take about {took.en}, over the limit of {most.en}. Test at most "
+                f"{found.names_that_fit} names over the same years, or run it in the lab as a "
+                "job.",
+                f"Αυτή η δοκιμή θα διαρκούσε περίπου {took.el}, πάνω από το όριο των {most.el}. "
+                f"Δοκιμάστε το πολύ {found.names_that_fit} τίτλους στα ίδια έτη, ή τρέξτε τη στο "
+                "εργαστήριο ως εργασία.",
+            )
+        else:
+            message = Said(
+                f"This test should take about {took.en}.",
+                f"Αυτή η δοκιμή θα διαρκέσει περίπου {took.el}.",
+            )
+        return CostEstimate(
+            seconds=round(found.seconds, 1),
+            limit_seconds=limits.max_seconds,
+            over=over,
+            names=found.names,
+            bars=found.bars,
+            blocks=found.blocks,
+            window=found.window,
+            names_that_fit=found.names_that_fit,
+            message=_text(message),
+        )
 
     def backtests(
         self, draft_id: str, *, limit: int, offset: int, principal: Principal | None = None
@@ -1300,6 +1379,14 @@ def _rules_changed(spec: dict[str, Any], params: dict[str, Any]) -> bool:
         return meaning_hash(spec) != meaning_hash(ran)
     except RuleSpecError:
         return True  # unfinished rules are not the ones that ran
+
+
+def _duration(seconds: float) -> Said:
+    if seconds < 90:
+        n = max(1, round(seconds))
+        return Said(f"{n} seconds" if n != 1 else "1 second", f"{n} δευτερόλεπτα" if n != 1 else "1 δευτερόλεπτο")
+    n = max(2, round(seconds / 60))
+    return Said(f"{n} minutes", f"{n} λεπτά")
 
 
 def _backtest_row(row: Any) -> DraftBacktestRow:

@@ -36,6 +36,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`enable_draft`](#enable_draft) | guarded | yes |
 | [`engage_kill_switch`](#engage_kill_switch) | guarded | yes |
 | [`ensure_universe_data`](#ensure_universe_data) | guarded | yes |
+| [`estimate_draft_test`](#estimate_draft_test) | read | no |
 | [`fetch_index`](#fetch_index) | guarded | yes |
 | [`get_api_health`](#get_api_health) | read | no |
 | [`get_bars`](#get_bars) | read | no |
@@ -57,6 +58,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_factor`](#get_factor) | read | no |
 | [`get_factor_values`](#get_factor_values) | read | no |
 | [`get_flow_schema`](#get_flow_schema) | read | no |
+| [`get_flow_values`](#get_flow_values) | read | no |
 | [`get_fx_rate`](#get_fx_rate) | read | no |
 | [`get_golive_report`](#get_golive_report) | read | no |
 | [`get_health_report`](#get_health_report) | read | no |
@@ -297,6 +299,22 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | `end` | string \| null | no | `null` | YYYY-MM-DD |
 | `limit` | integer | no | `750` |  |
 | `window` | integer | no | `63` | bars behind each rolling Sharpe point |
+
+### `estimate_draft_test`
+
+What a backtest of a rule draft would cost before it starts. Over
+the limit it would be refused: offer fewer names (names_that_fit) or
+a lab run, never a shorter window. Nothing runs and nothing counts.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `draft_id` | string | yes |  |  |
+| `universe` | list[string] | yes |  | instrument ids |
+| `start` | date | yes |  | YYYY-MM-DD |
+| `end` | date | yes |  | YYYY-MM-DD |
+| `interval` | string | no | `"1d"` |  |
 
 ### `get_api_health`
 
@@ -543,6 +561,23 @@ JSON Schema of a strategy as blocks: every block kind with its settings, bounds 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 No inputs.
+
+### `get_flow_values`
+
+What every block of a rule draft says for one stock up to one day
+(default: the practice end), and how many of about 20 names say yes.
+Signals, counts and holdings only, never a return, so it is free and
+is no check. Holdings cover only the names shown: say "among these
+stocks". `missing` names stocks with no bars, nothing is fetched.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `draft_id` | string | yes |  |  |
+| `ticker` | string \| null | no | `null` |  |
+| `day` | date \| null | no | `null` | YYYY-MM-DD |
+| `own` | list[string] \| null | no | `null` |  |
 
 ### `get_fx_rate`
 

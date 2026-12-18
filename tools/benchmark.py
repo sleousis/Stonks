@@ -924,6 +924,7 @@ def bench_preview(
 def bench_rules(
     n_tickers: int = 10,
     *,
+    bars: int = TRADING_DAYS,
     templates: Sequence[str] = ("sma_trend_following", "rsi_mean_reversion"),
     repeats: int = 3,
     keep: Path | None = None,
@@ -937,10 +938,10 @@ def bench_rules(
     from stonks.strategies.rules import TEMPLATES
 
     names = tickers(n_tickers)
-    out: dict[str, Any] = {"tickers": n_tickers, "bars": TRADING_DAYS}
+    out: dict[str, Any] = {"tickers": n_tickers, "bars": bars}
     with workdir(keep) as root:
-        seed_lake(root / "lake.duckdb", names, TRADING_DAYS * 2)
-        days = pd.bdate_range(end=date(2026, 9, 25), periods=TRADING_DAYS)
+        seed_lake(root / "lake.duckdb", names, bars * 2)
+        days = pd.bdate_range(end=date(2026, 9, 25), periods=bars)
         settings = settings_for(root, names)
         lake = DuckDBLake(root / "lake.duckdb")
         try:

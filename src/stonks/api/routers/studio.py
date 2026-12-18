@@ -28,6 +28,7 @@ from stonks.app.pagination import Page
 from stonks.app.strategies import StatusChangeRequest
 from stonks.app.studio import (
     CodeStrategiesDisabledError,
+    CostEstimate,
     Draft,
     DraftBacktestRequest,
     DraftBacktests,
@@ -55,6 +56,7 @@ from stonks.app.studio_flow import (
     SavedFlow,
     StrategyFlow,
 )
+from stonks.app.studio_values import FlowValues, FlowValuesRequest
 from stonks.auth import Permission, Principal, require
 
 router = APIRouter(
@@ -244,6 +246,44 @@ def edit_draft_flow(
     `flow_refused` with every problem in `errors`. The answer has the edits
     that undo the change."""
     return _call(services, lambda s: s.flow.edit(draft_id, body, principal))
+
+
+@router.post(
+    "/drafts/{draft_id}/flow/values",
+    response_model=FlowValues,
+    operation_id="getFlowValues",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def flow_values(
+    draft_id: str,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    body: FlowValuesRequest | None = None,
+) -> FlowValues:
+    """What every block of a rule draft says for one stock up to one day,
+    and how many of the names shown say yes. Signals, counts and holdings
+    only, never a performance figure, so it is free and never a check. The
+    day stops at the practice end, nothing is fetched, and `missing` names
+    the stocks with no bars. `waiting` means the server is busy: ask again
+    with the same body."""
+    return _call(
+        services, lambda s: s.values.values(draft_id, body or FlowValuesRequest(), principal)
+    )
+
+
+@router.post(
+    "/drafts/{draft_id}/estimate",
+    response_model=CostEstimate,
+    operation_id="estimateDraftTest",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def estimate_draft_test(
+    draft_id: str, body: DraftBacktestRequest, services: ServicesDep, principal: PrincipalDep
+) -> CostEstimate:
+    """What a backtest of a rule draft with this body would cost before it
+    starts. Over the limit the backtest is refused with the same message:
+    test fewer names or run a lab job. Nothing runs and nothing counts."""
+    return _call(services, lambda s: s.estimate_test(draft_id, body, principal))
 
 
 @router.delete(

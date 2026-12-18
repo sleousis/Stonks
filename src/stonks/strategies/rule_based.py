@@ -71,6 +71,7 @@ from stonks.strategies.rules.interpreter import (
     stop_width,
     window_size,
 )
+from stonks.strategies.rules.series import NameBars, RuleSeries, has_whole_series, rule_series
 from stonks.strategies.rules.spec import RuleSpec, validate_spec
 from stonks.strategies.rules.templates import RIDE_THE_TREND
 
@@ -110,6 +111,11 @@ class RuleStrategy(BaseStrategy):
     applicable_asset_classes: ClassVar[tuple[AssetClass, ...]] = _ALL_ASSET_CLASSES
     #: Spec used when ``params`` has none; :meth:`bind` overrides it.
     default_spec: ClassVar[Mapping[str, Any]] = RIDE_THE_TREND.spec
+    #: Read indicators from their whole-series forms, worked out once per
+    #: ticker and run (REQ-FLOW-SPEED-3). They equal the bar by bar values
+    #: bit for bit (``tests/unit/test_rule_series.py``), so this only changes
+    #: speed. Off: every bar works its window out again.
+    use_whole_series: ClassVar[bool] = True
 
     @classmethod
     def parameter_spec(cls) -> ParamSpace:
@@ -149,6 +155,13 @@ class RuleStrategy(BaseStrategy):
         self._ref_days: dict[str, date] = {}
         #: The last lake ``estimate_return`` read (``decide`` gets none).
         self._last_lake: weakref.ref | None = None
+        self._whole_series = self.use_whole_series and all(
+            has_whole_series(ind) for ind in self.spec.indicators
+        )
+        #: bar cache of a run -> ticker -> the rule at every bar
+        self._series: weakref.WeakKeyDictionary[Any, dict[str, RuleSeries]] = (
+            weakref.WeakKeyDictionary()
+        )
 
     @classmethod
     def bind(cls, spec: Any) -> type[RuleStrategy]:
@@ -187,13 +200,11 @@ class RuleStrategy(BaseStrategy):
             self._last_lake = weakref.ref(lake)
         except TypeError:
             self._last_lake = None
-        bars = self._bar_caches.for_lake(lake).last_n_bars(
-            ticker, self._interval, as_of, self._window
-        )
-        width = None
-        if self.spec.risk.has_trailing_stop:
-            per_year = periods_per_year(self._asset_class(ticker, lake), self._interval)  # type: ignore[arg-type]
-            width = stop_width(self.spec.risk, bars, per_year)
+        cache = self._bar_caches.for_lake(lake)
+        if self._whole_series:
+            return self._estimate_from_series(ticker, as_of, lake, cache)
+        bars = cache.last_n_bars(ticker, self._interval, as_of, self._window)
+        width = self._stop_width(ticker, lake, bars)
         values = snapshot(self.spec, bars, self._figures(ticker, as_of, lake, bars))
         if values is None:
             if width is not None:
@@ -264,6 +275,50 @@ class RuleStrategy(BaseStrategy):
         return orders
 
     # ---- internals ---------------------------------------------------------
+
+    def _stop_width(self, ticker: str, lake: Any, bars: Any) -> float | None:
+        if not self.spec.risk.has_trailing_stop:
+            return None
+        per_year = periods_per_year(self._asset_class(ticker, lake), self._interval)  # type: ignore[arg-type]
+        return stop_width(self.spec.risk, bars, per_year)
+
+    def _estimate_from_series(self, ticker: str, as_of: Any, lake: Any, cache: Any) -> float | None:
+        """:meth:`estimate_return` read from the whole-series form: the same
+        values, worked out once per ticker and run."""
+        width = None
+        if self.spec.risk.has_trailing_stop:
+            bars = cache.last_n_bars(ticker, self._interval, as_of, self._window)
+            width = self._stop_width(ticker, lake, bars)
+        n = cache.visible_count(ticker, self._interval, as_of)
+        series = self._series_of(cache, ticker) if n else None
+        if series is None or not series.ready[n - 1]:
+            if width is not None:
+                self._remember(as_of, ticker, _Evaluation(False, False, width))
+            return None
+        i = n - 1
+        ev = _Evaluation(
+            entry=bool(series.entry[i] == 1.0),
+            exit=series.exit is not None and bool(series.exit[i] == 1.0),
+            stop_width=width,
+        )
+        self._remember(as_of, ticker, ev)
+        rank = float(series.values[self.spec.rank.by].current[i])
+        if not ev.entry or ev.exit or math.isnan(rank):
+            return None
+        return _rank_score(rank, self.spec.rank.order)
+
+    def _series_of(self, cache: Any, ticker: str) -> RuleSeries:
+        root = cache.unclamped
+        try:
+            memo = self._series.setdefault(root, {})
+        except TypeError:
+            memo = {}
+        found = memo.get(ticker)
+        if found is None:
+            frame, adjustment = root.history(ticker, self._interval)
+            found = rule_series(self.spec, NameBars.of_parts(ticker, frame, adjustment))
+            memo[ticker] = found
+        return found
 
     @staticmethod
     def _key(as_of: Any) -> str:

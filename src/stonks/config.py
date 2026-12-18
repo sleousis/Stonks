@@ -77,6 +77,7 @@ from stonks.store.bars import BarBackend
 from stonks.streaming.settings import StreamingSettings
 from stonks.tax.settings import TaxConfig
 from stonks.telegram.settings import TelegramConfig
+from stonks.values.settings import StudioSettings
 
 #: The shipped config, relative to the working folder. Callers that need the
 #: file itself use :func:`resolve_default_config_path`.
@@ -998,6 +999,9 @@ class Settings(BaseSettings):
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     # ``[factors]``: the factor panel cache (roadmap 22.2).
     factors: FactorSettings = FactorSettings()
+    #: ``[studio]``: block values as you edit and what a test may cost
+    #: (docs/design/visual-studio.md section 10).
+    studio: StudioSettings = StudioSettings()
     # ``[forecast]``: device and per-batch time budget of forecasting models (ADV6).
     forecast: ForecastRuntimeSettings = Field(default_factory=ForecastRuntimeSettings)
     # ``[streaming]``: live price streams (roadmap 21.1). Off by default.

@@ -122,6 +122,12 @@ def _nodes(document: FlowDocument, *, skip: Collection[str]) -> dict[str, Node]:
     return {b.id: n for b in document.blocks if (n := node(b.id)) is not None}
 
 
+def nodes_of(document: FlowDocument, *, skip: Collection[str]) -> dict[str, Node]:
+    """Every complete block of ``document`` with the blocks behind it, in
+    document order, leaving out ``skip`` and every block that reads one."""
+    return _nodes(document, skip=skip)
+
+
 def _home_list(used: Mapping[str, Node], lists: list[str]) -> str:
     """The list the strategy holds names from. Any other is a problem."""
     for node in used.values():

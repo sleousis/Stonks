@@ -1558,6 +1558,59 @@
     },
     {
       "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "What a backtest of a rule draft would cost before it starts. Over\nthe limit it would be refused: offer fewer names (names_that_fit) or\na lab run, never a shorter window. Nothing runs and nothing counts.",
+      "input_schema": {
+        "properties": {
+          "draft_id": {
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "end": {
+            "description": "YYYY-MM-DD",
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "interval": {
+            "default": "1d",
+            "title": "Interval",
+            "type": "string"
+          },
+          "start": {
+            "description": "YYYY-MM-DD",
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "universe": {
+            "description": "instrument ids",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Universe",
+            "type": "array"
+          }
+        },
+        "required": [
+          "draft_id",
+          "universe",
+          "start",
+          "end"
+        ],
+        "title": "estimate_draft_testArguments",
+        "type": "object"
+      },
+      "name": "estimate_draft_test",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
         "destructive": true,
         "idempotent": true,
         "open_world": true,
@@ -2354,6 +2407,73 @@
         "type": "object"
       },
       "name": "get_flow_schema",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "What every block of a rule draft says for one stock up to one day\n(default: the practice end), and how many of about 20 names say yes.\nSignals, counts and holdings only, never a return, so it is free and\nis no check. Holdings cover only the names shown: say \"among these\nstocks\". `missing` names stocks with no bars, nothing is fetched.",
+      "input_schema": {
+        "properties": {
+          "day": {
+            "anyOf": [
+              {
+                "description": "YYYY-MM-DD",
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Day"
+          },
+          "draft_id": {
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "own": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Own"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ticker"
+          }
+        },
+        "required": [
+          "draft_id"
+        ],
+        "title": "get_flow_valuesArguments",
+        "type": "object"
+      },
+      "name": "get_flow_values",
       "needs_confirm": false
     },
     {

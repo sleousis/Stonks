@@ -3916,6 +3916,148 @@
         "title": "BlockCatalogue",
         "type": "object"
       },
+      "BlockValue": {
+        "properties": {
+          "chart": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One value per day of `days`, for the chosen stock.",
+            "title": "Chart"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValueCount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "holdings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HoldingsValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "number",
+                  "yes_no",
+                  "picks",
+                  "holdings",
+                  "names"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "not_used": {
+            "default": false,
+            "title": "Not Used",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why there is no value: warming_up, missing, unfinished, upstream, error, no_series.",
+            "title": "Reason"
+          },
+          "reason_text": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Text"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rows": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LimitRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Text"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Said with a value that compares the names shown."
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "BlockValue",
+        "type": "object"
+      },
       "BlockView": {
         "additionalProperties": false,
         "description": "Where a block sits on the map and how it looks there.",
@@ -8815,6 +8957,62 @@
           }
         },
         "title": "CostComparisonView",
+        "type": "object"
+      },
+      "CostEstimate": {
+        "description": "What a test would cost before it starts (REQ-FLOW-LIMIT-2). Over the\nlimit the test does not start: the message offers fewer names or a lab\njob, and the window is never shortened.",
+        "properties": {
+          "bars": {
+            "title": "Bars",
+            "type": "integer"
+          },
+          "blocks": {
+            "title": "Blocks",
+            "type": "integer"
+          },
+          "limit_seconds": {
+            "title": "Limit Seconds",
+            "type": "number"
+          },
+          "message": {
+            "$ref": "#/components/schemas/Text"
+          },
+          "names": {
+            "title": "Names",
+            "type": "integer"
+          },
+          "names_that_fit": {
+            "description": "Most names that fit the limit over the same window.",
+            "title": "Names That Fit",
+            "type": "integer"
+          },
+          "over": {
+            "title": "Over",
+            "type": "boolean"
+          },
+          "seconds": {
+            "description": "About how long the test would take.",
+            "title": "Seconds",
+            "type": "number"
+          },
+          "window": {
+            "description": "Bars the longest measure reads.",
+            "title": "Window",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seconds",
+          "limit_seconds",
+          "over",
+          "names",
+          "bars",
+          "blocks",
+          "window",
+          "names_that_fit",
+          "message"
+        ],
+        "title": "CostEstimate",
         "type": "object"
       },
       "CostModelPreset": {
@@ -16647,6 +16845,171 @@
         "title": "FlowTrade",
         "type": "object"
       },
+      "FlowValues": {
+        "description": "Block values for one stock and day. `waiting` comes back again with the\nvalues once the server has a free moment: ask again.",
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/BlockValue"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
+          "days": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Text"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "missing": {
+            "description": "Names with no bars up to the day. Nothing is fetched.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "names": {
+            "items": {
+              "$ref": "#/components/schemas/ValueName"
+            },
+            "title": "Names",
+            "type": "array"
+          },
+          "practice_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Practice End"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          },
+          "shown": {
+            "default": 0,
+            "description": "Names the counts cover.",
+            "title": "Shown",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "waiting",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValuesSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticker"
+          },
+          "total": {
+            "default": 0,
+            "description": "Names the strategy could choose that day.",
+            "title": "Total",
+            "type": "integer"
+          },
+          "you_chose": {
+            "$ref": "#/components/schemas/Text"
+          }
+        },
+        "required": [
+          "status",
+          "revision"
+        ],
+        "title": "FlowValues",
+        "type": "object"
+      },
+      "FlowValuesRequest": {
+        "properties": {
+          "day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last day shown. Default and latest: the practice end, or today.",
+            "title": "Day"
+          },
+          "own": {
+            "description": "Names you add to the counts, at most `own_names` (5).",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Own",
+            "type": "array"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9.\\-_=^]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stock the values are for.",
+            "title": "Ticker"
+          }
+        },
+        "title": "FlowValuesRequest",
+        "type": "object"
+      },
       "FlowVerdict": {
         "description": "One sentence, as a code with its values (to say it in another\nlanguage) and in English.",
         "properties": {
@@ -18754,6 +19117,87 @@
           "opinions"
         ],
         "title": "HoldingAgreement",
+        "type": "object"
+      },
+      "HoldingsValue": {
+        "description": "What would be held among the names shown, on the day. An estimate,\nnever the strategy's own decision (REQ-FLOW-LIVE-11).",
+        "properties": {
+          "bought": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Bought",
+            "type": "array"
+          },
+          "candidates": {
+            "title": "Candidates",
+            "type": "integer"
+          },
+          "free": {
+            "title": "Free",
+            "type": "integer"
+          },
+          "held": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Held",
+            "type": "array"
+          },
+          "holds_ticker": {
+            "title": "Holds Ticker",
+            "type": "boolean"
+          },
+          "places": {
+            "title": "Places",
+            "type": "integer"
+          },
+          "signals": {
+            "title": "Signals",
+            "type": "integer"
+          },
+          "sold": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sold",
+            "type": "array"
+          },
+          "ticker_says_buy": {
+            "title": "Ticker Says Buy",
+            "type": "boolean"
+          },
+          "trades_per_year": {
+            "title": "Trades Per Year",
+            "type": "number"
+          },
+          "waiting": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Waiting",
+            "type": "array"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "held",
+          "weight",
+          "places",
+          "free",
+          "bought",
+          "sold",
+          "waiting",
+          "candidates",
+          "trades_per_year",
+          "holds_ticker",
+          "signals",
+          "ticker_says_buy"
+        ],
+        "title": "HoldingsValue",
         "type": "object"
       },
       "HorizonICView": {
@@ -24664,6 +25108,40 @@
           "default"
         ],
         "title": "LimitLineView",
+        "type": "object"
+      },
+      "LimitRow": {
+        "description": "A condition row that compares a measure with a number: the limit line\non that measure's chart.",
+        "properties": {
+          "flipped": {
+            "default": false,
+            "title": "Flipped",
+            "type": "boolean"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "number"
+          },
+          "op": {
+            "title": "Op",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "reads": {
+            "title": "Reads",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "reads",
+          "op",
+          "limit"
+        ],
+        "title": "LimitRow",
         "type": "object"
       },
       "LimitsView": {
@@ -58477,6 +58955,79 @@
           "message"
         ],
         "title": "ValidationIssue",
+        "type": "object"
+      },
+      "ValueCount": {
+        "properties": {
+          "of": {
+            "title": "Of",
+            "type": "integer"
+          },
+          "unknown": {
+            "default": 0,
+            "title": "Unknown",
+            "type": "integer"
+          },
+          "yes": {
+            "title": "Yes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "yes",
+          "of"
+        ],
+        "title": "ValueCount",
+        "type": "object"
+      },
+      "ValueName": {
+        "properties": {
+          "chosen_by": {
+            "enum": [
+              "stonks",
+              "you"
+            ],
+            "title": "Chosen By",
+            "type": "string"
+          },
+          "has_bars": {
+            "title": "Has Bars",
+            "type": "boolean"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "chosen_by",
+          "has_bars"
+        ],
+        "title": "ValueName",
+        "type": "object"
+      },
+      "ValuesSummary": {
+        "properties": {
+          "buy": {
+            "title": "Buy",
+            "type": "integer"
+          },
+          "of": {
+            "title": "Of",
+            "type": "integer"
+          },
+          "ticker_says_buy": {
+            "title": "Ticker Says Buy",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "buy",
+          "of",
+          "ticker_says_buy"
+        ],
+        "title": "ValuesSummary",
         "type": "object"
       },
       "VapidKeyView": {
@@ -115720,6 +116271,115 @@
         "x-permission": "strategy.go_live"
       }
     },
+    "/api/studio/drafts/{draft_id}/estimate": {
+      "post": {
+        "description": "What a backtest of a rule draft with this body would cost before it\nstarts. Over the limit the backtest is refused with the same message:\ntest fewer names or run a lab job. Nothing runs and nothing counts.",
+        "operationId": "estimateDraftTest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftBacktestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostEstimate"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Estimate Draft Test",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
     "/api/studio/drafts/{draft_id}/flow": {
       "get": {
         "description": "One of your rule drafts as blocks. Reading changes nothing: an older\ndraft keeps its rules until the first change.",
@@ -115921,6 +116581,122 @@
           }
         ],
         "summary": "Edit Draft Flow",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
+    "/api/studio/drafts/{draft_id}/flow/values": {
+      "post": {
+        "description": "What every block of a rule draft says for one stock up to one day,\nand how many of the names shown say yes. Signals, counts and holdings\nonly, never a performance figure, so it is free and never a check. The\nday stops at the practice end, nothing is fetched, and `missing` names\nthe stocks with no bars. `waiting` means the server is busy: ask again\nwith the same body.",
+        "operationId": "getFlowValues",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/FlowValuesRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowValues"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Flow Values",
         "tags": [
           "studio"
         ],

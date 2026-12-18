@@ -10,6 +10,7 @@ and MCP cannot change that setting. A draft's source goes in through
 
 # No ``from __future__ import annotations`` (see common.py).
 
+import asyncio
 from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver.exceptions import ToolError
@@ -183,6 +184,41 @@ def register(t: ToolContext) -> None:
         undo, the edits that take the change back."""
         body = {"revision": revision, "edits": edits}
         return await t.post(draft_path(draft_id, "flow/edits"), body)
+
+    @server.tool(annotations=READ)
+    async def get_flow_values(
+        draft_id: str,
+        ticker: Annotated[str | None, Field(max_length=32)] = None,
+        day: IsoDate | None = None,
+        own: Annotated[list[str] | None, Field(max_length=5)] = None,
+    ) -> dict[str, Any]:
+        """What every block of a rule draft says for one stock up to one day
+        (default: the practice end), and how many of about 20 names say yes.
+        Signals, counts and holdings only, never a return, so it is free and
+        is no check. Holdings cover only the names shown: say "among these
+        stocks". `missing` names stocks with no bars, nothing is fetched."""
+        body = drop_none({"ticker": ticker, "day": iso(day) if day else None, "own": own})
+        answer: dict[str, Any] = {}
+        for _ in range(5):
+            answer = await t.post(draft_path(draft_id, "flow/values"), body)
+            if answer.get("status") != "waiting":
+                break
+            await asyncio.sleep(1.0)
+        return answer
+
+    @server.tool(annotations=READ)
+    async def estimate_draft_test(
+        draft_id: str,
+        universe: Tickers,
+        start: IsoDate,
+        end: IsoDate,
+        interval: str = "1d",
+    ) -> dict[str, Any]:
+        """What a backtest of a rule draft would cost before it starts. Over
+        the limit it would be refused: offer fewer names (names_that_fit) or
+        a lab run, never a shorter window. Nothing runs and nothing counts."""
+        body = {"universe": universe, "start": iso(start), "end": iso(end), "interval": interval}
+        return await t.post(draft_path(draft_id, "estimate"), body)
 
     @server.tool(annotations=READ)
     async def get_strategy_flow(strategy_id: str) -> dict[str, Any]:

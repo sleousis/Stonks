@@ -583,6 +583,28 @@ cache = "parquet"
 values_job_tickers = 1000
 request_seconds = 2
 
+[studio.values]
+# Block values as you edit a strategy (docs/design/visual-studio.md section
+# 10). They run in one worker process beside the app with its own memory cap,
+# pause while a trading run works or free memory is low, and never fetch data.
+memory_mb = 1536                   # the worker's memory cap
+hard_limit_seconds = 10            # every preview ends by then
+cancel_seconds = 1                 # a replaced preview stops by then
+wait_seconds = 3                   # then the editor says values are waiting
+min_free_memory_gb = 2             # pause below this much free memory
+shown_bars = 500                   # bars shown and replayed per name
+sample_names = 20                  # names Stonks picks for the counts
+own_names = 5                      # names a trader may add
+
+[studio.tests]
+# What a Studio test may cost (REQ-FLOW-LIMIT-2). A test estimated above
+# max_seconds does not start: Stonks offers fewer names or a lab job. The
+# rates come from `uv run python -m tools.benchmark rules`. 0 turns it off.
+max_seconds = 120
+seconds_per_name_bar = 0.0004
+seconds_per_block = 0.00004
+seconds_per_window_bar = 0.000001
+
 [deploy]
 # Automatic deploys of main on the home PC (docs/deploy.md, "Automatic deploys
 # on the home PC"). home is the deployer's folder, for example
