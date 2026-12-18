@@ -6,6 +6,7 @@ import { Router, provideRouter } from '@angular/router';
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
 import { JournalCalendar } from './journal-calendar';
+import { JournalPlaybooks } from './journal-playbooks';
 import { JournalResults } from './journal-results';
 import { JournalTrades } from './journal-trades';
 import { auditTable } from '../../shared/ui/data-table/table-audit';
@@ -210,8 +211,8 @@ describe('JournalCalendar', () => {
     expect(el.querySelector('caption')?.textContent).toContain('March 2026');
     expect(el.textContent).toContain('1 trade closed');
     expect(el.textContent).not.toContain('1 trades');
-    // The day note sits under the calendar (REQ-BOOKS-JRN-17).
-    expect(el.querySelector('app-journal-day-note form')).not.toBeNull();
+    // The day note sits under the calendar (REQ-BOOKS-JRN-17), its form for those who may write.
+    expect(el.querySelector('app-journal-day-note-view')).not.toBeNull();
     flushDayNote(controller);
     controller.verify();
   });
@@ -242,9 +243,43 @@ describe('JournalCalendar', () => {
     );
     await settle(fixture);
     expect(el.textContent).toContain('No closed trades yet');
+    expect(el.querySelector('app-first-trade a[href="/strategies"]')).not.toBeNull();
     expect(el.querySelector('table')).toBeNull();
     flushDayNote(controller);
     controller.verify();
+  });
+});
+
+describe('the first trade on every tab (REQ-BOOKS-JRN-27)', () => {
+  it('names the next step on Playbooks when nothing has traded', async () => {
+    const { controller, fixture, el } = setup(JournalPlaybooks);
+    const list = { items: [], total: 0, limit: 500, offset: 0 };
+    (await nextRequest(controller, '/api/journal/playbooks')).flush(list);
+    const probe = await nextRequest(controller, '/api/journal/trades');
+    expect(probe.request.urlWithParams).toContain('limit=1');
+    probe.flush(list);
+    await settle(fixture);
+    expect(el.textContent).toContain('No playbooks yet');
+    expect(el.querySelector('app-first-trade a[href="/strategies"]')).not.toBeNull();
+    controller.verify();
+  });
+
+  it('says the filters hide the trades, not that there are none', async () => {
+    TestBed.configureTestingModule({
+      imports: [JournalCalendar],
+      providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
+    });
+    await TestBed.inject(Router).navigateByUrl('/?tag=earnings');
+    const controller = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(JournalCalendar);
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/journal/calendar')).flush(
+      calendar({ days: [], weeks: [], months: [], total: 0, trades: 0 }),
+    );
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('No trades match these filters');
+    expect(el.querySelector('app-first-trade')).toBeNull();
   });
 });
 
