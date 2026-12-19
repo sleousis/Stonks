@@ -1,0 +1,10 @@
+kind = "better"
+link = "/calendar"
+
+[title]
+en = "Earnings times in your own time zone"
+el = "Ώρες αποτελεσμάτων στη δική σας ώρα"
+
+[body]
+en = "An earnings alert now gives the day in your own time zone and says when the market opens or closes for you. Briefings skip days when your markets are closed, and if one cannot be written you get a short note instead of silence."
+el = "Μια ειδοποίηση για αποτελέσματα εταιρείας δείχνει πλέον τη μέρα στη δική σας ώρα και λέει πότε ανοίγει ή κλείνει η αγορά για εσάς. Οι ενημερώσεις παραλείπουν τις μέρες που οι αγορές σας είναι κλειστές, και αν μια ενημέρωση δεν μπορεί να γραφτεί, λαμβάνετε ένα σύντομο μήνυμα αντί για σιωπή."
