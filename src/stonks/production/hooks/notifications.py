@@ -107,13 +107,10 @@ class EnqueueNotifications(PostTickHook):
         queued = sum(len(r.notification_ids) for r in results)
         _log.info("tick.notify_signals.queued", tick_id=ctx.tick_id, signals=len(notices),
                   rebalances=len(rebalances), queued=queued)  # fmt: skip
-        return {
-            "notifications": {
-                "signals": len(notices),
-                "rebalances": len(rebalances),
-                "queued": queued,
-            }
-        }
+        counts = {"signals": len(notices), "queued": queued}
+        if rebalances:
+            counts["rebalances"] = len(rebalances)
+        return {"notifications": counts}
 
 
 def _int(value: Any) -> int | None:

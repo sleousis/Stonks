@@ -85,8 +85,7 @@ def test_one_alert_names_every_buy_and_sell_with_its_rank(state, users):
 def test_a_strategy_that_does_not_rank_keeps_one_alert_per_signal(state, users):
     _seed(state, users["alice"].id)
     summary = EnqueueNotifications().run(_ctx(state, False))
-    assert summary["notifications"]["rebalances"] == 0
-    assert summary["notifications"]["signals"] == 3
+    assert summary == {"notifications": {"signals": 3, "queued": 3}}
 
 
 def test_the_text_names_a_few_and_counts_the_rest():

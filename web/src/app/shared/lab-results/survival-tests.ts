@@ -297,6 +297,9 @@ const PASS_WORDS: Readonly<Record<string, string>> = {
   deflated_sharpe: msg('The result still stands after counting every setting tried.'),
   cost_stress: msg('Its gains survive double and triple trading costs.'),
   signal_ic: msg('For information only. It never fails a run.'),
+  model_vs_equal_weight: msg(
+    'The trained model beat the plain average of its factors, on the same dates and costs.',
+  ),
 };
 
 /** Why a test failed, when its notes say nothing plain. */
@@ -307,6 +310,9 @@ const FAIL_WORDS: Readonly<Record<string, string>> = {
   walk_forward: msg('It stopped working when retested on later slices of time.'),
   deflated_sharpe: msg('After counting every setting tried, the result could still be luck.'),
   cost_stress: msg('Higher trading costs would wipe out its gains.'),
+  model_vs_equal_weight: msg(
+    'The trained model did not beat the plain average of its factors, on the same dates and costs. The plain average is the better choice.',
+  ),
 };
 
 /**
