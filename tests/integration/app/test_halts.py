@@ -21,7 +21,7 @@ from stonks.auth import PermissionDenied, Principal, StepUpRequired
 from stonks.auth.principal import ROLE_SCOPES
 from stonks.production.halts import trip_halt
 from stonks.store.state import SqliteState
-from tests.integration.app.test_api import AUTH
+from tests.integration.app.test_api import AUTH, _backtest_body, _wait_job
 
 
 @pytest.fixture
@@ -151,6 +151,27 @@ def test_the_rest_routes_engage_list_and_resume(client):
     assert ok.status_code == 200 and ok.json()["active"] is False
     assert client.get("/api/halts", headers=AUTH).json()["items"] == []
     assert client.get("/api/halts?include_cleared=true", headers=AUTH).json()["total"] == 1
+
+
+def test_a_global_kill_switch_never_stops_research(client):
+    """REQ-LAB-XAREA-6: halts stop orders, never research. With the global
+    kill switch on, a backtest and a lab run start and finish as usual."""
+    r = client.post("/api/halts/kill", json={"scope": "global", "reason": "panic"}, headers=AUTH)
+    assert r.status_code == 201, r.text
+    backtest = client.post("/api/lab/backtests", json=_backtest_body(), headers=AUTH)
+    assert backtest.status_code == 202, backtest.text
+    body = _backtest_body(
+        strategy={"class_path": "stonks.strategies.examples.momentum:Momentum"},
+        universe=["UP.US", "DOWN.US"],
+        budget=2,
+        survival_tests=["oos"],
+    )
+    run = client.post("/api/lab/runs", json=body, headers=AUTH)
+    assert run.status_code == 202, run.text
+    assert _wait_job(client, backtest.json()["id"])["status"] == "succeeded"
+    done = _wait_job(client, run.json()["id"], timeout=120)
+    assert done["status"] == "succeeded", done["error"]
+    assert client.get("/api/halts", headers=AUTH).json()["items"][0]["active"] is True
 
 
 def test_the_rest_routes_need_the_token(client):

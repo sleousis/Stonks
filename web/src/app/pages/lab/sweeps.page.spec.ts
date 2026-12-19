@@ -39,9 +39,12 @@ describe('SweepsPage', () => {
   let resultStatus: number;
   let status: Job['status'];
   let sweep: SweepResultView;
+  /** Result loads held back, so the loading state can be seen (REQ-LAB-STATE-1). */
+  let held: TestRequest[] | null;
 
   beforeEach(() => {
     posted = [];
+    held = null;
     resultStatus = 200;
     status = 'succeeded';
     sweep = SWEEP_RESULT;
@@ -93,6 +96,7 @@ describe('SweepsPage', () => {
       case '/api/jobs/sw-1':
         return req.flush(job({ status }));
       case '/api/lab/sweeps/sw-1/result':
+        if (held) return void held.push(req);
         return resultStatus === 200
           ? req.flush(sweep)
           : req.flush(
@@ -183,6 +187,40 @@ describe('SweepsPage', () => {
     )!;
     retry.click();
     await settle();
+    expect(el.querySelector('app-sweep-result')).not.toBeNull();
+  });
+
+  it('has a designed loading, empty and success state (REQ-LAB-STATE-1)', async () => {
+    const loading = TestBed.inject(SessionService).load();
+    (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
+    await loading;
+    fixture = TestBed.createComponent(SweepsPage);
+    el = fixture.nativeElement;
+    fixture.detectChanges();
+    // Before the strategies arrive: a loading state, never an empty form.
+    expect(el.querySelector('app-loading-state')?.textContent).toContain('Loading strategies');
+    expect(el.querySelector('app-sweep-form')).toBeNull();
+    await settle();
+    expect(el.querySelector('app-sweep-form')).not.toBeNull();
+    // Nothing started yet: the result panel says what will show there.
+    const empty = el.querySelector('.result-panel app-empty-state')!;
+    expect(empty.textContent).toContain('No sweep running');
+
+    held = [];
+    setTickers(fixture, 'sw-tickers', ['SPY.US']);
+    why();
+    submitButton(el).click();
+    await settle();
+    expect(el.querySelector('.result-panel app-loading-state')?.textContent).toContain(
+      'Loading the sweep result',
+    );
+    expect(el.querySelector('.result-panel app-empty-state')).toBeNull();
+
+    const waiting = held;
+    held = null;
+    waiting.forEach(respond);
+    await settle();
+    expect(el.querySelector('.result-panel app-loading-state')).toBeNull();
     expect(el.querySelector('app-sweep-result')).not.toBeNull();
   });
 

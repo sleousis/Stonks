@@ -11,7 +11,7 @@ import {
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { LabService } from '../../api/lab.service';
-import type { LedgerRunView } from '../../api/models';
+import type { LabRunRequest, LedgerRunView } from '../../api/models';
 import { SystemService } from '../../api/system.service';
 import { LabChoices } from '../../api/lab-choices.service';
 import { MISSING, formatDateTime, formatNumber, humanizeTag } from '../../core/format/format';
@@ -28,6 +28,7 @@ import { StatusPill } from '../../shared/ui/status-pill';
 import { ColumnsPicker, visibleColumns } from '../../shared/ui/columns-picker';
 import { LabNav } from './lab-nav';
 import { strategyTitle } from './lab-requests';
+import { StarterRun } from './starter-run';
 
 const PAGE_SIZE = 25;
 
@@ -56,6 +57,7 @@ export function scoreText(score: number | null | undefined): string {
     PageHeader,
     ExportButton,
     LabNav,
+    StarterRun,
     ColumnsPicker,
     DataTable,
     TableCell,
@@ -145,10 +147,18 @@ export function scoreText(score: number | null | undefined): string {
             <app-empty-state
               [title]="strategy() ? ('No runs of this strategy yet' | t) : ('No lab runs yet' | t)"
               [message]="
-                'Every lab run and sweep is recorded here with the settings it tries as soon as it starts.'
+                'A lab run tests a strategy on past prices, then checks the result is not luck. Nothing trades. Every run and sweep is recorded here with the settings it tries as soon as it starts.'
                   | t
               "
             >
+              @if (!strategy()) {
+                <!-- A first-time user starts a test from here in one tap (REQ-LAB-UI-9). -->
+                <app-starter-run
+                  [classes]="classOptions()"
+                  [busy]="starting()"
+                  (start)="startStarter($event)"
+                />
+              }
               <a class="btn" routerLink="/lab">{{ 'Test a strategy' | t }}</a>
             </app-empty-state>
           } @else {
@@ -215,6 +225,22 @@ export class LedgerPage {
   private readonly ideas = computed(
     () => new Map(this.classOptions().map((c) => [c.class_path, c.description])),
   );
+
+  /** The one-tap first test is starting. */
+  protected readonly starting = signal(false);
+
+  /** Start the first test, then follow it on the Lab page (REQ-LAB-UI-9). */
+  protected async startStarter(request: LabRunRequest): Promise<void> {
+    this.starting.set(true);
+    try {
+      const job = await this.lab.startLabRun(request);
+      await this.router.navigate(['/lab'], { queryParams: { job: job.id } });
+    } catch {
+      return; // toasted by the error interceptor
+    } finally {
+      this.starting.set(false);
+    }
+  }
 
   protected readonly offset = linkedSignal({ source: () => this.strategy(), computation: () => 0 });
   protected readonly runs = resource({
