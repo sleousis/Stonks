@@ -30216,6 +30216,16 @@
       },
       "OptionsBacktestView": {
         "properties": {
+          "benchmark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OptionsBenchmarkView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "cagr": {
             "anyOf": [
               {
@@ -30268,6 +30278,17 @@
               }
             ],
             "title": "Final Return"
+          },
+          "lab_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Run Id"
           },
           "max_drawdown": {
             "anyOf": [
@@ -30322,6 +30343,17 @@
             "title": "Synthetic",
             "type": "boolean"
           },
+          "trials": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trials"
+          },
           "underlyings": {
             "items": {
               "type": "string"
@@ -30362,6 +30394,86 @@
           "verdict"
         ],
         "title": "OptionsBacktestView",
+        "type": "object"
+      },
+      "OptionsBenchmarkView": {
+        "description": "Buy and hold of the underlyings over the same days, from the same\nstarting cash split evenly (REQ-ADV-OPTBT-11).",
+        "properties": {
+          "cagr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cagr"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "equity": {
+            "items": {
+              "$ref": "#/components/schemas/EquityPointView"
+            },
+            "title": "Equity",
+            "type": "array"
+          },
+          "final_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Return"
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe"
+          },
+          "underlyings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Underlyings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "underlyings",
+          "equity"
+        ],
+        "title": "OptionsBenchmarkView",
         "type": "object"
       },
       "OptionsLevelView": {
