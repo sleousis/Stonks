@@ -53,6 +53,7 @@ import { ShortcutHelp } from '../shared/ui/shortcut-help';
 import { ToastOutlet } from '../shared/ui/toast-outlet';
 import { VersionStamp } from '../shared/ui/version-stamp';
 import { ZoneNote } from '../shared/ui/zone-note';
+import { DataCredit } from '../shared/ui/data-credit';
 import { AccountMenu } from './account-menu';
 import { BottomNav } from './bottom-nav';
 import { IdleWarning } from './idle-warning';
@@ -107,6 +108,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
     RunningJobs,
     VersionStamp,
     ZoneNote,
+    DataCredit,
     Disclaimer,
   ],
   templateUrl: './shell.html',

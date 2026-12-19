@@ -9326,6 +9326,7 @@
   "Shared the approvals of {name} with {email}.": "Οι εγκρίσεις του {name} είναι πλέον κοινές με {email}.",
   "Stopped sharing {name} with {email}.": "Το {name} δεν είναι πλέον κοινό με {email}.",
   "Times are in {zone}": "Ώρες σε ζώνη {zone}",
+  "Market data: {provider}": "Δεδομένα αγοράς: {provider}",
   "Times will show in {zone}. You can change that in your profile.": "Οι ώρες θα εμφανίζονται στη ζώνη {zone}. Μπορείτε να την αλλάξετε στο προφίλ σας.",
   "Every time you see, your quiet hours and your daily summary use it.": "Τη χρησιμοποιούν όλες οι ώρες που βλέπετε, οι ώρες ησυχίας και η ημερήσια σύνοψή σας.",
   "{timing}, {time}": "{timing}, {time}",

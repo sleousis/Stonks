@@ -171,6 +171,12 @@ Before the tag, work through this checklist:
   ```
 
 - [ ] Dependabot alerts and security updates are on: `uv run python -m tools.dependabot_check --strict`, signed in to `gh` as an admin of the repository. The nightly CI run checks the alerts too.
+- [ ] On the home PC, run the release benchmark and read its warnings. It warns about each budget figure more than 20 % worse than the stored baseline and never blocks the tag ([docs/capacity.md](docs/capacity.md#release-benchmark)). After a release that is meant to be slower, store a new baseline with `--update` and commit `tools/release_bench_baseline.json`.
+
+  ```bash
+  uv run python -m tools.release_bench --report release-bench.md
+  ```
+
 - [ ] The [accessibility statement](docs/site/accessibility.html) still lists the right gaps, with a new review date.
 
 Versions follow [Semantic Versioning](https://semver.org): breaking change = major, feature = minor, fix = patch.

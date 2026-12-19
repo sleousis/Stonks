@@ -188,7 +188,7 @@ A family tablet, a guest's laptop or a shared machine can open the Stonks addres
 | Containers publish their ports on the PC only | order, secret, data | `tests/unit/test_deploy_pc_compose.py::test_every_published_port_on_the_pc_binds_loopback_only` |
 | The remote MCP server answers only the tailnet, and only after sign-in | data | `tests/unit/test_mcp_remote.py::test_mcp_without_a_token_is_401_with_resource_metadata` |
 
-**Risk left:** The device sees the sign-in page and the API description, and can register an account (T6). Which devices may reach the PC is set in Tailscale, and Stonks does not check it.
+**Risk left:** The device sees the sign-in page, the API description and the file that says where to report a vulnerability (`/.well-known/security.txt`, which holds only the contact address an admin set), and can register an account (T6). Which devices may reach the PC is set in Tailscale, and Stonks does not check it.
 
 ### T8. Stolen backup
 
@@ -299,3 +299,5 @@ Only the owner accepts a risk. None is accepted yet. An accepted row says `accep
 - `uv run python -m tools.threat_check` fails when a control names a test that is gone, or when a harm has neither a tested control nor a listed gap. CI runs it.
 - After changing a section, run it with `--write` to refresh the table at the top.
 - `--strict` also fails while a harm has only an open gap. It does not pass today.
+- A pull request that adds an open route, an outside data source, a secret or a way to place an order changes this page in the same pull request. `--changed origin/main` fails when it does not, and CI runs it on each pull request. If the change does not alter any threat, say so in a line under the threat it is closest to.
+- Read the whole page again once a year, and before the first portfolio moves to a real-money stage, then set "Last review" at the top. The check fails when the last review is more than a year old.

@@ -40,10 +40,10 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [UX](ux.md) | Console experience | 195 | 144 | 48 | 3 | 172 | 13 | 10 | 0 |
 | [OPS](ops.md) | Operations | 240 | 156 | 76 | 8 | 194 | 14 | 32 | 0 |
 | [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 137 | 22 | 6 | 0 |
-| [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 130 | 16 | 10 | 0 |
+| [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 134 | 17 | 5 | 0 |
 | [LEAD](lead.md) | Beyond the competitors | 225 | 147 | 68 | 10 | 3 | 70 | 152 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **3363** | **2296** | **937** | **130** | **2170** | **280** | **430** | **483** |
+| **Total** | | **3363** | **2296** | **937** | **130** | **2174** | **281** | **425** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys
@@ -71,6 +71,7 @@ The journeys below cross several files. Each step names the rows that carry it.
 ## Keeping it current
 
 - A PR that changes behaviour updates the rows it touches in the same PR: a new row for new behaviour, `new` or `partial` to `existing` with the code and test as evidence, a changed sentence when the behaviour changes. Docs are always current.
+- A PR that adds an open route, an outside data source, a secret or a way to place an order also updates [the threat model](../threat-model.md) in the same PR (REQ-QUAL-THR-5). `uv run python -m tools.threat_check --changed origin/main` checks it, and CI runs it on each PR.
 - Never renumber or reuse an ID. A dropped requirement keeps its row with priority `goal` or a note that it was retired.
 - An answered open question is applied to its rows, deleted from [open-questions.md](open-questions.md) and recorded in [decisions.md](decisions.md).
 - `uv run python -m tools.requirements_check` checks the folder: IDs well formed, unique and in the right file, valid priorities and statuses, every `existing` row citing a path that exists, and this index up to date. It prints the counts. Add `--warnings` to list cited paths that no longer exist. The unit test `tests/unit/test_requirements_check.py` runs the same check in CI, so a moved file or a stale index fails the build.

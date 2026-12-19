@@ -87,6 +87,7 @@ from stonks.api.routers import (
     ticks,
     universes,
     watchlists,
+    well_known,
     whats_new,
 )
 
@@ -203,6 +204,8 @@ PUBLIC_ROUTERS: list[APIRouter] = [
     calendars.feed_router,
     # one-click email unsubscribe: the token is the only credential (RFC 8058)
     notifications.unsubscribe_router,
+    # where to report a vulnerability (RFC 9116, REQ-QUAL-SEC-17)
+    well_known.router,
 ]
 
 #: ``GET /metrics``: the scrape token or a loopback peer (``authorize_metrics``).

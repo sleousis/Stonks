@@ -234,6 +234,17 @@ jobs:
       # REQ-QUAL-THR-3: each threat names a real test or a listed gap.
       - name: Threat model is whole
         run: uv run python -m tools.threat_check
+      # REQ-QUAL-THR-5: a pull request that adds an open route, an outside
+      # data source, a secret or a way to place an order updates the threat
+      # model too. The checkout is the merge commit, so the diff against the
+      # base is the pull request's own change.
+      - name: Threat model follows the change
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          uv run python -m tools.threat_check --changed FETCH_HEAD
       # REQ-OPS-CI-21: nothing that ships is GPL, AGPL, SSPL or Commons
       # Clause, no copyleft code sits in src/, and third_party/ is complete.
       - name: Licences of what ships

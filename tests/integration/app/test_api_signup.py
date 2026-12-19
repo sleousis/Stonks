@@ -505,3 +505,44 @@ def test_a_new_account_reaches_real_money_without_an_admin(client, settings, mai
     assert gone.status_code == 405
     own = client.get(f"/api/auth/users/{boss_id}/real-money").json()
     assert own["blockers"] == ["accept the terms and the risk notice"]
+
+
+# ---- security.txt (REQ-QUAL-SEC-17, RFC 9116) ---------------------------------------
+
+
+def _fields(text: str) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for line in text.splitlines():
+        if line and not line.startswith("#"):
+            name, _, value = line.partition(": ")
+            out.setdefault(name, []).append(value)
+    return out
+
+
+def test_security_txt_names_a_contact_and_a_policy_without_signing_in(client, cfg):
+    resp = client.get("/.well-known/security.txt")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "text/plain; charset=utf-8"
+    fields = _fields(resp.text)
+    # With no address set, the project's private advisory form is the contact.
+    assert fields["Contact"] == ["https://github.com/sleousis/Stonks/security/advisories/new"]
+    assert fields["Policy"] == ["https://github.com/sleousis/Stonks/blob/main/SECURITY.md"]
+    assert fields["Preferred-Languages"] == ["en, el"]
+    expires = datetime.fromisoformat(fields["Expires"][0])
+    days = (expires - datetime.now(UTC)).days
+    # RFC 9116 asks for less than a year ahead.
+    assert 30 < days < 365
+    assert "@" not in resp.text
+
+    cfg.contact_email = "help@example.com"
+    fields = _fields(client.get("/.well-known/security.txt").text)
+    # The admin's own address comes first, from the same setting as the contact page.
+    assert fields["Contact"][0] == "mailto:help@example.com"
+    assert len(fields["Contact"]) == 2
+
+
+def test_security_txt_also_answers_at_the_old_path(client):
+    """RFC 9116 section 3: /security.txt may redirect to the well-known one."""
+    resp = client.get("/security.txt", follow_redirects=False)
+    assert resp.status_code in (301, 308)
+    assert resp.headers["location"] == "/.well-known/security.txt"
