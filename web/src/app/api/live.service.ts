@@ -3,11 +3,13 @@ import { Injectable } from '@angular/core';
 import { unwrap } from './api-call';
 import {
   chooseLiveStops,
+  confirmLiveDowntime,
   demoteLiveStage,
   getAccountProfile,
   getBrokerGateways,
   getLiveAllocation,
   getLiveCapabilities,
+  getLiveDowntime,
   getLiveGateReport,
   getLiveMargin,
   getLivePath,
@@ -123,6 +125,19 @@ export class LiveService {
   /** Stops on, or the risk accepted in writing. Needs a fresh second factor. */
   chooseStops(portfolioId: string, body: StopChoiceBody) {
     return unwrap(chooseLiveStops({ path: { portfolio_id: portfolioId }, body }));
+  }
+
+  /**
+   * The times Stonks was off for a full trading day while this portfolio
+   * traded real money, with what changed meanwhile (REQ-EXEC-DOWN-6).
+   */
+  downtime(portfolioId: string) {
+    return unwrap(getLiveDowntime({ path: { portfolio_id: portfolioId } }));
+  }
+
+  /** The owner read what changed: new buys may go out again. */
+  confirmDowntime(portfolioId: string, holdId: number) {
+    return unwrap(confirmLiveDowntime({ path: { portfolio_id: portfolioId, hold_id: holdId } }));
   }
 
   /** Whether options may open here (off by default), and why not. */

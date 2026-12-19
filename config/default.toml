@@ -319,6 +319,8 @@ min_live_fills = 30                # gate 3: filled live orders
 max_reject_rate = 0.02             # a clean session rejects under 2%
 week_sessions = 5
 drill_max_age_days = 30            # gates 2 and 3: a passing kill switch drill this recent
+rehearsal_max_age_days = 90        # gate 2: each rehearsal (re-auth, restart, disconnect, outage) this recent
+downtime_drill_max_age_days = 365  # gates 2 and 3: a passing time-off drill this recent
 min_window_uptime = 0.95           # gates past the read-only stage: share of submit windows with the gateway up
 
 [production.live.tca_alert]

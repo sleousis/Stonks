@@ -84,6 +84,9 @@ def test_halts_drill_prints_every_step(runner, workdir):
         assert name in result.output
     assert "drill passed" in result.output
     assert "recorded for every portfolio" in result.output
+    # REQ-EXEC-BRK-17: the send time and its 95th percentile against 1 s
+    assert "cancels sent" in result.output
+    assert "95th percentile of cancel send times over 1 drill" in result.output
     with SqliteState(workdir / "data" / "state.sqlite") as state:
         rows = state.sql("SELECT ran_by, portfolio_id, passed FROM kill_switch_drills")
     assert len(rows) == 1

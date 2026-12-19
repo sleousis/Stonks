@@ -6170,6 +6170,108 @@ export type DoraView = {
 };
 
 /**
+ * DowntimeChangeView
+ *
+ * One thing that changed while Stonks was off.
+ */
+export type DowntimeChangeView = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Kind
+     */
+    kind: 'fill' | 'stop_ended';
+    /**
+     * Price
+     */
+    price?: number | null;
+    /**
+     * Protective
+     */
+    protective?: boolean;
+    /**
+     * Quantity
+     */
+    quantity: number;
+    /**
+     * Side
+     */
+    side: string;
+    /**
+     * State
+     */
+    state?: string | null;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * DowntimeHoldView
+ */
+export type DowntimeHoldView = {
+    /**
+     * Changes
+     */
+    changes: Array<DowntimeChangeView>;
+    /**
+     * Confirmed At
+     */
+    confirmed_at: string | null;
+    /**
+     * Confirmed By
+     */
+    confirmed_by: string | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Off From
+     *
+     * The last sign of life before the time off.
+     */
+    off_from: string;
+    /**
+     * Off Until
+     *
+     * When Stonks started again.
+     */
+    off_until: string;
+    /**
+     * Opened At
+     */
+    opened_at: string;
+    /**
+     * Sessions
+     *
+     * Full trading sessions missed.
+     */
+    sessions: number;
+};
+
+/**
+ * DowntimeView
+ */
+export type DowntimeView = {
+    /**
+     * Holding
+     */
+    holding: boolean;
+    /**
+     * Holds
+     */
+    holds: Array<DowntimeHoldView>;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+};
+
+/**
  * Draft
  */
 export type Draft = {
@@ -23120,6 +23222,90 @@ export type RegenerateRequest = {
      * Withdrawdraftids
      */
     withdrawDraftIds?: Array<string>;
+};
+
+/**
+ * RehearsalBody
+ */
+export type RehearsalBody = {
+    /**
+     * Kind
+     */
+    kind: 'reauth' | 'gateway_restart' | 'forced_disconnect' | 'broker_outage' | 'downtime';
+    /**
+     * Note
+     */
+    note?: string | null;
+};
+
+/**
+ * RehearsalCheckView
+ */
+export type RehearsalCheckView = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Ok
+     */
+    ok: boolean;
+};
+
+/**
+ * RehearsalView
+ */
+export type RehearsalView = {
+    /**
+     * Checks
+     */
+    checks: Array<RehearsalCheckView>;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Kind
+     */
+    kind: 'reauth' | 'gateway_restart' | 'forced_disconnect' | 'broker_outage' | 'downtime';
+    /**
+     * Note
+     */
+    note: string | null;
+    /**
+     * Passed
+     */
+    passed: boolean;
+    /**
+     * Ran At
+     */
+    ran_at: string;
+    /**
+     * Ran By
+     */
+    ran_by: string;
+    /**
+     * Stage
+     */
+    stage: string | null;
+};
+
+/**
+ * RehearsalsView
+ */
+export type RehearsalsView = {
+    /**
+     * Items
+     */
+    items: Array<RehearsalView>;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
 };
 
 /**
@@ -54298,6 +54484,102 @@ export type GetLiveCapabilitiesResponses = {
 
 export type GetLiveCapabilitiesResponse = GetLiveCapabilitiesResponses[keyof GetLiveCapabilitiesResponses];
 
+export type GetLiveDowntimeData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/downtime';
+};
+
+export type GetLiveDowntimeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetLiveDowntimeError = GetLiveDowntimeErrors[keyof GetLiveDowntimeErrors];
+
+export type GetLiveDowntimeResponses = {
+    /**
+     * Successful Response
+     */
+    200: DowntimeView;
+};
+
+export type GetLiveDowntimeResponse = GetLiveDowntimeResponses[keyof GetLiveDowntimeResponses];
+
+export type ConfirmLiveDowntimeData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+        /**
+         * Hold Id
+         */
+        hold_id: number;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/downtime/{hold_id}/confirm';
+};
+
+export type ConfirmLiveDowntimeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ConfirmLiveDowntimeError = ConfirmLiveDowntimeErrors[keyof ConfirmLiveDowntimeErrors];
+
+export type ConfirmLiveDowntimeResponses = {
+    /**
+     * Successful Response
+     */
+    200: DowntimeView;
+};
+
+export type ConfirmLiveDowntimeResponse = ConfirmLiveDowntimeResponses[keyof ConfirmLiveDowntimeResponses];
+
 export type GetLiveGateReportData = {
     body?: never;
     path: {
@@ -54573,6 +54855,98 @@ export type PreviewLiveOrdersResponses = {
 };
 
 export type PreviewLiveOrdersResponse = PreviewLiveOrdersResponses[keyof PreviewLiveOrdersResponses];
+
+export type GetLiveRehearsalsData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/rehearsals';
+};
+
+export type GetLiveRehearsalsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetLiveRehearsalsError = GetLiveRehearsalsErrors[keyof GetLiveRehearsalsErrors];
+
+export type GetLiveRehearsalsResponses = {
+    /**
+     * Successful Response
+     */
+    200: RehearsalsView;
+};
+
+export type GetLiveRehearsalsResponse = GetLiveRehearsalsResponses[keyof GetLiveRehearsalsResponses];
+
+export type RecordLiveRehearsalData = {
+    body: RehearsalBody;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/rehearsals';
+};
+
+export type RecordLiveRehearsalErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RecordLiveRehearsalError = RecordLiveRehearsalErrors[keyof RecordLiveRehearsalErrors];
+
+export type RecordLiveRehearsalResponses = {
+    /**
+     * Successful Response
+     */
+    200: RehearsalView;
+};
+
+export type RecordLiveRehearsalResponse = RecordLiveRehearsalResponses[keyof RecordLiveRehearsalResponses];
 
 export type GetLiveRulesData = {
     body?: never;

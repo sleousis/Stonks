@@ -91,6 +91,18 @@ def _passing_drill(state, day=DAY):
         steps=(DrillStep("engage_kill", True, "engaged", 1.0),),
     )
     record_drill(state, report, ran_by="cli:ops")
+    _passing_rehearsals(state, day)
+
+
+def _passing_rehearsals(state, day=DAY):
+    """Every rehearsal of the gate to real money, passed on ``day``
+    (REQ-EXEC-STAGE-7, REQ-EXEC-DOWN-8)."""
+    from stonks.production.live.rehearsals import REHEARSAL_KINDS, RehearsalCheck, record_rehearsal
+
+    when = FixedClock(datetime.combine(day, datetime.min.time(), tzinfo=UTC))
+    for kind in REHEARSAL_KINDS:
+        record_rehearsal(state, PF, kind, [RehearsalCheck("stage", True, "ok")], ran_by="cli:ops",
+                         clock=when)  # fmt: skip
 
 
 def test_a_session_counts_orders_fills_and_stuck_orders(state):

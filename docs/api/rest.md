@@ -568,12 +568,16 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/portfolios/{portfolio_id}/live/allocation` | Get Live Allocation | sign-in |  | [LiveAllocationView](#liveallocationview) |
 | PUT | `/api/portfolios/{portfolio_id}/live/allocation` | Set Live Allocation | `live.manage` | [LiveAllocationUpdate](#liveallocationupdate) | [LiveAllocationView](#liveallocationview) |
 | GET | `/api/portfolios/{portfolio_id}/live/capabilities` | Get Live Capabilities | `data.read` |  | [BrokerCapabilitiesView](#brokercapabilitiesview) |
+| GET | `/api/portfolios/{portfolio_id}/live/downtime` | Get Live Downtime | `data.read` |  | [DowntimeView](#downtimeview) |
+| POST | `/api/portfolios/{portfolio_id}/live/downtime/{hold_id}/confirm` | Confirm Live Downtime | `portfolio.trade` |  | [DowntimeView](#downtimeview) |
 | GET | `/api/portfolios/{portfolio_id}/live/gate-report` | Get Live Gate Report | `data.read` |  | [GateReportView](#gatereportview) |
 | GET | `/api/portfolios/{portfolio_id}/live/margin` | Get Live Margin | `data.read` |  | [MarginView](#marginview) |
 | GET | `/api/portfolios/{portfolio_id}/live/options` | Get Options Live | `data.read` |  | [OptionsLiveView](#optionsliveview) |
 | PUT | `/api/portfolios/{portfolio_id}/live/options/approval` | Set Options Approval | `live.manage` | [OptionsApprovalUpdate](#optionsapprovalupdate) | [OptionsLiveView](#optionsliveview) |
 | GET | `/api/portfolios/{portfolio_id}/live/path` | Get Live Path | `data.read` |  | [RealMoneyPathView](#realmoneypathview) |
 | POST | `/api/portfolios/{portfolio_id}/live/preview` | Preview Live Orders | `portfolio.trade` |  | [LivePreviewView](#livepreviewview) |
+| GET | `/api/portfolios/{portfolio_id}/live/rehearsals` | Get Live Rehearsals | `data.read` |  | [RehearsalsView](#rehearsalsview) |
+| POST | `/api/portfolios/{portfolio_id}/live/rehearsals` | Record Live Rehearsal | `portfolio.trade` | [RehearsalBody](#rehearsalbody) | [RehearsalView](#rehearsalview) |
 | GET | `/api/portfolios/{portfolio_id}/live/rules` | Get Live Rules | `data.read` |  | [LiveRulesView](#liverulesview) |
 | GET | `/api/portfolios/{portfolio_id}/live/stage` | Get Live Stage | `data.read` |  | [LiveStageView](#livestageview) |
 | POST | `/api/portfolios/{portfolio_id}/live/stage/demote` | Demote Live Stage | `portfolio.trade` | [StageDemoteBody](#stagedemotebody) | [LiveStageView](#livestageview) |
@@ -3509,6 +3513,42 @@ The four DORA figures over the last ``window_days`` (REQ-OPS-CD-38).
 | `lead_time_median_s` | number \| null | yes | Median time from merge to running, when the history has it. |
 | `time_to_restore_median_s` | number \| null | yes | Median time from a failed deploy to the next good one. |
 | `window_days` | integer | yes |  |
+
+### DowntimeChangeView
+
+One thing that changed while Stonks was off.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `at` | string | yes |  |
+| `kind` | "fill" \| "stop_ended" | yes |  |
+| `price` | number \| null | no |  |
+| `protective` | boolean | no |  |
+| `quantity` | number | yes |  |
+| `side` | string | yes |  |
+| `state` | string \| null | no |  |
+| `ticker` | string | yes |  |
+
+### DowntimeHoldView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `changes` | list[[DowntimeChangeView](#downtimechangeview)] | yes |  |
+| `confirmed_at` | date-time \| null | yes |  |
+| `confirmed_by` | string \| null | yes |  |
+| `id` | integer | yes |  |
+| `off_from` | date-time | yes | The last sign of life before the time off. |
+| `off_until` | date-time | yes | When Stonks started again. |
+| `opened_at` | date-time | yes |  |
+| `sessions` | integer | yes | Full trading sessions missed. |
+
+### DowntimeView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `holding` | boolean | yes |  |
+| `holds` | list[[DowntimeHoldView](#downtimeholdview)] | yes |  |
+| `portfolio_id` | string | yes |  |
 
 ### Draft
 
@@ -9490,6 +9530,41 @@ Where one person stands on the way to real money.
 |-------|------|----------|-------------|
 | `clientMessageId` | string | yes |  |
 | `withdrawDraftIds` | list[string] | no |  |
+
+### RehearsalBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `kind` | "reauth" \| "gateway_restart" \| "forced_disconnect" \| "broker_outage" \| "downtime" | yes |  |
+| `note` | string \| null | no |  |
+
+### RehearsalCheckView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `detail` | string | yes |  |
+| `name` | string | yes |  |
+| `ok` | boolean | yes |  |
+
+### RehearsalView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `checks` | list[[RehearsalCheckView](#rehearsalcheckview)] | yes |  |
+| `id` | integer | yes |  |
+| `kind` | "reauth" \| "gateway_restart" \| "forced_disconnect" \| "broker_outage" \| "downtime" | yes |  |
+| `note` | string \| null | yes |  |
+| `passed` | boolean | yes |  |
+| `ran_at` | date-time | yes |  |
+| `ran_by` | string | yes |  |
+| `stage` | string \| null | yes |  |
+
+### RehearsalsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[RehearsalView](#rehearsalview)] | yes |  |
+| `portfolio_id` | string | yes |  |
 
 ### ReleaseRef
 

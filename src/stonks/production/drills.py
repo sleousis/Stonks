@@ -53,13 +53,16 @@ from stonks.production.hooks import GateContext, run_gates
 from stonks.store.state import SqliteState
 
 __all__ = [
+    "CANCEL_SEND_TARGET_SECONDS",
     "DRILL_ACTOR",
     "DRILL_REASON",
+    "CancelSendP95",
     "DrillRecord",
     "DrillRefusedError",
     "DrillReport",
     "DrillStep",
     "SimulatedWorkingBroker",
+    "cancel_send_p95",
     "engage_global_kill",
     "latest_drill",
     "record_drill",
@@ -72,6 +75,12 @@ DRILL_ACTOR = "service:drill"
 DRILL_REASON = "kill switch drill"
 #: The drill order's limit as a share of the reference price.
 FAR_FROM_MARKET = 0.5
+#: Cancels and kill-switch cancels go out within this many seconds of the
+#: request at the 95th percentile (REQ-EXEC-BRK-17). A slower figure warns
+#: and never blocks (owner decision EXEC11).
+CANCEL_SEND_TARGET_SECONDS = 1.0
+#: The newest drills the 95th percentile reads.
+CANCEL_SEND_WINDOW = 20
 
 #: Engage the kill switch on a state and return the halt id.
 EngageKill = Callable[[SqliteState], int]
@@ -102,6 +111,10 @@ class DrillReport:
     #: Seconds from engaging the kill switch to the broker reporting the
     #: drill order cancelled (``None`` when it never did).
     cancel_seconds: float | None = None
+    #: Seconds from the request to stop until every cancel was sent to the
+    #: broker (the kill switch returned), when the drill order then
+    #: cancelled. ``None`` when no cancel went out (REQ-EXEC-BRK-17).
+    cancel_sent_seconds: float | None = None
 
     @property
     def passed(self) -> bool:
@@ -181,6 +194,50 @@ def latest_drill(state: SqliteState, portfolio_id: str) -> DrillRecord | None:
     when = datetime.fromisoformat(str(rows[0]["ran_at"]))
     when = when if when.tzinfo is not None else when.replace(tzinfo=UTC)
     return DrillRecord(ran_at=when, passed=bool(rows[0]["passed"]))
+
+
+@dataclass(frozen=True)
+class CancelSendP95:
+    """The 95th percentile of the cancel send times of the newest drills."""
+
+    seconds: float
+    drills: int
+    target: float = CANCEL_SEND_TARGET_SECONDS
+
+    @property
+    def within_target(self) -> bool:
+        return self.seconds <= self.target
+
+
+def cancel_send_p95(
+    state: SqliteState, *, portfolio_id: str | None = None, window: int = CANCEL_SEND_WINDOW
+) -> CancelSendP95 | None:
+    """Over the newest ``window`` drills that count for ``portfolio_id``
+    (its own and global ones; every drill when ``None``) that measured a
+    send time. ``None`` when none did."""
+    import numpy as np
+
+    if portfolio_id is None:
+        rows = state.sql("SELECT report_json FROM kill_switch_drills ORDER BY ran_at DESC, id DESC")
+    else:
+        rows = state.sql(
+            "SELECT report_json FROM kill_switch_drills"
+            " WHERE portfolio_id = ? OR portfolio_id IS NULL ORDER BY ran_at DESC, id DESC",
+            [portfolio_id],
+        )
+    times: list[float] = []
+    for r in rows:
+        try:
+            value = json.loads(r["report_json"] or "{}").get("cancel_sent_seconds")
+        except (ValueError, AttributeError):
+            continue
+        if isinstance(value, int | float):
+            times.append(float(value))
+        if len(times) >= window:
+            break
+    if not times:
+        return None
+    return CancelSendP95(seconds=float(np.percentile(times, 95)), drills=len(times))
 
 
 # ---- the default broker ----------------------------------------------------------------
@@ -362,6 +419,7 @@ def run_kill_switch_drill(
     steps: list[DrillStep] = []
     halt_id: int | None = None
     cancel_seconds: float | None = None
+    sent_seconds: float | None = None
     broker_state: Any = broker
 
     def step(name: str, fn: Callable[[], tuple[bool, str]]) -> bool:
@@ -387,9 +445,11 @@ def run_kill_switch_drill(
     engaged_at = 0.0
 
     def kill() -> tuple[bool, str]:
-        nonlocal halt_id, engaged_at
+        nonlocal halt_id, engaged_at, sent_seconds
         engaged_at = clock()
         halt_id = engage(state)
+        # the kill switch sends its cancels before it returns
+        sent_seconds = round(clock() - engaged_at, 3)
         halt = get_halt(state, halt_id)
         ok = halt.kind == "kill" and halt.scope == "global" and halt.halt == "all"
         return ok, f"halt #{halt.id} ({halt.kind}, {halt.scope}, {halt.halt})"
@@ -451,6 +511,8 @@ def run_kill_switch_drill(
         steps=tuple(steps),
         halt_id=halt_id,
         cancel_seconds=cancel_seconds,
+        # a cancel that never confirmed may never have gone out
+        cancel_sent_seconds=sent_seconds if cancel_seconds is not None else None,
     )
     _log.warning("drill.done", passed=report.passed, broker=report.broker, halt_id=halt_id)
     return report
