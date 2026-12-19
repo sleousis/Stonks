@@ -2535,10 +2535,10 @@ mcp = { limited = "a research check for quants, run from the CLI" }
 [[capability]]
 id = "options.volatility"
 domain = "options"
-title = "At-the-money term structure, expected move to each expiry and one expiry's skew"
+title = "At-the-money term structure, expected move to each expiry, one expiry's skew, and IV rank and percentile"
 routes = ["GET /api/options/volatility/{underlying}"]
 console = "getOptionVolatility"
-cli = { limited = "a chart for the console; stonks options surface prints the whole surface" }
+cli = "stonks options iv-history"
 mcp = "get_option_volatility"
 
 [[capability]]

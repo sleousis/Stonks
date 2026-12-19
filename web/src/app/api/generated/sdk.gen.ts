@@ -5082,7 +5082,7 @@ export const getCoveredCallYields = <ThrowOnError extends boolean = false>(optio
  * One unit of a structure picked from a stored chain by delta and days
  * to expiry, and its profit at expiry over a range of underlying prices,
  * with max loss, max gain and breakevens. Also its value today and, with
- * ``value_date``, on that day before expiry, from the pricing model. A
+ * ``priced_on``, on that day before expiry, from the pricing model. A
  * read sent as a POST.
  */
 export const getOptionPayoff = <ThrowOnError extends boolean = false>(options: Options<GetOptionPayoffData, ThrowOnError>): RequestResult<GetOptionPayoffResponses, GetOptionPayoffErrors, ThrowOnError> => (options.client ?? client).post<GetOptionPayoffResponses, GetOptionPayoffErrors, ThrowOnError>({

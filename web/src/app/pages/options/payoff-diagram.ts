@@ -110,7 +110,7 @@ import { HelpTip } from '../../shared/ui/help-tip';
                 <app-help-tip term="value_before_expiry" />
               </li>
             }
-            @if (p.dated?.length && p.value_date) {
+            @if (p.dated?.length && p.priced_on) {
               <li>
                 <span class="swatch dated" aria-hidden="true"></span
                 >{{ 'On {date}' | t: { date: valueDay() } }}
@@ -329,7 +329,7 @@ export class PayoffDiagram {
     return payoffGeometry(p.points, p.spot, p.currency, undefined, others);
   });
   protected readonly valueDay = computed(() => {
-    const d = this.payoff().value_date;
+    const d = this.payoff().priced_on;
     return d ? formatDate(d) : '';
   });
   /** The value today at today's price, said once for screen readers. */

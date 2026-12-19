@@ -901,7 +901,7 @@ One unit of a structure picked from a stored chain, its legs and
 its profit at expiry over a range of underlying prices, with max
 loss, max gain (null: no bound) and breakevens. ``today`` is its
 profit now from the pricing model, ``dated`` the same on
-value_date.
+priced_on.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
@@ -915,7 +915,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | `long_delta` | number \| null | no | `null` | absolute target delta, e.g. 0.30 |
 | `short_delta` | number \| null | no | `null` | absolute target delta, e.g. 0.30 |
 | `wing_delta` | number \| null | no | `null` | absolute target delta, e.g. 0.30 |
-| `value_date` | date \| null | no | `null` | also value it on this day before the first leg's expiry |
+| `priced_on` | date \| null | no | `null` | also value it on this day before the first leg's expiry |
 
 ### `get_option_volatility`
 

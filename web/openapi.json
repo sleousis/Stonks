@@ -29823,6 +29823,18 @@
             ],
             "title": "Long Delta"
           },
+          "priced_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priced On"
+          },
           "short_delta": {
             "anyOf": [
               {
@@ -29848,18 +29860,6 @@
             "pattern": "^[A-Za-z0-9._\\-]+$",
             "title": "Underlying",
             "type": "string"
-          },
-          "value_date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Value Date"
           },
           "wing_delta": {
             "anyOf": [
@@ -29961,6 +29961,18 @@
             "title": "Points",
             "type": "array"
           },
+          "priced_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priced On"
+          },
           "pricing_note": {
             "anyOf": [
               {
@@ -30021,18 +30033,6 @@
           "underlying": {
             "title": "Underlying",
             "type": "string"
-          },
-          "value_date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Value Date"
           }
         },
         "required": [
@@ -98764,7 +98764,7 @@
     },
     "/api/options/payoff": {
       "post": {
-        "description": "One unit of a structure picked from a stored chain by delta and days\nto expiry, and its profit at expiry over a range of underlying prices,\nwith max loss, max gain and breakevens. Also its value today and, with\n``value_date``, on that day before expiry, from the pricing model. A\nread sent as a POST.",
+        "description": "One unit of a structure picked from a stored chain by delta and days\nto expiry, and its profit at expiry over a range of underlying prices,\nwith max loss, max gain and breakevens. Also its value today and, with\n``priced_on``, on that day before expiry, from the pricing model. A\nread sent as a POST.",
         "operationId": "getOptionPayoff",
         "requestBody": {
           "content": {

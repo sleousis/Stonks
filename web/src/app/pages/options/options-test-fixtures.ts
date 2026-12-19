@@ -158,7 +158,7 @@ export const DATED_PAYOFF: OptionPayoffView = {
     { spot: 110, profit: 300 },
     { spot: 130, profit: 650 },
   ],
-  value_date: '2026-04-10',
+  priced_on: '2026-04-10',
   dated: [
     { spot: 70, profit: -198 },
     { spot: 100, profit: -80 },

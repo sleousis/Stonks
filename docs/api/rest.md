@@ -6989,10 +6989,10 @@ An objective a lab request can name in ``objective``.
 | `delta` | number \| null | no |  |
 | `dte` | integer | no |  |
 | `long_delta` | number \| null | no |  |
+| `priced_on` | date \| null | no |  |
 | `short_delta` | number \| null | no |  |
 | `structure` | string | yes |  |
 | `underlying` | string | yes |  |
-| `value_date` | date \| null | no |  |
 | `wing_delta` | number \| null | no |  |
 
 ### OptionPayoffView
@@ -7008,6 +7008,7 @@ An objective a lab request can name in ``objective``.
 | `max_gain` | number \| null | no |  |
 | `max_loss` | number \| null | no |  |
 | `points` | list[[PayoffPointView](#payoffpointview)] | yes |  |
+| `priced_on` | date \| null | no |  |
 | `pricing_note` | string \| null | no |  |
 | `spot` | number | yes |  |
 | `stale` | boolean | no |  |
@@ -7017,7 +7018,6 @@ An objective a lab request can name in ``objective``.
 | `today` | list[[PayoffPointView](#payoffpointview)] \| null | no |  |
 | `trading_days_old` | integer | no |  |
 | `underlying` | string | yes |  |
-| `value_date` | date \| null | no |  |
 
 ### OptionQuoteView
 

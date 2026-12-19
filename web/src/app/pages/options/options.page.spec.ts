@@ -289,7 +289,7 @@ describe('OptionsPage', () => {
       dte: 45,
       long_delta: 0.5,
       short_delta: 0.25,
-      value_date: '2026-04-10',
+      priced_on: '2026-04-10',
     });
   });
 

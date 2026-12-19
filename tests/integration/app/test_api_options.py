@@ -242,7 +242,7 @@ def test_payoff_draws_the_value_today_and_at_a_chosen_date(client):
     """REQ-ADV-OPTVIEW-5: the value before expiry from the pricing model."""
     body = {"underlying": "UP.US", "as_of": "2026-02-02", "structure": "long_call", "delta": 0.5}
     plain = client.post("/api/options/payoff", json=body, headers=AUTH).json()
-    assert plain["value_date"] is None and plain["dated"] is None
+    assert plain["priced_on"] is None and plain["dated"] is None
     today = {p["spot"]: p["profit"] for p in plain["today"]}
     expiry = {p["spot"]: p["profit"] for p in plain["points"]}
     assert set(today) == set(expiry)
@@ -251,14 +251,14 @@ def test_payoff_draws_the_value_today_and_at_a_chosen_date(client):
 
     leg_expiry = plain["legs"][0]["expiry"]
     dated = client.post(
-        "/api/options/payoff", json=body | {"value_date": "2026-02-20"}, headers=AUTH
+        "/api/options/payoff", json=body | {"priced_on": "2026-02-20"}, headers=AUTH
     ).json()
-    assert dated["value_date"] == "2026-02-20" and len(dated["dated"]) == len(dated["points"])
+    assert dated["priced_on"] == "2026-02-20" and len(dated["dated"]) == len(dated["points"])
     on = {p["spot"]: p["profit"] for p in dated["dated"]}
     assert all(expiry[s] - 1e-6 <= on[s] <= today[s] + 1e-6 for s in on)
 
     for bad in ("2026-02-02", "2030-01-01"):
-        late = client.post("/api/options/payoff", json=body | {"value_date": bad}, headers=AUTH)
+        late = client.post("/api/options/payoff", json=body | {"priced_on": bad}, headers=AUTH)
         assert late.status_code == 422, late.text
         assert leg_expiry in late.json()["detail"]
 

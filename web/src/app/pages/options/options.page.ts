@@ -347,7 +347,7 @@ export class OptionsPage {
         as_of: this.asOf() || null,
         structure: f.structure,
         ...values,
-        ...(this.valueDate() ? { value_date: this.valueDate() } : {}),
+        ...(this.valueDate() ? { priced_on: this.valueDate() } : {}),
       });
       this.payoff.set(view);
     } catch (err) {

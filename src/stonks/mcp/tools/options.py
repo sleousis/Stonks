@@ -76,7 +76,7 @@ def register(t: ToolContext) -> None:
         long_delta: Delta = None,
         short_delta: Delta = None,
         wing_delta: Delta = None,
-        value_date: Annotated[
+        priced_on: Annotated[
             IsoDate | None,
             Field(description="also value it on this day before the first leg's expiry"),
         ] = None,
@@ -85,7 +85,7 @@ def register(t: ToolContext) -> None:
         its profit at expiry over a range of underlying prices, with max
         loss, max gain (null: no bound) and breakevens. ``today`` is its
         profit now from the pricing model, ``dated`` the same on
-        value_date."""
+        priced_on."""
         body = drop_none(
             {
                 "underlying": underlying,
@@ -96,7 +96,7 @@ def register(t: ToolContext) -> None:
                 "long_delta": long_delta,
                 "short_delta": short_delta,
                 "wing_delta": wing_delta,
-                "value_date": iso(value_date),
+                "priced_on": iso(priced_on),
             }
         )
         return await t.post("/api/options/payoff", body)

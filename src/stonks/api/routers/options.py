@@ -133,7 +133,7 @@ def get_payoff(body: OptionPayoffRequest, services: ServicesDep) -> OptionPayoff
     """One unit of a structure picked from a stored chain by delta and days
     to expiry, and its profit at expiry over a range of underlying prices,
     with max loss, max gain and breakevens. Also its value today and, with
-    ``value_date``, on that day before expiry, from the pricing model. A
+    ``priced_on``, on that day before expiry, from the pricing model. A
     read sent as a POST."""
     return services.options.payoff(body)
 

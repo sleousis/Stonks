@@ -170,7 +170,7 @@ class OptionPayoffRequest(BaseModel):
     wing_delta: float | None = _Delta
     #: Also draw the value on this day before expiry (after the chain's day,
     #: on or before the first leg's expiry), REQ-ADV-OPTVIEW-5.
-    value_date: date | None = None
+    priced_on: date | None = None
 
     def params(self) -> dict[str, float]:
         raw = {
@@ -241,8 +241,8 @@ class OptionPayoffView(BaseModel):
     #: each leg's own implied vol (REQ-ADV-OPTVIEW-5). ``null`` when a leg
     #: has no vol.
     today: list[PayoffPointView] | None = None
-    #: The same on ``value_date``, when one was asked for.
-    value_date: date | None = None
+    #: The same on ``priced_on``, when one was asked for.
+    priced_on: date | None = None
     dated: list[PayoffPointView] | None = None
     #: US trading days from ``as_of`` to today (REQ-ADV-OPTDATA-14).
     trading_days_old: int = 0
@@ -688,9 +688,9 @@ class OptionsService:
             (leg.contract.expiry for leg in built.legs if leg.contract is not None),
             default=None,
         )
-        if request.value_date is not None and (
-            request.value_date <= snap.as_of
-            or (first_expiry is not None and request.value_date > first_expiry)
+        if request.priced_on is not None and (
+            request.priced_on <= snap.as_of
+            or (first_expiry is not None and request.priced_on > first_expiry)
         ):
             raise ValidationError(
                 f"pick a value date after {snap.as_of} and on or before {first_expiry}, "
@@ -701,9 +701,9 @@ class OptionsService:
         today = dated_payoff(built.legs, ivs, as_of=snap.as_of, value_date=snap.as_of, spots=spots)
         dated = (
             dated_payoff(
-                built.legs, ivs, as_of=snap.as_of, value_date=request.value_date, spots=spots
+                built.legs, ivs, as_of=snap.as_of, value_date=request.priced_on, spots=spots
             )
-            if request.value_date is not None
+            if request.priced_on is not None
             else None
         )
         return OptionPayoffView(
@@ -732,7 +732,7 @@ class OptionsService:
             stress=_stress_view(built.legs, snap, market),
             currency=currency,
             today=_points(today),
-            value_date=request.value_date,
+            priced_on=request.priced_on,
             dated=_points(dated),
             trading_days_old=old,
             stale=stale,

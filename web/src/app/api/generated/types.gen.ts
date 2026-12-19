@@ -16127,6 +16127,10 @@ export type OptionPayoffRequest = {
      */
     long_delta?: number | null;
     /**
+     * Priced On
+     */
+    priced_on?: string | null;
+    /**
      * Short Delta
      */
     short_delta?: number | null;
@@ -16138,10 +16142,6 @@ export type OptionPayoffRequest = {
      * Underlying
      */
     underlying: string;
-    /**
-     * Value Date
-     */
-    value_date?: string | null;
     /**
      * Wing Delta
      */
@@ -16189,6 +16189,10 @@ export type OptionPayoffView = {
      */
     points: Array<PayoffPointView>;
     /**
+     * Priced On
+     */
+    priced_on?: string | null;
+    /**
      * Pricing Note
      */
     pricing_note?: string | null;
@@ -16221,10 +16225,6 @@ export type OptionPayoffView = {
      * Underlying
      */
     underlying: string;
-    /**
-     * Value Date
-     */
-    value_date?: string | null;
 };
 
 /**
