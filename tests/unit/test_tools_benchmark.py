@@ -180,7 +180,9 @@ def test_the_option_pricing_section_solves_one_expiry():
     contracts, timed over several samples."""
     out = benchmark.bench_option_pricing(200, samples=3)
     assert out["contracts"] == 200
-    assert out["solved"] >= 150  # far wings without a bid have no vol, by design
+    # Far wings without a bid, and quotes the quality checks set aside, have
+    # no vol by design.
+    assert out["solved"] >= 130
     assert out["samples"] == 3
     assert 0 < out["p50_seconds"] <= out["p95_seconds"]
     assert out["budget_seconds"] == 2.0

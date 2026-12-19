@@ -1,7 +1,9 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 
 import { AssistantConversationsService } from '../../../api/assistant-conversations.service';
 import { ToastService } from '../../../core/notify/toast.service';
+import { ConnectivityService } from '../../../core/pwa/connectivity.service';
 import { tick } from '../../../../testing/http';
 import { ChatList, splitHit } from './chat-list';
 import { CHAT_TABS, ChatListStore } from './chat-list-store';
@@ -28,11 +30,12 @@ describe('ChatList', () => {
     return b as HTMLButtonElement;
   }
 
-  async function mount(): Promise<void> {
+  async function mount(online = signal(true)): Promise<void> {
     TestBed.configureTestingModule({
       imports: [ChatList],
       providers: [
         ChatListStore,
+        { provide: ConnectivityService, useValue: { online } },
         { provide: CHAT_TABS, useValue: null },
         { provide: AssistantConversationsService, useValue: api },
         { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
@@ -97,6 +100,18 @@ describe('ChatList', () => {
     fixture.componentInstance.openHit.subscribe((h) => (opened = h));
     el.querySelector<HTMLButtonElement>('.hit')!.click();
     expect(opened).toMatchObject({ conversationId: 'z', messageId: 9 });
+  });
+
+  it('CHAT-PHONE-17: offline the list is read-only; rename, pin, archive and delete wait', async () => {
+    await mount(signal(false));
+    expect(el.textContent).toContain('Drawdown in Main');
+    el.querySelector<HTMLButtonElement>('button[aria-label="More for Drawdown in Main"]')!.click();
+    fixture.detectChanges();
+    for (const name of ['Rename', 'Pin', 'Archive', 'Delete']) {
+      expect(button(name).disabled).toBe(true);
+    }
+    expect(button('Export').disabled).toBe(false);
+    expect(el.querySelector('.acts')?.textContent).toContain(COPY['C-OFF-READ']);
   });
 
   it('CHAT-LIST-2: Rename edits the title inline and saves it', async () => {
