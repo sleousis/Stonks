@@ -4969,6 +4969,38 @@ export type CoveredCallsView = {
 };
 
 /**
+ * CreatedObjectView
+ *
+ * An object a chat created, and the chat to link back to (CHAT-TOOL-10).
+ */
+export type CreatedObjectView = {
+    /**
+     * Conversationid
+     */
+    conversationId: string;
+    /**
+     * Conversationtitle
+     */
+    conversationTitle: string;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Kind
+     */
+    kind: 'price_alert' | 'strategy_draft' | 'job' | 'watchlist';
+    /**
+     * Objectid
+     */
+    objectId: string;
+    /**
+     * Toolcallid
+     */
+    toolCallId: string;
+};
+
+/**
  * CursorPage[AuditEntryView]
  */
 export type CursorPageAuditEntryView = {
@@ -36064,6 +36096,54 @@ export type ListAssistantTurnsResponses = {
 };
 
 export type ListAssistantTurnsResponse = ListAssistantTurnsResponses[keyof ListAssistantTurnsResponses];
+
+export type ListAssistantCreatedObjectsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Kind
+         */
+        kind: 'price_alert' | 'strategy_draft' | 'job' | 'watchlist';
+    };
+    url: '/api/assistant/created-objects';
+};
+
+export type ListAssistantCreatedObjectsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListAssistantCreatedObjectsError = ListAssistantCreatedObjectsErrors[keyof ListAssistantCreatedObjectsErrors];
+
+export type ListAssistantCreatedObjectsResponses = {
+    /**
+     * Response Listassistantcreatedobjects
+     *
+     * Successful Response
+     */
+    200: Array<CreatedObjectView>;
+};
+
+export type ListAssistantCreatedObjectsResponse = ListAssistantCreatedObjectsResponses[keyof ListAssistantCreatedObjectsResponses];
 
 export type ExportAllAssistantDataData = {
     body?: never;

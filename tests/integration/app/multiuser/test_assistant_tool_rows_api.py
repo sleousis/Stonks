@@ -100,7 +100,10 @@ def _alert_turn(app, client, headers, model) -> tuple[str, str]:
         Script(text="Alert set."),
     ]
     cid = _chat(client, headers)
-    app.state.services.assistant_chat.store.update(cid, tool_categories_json=json.dumps(["alerts"]))
+    store = app.state.services.assistant_chat.store
+    store.update(cid, tool_categories_json=json.dumps(["alerts"]))
+    # A price alert asks first unless the person allowed it for this chat.
+    store.allow_tool(cid, "create_price_alert")
     tid = _turn(client, headers, cid, "alert me on apple", 2)
     _wait(app, tid)
     return cid, tid

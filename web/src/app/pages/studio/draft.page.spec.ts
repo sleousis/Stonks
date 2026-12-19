@@ -55,6 +55,9 @@ describe('DraftPage', () => {
     controller
       .match((r) => r.url.endsWith('/jobs'))
       .forEach((r) => r.flush({ backtest: null, lab_run: null }));
+    controller
+      .match((r) => r.url.startsWith('/api/assistant/created-objects'))
+      .forEach((r) => r.flush([]));
     controller.match('/api/lab/cost-models').forEach((r) => r.flush([]));
     controller.match('/api/lab/survival-presets').forEach((r) => r.flush([]));
     controller.match('/api/lab/lockbox').forEach((r) => r.flush(lockboxView()));
@@ -103,6 +106,25 @@ describe('DraftPage', () => {
       b.textContent?.includes(text),
     )!;
   }
+
+  it('says a chat created the draft, with a link back to it (CHAT-TOOL-10)', async () => {
+    const req = await nextRequest(controller, '/api/assistant/created-objects');
+    expect(req.request.urlWithParams).toContain('kind=strategy_draft');
+    req.flush([
+      {
+        kind: 'strategy_draft',
+        objectId: 'draft_abc123',
+        conversationId: 'cnv_7',
+        conversationTitle: 'RSI idea',
+        toolCallId: 'd1',
+        createdAt: '2026-12-19T10:00:00Z',
+      },
+    ]);
+    await settle();
+    const origin = el.querySelector('app-page-header app-assistant-origin')!;
+    expect(origin.textContent).toContain('Created by assistant');
+    expect(origin.querySelector('a')!.getAttribute('href')).toBe('/assistant/cnv_7');
+  });
 
   it('shows a missing draft as gone, with a way back and no retry', async () => {
     fixture.componentRef.setInput('id', 'missing-draft');

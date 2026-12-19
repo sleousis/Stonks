@@ -659,6 +659,21 @@ class ToolResultView(Camel):
     total_chars: int
 
 
+#: What an object the assistant created can be (CHAT-TOOL-10).
+CreatedKind = Literal["price_alert", "strategy_draft", "job", "watchlist"]
+
+
+class CreatedObjectView(Camel):
+    """An object a chat created, and the chat to link back to (CHAT-TOOL-10)."""
+
+    kind: CreatedKind
+    object_id: str
+    conversation_id: str
+    conversation_title: str
+    tool_call_id: str
+    created_at: str
+
+
 class ToolUndoView(Camel):
     """A change the assistant made, undone by its inverse (CHAT-TOOL-9)."""
 

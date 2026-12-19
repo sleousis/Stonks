@@ -37,6 +37,7 @@ import {
   stepLine,
 } from '../../shared/progress-words';
 import { LiveProgress } from '../../shared/ui/live-progress';
+import { AssistantOrigin, assistantOrigins } from '../../shared/ui/assistant-origin';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
@@ -71,6 +72,7 @@ interface Row {
   selector: 'app-jobs-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AssistantOrigin,
     PermissionNote,
     PageHeader,
     UpdatedAgo,
@@ -155,6 +157,7 @@ interface Row {
                   </button>
                   @if (open) {
                     <div class="row-detail" [id]="'job-detail-' + row.job.id">
+                      <app-assistant-origin [origin]="origins().get(row.job.id)" />
                       @if (handle(); as h) {
                         <app-live-progress [handle]="h" [label]="row.label">
                           @if (canCancel()) {
@@ -317,6 +320,10 @@ export class JobsPage {
       return { active: [...running.items, ...queued.items], recent: recent.items };
     },
   });
+  /** Jobs a chat started, for their Created by assistant line (CHAT-TOOL-10). */
+  protected readonly origins = assistantOrigins('job', () =>
+    this.jobs.hasValue() ? this.jobs.value() : null,
+  );
 
   private readonly anyActive = computed(
     () => this.jobs.hasValue() && this.jobs.value().active.length > 0,

@@ -90,6 +90,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/assistant/conversations/{conversation_id}/summarize` | Summarize | `data.read` | [SummarizeRequest](#summarizerequest) \| null |  |
 | POST | `/api/assistant/conversations/{conversation_id}/tool-calls/{tool_call_id}/undo` | Undo Tool Call | `data.read` |  | [ToolUndoView](#toolundoview) |
 | GET | `/api/assistant/conversations/{conversation_id}/turns` | List Turns | sign-in |  | [Page_TurnView_](#page_turnview_) |
+| GET | `/api/assistant/created-objects` | List Created Objects | sign-in |  | list[[CreatedObjectView](#createdobjectview)] |
 | GET | `/api/assistant/export` | Export All | sign-in |  | `application/zip` |
 | DELETE | `/api/assistant/freeze` | Clear Freeze | `killswitch.resume` |  |  |
 | GET | `/api/assistant/mentions` | Search Mentions | sign-in |  | [MentionPage](#mentionpage) |
@@ -3057,6 +3058,19 @@ Covered call yield on a portfolio's holdings (REQ-ADV-OPTVIEW-8). Research only:
 | `income` | number | yes |  |
 | `portfolio_id` | string | yes |  |
 | `rows` | list[[CoveredCallRowView](#coveredcallrowview)] | yes |  |
+
+### CreatedObjectView
+
+An object a chat created, and the chat to link back to (CHAT-TOOL-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `conversationId` | string | yes |  |
+| `conversationTitle` | string | yes |  |
+| `createdAt` | string | yes |  |
+| `kind` | "price_alert" \| "strategy_draft" \| "job" \| "watchlist" | yes |  |
+| `objectId` | string | yes |  |
+| `toolCallId` | string | yes |  |
 
 ### CursorPage_AuditEntryView_
 

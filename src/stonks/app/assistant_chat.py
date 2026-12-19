@@ -49,6 +49,8 @@ from stonks.app.assistant_views import (
     ConversationDetailView,
     ConversationUpdate,
     ConversationView,
+    CreatedKind,
+    CreatedObjectView,
     DraftRefView,
     EnvelopeView,
     FeedbackSet,
@@ -1937,6 +1939,22 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         return ToolResultView(
             tool_call_id=tool_call_id, content=content, shown_chars=shown, total_chars=total
         )
+
+    def created_objects(self, principal: Principal, kind: CreatedKind) -> list[CreatedObjectView]:
+        """Your objects of one kind that a chat created, each with the chat
+        to link back to (CHAT-TOOL-10). Chats in Recently deleted are left out."""
+        require(principal, Permission.READ)
+        return [
+            CreatedObjectView(
+                kind=kind,
+                object_id=r.object_id,
+                conversation_id=r.conversation_id,
+                conversation_title=r.title,
+                tool_call_id=r.tool_call_id,
+                created_at=r.created_at,
+            )
+            for r in self.store.created_objects(principal.user_id, kind)
+        ]
 
     async def undo_tool_call(
         self, principal: Principal, conversation_id: str, tool_call_id: str

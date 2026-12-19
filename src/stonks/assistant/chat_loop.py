@@ -1658,6 +1658,15 @@ class ChatTurn:
             change = catalog.change_summary(call.name, call.arguments, outcome.content)
             if change:
                 self.state.changes.append({**change, "toolCallId": call.id})
+            created = catalog.created_object(call.name, outcome.content)
+            if created is not None:
+                self._store.record_created(
+                    user_id=self.input.owner_id,
+                    conversation_id=self.input.conversation_id,
+                    tool_call_id=call.id,
+                    kind=created[0],
+                    object_id=created[1],
+                )
             if call.name == "draft_order" and isinstance(outcome.content, dict):
                 draft_id = outcome.content.get("id")
                 if draft_id:

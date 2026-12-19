@@ -1204,6 +1204,34 @@ def undo_call(name: str, result: Any) -> tuple[str, dict[str, Any]] | None:
     return inverse, _UNDO_ARGS[inverse](oid)
 
 
+#: The kind of object each creating write makes, for its "Created by
+#: assistant" line (CHAT-TOOL-10). The migration's CHECK lists the same set.
+_CREATES: dict[str, str] = {
+    "create_price_alert": "price_alert",
+    "create_draft": "strategy_draft",
+    "run_backtest": "job",
+    "run_lab": "job",
+    "run_sweep": "job",
+    "run_signal_ic": "job",
+    "create_watchlist": "watchlist",
+}
+CREATED_KINDS: frozenset[str] = frozenset(_CREATES.values())
+
+
+def created_object(name: str, result: Any) -> tuple[str, str] | None:
+    """The kind and id of the object the write ``name`` created, or None
+    when it creates nothing or its result names no id (CHAT-TOOL-10)."""
+    kind = _CREATES.get(name)
+    if kind is None or not isinstance(result, Mapping):
+        return None
+    # A confirmed lab run answers {"applied": true, "job": {...}}.
+    inner = result.get("job")
+    oid = inner.get("id") if isinstance(inner, Mapping) else result.get("id")
+    if not isinstance(oid, str) or not oid:
+        return None
+    return kind, oid
+
+
 def change_summary(name: str, arguments: Mapping[str, Any], result: Any) -> dict[str, Any] | None:
     entry = _CHANGES.get(name)
     if entry is None:

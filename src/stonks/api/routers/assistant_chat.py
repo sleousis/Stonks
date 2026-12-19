@@ -35,6 +35,8 @@ from stonks.app.assistant_views import (
     ConversationDetailView,
     ConversationUpdate,
     ConversationView,
+    CreatedKind,
+    CreatedObjectView,
     DefaultModelSet,
     FeedbackSet,
     MentionPage,
@@ -525,6 +527,21 @@ async def get_tool_result(
 ) -> ToolResultView:
     """A tool's full result (the model saw a shortened one)."""
     return services.assistant_chat.tool_result(principal, tool_call_id)
+
+
+@router.get(
+    "/created-objects",
+    response_model=list[CreatedObjectView],
+    operation_id="listAssistantCreatedObjects",
+)
+async def list_created_objects(
+    services: ServicesDep, principal: PrincipalDep, kind: CreatedKind
+) -> list[CreatedObjectView]:
+    """Your newest 1000 price alerts, strategy drafts, jobs or watchlists
+    that a chat created, each with the chat it came from, so their pages
+    can say Created by assistant and link back. Chats in Recently deleted
+    are left out."""
+    return services.assistant_chat.created_objects(principal, kind)
 
 
 @router.post(

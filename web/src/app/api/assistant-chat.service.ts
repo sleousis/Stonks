@@ -11,6 +11,7 @@ import {
   getAssistantConversationAway,
   getAssistantToolResult,
   holdAssistantQueueItem,
+  listAssistantCreatedObjects,
   keepGoingAssistantTurn,
   listAssistantSuggestedOrderStatuses,
   markAssistantConversationSeen,
@@ -32,6 +33,7 @@ import {
 } from './generated/sdk.gen';
 import type {
   ConversationDetailView,
+  CreatedObjectView,
   FeedbackSet,
   MessageSend,
   AssistantResumeRequest,
@@ -135,6 +137,14 @@ export class AssistantChatService {
 
   toolResult(toolCallId: string) {
     return unwrap(getAssistantToolResult({ path: { tool_call_id: toolCallId } }));
+  }
+
+  /**
+   * Your objects of one kind a chat created, each with the chat to link back
+   * to (CHAT-TOOL-10). A background read: a failure is never toasted.
+   */
+  createdObjects(kind: CreatedObjectView['kind']) {
+    return unwrap(listAssistantCreatedObjects({ query: { kind }, headers: SILENT_HEADERS }));
   }
 
   /** Undo a change the assistant made, by its inverse, once (CHAT-TOOL-9). */

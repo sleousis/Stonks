@@ -51,6 +51,7 @@ describe('JobsPage', () => {
   let running: Job[];
   let queued: Job[];
   let lists: number;
+  let made: object[];
 
   function respond(): void {
     for (const req of http.match((r) => r.url.split('?')[0] === '/api/jobs')) {
@@ -65,6 +66,9 @@ describe('JobsPage', () => {
   async function settle(rounds = 4): Promise<void> {
     for (let i = 0; i < rounds; i++) {
       respond();
+      for (const req of http.match((r) => r.url.startsWith('/api/assistant/created-objects'))) {
+        req.flush(made);
+      }
       for (const req of http.match((r) => /^\/api\/jobs\/[^/]+$/.test(r.url.split('?')[0]))) {
         req.flush(RUNNING);
       }
@@ -79,6 +83,7 @@ describe('JobsPage', () => {
     running = [RUNNING];
     queued = [QUEUED];
     lists = 0;
+    made = [];
     TestBed.configureTestingModule({
       providers: [
         ...provideApi(),
@@ -120,6 +125,25 @@ describe('JobsPage', () => {
     expect(done).toHaveLength(1);
     expect(done[0].textContent).toContain('Backup');
     expect(done[0].querySelector('.row-fill')).toBeNull();
+  });
+
+  it('says a chat started the job, with a link back to it (CHAT-TOOL-10)', async () => {
+    made = [
+      {
+        kind: 'job',
+        objectId: 'lr-1',
+        conversationId: 'cnv_3',
+        conversationTitle: 'Tune momentum',
+        toolCallId: 'r1',
+        createdAt: '2026-12-06T08:00:00Z',
+      },
+    ];
+    await settle();
+    rows('active')[0].querySelector<HTMLButtonElement>('button')!.click();
+    await settle();
+    const origin = el.querySelector('.row-detail app-assistant-origin')!;
+    expect(origin.textContent).toContain('Created by assistant');
+    expect(origin.querySelector('a')!.getAttribute('href')).toBe('/assistant/cnv_3');
   });
 
   it('marks a stalled job with its step and drops its stale ETA', async () => {

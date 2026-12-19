@@ -51,6 +51,22 @@ def _j(value: Any) -> str:
     return json.dumps(value, default=str, separators=(",", ":"))
 
 
+#: The most created objects of one kind a page is told about: the newest.
+CREATED_OBJECTS_LIMIT = 1000
+
+
+@dataclass(frozen=True)
+class CreatedObjectRow:
+    """An object a chat tool created and the chat it came from (CHAT-TOOL-10)."""
+
+    kind: str
+    object_id: str
+    conversation_id: str
+    tool_call_id: str
+    title: str
+    created_at: str
+
+
 @dataclass(frozen=True)
 class ConversationRow:
     id: str
@@ -1137,6 +1153,43 @@ class ChatStore:
                     now_iso(),
                 ],
             )
+
+    def record_created(
+        self, *, user_id: str, conversation_id: str, tool_call_id: str, kind: str, object_id: str
+    ) -> None:
+        """Remember that a chat created this object. The first chat keeps it."""
+        with self._open() as state:
+            state.execute(
+                "INSERT OR IGNORE INTO assistant_created_objects (kind, object_id, user_id,"
+                " conversation_id, tool_call_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                [kind, object_id, user_id, conversation_id, tool_call_id, now_iso()],
+            )
+
+    def created_objects(
+        self, user_id: str, kind: str, *, limit: int = CREATED_OBJECTS_LIMIT
+    ) -> list[CreatedObjectRow]:
+        """The person's newest objects of one kind that a chat created, with
+        the chat's title. A chat in Recently deleted, or someone else's, is left out."""
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT o.kind, o.object_id, o.conversation_id, o.tool_call_id,"
+                " o.created_at, c.title FROM assistant_created_objects o"
+                " JOIN assistant_conversations c ON c.id = o.conversation_id"
+                " WHERE o.user_id = ? AND o.kind = ? AND c.owner_id = o.user_id"
+                " AND c.deleted_at IS NULL ORDER BY o.created_at DESC, o.object_id LIMIT ?",
+                [user_id, kind, limit],
+            )
+        return [
+            CreatedObjectRow(
+                kind=r["kind"],
+                object_id=r["object_id"],
+                conversation_id=r["conversation_id"],
+                tool_call_id=r["tool_call_id"],
+                title=r["title"] or "",
+                created_at=r["created_at"],
+            )
+            for r in rows
+        ]
 
     def audit_rows(
         self, *, turn_ids: Iterable[str] | None = None, user_id: str | None = None

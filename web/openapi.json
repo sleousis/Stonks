@@ -9264,6 +9264,51 @@
         "title": "CoveredCallsView",
         "type": "object"
       },
+      "CreatedObjectView": {
+        "description": "An object a chat created, and the chat to link back to (CHAT-TOOL-10).",
+        "properties": {
+          "conversationId": {
+            "title": "Conversationid",
+            "type": "string"
+          },
+          "conversationTitle": {
+            "title": "Conversationtitle",
+            "type": "string"
+          },
+          "createdAt": {
+            "title": "Createdat",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "price_alert",
+              "strategy_draft",
+              "job",
+              "watchlist"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "objectId": {
+            "title": "Objectid",
+            "type": "string"
+          },
+          "toolCallId": {
+            "title": "Toolcallid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "objectId",
+          "conversationId",
+          "conversationTitle",
+          "toolCallId",
+          "createdAt"
+        ],
+        "title": "CreatedObjectView",
+        "type": "object"
+      },
       "CursorPage_AuditEntryView_": {
         "properties": {
           "items": {
@@ -65378,6 +65423,104 @@
           }
         ],
         "summary": "List Turns",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/assistant/created-objects": {
+      "get": {
+        "description": "Your newest 1000 price alerts, strategy drafts, jobs or watchlists\nthat a chat created, each with the chat it came from, so their pages\ncan say Created by assistant and link back. Chats in Recently deleted\nare left out.",
+        "operationId": "listAssistantCreatedObjects",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "price_alert",
+                "strategy_draft",
+                "job",
+                "watchlist"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CreatedObjectView"
+                  },
+                  "title": "Response Listassistantcreatedobjects",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Created Objects",
         "tags": [
           "assistant"
         ]

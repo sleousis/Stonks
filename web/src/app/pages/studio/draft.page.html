@@ -45,6 +45,7 @@
       @if (saveError() || moved()) {
         <app-status-pill status="pending" [label]="'Unsaved changes' | t" />
       }
+      <app-assistant-origin [origin]="origins().get(d.id)" />
     </div>
     <button
       actions
