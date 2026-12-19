@@ -41,6 +41,10 @@ COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable
+# REQ-OPS-CI-21: the licence gate over every package in the venv (no GPL,
+# AGPL, SSPL or Commons Clause), and their licence texts for the image.
+RUN --mount=type=bind,source=tools/licence_check.py,target=/tmp/licence_check.py \
+    /app/.venv/bin/python /tmp/licence_check.py --installed --notices /app/THIRD_PARTY_LICENSES.txt
 
 # ---- 3. Runtime --------------------------------------------------------------
 FROM python:${PYTHON_VERSION}-slim-bookworm AS runtime
@@ -60,6 +64,11 @@ COPY --from=build /app/.venv /app/.venv
 # and [api].ui_dist = "web/dist" resolves to /app/web/dist.
 COPY config ./config
 COPY --from=console /web/dist ./web/dist
+# Notices: what ships, the Python packages' licence texts and our ported code
+# (THIRD_PARTY_NOTICES.md). The console's are in web/dist/3rdpartylicenses.txt.
+COPY LICENSE THIRD_PARTY_NOTICES.md ./
+COPY --from=build /app/THIRD_PARTY_LICENSES.txt ./
+COPY third_party ./third_party
 
 ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \

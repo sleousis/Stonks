@@ -1,12 +1,13 @@
 # EDGAR filings
 
-SEC EDGAR is the primary source for US company filings. It is free and needs no key. Stonks reads three things from it, all point in time:
+SEC EDGAR is the primary source for US company filings. It is free and needs no key. Stonks reads four things from it, all point in time:
 
 | What | Lake table | Used by |
 |------|------------|---------|
 | Filings: form, acceptance time, 8-K item codes | `corporate_filings` | the calendar, the `filing_events` strategy and the event study |
 | Form 4 insider trades | `insider_transactions` (with `known_at`) | the `insider_net_buying` factor |
 | 13F holdings of institutional managers | `institutional_holdings` | your own research |
+| Statement figures as filed, each correction a new version | `filed_fact_versions` | point-in-time statement research, the load check |
 
 ```mermaid
 flowchart LR
@@ -35,14 +36,48 @@ uv run stonks ingest edgar --tickers AAPL.US,MSFT.US --since 2024-01-01
 uv run stonks ingest edgar --kinds holdings --filers 1067983 --since 2025-01-01
 ```
 
-- `--kinds` takes `filings`, `insiders` and `holdings` (default `filings,insiders`).
+- `--kinds` takes `filings`, `insiders`, `holdings` and `facts` (default `filings,insiders`).
 - Filings keep the forms in `[sources.edgar] forms` (8-K, 10-Q and 10-K by default).
 - Holdings name managers by CIK. A holding gets a ticker when the lake knows its CUSIP.
 - Each ticker or filer is one unit of the `ingest_runs` row. One bad document is skipped with a warning. The rest of the ticker still lands.
 
+## Statement figures as filed
+
+`--kinds facts` reads the SEC's company facts: every figure a company tagged in its filings, once for each filing that reported it.
+
+```bash
+uv run stonks ingest edgar --kinds facts --tickers AAPL.US,MSFT.US
+```
+
+- The first value of a figure is stored as first filed, with the accession number of its filing.
+- A later filing with another value for the same figure is a correction. It is stored as a new version with its own filing. A filing that repeats the value adds nothing.
+- Each version counts from its filing's acceptance time. When that time is unknown, it counts from the day after the filing date.
+- A decision reads only the versions known by then, so a correction never reaches an earlier decision.
+- Only the line items in `LINE_ITEMS` (`src/stonks/ingest/sources/sec_facts.py`) are kept: revenue, net income, total assets, equity, operating cash flow and about 30 more. A company that uses an element not in the map has no figure for it. Add the element there.
+
+```python
+from stonks.store.filed_facts import as_filed_values
+from stonks.store.pit import PointInTimeLake
+
+view = PointInTimeLake(lake, "2026-06-01")
+latest = as_filed_values(view.get_filed_facts(["AAPL.US"], line_items=["net_income"]))
+```
+
+`version` is 1 for the value as first filed, 2 for the first correction, and so on.
+
+### Check the load
+
+The SEC publishes every quarter's filings as [financial statement data sets](https://www.sec.gov/dera/data/financial-statement-data-sets). Download one zip and compare:
+
+```bash
+uv run stonks audit filed-facts --data-set 2026q3.zip --misses-csv misses.csv
+```
+
+It reads the lake only, so point `--lake` at a backup copy while the app runs. For each stored figure whose filing is in the data set, it looks for the same element, unit, period end and length. A figure matches within 0.5%. The command exits 1 below 99% and lists the misses.
+
 ## In the backfill
 
-The `edgar` phase of the [backfill](backfill.md) pulls the full history of every active US stock in the lake: filings of every form and the Form 4 insider trades, plus the 13F holdings of the managers in `[ingest.backfill] edgar_filers`. It spends no EODHD calls and skips with a message until `user_agent` is set. A ticker EDGAR does not list is done with nothing stored.
+The `edgar` phase of the [backfill](backfill.md) pulls the full history of every active US stock in the lake: filings of every form and the Form 4 insider trades (and the statement figures as filed when `edgar_kinds` holds `facts`), plus the 13F holdings of the managers in `[ingest.backfill] edgar_filers`. It spends no EODHD calls and skips with a message until `user_agent` is set. A ticker EDGAR does not list is done with nothing stored.
 
 ## Fair access
 
@@ -64,3 +99,4 @@ The acceptance time is when the SEC accepted a filing, the earliest moment anyon
 - EDGAR covers US listings only.
 - Only non-derivative Form 4 lines are kept. Option grants and exercises are not open-market trades.
 - 13F values are in dollars. Reports filed before 2023-01-03 gave thousands and are converted.
+- Company facts start with the XBRL filings: 2009 for the largest companies, 2011 for the rest. Earlier periods have no figures as filed.
