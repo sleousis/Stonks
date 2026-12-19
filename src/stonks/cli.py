@@ -2020,6 +2020,63 @@ def audit_filed_facts_cmd(
         raise typer.Exit(code=1)
 
 
+_SAMPLE_JSON_OPT = typer.Option(None, "--json", help="write the result as JSON")
+
+
+@audit_app.command("sample-check")
+def audit_sample_check_cmd(
+    prices: int = typer.Option(300, "--prices", min=0, help="price, split and dividend points"),
+    statements: int = typer.Option(300, "--statements", min=0, help="statement values"),
+    source: str | None = typer.Option(
+        None, "--source", help="the second price source, default [production.price_check] source"
+    ),
+    seed: int | None = typer.Option(None, "--seed", help="repeat a draw"),
+    lake_path: Path | None = _LAKE_COPY_OPT,
+    json_path: Path | None = _SAMPLE_JSON_OPT,
+) -> None:
+    """Compare a random sample of stored history with a second source
+    (REQ-LEAD-HIST-13): price, split and dividend points with a second
+    price source (99% must match) and statement values with the SEC's
+    figures as filed (97%). Reads the lake only. Exits 1 when a half is
+    under its rate."""
+    import json
+
+    from stonks.ingest.sources.registry import build_source
+    from stonks.production.price_check import DataSourceCloses
+    from stonks.production.sample_check import run_sample_check
+    from stonks.store.lake import DuckDBLake
+
+    settings = _settings()
+    second = DataSourceCloses(
+        build_source(source or settings.production.price_check.source, settings.sources)
+    )
+    lake = DuckDBLake(lake_path or settings.lake.path, read_only=True)
+    try:
+        check = run_sample_check(lake, second, n_prices=prices, n_statements=statements, seed=seed)
+    finally:
+        lake.close()
+    if json_path is not None:
+        json_path.write_text(json.dumps(check.to_dict(), indent=2), encoding="utf-8")
+    for half, label in ((check.prices, "prices"), (check.statements, "statements")):
+        rate = half.match_rate
+        colour = "red" if half.alert else "green"
+        figure = "nothing to compare" if rate is None else f"{rate:.2%}"
+        console.print(
+            f"{label} vs {check.source if half is check.prices else 'SEC'}: "
+            f"[{colour}]{half.matched} of {half.compared}[/{colour}] match ({figure},"
+            f" needs {half.min_match_rate:.0%}), {half.unknown} of {half.sampled} not checkable"
+        )
+        for miss in half.misses[:10]:
+            where = miss.get("day") or miss.get("period_end")
+            item = miss.get("kind") or miss.get("line_item")
+            console.print(
+                f"  {miss['ticker']} {item} {where}: stored {miss['value']:.6g},"
+                f" second source {miss['reference']:.6g}"
+            )
+    if check.alert:
+        raise typer.Exit(code=1)
+
+
 lab_app = typer.Typer(help="Strategy lab: tune, fit and run survival tests")
 app.add_typer(lab_app, name="lab")
 

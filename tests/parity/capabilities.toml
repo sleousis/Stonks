@@ -232,6 +232,15 @@ cli = "stonks audit filed-facts"
 mcp = { limited = "an operator load check against a downloaded SEC data set" }
 
 [[capability]]
+id = "history.sample_check"
+domain = "data"
+title = "Compare a random sample of stored prices, splits, dividends and statement values with a second source (REQ-LEAD-HIST-13)"
+routes = []
+console = { limited = "an operator check of stored history, run from the shell until the monthly job lands" }
+cli = "stonks audit sample-check"
+mcp = { limited = "an operator check of stored history, run from the shell until the monthly job lands" }
+
+[[capability]]
 id = "statements.flags"
 domain = "data"
 title = "Statement audit flags"

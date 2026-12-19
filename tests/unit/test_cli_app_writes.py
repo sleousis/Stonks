@@ -344,7 +344,7 @@ def test_pinned_lab_params_go_along(app):
 #: Read the lake, or only print. While the app holds it they end with one
 #: sentence and exit code 3: the console and the API show the same thing.
 READS = {
-    "audit filed-facts", "calendars earnings-check", "calendars news", "calendars show",
+    "audit filed-facts", "audit sample-check", "calendars earnings-check", "calendars news", "calendars show",
     "data quarantine list",
     "db info", "factors bench", "factors check", "factors dataset", "factors list",
     "factors rank-gap", "factors ranking list", "factors ranking scores", "factors ranking show",
