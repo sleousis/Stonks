@@ -58,7 +58,7 @@ _PERIOD_SLACK = timedelta(days=7)
 _LOOKBACK = timedelta(days=10)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, order=True)
 class PricePoint:
     ticker: str
     day: date
@@ -137,6 +137,11 @@ def _plain(value: Any) -> Any:
     return value
 
 
+def _seed(rng: random.Random) -> int:
+    """A seed for the lake's own sampling, drawn from ``rng``."""
+    return rng.randrange(2**31)
+
+
 def _day(value: Any) -> date:
     return date.fromisoformat(pd.Timestamp(value).strftime("%Y-%m-%d"))
 
@@ -206,15 +211,15 @@ def sample_price_points(lake: Any, n: int, rng: random.Random) -> list[PricePoin
     """Up to ``n`` random points of stored history: up to a third split
     days and dividend ex-days, the rest daily bars of random instruments
     (never the first stored bar, which has no day before it)."""
+    # drawn in the lake, so a full dividends table is never read whole
     actions = lake.sql(
-        "SELECT ticker, date AS day, 'split' AS kind FROM stock_splits"
-        " UNION ALL SELECT ticker, ex_date AS day, 'dividend' AS kind FROM dividends"
+        "SELECT * FROM (SELECT ticker, date AS day, 'split' AS kind FROM stock_splits"
+        " UNION ALL SELECT ticker, ex_date AS day, 'dividend' AS kind FROM dividends)"
+        f" USING SAMPLE reservoir({int(n // 3)} ROWS) REPEATABLE ({_seed(rng)})"
     )
-    picked = [
+    points = sorted(
         PricePoint(str(r["ticker"]), _day(r["day"]), r["kind"]) for r in actions.to_dict("records")
-    ]
-    rng.shuffle(picked)
-    points = picked[: n // 3]
+    )
     tickers = sorted(str(t) for t in lake.sql("SELECT id FROM instruments")["id"])
     rng.shuffle(tickers)
     days_of: dict[str, list[Any]] = {}
@@ -346,9 +351,12 @@ def sample_statement_values(lake: Any, n: int, rng: random.Random) -> pd.DataFra
         items = sorted(set(LINE_ITEMS) & columns)
         if not items:
             continue
+        # ``n`` rows per table drawn in the lake, so a full lake is never
+        # read whole; each row gives several values
         rows = lake.sql(
-            f"SELECT ticker, frequency, period_end, {', '.join(items)} FROM {table}"
-            " WHERE ticker = ANY(?)",
+            f"SELECT * FROM (SELECT ticker, frequency, period_end, {', '.join(items)}"
+            f" FROM {table} WHERE ticker = ANY(?))"
+            f" USING SAMPLE reservoir({int(n)} ROWS) REPEATABLE ({_seed(rng)})",
             [covered],
         )
         long = rows.melt(
