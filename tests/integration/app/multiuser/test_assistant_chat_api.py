@@ -647,3 +647,38 @@ def test_mentions_find_factors_and_chats(app, client, people, model):
         "/api/assistant/mentions", params={"q": "ROC", "kinds": ["factor"]}, headers=alice
     ).json()
     assert page["items"] and all(i["kind"] == "factor" for i in page["items"])
+
+
+def _disclaimers(wire: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        w["value"]
+        for w in wire
+        if w["type"] == "CUSTOM"
+        and w["name"] == "stonks.notice"
+        and w["value"].get("kind") == "disclaimer"
+    ]
+
+
+def test_chat_conv_25_a_buy_or_sell_view_repeats_the_disclaimer(app, client, people, model):
+    alice = people["alice"]
+    model.turns = [Script(text="I would buy Apple at this level.")]
+    cid = _chat(client, alice["headers"])
+    tid = _send(client, alice["headers"], cid, "Apple?", "c-00000001").json()["turn"]["id"]
+    _wait(app, tid)
+    detail = client.get(f"{API}/{cid}", headers=alice["headers"]).json()
+    answer = detail["messages"][-1]
+    notices = _disclaimers(_wire(app, cid))
+    assert notices == [{"kind": "disclaimer", "messageId": answer["id"], "data": {}}]
+    # kept on the answer, so a reload shows it again
+    assert answer["meta"]["notices"] == notices
+
+
+def test_chat_conv_25_a_plain_answer_does_not_repeat_it(app, client, people, model):
+    alice = people["alice"]
+    model.turns = [Script(text="Your portfolio is worth 12,500 USD.")]
+    cid = _chat(client, alice["headers"])
+    tid = _send(client, alice["headers"], cid, "worth?", "c-00000001").json()["turn"]["id"]
+    _wait(app, tid)
+    assert _disclaimers(_wire(app, cid)) == []
+    detail = client.get(f"{API}/{cid}", headers=alice["headers"]).json()
+    assert "notices" not in (detail["messages"][-1].get("meta") or {})

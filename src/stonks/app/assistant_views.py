@@ -64,6 +64,26 @@ class ChatError(AppError):
         return self._extensions
 
 
+class SuggestedOrderStatusView(Camel):
+    """A suggested order's card status now (CHAT-GENUI-19): the draft's, or
+    once approved its order's."""
+
+    draft_id: str
+    status: Literal[
+        "pending",
+        "needs_recheck",
+        "approved",
+        "rejected",
+        "expired",
+        "withdrawn",
+        "voided",
+        "submitted",
+        "working",
+        "filled",
+        "cancelled",
+    ]
+
+
 class PurgeResult(Camel):
     purged: int
 

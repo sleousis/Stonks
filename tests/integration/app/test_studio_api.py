@@ -60,6 +60,7 @@ def test_templates_and_schema_are_reads(client):
         "rsi_mean_reversion",
         "sma_trend_following",
         "donchian_breakout",
+        "good_companies",
     }
     schema = client.get("/api/studio/schema").json()
     assert schema["title"] == "RuleSpec"
