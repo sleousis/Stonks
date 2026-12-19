@@ -284,6 +284,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/connections/keys` | Connect With Keys | `connection.manage` | [ConnectWithKeysRequest](#connectwithkeysrequest) | [ConnectionView](#connectionview) |
 | POST | `/api/connections/portal` | Start Portal | `connection.manage` | [StartPortalRequest](#startportalrequest) | [PortalLinkView](#portallinkview) |
 | GET | `/api/connections/providers` | List Providers | sign-in |  | list[[ProviderView](#providerview)] |
+| POST | `/api/connections/sync` | Sync All Connections | `portfolio.manage` |  | [SyncAllView](#syncallview) |
 | GET | `/api/connections/{connection_id}` | Get Connection | sign-in |  | [ConnectionView](#connectionview) |
 | DELETE | `/api/connections/{connection_id}` | Delete Connection | `connection.manage` |  | [DisconnectView](#disconnectview) |
 | GET | `/api/connections/{connection_id}/accounts` | List Accounts | sign-in |  | [Page_BrokerAccountView_](#page_brokeraccountview_) |
@@ -2266,6 +2267,15 @@ A side answer from the chat's context, with no tools, never saved.
 |-------|------|----------|-------------|
 | `text` | string \| null | no |  |
 | `waiting` | boolean | no | Another answer holds the model: ask again in a moment. |
+
+### BulkFailure
+
+One item a bulk route could not act on.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `reason` | string | yes |  |
 
 ### CalendarBucketView
 
@@ -11661,6 +11671,15 @@ Map an instrument no ticker was found for to a ticker, by hand.
 | `raw_symbol` | string | yes |  |
 | `rows_mapped` | integer | yes |  |
 | `ticker` | string | yes |  |
+
+### SyncAllView
+
+Every connection of the caller synced at once (REQ-API-ERR-10): ``ok`` holds each sync that worked (``status`` ``ok`` or ``partial``), ``failed`` each connection that could not sync, with the reason.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `failed` | list[[BulkFailure](#bulkfailure)] | yes |  |
+| `ok` | list[[SyncResultView](#syncresultview)] | yes |  |
 
 ### SyncResultView
 

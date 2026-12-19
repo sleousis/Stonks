@@ -26,6 +26,7 @@ from stonks.app.connections import (
     PortalLinkView,
     ProviderView,
     StartPortalRequest,
+    SyncAllView,
     SyncResultView,
 )
 from stonks.app.pagination import Page, page_of
@@ -143,6 +144,20 @@ def link_account(
     """Link an external account to one of your broker portfolios (a new one
     when ``portfolio_id`` is omitted)."""
     return services.connections.link_account(scope, connection_id, body)
+
+
+@router.post(
+    "/sync",
+    response_model=SyncAllView,
+    operation_id="syncAllConnections",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+def sync_all_connections(services: ServicesDep, scope: ScopeDep) -> SyncAllView:
+    """Sync every one of your connections now (read-only at the providers).
+    Answers 200 with ``ok`` (each sync that worked) and ``failed`` (each
+    connection that could not sync, with a plain reason), so one broker
+    that is down never hides the others."""
+    return services.connections.sync_all(scope)
 
 
 @router.post(

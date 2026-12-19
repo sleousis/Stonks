@@ -7,6 +7,8 @@
   shrink (REQ-API-CORE-14).
 - A delete answers 204 with no body; the few that answer what they did
   are listed with the reason (REQ-API-WRITE-8).
+- A route that acts on many items answers ``ok`` and ``failed`` lists, each
+  failure a ``BulkFailure`` with a plain reason (REQ-API-ERR-10).
 """
 
 from __future__ import annotations
@@ -234,3 +236,40 @@ def test_the_portfolio_and_universe_deletes_answer_204():
     deletes = _deletes()
     assert deletes["closePortfolio"] == ["204"]
     assert deletes["deleteUniverse"] == ["204"]
+
+
+def _array_items_ref(node: Any) -> str | None:
+    node = node or {}
+    if node.get("type") != "array":
+        return None
+    ref = str((node.get("items") or {}).get("$ref", ""))
+    return ref[len(_REF) :] if ref.startswith(_REF) else None
+
+
+def _bulk_schemas() -> dict[str, dict[str, Any]]:
+    """Schemas that answer a bulk action: a ``failed`` list next to ``ok``."""
+    return {
+        name: schema["properties"]
+        for name, schema in _schemas().items()
+        if "failed" in (schema.get("properties") or {})
+        and _array_items_ref(schema["properties"]["failed"]) is not None
+    }
+
+
+def test_a_bulk_answer_lists_ok_items_and_failed_items_with_a_reason():
+    wrong = sorted(
+        name
+        for name, props in _bulk_schemas().items()
+        if _array_items_ref(props["failed"]) != "BulkFailure"
+        or (props.get("ok") or {}).get("type") != "array"
+    )
+    assert wrong == [], "a bulk answer is ok: [...] and failed: [BulkFailure] (REQ-API-ERR-10)"
+    failure = _schemas()["BulkFailure"]
+    assert set(failure["required"]) == {"id", "reason"}
+
+
+def test_sync_all_connections_answers_the_bulk_shape():
+    op = _spec()["paths"]["/api/connections/sync"]["post"]
+    assert op["operationId"] == "syncAllConnections"
+    ref = op["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+    assert ref[len(_REF) :] in _bulk_schemas()

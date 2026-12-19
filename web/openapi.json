@@ -5100,6 +5100,25 @@
         "title": "BtwView",
         "type": "object"
       },
+      "BulkFailure": {
+        "description": "One item a bulk route could not act on.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "title": "BulkFailure",
+        "type": "object"
+      },
       "CalendarBucketView": {
         "properties": {
           "end": {
@@ -53068,6 +53087,31 @@
         "title": "SymbolMappingView",
         "type": "object"
       },
+      "SyncAllView": {
+        "description": "Every connection of the caller synced at once (REQ-API-ERR-10):\n``ok`` holds each sync that worked (``status`` ``ok`` or ``partial``),\n``failed`` each connection that could not sync, with the reason.",
+        "properties": {
+          "failed": {
+            "items": {
+              "$ref": "#/components/schemas/BulkFailure"
+            },
+            "title": "Failed",
+            "type": "array"
+          },
+          "ok": {
+            "items": {
+              "$ref": "#/components/schemas/SyncResultView"
+            },
+            "title": "Ok",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ok",
+          "failed"
+        ],
+        "title": "SyncAllView",
+        "type": "object"
+      },
       "SyncResultView": {
         "properties": {
           "accounts_seen": {
@@ -79301,6 +79345,84 @@
         "tags": [
           "connections"
         ]
+      }
+    },
+    "/api/connections/sync": {
+      "post": {
+        "description": "Sync every one of your connections now (read-only at the providers).\nAnswers 200 with ``ok`` (each sync that worked) and ``failed`` (each\nconnection that could not sync, with a plain reason), so one broker\nthat is down never hides the others.",
+        "operationId": "syncAllConnections",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncAllView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Sync All Connections",
+        "tags": [
+          "connections"
+        ],
+        "x-permission": "portfolio.manage"
       }
     },
     "/api/connections/{connection_id}": {

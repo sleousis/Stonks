@@ -280,6 +280,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/connections/{connection_id}/sync': 'portfolio.manage',
   'POST /api/connections/keys': 'connection.manage',
   'POST /api/connections/portal': 'connection.manage',
+  'POST /api/connections/sync': 'portfolio.manage',
   'POST /api/controls-review/sign-off': 'operations.run',
   'POST /api/data/quarantine/{bar_id}/release': 'operations.run',
   'POST /api/demo': 'data.read',

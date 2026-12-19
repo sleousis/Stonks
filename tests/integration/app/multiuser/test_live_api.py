@@ -342,6 +342,7 @@ def test_a_silent_broker_ends_the_preview_with_503_naming_it(client, settings, p
     alice = people["alice"]["headers"]
     pid = _portfolio(settings, people["alice"], "Live")
     settings.api.upstream_timeout_seconds = 0.2
+    settings.production.universe = ["UP.US"]
     hang = threading.Event()
     seen: dict = {}
 

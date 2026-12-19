@@ -1858,6 +1858,15 @@ cli = "python -m stonks.connections sync"
 mcp = "sync_connection"
 
 [[capability]]
+id = "connections.sync_all"
+domain = "connections"
+title = "Sync every connection at once: what worked and what failed, each with a reason"
+routes = ["POST /api/connections/sync"]
+console = { limited = "the Connections page syncs each connection from its own row; one call for all of them serves scripts and MCP clients" }
+cli = "python -m stonks.connections sync"
+mcp = "sync_all_connections"
+
+[[capability]]
 id = "connections.disconnect"
 domain = "connections"
 title = "Disconnect"

@@ -829,6 +829,7 @@ CASES: dict[str, Case] = {
         "/api/connections/{connection_id}/sync",
         lambda i: {"connection_id": i["connection"], "confirm": True},
     ),
+    "sync_all_connections": _c("POST", "/api/connections/sync", lambda i: {"confirm": True}),
     "engage_kill_switch": _c(
         "POST",
         "/api/halts/kill",
