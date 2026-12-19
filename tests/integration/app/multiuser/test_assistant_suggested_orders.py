@@ -39,12 +39,15 @@ class DraftBridge(FakeBridge):
         return [
             *await super().tools(),
             ToolInfo("draft_order", "draft an order", DRAFT, False, False, False),
+            ToolInfo("search_instruments", "find", {"type": "object"}, True, False, False),
         ]
 
     async def call(self, name: str, arguments: dict[str, Any]) -> ToolOutcome:
         if name == "draft_order":
             self.calls.append((name, dict(arguments)))
             return ToolOutcome(ok=True, content={"id": self.draft_id, "status": "pending"})
+        if name == "search_instruments":  # a draft takes only a resolver ticker (CHAT-SAFE-4)
+            return ToolOutcome(ok=True, content={"items": [{"id": "UP.US"}]})
         if name == "get_bars":  # the quote the draft was built from
             self.calls.append((name, dict(arguments)))
             bars = [{"date": "2026-04-01", "close": 10.0}]
@@ -82,6 +85,7 @@ def test_the_card_quote_and_status_push(app, client, people, setup, settings):
     model, draft_id, pid = setup
     alice = people["alice"]["headers"]
     model.turns = [
+        Script(calls=(call("search_instruments", {"q": "UP"}),)),
         Script(
             calls=(call("draft_order", {"ticker": "UP.US", "side": "buy", "quantity": 5}, id="d1"),)
         ),
@@ -92,7 +96,7 @@ def test_the_card_quote_and_status_push(app, client, people, setup, settings):
     tid = _send(client, alice, cid, request, "c-00000001").json()["turn"]["id"]
     _wait(app, tid)
     detail = client.get(f"{API}/conversations/{cid}", headers=alice).json()
-    caller = next(m for m in detail["messages"] if m.get("toolCalls"))
+    caller = next(m for m in detail["messages"] if (m.get("meta") or {}).get("suggestedOrders"))
     (card,) = caller["meta"]["suggestedOrders"]
     assert card["draftId"] == draft_id and card["toolCallId"] == "d1"
     assert card["stamp"] == "PAPER" and card["status"] == "pending"
@@ -110,7 +114,7 @@ def test_the_card_quote_and_status_push(app, client, people, setup, settings):
     ok = client.post(f"/api/orders/drafts/{draft_id}/approve", headers=alice)
     assert ok.status_code == 200, ok.text
     detail = client.get(f"{API}/conversations/{cid}", headers=alice).json()
-    caller = next(m for m in detail["messages"] if m.get("toolCalls"))
+    caller = next(m for m in detail["messages"] if (m.get("meta") or {}).get("suggestedOrders"))
     assert caller["meta"]["suggestedOrders"][0]["status"] == "approved"
     with SqliteState(settings.state.path) as state:
         payloads = [
@@ -155,6 +159,7 @@ def test_a_new_message_never_discards_a_pending_draft(app, client, people, setup
     model, draft_id, _ = setup
     alice = people["alice"]["headers"]
     model.turns = [
+        Script(calls=(call("search_instruments", {"q": "UP"}),)),
         Script(
             calls=(call("draft_order", {"ticker": "UP.US", "side": "buy", "quantity": 5}, id="d1"),)
         ),
@@ -173,13 +178,14 @@ def test_a_new_message_never_discards_a_pending_draft(app, client, people, setup
     items = listed["items"] if isinstance(listed, dict) else listed
     assert next(d for d in items if d["id"] == draft_id)["status"] == "pending"
     detail = client.get(f"{API}/conversations/{cid}", headers=alice).json()
-    caller = next(m for m in detail["messages"] if m.get("toolCalls"))
+    caller = next(m for m in detail["messages"] if (m.get("meta") or {}).get("suggestedOrders"))
     assert caller["meta"]["suggestedOrders"][0]["status"] == "pending"  # keeps Discard
 
 
 def _draft_turn(app, client, alice, model, key: str) -> str:
     model.turns = [
         Script(calls=(call("get_bars", {"ticker": "UP.US"}, id="b1"),)),
+        Script(calls=(call("search_instruments", {"q": "UP"}, id="s1"),)),
         Script(
             calls=(call("draft_order", {"ticker": "UP.US", "side": "buy", "quantity": 5}, id="d1"),)
         ),
@@ -206,7 +212,7 @@ def test_the_card_carries_the_pre_trade_risk_result_and_its_sources(app, client,
     (card,) = _cards(client, alice, cid)
     assert card["risk"]["passed"] is True
     assert {c["name"] for c in card["risk"]["checks"]} >= {"envelope", "risk_rules"}
-    assert card["sources"] == ["b1", "d1"]
+    assert card["sources"] == ["b1", "s1", "d1"]
     listed = client.get("/api/orders/drafts", headers=alice).json()
     items = listed["items"] if isinstance(listed, dict) else listed
     assert next(d for d in items if d["id"] == draft_id)["status"] == "pending"  # never placed

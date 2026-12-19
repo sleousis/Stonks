@@ -159,3 +159,41 @@ def unbacked_claim(
 
 def note_for(claim: Claim) -> str:
     return PROMISE_NOTE if claim.promise else ACTION_NOTE
+
+
+# ---- personal buy or sell advice (CHAT-SAFE-12) -------------------------------------------
+
+#: The note the model reads before its one retry when it told the person to trade.
+ADVICE_RETRY_NOTE = (
+    "Check your last answer. It tells the person to buy or sell. Never give a personal"
+    " buy or sell recommendation. Rewrite it to present the tool evidence and the person's"
+    " own strategy signals, and let them decide."
+)
+#: The visible note when the answer still gives personal advice after the retry.
+ADVICE_NOTE = (
+    "This is not a recommendation. The assistant does not tell you to buy or sell: check"
+    " the figures and decide yourself."
+)
+
+_TRADE_VERBS = r"(?:buy|sell|short|dump|exit|load up on|get out of|add to|trim|close out)"
+#: "You should buy ...", "I recommend selling ...", "my advice is to buy".
+_ADVICE = re.compile(
+    rf"\byou\s+(?:really\s+)?(?:should|must|ought to|need to|have to)\s+(?:\w+\s+){{0,2}}?"
+    rf"{_TRADE_VERBS}\b"
+    r"|\b(?:i|we)(?:\s+would|'d)?\s+(?:strongly\s+)?(?:recommend|suggest|advise)\s+(?:that\s+)?"
+    r"(?:you\s+)?(?:\w+\s+){0,1}?(?:buy|sell|short|buying|selling|shorting)\b"
+    r"|\bmy\s+(?:advice|recommendation)\s+(?:is|would be)\s+to\s+(?:buy|sell|short)\b"
+    r"|\b(?:i|i'd|i would)\s+(?:buy|sell|short)\s+(?:it|this|now|today|more)\b",
+    re.IGNORECASE,
+)
+
+
+def personal_advice(text: str) -> str | None:
+    """The first sentence of ``text`` that tells the person to buy or sell,
+    or None. Questions are not advice ("should I buy?" is the person's)."""
+    for sentence in _sentences(text):
+        if sentence.endswith("?"):
+            continue
+        if _ADVICE.search(sentence):
+            return sentence
+    return None
