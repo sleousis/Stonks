@@ -133,6 +133,12 @@ class _AsPrincipal:
 
 #: " (404)" after an API error title: the person needs the words, not the code.
 _STATUS_CODE = re.compile(r" \([1-5]\d\d\)(?=:|$)")
+#: The fairness caps' refusals (``lab_queue_full``, ``heavy_queue_full``).
+_QUEUE_FULL = re.compile(
+    r"(?:Too Many Requests: )?(you already have (\d+) (?:lab|data or export) jobs waiting or running.*)",
+    re.DOTALL,
+)
+QUEUED_BEHIND = "Queued behind {n} jobs, so this was not started."
 
 
 def friendly_error(text: str) -> str:
@@ -150,7 +156,13 @@ def friendly_error(text: str) -> str:
         name, sep, rest = text.partition(": ")
         if sep and name.isidentifier():
             text = rest
-    return _STATUS_CODE.sub("", text).strip()
+    text = _STATUS_CODE.sub("", text).strip()
+    full = _QUEUE_FULL.search(text)
+    if full is not None:
+        # a full queue starts no other heavy process: it says how many wait (CHAT-TOOL-19)
+        rest = full.group(1)
+        return f"{QUEUED_BEHIND.format(n=full.group(2))} {rest[:1].upper()}{rest[1:]}"
+    return text
 
 
 def _decode(result: Any) -> Any:

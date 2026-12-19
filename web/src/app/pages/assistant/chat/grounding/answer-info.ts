@@ -12,7 +12,7 @@ export interface AnswerInfoView {
   lines: string[];
 }
 
-/** What the answer's info popover says: data range, what was not checked, memory claims. */
+/** What the answer's info popover says: data range, figures checked, memory claims. */
 /** What shaped the answer (CHAT-SAFE-30) and its speed (CHAT-OBS-3). */
 export function shapedBy(f: AnswerFacts | null): string[] {
   if (!f) return [];
@@ -61,7 +61,7 @@ export function answerInfo(
         total: g.figures.length,
       }),
     );
-  for (const n of g.notChecked) lines.push(COPY['C-GRND-5'](n.what, n.reason));
+  // What was not checked opens the answer instead (CHAT-TOOL-17).
   if (g.memoryClaims.length)
     lines.push(`${COPY['C-GRND-14']}: ${g.memoryClaims.map((m) => m.text).join(', ')}`);
   return { lines };

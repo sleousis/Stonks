@@ -2003,7 +2003,10 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             raise ChatError("This card was already answered.", code="already_answered", status=409)
         expired = datetime.fromisoformat(card.expires_at) <= datetime.now(UTC)
         decision = body.decision
-        if expired and decision in ("confirm", "accept"):
+        # A question past its window still resumes as a new run with the same
+        # context (CHAT-TOOL-22): an answer changes nothing by itself. A change
+        # card past its window is released, so a stale confirm never runs.
+        if expired and card.kind == "confirm" and decision in ("confirm", "accept"):
             self.store.answer_interrupt(card.id, "expired_released", None)
             # the released card no longer holds the chat (CHAT-OBS-15): the
             # next message runs, and its history answers the open call
@@ -2037,6 +2040,12 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             "decision": decision,
             "answer": body.answer,
         }
+        if card.kind == "question":
+            # the chips, so the run names the pick, and a listing question's
+            # call to run with it (CHAT-TOOL-21)
+            for key in ("choices", "listing"):
+                if payload.get(key) is not None:
+                    resume[key] = payload[key]
         if not self.store.open_interrupts(conv.id):
             self.store.set_hold(conv.id, None)
         return self._begin(

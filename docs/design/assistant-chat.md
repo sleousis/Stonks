@@ -129,7 +129,11 @@ RUN_FINISHED, so the page never misses the end.
    offered tools only, schema, research only, confirm. Writes run shielded,
    so Stop never cuts one in half.
 5. A card (confirm) or a question (`ask_user`) ends the run as `paused`.
-   The answer starts a resume turn.
+   The answer starts a resume turn. The model and the turn slot are free
+   while the person thinks, so the wait never counts toward the deadline.
+   A question answered after its window (`structured_wait_seconds`, 10
+   minutes) still resumes with the same context. A change card past its
+   window is refused, so a stale confirm never runs.
 6. The end writes the message meta and an `outcome` event.
 
 ## Grounding
@@ -358,6 +362,14 @@ the oldest half with a summary in the prompt; the originals stay readable.
 - A skill or your instructions reach the model as your words, never as
   system rules. A skill can only narrow the tools.
 - `ask_user` refuses questions that ask for passwords, codes or keys.
+- A call that names one of several listings of a company (another
+  exchange, a share class, an ADR) that a search showed waits for the
+  person to pick one from chips (`assistant/listings.py`). The model never
+  picks by the vendor's order. A listing the person named or picked runs.
+- A tool that failed, timed out or was declined is named at the top of
+  the answer ("Not checked: Read prices, timed out."), and the model is
+  told not to present the rest as complete. A later call of the same tool
+  that works takes the line back.
 - Suggested orders are re-checked on approval: a voided draft answers 409
   `draft_voided`, a price that moved past the band answers 409
   `price_moved` with `moved_pct`.
