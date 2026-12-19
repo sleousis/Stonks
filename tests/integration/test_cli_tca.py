@@ -132,6 +132,22 @@ def test_notes_are_added_and_edited(runner, workdir):
     assert _rows(workdir, "SELECT note FROM journal_notes")[0]["note"] == "bought the gap"
     journal = runner.invoke(app, ["tca", "journal"])
     assert "bought the gap" in journal.output
+    history = runner.invoke(app, ["tca", "note-history", str(note["id"])])
+    assert history.exit_code == 0, history.output
+    assert "version 1" in history.output and "bought into strength" in history.output
+
+
+def test_quality_by_order_type(runner, workdir):
+    [row] = _rows(workdir, "SELECT substr(decided_at, 1, 7) AS month FROM orders")
+    shown = runner.invoke(app, ["tca", "quality", "--month", row["month"]])
+    assert shown.exit_code == 0, shown.output
+    assert "execution quality" in shown.output
+    as_json = runner.invoke(app, ["tca", "quality", "--month", row["month"], "--json"])
+    assert '"key":"market"' in as_json.output
+    empty = runner.invoke(app, ["tca", "quality", "--month", "2020-01"])
+    assert "no paper orders to measure in 2020-01" in empty.output
+    wrong = runner.invoke(app, ["tca", "quality", "--month", "2020"])
+    assert wrong.exit_code != 0
 
 
 def test_refresh_fills_the_next_session(runner, workdir):

@@ -1145,6 +1145,24 @@ cli = ["stonks tca note", "stonks tca edit-note"]
 mcp = ["add_journal_note", "edit_journal_note"]
 
 [[capability]]
+id = "tca.note_history"
+domain = "tca"
+title = "Earlier versions of an order note, with who saved each and when"
+routes = ["GET /api/tca/notes/{note_id}/history"]
+console = "listJournalNoteHistory"
+cli = "stonks tca note-history"
+mcp = { limited = "a note's history is a person's own writing, shown on the order page" }
+
+[[capability]]
+id = "tca.quality"
+domain = "tca"
+title = "Monthly execution quality by order type"
+routes = ["GET /api/tca/quality"]
+console = "getExecutionQuality"
+cli = "stonks tca quality"
+mcp = "get_execution_quality"
+
+[[capability]]
 id = "tca.refresh"
 domain = "tca"
 title = "Fill post-trade open and close prices"
