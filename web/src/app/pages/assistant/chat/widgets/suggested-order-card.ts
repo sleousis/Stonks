@@ -77,7 +77,7 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
         <span class="status">{{ statusText() }}</span>
       </header>
       <p class="instrument">
-        <app-side-tag [side]="o.side" />
+        <app-side-tag [side]="o.side" [even]="true" />
         <span class="qty num">{{ qty() }}</span>
         <span class="ticker num">{{ o.ticker }}</span>
         @if (o.instrumentName) {

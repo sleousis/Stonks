@@ -90,3 +90,33 @@ def test_grounded_values_walks_nested_json_and_text():
 @pytest.mark.parametrize("mode", ["off", "flag", "rewrite"])
 def test_modes_parse(mode):
     assert GroundingSettings(mode=mode).mode == mode
+
+
+# ---- CHAT-GRND-12: locale number forms ------------------------------------------
+
+
+def test_extract_reads_locale_number_forms():
+    """CHAT-GRND-12: 1.234,56 and 12,5 read as decimals, 1.234.567 as thousands."""
+    [a, b, c, d] = extract_numbers("Wert 1.234,56 €, Rendite 12,5 %, 1.234.567 Stück, 3\u202f456,7")
+    assert a.value == 1234.56 and a.decimals == 2
+    assert b.value == 12.5 and b.percent
+    assert c.value == 1234567 and c.decimals == 0
+    assert d.value == 3456.7
+
+
+def test_english_grouping_still_wins_for_three_digit_groups():
+    [a] = extract_numbers("1,234 shares")
+    assert a.value == 1234 and a.decimals == 0
+
+
+def test_locale_numbers_ground_against_tool_values():
+    payload = {"value": 1234.56, "ret": 0.125, "shares": 1234567}
+    assert _ok("Der Wert ist 1.234,56 und die Rendite 12,5 %.", payload)
+    assert _ok("1.234.567 Aktien", payload)
+    assert not _ok("Der Wert ist 1.234,99.", payload)
+
+
+def test_an_ambiguous_dot_group_matches_either_reading():
+    """1.234 is 1.234 in English and 1234 in German: either tool value counts."""
+    assert _ok("Kurs 1.234", {"price": 1234})
+    assert _ok("Beta 1.234", {"beta": 1.234})

@@ -60,7 +60,7 @@ Set the tickers the trading run looks at in `[production] universe`, or in the c
 
 Either way works:
 
-- **Studio.** Open **Build a strategy** in the menu (or **New strategy** on Strategies). Pick a starting point, a template such as SMA trend following or Blank rules, type a draft name and click Create draft. The draft has three tabs: Build, Test and Ship.
+- **Studio.** Open **Build a strategy** in the menu (or **New strategy** on Strategies). Pick a starting point, a template such as Ride the trend or Blank rules, type a draft name and click Create draft. The draft has three tabs: Build, Test and Ship.
 - **Catalog.** Pick one of the ready strategies in the Lab, or open **Strategies** and pick an Approved one.
 
 ### 3. Test it in the Lab
