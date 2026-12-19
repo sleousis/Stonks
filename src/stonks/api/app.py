@@ -130,6 +130,9 @@ def create_app(
         svc.backfill.start_hosted()
         # The stream when [streaming] enabled and run_in_app.
         svc.stream_host.start_hosted()
+        # The engine's launcher when [engine] run_in_app: the scheduler and
+        # the console then start the session on a thread of the app.
+        svc.engine_host.start_hosted()
         # Held, parked and queued jobs start after the app serves (CD-57).
         svc.drain.resume_after_start()
         access_watch.start()

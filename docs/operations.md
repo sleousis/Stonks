@@ -420,7 +420,7 @@ Every answer carries an `X-Request-Id` header. The log line `api.request` has th
 
 ### Intraday engine monitoring
 
-The intraday engine runs in its own process. Its monitor writes one `engine_status` row (SQLite migration 044) every `publish_seconds` (15) and when it stops. `GET /metrics` renders it, labelled by `engine` and `source`, never by key or account:
+The intraday engine runs in its own process, or inside `stonks serve` with `[engine] run_in_app`. Its monitor writes one `engine_status` row (SQLite migration 044) every `publish_seconds` (15) and when it stops. `GET /metrics` renders it, labelled by `engine` and `source`, never by key or account:
 
 | Metric | What it tells |
 |---|---|

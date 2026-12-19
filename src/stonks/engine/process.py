@@ -1089,9 +1089,12 @@ def build_engine(
     brokers: Mapping[str, BrokerFactory] | None = None,
     strategies: Mapping[str, Strategy] | None = None,
     write_bars: bool | None = None,
+    bar_sink: Any = None,
 ) -> EngineProcess:
     """An :class:`EngineProcess` from ``[engine]``. One strategy set is
-    shared by every book (each book trades its own listed strategies)."""
+    shared by every book (each book trades its own listed strategies).
+    ``bar_sink`` takes the decision bars instead of ``lake``'s bar store
+    (the app's write lane when the engine runs inside ``stonks serve``)."""
     from stonks.engine.book_checks import (
         check_day_trading,
         check_delayed_quotes,
@@ -1150,7 +1153,7 @@ def build_engine(
     live = runner is not None
     bar_store = None
     if write_bars if write_bars is not None else live:
-        bar_store = getattr(lake, "bar_store", None)
+        bar_store = bar_sink if bar_sink is not None else getattr(lake, "bar_store", None)
     from stonks.engine.status import EngineStatusStore
 
     pnl = None

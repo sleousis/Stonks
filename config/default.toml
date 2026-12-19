@@ -672,6 +672,7 @@ retain_days = 30          # remove day folders older than this (0 keeps all)
 # the engine is turned on and when it starts.
 # The switch is also an admin setting in the console (Intraday and options).
 enabled = false
+run_in_app = false                 # run inside `stonks serve`: reads the lake through the app, writes bars through the lake_write lane
 halt_feed = true                   # live books read exchange halts from the broker (ADV8)
 interval = "1m"
 calendar = "XNYS"
