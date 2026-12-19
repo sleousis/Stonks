@@ -443,6 +443,9 @@ describe('how the install runs', () => {
       vendor_budget: 'Data calls left today',
       deploys: 'Automatic updates',
       mail_domain: 'Mail address setup',
+      signup_email: 'Sign-up email',
+      signup_waiting: 'Accounts waiting',
+      offsite_immutable: 'Locked off-site copy',
       power: 'Power',
     };
     for (const [id, title] of Object.entries(titles)) {

@@ -213,3 +213,22 @@ def test_health_shows_deploy_warnings(runner, workdir):
     flat = " ".join(result.output.split())
     assert "deploys" in flat and "warn" in flat
     assert "failed update" in flat
+
+
+def test_health_fails_when_open_sign_up_cannot_send_mail(runner, workdir, monkeypatch):
+    """REQ-OPS-DEP-24: sign-up set to Open with no mail server fails
+    `stonks health` (exit 1), and trading is not stopped for it: no
+    operational halt opens."""
+    for name in ("STONKS_SMTP_HOST", "STONKS_SMTP_FROM", "STONKS_NOTIFY_PUBLIC_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    config = workdir / "config" / "default.toml"
+    config.write_text(config.read_text() + '\n\n[accounts.signup]\nmode = "open"\n')
+    result = runner.invoke(app, ["health"], env={"COLUMNS": "240"})
+    assert result.exit_code == 1, result.output
+    flat = " ".join(result.output.split())
+    assert "signup_email" in flat and "verification" in flat
+    state = SqliteState(workdir / "data" / "state.sqlite")
+    try:
+        assert state.sql("SELECT id FROM risk_halts WHERE cleared_at IS NULL") == []
+    finally:
+        state.close()

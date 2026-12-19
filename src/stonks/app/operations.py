@@ -209,6 +209,17 @@ def _health_universe(lake: Any, configured: Any, tickers: Sequence[str] | None) 
         return []
 
 
+def with_extra_checks(view: HealthReportView, extra: list[HealthCheckView]) -> HealthReportView:
+    """``view`` plus checks made outside the production report (sign-up
+    mail, the mail domain, deploys). A failing one that is not a warning
+    makes the report unhealthy (REQ-OPS-DEP-24). It was added after the
+    operational halt was decided, so it never opens one."""
+    failed = any(not c.ok and not c.warning for c in extra)
+    return view.model_copy(
+        update={"checks": [*view.checks, *extra], "healthy": view.healthy and not failed}
+    )
+
+
 class OperationsService:
     def __init__(
         self,
@@ -311,15 +322,8 @@ class OperationsService:
         return out
 
     def _with_warnings(self, view: HealthReportView) -> HealthReportView:
-        return view.model_copy(
-            update={
-                "checks": [
-                    *view.checks,
-                    *self.signup_checks(),
-                    *self.mail_domain_checks(),
-                    *self.deploy_checks(),
-                ]
-            }
+        return with_extra_checks(
+            view, [*self.signup_checks(), *self.mail_domain_checks(), *self.deploy_checks()]
         )
 
     def deploy_checks(self) -> list[HealthCheckView]:
@@ -339,20 +343,36 @@ class OperationsService:
         ]
 
     def signup_checks(self, *, email_available: bool | None = None) -> list[HealthCheckView]:
-        """``signup_email`` (open sign-up, REQ-ACCT-SIGNUP-13): warns when
-        sign-up is not closed but account emails can't be sent, and when an
-        account has waited more than 48 hours for approval."""
+        """``signup_email`` (REQ-ACCT-SIGNUP-13, REQ-OPS-DEP-24): fails when
+        an admin set sign-up to Open but no verification mail can go out,
+        and warns when it is unset or Approval (an admin approves new
+        accounts then). ``signup_waiting`` warns when an account has waited
+        more than 48 hours for approval, or the proxy setup looks wrong.
+        Neither opens the operational halt: trading never stops for mail."""
         from stonks.signup.mailer import mailer_from_env
 
         mode = self._ctx.settings.accounts.signup.mode
         works = mailer_from_env().available if email_available is None else email_available
-        problems: list[str] = []
+        checks: list[HealthCheckView] = []
         if mode != "closed" and not works:
-            problems.append(
-                "sign-up is open but this server can't send email (set STONKS_SMTP_HOST,"
-                " STONKS_SMTP_FROM and STONKS_NOTIFY_PUBLIC_BASE_URL); new accounts wait"
-                " for an admin"
-            )
+            set_up = "set STONKS_SMTP_HOST, STONKS_SMTP_FROM and STONKS_NOTIFY_PUBLIC_BASE_URL"
+            if mode == "open":
+                detail = (
+                    "sign-up is set to Open but this server can't send verification email"
+                    f" ({set_up}); new accounts wait for an admin"
+                )
+                checks.append(HealthCheckView(name="signup_email", ok=False, detail=detail))
+            else:
+                detail = (
+                    f"sign-up is not closed but this server can't send email ({set_up});"
+                    " new accounts wait for an admin"
+                )
+                checks.append(
+                    HealthCheckView(name="signup_email", ok=False, detail=detail, warning=True)
+                )
+        else:
+            checks.append(HealthCheckView(name="signup_email", ok=True, detail="ok"))
+        problems: list[str] = []
         cutoff = (datetime.now(UTC) - timedelta(hours=48)).isoformat(timespec="seconds")
         with self._ctx.state() as state:
             waiting = state.sql(
@@ -368,11 +388,13 @@ class OperationsService:
             proxy = PROXY_WATCH.warning()
             if proxy:
                 problems.append(proxy)
-        if not problems:
-            return [HealthCheckView(name="signup_email", ok=True, detail="ok")]
-        return [
-            HealthCheckView(name="signup_email", ok=False, detail="; ".join(problems), warning=True)
-        ]
+        if problems:
+            checks.append(
+                HealthCheckView(
+                    name="signup_waiting", ok=False, detail="; ".join(problems), warning=True
+                )
+            )
+        return checks
 
     def mail_domain_checks(self, *, watch: MailDomainWatch | None = None) -> list[HealthCheckView]:
         """``mail_domain`` (REQ-QUAL-OPEN-26): warns when the domain account

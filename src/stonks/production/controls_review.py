@@ -2,7 +2,8 @@
 
 Once a quarter the admins review the risk controls: every limit in force
 with its value and its last change, the halts that tripped in the quarter,
-and the kill switch drill. An admin signs the review off in the console;
+the kill switch drill, the newest restore test and the soak summary of
+each portfolio that trades real money (business continuity, REQ-OPS-XC-11). An admin signs the review off in the console;
 the sign-off keeps the checklist as it read then (``controls_reviews``,
 append-only). Nothing blocks when a review is late: the reminder is only a
 notification.
@@ -29,6 +30,11 @@ _log = get_logger("stonks.production.controls_review")
 TABLE = "controls_reviews"
 #: How old the newest passing drill may be and still count for the quarter.
 DRILL_MAX_AGE_DAYS = 92
+#: How old the newest passing restore test may be and still count. The
+#: ``restore_drill`` job runs one a month (REQ-OPS-BAK-12).
+RESTORE_MAX_AGE_DAYS = 92
+#: Trading days of each real-money book's soak summary: about a quarter.
+SOAK_DAYS = 63
 
 
 @dataclass(frozen=True)
@@ -61,6 +67,32 @@ class DrillLine:
 
 
 @dataclass(frozen=True)
+class RestoreLine:
+    """The newest restore test (``drills.jsonl``, REQ-OPS-BAK-12)."""
+
+    ran_at: str
+    ok: bool
+    #: ``offsite`` (the bucket) or ``local`` (the newest local backup).
+    source: str
+    duration_seconds: float
+    within_rto: bool
+
+
+@dataclass(frozen=True)
+class SoakLine:
+    """One real-money portfolio's soak summary over the quarter."""
+
+    portfolio_id: str
+    #: The portfolio's name, as people know it.
+    name: str
+    days_observed: int
+    orders: int
+    rejected: int
+    unknown: int
+    findings: list[str] = field(default_factory=list[str])
+
+
+@dataclass(frozen=True)
 class SignOff:
     id: int
     quarter: str
@@ -82,6 +114,12 @@ class Checklist:
     last_drill: DrillLine | None = None
     #: A drill passed within :data:`DRILL_MAX_AGE_DAYS` of the quarter's end.
     drill_current: bool = False
+    #: The newest restore test, any result; ``None``: never run here.
+    last_restore: RestoreLine | None = None
+    #: A restore test passed within :data:`RESTORE_MAX_AGE_DAYS` of the end.
+    restore_current: bool = False
+    #: The soak summary of each portfolio that trades real money.
+    live_books: list[SoakLine] = field(default_factory=list[SoakLine])
     signed_off: SignOff | None = None
 
     def as_dict(self) -> dict[str, Any]:
@@ -187,6 +225,83 @@ def _drill(state: SqliteState, ends: date) -> tuple[DrillLine | None, bool]:
     return last, current
 
 
+def _restore(settings: Any, ends: date) -> tuple[RestoreLine | None, bool]:
+    """The newest restore test and whether one passed recently enough. A
+    missing or unreadable log reads as never run (P49: never crash)."""
+    from stonks.ops.offsite.service import read_drills
+
+    try:
+        rows = read_drills(settings, limit=50)
+    except Exception as exc:
+        _log.warning("controls_review.restore_unread", error=str(exc))
+        return None, False
+    lines: list[RestoreLine] = []
+    for r in rows:
+        try:
+            lines.append(
+                RestoreLine(
+                    ran_at=str(r["started_at"]),
+                    ok=bool(r["ok"]),
+                    source=str(r.get("source", "offsite")),
+                    duration_seconds=float(r.get("duration_seconds", 0.0)),
+                    within_rto=bool(r.get("within_rto", False)),
+                )
+            )
+        except (KeyError, TypeError, ValueError):
+            continue
+    if not lines:
+        return None, False
+    current = False
+    for line in lines:
+        if not line.ok:
+            continue
+        try:
+            ran = datetime.fromisoformat(line.ran_at).date()
+        except ValueError:
+            continue
+        current = 0 <= (ends - ran).days <= RESTORE_MAX_AGE_DAYS
+        break
+    return lines[0], current
+
+
+def _live_books(state: SqliteState, settings: Any, ends: date) -> list[SoakLine]:
+    """The soak summary of each portfolio that trades real money, up to the
+    quarter's end (or today, while it runs)."""
+    from stonks.production.live import real_money
+    from stonks.production.soak import soak_report
+
+    try:
+        ids = real_money.real_money_portfolios(state, settings)
+    except Exception as exc:
+        _log.warning("controls_review.live_books_unread", error=str(exc))
+        return []
+    end = min(ends, datetime.now(UTC).date())
+    names: dict[str, str] = {}
+    if ids and _table(state, "portfolios"):
+        names = {str(r["id"]): str(r["name"]) for r in state.sql("SELECT id, name FROM portfolios")}
+    out: list[SoakLine] = []
+    for pid in ids:
+        name = names.get(pid, pid)
+        try:
+            report = soak_report(state, portfolio_id=pid, days=SOAK_DAYS, end=end)
+        except Exception as exc:
+            _log.warning("controls_review.soak_failed", portfolio_id=pid, error=str(exc))
+            out.append(SoakLine(pid, name, 0, 0, 0, 0, ["the soak summary could not be read"]))
+            continue
+        out.append(
+            SoakLine(
+                portfolio_id=pid,
+                name=name,
+                days_observed=report.days_observed,
+                orders=report.orders,
+                rejected=report.rejected,
+                unknown=report.unknown,
+                findings=list(report.findings),
+            )
+        )
+    return out
+
+
 def latest_sign_off(state: SqliteState, quarter: str) -> SignOff | None:
     if not reviews_enabled(state):
         return None
@@ -209,10 +324,12 @@ def latest_sign_off(state: SqliteState, quarter: str) -> SignOff | None:
 
 def build_checklist(state: SqliteState, base_settings: Any, quarter: str) -> Checklist:
     """The checklist of ``quarter``: limits as they are now, the quarter's
-    trips, the drill and any sign-off."""
+    trips, the drill, the restore test, the real-money books' soak and any
+    sign-off."""
     starts, ends = quarter_bounds(quarter)
     enabled, limits = _limits(state, base_settings)
     last, current = _drill(state, ends)
+    restore, restore_current = _restore(base_settings, ends)
     return Checklist(
         quarter=quarter,
         starts=starts,
@@ -222,6 +339,9 @@ def build_checklist(state: SqliteState, base_settings: Any, quarter: str) -> Che
         trips=_trips(state, starts, ends),
         last_drill=last,
         drill_current=current,
+        last_restore=restore,
+        restore_current=restore_current,
+        live_books=_live_books(state, base_settings, ends),
         signed_off=latest_sign_off(state, quarter),
     )
 
@@ -271,8 +391,9 @@ def send_reminder(state: SqliteState, today: date, publish: Any = None) -> bool:
         title=f"Controls review for {quarter}",
         body=(
             "Check every risk limit and its last change, the halts that tripped this quarter, "
-            "and run the Stop trading drill (stonks halts drill). Then sign the review off on "
-            "the Halts page. Nothing is blocked while it waits."
+            "the newest restore test and the soak of each real-money portfolio, and run the "
+            "Stop trading drill (stonks halts drill). Then sign the review off on the Halts "
+            "page. Nothing is blocked while it waits."
         ),
         audience=Audience.admins(),
         dedupe_key=f"controls_review:{quarter}",
