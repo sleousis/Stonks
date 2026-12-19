@@ -17,6 +17,8 @@ CATALOGS = {
     "/api/catalog/intervals",
     "/api/catalog/asset-classes",
     "/api/connections/providers",
+    # The IB Gateways in the admin's settings: a handful, set by the deploy.
+    "/api/connections/gateways",
     "/api/lab/survival-tests",
     "/api/lab/survival-presets",
     "/api/lab/cost-models",
@@ -59,6 +61,8 @@ CATALOGS = {
     "/api/journal/days",
     # At most 50 saved column mappings per person (the service caps them).
     "/api/statement-imports/mappings",
+    # One row per day of the asked window, at most 366 (the route caps it).
+    "/api/data/quality/days",
 }
 
 #: Record lists that were plain lists before AS-17 (a route with no id in

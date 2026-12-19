@@ -164,6 +164,7 @@ READ_TOOLS = {
     "risk_snapshots",
     "list_intraday_snapshots",
     "get_tca_summary",
+    "get_execution_quality",
     "list_trade_journal",
     "get_order_tca",
     "list_round_trips",
@@ -902,11 +903,16 @@ async def test_wait_for_job_fetches_typed_result(kind, status, result_path, expe
 @pytest.mark.anyio
 async def test_portfolio_summary_resource(mcp):
     resources = (await mcp.list_resources()).resources
-    assert [str(r.uri) for r in resources] == ["stonks://portfolio/summary"]
+    assert {str(r.uri) for r in resources} == {"stonks://portfolio/summary", "stonks://portfolios"}
     read = await mcp.read_resource("stonks://portfolio/summary")
     summary = json.loads(read.contents[0].text)
     assert summary["positions"][0]["ticker"] == "UP.US"
     assert summary["total_value"] > 0
+    assert summary["trading"] == "PAPER"
+    books = json.loads((await mcp.read_resource("stonks://portfolios")).contents[0].text)["items"]
+    assert books[0]["trading"] == "PAPER"
+    by_id = json.loads((await mcp.read_resource(books[0]["uri"])).contents[0].text)
+    assert by_id["positions"] == summary["positions"]
 
 
 @pytest.mark.anyio

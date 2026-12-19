@@ -19,9 +19,11 @@ uv run python -m tools.benchmark all --out benchmark.json   # everything
 uv run python -m tools.benchmark ingest --count 5000  # daily prices ingest
 uv run python -m tools.benchmark bars                 # bar reads, alone and during an ingest
 uv run python -m tools.benchmark risk --positions 100 # risk step, every rule on
+uv run python -m tools.benchmark construction         # orders for one book, 500 tickers, 10 strategies
 uv run python -m tools.benchmark tickets --batch 50   # ticket approval
 uv run python -m tools.benchmark registry --count 10000 --versions 100
 uv run python -m tools.benchmark preview --positions 100 # manual order preview, paper and at a fake broker
+uv run python -m tools.benchmark books-tick --ticks 4      # the tick beside a journal read of 50,000 fills (warns over 10%)
 uv run python -m tools.benchmark rules                # one backtest of two Studio templates
 uv run python -m tools.benchmark tick-full            # 20 strategies, 50 portfolios, 500 tickers
 uv run python -m tools.benchmark reads --clients 20   # reads by 20 signed-in people
@@ -113,6 +115,8 @@ The last two rows are six runs. When ten people never click at the same moment t
 
 The jobs and the requests share one Python process, where one thread runs at a time. Python lets a busy thread keep its turn for 5 ms, so each step of a read waited behind the lab runs: with that setting the ten people waited 3.5 times as long as one person. `[api] switch_interval_ms` (0.2) makes turns shorter. Two threads of pandas work took no longer with it. Shorter still (0.1 and 0.05) was no better. Use a lab worker when many people read while labs run. A GitHub runner has too few cores for this test: its ratio was 6.2, so CI prints the ratio and does not judge it.
 
+**The trading run goes first.** A journal read of a 50,000-fill book is about two seconds of plain Python. Read again and again beside the tick (5 strategies, 5 portfolios, 30 tickers), it took the median tick from 1.37 s to 6.60 s on 2026-12-14 (four pairs, `benchmark books-tick`, with Python's own 5 ms turns). Long books reads now work in 2 ms slices and rest 50 ms between them while a tick runs (`src/stonks/core/give_way.py`), at most 10 s of rest per read and run. With that and the API's 0.2 ms turns the same ticks take 1.31 s alone and 1.30 s beside the read. The read itself then takes about 2.8 s.
+
 ### Load target
 
 Sign-up is open, so the home PC has a written load it must carry (REQ-OPS-PERF-11): **20 people signed in at once, sending 40 requests a second together**. That is each of them opening Today, with its 12 reads, about every 6 seconds.
@@ -139,6 +143,7 @@ Measured on the same PC, best of several runs.
 | Daily prices ingest | 200 tickers, a year of history each | 9.1 s, 45 ms a ticker | 5,000 tickers in under 10 min (REQ-DATA-STORE-16) |
 | Bar read, `GET /api/market/bars` | 1 ticker, 20 years of daily bars, Parquet store | p95 67 ms alone, 132 ms during an ingest | p95 under 0.5 s in both cases (REQ-DATA-STORE-15, REQ-DATA-PERF-3) |
 | Risk step, every rule on | 1 book, 100 positions, 100 orders, 40 rules | 0.15 s | under 1 s (REQ-PORT-RULE-23) |
+| Building orders, every shipped rule on | 1 book, 500 tickers, 10 strategies, slowest of 4 constructors | 0.04 s | under 2 s (REQ-PORT-CON-20) |
 | Ticket approval | 50 tickets a batch, 1,000 already decided | p95 6 ms | p95 under 2 s, broker time excluded (REQ-EXEC-TKT-17) |
 | Registry reads | 500 strategies, 20 versions each | slowest read 3 ms | under 1 s at 10,000 by 100 (REQ-STRAT-LIM-10) |
 | Manual preview, paper | 101 tickers in the lake, 20 previews | p95 0.06 s | p95 under 2 s (REQ-EXEC-MAN-19) |

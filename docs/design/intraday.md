@@ -284,7 +284,9 @@ flowchart LR
 
 `BarQuote` gains four optional fields (`bid`, `ask`, `gap_bars`, `new_session`) that the daily model ignores.
 
-Not yet: the price band collar for intraday limits (the IBKR collar applies). The engine process checks the halts before it routes (section 13) and sends flatten orders through the router.
+**Price band** (`engine/price_collar.py`, REQ-ADV-ROUTER-7). Just before an order is sent, the router runs it through the `price_band` risk rule with the settings the daily trading run uses. The reference is the last bar close, so the tighter `delayed_band_pct` (1%) applies. A market order leaves as a limit and a limit is only tightened. An opening order that the rule refuses, or that it could not check, is rejected. A closing order always goes out. The IBKR collar stays behind it. A book with no risk policy (a replay for research) has no band.
+
+Not yet: the notional and share caps do not act in the engine. The engine process checks the halts before it routes (section 13) and sends flatten orders through the router.
 
 ## 12. Session rules (21.2.4)
 

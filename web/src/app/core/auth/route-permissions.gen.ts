@@ -41,6 +41,7 @@ export type RoutePermission =
   | 'strategy.trial'
   | 'tokens.manage'
   | 'tokens.revoke'
+  | 'trading.stop'
   | 'universe.admin'
   | 'users.manage'
   | 'users.read'
@@ -64,6 +65,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'DELETE /api/calendars/feed': 'data.read',
   'DELETE /api/calendars/push': 'data.read',
   'DELETE /api/connections/{connection_id}': 'connection.manage',
+  'DELETE /api/connections/gateways/{name}': 'connection.manage',
   'DELETE /api/demo': 'data.read',
   'DELETE /api/journal/images/{image_id}': 'portfolio.manage',
   'DELETE /api/notifications/alert-email': 'notifications.self',
@@ -114,6 +116,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/controls-review': 'settings.read',
   'GET /api/data/holds': 'data.read',
   'GET /api/data/jobs': 'data.read',
+  'GET /api/data/quality/days': 'data.read',
   'GET /api/data/quarantine': 'data.read',
   'GET /api/decisions': 'data.read',
   'GET /api/deploy/backup/{job_id}': 'app.restart',
@@ -165,6 +168,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/portfolios/{portfolio_id}/live/rules': 'data.read',
   'GET /api/portfolios/{portfolio_id}/live/stage': 'data.read',
   'GET /api/portfolios/{portfolio_id}/live/stops': 'data.read',
+  'GET /api/portfolios/{portfolio_id}/risk-limits': 'data.read',
   'GET /api/portfolios/{portfolio_id}/shares': 'data.read',
   'GET /api/portfolios/{portfolio_id}/trading-scope': 'data.read',
   'GET /api/portfolios/trading-modes': 'data.read',
@@ -191,6 +195,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/subscriptions': 'data.read',
   'GET /api/subscriptions/notes': 'data.read',
   'GET /api/symbol-changes': 'operations.run',
+  'GET /api/tax/settings/preview': 'portfolio.manage',
   'PATCH /api/assistant/conversations/{conversation_id}': 'data.read',
   'PATCH /api/assistant/conversations/{conversation_id}/queue/{item_id}': 'data.read',
   'PATCH /api/auth/me': 'account.self',
@@ -277,6 +282,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/calendars/refresh': 'operations.run',
   'POST /api/connections/{connection_id}/link': 'portfolio.manage',
   'POST /api/connections/{connection_id}/sync': 'portfolio.manage',
+  'POST /api/connections/gateways': 'connection.manage',
   'POST /api/connections/keys': 'connection.manage',
   'POST /api/connections/portal': 'connection.manage',
   'POST /api/controls-review/sign-off': 'operations.run',
@@ -296,7 +302,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/factors/values/jobs': 'data.read',
   'POST /api/halts/{halt_id}/clear': 'risk.reset',
   'POST /api/halts/{halt_id}/resume': 'killswitch.user',
-  'POST /api/halts/kill': 'killswitch.user',
+  'POST /api/halts/kill': 'trading.stop',
   'POST /api/halts/strategy-stops': 'killswitch.user',
   'POST /api/halts/strategy-stops/{stop_id}/resume': 'killswitch.user',
   'POST /api/health/price-check/run': 'operations.run',
@@ -382,6 +388,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/statement-imports/mappings': 'portfolio.manage',
   'POST /api/statement-imports/preview': 'portfolio.manage',
   'POST /api/statement-imports/symbols': 'portfolio.manage',
+  'POST /api/statements/flags/review': 'operations.run',
   'POST /api/strategies/{strategy_id}/promote': 'strategy.go_live',
   'POST /api/strategies/{strategy_id}/retire': 'strategy.promote',
   'POST /api/strategies/{strategy_id}/review': 'strategy.promote',
@@ -405,6 +412,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/studio/spec/validate': 'lab.run',
   'POST /api/subscriptions': 'paper.manage',
   'POST /api/symbol-changes': 'operations.run',
+  'POST /api/tax/year/rebuild': 'portfolio.manage',
   'POST /api/tca/orders/{client_id}/notes': 'portfolio.manage',
   'POST /api/telegram/link-code': 'notifications.self',
   'POST /api/tickets/{ticket_id}/reject': 'portfolio.trade',
@@ -443,6 +451,8 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'PUT /api/portfolios/{portfolio_id}/live/allocation': 'live.manage',
   'PUT /api/portfolios/{portfolio_id}/live/options/approval': 'live.manage',
   'PUT /api/portfolios/{portfolio_id}/live/stops': 'live.manage',
+  'PUT /api/portfolios/{portfolio_id}/risk-limits': 'paper.manage',
+  'PUT /api/portfolios/{portfolio_id}/status': 'paper.manage',
   'PUT /api/portfolios/{portfolio_id}/trading-scope': 'paper.manage',
   'PUT /api/risk/limits': 'portfolio.manage',
   'PUT /api/screener/screens/{screen_id}/alert': 'notifications.manage',

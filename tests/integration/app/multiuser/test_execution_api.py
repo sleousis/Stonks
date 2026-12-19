@@ -130,7 +130,9 @@ def test_confirm_runs_the_books_risk_rules(client, settings, people):
     r = client.post("/api/planner/confirm", json=body, headers=alice)
     assert r.status_code == 200, r.text
     [ticket] = client.get(f"/api/tickets?portfolio_id={pf}", headers=alice).json()["items"]
-    assert ticket["notional"] <= 0.1 * 10_000.0 + 1e-6
+    # a ticket is worth its size at its limit, and the price band puts the
+    # limit 1% over the close (REQ-PORT-PRE-9)
+    assert ticket["notional"] <= 0.1 * 10_000.0 * 1.01 + 1e-6
     assert ticket["rules"], "the rule that cut the order is on the ticket"
     assert any("risk" in n for n in r.json()["plan"]["notes"])
 

@@ -21,6 +21,7 @@ from stonks.app.part_cursor import PartCursor, park_asked
 from stonks.app.reasons import PersonReason, person_reason
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.principal import Principal
+from stonks.config import SourceLicence
 from stonks.core.interval import Interval
 from stonks.core.progress import plan, step
 from stonks.ingest.key_refusals import KEY_REFUSED_MESSAGE, is_refused
@@ -103,7 +104,8 @@ class IngestRequest(BaseModel):
     indicators: list[str] = []
     #: Chain names (``tvl`` only), e.g. ``ethereum``.
     chains: list[str] = []
-    #: Currency pairs, base then quote (``fx`` only), e.g. ``EURUSD``.
+    #: Currency pairs, base then quote (``fx`` only), e.g. ``EURUSD``. Empty:
+    #: every pair the portfolios need (the ``ingest_fx`` job).
     pairs: list[str] = []
     #: Managers' numeric CIKs (``holdings`` only).
     filers: list[str] = []
@@ -228,6 +230,9 @@ class DataSourceInfo(BaseModel):
     detail: str | None = None
     #: The raw error of a source that failed to load. ``null`` for anyone but admins.
     error_detail: str | None = None
+    #: What the source's licence allows, as ``[sources.<id>] licence`` records
+    #: it (REQ-DATA-SRC-11). ``null`` for anyone but admins.
+    licence: SourceLicence | None = None
 
 
 class IngestService:
@@ -459,6 +464,7 @@ class IngestService:
                     configured=configured,
                     detail=detail,
                     error_detail=raw if admin else None,
+                    licence=getattr(self._ctx.settings.sources, sid).licence if admin else None,
                 )
             )
         return out

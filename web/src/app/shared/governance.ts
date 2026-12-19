@@ -76,18 +76,34 @@ export function followerBooks(
 }
 
 /**
+ * Other people's portfolios that will trade the strategy, one line per follow
+ * mode and stamp, from the go-live report. Counted, never named: nobody sees
+ * another person's portfolios (API-AUTH-18).
+ */
+export function otherBooks(report: GoLiveReport | null): TicketBook[] {
+  return (report?.other_follows ?? []).map((o) => ({
+    name:
+      o.portfolios === 1
+        ? t('1 portfolio of someone else')
+        : t('{count} portfolios of other people', { count: o.portfolios }),
+    mode: modeLabel(o.mode),
+    live: o.live,
+  }));
+}
+
+/**
  * The go-live ticket (UX-03): the strategy, the portfolios that follow it
  * and the broker. `portfolios` null means the list could not be read, an
  * empty list means only the default portfolio follows it once live. Each
  * of your portfolios is listed with its own stamp and follow mode
- * (STRAT-GATE-12). Other people's portfolios are only counted (admins see
- * totals, never other people's books: API-AUTH-18).
+ * (STRAT-GATE-12), and `others` adds the counted lines of everyone else's.
  */
 export function goLiveTicket(
   name: string,
   portfolios: readonly TicketBook[] | null,
   broker: BrokerInfo | null,
   realMoneyBooks = 0,
+  others: readonly TicketBook[] = [],
 ): StatusChangeTicket {
   return {
     kind: t('Approval ticket'),
@@ -112,7 +128,7 @@ export function goLiveTicket(
         ? [{ label: t('Real-money portfolios'), value: String(realMoneyBooks) }]
         : []),
     ],
-    books: portfolios ?? [],
+    books: [...(portfolios ?? []), ...others],
   };
 }
 
@@ -213,7 +229,13 @@ export async function promoteThroughGate<T>(steps: PromotionSteps<T>): Promise<T
     if (steps.broker) {
       broker = brokerRead.status === 'fulfilled' ? brokerRead.value : null;
       const followers = followersRead.status === 'fulfilled' ? followersRead.value : null;
-      ticket = goLiveTicket(name, steps.followers ? followers : [], broker, realBooks(report));
+      ticket = goLiveTicket(
+        name,
+        steps.followers ? followers : [],
+        broker,
+        realBooks(report),
+        otherBooks(report),
+      );
     }
   } finally {
     steps.busy?.(false);

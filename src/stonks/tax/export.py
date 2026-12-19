@@ -8,7 +8,8 @@ covers it), dividends at the ex-date's rate, and an open lot's
 market value at the report day's rate. An amount whose
 currency has no stored rate, or an open lot with no price, is left empty
 (never guessed) and the row's ``gap`` cell says what is missing
-(REQ-BOOKS-TAX-23).
+(REQ-BOOKS-TAX-23). A row converted at an old rate names that rate's day in
+``stale_rate`` (REQ-BOOKS-FX-9).
 
 Every file opens with note rows whose one cell starts with ``#``: that it
 is an estimate and not a filing, the rules it used, the jurisdictions
@@ -26,8 +27,8 @@ from datetime import date
 from typing import Any, Literal
 
 from stonks.core.csv_cells import escape_formula
-from stonks.fx import FxRates
-from stonks.tax.lots import Disposal, OpenLot, TaxSettings
+from stonks.fx import MAX_RATE_AGE_DAYS, FxRates, is_stale
+from stonks.tax.lots import Convert, Disposal, OpenLot, TaxSettings
 from stonks.tax.regimes import regime, registered_regimes
 
 #: The first note of every tax file and the ``notice`` of every tax view.
@@ -61,6 +62,8 @@ GAINS_COLUMNS = (
     "cost_fx_date",
     "matching",
     "gap",
+    "asset_class",
+    "stale_rate",
 )
 
 DIVIDEND_COLUMNS = (
@@ -78,6 +81,8 @@ DIVIDEND_COLUMNS = (
     "net_base",
     "fx_date",
     "gap",
+    "source_country",
+    "stale_rate",
 )
 
 
@@ -106,6 +111,7 @@ OPEN_LOT_COLUMNS = (
     "value_fx_date",
     "matching",
     "gap",
+    "stale_rate",
 )
 
 
@@ -118,6 +124,8 @@ class DividendEvent:
     #: Cash credited after withholding.
     net: float
     currency: str | None
+    #: ISO alpha-2 code of the country that withheld the tax, when known.
+    country: str | None = None
 
     @property
     def gross(self) -> float:
@@ -129,7 +137,8 @@ class DividendEvent:
 
 
 def _money(value: float | None) -> str:
-    return "" if value is None else f"{value:.2f}"
+    # + 0.0 turns a rounded -0.0 into 0.0
+    return "" if value is None else f"{round(value, 2) + 0.0:.2f}"
 
 
 def _rate_day(fx: FxRates, ccy: str, base: str, day: date) -> str:
@@ -143,10 +152,15 @@ def _qty(value: float) -> str:
 
 
 def gains_rows(
-    disposals: Iterable[Disposal], year: int, base: str, fx: FxRates
+    disposals: Iterable[Disposal],
+    year: int,
+    base: str,
+    fx: FxRates,
+    asset_classes: Mapping[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """One row per disposal realized in ``year``, oldest first. A pooled cost
-    is converted at many days, so its ``cost_fx_date`` stays empty."""
+    is converted at many days, so its ``cost_fx_date`` stays empty.
+    ``asset_classes`` names each known ticker's class."""
 
     def to_base(amount: float, currency: str | None, day: date) -> float | None:
         return fx.convert(amount, currency or base, base, day)
@@ -166,7 +180,7 @@ def gains_rows(
             else proceeds_base - cost_base + wash_base
         )
         cost_needs = [(p.currency or base, p.day) for p in d.cost_parts] or [(ccy, d.purchase_day)]
-        gap = fx_gap(fx, base, *cost_needs, (ccy, d.sale_day), (ccy, d.disposed))
+        needs = [*cost_needs, (ccy, d.sale_day), (ccy, d.disposed)]
         rows.append(
             {
                 "ticker": d.ticker,
@@ -194,7 +208,9 @@ def gains_rows(
                     "" if pooled or d.mixed_currencies else _rate_day(fx, ccy, base, d.purchase_day)
                 ),
                 "matching": d.matching,
-                "gap": gap,
+                "gap": fx_gap(fx, base, *needs),
+                "asset_class": (asset_classes or {}).get(d.ticker, ""),
+                "stale_rate": stale_rate(fx, base, *needs),
             }
         )
     return rows
@@ -232,11 +248,12 @@ def open_lot_rows(
         if cost_base is not None and value_base is not None:
             gain_base = value_base - cost_base if lot.kind == "long" else cost_base - value_base
         starts = lot.long_term_on()
+        needs = [(p.currency or base, p.day) for p in lot.cost_parts] or [(ccy, lot.acquired)]
         if price is None:
             gap = f"no price on or before {as_of.isoformat()}"
         else:
-            cost_needs = [(p.currency or base, p.day) for p in lot.cost_parts]
-            gap = fx_gap(fx, base, *(cost_needs or [(ccy, lot.acquired)]), (ccy, as_of))
+            needs.append((ccy, as_of))
+            gap = fx_gap(fx, base, *needs)
         rows.append(
             {
                 "ticker": lot.ticker,
@@ -265,6 +282,7 @@ def open_lot_rows(
                 "cost_fx_date": ("" if pooled or mixed else _rate_day(fx, ccy, base, lot.acquired)),
                 "value_fx_date": "" if value is None else _rate_day(fx, ccy, base, as_of),
                 "gap": gap,
+                "stale_rate": stale_rate(fx, base, *needs),
             }
         )
     return rows
@@ -299,9 +317,67 @@ def dividend_rows(
                 "net_base": _money(conv(e.net)),
                 "fx_date": _rate_day(fx, ccy, base, e.ex_date),
                 "gap": fx_gap(fx, base, (ccy, e.ex_date)),
+                "source_country": e.country or "",
+                "stale_rate": stale_rate(fx, base, (ccy, e.ex_date)),
             }
         )
     return rows
+
+
+@dataclass(frozen=True)
+class CountryWithholding:
+    """A year's dividends from one source country, in the base currency
+    (REQ-BOOKS-TAX-20)."""
+
+    #: ISO alpha-2 code, ``None`` for dividends whose country is not known.
+    country: str | None
+    gross: float
+    withholding: float
+    dividends: int
+    #: Dividends left out for want of an FX rate.
+    unconverted: int
+
+
+def withholding_by_country(
+    events: Iterable[DividendEvent], year: int, base: str, convert: Convert
+) -> list[CountryWithholding]:
+    """What each source country withheld in ``year``, by code, the unknown
+    country last. ``convert`` gives an amount in ``base``."""
+    sums: dict[str | None, list[float]] = {}
+    for e in events:
+        if e.ex_date.year != year:
+            continue
+        row = sums.setdefault(e.country, [0.0, 0.0, 0, 0])
+        gross = convert(e.gross, e.currency or base, e.ex_date)
+        held = convert(e.withholding, e.currency or base, e.ex_date)
+        if gross is None or held is None:
+            row[3] += 1
+            continue
+        row[0] += gross
+        row[1] += held
+        row[2] += 1
+    return [
+        CountryWithholding(country, g, w, int(n), int(missing))
+        for country, (g, w, n, missing) in sorted(
+            sums.items(), key=lambda kv: (kv[0] is None, kv[0] or "")
+        )
+    ]
+
+
+def withholding_note(countries: Sequence[CountryWithholding], base: str) -> str | None:
+    """The note row with each country's withholding, or ``None`` without
+    dividends."""
+    if not countries:
+        return None
+    parts = [
+        f"{c.country or 'country not known'} {c.withholding:.2f}"
+        + (f" ({c.unconverted} left out, no FX rate)" if c.unconverted else "")
+        for c in countries
+    ]
+    return (
+        f"# Tax withheld by source country, in {base}: {', '.join(parts)}. "
+        "A tax treaty may let you claim some of it back or as a credit."
+    )
 
 
 def fx_gap(fx: FxRates, base: str, *needs: tuple[str, date]) -> str:
@@ -310,6 +386,19 @@ def fx_gap(fx: FxRates, base: str, *needs: tuple[str, date]) -> str:
         if fx.convert(1.0, ccy, base, day) is None:
             return f"no FX rate from {ccy} to {base} on {day.isoformat()}"
     return ""
+
+
+def stale_rate(fx: FxRates, base: str, *needs: tuple[str, date]) -> str:
+    """The oldest rate past its limit behind a row: its currency and day."""
+    old = [
+        (used, ccy)
+        for ccy, day in needs
+        if (used := fx.rate_day(ccy, base, day)) is not None and is_stale(used, day)
+    ]
+    if not old:
+        return ""
+    used, ccy = min(old)
+    return f"{ccy} to {base} rate of {used.isoformat()}"
 
 
 def supported_notice() -> str:
@@ -350,9 +439,11 @@ def file_notes(
     rows: Sequence[Mapping[str, Any]],
     *,
     period: str,
+    extra: Sequence[str] = (),
 ) -> list[str]:
     """The note rows on top of a tax file: estimate, rules, supported
-    jurisdictions and the count of rows with a missing amount."""
+    jurisdictions, the count of rows with a missing amount, the count at an
+    old rate when there are any, then ``extra`` (each starts with ``#``)."""
     rules = regime(settings.jurisdiction)
     lots = (
         "specific lots you picked" if settings.lot_method == "specific" else "oldest first (FIFO)"
@@ -368,18 +459,29 @@ def file_notes(
     parts.append(rules.coverage)
     if rules.exemption and kind in ("gains", "open_lots"):
         parts.append(rules.exemption)
+    if rules.crypto_rule and kind == "gains":
+        parts.append(rules.crypto_rule)
     if rules.dividend_contribution and kind == "dividends":
-        parts.append(rules.dividend_contribution)
+        domicile = "domiciled" if settings.domicile == "domiciled" else "non-domiciled"
+        parts.append(f"Owner: {domicile}. {rules.dividend_contribution}")
     if rules.adviser_note:
         parts.append(rules.adviser_note)
     missing = sum(1 for r in rows if r.get("gap"))
     count = f"{missing} row has" if missing == 1 else f"{missing} rows have"
+    old = sum(1 for r in rows if r.get("stale_rate"))
+    stale = [
+        f"# {f'{old} row uses' if old == 1 else f'{old} rows use'} an FX rate more than "
+        f"{MAX_RATE_AGE_DAYS} business days older than the day it converts. The stale_rate "
+        "column names its date."
+    ]
     return [
         f"# {ESTIMATE_NOTICE}",
         "# " + " ".join(parts),
         f"# {supported_notice()}",
         f"# {count} a missing amount (no price or no FX rate on a needed day). "
         "Those cells are empty and the gap column says why. Amounts are never guessed.",
+        *(stale if old else []),
+        *extra,
     ]
 
 

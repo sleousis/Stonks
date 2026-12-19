@@ -26,7 +26,9 @@ week raises an alert and never changes the stage.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Literal, cast, get_args
 
 from stonks.accounts.audit import AuditLog
@@ -110,6 +112,36 @@ def real_money_books(state: SqliteState, strategy_id: str | None = None) -> int:
     return int(rows[0]["n"]) if rows else 0
 
 
+@dataclass(frozen=True)
+class OtherFollows:
+    """Other people's portfolios that trade a strategy, counted by follow
+    mode and by whether their orders are real money. Never whose they are."""
+
+    mode: str
+    live: bool
+    portfolios: int
+
+
+def other_follows(state: SqliteState, strategy_id: str, user_id: str) -> list[OtherFollows]:
+    """The active portfolios of everyone but ``user_id`` whose enabled follow
+    of ``strategy_id`` places orders (an alerts-only follow trades nothing),
+    real money first (REQ-STRAT-GATE-12). Counts only: nobody sees another
+    person's portfolios by name (REQ-API-AUTH-18)."""
+    stage = "p.live_stage" if stages_enabled(state) else "NULL"
+    marks = ", ".join("?" * len(REAL_MONEY))
+    rows = state.sql(
+        "SELECT s.mode AS mode,"
+        f" (s.mode != 'paper' AND COALESCE({stage}, '') IN ({marks})) AS live,"
+        " COUNT(DISTINCT p.id) AS n"
+        " FROM portfolios p JOIN subscriptions s ON s.portfolio_id = p.id"
+        " WHERE p.status = 'active' AND p.owner_id != ? AND s.strategy_id = ?"
+        " AND s.enabled = 1 AND s.mode != 'notify'"
+        " GROUP BY 1, 2 ORDER BY 2 DESC, 1",
+        [*sorted(REAL_MONEY), user_id, strategy_id],
+    )
+    return [OtherFollows(str(r["mode"]), bool(r["live"]), int(r["n"])) for r in rows]
+
+
 def get_stage(state: SqliteState, portfolio_id: str) -> LiveStage:
     """The portfolio's stage (``sim_paper`` for an unknown portfolio or a
     state DB before migration 037)."""
@@ -130,6 +162,31 @@ def stage_history(state: SqliteState, portfolio_id: str, limit: int = 100) -> li
         [portfolio_id, limit],
     )
     return [_change(r) for r in rows]
+
+
+def stage_timeline(state: SqliteState, portfolio_id: str) -> Callable[[datetime], LiveStage]:
+    """The stage the portfolio stood on at a moment, from its logged
+    changes. A change counts from its own second on."""
+    changes = [
+        (_moment(c.created_at), c) for c in reversed(stage_history(state, portfolio_id, 10_000))
+    ]
+    current = get_stage(state, portfolio_id)
+
+    def at(when: datetime) -> LiveStage:
+        stage = changes[0][1].from_stage if changes else current
+        for moment, change in changes:
+            if moment > when:
+                break
+            stage = change.to_stage
+        return stage
+
+    return at
+
+
+def _moment(text: str) -> datetime:
+    at = datetime.fromisoformat(text)
+    at = at.replace(tzinfo=UTC) if at.tzinfo is None else at.astimezone(UTC)
+    return at.replace(microsecond=0)
 
 
 def change_stage(

@@ -292,6 +292,11 @@ _INSIDER_NATURAL_KEY_SQL = """md5(concat_ws(chr(31),
 ))"""
 
 
+#: A day's FX rate settles this many days after it: a revision seen later is
+#: kept, but a past figure does not move to it (REQ-BOOKS-FX-8).
+FX_SETTLE_DAYS = 7
+
+
 # NULL-safe natural key for filed_fact_versions (period_start is NULL for
 # a figure at one instant). MUST stay identical to the comment in
 # migrations_duckdb/033_filed_fact_versions.sql.
@@ -500,6 +505,13 @@ def is_lock_conflict(exc: BaseException) -> bool:
     if "file is already open in" in text or "being used by another process" in text:
         return True
     return "lock" in text and ("conflicting" in text or "could not set" in text)
+
+
+#: A flag ``f`` and its review ``r``: the same finding with the same figures.
+_REVIEWED = (
+    "r.ticker = f.ticker AND r.period_end = f.period_end AND r.frequency = f.frequency"
+    " AND r.check_id = f.check_id AND r.detail = coalesce(f.detail, '')"
+)
 
 
 class DuckDBLake:
@@ -1176,6 +1188,13 @@ class DuckDBLake:
         if not self._has_table(_writes.TABLE):
             return pd.DataFrame(columns=["ticker", "interval", "source", "run_id"])
         return _writes.last_writes(self.con, list(tickers))
+
+    def newest_bars_by_market(self, sources: Sequence[str]) -> dict[str, date]:
+        """Per market (the ticker's exchange code), the day of the newest
+        daily bar any of ``sources`` wrote (REQ-DATA-LOSS-2)."""
+        if not self._has_table(_writes.TABLE):
+            return {}
+        return _writes.newest_by_market(self.con, list(sources))
 
     # ---- restores (migration 031) ---------------------------------------------
 
@@ -2076,6 +2095,112 @@ class DuckDBLake:
         ).fetchdf()
         return _dates_to_python(df, ("period_end",))
 
+    def statement_flags_page(
+        self,
+        *,
+        ticker: str | None = None,
+        severity: str | None = None,
+        include_reviewed: bool = False,
+        limit: int,
+        offset: int = 0,
+    ) -> tuple[pd.DataFrame, int]:
+        """One page of audit flags with their review (``review_reason,
+        reviewed_by, reviewed_at``), ordered as :meth:`get_statement_flags`,
+        and how many there are. Reviewed ones only with
+        ``include_reviewed`` (REQ-DATA-QUAL-17)."""
+        where, params = ["TRUE"], []
+        if ticker is not None:
+            where.append("f.ticker = ?")
+            params.append(ticker)
+        if severity is not None:
+            where.append("f.severity = ?")
+            params.append(severity)
+        if not include_reviewed:
+            where.append("r.ticker IS NULL")
+        source = (
+            f"FROM statement_flags f LEFT JOIN statement_flag_reviews r ON {_REVIEWED}"
+            f" WHERE {' AND '.join(where)}"
+        )
+        row = self.con.execute(f"SELECT count(*) {source}", params).fetchone()
+        df = self.con.execute(
+            "SELECT f.*, r.reason AS review_reason, r.reviewed_by, r.reviewed_at"
+            f" {source} ORDER BY f.ticker, f.period_end, f.frequency, f.check_id LIMIT ? OFFSET ?",
+            [*params, int(limit), int(offset)],
+        ).fetchdf()
+        return _dates_to_python(df, ("period_end",)), int(row[0]) if row else 0
+
+    def review_statement_flag(
+        self,
+        ticker: str,
+        period_end: date,
+        frequency: str,
+        check_id: str,
+        *,
+        by: str,
+        reason: str,
+        at: datetime | None = None,
+    ) -> dict[str, Any]:
+        """Mark one flag as reviewed, with who and why, and return it with
+        its review. Reviewing it again replaces the reason. The caller checks
+        the person is an admin and writes the audit row. Raises ``KeyError``
+        when the audit holds no such flag."""
+        key = [ticker, period_end, frequency, check_id]
+        stamp = at if at is not None else datetime.now(UTC).replace(tzinfo=None)
+        done = self.con.execute(
+            "INSERT OR REPLACE INTO statement_flag_reviews"
+            " SELECT ticker, period_end, frequency, check_id, coalesce(detail, ''), ?, ?, ?"
+            " FROM statement_flags"
+            " WHERE ticker = ? AND period_end = ? AND frequency = ? AND check_id = ?",
+            [reason, by, stamp, *key],
+        ).fetchone()
+        if not done or not done[0]:
+            raise KeyError(key)
+        df = self.con.execute(
+            "SELECT f.*, r.reason AS review_reason, r.reviewed_by, r.reviewed_at"
+            f" FROM statement_flags f JOIN statement_flag_reviews r ON {_REVIEWED}"
+            " WHERE f.ticker = ? AND f.period_end = ? AND f.frequency = ? AND f.check_id = ?",
+            key,
+        ).fetchdf()
+        return _dates_to_python(df, ("period_end",)).to_dict("records")[0]
+
+    def quality_days(self, since: date) -> pd.DataFrame:
+        """What the price checks found from ``since`` on (REQ-DATA-QUAL-15),
+        long form ``(day, kind, code, n)``. ``set_aside`` counts the bars a
+        check kept out by reason, plus one ``code = NULL`` row with the bars
+        themselves (a bar can have several reasons). ``warning`` counts the
+        series warnings of that day's ingest runs by code."""
+        start = datetime.combine(since, datetime.min.time())
+        return _dates_to_python(
+            self.con.execute(
+                """
+                WITH aside AS (
+                    SELECT CAST(quarantined_at AS DATE) AS day, reasons
+                      FROM quarantined_bars WHERE quarantined_at >= ?
+                ), runs AS (
+                    SELECT CAST(started_at AS DATE) AS day,
+                           json_extract(quality_json, '$.warnings') AS warnings
+                      FROM ingest_runs WHERE started_at >= ? AND quality_json IS NOT NULL
+                ), warned AS (
+                    SELECT day, warnings, unnest(json_keys(warnings)) AS code
+                      FROM runs WHERE json_type(warnings) = 'OBJECT'
+                )
+                SELECT day, 'set_aside' AS kind, NULL AS code, count(*) AS n
+                  FROM aside GROUP BY day
+                UNION ALL
+                SELECT day, 'set_aside', code, count(*)
+                  FROM (SELECT day, unnest(string_split(reasons, ',')) AS code FROM aside)
+                 WHERE code <> '' GROUP BY day, code
+                UNION ALL
+                SELECT day, 'warning', code,
+                       sum(CAST(json_extract(warnings, '$."' || code || '"') AS BIGINT))
+                  FROM warned GROUP BY day, code
+                ORDER BY day DESC, kind, code NULLS FIRST
+                """,
+                [start, start],
+            ).fetchdf(),
+            ("day",),
+        )
+
     def get_bond_yields(self, ticker: str, *, as_of: Any = None) -> pd.DataFrame:
         """Yield history (``date, yield_to_maturity, clean_price``) for a
         bond ``ticker``, oldest first. With ``as_of`` set, only rows dated
@@ -2383,6 +2508,7 @@ class DuckDBLake:
     )
     _DEFI_TVL_COLS = ("chain", "observation_date", "tvl_usd", "source")
     _FX_RATE_COLS = ("base_currency", "quote_currency", "observation_date", "rate", "source")
+    _FX_RATE_PK = ("base_currency", "quote_currency", "observation_date")
     _BORROW_RATE_COLS = (
         "ticker",
         "as_of",
@@ -2928,57 +3054,80 @@ class DuckDBLake:
         return count
 
     def _record_macro_versions(self, df: pd.DataFrame, known_at: datetime) -> None:
+        """The macro rows just upserted, in ``macro_indicators_versions``."""
+        self._record_observation_versions(
+            df,
+            table="macro_indicators",
+            cols=self._MACRO_INDICATOR_COLS,
+            pk=_MACRO_PK,
+            known_at=known_at,
+            narrow="indicator",
+        )
+
+    def _record_observation_versions(
+        self,
+        df: pd.DataFrame,
+        *,
+        table: str,
+        cols: tuple[str, ...],
+        pk: tuple[str, ...],
+        known_at: datetime,
+        narrow: str,
+    ) -> None:
         """Append the current row of each upserted observation to
-        ``macro_indicators_versions`` unless it equals the version known at
+        ``<table>_versions`` unless it equals the version known at
         ``known_at``. A version already stamped ``known_at`` is replaced.
+        ``pk`` holds an ``observation_date``. ``narrow`` is the key column
+        that limits the versions read to the series in ``df``.
 
         A stamp older than an observation's newest version (a replay or a
         backfill) lands in its place in time, and the current row goes back
         to the newest version, so the current table stays the latest view."""
-        cols = self._MACRO_INDICATOR_COLS
+        versions = f"{table}_versions"
+        key = ", ".join(pk)
         same_key = " AND ".join(
             f"k.{c} = t.{c}"
             if c != "observation_date"
             else "CAST(k.observation_date AS DATE) = t.observation_date"
-            for c in _MACRO_PK
+            for c in pk
         )
         unchanged = " AND ".join(f"v.{c} IS NOT DISTINCT FROM t.{c}" for c in cols)
-        keys = _last_per_key(pd.DataFrame(df[list(_MACRO_PK)]), _MACRO_PK)
+        keys = _last_per_key(pd.DataFrame(df[list(pk)]), pk)
         with self._registered(keys, "_keys"):
             self.con.execute(
-                "DELETE FROM macro_indicators_versions t WHERE t.known_at = ?"
+                f"DELETE FROM {versions} t WHERE t.known_at = ?"
                 f" AND EXISTS (SELECT 1 FROM _keys k WHERE {same_key})",
                 [known_at],
             )
             self.con.execute(
                 f"""
-                INSERT INTO macro_indicators_versions ({", ".join(cols)}, known_at)
+                INSERT INTO {versions} ({", ".join(cols)}, known_at)
                 SELECT {", ".join(f"t.{c}" for c in cols)}, CAST(? AS TIMESTAMP)
-                  FROM macro_indicators t
+                  FROM {table} t
                  WHERE EXISTS (SELECT 1 FROM _keys k WHERE {same_key})
                    AND NOT EXISTS (
                         SELECT 1
                           FROM (SELECT *, row_number() OVER (
-                                    PARTITION BY country_iso, indicator, observation_date
+                                    PARTITION BY {key}
                                     ORDER BY known_at DESC) AS rn
-                                  FROM macro_indicators_versions
-                                 WHERE indicator IN (SELECT DISTINCT indicator FROM _keys)
+                                  FROM {versions}
+                                 WHERE {narrow} IN (SELECT DISTINCT {narrow} FROM _keys)
                                    AND known_at <= CAST(? AS TIMESTAMP)) v
                          WHERE v.rn = 1 AND {unchanged})
                 """,
                 [known_at, known_at],
             )
-            values = [c for c in cols if c not in _MACRO_PK]
+            values = [c for c in cols if c not in pk]
             self.con.execute(
                 f"""
-                UPDATE macro_indicators t
+                UPDATE {table} t
                    SET {", ".join(f"{c} = n.{c}" for c in values)}
                   FROM (SELECT * FROM (
                             SELECT *, row_number() OVER (
-                                       PARTITION BY country_iso, indicator, observation_date
+                                       PARTITION BY {key}
                                        ORDER BY known_at DESC) AS rn
-                              FROM macro_indicators_versions
-                             WHERE indicator IN (SELECT DISTINCT indicator FROM _keys))
+                              FROM {versions}
+                             WHERE {narrow} IN (SELECT DISTINCT {narrow} FROM _keys))
                          WHERE rn = 1 AND known_at > CAST(? AS TIMESTAMP)) n
                  WHERE {same_key.replace("k.", "n.")}
                    AND EXISTS (SELECT 1 FROM _keys k WHERE {same_key})
@@ -3025,25 +3174,44 @@ class DuckDBLake:
         ).fetchdf()
         return _dates_to_python(df, ("observation_date",))
 
-    def upsert_fx_rates(self, df: pd.DataFrame) -> int:
+    def upsert_fx_rates(self, df: pd.DataFrame, *, known_at: datetime | None = None) -> int:
         """Upsert daily FX rates keyed by ``(base_currency, quote_currency,
-        observation_date)``. Last write wins, so a re-run is a no-op."""
-        return self._upsert(
-            df,
-            table="fx_rates",
-            cols=self._FX_RATE_COLS,
-            pk=("base_currency", "quote_currency", "observation_date"),
-        )
+        observation_date)``. A re-run is a no-op. A revision overwrites the
+        current row, and every change is also kept in ``fx_rates_versions``
+        (DuckDB 033), stamped ``known_at`` (now, in naive UTC, by default),
+        so a past figure keeps the rate it was made with (REQ-BOOKS-FX-8)."""
+        if df.empty:
+            return 0
+        stamp = known_at if known_at is not None else datetime.now(UTC).replace(tzinfo=None)
+        with self.transaction():
+            count = self._upsert(df, table="fx_rates", cols=self._FX_RATE_COLS, pk=self._FX_RATE_PK)
+            self._record_observation_versions(
+                df,
+                table="fx_rates",
+                cols=self._FX_RATE_COLS,
+                pk=self._FX_RATE_PK,
+                known_at=stamp,
+                narrow="base_currency",
+            )
+        return count
 
     def get_fx_rates(
         self,
         currencies: Any = None,
         *,
         end: Any = None,
+        known_at: datetime | None = None,
     ) -> pd.DataFrame:
         """Stored FX rates (``base_currency, quote_currency,
         observation_date, rate``), oldest first. ``currencies`` keeps pairs
-        whose both legs are in it; ``end`` keeps days on or before it."""
+        whose both legs are in it; ``end`` keeps days on or before it.
+
+        By default each day reads its settled rate (REQ-BOOKS-FX-8): the
+        latest version seen within :data:`FX_SETTLE_DAYS` days of the day,
+        else the first one seen, so a later revision never moves a past
+        value. With ``known_at`` (naive UTC, or aware) it reads what was
+        stored at that time, and leaves out days first seen later. A row
+        with no version counts as seen on its day."""
         clauses: list[str] = []
         params: list[Any] = []
         if currencies is not None:
@@ -3054,10 +3222,36 @@ class DuckDBLake:
             clauses.append("observation_date <= ?")
             params.append(_as_calendar_date(end))
         where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        if known_at is None:
+            chosen = (
+                "COALESCE(arg_max(rate, known_at) FILTER (known_at <"
+                f" observation_date + INTERVAL {FX_SETTLE_DAYS + 1} DAY), arg_min(rate, known_at))"
+            )
+            picked: list[Any] = []
+            unseen, after = "c.rate", []
+        else:
+            stamp = known_at.astimezone(UTC).replace(tzinfo=None) if known_at.tzinfo else known_at
+            chosen = "arg_max(rate, known_at) FILTER (known_at <= CAST(? AS TIMESTAMP))"
+            picked = [stamp]
+            unseen = "CASE WHEN c.observation_date <= CAST(? AS TIMESTAMP) THEN c.rate END"
+            after = [stamp]
         df = self.con.execute(
-            "SELECT base_currency, quote_currency, observation_date, rate FROM fx_rates"
-            f"{where} ORDER BY observation_date",
-            params,
+            f"""
+            SELECT * FROM (
+                SELECT c.base_currency, c.quote_currency, c.observation_date,
+                       CASE WHEN v.versions IS NULL THEN {unseen} ELSE v.rate END AS rate
+                  FROM (SELECT * FROM fx_rates{where}) c
+                  LEFT JOIN (SELECT base_currency, quote_currency, observation_date,
+                                    {chosen} AS rate, count(*) AS versions
+                               FROM fx_rates_versions{where}
+                              GROUP BY base_currency, quote_currency, observation_date) v
+                    ON v.base_currency = c.base_currency
+                   AND v.quote_currency = c.quote_currency
+                   AND v.observation_date = c.observation_date)
+             WHERE rate IS NOT NULL
+             ORDER BY observation_date
+            """,
+            [*after, *params, *picked, *params],
         ).fetchdf()
         return _dates_to_python(df, ("observation_date",))
 

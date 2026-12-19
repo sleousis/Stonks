@@ -20,6 +20,7 @@ import { SystemService } from '../../api/system.service';
 import { SessionService } from '../../core/auth/session.service';
 import { formatAgo } from '../../core/format/format';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { keepLoaded } from '../../shared/ui/data-table/keep-latest';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { StatTile } from '../../shared/ui/stat-tile';
@@ -39,8 +40,6 @@ import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const FALLBACK_INTERVALS = [{ code: '1d', is_intraday: false, seconds: 86_400 }];
-/** Daily series read for the freshness lead; more than this says "Of the first". */
-const FRESHNESS_LIMIT = 500;
 
 /**
  * The price data we hold and how fresh it is, plus data updates. The page owns the
@@ -88,19 +87,15 @@ export class DataPage {
 
   private readonly search = viewChild(InstrumentSearch);
 
-  /** Every daily series, for the freshness lead. */
-  protected readonly daily = resource({
-    loader: () => this.market.coverage({ interval: '1d', limit: FRESHNESS_LIMIT }),
+  /** How many tickers are fresh: one small answer, never the whole list (REQ-DATA-PERF-1). */
+  protected readonly daily = resource({ loader: () => this.market.priceFreshness() });
+  private readonly lead = keepLoaded(this.daily);
+  protected readonly freshness = computed(() => {
+    const counts = this.lead();
+    return counts ? priceFreshnessLine(counts) : null;
   });
-  protected readonly freshness = computed(() =>
-    this.daily.hasValue()
-      ? priceFreshnessLine(this.daily.value().items, this.daily.value().total)
-      : null,
-  );
   /** A fresh install: no daily price is stored. */
-  protected readonly empty = computed(
-    () => this.daily.hasValue() && this.daily.value().total === 0,
-  );
+  protected readonly empty = computed(() => this.lead()?.stored === 0);
   /** What our data holds back, and the tickers the reader's portfolios hold. */
   protected readonly holds = signal<DataHoldsView | null>(null);
   protected readonly liveTickers = computed(
@@ -144,7 +139,7 @@ export class DataPage {
         ? ` ${t('An update of {what} is running now.', { what: kindLabel(last.kind).toLowerCase() })}`
         : '';
     if (fresh) return fresh + running;
-    if (this.daily.hasValue()) {
+    if (this.empty()) {
       return `${t('No daily prices stored yet.')} ${t(this.hints.firstLoad())}${running}`;
     }
     if (!last) return t('The price data we hold, how fresh it is, and the updates that fill it.');

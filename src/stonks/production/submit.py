@@ -50,7 +50,9 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Literal
 
+from stonks.accounts.retirement import exiting_strategies
 from stonks.core.clock import SYSTEM_CLOCK, Clock, today
+from stonks.core.corporate_actions import CorporateActions
 from stonks.core.options import is_option_id
 from stonks.core.progress import counted
 from stonks.core.protocols import Broker
@@ -74,12 +76,14 @@ from stonks.production.halts import active_halts
 from stonks.production.live.checks import CheckResult, Publish, submit_gate
 from stonks.production.live.gap import gap_limit, is_opening, preopen_holds
 from stonks.production.live.settings import LiveSettings
+from stonks.production.ownership import owned_positions
 from stonks.production.submit_combos import (
     held_by_unknown,
     no_answer_reason,
     send_combo,
     split_combos,
 )
+from stonks.production.tca import record_arrival_quote
 from stonks.production.tickets import (
     Ticket,
     due_tickets,
@@ -96,6 +100,8 @@ _log = get_logger("stonks.production.submit")
 
 #: Opens the broker a portfolio trades through.
 BrokerOpener = Callable[[str], Broker]
+#: The splits and dividends of some tickers, ``None`` when unknown now.
+ActionsFor = Callable[[Sequence[str]], CorporateActions | None]
 
 PortfolioSubmitStatus = Literal["ok", "partial", "skipped", "error"]
 
@@ -148,6 +154,7 @@ def submit_tickets(
     risk: RiskPolicy | None = None,
     live: LiveSettings | None = None,
     publish: Publish | None = None,
+    actions_for: ActionsFor | None = None,
 ) -> SubmitResult:
     """Send every approved ticket inside its window (of ``portfolio_id``
     when given). Never raises for one portfolio's broker.
@@ -156,10 +163,11 @@ def submit_tickets(
     portfolio's own and its owner's limits tighten it, and its
     ``price_band`` sets the gap check. ``live``: ``[production.live]`` for
     the submit gate. ``publish``: where alerts go (the configured router by
-    default)."""
+    default). ``actions_for``: the splits of the tickers a portfolio owns, so
+    a split day is no drift at the gate (REQ-EXEC-REC-13)."""
     from stonks.options.live.notices import option_ticket_notices
 
-    run = _Run(risk=risk, live=live or LiveSettings(), publish=publish)
+    run = _Run(risk=risk, live=live or LiveSettings(), publish=publish, actions_for=actions_for)
     with option_ticket_notices(state, publish):
         return _submit_all(state, open_broker, clock, portfolio_id, run)
 
@@ -210,6 +218,7 @@ class _Run:
     risk: RiskPolicy | None
     live: LiveSettings
     publish: Publish | None
+    actions_for: ActionsFor | None = None
 
 
 def _submit_portfolio(
@@ -231,8 +240,17 @@ def _submit_portfolio(
             portfolio_id, "error", reason="the broker cannot look orders up by client id"
         )
     try:
+        actions = None
+        if run.actions_for is not None:
+            actions = run.actions_for(sorted(owned_positions(state, portfolio_id)))
         gate = submit_gate(
-            state, broker, portfolio_id, settings=run.live, clock=clock, publish=run.publish
+            state,
+            broker,
+            portfolio_id,
+            settings=run.live,
+            clock=clock,
+            actions=actions,
+            publish=run.publish,
         )
     except Exception as exc:
         log.warning("submit.gate_failed", error=str(exc))
@@ -259,6 +277,7 @@ def _submit_portfolio(
     stop_all = any(h.halt == "all" for h in halts) or not book_running
     stop_buys = any(h.halt == "buys" for h in halts)
     running = _running_strategies(state, portfolio_id)
+    exiting = exiting_strategies(state, portfolio_id)
 
     sendable: list[Ticket] = []
     held = 0
@@ -269,6 +288,8 @@ def _submit_portfolio(
             sendable.append(ticket)
             continue
         stopped = ticket.strategy_id is not None and ticket.strategy_id not in running
+        if stopped and ticket.strategy_id in exiting and _reduces(ticket):
+            stopped = False  # REQ-STRAT-XA-2: its owner chose to sell
         if stop_all or stopped or (stop_buys and not _reduces(ticket)):
             held += 1
             continue
@@ -280,9 +301,8 @@ def _submit_portfolio(
     held += combo_held
     stock_like = [t for t in sendable if not is_option_id(t.ticker)]
     limit = gap_limit(_price_band(run.risk, owner))
-    reasons = preopen_holds(
-        [t.order for t in stock_like], _preopen_quotes(broker, stock_like, limit, log), limit
-    )
+    quotes = _preopen_quotes(broker, stock_like, limit, log)
+    reasons = preopen_holds([t.order for t in stock_like], quotes, limit)
     gapped = [t for t in sendable if t.client_id in reasons]
     if gapped:
         log.warning("submit.held_by_gap", tickets=[t.id for t in gapped])
@@ -304,7 +324,9 @@ def _submit_portfolio(
     for ticket in sendable:
         if ticket.client_id in reasons or _waits([ticket]):
             continue
-        outcome = _send(state, broker, ticket, clock, calendar=calendar)
+        outcome = _send(
+            state, broker, ticket, clock, calendar=calendar, quote=quotes.get(ticket.ticker)
+        )
         sent += outcome == "sent"
         failed += outcome == "failed"
     for legs in combos:
@@ -393,7 +415,7 @@ def _alert_gaps(
         "only if they pass. Otherwise they expire and the next trading run decides afresh.",
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"preopen_gap:{portfolio_id}:{today(clock).isoformat()}",
-        deep_link="/orders/approvals",
+        deep_link="/help/runbooks#refused-order",
         portfolio_id=portfolio_id,
     )
     try:
@@ -489,10 +511,17 @@ def _route_algo(
 
 
 def _send(
-    state: SqliteState, broker: Broker, ticket: Ticket, clock: Clock, *, calendar: str = "XNYS"
+    state: SqliteState,
+    broker: Broker,
+    ticket: Ticket,
+    clock: Clock,
+    *,
+    calendar: str = "XNYS",
+    quote: Quote | None = None,
 ) -> SendOutcome:
     """Send one ticket's order. ``known``: the order was sent before (a
-    crash after the send): the ticket just follows it."""
+    crash after the send): the ticket just follows it. ``quote``: the
+    ticker's quote read for this submit, kept with the order."""
     from stonks.execution.algos import algo_name_of
     from stonks.production.tick import _record_order
 
@@ -521,6 +550,7 @@ def _send(
         return "known"
     with state.transaction():
         _record_order(state, order, status="pending", portfolio_id=ticket.portfolio_id)
+        record_arrival_quote(state, cid, quote)
     try:
         broker.place_order(order)
     except OrderRejectedError as exc:

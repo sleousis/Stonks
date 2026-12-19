@@ -1,7 +1,7 @@
-"""What happens to a retired strategy's positions (REQ-STRAT-XA-2, owner
+"""What happens to a stopped strategy's positions (REQ-STRAT-XA-2, owner
 decision STRAT10).
 
-When a strategy retires, every portfolio owner whose book holds its
+When a strategy retires or goes back to On trial, every portfolio owner whose book holds its
 positions (its latest ``position_attribution`` rows there) is asked one
 question: **exit** (sell them at the next run) or **keep** (hold them; the
 strategy trades them no more and the owner sells by hand when they like).
@@ -11,7 +11,13 @@ orders on those tickers (``production.tick``). One reminder goes out after
 Every question and answer is in ``audit_log``.
 
 A retired strategy with no question on record (retired before this
-existed, or straight through the registry) exits as before (BE-18).
+existed, or straight through the registry) exits as before (BE-18). One
+back On trial with no question is left to its own rules.
+
+:func:`stopped_follows` is what the tick and the submit step read: the
+follows with a question standing. "Exit" is the one thing that still trades
+for such a follow, and it only sells, at a broker too, where the status
+change paused the follow.
 """
 
 from __future__ import annotations
@@ -39,8 +45,10 @@ __all__ = [
     "ask_retirement_choices",
     "choice_for",
     "choice_for_subscription",
+    "exiting_strategies",
     "open_choices",
     "send_reminders",
+    "stopped_follows",
 ]
 
 _log = get_logger("stonks.accounts.retirement")
@@ -112,10 +120,25 @@ def _held(state: SqliteState, strategy_id: str) -> dict[str, tuple[str, str, lis
                 "  WHERE portfolio_id = ? AND strategy_id = ?) AND ABS(quantity) > 1e-9",
                 [book, strategy_id, book, strategy_id],
             )
-            tickers |= {r["ticker"] for r in rows}
+            tickers |= {r["ticker"] for r in rows} | _filled_since(state, book, strategy_id)
         if tickers:
             out[pf] = (sub["id"], sub["owner_id"], sorted(tickers))
     return out
+
+
+def _filled_since(state: SqliteState, portfolio_id: str, strategy_id: str) -> set[str]:
+    """What ``strategy_id`` opened in this book after its last run wrote the
+    attribution: a ticket fills in the submit window, hours later."""
+    rows = state.sql(
+        "SELECT f.ticker FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
+        " WHERE f.portfolio_id = ? AND o.strategy_id = ? AND julianday(f.filled_at) >"
+        " COALESCE((SELECT MAX(julianday(a.created_at)) FROM position_attribution a"
+        "  WHERE a.portfolio_id = ?), 0)"
+        " GROUP BY f.ticker"
+        " HAVING ABS(SUM(CASE o.side WHEN 'buy' THEN f.quantity ELSE -f.quantity END)) > 1e-9",
+        [portfolio_id, strategy_id, portfolio_id],
+    )
+    return {str(r["ticker"]) for r in rows}
 
 
 def ask_retirement_choices(
@@ -151,11 +174,54 @@ def ask_retirement_choices(
     return asked
 
 
+#: A question still stands while its strategy is not approved. Approving it
+#: again answers it: the strategy trades its own positions.
+_STANDS = (
+    " AND NOT EXISTS (SELECT 1 FROM strategies st WHERE st.id = strategy_id"
+    " AND st.status = 'active')"
+)
+
+
+def stopped_follows(state: SqliteState, portfolio_id: str | None = None) -> dict[str, ChoiceState]:
+    """``{subscription id: open, exit or keep}`` for every running follow
+    (of one portfolio, or all) whose strategy left ``active`` and whose owner
+    was asked about its positions. An answer counts only for the latest time
+    the strategy stopped, and not for a follow the owner started over on
+    paper since: that is a new trial."""
+    rows = state.sql(
+        "SELECT s.id, r.choice FROM subscriptions s"
+        " JOIN strategies st ON st.id = s.strategy_id AND st.status <> 'active'"
+        " JOIN retirement_choices r ON r.rowid = (SELECT q.rowid FROM retirement_choices q"
+        "  WHERE q.subscription_id = s.id ORDER BY q.asked_at DESC, q.rowid DESC LIMIT 1)"
+        " WHERE s.enabled = 1 AND s.mode <> 'notify' AND (? IS NULL OR s.portfolio_id = ?)"
+        " AND (r.choice IS NULL OR ("
+        "  unixepoch(r.answered_at) >= COALESCE((SELECT MAX(unixepoch(c.created_at))"
+        "   FROM status_changes c WHERE c.strategy_id = s.strategy_id"
+        "   AND c.kind = 'status' AND c.from_status = 'active'), 0)"
+        "  AND (s.mode <> 'paper'"
+        "   OR unixepoch(r.answered_at) >= COALESCE(unixepoch(s.paper_since), 0))))",
+        [portfolio_id, portfolio_id],
+    )
+    return {str(r["id"]): r["choice"] or "open" for r in rows}
+
+
+def exiting_strategies(state: SqliteState, portfolio_id: str) -> set[str]:
+    """Strategies whose owner chose to sell what they hold in
+    ``portfolio_id``: their orders may close positions, never open one."""
+    ids = [i for i, c in stopped_follows(state, portfolio_id).items() if c == "exit"]
+    if not ids:
+        return set()
+    marks = ",".join("?" for _ in ids)
+    rows = state.sql(f"SELECT strategy_id FROM subscriptions WHERE id IN ({marks})", ids)
+    return {str(r["strategy_id"]) for r in rows}
+
+
 def open_choices(state: SqliteState, scope: Scope) -> list[RetirementChoice]:
     """The questions waiting for ``scope``'s answer, oldest first."""
     rows = state.sql(
         "SELECT * FROM retirement_choices WHERE owner_id = ? AND choice IS NULL"
-        " ORDER BY asked_at, id",
+        + _STANDS
+        + " ORDER BY asked_at, id",
         [scope.user_id],
     )
     return [RetirementChoice.from_row(r) for r in rows]
@@ -223,7 +289,8 @@ def send_reminders(state: SqliteState, today: date, *, publish: Publish | None =
     :data:`REMIND_AFTER_DAYS` days or more. Returns the ids reminded."""
     rows = state.sql(
         "SELECT * FROM retirement_choices WHERE choice IS NULL AND reminded_at IS NULL"
-        " ORDER BY asked_at, id"
+        + _STANDS
+        + " ORDER BY asked_at, id"
     )
     reminded: list[str] = []
     for row in rows:

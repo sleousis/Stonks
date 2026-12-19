@@ -2,8 +2,10 @@
 
 Checks:
 
-- ``freshness:<ticker>``: latest daily bar is at most ``max_bar_age_days``
-  calendar days old (no bars at all is unhealthy);
+- ``freshness:<ticker>``: at most ``max_missed_sessions`` sessions of the
+  ticker's own exchange are missing (:mod:`stonks.scheduling.freshness`), or
+  the latest daily bar is at most ``max_bar_age_days`` calendar days old
+  when no calendar knows the exchange (no bars at all is unhealthy);
 - ``stuck_ticks``: no ``tick_runs`` row sits in ``running`` longer than
   ``stuck_tick_minutes`` (a crashed or hung tick);
 - ``stuck_ingest_runs``: an ``ingest_runs`` row whose process still runs it
@@ -18,12 +20,19 @@ Checks:
   most ``[status_board] backup_late_hours`` old and the last attempt did
   not fail (REQ-OPS-BAK-23). No backup yet is a warning. ``offsite_backup`` does the same for the copy
   off the machine while ``[backup.offsite]`` is on.
+- ``vendor_prices`` and ``price_fallback`` (with settings): the real-money
+  price source gave the last full session, and no production ticker runs on
+  a fallback source's bars (:mod:`stonks.production.price_loss`). Neither
+  opens the global operational halt.
 - ``disk_space``: the disk holding the lake has at least
   ``min_free_disk_pct`` percent and ``min_free_disk_gb`` GB free
   (REQ-OPS-HLT-9). It never opens the operational halt.
 - ``scheduler_heartbeat``, ``missed_fires``, ``access_rates`` and (with
   settings) ``vendor_budget``: how the install runs, see
   :mod:`stonks.production.ops_checks`. None opens the operational halt.
+- ``deputy`` (with settings): while a portfolio trades real money, a deputy
+  who can stop it is named and has signed in lately (REQ-OPS-ABS-1). A
+  warning, see :mod:`stonks.production.deputy_check`.
 - ``notification_backlog``, ``notification_worker`` and
   ``notification_dead`` (REQ-NOTIF-OPS-2): deliveries waiting longer than
   ``delivery_waiting_minutes``, whether a worker delivers, and what was
@@ -34,6 +43,8 @@ Checks:
 - ``backfill_stalled`` and ``data_job:<job>`` (with settings): a running
   backfill moves, and how old each scheduled data job's last success is
   (:mod:`stonks.production.data_checks`). Neither opens the halt.
+- ``fx_rates``: one warning when a holding's currency has no fresh exchange
+  rate into its portfolio's base currency (REQ-BOOKS-FX-6).
 
 - ``key_locations`` (with settings): the owner recorded where the keys are
   kept and confirmed it within ``key_location_confirm_days``
@@ -66,6 +77,7 @@ from stonks.ingest.redact import format_exception
 from stonks.logging import get_logger
 from stonks.notify import Notification, Notifier
 from stonks.notify.events import MAX_NAMED, name_some
+from stonks.scheduling.freshness import SessionFreshness
 from stonks.store.bars import prices_relation
 from stonks.store.ingest_runs import owner_gone
 from stonks.store.lake import DuckDBLake
@@ -134,6 +146,7 @@ def check_health(
     if lake is not None:
         checks.extend(_guard("stuck_ingest_runs", lambda: [_stuck_ingest(lake, config, now)]))
         checks.extend(_guard("ingest_failures", lambda: [_ingest_failures(lake, config, now)]))
+        checks.extend(_guard("fx_rates", lambda: [data_checks.fx_rates_check(state, lake, now)]))
     checks.extend(_guard("var_violations", lambda: [_var_violations(state, now)]))
     checks.extend(_guard("lab_queue", lambda: [_lab_queue(state, config, now)]))
     checks.extend(_guard("broker", lambda: _broker_gateways(state)))
@@ -144,6 +157,10 @@ def check_health(
     elif settings is not None:
         lake_path = Path(settings.lake.path)
     checks.extend(_guard("disk_space", lambda: _disk_space(lake_path, config)))
+    if settings is not None and lake is not None:
+        checks.extend(
+            _guard("vendor_prices", lambda: _vendor(state, lake, settings, universe, now))
+        )
     if settings is not None:
         checks.extend(
             _guard(
@@ -177,6 +194,7 @@ def _ops_checks(
     """The scheduler heartbeat, the outside check, late fires, sign-in rates and the vendor
     budget (:mod:`stonks.production.ops_checks`)."""
     from stonks.production import ops_checks as ops
+    from stonks.production.deputy_check import deputy_check
 
     checks: list[HealthCheck] = []
     scheduler = getattr(settings, "scheduler", None)
@@ -195,6 +213,7 @@ def _ops_checks(
         checks.extend(
             _guard("vendor_budget", lambda: [ops.vendor_budget_check(state, settings, now)])
         )
+        checks.extend(_guard("deputy", lambda: [deputy_check(state, settings, config, now)]))
     return checks
 
 
@@ -314,6 +333,19 @@ def _broker_gateways(state: SqliteState) -> list[HealthCheck]:
     from stonks.production.broker_health import gateway_health_checks
 
     return gateway_health_checks(state)
+
+
+def _vendor(
+    state: SqliteState,
+    lake: DuckDBLake,
+    settings: Any,
+    universe: Sequence[str],
+    now: datetime,
+) -> list[HealthCheck]:
+    """``vendor_prices`` and ``price_fallback`` (REQ-DATA-LOSS-2)."""
+    from stonks.production.price_loss import vendor_checks
+
+    return vendor_checks(state, lake, settings, universe, now)
 
 
 def _price_check(state: SqliteState) -> list[HealthCheck]:
@@ -445,6 +477,7 @@ def _freshness(
         ticker: _as_date(day) for ticker, day in zip(df["ticker"], df["latest"], strict=True)
     }
     today = now.astimezone(UTC).date()
+    rule = SessionFreshness(now)
     checks = []
     for ticker in universe:
         name = f"freshness:{ticker}"
@@ -452,15 +485,16 @@ def _freshness(
         if last is None:
             checks.append(HealthCheck(name=name, ok=False, detail="no daily bars"))
             continue
-        age = (today - last).days
-        ok = age <= config.max_bar_age_days
-        checks.append(
-            HealthCheck(
-                name=name,
-                ok=ok,
-                detail=f"latest bar {last.isoformat()} ({age}d old, max {config.max_bar_age_days}d)",
-            )
-        )
+        missed = rule.missed(ticker, last)
+        if missed is None:
+            age = (today - last).days
+            ok = age <= config.max_bar_age_days
+            why = f"{age}d old, max {config.max_bar_age_days}d"
+        else:
+            ok = missed <= config.max_missed_sessions
+            why = f"{counted(missed, 'session')} missed, max {config.max_missed_sessions}"
+        detail = f"latest bar {last.isoformat()} ({why})"
+        checks.append(HealthCheck(name=name, ok=ok, detail=detail))
     return checks
 
 

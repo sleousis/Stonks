@@ -1,11 +1,20 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import type { ReconcileReportView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
-import { ReconcilePanel, itemWords, kindWords, reconcileState } from './reconcile-panel';
+import {
+  ReconcilePanel,
+  causeWords,
+  differenceText,
+  itemWords,
+  kindWords,
+  reconcileState,
+  sideText,
+} from './reconcile-panel';
 
 function report(over: Partial<ReconcileReportView> = {}): ReconcileReportView {
   return {
@@ -41,6 +50,11 @@ const DRIFT = report({
       material: true,
       explained: false,
       detail: 'Stonks owns 10, the broker holds 9',
+      ticker: 'AAPL.US',
+      difference: -1,
+      value: 200,
+      currency: 'USD',
+      cause: 'external_trade',
     },
   ],
   external: {
@@ -66,13 +80,41 @@ describe('reconcile words', () => {
   });
 });
 
+describe('what a difference is worth and why (REQ-EXEC-REC-13)', () => {
+  const item = DRIFT.items[0];
+
+  it('signs the difference and puts a value next to it', () => {
+    expect(differenceText(item)).toMatch(/1, worth .*200/);
+    expect(differenceText({ ...item, difference: 2, value: null })).toBe('+2');
+    expect(differenceText({ ...item, difference: null })).toBeNull();
+    // money already: no second amount
+    expect(differenceText({ ...item, kind: 'cash', difference: -5, value: 5 })).not.toContain(
+      'worth',
+    );
+  });
+
+  it('suggests a cause, and says so when there is none', () => {
+    expect(causeWords(item)).toBe('A trade made outside Stonks');
+    expect(causeWords({ ...item, cause: 'corporate_action' })).toContain('split');
+    expect(causeWords({ ...item, cause: null })).toBe('Not clear yet');
+  });
+
+  it('reads a side that is a word, a figure or missing', () => {
+    expect([sideText(null), sideText(10), sideText('partially_filled')]).toEqual([
+      'None',
+      '10',
+      'partially filled',
+    ]);
+  });
+});
+
 describe('ReconcilePanel', () => {
   let fixture: ComponentFixture<ReconcilePanel>;
   let http: HttpTestingController;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [...provideApi(), provideHttpClientTesting()],
+      providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
     });
     http = TestBed.inject(HttpTestingController);
   });

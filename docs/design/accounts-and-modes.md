@@ -40,7 +40,7 @@ erDiagram
 
 **`users`** `(id, kind, email, display_name, role, status, password_hash, totp_secret_enc, timezone, timezone_set_at, created_at, last_login_at)`
 - `kind ∈ {human, service}`. Service accounts have no password and no session; they act in-process.
-- `role ∈ {viewer, trader, admin}`, a `StrEnum` with predicates (`role.can_trade`, `role.is_admin`), because the set carries behaviour.
+- `role ∈ {viewer, trader, admin, deputy}`, a `StrEnum` with predicates (`role.can_trade`, `role.is_admin`), because the set carries behaviour. A deputy can only stop trading ([security.md](../security.md#the-deputy)).
 - `status ∈ {active, disabled}`. Disabling a user revokes sessions and tokens and pauses their approve and auto follows (`user_disabled`). Changing a user's role to viewer pauses them too (`user_viewer`), since a viewer may not trade. Each pause writes a `subscriptions.paused` audit row. Paper and alerts-only follows go on.
 - Passwords: argon2id (`argon2-cffi`, wrapped in `auth/passwords.py`).
 
@@ -121,7 +121,8 @@ With one user, one portfolio and those subscriptions the tick must produce byte-
 **`portfolios`** `(id, owner_id, name, kind, broker_connection_id, external_account_id, base_currency, initial_cash, allow_short, universe, risk_policy_json, construction_json, status, created_at)`
 - `kind ∈ {simulated, broker}`. Simulated uses `SimulatedBroker` and the Stonks ledger (today's behaviour). Broker mirrors one account of a connection; the account is the source of truth and Stonks' rows are a synced copy.
 - One external account links to at most one portfolio (unique index), so client ids and reconciliation never collide.
-- `status ∈ {active, paused, archived}`. Paused: nothing trades, syncs and marks continue.
+- `status ∈ {active, paused, archived}`. Paused: nothing trades, syncs and marks continue. Archived: the same, and the portfolio is read-only (no rename, limits, scope or new follows) until it is active again. The owner changes it with a reason (`PUT /api/portfolios/{id}/status`, audited as `portfolio.status`). Leaving active pauses its approve and auto follows (`portfolio_paused` or `portfolio_archived`), and a resume leaves them paused, so each comes back through its own checklist.
+- Its own risk limits (`PUT /api/portfolios/{id}/risk-limits`, with a reason) only tighten the system and owner limits.
 - `risk_policy_json` and `construction_json` override the global `[production.risk]` and `[production.construction]` and can only **tighten** risk: `RiskPolicy.tighter_of(global, portfolio, subscription)` is the only merge function.
 - `allow_short` defaults to false (see `shorting.md`).
 

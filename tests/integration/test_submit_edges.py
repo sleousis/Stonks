@@ -5,6 +5,7 @@ send, and an order that was sent before a crash."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -205,3 +206,31 @@ def test_the_gate_reason_names_material_kinds_and_detail():
     report = ReconcileReport(id="rec_2", portfolio_id="pf", kind="submit", as_of=report.as_of,
                              taken_at="x", status="drift", items=(drift,))  # fmt: skip
     assert _gate_reason(CheckResult(report)) == "submit check rec_2 is drift: position_qty"
+
+
+class Live(Faulty):
+    """A trader whose quotes are live and two-sided."""
+
+    def quotes(self, tickers):
+        return {
+            t: replace(q, bid=q.last - 0.1, ask=q.last + 0.1, delayed=False)
+            for t, q in super().quotes(tickers).items()
+        }
+
+
+@pytest.mark.parametrize("wrap", [Live, Faulty])
+def test_the_live_quote_at_the_send_is_kept_with_the_order(world, wrap):
+    """REQ-EXEC-TCA-3: only a live two-sided quote is the market the order
+    met. A delayed one is left out."""
+    price = _decision(world)
+    assert submit(world, lambda t: wrap(t, quotes={"UP.US": price}), risk=BAND).sent == 1
+    [row] = world.state.sql(
+        "SELECT arrival_bid, arrival_ask, arrival_quote_at FROM orders WHERE portfolio_id = ?",
+        [world.live],
+    )
+    if wrap is Live:
+        assert row["arrival_bid"] == pytest.approx(price - 0.1)
+        assert row["arrival_ask"] == pytest.approx(price + 0.1)
+        assert row["arrival_quote_at"] == "2026-03-18T13:00:00+00:00"
+    else:
+        assert tuple(row) == (None, None, None)

@@ -231,6 +231,9 @@ jobs:
       # REQ-QUAL-SEC-1: every ASVS item has a row, and the files it names exist.
       - name: Security checklist is whole
         run: uv run python -m tools.asvs_check
+      # REQ-DATA-LOSS-1: every dataset from EODHD is in the plan for losing it.
+      - name: Vendor loss plan is whole
+        run: uv run python -m tools.vendor_loss_check
       # REQ-QUAL-THR-3: each threat names a real test or a listed gap.
       - name: Threat model is whole
         run: uv run python -m tools.threat_check

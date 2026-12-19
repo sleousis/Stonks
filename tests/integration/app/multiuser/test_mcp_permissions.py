@@ -519,6 +519,9 @@ CASES: dict[str, Case] = {
     "tca_summary": _c("GET", "/api/tca/summary", lambda i: {"portfolio_id": i["portfolio"]}),
     "trade_journal": _c("GET", "/api/tca/journal", lambda i: {"portfolio_id": i["portfolio"]}),
     "order_tca": _c("GET", "/api/tca/orders/{client_id}", lambda i: {"client_id": "nope"}),
+    "get_execution_quality": _c(
+        "GET", "/api/tca/quality", lambda i: {"portfolio_id": i["portfolio"], "month": "2026-03"}
+    ),
     "get_tca_summary": _c("GET", "/api/tca/summary", lambda i: {"portfolio_id": i["portfolio"]}),
     "list_trade_journal": _c("GET", "/api/tca/journal", lambda i: {"portfolio_id": i["portfolio"]}),
     "get_order_tca": _c("GET", "/api/tca/orders/{client_id}", lambda i: {"client_id": "nope"}),
@@ -1096,6 +1099,9 @@ async def _call(
     return result, seen
 
 
+#: Tools that change a universe: its owner only, an admin when it has none.
+UNIVERSE_OWNER_TOOLS = {"refresh_universe", "update_universe", "ensure_universe_data"}
+
 #: Tools that can change other people's trading: the strategy's author or an
 #: admin only, on top of the route's permission (Owner S10).
 AUTHOR_TOOLS = {"reject_model_version", "shadow_strategy"}
@@ -1130,6 +1136,12 @@ async def test_every_tool_enforces_its_routes_permission(
                 # The permission passed. None of these people made the
                 # strategy, so the author rule (Owner S10) refuses them.
                 assert "only the person who made this strategy" in result.content[0].text
+                continue
+            if ok and req.status == 403 and name in UNIVERSE_OWNER_TOOLS:
+                # The permission passed. ``u_perm`` has no owner on record,
+                # so only an admin may change it (REQ-UNIV-SET-17).
+                assert principal.role != Role.ADMIN
+                assert "has no owner on record" in result.content[0].text
                 continue
             if ok and req.status in (401, 403):
                 failures.append(f"{name} as {who}: {req.method} {template} got {req.status}")

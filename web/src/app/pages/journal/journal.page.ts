@@ -14,6 +14,7 @@ import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { LoadingState } from '../../shared/ui/states';
+import { ExecutionQuality } from '../trades/execution-quality';
 import { TcaSummary } from '../trades/tca-summary';
 import { TradeJournal } from '../trades/trade-journal';
 import { JournalCalendar } from './journal-calendar';
@@ -71,6 +72,7 @@ const STANDFIRST: Record<JournalView, string> = {
     JournalCalendar,
     JournalResults,
     JournalPlaybooks,
+    ExecutionQuality,
     TcaSummary,
     TradeJournal,
   ],
@@ -126,6 +128,7 @@ const STANDFIRST: Record<JournalView, string> = {
               <div class="section-stack">
                 <app-tca-summary #summary />
                 @if (!summary.noTrades()) {
+                  <app-execution-quality />
                   <app-trade-journal />
                 }
               </div>

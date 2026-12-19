@@ -66,7 +66,12 @@ from stonks.insights.returns import Flow, mwr, mwr_is_annualized, net_flows, twr
 from stonks.insights.series import Segment, SeriesKind, StageEvent, stage_segments
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_filter
-from stonks.production.pnl import DEFAULT_MAX_GAP_DAYS, load_pnl, stale_as_of
+from stonks.production.pnl import (
+    DEFAULT_MAX_GAP_DAYS,
+    load_pnl,
+    old_price_day,
+    stale_as_of,
+)
 from stonks.store.bars import prices_relation
 
 _log = get_logger("stonks.app.insights")
@@ -148,7 +153,7 @@ class InsightsView(BaseModel):
     )
     fx_stale_day: date | None = Field(
         default=None,
-        description="fx_as_of when that rate is more than 7 days old; null when it is fresh "
+        description="fx_as_of when that rate is more than 5 business days old; null when it is fresh "
         "(REQ-BOOKS-ST-3).",
     )
     stale_day: date | None = Field(
@@ -272,6 +277,9 @@ class InsightsTotalsView(BaseModel):
     fx_missing: list[str] = Field(default_factory=list)
     #: The day the FX rates were read for (REQ-PORT-PNL-18).
     fx_date: date | None = None
+    #: The oldest rate day behind the sums when it is more than 5 business
+    #: days old; ``None`` when every rate is fresh (REQ-BOOKS-FX-9).
+    fx_stale_day: date | None = None
     asset_class: list[AllocationSlice]
     exposure: Exposure
     #: True when too few other people own books for the sums to hide
@@ -376,6 +384,7 @@ class InsightsService:
                 state, portfolio_id, fx_loader=lake_fx_loader(self._ctx.lake)
             )
             segments = return_segments(state, portfolio_id)
+            old_prices = old_price_day(state, portfolio_id, datetime.now(UTC))
         all_flows = found or []
         current = segments[-1]
         # the current series only: paper results never read as real money
@@ -396,7 +405,7 @@ class InsightsService:
                 "or withdrawal is loaded."
             )
         pnl_rows = period_pnl(points, flows, max_gap_days=DEFAULT_MAX_GAP_DAYS)
-        headline = DayChangeView.of(daily)
+        headline = DayChangeView.of(daily, old_prices=old_prices)
         if headline is not None:
             # the 1d row is the headline, to the last digit
             pnl_rows = [
@@ -449,6 +458,7 @@ class InsightsService:
                 _day(loaded.taken_at),
                 headline.day if headline is not None else None,
                 returns_as_of if tickers else None,
+                old_prices,
             ),
             returns=[] if flow_missing else return_figures(points, flows),
             benchmark=bench if bench_closes else None,
@@ -811,6 +821,7 @@ class InsightsService:
             live=split.live,
             fx_missing=split.fx_missing,
             fx_date=split.fx_date,
+            fx_stale_day=split.fx_stale_day,
             asset_class=[] if hidden else allocation(combined, "asset_class"),
             exposure=exposure(combined, betas={}, benchmark=None),
             suppressed=hidden,

@@ -8,6 +8,7 @@ writes one ``portfolio_runs`` row, which the paper-day count reads."""
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -627,6 +628,80 @@ def test_xa2_keep_holds_the_positions(world):
     assert "UP.US" in snap["positions_json"]
 
 
+def _demote_and_ask(world) -> None:
+    world.tick(DAY1)
+    assert _demote_and_ask_held(world) == {world.sim, world.live}
+
+
+def _demote_and_ask_held(world) -> set[str]:
+    """Demote ``bh_up`` and ask. The portfolios whose owners were asked."""
+    from stonks.accounts.retirement import ask_retirement_choices
+
+    world.registry.set_status("bh_up", "shadow", actor="t", reason="weak on new data")
+    asked = ask_retirement_choices(world.state, "bh_up")
+    return {c.portfolio_id for c in asked}
+
+
+def _answer(world, scope: Scope, choice) -> None:
+    from stonks.accounts.retirement import answer_choice, open_choices
+
+    [mine] = open_choices(world.state, scope)
+    answer_choice(world.state, scope, mine.id, choice)
+
+
+def _sides(world, portfolio_id: str, day: date) -> list[tuple[str, str]]:
+    return [
+        (o["ticker"], o["side"])
+        for o in world.orders(portfolio_id)
+        if o["client_id"].startswith(day.isoformat())
+    ]
+
+
+@pytest.mark.parametrize("choice", [None, "keep"])
+def test_xa2_a_demoted_strategys_positions_are_held(world, choice):
+    """Back On trial asks like retiring does. Open or "keep": no sale, on
+    paper and at the broker, and the follow stays."""
+    _demote_and_ask(world)
+    if choice:
+        _answer(world, world.alice, choice)
+        _answer(world, world.bob, choice)
+    world.tick(DAY2)
+    assert _sides(world, world.sim, DAY2) == [] == _sides(world, world.live, DAY2)
+    assert world.subs.get(world.alice, world.alice_paper).enabled is True
+
+
+def test_xa2_exit_sells_a_demoted_strategys_positions_and_opens_nothing(world):
+    """The status change paused Bob's auto follow. His "sell" still reaches
+    the broker, as a closing order only, and the follow stays paused."""
+    _demote_and_ask(world)
+    _answer(world, world.alice, "exit")
+    _answer(world, world.bob, "exit")
+    world.tick(DAY2)
+    assert _sides(world, world.sim, DAY2) == [("UP.US", "sell")]
+    assert _sides(world, world.live, DAY2) == [("UP.US", "sell")]
+    world.tick(DAY3)  # flat: nothing is bought back
+    assert _sides(world, world.sim, DAY3) == [] == _sides(world, world.live, DAY3)
+    auto = world.subs.get(world.bob, world.bob_auto)
+    assert auto.enabled and auto.paused_reason == "strategy_not_active: shadow"
+
+
+def test_xa2_an_answer_ends_with_the_next_approval_or_a_new_paper_start(world):
+    """An old "exit" never sells what the strategy buys in a later life."""
+    from stonks.accounts.retirement import open_choices, stopped_follows
+
+    _demote_and_ask(world)
+    _answer(world, world.alice, "exit")
+    assert stopped_follows(world.state, world.sim) == {world.alice_paper: "exit"}
+    world.state.execute(
+        "UPDATE subscriptions SET paper_since = '2099-01-01T00:00:00+00:00' WHERE id = ?",
+        [world.alice_paper],
+    )
+    assert stopped_follows(world.state, world.sim) == {}
+    seed_status(world.registry, "bh_up", "active")
+    assert stopped_follows(world.state) == {}
+    assert open_choices(world.state, world.bob) == []  # approved again: nothing to ask
+
+
 def test_con17_a_failing_constructor_fails_its_books_and_keeps_their_holdings(world, monkeypatch):
     """REQ-PORT-CON-17: a constructor that raises fails only the books that
     run it. They keep what they hold, place nothing and name it."""
@@ -670,3 +745,112 @@ def test_rule21_every_book_run_records_the_limits_it_applied(world):
     [row] = world.state.sql("SELECT summary_json FROM tick_runs WHERE id = ?", [result.tick_id])
     stored = json.loads(row["summary_json"])["portfolios"][world.sim]["risk_limits"]
     assert stored == limits
+
+
+# ---- REQ-DATA-INT-3: the owner hears when data held their orders ------------------
+
+
+def _data_notes(world) -> list[dict]:
+    rows = world.state.sql(
+        "SELECT user_id, title, message FROM alerts WHERE title LIKE 'New buys are waiting%'"
+        " ORDER BY user_id"
+    )
+    return [dict(r) for r in rows]
+
+
+def test_only_the_owners_hear_that_a_missing_price_held_their_buys(world):
+    """UP.US has no bar for the day's session: Alice's and Bob's buys of it
+    wait. Carol only follows signals, so nothing of hers was held."""
+    admin = world.users.create(display_name="Ada", role=Role.ADMIN, actor="t")
+    plan = load_tick_plan(world.state, SETTINGS, traders=world.traders)
+    settings = replace(SETTINGS, bars_due={"UP.US": DAY3})
+    run_tick(world.state, world.lake, world.registry, settings, as_of=DAY1, plan=plan)
+    notes = _data_notes(world)
+    assert {n["user_id"] for n in notes} == {world.alice.user_id, world.bob.user_id}
+    assert admin.id not in {n["user_id"] for n in notes}
+    assert all("UP.US" in n["message"] and "DOWN.US" not in n["message"] for n in notes)
+    assert all("Sells still go out." in n["message"] for n in notes)
+
+
+def test_a_halt_for_stale_prices_is_a_data_note_and_a_kill_switch_is_not(world):
+    trip_halt(
+        world.state, "operational", scope="global", reason="health: freshness:UP.US", actor="t"
+    )
+    world.tick(DAY1)
+    assert world.orders(world.sim) == []
+    assert world.alice.user_id in {n["user_id"] for n in _data_notes(world)}
+    before = len(_data_notes(world))
+    trip_halt(world.state, "kill", scope="global", halt="all", reason="stop", actor="t")
+    plan = load_tick_plan(world.state, SETTINGS, traders=world.traders)
+    settings = replace(SETTINGS, bars_due={"UP.US": DAY3})
+    run_tick(world.state, world.lake, world.registry, settings, as_of=DAY2, plan=plan)
+    assert len(_data_notes(world)) == before
+
+
+def test_a_halt_for_a_stuck_run_and_a_dry_run_leave_no_data_note(world):
+    trip_halt(world.state, "operational", scope="global", reason="health: stuck_ticks", actor="t")
+    world.tick(DAY1)
+    assert _data_notes(world) == []
+    plan = load_tick_plan(world.state, SETTINGS, traders=world.traders)
+    settings = replace(SETTINGS, bars_due={"UP.US": DAY3})
+    run_tick(world.state, world.lake, world.registry, settings, as_of=DAY2, plan=plan, dry_run=True)
+    assert _data_notes(world) == []
+
+
+def test_a_day_with_every_price_leaves_no_data_note(world):
+    world.tick(DAY1)
+    assert _data_notes(world) == []
+
+
+# ---- REQ-STRAT-XA-3, REQ-ACCT-SUB-14: a status change tells every follower once ---------
+
+
+def _status_notices(world, strategy_id: str) -> list[dict]:
+    rows = world.state.sql(
+        "SELECT user_id, category, title, body FROM notification_outbox"
+        " WHERE dedupe_key LIKE ? ORDER BY user_id",
+        [f"strategy_status:{strategy_id}:%"],
+    )
+    return [dict(r) for r in rows]
+
+
+def test_xa3_a_demotion_tells_every_follower_once_with_the_status_and_reason(world):
+    world.subs.subscribe(world.carol, strategy_id="bh_up", mode=Mode.NOTIFY)
+    world.registry.set_status("bh_up", "shadow", actor="service:system", reason="quit rule")
+    notices = _status_notices(world, "bh_up")
+    by_user = {n["user_id"]: n for n in notices}
+    # Alice (paper), Bob (auto) and Carol (notify), one notice each
+    assert len(notices) == 3
+    assert set(by_user) == {world.alice.user_id, world.bob.user_id, world.carol.user_id}
+    for notice in notices:
+        # the plain name people read, never the registry key (UX-27), after
+        # the PAPER or LIVE stamp a notice about one book carries (NOTIF-FEED-7)
+        title = notice["title"].split(" \u00b7 ", 1)[-1]
+        assert title.startswith("Bh up is now")
+        assert "bh_up" not in notice["title"]
+        assert "quit rule" in notice["body"]
+        assert "on trial" in notice["body"].lower()
+    # SUB-14: Bob's auto follow paused, and his one notice says so
+    assert "paused" in by_user[world.bob.user_id]["body"]
+    assert "paused" not in by_user[world.carol.user_id]["body"]
+    # no second "auto trading paused" notice on top of it
+    bob_rows = world.state.sql(
+        "SELECT category FROM notification_outbox WHERE user_id = ?", [world.bob.user_id]
+    )
+    assert [r["category"] for r in bob_rows] == ["risk"]
+
+
+def test_sub14_a_retirement_pauses_approve_follows_with_a_reason_naming_it(world):
+    _approve(world)
+    world.registry.set_status("bh_up", "retired", actor="t", reason="gone for good")
+    sub = world.subs.get(world.bob, world.bob_auto)
+    assert sub.paused_reason == "strategy_not_active: retired"
+    [bob] = [n for n in _status_notices(world, "bh_up") if n["user_id"] == world.bob.user_id]
+    assert "stopped" in bob["body"].lower() and "gone for good" in bob["body"]
+    assert "paused" in bob["body"]
+
+
+def test_xa3_a_change_with_no_followers_sends_nothing(world):
+    world.state.execute("DELETE FROM subscriptions WHERE strategy_id = 'bh_flat'")
+    world.registry.set_status("bh_flat", "shadow", actor="t", reason="quiet")
+    assert _status_notices(world, "bh_flat") == []

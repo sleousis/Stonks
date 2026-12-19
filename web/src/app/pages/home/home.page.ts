@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 
 import { SessionService } from '../../core/auth/session.service';
 import { dayChangeFrom } from '../../core/format/day-change';
+import { ServerClockService } from '../../core/http/server-clock';
 import { msg, t } from '../../core/i18n/translate';
 import {
   activeFormat,
@@ -19,6 +20,7 @@ import { runWord } from '../../core/schedule/run-status';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { GuardedSection } from '../../shared/ui/guarded-section';
+import { BrokerSyncNote } from '../../shared/ui/broker-sync-note';
 import { HaltNote } from '../../shared/ui/halt-note';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PartialNote } from '../../shared/ui/states';
@@ -200,6 +202,7 @@ function runTime(at: string, now: number): string {
     SetupCard,
     WatchlistFilter,
     BreadthCard,
+    BrokerSyncNote,
   ],
   template: `
     <app-page-header [title]="'Today' | t" [description]="dateLine()" [phoneLines]="4">
@@ -210,6 +213,8 @@ function runTime(at: string, now: number): string {
     </app-page-header>
 
     <app-halt-note />
+
+    <app-broker-sync-note [sync]="ctx.current()?.broker_sync" (synced)="syncedBroker()" />
 
     @if (session.canRead()) {
       <app-partial-note
@@ -310,8 +315,10 @@ function runTime(at: string, now: number): string {
 export class HomePage {
   protected readonly session = inject(SessionService);
   protected readonly store = inject(HomeStore);
-  private readonly ctx = inject(PortfolioContextService);
+  protected readonly ctx = inject(PortfolioContextService);
   private readonly day = inject(TradingDayService);
+  /** Which run is next is read on the server's clock (REQ-UX-RESIL-10). */
+  private readonly clock = inject(ServerClockService);
 
   constructor() {
     this.store.need('portfolio', 'follows', 'runs', 'waiting');
@@ -321,6 +328,10 @@ export class HomePage {
   protected readonly strategiesAuto = autoRefresh(() => [this.store.subs], {
     triggers: [this.day.runsPassed],
   });
+
+  protected syncedBroker(): void {
+    void this.ctx.load(true);
+  }
 
   private readonly lastRun = computed(() => {
     const runs = this.store.runs.hasValue() ? this.store.runs.value() : [];
@@ -336,7 +347,7 @@ export class HomePage {
     if (!run || !reason) return null;
     return {
       id: run.id,
-      at: runTime(run.started_at, Date.now()),
+      at: runTime(run.started_at, this.clock.now()),
       word: runWord(run.status),
       reason,
     };
@@ -348,7 +359,7 @@ export class HomePage {
     const book = this.store.portfolio.hasValue() ? this.store.portfolio.value() : null;
     const series = this.store.pnl.hasValue() ? this.store.pnl.value() : null;
     const change = dayChangeFrom(series?.day_change, series?.rows.at(-1) ?? null);
-    const now = Date.now();
+    const now = this.clock.now();
     const job = nextTradingRun(this.day.jobs(), now);
     const last = this.lastRunProblem() ? null : this.lastRun();
     return standfirst({

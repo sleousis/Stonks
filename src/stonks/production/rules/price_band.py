@@ -1,6 +1,6 @@
-"""Fat-finger price bands for live books (roadmap 19.6).
+"""Fat-finger price bands (roadmap 19.6).
 
-Every order of a live book leaves with a collared limit price:
+Every order of a live or paper book leaves with a collared limit price:
 
 - a buy may pay at most the reference plus ``band_pct``, and at most the
   ask plus ``nbbo_band_pct`` when a live quote exists;
@@ -19,7 +19,8 @@ An opening order whose reference moved more than ``max_gap_pct`` from its
 decision price is dropped. An opening order with no reference at all is
 dropped. A closing order is never dropped (P28): with no reference it goes
 out unbanded and the adjustment says so. Only prices change, never a
-quantity. Acts only on live books. On by default at 5% (REQ-PORT-PRE-4).
+quantity. Acts on live and paper books (``ctx.controls``, REQ-PORT-PRE-9),
+never on a backtest. On by default at 5% (REQ-PORT-PRE-4).
 At a broker that rests no limit order (``MarketOrdersOnly``, eToro) an
 order stays market, and an opening order whose reference moved more than
 the band (or ``max_gap_pct`` when tighter) since its decision is dropped.
@@ -87,7 +88,8 @@ class PriceBand(RiskRule):
         self, orders: Sequence[Order], ctx: RiskContext
     ) -> tuple[list[Order], list[RiskAdjustment]]:
         settings: PriceBandSettings | None = settings_of(ctx.policy, self.name)
-        if settings is None or not settings.active or ctx.live is None:
+        controls = ctx.controls
+        if settings is None or not settings.active or controls is None:
             return list(orders), []
         kept: list[Order] = []
         adjustments: list[RiskAdjustment] = []
@@ -129,7 +131,7 @@ class PriceBand(RiskRule):
                 continue
             gap = _gap(order, ref)
             limit = settings.max_gap_pct
-            if ctx.live.market_orders_only:
+            if controls.market_orders_only:
                 # no limit can rest at this broker: the band bounds the move
                 # since the decision instead, and the order stays market
                 band = settings.band_pct or 0.0
@@ -146,7 +148,7 @@ class PriceBand(RiskRule):
                     )
                 )
                 continue
-            if ctx.live.market_orders_only:
+            if controls.market_orders_only:
                 kept.append(order)
                 continue
             banded = _banded(order, collar(order, ref, settings))

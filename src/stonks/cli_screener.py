@@ -12,13 +12,12 @@ from contextlib import contextmanager
 from typing import Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common
 from stonks.cli_calendars import call, cli_principal
-from stonks.cli_common import parse_day
+from stonks.cli_common import JSON_FLAG, console, parse_day, print_json
 from stonks.cli_forward import through_app
 
 app = typer.Typer(help="Stock screener and saved screens", no_args_is_help=True)
@@ -62,16 +61,19 @@ def _fmt(value: float | None) -> str:
 
 
 @app.command("metrics")
-def metrics() -> None:
+def metrics(as_json: bool = JSON_FLAG) -> None:
     """Every metric a screen may filter or sort on."""
     from stonks.app.screener import ScreenerService
 
+    if as_json:
+        print_json(ScreenerService.metrics())
+        return
     table = Table(title="screen metrics")
     for col in ("id", "group", "unit", "description"):
         table.add_column(col)
     for m in ScreenerService.metrics():
         table.add_row(m.id, m.group, m.unit, m.description)
-    Console().print(table)
+    console.print(table)
 
 
 @app.command("run")
@@ -80,6 +82,7 @@ def run(
     screen: str | None = _SCREEN,
     as_of: str | None = typer.Option(None, "--as-of", help="screen on this day (default today)"),
     user: str | None = _USER,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """Run a screen and print the matches with their metric values."""
     from stonks.app.screener import ScreenRunRequest
@@ -88,6 +91,9 @@ def run(
     request = call(lambda: ScreenRunRequest.model_validate(body))
     with _service() as (context, service, _):
         result = call(lambda: service.run(cli_principal(context, user), request))
+    if as_json:
+        print_json(result)
+        return
     table = Table(
         title=f"{result.matched} of {result.candidates} candidates on {result.as_of}"
         + (" (cut to the limit)" if result.truncated else "")
@@ -101,23 +107,26 @@ def run(
             row.sector or "",
             *(_fmt(row.values.get(m)) for m in result.metrics),
         )
-    Console().print(table)
+    console.print(table)
 
 
 @app.command("list")
-def list_screens(user: str | None = _USER) -> None:
+def list_screens(user: str | None = _USER, as_json: bool = JSON_FLAG) -> None:
     """Your saved screens."""
     with _service() as (context, service, _):
         screens = call(lambda: service.list(cli_principal(context, user)))
+    if as_json:
+        print_json(screens)
+        return
     if not screens:
-        Console().print("no saved screens")
+        console.print("no saved screens")
         return
     table = Table(title="saved screens")
     for col in ("id", "name", "spec"):
         table.add_column(col)
     for s in screens:
         table.add_row(s.id, s.name, json.dumps(s.spec.model_dump(exclude_defaults=True)))
-    Console().print(table)
+    console.print(table)
 
 
 @app.command("save")
@@ -133,7 +142,7 @@ def save(
     body = call(lambda: SavedScreenCreate.model_validate({"name": name, "spec": _spec(spec)}))
     with _service() as (context, service, _):
         saved = call(lambda: service.create(cli_principal(context, user), body))
-    Console().print(f"saved {saved.id} ({saved.name})")
+    console.print(f"saved {saved.id} ({saved.name})")
 
 
 @app.command("delete")
@@ -142,7 +151,7 @@ def delete(screen_id: str = typer.Argument(...), user: str | None = _USER) -> No
     """Delete one of your saved screens."""
     with _service() as (context, service, _):
         call(lambda: service.delete(cli_principal(context, user), screen_id))
-    Console().print(f"deleted {screen_id}")
+    console.print(f"deleted {screen_id}")
 
 
 @app.command("universe")
@@ -177,11 +186,11 @@ def universe(
     with _service() as (context, service, universes):
         view = call(lambda: service.to_universe(cli_principal(context, user), request))
         for warning in view.warnings:
-            Console().print(f"[yellow]warning[/yellow]: {warning}")
-        Console().print(f"stored {view.universe.kind} universe {view.universe.id}")
+            console.print(f"[yellow]warning[/yellow]: {warning}")
+        console.print(f"stored {view.universe.kind} universe {view.universe.id}")
         if refresh:
             done = call(lambda: universes.refresh(universe_id))
-            Console().print(f"{done.members} members, {done.current_members} today")
+            console.print(f"{done.members} members, {done.current_members} today")
 
 
 # ---- screen alerts (roadmap 23.17) ------------------------------------------------------
@@ -224,7 +233,7 @@ def alert(
     view = call(lambda: service.set(cli_principal(context, user), screen_id, body))
     when = f"weekly on {_WEEKDAYS[view.weekday]}" if view.weekday is not None else "daily"
     state = "on" if view.enabled else "off"
-    Console().print(f"alert on {view.screen_name} ({view.screen_id}): {when}, {state}")
+    console.print(f"alert on {view.screen_name} ({view.screen_id}): {when}, {state}")
 
 
 @app.command("alert-delete")
@@ -232,16 +241,19 @@ def alert_delete(screen_id: str = typer.Argument(...), user: str | None = _USER)
     """Remove the alert from a saved screen (the screen stays)."""
     context, service = _alerts()
     call(lambda: service.delete(cli_principal(context, user), screen_id))
-    Console().print(f"removed the alert on {screen_id}")
+    console.print(f"removed the alert on {screen_id}")
 
 
 @app.command("alerts")
-def alerts(user: str | None = _USER) -> None:
+def alerts(user: str | None = _USER, as_json: bool = JSON_FLAG) -> None:
     """Your screen alerts."""
     context, service = _alerts()
     rows = call(lambda: service.list(cli_principal(context, user)))
+    if as_json:
+        print_json(rows)
+        return
     if not rows:
-        Console().print("no screen alerts")
+        console.print("no screen alerts")
         return
     table = Table(title="screen alerts")
     for col in ("screen", "name", "when", "on", "last run", "matched", "error"):
@@ -257,7 +269,7 @@ def alerts(user: str | None = _USER) -> None:
             str(a.matched),
             a.last_error or "",
         )
-    Console().print(table)
+    console.print(table)
 
 
 @app.command("alert-events")
@@ -265,6 +277,7 @@ def alert_events(
     screen: str | None = _SCREEN,
     limit: int = typer.Option(20, "--limit", min=1, max=500),
     user: str | None = _USER,
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """When your screens found new names, newest first."""
     context, service = _alerts()
@@ -273,8 +286,11 @@ def alert_events(
             cli_principal(context, user), screen_id=screen, limit=limit, offset=0
         )
     )
+    if as_json:
+        print_json(page)
+        return
     if not page.items:
-        Console().print("no screen alert events")
+        console.print("no screen alert events")
         return
     table = Table(title=f"screen alert events ({page.total})")
     for col in ("day", "screen", "new names", "matched"):
@@ -283,7 +299,7 @@ def alert_events(
         table.add_row(
             str(e.as_of), e.screen_name or e.screen_id, ", ".join(e.tickers), str(e.matched)
         )
-    Console().print(table)
+    console.print(table)
 
 
 @app.command("alerts-run")
@@ -295,7 +311,7 @@ def alerts_run(
     screen_alerts job). Opens the lake."""
     _, service = _alerts()
     out = service.evaluate(as_of=parse_day(as_of, "--as-of"))
-    Console().print(
+    console.print(
         f"{out.ran} of {out.alerts} alerts ran: {out.baselines} baselines, {out.fired} found"
         f" new names, {out.published} sent, {out.failed} failed"
     )

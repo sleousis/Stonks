@@ -38,6 +38,7 @@ from stonks.logging import get_logger
 if TYPE_CHECKING:
     from stonks.core.types import Fill, Order, Portfolio
     from stonks.portfolio.pipeline import PipelineResult
+    from stonks.production.price_loss import PriceEvidence
     from stonks.production.ranker import SignalSet
     from stonks.production.rules import RiskAdjustment
     from stonks.store.lake import DuckDBLake
@@ -150,6 +151,8 @@ class GateContext:
     #: breaker's curve converts a deposit or withdrawal in another
     #: currency with it. ``None`` leaves such a curve as it is.
     fx_loader: Any = None
+    #: Which prices are missing (the ``price_loss`` gate); ``None`` skips it.
+    prices: PriceEvidence | None = None
 
 
 @dataclass(frozen=True)

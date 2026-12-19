@@ -85,7 +85,7 @@ class JobConfig(BaseModel):
     #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
-    #: ``pnl_agreement``, ``ingest_funds``, ``slo_report``,
+    #: ``pnl_agreement``, ``ingest_funds``, ``ingest_fx``, ``slo_report``,
     #: ``notification_digest``).
     action: str
     trigger: TriggerConfig
@@ -119,7 +119,7 @@ def default_jobs() -> list[JobConfig]:
     check price alerts, tick, report after the close; health
     every four hours; a backup every night, its encrypted copy off the
     machine at 05:45 and a restore drill once a month (both skip while
-    ``[backup.offsite]`` is off); due broker syncs every hour.
+    ``[backup.offsite]`` is off); due broker syncs every 5 minutes.
     ``universes_refresh`` skips while no universe is stored. The IB Gateway
     jobs (``broker_health`` every 5 minutes, ``ibkr_reauth_reminder`` on
     Sunday at 18:00 New York time, and the reconciliation checks
@@ -169,6 +169,9 @@ def default_jobs() -> list[JobConfig]:
     ``ingest_funds`` (Saturday 04:30 UTC) refreshes the holdings list of
     every fund held in any portfolio, so look-through never rests on an old
     list. It skips on the free EODHD plan, which has no lists.
+    ``ingest_fx`` (02:30 UTC) loads the exchange rates every portfolio's
+    base currency and holdings need. It does nothing while no holding is in
+    another currency.
     ``slo_report`` (08:30 UTC) warns the admins of a spent error budget and
     sends the service level results once a week.
     ``controls_review`` (Monday 08:00 UTC) reminds the admins of the
@@ -270,7 +273,10 @@ def default_jobs() -> list[JobConfig]:
         JobConfig(
             name="connections_sync",
             action="connections_sync",
-            trigger=IntervalTriggerConfig(every_minutes=60),
+            # only what is due, and more often than the shortest interval
+            # (``market_hours_sync_minutes``): a sync that just missed a run
+            # must not read as stale before the next one
+            trigger=IntervalTriggerConfig(every_minutes=5),
         ),
         JobConfig(
             name="broker_health",
@@ -526,6 +532,15 @@ def default_jobs() -> list[JobConfig]:
             name="ingest_funds",
             action="ingest_funds",
             trigger=DailyTriggerConfig(at=time(4, 30), weekdays=[5]),
+            params={"source": "eodhd"},
+            retries=3,
+        ),
+        # REQ-BOOKS-FX-6: the exchange rates the portfolios need, after the
+        # currency day closed (22:00 UTC) and before the pnl_agreement job.
+        JobConfig(
+            name="ingest_fx",
+            action="ingest_fx",
+            trigger=DailyTriggerConfig(at=time(2, 30)),
             params={"source": "eodhd"},
             retries=3,
         ),

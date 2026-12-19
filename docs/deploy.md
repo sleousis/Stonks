@@ -140,7 +140,7 @@ Terraform state contains the Tailscale key and server details. Keep it on your m
 ```bash
 ssh admin@stonks          # over Tailscale (MagicDNS name)
 cloud-init status         # "done"
-docker version && ls -ld /srv/stonks/data /opt/stonks/deploy
+docker version && gh --version && ls -ld /srv/stonks/data /opt/stonks/deploy
 ```
 
 ## 2. Set the secrets
@@ -244,8 +244,10 @@ Every release deploys itself. What `deploy.sh` does, in order:
 
 ```mermaid
 flowchart TD
-  P[Pull new image] --> Dr{App drained?}
-  Dr -- "no: tickets, trading run, engine" --> X[Refused, nothing stopped]
+  V{Provenance verifies?} -- no --> X[Refuse, nothing stopped,<br/>alert]
+  V -- yes --> P[Pull new image]
+  P --> Dr{App drained?}
+  Dr -- "no: tickets, trading run, engine" --> X2[Refused, nothing stopped]
   Dr -- yes --> St[Stop api, scheduler, lab-worker]
   St --> Sn[Local snapshot of /data]
   Sn --> Bk[Off-server restic backup]
@@ -257,6 +259,7 @@ flowchart TD
   M -- fails --> R
 ```
 
+- First `deploy.sh` pulls the image and checks its build provenance with `gh attestation verify` against the digest the registry gave. An image that no GitHub workflow of the expected owner built never runs, and nothing is stopped. The owner is the `<owner>` of `ghcr.io/<owner>/...`, or `STONKS_PROVENANCE_OWNER` in `deploy/.env`. The server needs the GitHub CLI (`gh`). The Deploy workflow hands it a read-only job token. On the server by hand, set `GH_TOKEN` if `gh` asks to sign in. `STONKS_VERIFY_PROVENANCE=false` skips the check with a warning, for an image you built yourself. `rollback.sh` checks the older image the same way.
 - **Trading comes first** (REQ-OPS-DEP-17). Before anything stops, `deploy.sh` asks the running app to drain, with the admin token in `STONKS_CLI_TOKEN`. The app refuses while approved tickets are in or near their submit window, a trading run is due or the intraday engine runs. The script then ends with exit code 4 and the old version keeps running. Lab runs stop after their current trial and continue after the update. `rollback.sh` asks the same.
 - When it cannot wait, or the app hangs: `deploy.sh v1.2.3 --override "why it cannot wait"`, or the field **override_reason** of the Deploy workflow. The reason goes to the audit log (`app.drain_override`) when the app answers, and always to `deploy-overrides.log` next to the data folder. A version from before the drain cannot say whether trading runs, so the first upgrade from it needs the override too.
 - Downtime is the length of the snapshot plus migrations, usually under a minute. Deploy outside the daily loop (22:30 to 23:00 UTC).
@@ -969,7 +972,17 @@ With the deployer installed (section 8), an upgrade needs no hands. Every update
 
 **How long the backup stays.** A full trading day is one New York session that opened after the update. Health must run during it or after it, with no failed run from the open up to and including the first run after the close. Until then neither the backup retention, `stonks backup prune` nor the deployer's own cleanup removes the backup. `stonks backup list` marks it "kept: from before an upgrade still on trial". A failed health run, or a day the app was off, means the next trading day counts instead. The nightly backup job checks this, so a backup goes on the first night after a clean day at the earliest.
 
-By hand, only where the deployer is not installed:
+Without the deployer, one command does the same (REQ-OPS-DEP-18):
+
+```powershell
+uv run python -m tools.upgrade --to v1.2.0 --server http://127.0.0.1:8001
+```
+
+It drains the app (the backfill parks and goes on by itself after the start, and the drain refuses while the intraday engine runs), stops it, takes a verified backup into `upgrades` beside the backups, checks out the tag, runs `uv sync --frozen` and `stonks db init`, starts the app and waits up to 180 s for `/api/health`. When a step fails or health does not answer in time it goes back: the previous tag, its packages, the backup restored over the live data (the data it replaces is moved aside, never deleted) and a second health check. It needs `STONKS_CLI_TOKEN` for the drain. `--stop` and `--start` take the PowerShell that stops and starts your app when it is not the `StonksApp` service, for example `--stop "Stop-ScheduledTask -TaskName 'Stonks app'"`. Every command runs without a window. Exit codes: 0 upgraded, 1 refused before anything changed, 2 rolled back, 3 the rollback failed too.
+
+The nightly retention never looks in `upgrades`. Remove that backup by hand once the new version has run through a full trading day with clean health runs.
+
+By hand, step by step:
 
 1. Pause the backfill so it stops between two write batches: `uv run stonks ingest backfill pause --reason "upgrade" --server http://127.0.0.1:8001` (needs an admin's personal API token in `STONKS_CLI_TOKEN`). Then run `uv run stonks ops drain --reason "upgrade" --server http://127.0.0.1:8001`, and stop the task (`Stop-ScheduledTask`) once it says `drained`. The app remembers the pause, so resume it after the upgrade with `backfill resume --reason "upgraded"`.
 2. Take a backup: `uv run stonks backup backup --no-prune` with `STONKS_DATA_DIR` set and the app stopped. It is verified before it is kept.

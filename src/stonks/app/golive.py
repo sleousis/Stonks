@@ -90,6 +90,16 @@ class CostComparisonView(BaseModel):
     model_gap_bps: FiniteFloat = None
 
 
+class OtherFollowsView(BaseModel):
+    """Other people's portfolios that will trade the strategy, counted by
+    follow mode and stamp. Never whose they are."""
+
+    mode: Literal["paper", "approve", "auto"]
+    #: The portfolio is at a real-money stage.
+    live: bool
+    portfolios: int
+
+
 class GoLiveReport(BaseModel):
     strategy_id: str
     status: str
@@ -106,6 +116,9 @@ class GoLiveReport(BaseModel):
     #: Portfolios at a real-money stage that follow the strategy in approve
     #: or automatic mode: approving it sends them real orders.
     real_money_books: int = 0
+    #: Other people's portfolios that follow the strategy in a mode that
+    #: places orders, counted by mode and stamp (REQ-STRAT-GATE-12).
+    other_follows: list[OtherFollowsView] = []
 
 
 #: Checks whose value is read from the paper P&L.
@@ -125,7 +138,7 @@ class GoLiveService:
         neither an admin nor the default book's owner, the default book's
         figures are hidden (BE-46). ``real_money_books`` counts the followers
         that trade real money once it is approved."""
-        from stonks.production.live.stages import real_money_books
+        from stonks.production.live.stages import other_follows, real_money_books
 
         policy = self._ctx.settings.golive
         with self._ctx.state() as state:
@@ -136,7 +149,16 @@ class GoLiveService:
                 raise NotFoundError(f"no strategy with id {strategy_id!r}") from None
             hide = report.source == "portfolio" and not _sees_default_book(state, principal)
             real = real_money_books(state, strategy_id)
-            view = self._view(report, policy).model_copy(update={"real_money_books": real})
+            others = other_follows(state, strategy_id, principal.user_id) if principal else []
+            view = self._view(report, policy).model_copy(
+                update={
+                    "real_money_books": real,
+                    "other_follows": [
+                        OtherFollowsView(mode=o.mode, live=o.live, portfolios=o.portfolios)  # type: ignore[arg-type]
+                        for o in others
+                    ],
+                }
+            )
             if view.checklist.min_capital is not None:
                 view.checklist.currency = model_book_currencies(
                     self._ctx, state, [strategy_id], read=quote_units

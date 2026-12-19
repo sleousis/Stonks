@@ -41,8 +41,10 @@ import socket
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
+from datetime import time as time_of_day
 from typing import Any, Protocol
+from zoneinfo import ZoneInfo
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.execution.brokers.ibkr.efficiency import broker_day, order_efficiency
@@ -62,7 +64,9 @@ from stonks.store.state import SqliteState
 _log = get_logger("stonks.production.broker_health")
 
 TABLE = "broker_gateway_status"
-RUNBOOK_LINK = "/health"
+#: The console's runbook sections (``/help/runbooks``, REQ-EXEC-OPS-6).
+OUTAGE_LINK = "/help/runbooks#broker-outage"
+LOGIN_LINK = "/help/runbooks#gateway-login"
 #: Name prefix of the broker health checks (outside the operational checks).
 CHECK_PREFIX = "broker"
 
@@ -179,7 +183,26 @@ def gateway_targets(config: IbkrBrokerConfig) -> list[GatewayTarget]:
             account_id=gw.account_id,
         )
         for name, gw in sorted(config.gateways.items())
+        # a spare gateway has no login yet, nor has one just taken
+        if not gw.claimable or gw.portfolios
     ]
+
+
+#: When IBKR asks for the weekly login again, as the ``ibkr_reauth_reminder``
+#: job does (``scheduling/config.py``): Sunday evening in New York.
+REAUTH_WEEKDAY = 6
+REAUTH_AT = time_of_day(18, 0)
+REAUTH_ZONE = "America/New_York"
+
+
+def next_weekly_login(now: datetime) -> datetime:
+    """The next time a person must approve the IBKR login (REQ-EXEC-OPS-8)."""
+    local = now.astimezone(ZoneInfo(REAUTH_ZONE))
+    day = local.date() + timedelta(days=(REAUTH_WEEKDAY - local.weekday()) % 7)
+    at = datetime.combine(day, REAUTH_AT, tzinfo=local.tzinfo)
+    if at <= local:
+        at = datetime.combine(day + timedelta(days=7), REAUTH_AT, tzinfo=local.tzinfo)
+    return at.astimezone(UTC)
 
 
 def status_enabled(state: SqliteState) -> bool:
@@ -316,7 +339,15 @@ def _check_one(
     if failures >= settings.alert_after_failures and (
         alerted_day is None or alerted_day.date() < now.date()
     ):
-        _notify(state, target, publish, recovered=False, detail=result.detail, now=now)
+        _notify(
+            state,
+            target,
+            publish,
+            recovered=False,
+            detail=result.detail,
+            now=now,
+            fault=result.fault,
+        )
         status = _replace(status, alerted_at=stamp)
         alerted = True
     paused: tuple[str, ...] = ()
@@ -402,6 +433,7 @@ def _notify(
     recovered: bool,
     detail: str,
     now: datetime,
+    fault: str | None = None,
 ) -> None:
     """A failed send is logged, never raised: the status is already stored."""
     from stonks.notify.events import Audience, Event
@@ -419,7 +451,7 @@ def _notify(
                 "until you resume them.",
                 audience=audience,
                 dedupe_key=f"gateway_up:{target.name}:{day}:{audience.portfolio_id or 'admins'}",
-                deep_link=RUNBOOK_LINK,
+                deep_link="/health",
                 portfolio_id=audience.portfolio_id,
             )
         else:
@@ -430,10 +462,10 @@ def _notify(
                 title=f"Broker gateway {target.name} is down",
                 body=f"Stonks cannot reach the IB Gateway ({target.mode}): {detail}. "
                 "No orders go out while it is down. Check the gateway container and your "
-                "phone for a pending IBKR login. See the broker outage runbook.",
+                "phone for a pending IBKR login.",
                 audience=audience,
                 dedupe_key=f"gateway_down:{target.name}:{day}:{audience.portfolio_id or 'admins'}",
-                deep_link=RUNBOOK_LINK,
+                deep_link=LOGIN_LINK if fault == "login_refused" else OUTAGE_LINK,
                 portfolio_id=audience.portfolio_id,
             )
         try:
@@ -488,7 +520,7 @@ def check_order_efficiency(
                 " may restrict the account. Change or cancel fewer orders.",
                 audience=audience,
                 dedupe_key=f"order_efficiency:{status}:{target.name}:{day.isoformat()}:{who}",
-                deep_link=RUNBOOK_LINK,
+                deep_link="/health",
                 portfolio_id=audience.portfolio_id,
             )
             try:
@@ -552,7 +584,7 @@ def send_reauth_reminder(
             "login request in IBKR Mobile when it arrives, or the gateway stays logged out.",
             audience=audience,
             dedupe_key=f"ibkr_reauth:{year}-W{week:02d}:{key}",
-            deep_link=RUNBOOK_LINK,
+            deep_link=LOGIN_LINK,
             portfolio_id=audience.portfolio_id,
         )
         try:

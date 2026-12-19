@@ -33,6 +33,7 @@ from stonks.app.strategy_names import strategy_title
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.give_way import give_way
 from stonks.core.options import is_option_id, parse_contract_id
 from stonks.fx import day_range, stale_rate_day
 from stonks.journal.analytics import (
@@ -456,8 +457,8 @@ class BreakdownView(BaseModel):
     fx_last_day: date | None = Field(default=None, description="The newest one.")
     fx_stale_day: date | None = Field(
         default=None,
-        description="The oldest exchange rate day behind the amounts that is more than 7 days "
-        "older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+        description="The oldest exchange rate day behind the amounts that is more than 5 business "
+        "days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
     )
 
 
@@ -501,8 +502,8 @@ class PnlCalendarView(BaseModel):
     fx_last_day: date | None = Field(default=None, description="The newest one.")
     fx_stale_day: date | None = Field(
         default=None,
-        description="The oldest exchange rate day behind the amounts that is more than 7 days "
-        "older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+        description="The oldest exchange rate day behind the amounts that is more than 5 business "
+        "days older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
     )
 
 
@@ -1171,6 +1172,7 @@ class JournalService:
         fx_days: dict[str, date | None] = {}
         missing: set[str] = set()
         for t in trades:
+            give_way()
             ccy = t.currency or currencies.get(t.ticker, base)
             rate = 1.0 if ccy == base else (fx.rate(ccy, base, _day_of(t)) if fx else None)
             if rate is None:
