@@ -259,6 +259,7 @@ JOB_TOOLS = {
     "lab_run_draft",
     "run_draft_backtest",
     "fetch_flow_value_names",
+    "quick_test_draft",
     "run_draft_lab",
     "run_sweep",
     "add_journal_note",

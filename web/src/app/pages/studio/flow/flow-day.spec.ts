@@ -162,7 +162,9 @@ describe('FlowDay', () => {
     expect((await answer({ later: { days: ['2026-03-31'], prices: [149] } })).later).toBe(true);
     fixture.detectChanges();
     expect(el.querySelector('polyline.after')).not.toBeNull();
-    expect(el.querySelector('svg.plot')?.getAttribute('aria-label')).toContain('the last day shown');
+    expect(el.querySelector('svg.plot')?.getAttribute('aria-label')).toContain(
+      'the last day shown',
+    );
   });
 
   it('marks the step that stopped every stock (REQ-FLOW-TRACE-3)', async () => {
