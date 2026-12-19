@@ -75,7 +75,7 @@ def _run(lake: Any, **fields: Any) -> IngestRunResult:
 
 def test_every_kind_is_one_the_request_accepts():
     assert set(ingest_kinds.RUNS) <= set(get_args(IngestKind))
-    assert set(ingest_kinds.NEEDS) | {"statement_audit"} == set(ingest_kinds.RUNS)
+    assert set(ingest_kinds.NEEDS) | {"statement_audit", "fx"} == set(ingest_kinds.RUNS)
     assert set(ingest_kinds.RUNS) >= ingest_kinds.USES_SOURCE
 
 

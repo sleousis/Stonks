@@ -69,6 +69,7 @@ from pydantic import ValidationError
 
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.clock import today as utc_today
+from stonks.core.countries import country_code
 from stonks.core.interval import Interval
 from stonks.core.types import AssetClass
 from stonks.ingest.calendar_schemas import DividendEventRow, EarningsEventRow, EconomicEventRow
@@ -1246,28 +1247,11 @@ def parse_officers_from_fundamentals(ticker: str, payload: Any) -> Iterator[Offi
         )
 
 
-#: Vendor country names of fund holdings to ISO 3166-1 alpha-2. Unknown
-#: names are logged and left empty, never stored raw.
-_COUNTRY_CODES: dict[str, str] = {
-    "united states": "US", "usa": "US", "canada": "CA", "mexico": "MX", "brazil": "BR",
-    "united kingdom": "GB", "uk": "GB", "ireland": "IE", "germany": "DE", "france": "FR",
-    "netherlands": "NL", "switzerland": "CH", "italy": "IT", "spain": "ES", "sweden": "SE",
-    "norway": "NO", "denmark": "DK", "finland": "FI", "belgium": "BE", "austria": "AT",
-    "portugal": "PT", "luxembourg": "LU", "japan": "JP", "china": "CN", "hong kong": "HK",
-    "taiwan": "TW", "south korea": "KR", "korea": "KR", "india": "IN", "singapore": "SG",
-    "australia": "AU", "new zealand": "NZ", "israel": "IL", "south africa": "ZA",
-    "bermuda": "BM", "jersey": "JE", "cayman islands": "KY", "uruguay": "UY",
-}  # fmt: skip
-
-
 def _country_code(raw: Any) -> str | None:
-    if not isinstance(raw, str) or not raw.strip():
-        return None
-    text = raw.strip()
-    if len(text) == 2 and text.isalpha():
-        return text.upper()
-    code = _COUNTRY_CODES.get(text.lower())
-    if code is None:
+    """A fund holding's country as ISO 3166-1 alpha-2. An unknown name is
+    logged and left empty, never stored raw."""
+    code = country_code(raw)
+    if code is None and isinstance(raw, str) and raw.strip():
         _log_unknown_vendor_value("eodhd.fund_holdings.unknown_country", raw)
     return code
 

@@ -27,6 +27,7 @@ from stonks.tax.export import (
     TaxFileKind,
     file_notes,
     fx_gap,
+    stale_rate,
     supported_notice,
     to_csv,
 )
@@ -38,9 +39,13 @@ __all__ = [
     "Charge",
     "PackFile",
     "build_pack",
+    "dividends_file",
     "fee_rows",
+    "fees_file",
+    "gains_file",
+    "interest_file",
     "interest_rows",
-    "pack_files",
+    "open_lots_file",
 ]
 
 #: trade: the commission of a fill. broker: a fee line of a sync or an
@@ -58,6 +63,7 @@ FEE_COLUMNS = (
     "amount_base",
     "in_gains",
     "gap",
+    "stale_rate",
 )
 
 INTEREST_COLUMNS = (
@@ -69,6 +75,7 @@ INTEREST_COLUMNS = (
     "base_currency",
     "amount_base",
     "gap",
+    "stale_rate",
 )
 
 #: Any fixed time: the same rows make the same file.
@@ -98,10 +105,17 @@ class PackFile:
     kind: TaxFileKind
     #: What the rows cover, for the notes on top of the file.
     period: str
+    #: More note rows for the top of the file (each starts with ``#``).
+    extra: Sequence[str] = ()
 
     @property
     def unconverted(self) -> int:
         return sum(1 for r in self.rows if r[self.base_column] == "")
+
+    def text(self, settings: TaxSettings, base: str) -> str:
+        """The CSV: the note rows, the header and the rows."""
+        top = file_notes(self.kind, settings, base, self.rows, period=self.period, extra=self.extra)
+        return to_csv(self.columns, [dict(r) for r in self.rows], top)
 
 
 def fee_rows(charges: Iterable[Charge], year: int, base: str, fx: FxRates) -> list[dict[str, Any]]:
@@ -135,63 +149,75 @@ def interest_rows(
     ]
 
 
-def pack_files(
-    *,
-    year: int,
-    lots_day: date,
-    gains: Sequence[Mapping[str, Any]],
-    dividends: Sequence[Mapping[str, Any]],
-    lots: Sequence[Mapping[str, Any]],
-    fees: Sequence[Mapping[str, Any]],
-    interest: Sequence[Mapping[str, Any]],
-) -> list[PackFile]:
-    return [
-        PackFile(
-            f"gains-{year}.csv",
-            "what each sale made or lost",
-            GAINS_COLUMNS,
-            gains,
-            "gain_base",
-            "gains",
-            f"tax year {year}",
-        ),
-        PackFile(
-            f"dividends-{year}.csv",
-            "dividends with the tax withheld",
-            DIVIDEND_COLUMNS,
-            dividends,
-            "net_base",
-            "dividends",
-            f"tax year {year}",
-        ),
-        PackFile(
-            f"open-lots-{lots_day.isoformat()}.csv",
-            f"what was still held at the end of {lots_day.isoformat()}",
-            OPEN_LOT_COLUMNS,
-            lots,
-            "cost_basis_base",
-            "open_lots",
-            f"lots open on {lots_day.isoformat()}",
-        ),
-        PackFile(
-            f"fees-{year}.csv",
-            "fees paid. A trade's commission is already in the gains file (in_gains)",
-            FEE_COLUMNS,
-            fees,
-            "amount_base",
-            "fees",
-            f"tax year {year}",
-        ),
-        PackFile(
-            f"interest-{year}.csv",
-            "interest received (above 0) and paid (below 0)",
-            INTEREST_COLUMNS,
-            interest,
-            "amount_base",
-            "interest",
-            f"tax year {year}",
-        ),
-    ]
+def gains_file(year: int, rows: Sequence[Mapping[str, Any]], extra: Sequence[str] = ()) -> PackFile:
+    return PackFile(
+        f"gains-{year}.csv",
+        "what each sale made or lost",
+        GAINS_COLUMNS,
+        rows,
+        "gain_base",
+        "gains",
+        f"tax year {year}",
+        extra,
+    )
+
+
+def dividends_file(
+    year: int, rows: Sequence[Mapping[str, Any]], extra: Sequence[str] = ()
+) -> PackFile:
+    return PackFile(
+        f"dividends-{year}.csv",
+        "dividends with the tax withheld",
+        DIVIDEND_COLUMNS,
+        rows,
+        "net_base",
+        "dividends",
+        f"tax year {year}",
+        extra,
+    )
+
+
+def open_lots_file(
+    day: date, rows: Sequence[Mapping[str, Any]], extra: Sequence[str] = ()
+) -> PackFile:
+    return PackFile(
+        f"open-lots-{day.isoformat()}.csv",
+        f"what was still held at the end of {day.isoformat()}",
+        OPEN_LOT_COLUMNS,
+        rows,
+        "cost_basis_base",
+        "open_lots",
+        f"lots open on {day.isoformat()}",
+        extra,
+    )
+
+
+def fees_file(year: int, rows: Sequence[Mapping[str, Any]], extra: Sequence[str] = ()) -> PackFile:
+    return PackFile(
+        f"fees-{year}.csv",
+        "fees paid. A trade's commission is already in the gains file (in_gains)",
+        FEE_COLUMNS,
+        rows,
+        "amount_base",
+        "fees",
+        f"tax year {year}",
+        extra,
+    )
+
+
+def interest_file(
+    year: int, rows: Sequence[Mapping[str, Any]], extra: Sequence[str] = ()
+) -> PackFile:
+    return PackFile(
+        f"interest-{year}.csv",
+        "interest received (above 0) and paid (below 0)",
+        INTEREST_COLUMNS,
+        rows,
+        "amount_base",
+        "interest",
+        f"tax year {year}",
+        extra,
+    )
 
 
 def build_pack(
@@ -229,8 +255,7 @@ def build_pack(
     with zipfile.ZipFile(buf, "w") as z:
         _write(z, "README.txt", "\n".join(lines) + "\n")
         for f in files:
-            top = file_notes(f.kind, settings, base, f.rows, period=f.period)
-            _write(z, f.name, to_csv(f.columns, [dict(r) for r in f.rows], top))
+            _write(z, f.name, f.text(settings, base))
     return buf.getvalue()
 
 
@@ -255,4 +280,5 @@ def _amounts(c: Charge, base: str, fx: FxRates) -> dict[str, str]:
         "base_currency": base,
         "amount_base": "" if converted is None else f"{converted:.2f}",
         "gap": fx_gap(fx, base, (currency, c.day)),
+        "stale_rate": stale_rate(fx, base, (currency, c.day)),
     }

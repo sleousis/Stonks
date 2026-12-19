@@ -6,7 +6,14 @@ import {
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import type { DividendYearView, TaxSettingsView, TaxYearView } from '../../api/models';
+import type {
+  DividendYearView,
+  TaxFileView,
+  TaxSettingsChangeView,
+  TaxSettingsView,
+  TaxYearDataView,
+  TaxYearView,
+} from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { SessionService } from '../../core/auth/session.service';
@@ -56,6 +63,30 @@ const DIVIDENDS: DividendYearView = {
   dividends: [],
 };
 
+const NO_CHANGE: TaxSettingsChangeView = {
+  portfolio_id: 'pf_1',
+  before_currency: 'USD',
+  after_currency: 'USD',
+  changed: 0,
+  sales: [],
+  years: [],
+};
+
+const FILE: TaxFileView = {
+  id: 7,
+  name: 'gains-2025.csv',
+  kind: 'gains',
+  year: 2025,
+  made_at: '2026-01-10T10:00:00Z',
+  data_known_at: '2026-01-10T10:00:00Z',
+  base_currency: 'USD',
+  jurisdiction: 'us',
+  lot_method: 'fifo',
+  wash_sales: true,
+  domicile: 'non_domiciled',
+  sha256: 'x',
+};
+
 describe('TaxPage', () => {
   let fixture: ComponentFixture<TaxPage>;
   let http: HttpTestingController;
@@ -64,6 +95,9 @@ describe('TaxPage', () => {
   let settings: TaxSettingsView;
   let dividends: DividendYearView;
   let year: TaxYearView;
+  let change: TaxSettingsChangeView;
+  let yearData: TaxYearDataView;
+  let files: TaxFileView[];
   const reads: string[] = [];
   const reloadPortfolios = vi.fn().mockResolvedValue(undefined);
   let current: { kind: string; trading: string; live_stage?: string } | null;
@@ -74,6 +108,9 @@ describe('TaxPage', () => {
     settings = SETTINGS;
     dividends = DIVIDENDS;
     year = YEAR;
+    change = NO_CHANGE;
+    yearData = { portfolio_id: 'pf_1', year: 2026, closed: false };
+    files = [];
     reads.length = 0;
     reloadPortfolios.mockClear();
     current = null;
@@ -112,6 +149,9 @@ describe('TaxPage', () => {
     if (path === '/api/tax/settings') return req.flush(settings);
     if (path === '/api/orders/fills') return req.flush(page([]));
     if (path === '/api/tax/year') return req.flush(year);
+    if (path === '/api/tax/settings/preview') return req.flush(change);
+    if (path === '/api/tax/year/data') return req.flush(yearData);
+    if (path === '/api/tax/files') return req.flush(page(files));
     if (path === '/api/tax/dividends') return req.flush(dividends);
     throw new Error(`unexpected ${path}`);
   }
@@ -157,7 +197,8 @@ describe('TaxPage', () => {
     radio('Specific lots').click();
     fixture.detectChanges();
     expect(saveButton().disabled).toBe(false);
-    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    save();
+    await flushPreview();
     const req = await nextRequest(http, '/api/tax/settings', 'PUT');
     expect(req.request.body).toEqual({
       base_currency: 'USD',
@@ -225,7 +266,8 @@ describe('TaxPage', () => {
     base.value = 'EUR';
     base.dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    save();
+    await flushPreview();
     await tick();
     expect(confirm).toHaveBeenCalledTimes(1);
     expect((confirm.mock.calls[0][0] as { message: string }).message).toContain(
@@ -263,6 +305,8 @@ describe('TaxPage', () => {
       req.flush(new Blob(['PK'], { type: 'application/zip' }));
       await tick(5);
       expect(names).toEqual([`stonks-tax-pack-${taxYears()[0]}.zip`]);
+      // A new file joins the list of files made (REQ-BOOKS-AUD-3).
+      await flushAll();
     } finally {
       create.mockRestore();
       revoke.mockRestore();
@@ -296,6 +340,8 @@ describe('TaxPage', () => {
       req.flush(new Blob(['ticker\n'], { type: 'text/csv' }));
       await tick(5);
       expect(clicks).toEqual([`stonks-tax-gains-${taxYears()[1]}.csv`]);
+      // A new file joins the list of files made (REQ-BOOKS-AUD-3).
+      await flushAll();
     } finally {
       create.mockRestore();
       revoke.mockRestore();
@@ -329,6 +375,8 @@ describe('TaxPage', () => {
       req.flush(new Blob(['ticker\n'], { type: 'text/csv' }));
       await tick(5);
       expect(clicks).toEqual(['stonks-tax-lots-2026-06-30.csv']);
+      // A new file joins the list of files made (REQ-BOOKS-AUD-3).
+      await flushAll();
     } finally {
       create.mockRestore();
       revoke.mockRestore();
@@ -416,11 +464,18 @@ describe('TaxPage', () => {
     el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
   }
 
+  /** Answers the question "what would this change?" a save asks first. */
+  async function flushPreview(): Promise<void> {
+    (await nextRequest(http, '/api/tax/settings/preview')).flush(change);
+    await tick();
+  }
+
   it('reads the estimate and the dividends again after a save (REQ-BOOKS-ST-4)', async () => {
     await render();
     radio('European Union').click();
     fixture.detectChanges();
     save();
+    await flushPreview();
     const put = await nextRequest(http, '/api/tax/settings', 'PUT');
     reads.length = 0;
     settings = { ...SETTINGS, jurisdiction: 'eu' };
@@ -443,6 +498,7 @@ describe('TaxPage', () => {
     base.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     save();
+    await flushPreview();
     settings = { ...SETTINGS, base_currency: 'EUR' };
     (await nextRequest(http, '/api/tax/settings', 'PUT')).flush(settings);
     await flushAll();
@@ -454,6 +510,7 @@ describe('TaxPage', () => {
     radio('Specific lots').click();
     fixture.detectChanges();
     save();
+    await flushPreview();
     (await nextRequest(http, '/api/tax/settings', 'PUT')).flush(
       { title: 'x', status: 422, detail: 'No rate for CHF.' },
       { status: 422, statusText: 'Unprocessable' },
@@ -503,5 +560,106 @@ describe('TaxPage', () => {
     await flushAll();
     expect(reads).toEqual(['/api/tax/dividends']);
     expect(el.querySelector('app-error-state')).toBeNull();
+  });
+
+  it('names the past sales a change computes again before it saves (REQ-BOOKS-TAX-24)', async () => {
+    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(false);
+    const figures = (gain: number) => ({
+      currency: 'USD',
+      gain,
+      long_term_gain: 0,
+      wash_sale_disallowed: 0,
+    });
+    change = {
+      ...NO_CHANGE,
+      changed: 12,
+      sales: Array.from({ length: 12 }, (_, i) => ({
+        ticker: `T${i}.US`,
+        day: '2026-03-02',
+        quantity: 1,
+        before: figures(40),
+        after: figures(-160),
+      })),
+      years: [{ year: 2026, before_tax: 12, after_tax: 0, sales: 12 }],
+    };
+    await render();
+    radio('Specific lots').click();
+    fixture.detectChanges();
+    save();
+    const asked = await nextRequest(http, '/api/tax/settings/preview');
+    expect(query(asked).get('lot_method')).toBe('specific');
+    asked.flush(change);
+    await tick();
+    const shown = confirm.mock.calls[0][0] as { message: string; points: readonly string[] };
+    expect(shown.message).toBe('This change computes 12 past sales again.');
+    expect(shown.points[0]).toContain('T0.US sold');
+    expect(shown.points[0]).toContain('+$40.00');
+    expect(shown.points[8]).toBe('4 more sales');
+    expect(shown.points[9]).toBe('Estimated tax of 2026: $12.00, then $0.00');
+    // Declined: nothing is sent, the choice stays.
+    http.expectNone({ method: 'PUT' });
+    expect(radio('Specific lots').getAttribute('aria-checked')).toBe('true');
+    fixture.detectChanges();
+    expect(saveButton().disabled).toBe(false);
+  });
+
+  it('rebuilds a closed year only when asked, and names what came later (REQ-BOOKS-INT-4)', async () => {
+    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
+    yearData = {
+      portfolio_id: 'pf_1',
+      year: 2025,
+      closed: true,
+      data_known_at: '2026-01-10T10:00:00Z',
+      new_actions: [
+        {
+          ticker: 'UP.US',
+          kind: 'split',
+          ex_date: '2025-04-03',
+          per_share: 2,
+          applied_at: '2026-02-01T00:00:00Z',
+        },
+      ],
+    };
+    files = [FILE];
+    await render();
+    const fixed = el.querySelector('.fixed-year')!;
+    expect(fixed.textContent).toContain('2025 is over.');
+    expect(fixed.textContent).toContain('UP.US: split, 2 new for each old share');
+    expect(el.querySelector('.earlier')!.textContent).toContain('gains-2025.csv');
+    fixed.querySelector('button')!.click();
+    const post = await nextRequest(http, '/api/tax/year/rebuild', 'POST');
+    expect((confirm.mock.calls[0][0] as { points: readonly string[] }).points).toHaveLength(1);
+    yearData = { ...yearData, new_actions: [] };
+    post.flush(yearData);
+    await flushAll();
+    expect(el.querySelector('.fixed-year')!.textContent).not.toContain('UP.US');
+  });
+
+  it('shows crypto taxed apart (REQ-BOOKS-TAX-18)', async () => {
+    year = { ...YEAR, jurisdiction: 'cy', crypto_rate: 0.08, crypto_gain: 500, crypto_tax: 40 };
+    year.crypto_disposals = 1;
+    await render();
+    const crypto = el.querySelector('dl.crypto')!;
+    expect(crypto.textContent).toContain('+$500.00');
+    expect(crypto.textContent).toContain('Tax on crypto at 8%');
+    expect(crypto.textContent).toContain('$40.00');
+  });
+
+  it('lists the tax withheld per country (REQ-BOOKS-TAX-20)', async () => {
+    const row = { gross: 10, dividends: 1, unconverted: 0 };
+    dividends = {
+      ...DIVIDENDS,
+      countries: [
+        { ...row, country: 'DK', withholding: 2.7 },
+        { ...row, country: 'US', withholding: 0 },
+        { ...row, country: null, withholding: 1 },
+      ],
+    };
+    await render();
+    const rows = [...el.querySelectorAll('.countries li')].map((r) => r.textContent);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('DK');
+    expect(rows[0]).toContain('€2.70');
+    expect(rows[1]).toContain('Country not known');
   });
 });

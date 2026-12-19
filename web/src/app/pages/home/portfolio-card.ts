@@ -22,6 +22,7 @@ import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { baseCurrencyLine } from '../../shared/base-currency';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { BrandMark } from '../../shared/ui/brand-mark';
+import { STALE_RATE, StaleNote } from '../../shared/ui/figure-notes';
 import { FlapFigure } from '../../shared/ui/flap-figure';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { NoBook } from '../../shared/ui/no-book';
@@ -82,6 +83,7 @@ export { splitMoney } from '../../core/format/format';
     Segmented,
     EquityArea,
     AsOf,
+    StaleNote,
   ],
   template: `
     <section class="overview" aria-labelledby="home-portfolio">
@@ -131,6 +133,9 @@ export { splitMoney } from '../../core/format/format';
           </p>
           @if (baseLine(); as line) {
             <p class="base">{{ line }}</p>
+          }
+          @if (store.portfolio.value()?.fx_stale_day; as old) {
+            <app-stale-note [day]="old" [text]="staleRate | t" />
           }
           <p class="change">
             @if (dayChange(); as c) {
@@ -419,6 +424,7 @@ export class PortfolioCard {
     { triggers: [this.tradingDay.runsPassed] },
   );
 
+  protected readonly staleRate = STALE_RATE;
   protected readonly ranges: readonly SegmentOption<Range>[] = (
     ['1W', '1M', '3M', '1Y', 'All'] as const
   ).map((r) => ({ value: r, label: r === 'All' ? msg('All') : r }));
