@@ -6,14 +6,12 @@ from __future__ import annotations
 
 import json
 from datetime import date
-from types import SimpleNamespace
 
 import pytest
 
 from stonks.notify.router import RebalanceNotice, rebalance_text
 from stonks.production.hooks import NotifySignal, TickHookContext
 from stonks.production.hooks.notifications import EnqueueNotifications
-from stonks.production.ranker import SignalSet
 from stonks.strategies.examples.factor_strategy import FactorStrategy
 
 DAY = date(2026, 1, 30)
@@ -52,23 +50,24 @@ def _seed(state, user_id: str) -> None:
         )
 
 
-def _ctx(state, instance) -> TickHookContext:
+def _ctx(state, ranks_names: bool) -> TickHookContext:
     return TickHookContext(
         state=state,
         lake=None,  # type: ignore[arg-type]
         tick_id="t1",
         as_of=DAY,
         dry_run=False,
-        signals=SignalSet(as_of=DAY, scores={"rank": {}}, instances={"rank": instance}),
+        signals=None,
         portfolios={},
-        notify_signals=(NotifySignal("sub_1", "u", "rank", None, (("NVDA.US", 1.0),)),),
+        notify_signals=(
+            NotifySignal("sub_1", "u", "rank", None, (("NVDA.US", 1.0),), ranks_names),
+        ),
     )
 
 
 def test_one_alert_names_every_buy_and_sell_with_its_rank(state, users):
     _seed(state, users["alice"].id)
-    ranking = SimpleNamespace(ranks_names=True)
-    summary = EnqueueNotifications().run(_ctx(state, ranking))
+    summary = EnqueueNotifications().run(_ctx(state, True))
     assert summary == {"notifications": {"signals": 0, "rebalances": 1, "queued": 1}}
     [row] = state.sql("SELECT * FROM notification_outbox")
     assert row["category"] == "signal"
@@ -79,13 +78,13 @@ def test_one_alert_names_every_buy_and_sell_with_its_rank(state, users):
     assert "On trial" in row["body"]
     assert row["dedupe_key"] == "signal:rank:rebalance:2026-01-30"
     # a re-run tick sends nothing twice
-    EnqueueNotifications().run(_ctx(state, ranking))
+    EnqueueNotifications().run(_ctx(state, True))
     assert len(state.sql("SELECT * FROM notification_outbox")) == 1
 
 
 def test_a_strategy_that_does_not_rank_keeps_one_alert_per_signal(state, users):
     _seed(state, users["alice"].id)
-    summary = EnqueueNotifications().run(_ctx(state, SimpleNamespace()))
+    summary = EnqueueNotifications().run(_ctx(state, False))
     assert summary["notifications"]["rebalances"] == 0
     assert summary["notifications"]["signals"] == 3
 
@@ -108,3 +107,22 @@ def test_the_factor_strategy_ranks_and_explains_every_name():
     assert strategy.explain("B.US", DAY, None) == {"universe_rank": 1, "universe_size": 3}
     assert strategy.explain("A.US", DAY, None)["universe_rank"] == 3
     assert strategy.explain("Z.US", DAY, None)["universe_rank"] is None
+
+
+def test_the_tick_marks_a_ranking_strategy_on_its_notify_signal(monkeypatch):
+    from types import SimpleNamespace
+
+    from stonks.production import tick
+    from stonks.production.ranker import SignalSet
+
+    monkeypatch.setattr(tick, "_needs_shadow_signals", lambda run: False)
+    sub = SimpleNamespace(id="sub_1", user_id="u", strategy_id="rank", portfolio_id=None)
+    other = SimpleNamespace(id="sub_2", user_id="u", strategy_id="mom", portfolio_id=None)
+    signals = SignalSet(
+        as_of=DAY,
+        scores={"rank": {"A.US": 0.9}, "mom": {"B.US": 0.1}},
+        instances={"rank": FactorStrategy({"universe": "A.US"}), "mom": object()},  # type: ignore[dict-item]
+    )
+    run = SimpleNamespace(plan=SimpleNamespace(notify=(sub, other)), signals=signals)
+    out = {s.strategy_id: s.ranks_names for s in tick._notify_signals(run)}  # type: ignore[arg-type]
+    assert out == {"rank": True, "mom": False}

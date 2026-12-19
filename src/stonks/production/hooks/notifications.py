@@ -63,8 +63,7 @@ class EnqueueNotifications(PostTickHook):
         stored = (
             strategies_with_signals(ctx.state, ctx.as_of) if signals_recorded(ctx.state) else set()
         )
-        instances = ctx.signals.instances if ctx.signals is not None else {}
-        ranking = {s for s in picks if getattr(instances.get(s), "ranks_names", False) is True}
+        ranking = {s.strategy_id for s in ctx.notify_signals if s.ranks_names}
         per_strategy: dict[str, int] = {}
         notices = []
         moves: dict[str, dict[str, list[tuple[str, int | None]]]] = {}
