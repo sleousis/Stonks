@@ -186,6 +186,7 @@ from stonks.production.live.stops import (
     tag_exits,
 )
 from stonks.production.monitor_settings import RiskMonitorSettings
+from stonks.production.order_lineage import data_lineage, stamp_lineage
 from stonks.production.ownership import (
     drop_unowned_crossings,
     managed_view,
@@ -216,7 +217,6 @@ from stonks.production.shadow import (
 from stonks.production.signals import record_signals, signals_recorded
 from stonks.production.strategy_stops import GATE as STRATEGY_STOP_GATE
 from stonks.production.strategy_stops import gate_stopped, stopped_strategies
-from stonks.production.order_lineage import data_lineage, stamp_lineage
 from stonks.production.tca import annotate_orders, decision_values, tca_recorded
 from stonks.production.tick_deadline import TickDeadline, TickTimeoutError
 from stonks.production.tick_lock import tick_lock
@@ -1842,16 +1842,13 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     # REQ-DATA-GOV-5: each order links the data it used (bar session,
     # source and run, the day's price check).
     if orders_with_tick:
-        orders_with_tick = stamp_lineage(
-            orders_with_tick,
-            data_lineage(
-                lake,
-                state,
-                {o.ticker: book_prices.bar_dates[o.ticker] for o in orders_with_tick
-                 if o.ticker in book_prices.bar_dates},
-                as_of,
-            ),
-        )  # fmt: skip
+        priced = {
+            o.ticker: book_prices.bar_dates[o.ticker]
+            for o in orders_with_tick
+            if o.ticker in book_prices.bar_dates
+        }
+        lineage = data_lineage(lake, state, priced, as_of)
+        orders_with_tick = stamp_lineage(orders_with_tick, lineage)
     open_conflicts: list[dict[str, str]] = []
     if external:
         orders_with_tick, open_conflicts = _drop_open_order_conflicts(

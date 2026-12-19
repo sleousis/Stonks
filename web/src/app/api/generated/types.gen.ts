@@ -29109,7 +29109,7 @@ export type SystemSettingView = {
     /**
      * Group
      */
-    group: 'risk' | 'trading' | 'notifications' | 'schedule' | 'accounts' | 'assistant' | 'intraday' | 'studio';
+    group: 'risk' | 'trading' | 'notifications' | 'schedule' | 'accounts' | 'assistant' | 'intraday' | 'studio' | 'data';
     /**
      * Help
      */
@@ -29162,6 +29162,12 @@ export type SystemSettingsView = {
      * Items
      */
     items: Array<SystemSettingView>;
+    /**
+     * Licence Warning
+     *
+     * REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence while sign-up is not closed and people reach the install from the internet. Empty: no warning.
+     */
+    licence_warning?: Array<string>;
 };
 
 /**

@@ -5,7 +5,7 @@
   setting). The ``data_plan_reminders`` job tells every admin 30, 7 and 1
   days before, once per mark (the notification's dedupe key). A day missed
   while the PC was off still sends the mark it is in.
-- :func:`licence_warning`: the words the Settings page shows an admin while
+- :func:`licence_warning`: the sources the Settings page warns an admin about while
   sign-up is not closed, a source is recorded as a personal licence
   (``[ensure] licences``) and the install is reachable from the internet
   (:func:`reachable_from_internet`). A personal plan serves the family
@@ -99,7 +99,7 @@ def send_plan_reminders(
             ),
             audience=Audience.admins(),
             dedupe_key=r.dedupe_key,
-            deep_link="/settings",
+            deep_link="/ops/settings",
         )
         try:
             publish(event)
@@ -133,16 +133,11 @@ def reachable_from_internet(
 
 def licence_warning(
     signup_mode: str | None, licences: Mapping[str, str | None], *, reachable: bool
-) -> str | None:
-    """The Settings warning, or ``None``. Unset sign-up is not closed."""
+) -> list[str]:
+    """The sources (in words) the Settings page warns about, or ``[]``: sign-up
+    is not closed, the install is reachable from the internet and the source
+    is recorded as a personal licence. Unset sign-up is not closed. The
+    console says the sentence, so it can be translated."""
     if signup_mode == "closed" or not reachable:
-        return None
-    personal = sorted(_name(s) for s, kind in licences.items() if kind == "personal")
-    if not personal:
-        return None
-    names = " and ".join(personal)
-    return (
-        f"Sign-up is open and people reach Stonks from the internet, but the {names} plan is "
-        "recorded as a personal licence. A personal plan serves your family install only. "
-        "Set Sign-up to Closed, keep Stonks on your private network, or move to a commercial plan."
-    )
+        return []
+    return sorted(_name(s) for s, kind in licences.items() if kind == "personal")

@@ -66,7 +66,9 @@ def test_lineage_names_the_bar_source_run_and_price_check(lake, state):
         items=(PriceCheckItem(ticker="UP.US", status="ok", detail="matches"),),
     )
     check_id = record_check(state, report, checked_at=datetime(2026, 3, 20, 20, tzinfo=UTC))
-    lineage = data_lineage(lake, state, {"UP.US": date(2026, 3, 20), "NEW.US": date(2026, 3, 18)}, AS_OF)
+    lineage = data_lineage(
+        lake, state, {"UP.US": date(2026, 3, 20), "NEW.US": date(2026, 3, 18)}, AS_OF
+    )
     assert lineage["UP.US"] == {
         "bar_session": "2026-03-20",
         "bar_interval": "1d",
@@ -94,9 +96,7 @@ def test_no_price_check_that_day_links_none(lake, state):
 
 def test_stamp_keeps_the_context_and_adds_the_data():
     lineage = {"UP.US": {"bar_session": "2026-03-20", "source": "eodhd"}}
-    stamped = stamp_lineage(
-        [_order("UP.US", {"trigger": "signal"}), _order("GONE.US")], lineage
-    )
+    stamped = stamp_lineage([_order("UP.US", {"trigger": "signal"}), _order("GONE.US")], lineage)
     assert stamped[0].decision_context == {
         "trigger": "signal",
         "data": {"bar_session": "2026-03-20", "source": "eodhd"},

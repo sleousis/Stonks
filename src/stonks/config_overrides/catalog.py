@@ -528,8 +528,8 @@ _DATA: tuple[EditableSetting, ...] = (
         "ensure.licences.eodhd",
         "data",
         "EODHD licence",
-        "personal: the plan serves your family install only. commercial: it may serve people "
-        "outside it. Settings warns when sign-up is open on a personal plan.",
+        "A personal plan serves your family only. A commercial plan may serve other people. "
+        "Settings warn you when sign-up is open on a personal plan.",
     ),
 )
 

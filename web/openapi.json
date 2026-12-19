@@ -53281,7 +53281,8 @@
               "accounts",
               "assistant",
               "intraday",
-              "studio"
+              "studio",
+              "data"
             ],
             "title": "Group",
             "type": "string"
@@ -53373,6 +53374,14 @@
               "$ref": "#/components/schemas/SystemSettingView"
             },
             "title": "Items",
+            "type": "array"
+          },
+          "licence_warning": {
+            "description": "REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence while sign-up is not closed and people reach the install from the internet. Empty: no warning.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Licence Warning",
             "type": "array"
           }
         },

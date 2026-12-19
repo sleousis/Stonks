@@ -10122,5 +10122,14 @@
   "Pick a block to change it, or add one with a lane’s Add button.": "Διαλέξτε ένα μπλοκ για να το αλλάξετε ή προσθέστε ένα με το κουμπί Προσθήκη μιας στήλης.",
   "Map size": "Μέγεθος χάρτη",
   "Map of your strategy": "Χάρτης της στρατηγικής σας",
-  "Your strategy, lane by lane": "Η στρατηγική σας, στήλη στήλη"
+  "Your strategy, lane by lane": "Η στρατηγική σας, στήλη στήλη",
+  "Data plan": "Πρόγραμμα δεδομένων",
+  "When your market data plan ends and what kind of plan it is. Admins get a reminder 30, 7 and 1 days before the end. Changes apply at once.": "Πότε λήγει το πρόγραμμα δεδομένων αγοράς σας και τι είδους πρόγραμμα είναι. Οι διαχειριστές λαμβάνουν υπενθύμιση 30, 7 και 1 ημέρα πριν από τη λήξη. Οι αλλαγές ισχύουν αμέσως.",
+  "Personal: your family only": "Προσωπικό: μόνο για την οικογένειά σας",
+  "Commercial: may serve other people": "Εμπορικό: μπορεί να εξυπηρετεί και άλλους",
+  "Sign-up is open and people reach Stonks from the internet, but your {names} plan is a personal plan. A personal plan serves your family only. Set Sign-up to Closed, keep Stonks on your private network, or move to a commercial plan.": "Η εγγραφή είναι ανοιχτή και το Stonks είναι προσβάσιμο από το διαδίκτυο, αλλά το πρόγραμμα {names} είναι προσωπικό. Ένα προσωπικό πρόγραμμα εξυπηρετεί μόνο την οικογένειά σας. Ορίστε την Εγγραφή σε Κλειστή, κρατήστε το Stonks στο ιδιωτικό σας δίκτυο ή περάστε σε εμπορικό πρόγραμμα.",
+  "EODHD plan ends on": "Το πρόγραμμα EODHD λήγει στις",
+  "The day your EODHD plan ends, as YYYY-MM-DD. Admins get a reminder 30, 7 and 1 days before. Leave it blank when the plan does not end.": "Η ημέρα που λήγει το πρόγραμμα EODHD, ως ΕΕΕΕ-ΜΜ-ΗΗ. Οι διαχειριστές λαμβάνουν υπενθύμιση 30, 7 και 1 ημέρα πριν. Αφήστε το κενό αν το πρόγραμμα δεν λήγει.",
+  "EODHD licence": "Άδεια EODHD",
+  "A personal plan serves your family only. A commercial plan may serve other people. Settings warn you when sign-up is open on a personal plan.": "Ένα προσωπικό πρόγραμμα εξυπηρετεί μόνο την οικογένειά σας. Ένα εμπορικό πρόγραμμα μπορεί να εξυπηρετεί και άλλους. Οι Ρυθμίσεις σας προειδοποιούν όταν η εγγραφή είναι ανοιχτή με προσωπικό πρόγραμμα."
 }

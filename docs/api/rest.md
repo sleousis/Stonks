@@ -11709,7 +11709,7 @@ Map an instrument no ticker was found for to a ticker, by hand.
 | `applies` | "next_run" \| "restart" | yes | next_run: the next trading run or job uses it. restart: the scheduler picks it up when it restarts. |
 | `choices` | list[string] \| null | no | The allowed values for a choice field (null: free input). For production.universe, the ids of the stored universes; a ticker list is also accepted. |
 | `default` | any | yes | The value from the TOML config and environment. |
-| `group` | "risk" \| "trading" \| "notifications" \| "schedule" \| "accounts" \| "assistant" \| "intraday" \| "studio" | yes |  |
+| `group` | "risk" \| "trading" \| "notifications" \| "schedule" \| "accounts" \| "assistant" \| "intraday" \| "studio" \| "data" | yes |  |
 | `help` | string | yes |  |
 | `key` | string | yes | Dotted path in the config, e.g. production.risk.max_weight_per_ticker. |
 | `label` | string | yes |  |
@@ -11725,6 +11725,7 @@ Map an instrument no ticker was found for to a ticker, by hand.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[SystemSettingView](#systemsettingview)] | yes |  |
+| `licence_warning` | list[string] | no | REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence while sign-up is not closed and people reach the install from the internet. Empty: no warning. |
 
 ### TaxPreviewView
 

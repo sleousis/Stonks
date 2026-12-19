@@ -141,11 +141,61 @@ def test_the_request_itself_from_the_internet_counts(state):
 
 def test_the_warning_needs_open_signup_a_personal_licence_and_outside_reach():
     personal = {"eodhd": "personal"}
-    assert licence_warning("open", personal, reachable=True) is not None
-    assert licence_warning(None, personal, reachable=True) is not None  # unset is not closed
-    assert licence_warning("approval", personal, reachable=True) is not None
-    assert licence_warning("closed", personal, reachable=True) is None
-    assert licence_warning("open", {"eodhd": "commercial"}, reachable=True) is None
-    assert licence_warning("open", personal, reachable=False) is None
-    text = licence_warning("open", personal, reachable=True) or ""
-    assert "EODHD" in text and "personal" in text
+    assert licence_warning("open", personal, reachable=True) == ["EODHD"]
+    assert licence_warning(None, personal, reachable=True) == ["EODHD"]  # unset is not closed
+    assert licence_warning("approval", personal, reachable=True) == ["EODHD"]
+    assert licence_warning("closed", personal, reachable=True) == []
+    assert licence_warning("open", {"eodhd": "commercial"}, reachable=True) == []
+    assert licence_warning("open", {"eodhd": None}, reachable=True) == []
+    assert licence_warning("open", personal, reachable=False) == []
+
+
+# ---- the scheduled job ----------------------------------------------------------------
+
+
+class _Quiet:
+    def send(self, *args, **kwargs) -> None:
+        pass
+
+
+def _job_ctx(settings: Settings, day: date):
+    from stonks.scheduling.jobs import JobSpec, RunContext
+    from stonks.scheduling.triggers import DailyTrigger, Fire
+
+    at = datetime(day.year, day.month, day.day, 8, 20, tzinfo=UTC)
+    return RunContext(
+        spec=JobSpec("data_plan_reminders", "data_plan_reminders", DailyTrigger(at.time())),
+        fire=Fire(at, day, day.isoformat()),
+        run_id="srun_plan",
+        now=at,
+        settings=settings,
+        notifier=_Quiet(),  # type: ignore[arg-type]
+    )
+
+
+@pytest.mark.parametrize("registry", ["local", "in_process", "api"])
+def test_the_job_is_registered_on_every_backend(registry):
+    from stonks.scheduling.api_backend import API_ACTIONS
+    from stonks.scheduling.in_process import IN_PROCESS_ACTIONS
+    from stonks.scheduling.local import LOCAL_ACTIONS
+
+    actions = {"local": LOCAL_ACTIONS, "in_process": IN_PROCESS_ACTIONS, "api": API_ACTIONS}
+    assert "data_plan_reminders" in actions[registry].names()
+
+
+def test_the_job_skips_without_an_end_date(base, state, tmp_path):
+    from stonks.scheduling.local import data_plan_reminders_action
+
+    base.state.path = tmp_path / "state.sqlite"
+    assert data_plan_reminders_action(_job_ctx(base, END)).status == "skipped"
+
+
+def test_the_job_reminds_the_admins_at_a_mark(base, state, tmp_path):
+    from stonks.scheduling.local import data_plan_reminders_action
+
+    _session(state, "127.0.0.1", NOW)  # an admin to tell
+    base.state.path = tmp_path / "state.sqlite"
+    base.ensure.plan_ends = {"eodhd": END}
+    outcome = data_plan_reminders_action(_job_ctx(base, END - timedelta(days=7)))
+    assert outcome.status == "succeeded"
+    assert outcome.detail == {"reminded": 1}

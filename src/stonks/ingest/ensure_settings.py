@@ -105,12 +105,15 @@ class EnsureSettings(BaseModel):
     history_days: dict[str, dict[str, int]] = Field(
         default_factory=lambda: {"eodhd": {"free": 365, "all_in_one": 0}}
     )
+
     @field_validator("plan_ends", mode="before")
     @classmethod
     def _blank_is_no_end(cls, value: Any) -> Any:
         """A blank end date from the console clears it."""
         if isinstance(value, dict):
-            return {k: (None if isinstance(v, str) and not v.strip() else v) for k, v in value.items()}
+            return {
+                k: (None if isinstance(v, str) and not v.strip() else v) for k, v in value.items()
+            }
         return value
 
     #: Use one ``fetch_bulk_eod`` call per exchange and day when the plan allows.

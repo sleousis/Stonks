@@ -76,6 +76,7 @@ def test_default_jobs_build():
         "halt_cancels",
         "assistant_purge",
         "controls_review",
+        "data_plan_reminders",
         "account_cleanup",
         "retention",
         "lab_stalls",

@@ -56,9 +56,7 @@ def data_lineage(
     return out
 
 
-def stamp_lineage(
-    orders: Sequence[Order], lineage: Mapping[str, Mapping[str, Any]]
-) -> list[Order]:
+def stamp_lineage(orders: Sequence[Order], lineage: Mapping[str, Mapping[str, Any]]) -> list[Order]:
     """``orders`` with ``decision_context["data"]`` from ``lineage``. An
     order with no priced bar, or one that already names its data, is kept
     as it is."""
