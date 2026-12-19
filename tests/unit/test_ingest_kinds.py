@@ -124,12 +124,14 @@ def test_each_series_kind_runs_its_pipeline(pipeline):
     _run(None, kind="filings", tickers=["A.US"], since=day)
     _run(None, kind="insiders", tickers=["A.US"])
     _run(None, kind="holdings", filers=["1067983"])
+    _run(None, kind="facts", tickers=["A.US"])
     assert [(name, args[0]) for name, args, _ in pipeline.calls] == [
         ("run_defi_tvl", ["ethereum"]),
         ("run_fx_rates", [("EUR", "USD")]),
         ("run_filings", ["A.US"]),
         ("run_insider_filings", ["A.US"]),
         ("run_institutional_holdings", ["1067983"]),
+        ("run_filed_facts", ["A.US"]),
     ]
     assert all(kw["since"] == day for _, _, kw in pipeline.calls[:3])
 
