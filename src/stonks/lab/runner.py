@@ -73,6 +73,10 @@ from stonks.lab.preflight import (
 )
 from stonks.lab.survival.base import SurvivalSuite, TuningSetup
 from stonks.lab.survival.forecast_skill import ForecastSkillTest
+from stonks.lab.survival.model_vs_equal_weight import (
+    ModelVsEqualWeightTest,
+    has_equal_weight_baseline,
+)
 from stonks.lab.survival.plateau import PlateauOptions
 from stonks.lab.trial_memory import RunParking, TrialMemory, same_search
 from stonks.lab.trials import (
@@ -721,12 +725,19 @@ class LabRunner:
 
     def _suite_for(self, strategy: Any) -> SurvivalSuite:
         """The run's suite, plus ``forecast_skill`` for a strategy that
-        forecasts through the forecaster seam (roadmap 23.11): its model must
-        beat the baselines whatever preset was asked for."""
+        forecasts through the forecaster seam (roadmap 23.11) and
+        ``model_vs_equal_weight`` for a trained ranking model
+        (REQ-LEAD-RANK-19): each model must beat its baselines whatever
+        preset was asked for."""
         ids = {getattr(t, "id", None) for t in self._suite.tests}
-        if ForecastSkillTest.id in ids or not callable(getattr(strategy, "forecaster", None)):
+        extra: list[Any] = []
+        if ForecastSkillTest.id not in ids and callable(getattr(strategy, "forecaster", None)):
+            extra.append(ForecastSkillTest())
+        if ModelVsEqualWeightTest.id not in ids and has_equal_weight_baseline(strategy):
+            extra.append(ModelVsEqualWeightTest())
+        if not extra:
             return self._suite
-        return SurvivalSuite([*self._suite.tests, ForecastSkillTest()])
+        return SurvivalSuite([*self._suite.tests, *extra])
 
     def _run_preflight(
         self,

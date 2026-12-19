@@ -28,6 +28,7 @@ TEST_LABELS: dict[str, str] = {
     "forecast_skill": "Forecast skill test",
     "lookahead": "Look-ahead check",
     "mc_trades": "Monte Carlo trades test",
+    "model_vs_equal_weight": "Model against the plain average",
     "mcpt": "Permutation test",
     "oos": "Out-of-sample test",
     "pbo": "Overfitting probability test",

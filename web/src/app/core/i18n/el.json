@@ -1076,6 +1076,8 @@
   "Beats cash after many tries": "Νικά τα μετρητά μετά από πολλές δοκιμές",
   "Beats random data": "Νικά τυχαία δεδομένα",
   "Beats simple forecasts": "Νικά απλές προβλέψεις",
+  "Beats the plain average of its factors": "Νικά τον απλό μέσο όρο των παραγόντων του",
+  "Guards against a trained model that adds nothing: it must beat giving each of its factors the same weight, on the same dates and costs.": "Προστατεύει από εκπαιδευμένο μοντέλο που δεν προσθέτει τίποτα: πρέπει να νικά το ίδιο βάρος σε κάθε παράγοντά του, στις ίδιες ημερομηνίες και με τα ίδια κόστη.",
   "Beats the benchmark": "Νικά τον δείκτη αναφοράς",
   "Before expiry": "Πριν από τη λήξη",
   "Before open": "Πριν το άνοιγμα",
