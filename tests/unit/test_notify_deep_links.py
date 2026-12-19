@@ -311,6 +311,62 @@ def test_every_link_the_backend_writes_is_read():
     assert produced_scan().unread == PASS_THROUGHS
 
 
+#: Where the high-urgency execution alerts are written (REQ-EXEC-OPS-6).
+EXECUTION_ALERTS = (
+    "engine/order_words.py",
+    "production/auto_pause.py",
+    "production/broker_health.py",
+    "production/halts.py",
+    "production/live/checks.py",
+    "production/live/margin.py",
+    "production/submit.py",
+    "production/tick.py",
+)
+#: Calls that can be high urgency and have no runbook: the page is the answer.
+NO_RUNBOOK = {"/", "/health"}
+
+
+def high_urgency_links(source: str) -> list[list[str]]:
+    """The links of every call in ``source`` whose ``urgency`` can be high."""
+    tree = ast.parse(source)
+    constants = _module_constants(tree)
+    out = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        given = {k.arg: k.value for k in node.keywords}
+        if "deep_link" in given and "'high'" in ast.unparse(given.get("urgency", ast.Constant(0))):
+            out.append(_literals(given["deep_link"], constants) or [])
+    return out
+
+
+def test_every_high_urgency_execution_alert_links_to_its_runbook():
+    """REQ-EXEC-OPS-6: the link opens the runbook section, in the console,
+    for the person the alert wakes up."""
+    page = (APP / "pages" / "help" / "runbooks.ts").read_text(encoding="utf-8")
+    sections = set(re.findall(r"^    id: '([a-z-]+)'", page, re.M))
+    for file in EXECUTION_ALERTS:
+        calls = high_urgency_links((SRC / file).read_text(encoding="utf-8"))
+        assert calls, file
+        for links in calls:
+            # ``/help/runbooks#drift``, or with the item it is about: ``?halt=x#drift``
+            runbooks = [x for x in links if re.match(r"/help/runbooks(\?[a-z]+=x)?#", x)]
+            assert runbooks, (file, links)
+            assert {x.partition("#")[2] for x in runbooks} <= sections, (file, links)
+            others = set(links) - set(runbooks)
+            assert others <= NO_RUNBOOK or "/profile/live/x" in others, (file, links)
+
+
+def test_no_alert_names_a_runbook_it_does_not_link():
+    for file in EXECUTION_ALERTS:
+        strings = [
+            n.value
+            for n in ast.walk(ast.parse((SRC / file).read_text(encoding="utf-8")))
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and "See the" in n.value
+        ]
+        assert not [s for s in strings if "runbook." in s and len(s) < 300], file
+
+
 def test_every_notification_link_opens_a_console_page(console_routes):
     broken = {
         link: where for link, where in produced_links().items() if not resolve(link, console_routes)

@@ -22,6 +22,8 @@ flowchart LR
 - A gateway down for 2 trading sessions, or with a real fault (login refused, wrong account, competing session), pauses the auto subscriptions of its portfolios.
 - When it answers again, a "Broker gateway ... is back" notice goes out. Paused books stay paused until a person resumes them.
 
+The alert opens the same steps in plain words in the console (`/help/runbooks#broker-outage`). This page adds the server commands.
+
 ## Steps
 
 1. Look at the gateway container on the server:
