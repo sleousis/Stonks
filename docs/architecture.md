@@ -110,6 +110,7 @@ The CLI opens the stores itself and reuses the services for lab and registry wor
 | `assistant` | The in-app AI assistant on a local model: the agentic chat (turns on the server, event log, queue, skills, attachments, widgets, suggested orders; [design](design/assistant-chat.md)), its safety gate and the AI research loop. |
 | `fx`, `tax` | FX conversion over the lake's rates, and yearly tax exports. See [tax](tax.md). |
 | `options` | Options research: pricing, chains, structures, strategies and risk. Off by default, never in the tick. See [options](design/options.md). |
+| `futures` | Futures for research and paper: a continuous series built forward, fills and rolls on dated contracts, sizing by full contract value with a 20% gap check. Nothing goes to a broker. See [futures](futures.md). |
 | `scheduling`, `ops` | Built-in scheduler, metrics, dead-man checks; backup and restore. |
 | `reporting` | Static HTML reports, tear sheets, factor tear sheets and factor attribution. |
 | `app`, `api`, `mcp`, `web/` | Service layer, FastAPI server, MCP server, Angular console. |
@@ -282,6 +283,6 @@ Switch: set `[lake.bars] backend = "parquet"`, stop `stonks serve`, run `uv run 
 
 - [Platform requirements](requirements/README.md): every numbered requirement per area, with priority, status and evidence, and the [open questions](requirements/open-questions.md)
 - [Operations](operations.md), [deploy](deploy.md), [capacity](capacity.md), [runbooks](runbooks/)
-- [Principles](principles.md), [strategies](strategies/README.md), [web console](ui.md), [universes and on-demand data](universes.md), [calendars and news](calendars.md), [factors](factors.md), [model lifecycle](model-lifecycle.md), [ML toolkit](ml-toolkit.md), [tax](tax.md), [security](security.md), [sign-up and accounts](signup.md), [people portal](people.md)
+- [Principles](principles.md), [strategies](strategies/README.md), [web console](ui.md), [universes and on-demand data](universes.md), [calendars and news](calendars.md), [factors](factors.md), [futures](futures.md), [model lifecycle](model-lifecycle.md), [ML toolkit](ml-toolkit.md), [tax](tax.md), [security](security.md), [sign-up and accounts](signup.md), [people portal](people.md)
 - Designs: [accounts and modes](design/accounts-and-modes.md), [live trading](design/live-trading.md), [intraday](design/intraday.md), [short selling](design/shorting.md), [options](design/options.md), [whole shares and fees](design/whole-shares-and-fees.md), [DEGIRO](design/degiro.md), [visual strategy building](design/visual-studio.md) (planned), [better than the competitors](design/beyond-competitors.md) (planned)
 - Block notes (history and details): [ingestion](blocks/01_ingestion.md), [storage](blocks/02_storage.md), [lab](blocks/03_strategy_lab.md), [registry](blocks/04_strategy_store.md), [tick](blocks/05_production_tick.md)

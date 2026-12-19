@@ -10,6 +10,8 @@ trial ledger as a one-trial run:
   family, so the bench's FDR count includes it;
 - a rank test (REQ-LEAD-RANK-7) in the same family: its score is the top
   bucket's yearly return less the bottom bucket's, after costs.
+  :func:`count_rank_tests` counts a factor's rank tests, so a result can
+  show how many were tried beside its return (REQ-LEAD-RANK-8).
 
 The run carries the job id, so the person who ran it is the job's owner.
 The trial's score is the IC at the look's main horizon; a look with no IC
@@ -31,6 +33,7 @@ __all__ = [
     "SIGNAL_IC_TUNER",
     "TEARSHEET_CLASS",
     "TEARSHEET_TUNER",
+    "count_rank_tests",
     "record_factor_tearsheet",
     "record_rank_test",
     "record_signal_ic",
@@ -170,3 +173,15 @@ def record_rank_test(
     )
     verdict = "pass" if result.get("status") == "ok" and trial.status == "ok" else "error"
     return ledger.record_run(spec, [trial], verdict=verdict)
+
+
+def count_rank_tests(state: Any, factor_id: str) -> int:
+    """Rank tests of ``factor_id`` in the ledger, failed ones included:
+    every changed window, universe or bucket count is one more look (P2)."""
+    rows = state.sql(
+        "SELECT COUNT(*) AS n FROM lab_trials t JOIN lab_runs r ON r.id = t.run_id"
+        " WHERE r.tuner = ? AND r.strategy_class = ?"
+        " AND json_extract(t.params_json, '$.factor') = ?",
+        [RANK_TEST_TUNER, RANK_TEST_CLASS, factor_id],
+    )
+    return int(rows[0][0]) if rows else 0

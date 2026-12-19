@@ -8,7 +8,8 @@ panel cache (``[factors]``).
 from __future__ import annotations
 
 from contextlib import nullcontext
-from datetime import date, datetime, time
+from dataclasses import replace
+from datetime import date, datetime, time, timedelta
 from typing import Any, Literal, Self
 
 import pandas as pd
@@ -37,7 +38,11 @@ from stonks.factors.registry import (
 from stonks.factors.settings import make_panel_cache
 from stonks.factors.tearsheet import FactorTearSheet, TearSheetOptions, factor_tearsheet
 from stonks.lab.rank_test import RankTestOptions, RankTestResult, rank_test
-from stonks.lab.research_trials import record_factor_tearsheet, record_rank_test
+from stonks.lab.research_trials import (
+    count_rank_tests,
+    record_factor_tearsheet,
+    record_rank_test,
+)
 from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
 
@@ -544,6 +549,7 @@ class FactorService:
 
         factor = _resolve(request.factor)
         interval = _interval(request.interval)
+        request, lockbox = self._before_lockbox(request)
         cost_model = self._ctx.settings.backtest.costs.build()
         options = RankTestOptions(
             n_buckets=request.n_buckets, min_names=request.min_names, cash=request.cash
@@ -587,7 +593,58 @@ class FactorService:
             )
         if request.record:
             self._record_rank_test(factor, request, result, len(panel_request.universe), job_id)
-        return result
+        note = result.note
+        if lockbox is not None:
+            cut = f"stopped on {request.end}, the day before the lockbox starts on {lockbox}"
+            note = f"{note}; {cut}" if note else cut
+        return replace(
+            result,
+            trials=self._rank_test_count(factor.id),
+            lockbox_start=lockbox.isoformat() if lockbox is not None else None,
+            universe_id=request.universe_id,
+            note=note,
+        )
+
+    def rank_test_pair(
+        self, request: RankTestRequest, other_universe_id: str, *, job_id: str | None = None
+    ) -> tuple[RankTestResult, RankTestResult]:
+        """The same rank test, unchanged, on ``request``'s universe and on
+        the stored universe ``other_universe_id`` (REQ-LEAD-RANK-9). Each
+        one is a trial of its own."""
+        if other_universe_id == request.universe_id:
+            raise ValidationError("choose a second universe that differs from the first")
+        other = request.model_copy(update={"universe": None, "universe_id": other_universe_id})
+        RankTestRequest.model_validate(other.model_dump())
+        first = self.rank_test(request, job_id=job_id)
+        second = self.rank_test(other, job_id=job_id)
+        return first, second
+
+    def _before_lockbox(self, request: RankTestRequest) -> tuple[RankTestRequest, date | None]:
+        """``request`` ending the day before the lab's lockbox, and the
+        lockbox start when the window was cut (REQ-LEAD-RANK-8). A window
+        that starts inside the lockbox is refused."""
+        from stonks.app.lab_lockbox import LabLockbox
+
+        start = LabLockbox(self._ctx).start()
+        if start is None or request.end < start:
+            return request, None
+        last = start - timedelta(days=1)
+        if request.start >= last:
+            raise ValidationError(
+                f"rank tests stop before the lockbox, which starts on {start}: "
+                f"start the window before {last}"
+            )
+        return request.model_copy(update={"end": last}), start
+
+    def _rank_test_count(self, factor_id: str) -> int | None:
+        """Rank tests of the factor in the ledger, ``None`` when it cannot
+        be read."""
+        try:
+            with self._ctx.state() as state:
+                return count_rank_tests(state, factor_id)
+        except Exception as exc:
+            _log.warning("factor.rank_test_count_failed", error=str(exc))
+            return None
 
     def _record_rank_test(
         self,
