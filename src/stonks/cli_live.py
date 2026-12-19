@@ -427,7 +427,7 @@ def stage_path(portfolio: str = typer.Argument(..., help="portfolio id")) -> Non
             f" ({view.first_real_order_sessions} sessions of {view.calendar})"
         )
     for step in view.owner_steps:
-        tick = "[green]ticked[/green]" if step.done else "[dim]not ticked[/dim]"
+        tick = "[green]done[/green]" if step.done else "[dim]not done[/dim]"
         console.print(f"  {tick} {step.title}: {step.detail} ({step.guide})")
     if view.ready:
         console.print("[green]every gate is passed[/green]")
