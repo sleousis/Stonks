@@ -56,3 +56,20 @@ def test_live_13f_holdings(source):
     assert rows
     assert all(len(r.cusip) == 9 for r in rows)
     assert any(r.cusip == "037833100" for r in rows)  # Berkshire's Apple stake
+
+
+def test_live_company_facts_as_filed(source):
+    """REQ-LEAD-HIST-8: Apple's figures as filed, most with an acceptance
+    time, and each figure's versions in the order they were known."""
+    rows = source.fetch_filed_facts("AAPL.US")
+    items = {r.line_item for r in rows}
+    assert {"revenue", "net_income", "total_assets", "operating_cash_flow"} <= items
+    assert sum(r.known_at_basis == "acceptance" for r in rows) > len(rows) / 2
+    assert all(r.issuer_cik == "0000320193" for r in rows)
+    seen: dict[tuple, list] = {}
+    for r in rows:
+        seen.setdefault((r.concept, r.unit, r.period_start, r.period_end), []).append(r)
+    for versions in seen.values():
+        values = [v.value for v in versions]
+        # a stored version always changes the value of the one before
+        assert all(a != b for a, b in zip(values, values[1:], strict=False))

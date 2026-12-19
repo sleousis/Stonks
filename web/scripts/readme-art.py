@@ -243,7 +243,10 @@ def lockup(t: dict[str, str], word_fill: str, scale: float, x: float, y: float, 
         '<rect width="40" height="40" fill="#fff"/>'
         f'<path d="{RISING_LINE}" transform="scale(1.25)" fill="none" stroke="#000"'
         ' stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></mask>'
-        f'<path d="{TICKET_PATH}" transform="scale(1.25)" fill="{t["mark"]}" mask="url(#{sid}-m)"/>'
+        # The mask goes on a plain group: on the scaled path itself, its
+        # userSpaceOnUse coordinates would be scaled a second time.
+        f'<g mask="url(#{sid}-m)"><path d="{TICKET_PATH}" transform="scale(1.25)"'
+        f' fill="{t["mark"]}"/></g>'
         f'<mask id="{sid}-w" maskUnits="userSpaceOnUse" x="40" y="0" width="120" height="40">'
         '<rect x="40" y="0" width="120" height="40" fill="#fff"/>'
         f'<g transform="translate(48 29.5) scale(0.0268) translate(-47 0)">{notches}</g></mask>'
