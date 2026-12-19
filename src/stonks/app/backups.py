@@ -16,32 +16,44 @@ data. Switching to it means stopping every Stonks process first (see
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import contextlib
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.app.context import AppContext
-from stonks.app.errors import NotFoundError, ValidationError
+from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.reasons import PersonReason, Reason, person_reason
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.principal import Principal
 from stonks.core.progress import step
+from stonks.logging import get_logger
 from stonks.ops.audit import PRUNE_REASON, BackupAction, Outcome, audit_backup
 from stonks.ops.backup import (
+    BackupBusyError,
     BackupError,
     DataPaths,
     configured_target,
+    copy_gap,
     prepare_backup,
     read_manifest,
     run_configured_backup,
     verify_backup,
 )
-from stonks.ops.restore import RestoreError, restore_backup
+from stonks.ops.one_at_a_time import running_operation
+from stonks.ops.restore import (
+    COPY_GAP_WARN_SECONDS,
+    RestoreBusyError,
+    RestoreError,
+    restore_backup,
+)
 from stonks.scheduling.jobs import SCHEDULER_ACTOR
+
+_log = get_logger("stonks.app.backups")
 
 BACKUP_JOB = "backup"
 RESTORE_JOB = "backup_restore"
@@ -54,6 +66,15 @@ SYSTEM_ACTOR = "service:system"
 #: The reason of a backup a script asked for without one. A nightly backup
 #: never stops on a missing word (as a restore, REQ-OPS-XC-8).
 SCRIPT_REASON = "none given (backup from a script)"
+
+
+class Pausable(Protocol):
+    """Work a backup or a restore stops first and starts again after
+    (REQ-OPS-XC-14): the in-app backfill."""
+
+    def hold(self, holder: str) -> bool: ...
+
+    def release(self, holder: str) -> None: ...
 
 
 def restore_phrase(backup_id: str) -> str:
@@ -115,6 +136,12 @@ class RestoreResultView(BaseModel):
     deletions_replayed: int = 0
     #: Books at a broker halted until a reconcile passes.
     halted_portfolios: list[str] = Field(default_factory=list)
+    #: What to check after this restore, in plain words (REQ-OPS-BAK-24:
+    #: the state DB and the lake were copied far apart).
+    warnings: list[str] = Field(default_factory=list)
+    #: Minutes between the copy of the state DB and of the lake, when a
+    #: restore warns about it (null: close enough, or not recorded).
+    copy_gap_minutes: int | None = None
     #: API tokens that still work in the restored data, and tokens revoked
     #: since the backup that were revoked again.
     tokens_working: int = 0
@@ -124,9 +151,13 @@ class RestoreResultView(BaseModel):
 
 
 class BackupService:
-    def __init__(self, context: AppContext, runner: JobRunner) -> None:
+    def __init__(
+        self, context: AppContext, runner: JobRunner, *, pause: list[Pausable] | None = None
+    ) -> None:
         self._ctx = context
         self._runner = runner
+        #: Stopped while a backup or a restore runs (REQ-OPS-XC-14).
+        self._pause: list[Pausable] = list(pause or [])
         runner.register(BACKUP_JOB, self._handle, lock="lake_write", restart="wait")
         # A restore is never started again by itself after a restart, and
         # never stopped half way by the time limit.
@@ -167,6 +198,9 @@ class BackupService:
         """Queue a backup. ``during_drain``: the deploy's own backup, the one
         job a drained app still starts (REQ-OPS-CD-18). ``actor`` is who the
         audit rows name (default: the owner, else the scheduler)."""
+        # The deploy's own backup goes on behind one that only waits in the
+        # queue (a drain holds it): they never run side by side.
+        self._refuse_second(queued_ok=during_drain)
         params = {"actor": actor or _actor_of(owner_id, SCHEDULER_ACTOR)}
         if reason:
             params["reason"] = reason
@@ -181,6 +215,48 @@ class BackupService:
         if not reason and principal.kind == "human":
             reason = SCRIPT_REASON
         return self.submit(owner_id=principal.user_id, actor=principal.actor, reason=reason)
+
+    def running(self, *, queued: bool = True) -> Job | None:
+        """The backup or restore job running in this app, or queued to run
+        unless ``queued`` is false."""
+        for job in self._runner.store.pending([BACKUP_JOB, RESTORE_JOB]):
+            if (queued or job.status == "running") and self._runner.is_tracked(job.id):
+                return job
+        return None
+
+    def _refuse_second(self, *, queued_ok: bool = False) -> None:
+        """Only one backup or restore at a time (REQ-OPS-BAK-22): a second
+        request is refused with the id of the one under way."""
+        job = self.running(queued=not queued_ok)
+        if job is None:
+            return
+        kind = "restore" if job.kind == RESTORE_JOB else "backup"
+        what = str(job.params.get("backup_id") or "") if kind == "restore" else ""
+        if not what:
+            note = running_operation(configured_target(self._ctx.settings).root)
+            what = note.id if note is not None and note.kind == kind else ""
+        named = f"{what}, job {job.id}" if what else f"job {job.id}"
+        raise ConflictError(f"a {kind} is already running ({named}); wait for it to finish")
+
+    @contextlib.contextmanager
+    def _paused(self, holder: str) -> Iterator[None]:
+        """Stop the backfill for a backup or a restore and start it again
+        after, whatever the outcome (REQ-OPS-XC-14)."""
+        held = []
+        try:
+            for work in self._pause:
+                try:
+                    if work.hold(holder):
+                        held.append(work)
+                except Exception as exc:  # never stops the backup itself
+                    _log.warning("backup.pause_failed", holder=holder, error=str(exc))
+            yield
+        finally:
+            for work in held:
+                try:
+                    work.release(holder)
+                except Exception as exc:
+                    _log.warning("backup.resume_failed", holder=holder, error=str(exc))
 
     def run(
         self,
@@ -198,8 +274,11 @@ class BackupService:
         job = {"job_id": job_id} if job_id else {}
         why = {"reason": reason} if reason else {}
         try:
-            with self._ctx.lake() as lake:
+            with self._paused("backup"), self._ctx.lake() as lake:
                 result = run_configured_backup(self._ctx.settings, lake=lake, cancel=cancel)
+        except BackupBusyError as exc:
+            self._audit(actor, "backup.create", None, "failed", {**job, **why, "error": str(exc)})
+            raise ConflictError(str(exc)) from None
         except Exception as exc:
             self._audit(actor, "backup.create", None, "failed", {**job, **why, "error": str(exc)})
             raise
@@ -261,6 +340,7 @@ class BackupService:
         if request.confirmation.strip() != restore_phrase(backup_id):
             raise ValidationError(f"type {restore_phrase(backup_id)!r} to restore this backup")
         self._path(backup_id)
+        self._refuse_second()
         params = {
             "backup_id": backup_id,
             "actor": _actor_of(owner_id, SYSTEM_ACTOR),
@@ -281,12 +361,15 @@ class BackupService:
             root = configured_target(self._ctx.settings).root
             data_dir = root / "restores" / f"{backup_id}-{stamp}"
             try:
-                result = restore_backup(
-                    source,
-                    DataPaths.under(data_dir),
-                    deletions_from=Path(self._ctx.settings.state.path),
-                    settings=self._ctx.settings,
-                )
+                with self._paused("restore"):
+                    result = restore_backup(
+                        source,
+                        DataPaths.under(data_dir),
+                        deletions_from=Path(self._ctx.settings.state.path),
+                        settings=self._ctx.settings,
+                    )
+            except RestoreBusyError as exc:
+                raise ConflictError(str(exc)) from None
             except RestoreError as exc:
                 raise ValidationError(str(exc)) from None
         except Exception as exc:
@@ -305,6 +388,8 @@ class BackupService:
             tokens_working=result.secured.tokens_working,
             tokens_revoked=result.secured.tokens_revoked,
             halted_portfolios=[h.portfolio_id for h in result.secured.halted],
+            warnings=list(result.warnings),
+            copy_gap_minutes=_gap_minutes(source) if result.warnings else None,
             next_steps=[
                 "Stop every Stonks process (server, scheduler, CLI).",
                 f"Point STONKS_DATA_DIR at {data_dir}, or move its files over the live data.",
@@ -372,6 +457,15 @@ class BackupService:
         actor = str(params.get("actor") or SYSTEM_ACTOR)
         with step("restore", "Restoring", detail=backup_id):
             return self.restore(backup_id, actor=actor, reason=params.get("reason"))
+
+
+def _gap_minutes(backup: Path) -> int | None:
+    """Minutes between the two store copies of ``backup``, when it is past
+    the warning threshold."""
+    gap = copy_gap(read_manifest(backup))
+    if gap is None or gap <= COPY_GAP_WARN_SECONDS:
+        return None
+    return round(gap / 60)
 
 
 def _actor_of(owner_id: str | None, default: str) -> str:

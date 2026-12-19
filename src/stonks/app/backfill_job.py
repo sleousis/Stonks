@@ -289,8 +289,10 @@ class BackfillJobService:
             "backfill-status", wait_seconds=STATUS_WAIT_SECONDS
         )
         self._progress = _PhaseProgress()
-        #: Stopped for a restart: the wish stays ``running`` (CD-47).
-        self._drained = False
+        #: Who stopped the run while its wish stays ``running``: a restart
+        #: (``drain``, CD-47), a backup or a restore (REQ-OPS-XC-14). It
+        #: starts again when the last one lets go.
+        self._holds: set[str] = set()
 
     def use_source(
         self,
@@ -503,13 +505,7 @@ class BackfillJobService:
         in flight, with no unit left in flight, and keep the wish
         ``running`` so the next start (or a lifted drain) carries on.
         Returns whether it was running."""
-        with self._lock:
-            if not self._alive():
-                return False
-            self._stop.set()
-            self._drained = True
-        _log.info("backfill_job.drain_stop")
-        return True
+        return self.hold("drain")
 
     def running_thread(self) -> bool:
         with self._lock:
@@ -518,12 +514,40 @@ class BackfillJobService:
     def drain_restart(self) -> None:
         """The drain was lifted: start again from the saved wish once the
         stopped run has ended. Never raises."""
-        if not self._drained:
-            return
-        self._drained = False
+        self.release("drain")
+
+    def hold(self, holder: str) -> bool:
+        """Stop the run after its batch in flight for ``holder`` (``drain``,
+        ``backup``, ``restore``), keeping the wish ``running``. Returns
+        whether the backfill was running, or already held by another
+        holder: then :meth:`release` must follow. A backfill that was not
+        running stays as it was (REQ-OPS-XC-14)."""
+        with self._lock:
+            if self._alive():
+                self._stop.set()
+            elif not self._holds:
+                return False
+            self._holds.add(holder)
+        _log.info("backfill_job.held", holder=holder)
+        return True
+
+    def release(self, holder: str) -> None:
+        """``holder`` is done. When no one else holds the backfill, start it
+        again from the saved wish once the stopped run has ended. Never
+        raises."""
+        with self._lock:
+            if holder not in self._holds:
+                return
+            self._holds.discard(holder)
+            if self._holds:
+                return
+        _log.info("backfill_job.released", holder=holder)
 
         def again() -> None:
             self.wait(STOP_TIMEOUT_SECONDS)
+            with self._lock:
+                if self._holds:
+                    return
             saved = self._load()
             if saved is None or saved.desired != "running":
                 return
