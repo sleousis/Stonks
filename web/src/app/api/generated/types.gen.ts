@@ -787,7 +787,7 @@ export type AnnotationView = {
  *
  * What a credential may do. A token never exceeds its user's role.
  */
-export type ApiScope = 'read' | 'trade' | 'lab' | 'admin' | 'lab_worker' | 'status_probe' | 'paper' | 'deploy_agent';
+export type ApiScope = 'read' | 'trade' | 'lab' | 'admin' | 'lab_worker' | 'status_probe' | 'paper' | 'deploy_agent' | 'stop';
 
 /**
  * AppLogLine
@@ -1692,6 +1692,12 @@ export type BacktestResult = {
      * Currency
      */
     currency?: string | null;
+    /**
+     * Data As Of
+     *
+     * The day of the last bar the test read (REQ-DATA-LOSS-3).
+     */
+    readonly data_as_of: string | null;
     /**
      * Drawdown
      */
@@ -4842,6 +4848,10 @@ export type CoverageRow = {
      */
     first_bar: string;
     /**
+     * Freshness
+     */
+    freshness: 'fresh' | 'stale' | 'old';
+    /**
      * Interval
      */
     interval: string;
@@ -4849,6 +4859,10 @@ export type CoverageRow = {
      * Last Bar
      */
     last_bar: string;
+    /**
+     * Missed Sessions
+     */
+    missed_sessions?: number | null;
     /**
      * Rows
      */
@@ -5155,7 +5169,7 @@ export type DataHaltView = {
     /**
      * Reason
      */
-    reason: 'stale_price' | 'price_gap' | 'quarantine';
+    reason: 'stale_price' | 'price_gap' | 'quarantine' | 'backup_source' | 'source_gone';
     /**
      * Since
      */
@@ -5237,6 +5251,10 @@ export type DataSourceInfo = {
      * Id
      */
     id: 'eodhd' | 'yahoo' | 'defillama';
+    /**
+     * Licence
+     */
+    licence?: 'personal' | 'commercial' | null;
 };
 
 /**
@@ -5270,6 +5288,12 @@ export type DayChangeView = {
      * The day the change is measured from (null with one day of history or across a gap longer than a long weekend).
      */
     previous_day: string | null;
+    /**
+     * Prices From
+     *
+     * The day of the oldest price behind the figure: ``day``, or an earlier one while a position has no newer price (REQ-DATA-LOSS-4).
+     */
+    prices_from?: string | null;
     /**
      * Stale
      *
@@ -9595,6 +9619,10 @@ export type GoLiveReport = {
     checks: Array<GoLiveCheckView>;
     costs?: CostComparisonView | null;
     /**
+     * Other Follows
+     */
+    other_follows?: Array<OtherFollowsView>;
+    /**
      * Passed
      */
     passed: boolean;
@@ -9740,6 +9768,46 @@ export type GroupStatsView = {
 };
 
 /**
+ * HaltCancelView
+ *
+ * What became of one broker order Stop trading set out to cancel.
+ */
+export type HaltCancelView = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Client Id
+     */
+    client_id: string;
+    /**
+     * Next Step
+     */
+    next_step: 'again' | 'by_hand' | null;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Quantity
+     */
+    quantity: number | null;
+    /**
+     * Side
+     */
+    side: 'buy' | 'sell' | null;
+    /**
+     * Status
+     */
+    status: 'waiting' | 'sent' | 'confirmed' | 'filled' | 'failed';
+    /**
+     * Ticker
+     */
+    ticker: string | null;
+};
+
+/**
  * HaltView
  */
 export type HaltView = {
@@ -9747,6 +9815,10 @@ export type HaltView = {
      * Active
      */
     active: boolean;
+    /**
+     * Cancels
+     */
+    cancels?: Array<HaltCancelView>;
     /**
      * Cancels Pending
      */
@@ -9876,6 +9948,10 @@ export type HealthConfig = {
      */
     delivery_waiting_minutes?: number;
     /**
+     * Deputy Sign In Days
+     */
+    deputy_sign_in_days?: number;
+    /**
      * Expect Power Backup
      */
     expect_power_backup?: boolean;
@@ -9907,6 +9983,10 @@ export type HealthConfig = {
      * Max Data Job Age Days
      */
     max_data_job_age_days?: number;
+    /**
+     * Max Missed Sessions
+     */
+    max_missed_sessions?: number;
     /**
      * Min Free Disk Gb
      */
@@ -10115,7 +10195,7 @@ export type HeldOrderView = {
     /**
      * Reason
      */
-    reason: 'stale_price' | 'price_gap' | 'quarantine';
+    reason: 'stale_price' | 'price_gap' | 'quarantine' | 'backup_source' | 'source_gone';
     /**
      * Ticker
      */
@@ -12494,6 +12574,12 @@ export type LabRunView = {
      * Class Path
      */
     class_path: string;
+    /**
+     * Data As Of
+     *
+     * The day of the last bar the run read (REQ-DATA-LOSS-3).
+     */
+    data_as_of?: string | null;
     /**
      * End
      */
@@ -17127,6 +17213,27 @@ export type OrphanedReviewView = {
 };
 
 /**
+ * OtherFollowsView
+ *
+ * Other people's portfolios that will trade the strategy, counted by
+ * follow mode and stamp. Never whose they are.
+ */
+export type OtherFollowsView = {
+    /**
+     * Live
+     */
+    live: boolean;
+    /**
+     * Mode
+     */
+    mode: 'paper' | 'approve' | 'auto';
+    /**
+     * Portfolios
+     */
+    portfolios: number;
+};
+
+/**
  * OutageView
  *
  * One part that is down, in one line for the console.
@@ -20878,6 +20985,18 @@ export type PortfolioSummaryView = {
      */
     name: string;
     /**
+     * Prices From
+     *
+     * The day of the oldest price behind value (REQ-DATA-LOSS-4); null before the first snapshot.
+     */
+    prices_from?: string | null;
+    /**
+     * Stale
+     *
+     * The value rests on a price older than one trading day.
+     */
+    stale?: boolean;
+    /**
      * Status
      */
     status: 'active' | 'paused' | 'archived';
@@ -22000,6 +22119,40 @@ export type PriceCheckView = {
 };
 
 /**
+ * PriceFreshness
+ *
+ * How current the stored daily prices are, for the Data page's first
+ * sentence. Names that left their exchange are not counted: they trade no
+ * more, so nothing is late.
+ */
+export type PriceFreshness = {
+    /**
+     * Behind
+     */
+    behind: number;
+    /**
+     * Fresh
+     */
+    fresh: number;
+    /**
+     * Fresh To
+     */
+    fresh_to: string | null;
+    /**
+     * Oldest
+     */
+    oldest: string | null;
+    /**
+     * Stored
+     */
+    stored: number;
+    /**
+     * Tickers
+     */
+    tickers: number;
+};
+
+/**
  * PrivacyUpdate
  *
  * Hide money amounts in what web push, Telegram, email and the webhook
@@ -22616,6 +22769,38 @@ export type PushUnsubscribeRequest = {
      * Endpoint
      */
     endpoint: string;
+};
+
+/**
+ * QualityDayView
+ *
+ * What the price checks found on one day (UTC).
+ */
+export type QualityDayView = {
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Reasons
+     */
+    reasons?: {
+        [key: string]: number;
+    };
+    /**
+     * Set Aside
+     */
+    set_aside?: number;
+    /**
+     * Warning Codes
+     */
+    warning_codes?: {
+        [key: string]: number;
+    };
+    /**
+     * Warnings
+     */
+    warnings?: number;
 };
 
 /**
@@ -24487,7 +24672,7 @@ export type RiskView = {
 /**
  * Role
  */
-export type Role = 'viewer' | 'trader' | 'admin';
+export type Role = 'viewer' | 'trader' | 'admin' | 'deputy';
 
 /**
  * RollbackBody
@@ -26801,6 +26986,34 @@ export type StarterStrategyView = {
 };
 
 /**
+ * StatementFlagReviewRequest
+ *
+ * One flag by its key, and why it needs nothing more.
+ */
+export type StatementFlagReviewRequest = {
+    /**
+     * Check Id
+     */
+    check_id: string;
+    /**
+     * Frequency
+     */
+    frequency: string;
+    /**
+     * Period End
+     */
+    period_end: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * StatementFlagView
  */
 export type StatementFlagView = {
@@ -26824,6 +27037,14 @@ export type StatementFlagView = {
      * Period End
      */
     period_end: string;
+    /**
+     * Review Reason
+     */
+    review_reason?: string | null;
+    /**
+     * Reviewed At
+     */
+    reviewed_at?: string | null;
     /**
      * Severity
      */
@@ -31742,6 +31963,18 @@ export type UniverseUser = {
  */
 export type UniverseView = {
     /**
+     * Can Edit
+     */
+    can_edit?: boolean;
+    /**
+     * Changed At
+     */
+    changed_at?: string | null;
+    /**
+     * Changed By
+     */
+    changed_by?: string | null;
+    /**
      * Created At
      */
     created_at?: string | null;
@@ -31777,6 +32010,10 @@ export type UniverseView = {
      * Owner Id
      */
     owner_id?: string | null;
+    /**
+     * Owner Name
+     */
+    owner_name?: string | null;
     /**
      * Refresh Error
      */
@@ -32940,6 +33177,114 @@ export type StonksAppStarterStarterView = {
      * The starter trading universe.
      */
     universe: Array<string>;
+};
+
+/**
+ * BacktestResult
+ */
+export type BacktestResultWritable = {
+    benchmark?: BenchmarkStatsView | null;
+    /**
+     * Benchmark Equity
+     */
+    benchmark_equity?: Array<EquityPoint>;
+    /**
+     * Cagr
+     */
+    cagr: number | null;
+    /**
+     * Calmar
+     */
+    calmar?: number | null;
+    checks?: TestCheck | null;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Drawdown
+     */
+    drawdown?: Array<EquityPoint>;
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Equity
+     */
+    equity: Array<EquityPoint>;
+    /**
+     * Es 95
+     */
+    es_95?: number | null;
+    /**
+     * Final Return
+     */
+    final_return: number | null;
+    /**
+     * Fitness
+     */
+    fitness?: number | null;
+    /**
+     * Interval
+     */
+    interval: string;
+    /**
+     * Kurtosis
+     */
+    kurtosis?: number | null;
+    lots?: LotView | null;
+    /**
+     * Max Dd Duration Bars
+     */
+    max_dd_duration_bars?: number;
+    /**
+     * Max Drawdown
+     */
+    max_drawdown: number | null;
+    no_trades?: NoTradesView | null;
+    /**
+     * Profit Factor
+     */
+    profit_factor: number | null;
+    /**
+     * Sharpe
+     */
+    sharpe: number | null;
+    /**
+     * Skew
+     */
+    skew?: number | null;
+    /**
+     * Sortino
+     */
+    sortino?: number | null;
+    /**
+     * Start
+     */
+    start: string;
+    /**
+     * Strategy Id
+     */
+    strategy_id: string;
+    summary?: FlowResultView | null;
+    /**
+     * Trade Count
+     */
+    trade_count?: number;
+    trade_stats?: TradeStatsView | null;
+    /**
+     * Trades
+     */
+    trades?: Array<TradeView>;
+    /**
+     * Ulcer Index
+     */
+    ulcer_index?: number | null;
+    /**
+     * Var 95
+     */
+    var_95?: number | null;
 };
 
 /**
@@ -43333,6 +43678,56 @@ export type ListDataJobsResponses = {
 
 export type ListDataJobsResponse = ListDataJobsResponses[keyof ListDataJobsResponses];
 
+export type ListQualityDaysData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Days
+         *
+         * How many days back.
+         */
+        days?: number;
+    };
+    url: '/api/data/quality/days';
+};
+
+export type ListQualityDaysErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListQualityDaysError = ListQualityDaysErrors[keyof ListQualityDaysErrors];
+
+export type ListQualityDaysResponses = {
+    /**
+     * Response Listqualitydays
+     *
+     * Successful Response
+     */
+    200: Array<QualityDayView>;
+};
+
+export type ListQualityDaysResponse = ListQualityDaysResponses[keyof ListQualityDaysResponses];
+
 export type ListQuarantinedBarsData = {
     body?: never;
     path?: never;
@@ -49668,7 +50063,7 @@ export type ListCoverageData = {
         /**
          * Freshness
          *
-         * Keep series by the age of their last bar.
+         * Keep series by the sessions of their exchange they miss.
          */
         freshness?: 'fresh' | 'stale' | 'old' | null;
         /**
@@ -50104,6 +50499,47 @@ export type ListListingsResponses = {
 };
 
 export type ListListingsResponse = ListListingsResponses[keyof ListListingsResponses];
+
+export type GetPriceFreshnessData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/market/price-freshness';
+};
+
+export type GetPriceFreshnessErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPriceFreshnessError = GetPriceFreshnessErrors[keyof GetPriceFreshnessErrors];
+
+export type GetPriceFreshnessResponses = {
+    /**
+     * Successful Response
+     */
+    200: PriceFreshness;
+};
+
+export type GetPriceFreshnessResponse = GetPriceFreshnessResponses[keyof GetPriceFreshnessResponses];
 
 export type ListModelCandidatesData = {
     body?: never;
@@ -58155,6 +58591,12 @@ export type ListStatementFlagsData = {
          */
         severity?: 'error' | 'warning' | null;
         /**
+         * Include Reviewed
+         *
+         * Also the ones an admin marked as reviewed.
+         */
+        include_reviewed?: boolean;
+        /**
          * Limit
          *
          * page size
@@ -58201,6 +58643,47 @@ export type ListStatementFlagsResponses = {
 };
 
 export type ListStatementFlagsResponse = ListStatementFlagsResponses[keyof ListStatementFlagsResponses];
+
+export type ReviewStatementFlagData = {
+    body: StatementFlagReviewRequest;
+    path?: never;
+    query?: never;
+    url: '/api/statements/flags/review';
+};
+
+export type ReviewStatementFlagErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ReviewStatementFlagError = ReviewStatementFlagErrors[keyof ReviewStatementFlagErrors];
+
+export type ReviewStatementFlagResponses = {
+    /**
+     * Successful Response
+     */
+    200: StatementFlagView;
+};
+
+export type ReviewStatementFlagResponse = ReviewStatementFlagResponses[keyof ReviewStatementFlagResponses];
 
 export type GetStatusComponentsData = {
     body?: never;

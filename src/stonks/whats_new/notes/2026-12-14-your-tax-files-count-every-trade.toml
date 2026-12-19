@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/insights"
+
+[title]
+en = "Your tax files count every trade"
+el = "Τα φορολογικά σας αρχεία μετρούν κάθε συναλλαγή"
+
+[body]
+en = "Your tax files now include trades you made at your broker outside Stonks. We also fixed gains on London shares, which were counted far too small. If you saved a file before, please make it again."
+el = "Τα φορολογικά σας αρχεία περιλαμβάνουν τώρα και τις συναλλαγές που κάνατε στον χρηματιστή σας εκτός Stonks. Διορθώσαμε και τα κέρδη από μετοχές του Λονδίνου, που υπολογίζονταν πολύ μικρότερα. Αν είχατε αποθηκεύσει αρχείο, φτιάξτε το ξανά."

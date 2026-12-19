@@ -114,6 +114,12 @@ class ConfigFileMissing(FileNotFoundError):
 UNIVERSE_ID_PATTERN = r"^[a-z0-9][a-z0-9_.-]{0,63}$"
 
 
+#: What a source's licence allows (REQ-DATA-SRC-11). ``personal``: the
+#: person who holds it, here the people of this one install. ``commercial``:
+#: also other people and paid services.
+SourceLicence = Literal["personal", "commercial"]
+
+
 class EodhdSourceConfig(BaseModel):
     # A raw str assigned later (tests, scripts) still becomes a SecretStr.
     model_config = ConfigDict(validate_assignment=True)
@@ -124,6 +130,8 @@ class EodhdSourceConfig(BaseModel):
     retry_backoff_seconds: float = 1.0
     #: From ``EODHD_API_KEY``; a SecretStr so it never shows in a repr.
     api_key: SecretStr | None = None
+    #: Commercial only with EODHD's commercial plan.
+    licence: SourceLicence = "personal"
     #: API calls per request kind, as EODHD counts them (REQ-DATA-PERF-4).
     call_costs: EodhdCallCosts = Field(default_factory=EodhdCallCosts)
 
@@ -134,6 +142,7 @@ class YahooSourceConfig(BaseModel):
     retry_backoff_seconds: float = 2.0
     # Yahoo rate-limits aggressively; space consecutive requests out.
     min_request_interval_seconds: float = 0.5
+    licence: SourceLicence = "personal"
 
 
 class DefiLlamaSourceConfig(BaseModel):
@@ -145,6 +154,8 @@ class DefiLlamaSourceConfig(BaseModel):
     #: Least time between two requests, so a backfill over every chain
     #: stays polite to the free host.
     min_request_interval_seconds: float = Field(default=0.5, ge=0.0, le=60.0)
+    #: Its terms were not read for other use, so the narrow class holds.
+    licence: SourceLicence = "personal"
 
 
 class IbkrBorrowSourceConfig(BaseModel):
@@ -158,6 +169,7 @@ class IbkrBorrowSourceConfig(BaseModel):
     timeout_seconds: float = 30.0
     #: The markets ``stonks ingest borrow`` pulls when none are named.
     markets: tuple[str, ...] = ("usa",)
+    licence: SourceLicence = "personal"
 
 
 class EdgarSourceConfig(BaseModel):
@@ -180,6 +192,8 @@ class EdgarSourceConfig(BaseModel):
     min_request_interval_seconds: float = Field(default=0.125, ge=0.125)
     #: Forms ``stonks ingest edgar --kinds filings`` keeps.
     forms: tuple[str, ...] = ("8-K", "8-K/A", "10-Q", "10-K", "10-K/A")
+    #: Filings are public records.
+    licence: SourceLicence = "commercial"
 
 
 class SourcesConfig(BaseModel):
@@ -421,8 +435,12 @@ class HealthConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    # Latest daily bar older than this many calendar days is stale. 4 covers
-    # a Monday check against Friday's close plus one day of vendor lag.
+    # Daily prices are stale when more than this many sessions of the
+    # ticker's own exchange should be stored and are not (REQ-DATA-FRESH-4,
+    # ``scheduling/freshness.py``). Holidays and weekends never count.
+    max_missed_sessions: int = Field(default=0, ge=0)
+    # For a ticker whose exchange has no calendar: the most calendar days
+    # its latest daily bar may be old.
     max_bar_age_days: int = Field(default=4, ge=0)
     stuck_tick_minutes: int = Field(default=60, ge=1)
     stuck_ingest_minutes: int = Field(default=180, ge=1)
@@ -465,6 +483,9 @@ class HealthConfig(BaseModel):
     # REQ-DATA-FRESH-9: a scheduled data job whose last success is older than
     # this many whole days is a warning.
     max_data_job_age_days: int = Field(default=4, ge=0)
+    # REQ-OPS-ABS-1: while a portfolio trades real money, a deputy who has
+    # not signed in for this many days is a warning, like having none.
+    deputy_sign_in_days: int = Field(default=90, ge=1)
     # REQ-OPS-ABS-4: the report asks again where the keys are kept when the
     # last confirmation is older than this. Always a warning.
     key_location_confirm_days: int = Field(default=365, ge=1)
@@ -511,6 +532,9 @@ class ProductionConfig(BaseModel):
     # [backtest.execution] and [backtest.costs], as a backtest does.
     # "close" fills at once at the latest close (the old convention).
     paper_fills: Literal["next_open", "close"] = "next_open"
+    # Paper books run the same notional caps, share cap and price band as
+    # books at a broker, so a paper soak tests them (REQ-PORT-PRE-9).
+    paper_controls: bool = True
     # Trade one book per portfolio from its paper/auto subscriptions (and
     # record notify signals). pf_default follows every active strategy: a
     # promotion subscribes it (accounts.default_book), so it trades like

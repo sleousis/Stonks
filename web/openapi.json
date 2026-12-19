@@ -1319,7 +1319,8 @@
           "lab_worker",
           "status_probe",
           "paper",
-          "deploy_agent"
+          "deploy_agent",
+          "stop"
         ],
         "title": "ApiScope",
         "type": "string"
@@ -2956,6 +2957,20 @@
             ],
             "title": "Currency"
           },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the last bar the test read (REQ-DATA-LOSS-3).",
+            "readOnly": true,
+            "title": "Data As Of"
+          },
           "drawdown": {
             "items": {
               "$ref": "#/components/schemas/EquityPoint"
@@ -3177,7 +3192,8 @@
           "max_drawdown",
           "cagr",
           "profit_factor",
-          "equity"
+          "equity",
+          "data_as_of"
         ],
         "title": "BacktestResult",
         "type": "object"
@@ -9014,6 +9030,15 @@
             "title": "First Bar",
             "type": "string"
           },
+          "freshness": {
+            "enum": [
+              "fresh",
+              "stale",
+              "old"
+            ],
+            "title": "Freshness",
+            "type": "string"
+          },
           "interval": {
             "title": "Interval",
             "type": "string"
@@ -9022,6 +9047,17 @@
             "format": "date-time",
             "title": "Last Bar",
             "type": "string"
+          },
+          "missed_sessions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missed Sessions"
           },
           "rows": {
             "title": "Rows",
@@ -9059,7 +9095,8 @@
           "interval",
           "first_bar",
           "last_bar",
-          "rows"
+          "rows",
+          "freshness"
         ],
         "title": "CoverageRow",
         "type": "object"
@@ -9531,7 +9568,9 @@
             "enum": [
               "stale_price",
               "price_gap",
-              "quarantine"
+              "quarantine",
+              "backup_source",
+              "source_gone"
             ],
             "title": "Reason",
             "type": "string"
@@ -9699,6 +9738,21 @@
             ],
             "title": "Id",
             "type": "string"
+          },
+          "licence": {
+            "anyOf": [
+              {
+                "enum": [
+                  "personal",
+                  "commercial"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Licence"
           }
         },
         "required": [
@@ -9753,6 +9807,19 @@
             ],
             "description": "The day the change is measured from (null with one day of history or across a gap longer than a long weekend).",
             "title": "Previous Day"
+          },
+          "prices_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the oldest price behind the figure: ``day``, or an earlier one while a position has no newer price (REQ-DATA-LOSS-4).",
+            "title": "Prices From"
           },
           "stale": {
             "default": false,
@@ -17534,6 +17601,14 @@
               }
             ]
           },
+          "other_follows": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OtherFollowsView"
+            },
+            "title": "Other Follows",
+            "type": "array"
+          },
           "passed": {
             "title": "Passed",
             "type": "boolean"
@@ -17824,11 +17899,110 @@
         "title": "GroupStatsView",
         "type": "object"
       },
+      "HaltCancelView": {
+        "description": "What became of one broker order Stop trading set out to cancel.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "next_step": {
+            "anyOf": [
+              {
+                "enum": [
+                  "again",
+                  "by_hand"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Step"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "enum": [
+                  "buy",
+                  "sell"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side"
+          },
+          "status": {
+            "enum": [
+              "waiting",
+              "sent",
+              "confirmed",
+              "filled",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticker"
+          }
+        },
+        "required": [
+          "client_id",
+          "portfolio_id",
+          "ticker",
+          "side",
+          "quantity",
+          "status",
+          "next_step",
+          "at"
+        ],
+        "title": "HaltCancelView",
+        "type": "object"
+      },
       "HaltView": {
         "properties": {
           "active": {
             "title": "Active",
             "type": "boolean"
+          },
+          "cancels": {
+            "items": {
+              "$ref": "#/components/schemas/HaltCancelView"
+            },
+            "title": "Cancels",
+            "type": "array"
           },
           "cancels_pending": {
             "items": {
@@ -18104,6 +18278,12 @@
             "title": "Delivery Waiting Minutes",
             "type": "integer"
           },
+          "deputy_sign_in_days": {
+            "default": 90,
+            "minimum": 1.0,
+            "title": "Deputy Sign In Days",
+            "type": "integer"
+          },
           "expect_power_backup": {
             "default": false,
             "title": "Expect Power Backup",
@@ -18149,6 +18329,12 @@
             "default": 4,
             "minimum": 0.0,
             "title": "Max Data Job Age Days",
+            "type": "integer"
+          },
+          "max_missed_sessions": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Max Missed Sessions",
             "type": "integer"
           },
           "min_free_disk_gb": {
@@ -18469,7 +18655,9 @@
             "enum": [
               "stale_price",
               "price_gap",
-              "quarantine"
+              "quarantine",
+              "backup_source",
+              "source_gone"
             ],
             "title": "Reason",
             "type": "string"
@@ -23213,6 +23401,19 @@
           "class_path": {
             "title": "Class Path",
             "type": "string"
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the last bar the run read (REQ-DATA-LOSS-3).",
+            "title": "Data As Of"
           },
           "end": {
             "anyOf": [
@@ -31662,6 +31863,35 @@
         "title": "OrphanedReviewView",
         "type": "object"
       },
+      "OtherFollowsView": {
+        "description": "Other people's portfolios that will trade the strategy, counted by\nfollow mode and stamp. Never whose they are.",
+        "properties": {
+          "live": {
+            "title": "Live",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "paper",
+              "approve",
+              "auto"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "portfolios": {
+            "title": "Portfolios",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode",
+          "live",
+          "portfolios"
+        ],
+        "title": "OtherFollowsView",
+        "type": "object"
+      },
       "OutageView": {
         "description": "One part that is down, in one line for the console.",
         "properties": {
@@ -37870,6 +38100,25 @@
             "title": "Name",
             "type": "string"
           },
+          "prices_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the oldest price behind value (REQ-DATA-LOSS-4); null before the first snapshot.",
+            "title": "Prices From"
+          },
+          "stale": {
+            "default": false,
+            "description": "The value rests on a price older than one trading day.",
+            "title": "Stale",
+            "type": "boolean"
+          },
           "status": {
             "enum": [
               "active",
@@ -39970,6 +40219,61 @@
         "title": "PriceCheckView",
         "type": "object"
       },
+      "PriceFreshness": {
+        "description": "How current the stored daily prices are, for the Data page's first\nsentence. Names that left their exchange are not counted: they trade no\nmore, so nothing is late.",
+        "properties": {
+          "behind": {
+            "title": "Behind",
+            "type": "integer"
+          },
+          "fresh": {
+            "title": "Fresh",
+            "type": "integer"
+          },
+          "fresh_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fresh To"
+          },
+          "oldest": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest"
+          },
+          "stored": {
+            "title": "Stored",
+            "type": "integer"
+          },
+          "tickers": {
+            "title": "Tickers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tickers",
+          "fresh",
+          "behind",
+          "fresh_to",
+          "oldest",
+          "stored"
+        ],
+        "title": "PriceFreshness",
+        "type": "object"
+      },
       "PrivacyUpdate": {
         "additionalProperties": false,
         "description": "Hide money amounts in what web push, Telegram, email and the webhook\nsend you (REQ-BOOKS-INT-5).",
@@ -41119,6 +41423,45 @@
           "endpoint"
         ],
         "title": "PushUnsubscribeRequest",
+        "type": "object"
+      },
+      "QualityDayView": {
+        "description": "What the price checks found on one day (UTC).",
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "reasons": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Reasons",
+            "type": "object"
+          },
+          "set_aside": {
+            "default": 0,
+            "title": "Set Aside",
+            "type": "integer"
+          },
+          "warning_codes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Warning Codes",
+            "type": "object"
+          },
+          "warnings": {
+            "default": 0,
+            "title": "Warnings",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day"
+        ],
+        "title": "QualityDayView",
         "type": "object"
       },
       "QuantileCurvesView": {
@@ -44656,7 +44999,8 @@
         "enum": [
           "viewer",
           "trader",
-          "admin"
+          "admin",
+          "deputy"
         ],
         "title": "Role",
         "type": "string"
@@ -49013,6 +49357,50 @@
         "title": "StarterStrategyView",
         "type": "object"
       },
+      "StatementFlagReviewRequest": {
+        "description": "One flag by its key, and why it needs nothing more.",
+        "properties": {
+          "check_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Check Id",
+            "type": "string"
+          },
+          "frequency": {
+            "maxLength": 8,
+            "minLength": 1,
+            "title": "Frequency",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "pattern": "\\S",
+            "title": "Reason",
+            "type": "string"
+          },
+          "ticker": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "period_end",
+          "frequency",
+          "check_id",
+          "reason"
+        ],
+        "title": "StatementFlagReviewRequest",
+        "type": "object"
+      },
       "StatementFlagView": {
         "properties": {
           "check_id": {
@@ -49036,6 +49424,29 @@
             "format": "date",
             "title": "Period End",
             "type": "string"
+          },
+          "review_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Reason"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
           },
           "severity": {
             "enum": [
@@ -57881,6 +58292,34 @@
       },
       "UniverseView": {
         "properties": {
+          "can_edit": {
+            "default": true,
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "changed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed At"
+          },
+          "changed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed By"
+          },
           "created_at": {
             "anyOf": [
               {
@@ -57960,6 +58399,17 @@
               }
             ],
             "title": "Owner Id"
+          },
+          "owner_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Name"
           },
           "refresh_error": {
             "anyOf": [
@@ -79785,7 +80235,7 @@
     },
     "/api/console/events": {
       "get": {
-        "description": "Server-sent events that tell an open console what to read again.\n\nEvents: ``ready`` first (every topic's version), then ``change`` with a\n``topic`` (``halts``, ``tickets`` or ``drafts``) each time that topic\nmoves, whoever moved it (this API, another tab, Telegram, the CLI, a\nbreaker). ``beat`` every 15 s while nothing moves. ``end`` (reason\n``timeout``) after ``api.console_stream_seconds`` (a minute): open a new\nstream and compare its ``ready`` versions with the last ones seen.\nAn event never carries a row: read the topic again with your own\ncredential. One console shares one stream across its tabs; while the\nstream is down it polls every 30 s instead.",
+        "description": "Server-sent events that tell an open console what to read again.\n\nEvents: ``ready`` first (every topic's version), then ``change`` with a\n``topic`` (``halts``, ``tickets`` or ``drafts``) each time that topic\nmoves, whoever moved it (this API, another tab, Telegram, the CLI, a\nbreaker). ``beat`` every 3 s while nothing moves, so silence means the\nconnection died. ``end`` (reason ``timeout``) after\n``api.console_stream_seconds`` (a minute): open a new stream and compare\nits ``ready`` versions with the last ones seen.\nAn event never carries a row: read the topic again with your own\ncredential. One console shares one stream across its tabs; while the\nstream is down it polls instead: halts every 8 s, the rest every 30 s.",
         "operationId": "streamConsoleEvents",
         "responses": {
           "200": {
@@ -80334,6 +80784,104 @@
           }
         ],
         "summary": "List Data Jobs",
+        "tags": [
+          "data rules"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/data/quality/days": {
+      "get": {
+        "description": "What the price checks found per day: prices set aside by reason, and\nwarnings about a whole series by kind. Newest first, quiet days left out.",
+        "operationId": "listQualityDays",
+        "parameters": [
+          {
+            "description": "How many days back.",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "description": "How many days back.",
+              "maximum": 366,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/QualityDayView"
+                  },
+                  "title": "Response Listqualitydays",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Quality Days",
         "tags": [
           "data rules"
         ],
@@ -84347,7 +84895,7 @@
     },
     "/api/halts/kill": {
       "post": {
-        "description": "Stop new orders: every portfolio (``global``, admins only), all of\nyours (``user``) or one of yours (``portfolio``). ``buys_only`` stops\nbuys only, so sells and exits still go through and no position is\nclosed (``flatten`` is its deprecated name). Returns the open kill switch\nwhen one is already on at that scope.",
+        "description": "Stop new orders: every portfolio (``global``, admins and the deputy), all of\nyours (``user``) or one of yours (``portfolio``). ``buys_only`` stops\nbuys only, so sells and exits still go through and no position is\nclosed (``flatten`` is its deprecated name). Returns the open kill switch\nwhen one is already on at that scope.",
         "operationId": "engageKillSwitch",
         "requestBody": {
           "content": {
@@ -84430,7 +84978,7 @@
         "tags": [
           "halts"
         ],
-        "x-permission": "killswitch.user"
+        "x-permission": "trading.stop"
       }
     },
     "/api/halts/strategy-stops": {
@@ -93863,7 +94411,7 @@
             }
           },
           {
-            "description": "Keep series by the age of their last bar.",
+            "description": "Keep series by the sessions of their exchange they miss.",
             "in": "query",
             "name": "freshness",
             "required": false,
@@ -93881,7 +94429,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Keep series by the age of their last bar.",
+              "description": "Keep series by the sessions of their exchange they miss.",
               "title": "Freshness"
             }
           },
@@ -94813,6 +95361,83 @@
           }
         ],
         "summary": "List Listings",
+        "tags": [
+          "market"
+        ]
+      }
+    },
+    "/api/market/price-freshness": {
+      "get": {
+        "description": "How many tickers have current daily prices and how far back the\nothers are, counted in the sessions of each ticker's own exchange.",
+        "operationId": "getPriceFreshness",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceFreshness"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Price Freshness",
         "tags": [
           "market"
         ]
@@ -111395,7 +112020,7 @@
     },
     "/api/statements/flags": {
       "get": {
-        "description": "Statement periods the audit flagged, by ticker, period and check.\nLab preflight warns about ``error`` flags in a run's universe.",
+        "description": "Statement periods the audit flagged, by ticker, period and check.\nLab preflight warns about ``error`` flags in a run's universe, reviewed\nor not.",
         "operationId": "listStatementFlags",
         "parameters": [
           {
@@ -111433,6 +112058,18 @@
                 }
               ],
               "title": "Severity"
+            }
+          },
+          {
+            "description": "Also the ones an admin marked as reviewed.",
+            "in": "query",
+            "name": "include_reviewed",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also the ones an admin marked as reviewed.",
+              "title": "Include Reviewed",
+              "type": "boolean"
             }
           },
           {
@@ -111537,6 +112174,94 @@
         "tags": [
           "statements"
         ]
+      }
+    },
+    "/api/statements/flags/review": {
+      "post": {
+        "description": "Mark a flag as reviewed, with a reason (admins only, audited as\n``statement_flag.reviewed``). It leaves the list until its figures\nchange, also after the next audit.",
+        "operationId": "reviewStatementFlag",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatementFlagReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementFlagView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Review Statement Flag",
+        "tags": [
+          "statements"
+        ],
+        "x-permission": "operations.run"
       }
     },
     "/api/status/components": {

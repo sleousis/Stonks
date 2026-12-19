@@ -148,6 +148,9 @@ def restore_backup(
         untouched = set(occupied) - {original for original, _ in moved}
         _roll_back(target, moved, untouched)
         raise RestoreError(f"restore failed and was rolled back: {exc}") from exc
+    except KeyboardInterrupt:  # Ctrl+C: the data from before comes back too
+        _roll_back(target, moved, set(occupied) - {original for original, _ in moved})
+        raise
     result.moved_aside = [aside for _, aside in moved]
     _log.info(
         "restore.done",

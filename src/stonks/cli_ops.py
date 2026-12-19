@@ -14,7 +14,7 @@ from typing import Any
 
 import typer
 
-from stonks.cli_common import ExitCode, app_client, ask_app
+from stonks.cli_common import JSON_FLAG, ExitCode, app_client, ask_app, print_json
 
 app = typer.Typer(help="Restart the running app without losing work", no_args_is_help=True)
 
@@ -141,7 +141,7 @@ def _start(
     if override_reason is not None:
         body["override_reason"] = override_reason
     view = ask_app(client, "POST", _DRAIN, body)
-    typer.echo(f"preparing for restart, deadline {view['deadline_at']}")
+    typer.echo(f"preparing for restart, deadline {view['deadline_at']}", err=True)
     return view
 
 
@@ -155,11 +155,12 @@ def _follow(client: Any, view: dict[str, Any], *, until: str) -> dict[str, Any]:
         if state == until or view["id"] != drain_id:
             return view
         if state in ("expired", "cancelled", "refused"):
-            typer.echo(f"not restarted ({state}): {_why(view)}. Everything goes on as before.")
+            why = f"not restarted ({state}): {_why(view)}. Everything goes on as before."
+            typer.echo(why, err=True)
             raise typer.Exit(code=ExitCode.FAILED)
         if state == "draining" and _busy(view) != waiting:
             waiting = _busy(view)
-            typer.echo(f"waiting for: {waiting}")
+            typer.echo(f"waiting for: {waiting}", err=True)
         _sleep(_POLL_SECONDS)
         try:
             view = client.get(_DRAIN) or view
@@ -170,10 +171,11 @@ def _follow(client: Any, view: dict[str, Any], *, until: str) -> dict[str, Any]:
                 typer.echo(f"the app refused: {exc}", err=True)
                 raise typer.Exit(code=ExitCode.USAGE) from exc
             if away == 0.0:
-                typer.echo("restarting")
+                typer.echo("restarting", err=True)
             away += _POLL_SECONDS
             if away >= _COME_BACK_SECONDS:
-                typer.echo(f"the app did not come back after {_COME_BACK_SECONDS / 60:.0f} minutes")
+                minutes = f"{_COME_BACK_SECONDS / 60:.0f} minutes"
+                typer.echo(f"the app did not come back after {minutes}", err=True)
                 raise typer.Exit(code=ExitCode.FAILED) from exc
 
 
@@ -184,7 +186,7 @@ def _print_resumed(report: dict[str, Any] | None) -> None:
 
 
 @app.command("status")
-def status(server: str | None = _SERVER) -> None:
+def status(server: str | None = _SERVER, as_json: bool = JSON_FLAG) -> None:
     """The restart in progress or the last one: what it waits for, holds
     and parked."""
     client = app_client(server, _connect)
@@ -192,6 +194,9 @@ def status(server: str | None = _SERVER) -> None:
         view = ask_app(client, "GET", _DRAIN)
     finally:
         client.close()
+    if as_json:
+        print_json(view)
+        return
     if view is None:
         typer.echo("no restart yet")
         return

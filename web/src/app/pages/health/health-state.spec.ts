@@ -43,6 +43,24 @@ describe('checkLevel', () => {
     ).toBe('critical');
   });
 
+  it("counts the sessions of the ticker's own exchange (REQ-DATA-FRESH-4)", () => {
+    const missed = (n: number) =>
+      check('freshness:AAPL.US', false, `latest bar 2026-09-19 (${n} sessions missed, max 0)`);
+    expect(checkLevel(missed(2))).toBe('warning');
+    expect(checkLevel(missed(6))).toBe('critical');
+    expect(plainDetail(missed(2))).toBe('Latest price 2026-09-19, 2 trading days missing.');
+    expect(
+      plainDetail(
+        check('freshness:A.US', true, 'latest bar 2026-09-19 (0 sessions missed, max 0)'),
+      ),
+    ).toBe('Latest price 2026-09-19, no trading day missing.');
+    expect(
+      plainDetail(
+        check('freshness:A.US', false, 'latest bar 2026-09-19 (1 session missed, max 0)'),
+      ),
+    ).toBe('Latest price 2026-09-19, 1 trading day missing.');
+  });
+
   it('is critical when a ticker has no bars at all', () => {
     expect(checkLevel(check('freshness:NEW.US', false, 'no daily bars'))).toBe('critical');
   });
@@ -250,6 +268,7 @@ describe('plainDetail', () => {
 
 describe('checkThreshold', () => {
   const t = {
+    max_missed_sessions: 0,
     max_bar_age_days: 4,
     stuck_tick_minutes: 30,
     stuck_ingest_minutes: 120,
@@ -260,7 +279,10 @@ describe('checkThreshold', () => {
     expect(checkThreshold('stuck_ticks', t)).toBe('Stuck when running over 30 min');
     expect(checkThreshold('stuck_ingest_runs', t)).toBe('Stuck after 120 min with no progress');
     expect(checkThreshold('ingest_failures', t)).toBe('Failures in the last 24 h');
-    expect(checkThreshold('freshness:AAPL.US', t)).toBe('Latest price at most 4 days old');
+    expect(checkThreshold('freshness:AAPL.US', t)).toBe('No trading day missing');
+    expect(checkThreshold('freshness', { ...t, max_missed_sessions: 2 })).toBe(
+      'At most 2 trading days missing',
+    );
   });
 
   it('shows nothing when the API sent no threshold', () => {

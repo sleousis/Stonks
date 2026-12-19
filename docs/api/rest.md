@@ -316,6 +316,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/data/holds` | Get Holds | `data.read` |  | [DataHoldsView](#dataholdsview) |
 | GET | `/api/data/jobs` | List Data Jobs | `data.read` |  | list[[DataJobView](#datajobview)] |
+| GET | `/api/data/quality/days` | List Quality Days | `data.read` |  | list[[QualityDayView](#qualitydayview)] |
 | GET | `/api/data/quarantine` | List Quarantined Bars | `data.read` |  | [Page_QuarantinedBarView_](#page_quarantinedbarview_) |
 | POST | `/api/data/quarantine/{bar_id}/release` | Release Quarantined Bar | `operations.run` | [QuarantineReleaseRequest](#quarantinereleaserequest) | [QuarantinedBarView](#quarantinedbarview) |
 | GET | `/api/ops/retention` | Get Retention Table | `settings.read` |  | list[[RetentionTableRow](#retentiontablerow)] |
@@ -413,7 +414,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/halts` | List Halts | sign-in |  | [Page_HaltView_](#page_haltview_) |
-| POST | `/api/halts/kill` | Engage Kill Switch | `killswitch.user` | [KillSwitchRequest](#killswitchrequest) | [HaltView](#haltview) |
+| POST | `/api/halts/kill` | Engage Kill Switch | `trading.stop` | [KillSwitchRequest](#killswitchrequest) | [HaltView](#haltview) |
 | GET | `/api/halts/strategy-stops` | List Strategy Stops | sign-in |  | [Page_StrategyStopView_](#page_strategystopview_) |
 | POST | `/api/halts/strategy-stops` | Stop Strategy | `killswitch.user` | [StrategyStopRequest](#strategystoprequest) | list[[StrategyStopView](#strategystopview)] |
 | POST | `/api/halts/strategy-stops/{stop_id}/resume` | Resume Strategy | `killswitch.user` | [ClearHaltRequest](#clearhaltrequest) | [StrategyStopView](#strategystopview) |
@@ -597,6 +598,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/market/instruments` | List Instruments | sign-in |  | [Page_InstrumentView_](#page_instrumentview_) |
 | GET | `/api/market/instruments/{ticker}` | Get Instrument Overview | sign-in |  | [InstrumentOverview](#instrumentoverview) |
 | GET | `/api/market/listings` | List Listings | sign-in |  | [ListingsPage](#listingspage) |
+| GET | `/api/market/price-freshness` | Get Price Freshness | sign-in |  | [PriceFreshness](#pricefreshness) |
 
 ## model-versions endpoints
 
@@ -918,6 +920,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/statements/flags` | List Statement Flags | sign-in |  | [Page_StatementFlagView_](#page_statementflagview_) |
+| POST | `/api/statements/flags/review` | Review Statement Flag | `operations.run` | [StatementFlagReviewRequest](#statementflagreviewrequest) | [StatementFlagView](#statementflagview) |
 
 ## status endpoints
 
@@ -1515,7 +1518,7 @@ A trade's review. Replaces what was there.
 
 What a credential may do. A token never exceeds its user's role.
 
-Type: "read" \| "trade" \| "lab" \| "admin" \| "lab_worker" \| "status_probe" \| "paper" \| "deploy_agent"
+Type: "read" \| "trade" \| "lab" \| "admin" \| "lab_worker" \| "status_probe" \| "paper" \| "deploy_agent" \| "stop"
 
 ### AppLogLine
 
@@ -1853,6 +1856,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `calmar` | number \| null | no |  |
 | `checks` | [TestCheck](#testcheck) \| null | no |  |
 | `currency` | string \| null | no |  |
+| `data_as_of` | date \| null | yes | The day of the last bar the test read (REQ-DATA-LOSS-3). |
 | `drawdown` | list[[EquityPoint](#equitypoint)] | no |  |
 | `end` | date | yes |  |
 | `equity` | list[[EquityPoint](#equitypoint)] | yes |  |
@@ -3012,8 +3016,10 @@ Settings for ``AssetClassCostModel``. Zero costs by default; ``CostModelSettings
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `first_bar` | date-time | yes |  |
+| `freshness` | "fresh" \| "stale" \| "old" | yes |  |
 | `interval` | string | yes |  |
 | `last_bar` | date-time | yes |  |
+| `missed_sessions` | integer \| null | no |  |
 | `rows` | integer | yes |  |
 | `run_id` | integer \| null | no |  |
 | `source` | string \| null | no |  |
@@ -3124,7 +3130,7 @@ The open operational halt, when stale or disputed prices opened it.
 | `books` | list[[HoldBook](#holdbook)] | yes |  |
 | `halt_id` | integer | yes |  |
 | `more` | integer | no |  |
-| `reason` | "stale_price" \| "price_gap" \| "quarantine" | yes |  |
+| `reason` | "stale_price" \| "price_gap" \| "quarantine" \| "backup_source" \| "source_gone" | yes |  |
 | `since` | string | yes |  |
 | `tickers` | list[string] | yes |  |
 
@@ -3158,6 +3164,7 @@ One scheduled job that fills the lake, and its last success.
 | `detail` | string \| null | no |  |
 | `error_detail` | string \| null | no |  |
 | `id` | "eodhd" \| "yahoo" \| "defillama" | yes |  |
+| `licence` | "personal" \| "commercial" \| null | no |  |
 
 ### DayChangeView
 
@@ -3169,6 +3176,7 @@ A book's headline value and change on its latest day. ``/api/pnl`` and ``/api/in
 | `change_pct` | number \| null | yes | change / the previous value (0.01 = +1%). |
 | `day` | date | yes | The trading day of the latest snapshot. |
 | `previous_day` | date \| null | yes | The day the change is measured from (null with one day of history or across a gap longer than a long weekend). |
+| `prices_from` | date \| null | no | The day of the oldest price behind the figure: ``day``, or an earlier one while a position has no newer price (REQ-DATA-LOSS-4). |
 | `stale` | boolean | no | The newest price behind the figure (``day``) is older than one trading day (REQ-PORT-PNL-13). |
 | `value` | number | yes | The book's value at the latest snapshot. |
 
@@ -4749,6 +4757,7 @@ Limits a paper-trading period must meet before ``stonks golive check`` passes (`
 | `checklist` | [PromotionChecklistView](#promotionchecklistview) | no |  |
 | `checks` | list[[GoLiveCheckView](#golivecheckview)] | yes |  |
 | `costs` | [CostComparisonView](#costcomparisonview) \| null | no |  |
+| `other_follows` | list[[OtherFollowsView](#otherfollowsview)] | no |  |
 | `passed` | boolean | yes |  |
 | `policy` | [GoLivePolicy](#golivepolicy) | yes |  |
 | `real_money_books` | integer | no |  |
@@ -4797,11 +4806,27 @@ Results of one group of closed legs, money in the base currency.
 | `win_rate` | number \| null | yes |  |
 | `wins` | integer | yes |  |
 
+### HaltCancelView
+
+What became of one broker order Stop trading set out to cancel.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `at` | string | yes |  |
+| `client_id` | string | yes |  |
+| `next_step` | "again" \| "by_hand" \| null | yes |  |
+| `portfolio_id` | string | yes |  |
+| `quantity` | number \| null | yes |  |
+| `side` | "buy" \| "sell" \| null | yes |  |
+| `status` | "waiting" \| "sent" \| "confirmed" \| "filled" \| "failed" | yes |  |
+| `ticker` | string \| null | yes |  |
+
 ### HaltView
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `active` | boolean | yes |  |
+| `cancels` | list[[HaltCancelView](#haltcancelview)] | no |  |
 | `cancels_pending` | list[string] | no |  |
 | `clear_reason` | string \| null | yes |  |
 | `cleared_at` | string \| null | yes |  |
@@ -4846,6 +4871,7 @@ Thresholds for ``stonks health`` (``[production.health]``).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `delivery_waiting_minutes` | integer | no |  |
+| `deputy_sign_in_days` | integer | no |  |
 | `expect_power_backup` | boolean | no |  |
 | `failed_signin_warn_per_day` | integer | no |  |
 | `ingest_failure_lookback_hours` | integer | no |  |
@@ -4854,6 +4880,7 @@ Thresholds for ``stonks health`` (``[production.health]``).
 | `late_fire_minutes` | integer | no |  |
 | `max_bar_age_days` | integer | no |  |
 | `max_data_job_age_days` | integer | no |  |
+| `max_missed_sessions` | integer | no |  |
 | `min_free_disk_gb` | number | no |  |
 | `min_free_disk_pct` | number | no |  |
 | `scheduler_heartbeat_minutes` | integer | no |  |
@@ -4932,7 +4959,7 @@ New buys of ``ticker`` our data held back.
 | `as_of` | date \| null | yes |  |
 | `books` | list[[HoldBook](#holdbook)] | yes |  |
 | `detail` | string | yes |  |
-| `reason` | "stale_price" \| "price_gap" \| "quarantine" | yes |  |
+| `reason` | "stale_price" \| "price_gap" \| "quarantine" \| "backup_source" \| "source_gone" | yes |  |
 | `ticker` | string | yes |  |
 
 ### HeldTickerView
@@ -5707,6 +5734,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `best_score` | number \| null | yes |  |
 | `checks` | [TestCheck](#testcheck) \| null | no |  |
 | `class_path` | string | yes |  |
+| `data_as_of` | date \| null | no | The day of the last bar the run read (REQ-DATA-LOSS-3). |
 | `end` | date \| null | no |  |
 | `ensure_job_id` | string \| null | no |  |
 | `fitted_sha256` | string \| null | no |  |
@@ -7309,6 +7337,16 @@ A review whose trade is gone: its opening fill or imported activity was removed 
 | `updated_at` | string | yes |  |
 | `updated_by` | string | yes |  |
 
+### OtherFollowsView
+
+Other people's portfolios that will trade the strategy, counted by follow mode and stamp. Never whose they are.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `live` | boolean | yes |  |
+| `mode` | "paper" \| "approve" \| "auto" | yes |  |
+| `portfolios` | integer | yes |  |
+
 ### OutageView
 
 One part that is down, in one line for the console.
@@ -8697,6 +8735,8 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | `live_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | no |  |
 | `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `name` | string | yes |  |
+| `prices_from` | date \| null | no | The day of the oldest price behind value (REQ-DATA-LOSS-4); null before the first snapshot. |
+| `stale` | boolean | no | The value rests on a price older than one trading day. |
 | `status` | "active" \| "paused" \| "archived" | yes |  |
 | `total_return` | number \| null | no | Time-weighted return since the first snapshot (0.05 = +5%), deposits and withdrawals taken out; null with one day of history or a flow with no FX rate. |
 | `total_return_label` | string \| null | no | What total_return is and the dates it covers: 'TWR 2026-01-02 to 2026-07-02' (REQ-BOOKS-PNL-10). |
@@ -9063,6 +9103,19 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | `tickers_checked` | integer | yes |  |
 | `tickers_compared` | integer | yes |  |
 
+### PriceFreshness
+
+How current the stored daily prices are, for the Data page's first sentence. Names that left their exchange are not counted: they trade no more, so nothing is late.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `behind` | integer | yes |  |
+| `fresh` | integer | yes |  |
+| `fresh_to` | date \| null | yes |  |
+| `oldest` | date \| null | yes |  |
+| `stored` | integer | yes |  |
+| `tickers` | integer | yes |  |
+
 ### PrivacyUpdate
 
 Hide money amounts in what web push, Telegram, email and the webhook send you (REQ-BOOKS-INT-5).
@@ -9299,6 +9352,18 @@ The browser's ``PushSubscription.toJSON()`` plus its user agent.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `endpoint` | string | yes |  |
+
+### QualityDayView
+
+What the price checks found on one day (UTC).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `day` | date | yes |  |
+| `reasons` | dict[str, integer] | no |  |
+| `set_aside` | integer | no |  |
+| `warning_codes` | dict[str, integer] | no |  |
+| `warnings` | integer | no |  |
 
 ### QuantileCurvesView
 
@@ -9982,7 +10047,7 @@ One book on one day. Figures are fractions of ``value``; a loss is positive. ``s
 
 ### Role
 
-Type: "viewer" \| "trader" \| "admin"
+Type: "viewer" \| "trader" \| "admin" \| "deputy"
 
 ### RollbackBody
 
@@ -10911,6 +10976,18 @@ Set on a strategy of the starter set (``stonks starter install``): a simple refe
 | `summary` | string | yes |  |
 | `title` | string | yes |  |
 
+### StatementFlagReviewRequest
+
+One flag by its key, and why it needs nothing more.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `check_id` | string | yes |  |
+| `frequency` | string | yes |  |
+| `period_end` | date | yes |  |
+| `reason` | string | yes |  |
+| `ticker` | string | yes |  |
+
 ### StatementFlagView
 
 | Field | Type | Required | Description |
@@ -10920,6 +10997,8 @@ Set on a strategy of the starter set (``stonks starter install``): a simple refe
 | `flagged_at` | date-time | yes |  |
 | `frequency` | string | yes |  |
 | `period_end` | date | yes |  |
+| `review_reason` | string \| null | no |  |
+| `reviewed_at` | date-time \| null | no |  |
 | `severity` | "error" \| "warning" | yes |  |
 | `ticker` | string | yes |  |
 
@@ -12604,6 +12683,9 @@ One thing that uses a universe, in a refused delete (409 ``universe_in_use``).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `can_edit` | boolean | no |  |
+| `changed_at` | date-time \| null | no |  |
+| `changed_by` | string \| null | no |  |
 | `created_at` | date-time \| null | no |  |
 | `description` | string \| null | no |  |
 | `id` | string | yes |  |
@@ -12613,6 +12695,7 @@ One thing that uses a universe, in a refused delete (409 ``universe_in_use``).
 | `name` | string \| null | no |  |
 | `open_to_all` | boolean | no |  |
 | `owner_id` | string \| null | no |  |
+| `owner_name` | string \| null | no |  |
 | `refresh_error` | string \| null | no |  |
 | `refresh_failed_at` | date-time \| null | no |  |
 | `refreshed_at` | date-time \| null | no |  |

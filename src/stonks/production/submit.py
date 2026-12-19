@@ -50,6 +50,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Literal
 
+from stonks.accounts.retirement import exiting_strategies
 from stonks.core.clock import SYSTEM_CLOCK, Clock, today
 from stonks.core.options import is_option_id
 from stonks.core.progress import counted
@@ -259,6 +260,7 @@ def _submit_portfolio(
     stop_all = any(h.halt == "all" for h in halts) or not book_running
     stop_buys = any(h.halt == "buys" for h in halts)
     running = _running_strategies(state, portfolio_id)
+    exiting = exiting_strategies(state, portfolio_id)
 
     sendable: list[Ticket] = []
     held = 0
@@ -269,6 +271,8 @@ def _submit_portfolio(
             sendable.append(ticket)
             continue
         stopped = ticket.strategy_id is not None and ticket.strategy_id not in running
+        if stopped and ticket.strategy_id in exiting and _reduces(ticket):
+            stopped = False  # REQ-STRAT-XA-2: its owner chose to sell
         if stop_all or stopped or (stop_buys and not _reduces(ticket)):
             held += 1
             continue

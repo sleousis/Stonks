@@ -223,6 +223,7 @@ def test_the_parser_knows_the_throughput_sections():
         "ingest",
         "bars",
         "risk",
+        "construction",
         "tickets",
         "registry",
         "imports",
@@ -243,6 +244,23 @@ def test_the_imports_section_previews_commits_and_undoes_one_statement(tmp_path)
     assert out["new"] == out["rows_added"] == out["duplicates_again"] == 60
     assert out["over_budget"] == []
     assert out["preview_seconds"] > 0 and out["commit_seconds"] > 0
+
+
+def test_the_construction_section_times_a_book_with_every_rule_on():
+    """REQ-PORT-CON-20. The 500 tickers are timed by hand and in the gate."""
+    out = benchmark.bench_construction(40, 3, repeats=1)
+    assert set(out["seconds_by_constructor"]) == set(benchmark.CONSTRUCTION_METHODS)
+    assert all(n > 0 for n in out["orders_by_constructor"].values())  # the rules let it trade
+    assert out["seconds"] == out["seconds_by_constructor"][out["slowest"]]
+    # the time itself is not asserted: a busy test machine can pass 2 s on one run
+    assert isinstance(out["over_budget"], list) and benchmark.CONSTRUCTION_BUDGET == 2.0
+
+
+def test_the_construction_section_warns_over_budget_and_never_fails(monkeypatch, capsys):
+    monkeypatch.setattr("stonks.logging.configure_logging", lambda **_: None)
+    monkeypatch.setattr(benchmark, "CONSTRUCTION_BUDGET", 0.0)
+    assert benchmark.main(["construction", "--count", "20", "--strategy-count", "2"]) == 0
+    assert "warning: build_orders with" in capsys.readouterr().err
 
 
 def test_the_imports_section_warns_over_budget_and_never_fails(monkeypatch, capsys):
@@ -347,3 +365,16 @@ def test_today_paths_are_real_routes():
     spec = json.loads(Path("web/openapi.json").read_text(encoding="utf-8"))
     for path in load_target.TODAY_PATHS:
         assert "get" in spec["paths"].get(path.split("?")[0], {}), path
+
+
+def test_the_books_section_times_a_tick_beside_a_journal_read():
+    """REQ-BOOKS-PERF-4: the report compares the same tick alone and beside
+    reads of a book with the fills asked for."""
+    from tools.bench_books import bench_books_tick
+
+    report = bench_books_tick(40, ticks=1, n_strategies=1, n_portfolios=1, n_tickers=3)
+    assert report["fills"] == 40
+    assert report["tick_alone_seconds"] > 0 and report["tick_beside_read_seconds"] > 0
+    assert report["journal_reads"] >= 1
+    assert report["bar"] == 0.10
+    assert report["over_bar"] is (report["slowdown"] > 0.10)

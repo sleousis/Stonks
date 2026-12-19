@@ -84,6 +84,10 @@ model_books = "all"
 # through [backtest.execution] and [backtest.costs], as a backtest does. The
 # next tick books it. "close": fill at once at the latest close (old).
 paper_fills = "next_open"
+# Paper books run the same order controls as books at a broker: the caps of
+# [production.risk.rules.live_notional_caps] and live_share_caps, and the
+# price_band limit (REQ-PORT-PRE-9). false: paper orders have no such caps.
+paper_controls = true
 # A tick that runs longer than this sends one admin alert. It never stops the
 # tick. Each tick records its seconds per phase and per book in its summary.
 tick_budget_minutes = 10.0
@@ -300,6 +304,9 @@ submit_in_window = false
 # yearly borrow fee is at or above this fraction, waits for a person as a
 # ticket, even in auto (roadmap 19.16).
 hard_to_borrow_fee_rate = 0.03
+# The sources whose daily bars real money may open a position on. A fallback
+# source serves everything else (docs/vendor-loss.md).
+price_sources = ["eodhd"]
 
 [production.live.submit]
 calendar = "XNYS"
@@ -359,7 +366,11 @@ watch_band = 0.01                  # expiry-day alert for shorts in or near the 
 
 [production.health]
 # `stonks health` thresholds.
-max_bar_age_days = 4
+# Daily prices are stale when more sessions of the ticker's own exchange than
+# this should be stored and are not. Holidays and weekends never count, and a
+# session counts 26 hours after its close, once an update had its turn.
+max_missed_sessions = 0
+max_bar_age_days = 4               # only for an exchange without a known calendar
 stuck_tick_minutes = 60
 stuck_ingest_minutes = 180
 ingest_failure_lookback_hours = 24
@@ -384,6 +395,9 @@ expect_power_backup = false
 stalled_backfill_minutes = 90
 # A warning when a scheduled data job last succeeded longer ago than this.
 max_data_job_age_days = 4
+# A warning while a portfolio trades real money and no deputy is named, or the
+# deputy has not signed in for this many days (REQ-OPS-ABS-1).
+deputy_sign_in_days = 90
 # A warning when nobody confirmed for this long where the keys are kept
 # (REQ-OPS-ABS-4).
 key_location_confirm_days = 365
@@ -790,8 +804,13 @@ link_code_minutes = 10.0
 kill_confirm_minutes = 2.0
 # bot_username = "my_stonks_bot"   # shown next to a link code
 
+# licence says what a source's terms allow: "personal" serves only the people
+# of this install, "commercial" also others. It is a record for the admins, who
+# see it under System settings. It changes nothing by itself. Check the
+# vendor's terms before you change one.
 [sources.eodhd]
 base_url = "https://eodhd.com/api"
+licence = "personal"
 timeout_seconds = 30
 max_retries = 3
 retry_backoff_seconds = 1.0
@@ -811,6 +830,7 @@ bulk_day = 100     # one exchange's bars for one day
 user = 0           # the account's own usage
 
 [sources.yahoo]
+licence = "personal"
 timeout_seconds = 30
 max_retries = 3
 retry_backoff_seconds = 2.0
@@ -819,6 +839,7 @@ min_request_interval_seconds = 0.5
 
 [sources.defillama]
 # Free public API (no key); DeFi TVL per chain for `stonks ingest tvl`.
+licence = "personal"
 base_url = "https://api.llama.fi"
 timeout_seconds = 30
 max_retries = 3
@@ -828,6 +849,7 @@ min_request_interval_seconds = 0.5   # at most two requests a second
 [sources.ibkr_borrow]
 # IBKR's public short stock files for `stonks ingest borrow` (roadmap 19.3).
 # The login is IBKR's shared public one, not your account.
+licence = "personal"
 host = "ftp2.interactivebrokers.com"
 user = "shortstock"
 timeout_seconds = 30
@@ -838,6 +860,7 @@ markets = ["usa"]
 # insider trades, 8-K items and 13F holdings, free and keyless. The SEC
 # asks every client to name itself with a contact address. Set it here or
 # in STONKS_EDGAR_USER_AGENT, e.g. "Jane Trader jane@example.com".
+licence = "commercial"                 # public records
 user_agent = ""
 min_request_interval_seconds = 0.125   # the SEC allows 10 requests a second
 forms = ["8-K", "8-K/A", "10-Q", "10-K", "10-K/A"]
@@ -998,7 +1021,7 @@ captcha_site_key = ""
 notify_admins = "approval_only"    # approval_only | every_account
 terms_version = 1                  # raise a version to make everyone accept again
 privacy_version = 1
-risk_version = 1
+risk_version = 2
 # contact_email is shown on the public contact page. Set it in System settings,
 # never in this file: the repository is public (owner decision QUAL9).
 password_screen_online = false     # also ask Have I Been Pwned (network)

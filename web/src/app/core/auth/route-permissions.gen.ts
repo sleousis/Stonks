@@ -41,6 +41,7 @@ export type RoutePermission =
   | 'strategy.trial'
   | 'tokens.manage'
   | 'tokens.revoke'
+  | 'trading.stop'
   | 'universe.admin'
   | 'users.manage'
   | 'users.read'
@@ -114,6 +115,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/controls-review': 'settings.read',
   'GET /api/data/holds': 'data.read',
   'GET /api/data/jobs': 'data.read',
+  'GET /api/data/quality/days': 'data.read',
   'GET /api/data/quarantine': 'data.read',
   'GET /api/decisions': 'data.read',
   'GET /api/deploy/backup/{job_id}': 'app.restart',
@@ -296,7 +298,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/factors/values/jobs': 'data.read',
   'POST /api/halts/{halt_id}/clear': 'risk.reset',
   'POST /api/halts/{halt_id}/resume': 'killswitch.user',
-  'POST /api/halts/kill': 'killswitch.user',
+  'POST /api/halts/kill': 'trading.stop',
   'POST /api/halts/strategy-stops': 'killswitch.user',
   'POST /api/halts/strategy-stops/{stop_id}/resume': 'killswitch.user',
   'POST /api/health/price-check/run': 'operations.run',
@@ -382,6 +384,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/statement-imports/mappings': 'portfolio.manage',
   'POST /api/statement-imports/preview': 'portfolio.manage',
   'POST /api/statement-imports/symbols': 'portfolio.manage',
+  'POST /api/statements/flags/review': 'operations.run',
   'POST /api/strategies/{strategy_id}/promote': 'strategy.go_live',
   'POST /api/strategies/{strategy_id}/retire': 'strategy.promote',
   'POST /api/strategies/{strategy_id}/review': 'strategy.promote',
