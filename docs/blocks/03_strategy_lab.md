@@ -93,7 +93,7 @@ uv run stonks lab run ma_crossover --tickers AAPL.US --start 2023-01-01 --end 20
 
 ## Survival tests
 
-A test is one module in `lab/survival/` with an `id` and a `run` method; `survival/registry.py` finds it. There are 23:
+A test is one module in `lab/survival/` with an `id` and a `run` method; `survival/registry.py` finds it. There are 24:
 
 | Id | Checks |
 |----|--------|
@@ -119,6 +119,7 @@ A test is one module in `lab/survival/` with an `id` and a `run` method; `surviv
 | `cpcv` | Combinatorial purged CV: most backtest paths of models that never saw their data are positive (BL-45) |
 | `crisis` | Drawdown in each named crisis window stays within 1.5x the benchmark's (BL-48) |
 | `stress` | 5th-percentile Sharpe and 95th-percentile drawdown over 200 simulated validation windows (BL-48) |
+| `lookahead` | Signals stay the same when the data after each decision is cut away (no look-ahead, P12). Also reports how much the signals move with only `warmup_bars` of history |
 
 Presets (`--preset`):
 
@@ -138,6 +139,21 @@ No evidence is never a pass:
 - `cross_instrument` fails with fewer than `min_tickers` names. The promotion preset adds 3 held-out tickers from the lake.
 - `vs_random` needs at least half of its noise runs, and never fewer than 5.
 - `event_study` counts only entries with a forward return at the holding horizon.
+- `lookahead` fails when none of its cut days has a signal.
+
+### The look-ahead check
+
+The engine hands a strategy a point-in-time view, but a strategy can still peek: it can keep the raw lake from `fit`, reach the lake behind the view, or learn future prices while fitting. `lookahead` catches this from the outside, for Studio rules and Python strategies alike:
+
+1. It picks `n_cuts` decision days (default 8) spread over the validation window.
+2. On each day it scores every universe ticker twice, each time with a fresh copy of the strategy: once on the whole lake, once on an in-memory copy that holds only what was known at that decision. Strategies with their own `fit` are fitted on each lake.
+3. Any signal that differs fails the test (`max_mismatch_share`, default 0).
+
+The warm-up part keeps only the last `warmup_bars` bars (default 250) and scores again. A signal that moves means results depend on where the data starts. It is reported for information unless `max_warmup_share` is set. The test is in no preset yet. Add it with `--tests lookahead`.
+
+```bash
+uv run stonks lab run momentum --tickers AAPL.US,MSFT.US --start 2023-01-01 --end 2025-01-01 --tests oos,lookahead
+```
 
 Other rules:
 
