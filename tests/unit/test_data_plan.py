@@ -1,6 +1,6 @@
 """The data plan's end date and licence (REQ-DATA-LOSS-5, REQ-DATA-GOV-4).
 
-An admin records the day each source's plan ends in the console; the
+An admin records the day each source's plan ends in the console. The
 ``data_plan_reminders`` job tells every admin 30, 7 and 1 days before it,
 each once. The licence class of each source is recorded next to it, and
 the Settings page warns when sign-up is open to people outside the family
@@ -85,7 +85,7 @@ def test_each_mark_reminds_the_admins_once(state):
     for day in (END - timedelta(days=30), END - timedelta(days=29), END - timedelta(days=7)):
         send_plan_reminders(state, {"eodhd": END}, day, publish=sent.append)
     keys = [e.dedupe_key for e in sent]
-    # the router drops a repeated key; the job sends one event per mark
+    # the router drops a repeated key, the job sends one event per mark
     assert keys == [
         "data_plan_end:eodhd:2027-03-31:30",
         "data_plan_end:eodhd:2027-03-31:30",

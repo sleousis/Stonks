@@ -7,7 +7,7 @@ the day's second-source price check (``price_checks`` row id and this
 ticker's result in it). So a live order can be traced back to the exact
 data behind it.
 
-- :func:`data_lineage` reads it for a set of priced tickers;
+- :func:`data_lineage` reads it for a set of priced tickers.
 - :func:`stamp_lineage` adds it to orders, never replacing a ``data`` block
   an order already names.
 

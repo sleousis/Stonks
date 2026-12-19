@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from stonks.logging import get_logger
@@ -120,7 +120,7 @@ def reachable_from_internet(
 
     if request_ip and describe_place(request_ip) == "Internet":
         return True
-    since = (now - timedelta(days=REACH_WINDOW_DAYS)).isoformat()
+    since = (now - timedelta(days=REACH_WINDOW_DAYS)).astimezone(UTC).isoformat(timespec="seconds")
     try:
         rows = state.sql(
             "SELECT DISTINCT ip FROM sessions WHERE ip IS NOT NULL AND created_at >= ?", [since]
