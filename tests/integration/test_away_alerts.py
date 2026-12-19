@@ -147,11 +147,19 @@ def test_a_disabled_person_is_left_out(state, people):
 def test_the_health_run_alerts_and_stops_nobody(state, people):
     bob, ada, pid = people
     _live(state, pid)
+    # The same health run with nobody away gives the halts the report alone
+    # opens (no lake here, so the operational halt for lake_open).
+    run_health(state, None, [], HealthConfig(trader_away_days=10_000), now=NOW)
+    baseline = active_halts(state, NOW.date(), portfolio_id=pid, user_id=bob)
+    assert _outbox(state, bob) == []
     report = run_health(state, None, [], HealthConfig(), now=NOW)
     assert len(_outbox(state, bob)) == 1
     assert _outbox(state, ada) == []
     # Nobody's absence, the admin's included, stops or limits trading.
-    assert active_halts(state, NOW.date(), portfolio_id=pid, user_id=bob) == []
+    halts = active_halts(state, NOW.date(), portfolio_id=pid, user_id=bob)
+    assert [h.id for h in halts] == [h.id for h in baseline]
+    assert all(h.user_id is None and h.portfolio_id is None for h in halts)
+    assert not any("away" in (h.reason or "") for h in halts)
     # The report every admin reads says nothing about who is away.
     assert not any("away" in c.name for c in report.checks)
     assert "Bob" not in str(report) and bob not in str(report)
