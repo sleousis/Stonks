@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 
+import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
 import {
   branchAssistantConversation,
@@ -7,9 +8,11 @@ import {
   createAssistantConversation,
   getAssistantBranchImpact,
   getAssistantConversation,
+  getAssistantConversationAway,
   getAssistantToolResult,
   holdAssistantQueueItem,
   keepGoingAssistantTurn,
+  listAssistantSuggestedOrderStatuses,
   markAssistantConversationSeen,
   refreshAssistantFigures,
   regenerateAssistantAnswer,
@@ -31,6 +34,7 @@ import type {
   FeedbackSet,
   MessageSend,
   AssistantResumeRequest,
+  SuggestedOrderStatusView,
 } from './generated/types.gen';
 
 /**
@@ -56,6 +60,16 @@ export class AssistantChatService {
     query: { before_id?: number; limit?: number; focus_message_id?: number } = {},
   ): Promise<ConversationDetailView> {
     return unwrap(getAssistantConversation({ path: { conversation_id: conversationId }, query }));
+  }
+
+  /** Each suggested order's card status now, read while the chat is open (CHAT-GENUI-19). */
+  suggestedStatuses(conversationId: string): Promise<SuggestedOrderStatusView[]> {
+    return unwrap(
+      listAssistantSuggestedOrderStatuses({
+        path: { conversation_id: conversationId },
+        headers: SILENT_HEADERS,
+      }),
+    );
   }
 
   send(conversationId: string, body: MessageSend) {
@@ -120,6 +134,11 @@ export class AssistantChatService {
 
   toolResult(toolCallId: string) {
     return unwrap(getAssistantToolResult({ path: { tool_call_id: toolCallId } }));
+  }
+
+  /** What happened since you last saw the chat (CHAT-FAIL-25); null when nothing did. */
+  away(conversationId: string) {
+    return unwrap(getAssistantConversationAway({ path: { conversation_id: conversationId } }));
   }
 
   markSeen(conversationId: string, seq: number) {

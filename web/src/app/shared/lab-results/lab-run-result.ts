@@ -1,8 +1,8 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import type { LabRunView } from '../../api/models';
+import type { FlowNext, LabRunView } from '../../api/models';
 import { MISSING, formatNumber } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -13,11 +13,14 @@ import { HelpTip } from '../ui/help-tip';
 import { StatTile } from '../ui/stat-tile';
 import { StatusPill } from '../ui/status-pill';
 import { ParamHeatmap } from './param-heatmap';
+import { FlowResult } from './flow-result';
 import { PreflightIssues } from './preflight-issues';
-import { testHint, testLabel, testReason } from './survival-tests';
+import { TestCheckNote } from './test-check-note';
+import { neededReports, testHint, testLabel, testReason } from './survival-tests';
 import {
   type Figure,
   FigureGrid,
+  TOO_FEW,
   benchmarkFigures,
   benchmarkName,
   pctOrNa,
@@ -39,7 +42,8 @@ export { testLabel } from './survival-tests';
 export function verdictSentence(
   r: Pick<LabRunView, 'verdict' | 'survival_reports' | 'robustness'>,
 ): string {
-  const total = r.survival_reports.length;
+  const needed = neededReports(r.survival_reports);
+  const total = needed.length;
   if (heldUp(r)) {
     return total === 1
       ? t(
@@ -50,7 +54,7 @@ export function verdictSentence(
           { total },
         );
   }
-  const failed = r.survival_reports.filter((s) => !s.passed).map((s) => testLabel(s.test_id));
+  const failed = needed.filter((s) => !s.passed).map((s) => testLabel(s.test_id));
   if (!failed.length) {
     return t('The run stopped before its robustness tests could pass.');
   }
@@ -120,125 +124,155 @@ function paramText(v: unknown): string {
     NgTemplateOutlet,
     ValueText,
     FigureGrid,
+    FlowResult,
     HelpTip,
     ParamHeatmap,
     PreflightIssues,
     RouterLink,
     StatTile,
     StatusPill,
+    TestCheckNote,
     TranslatePipe,
   ],
   template: `
     @let r = result();
-    <!-- LAB-UI-4: simulated research, never PAPER or LIVE and never brass. -->
-    <app-research-only kind="hypothetical" />
-    <div
-      class="plain plain-verdict callout"
-      [class.failed]="!held()"
-      [attr.data-tone]="held() ? 'gain' : 'loss'"
-    >
-      <h3 id="lab-verdict" class="verdict-title" tabindex="-1">{{ status().label }}.</h3>
-      <p class="verdict-text">{{ verdictText() }} <app-help-tip term="lab_verdict" /></p>
-    </div>
-
-    @if (held()) {
-      <ng-container [ngTemplateOutlet]="nextBlock" />
+    @if (r.summary; as s) {
+      <app-flow-result
+        [summary]="s"
+        [checks]="r.checks"
+        [actions]="actions()"
+        [ownNext]="ownNext()"
+        (act)="act.emit($event)"
+      >
+        <ng-container lead [ngTemplateOutlet]="verdictBlock" />
+        <ng-container next-step [ngTemplateOutlet]="nextBlock" />
+        <div more class="stack">
+          <ng-container [ngTemplateOutlet]="testsBlock" />
+          <ng-container [ngTemplateOutlet]="detailsBlock" />
+        </div>
+      </app-flow-result>
     } @else {
-      <ng-container [ngTemplateOutlet]="testsBlock" />
-      <ng-container [ngTemplateOutlet]="nextBlock" />
+      <!-- LAB-UI-4: simulated research, never PAPER or LIVE and never brass. -->
+      <app-research-only kind="hypothetical" />
+      <ng-container [ngTemplateOutlet]="verdictBlock" />
+      @if (held()) {
+        <ng-container [ngTemplateOutlet]="nextBlock" />
+      } @else {
+        <ng-container [ngTemplateOutlet]="testsBlock" />
+        <ng-container [ngTemplateOutlet]="nextBlock" />
+      }
+      <ng-container [ngTemplateOutlet]="detailsBlock" />
+      @if (held()) {
+        <ng-container [ngTemplateOutlet]="testsBlock" />
+      }
     }
+
+    <ng-template #verdictBlock>
+      <div
+        class="plain plain-verdict callout"
+        [class.failed]="!held()"
+        [attr.data-tone]="held() ? 'gain' : 'loss'"
+      >
+        <h3 id="lab-verdict" class="verdict-title" tabindex="-1">{{ status().label }}.</h3>
+        <p class="verdict-text">{{ verdictText() }} <app-help-tip term="lab_verdict" /></p>
+      </div>
+    </ng-template>
+
     <!-- The page's next step: under the verdict, or under the failed tests. -->
     <ng-template #nextBlock><ng-content select="[next-step]" /></ng-template>
 
-    <div class="summary tile-grid">
-      <app-stat-tile
-        bare
-        [label]="'Settings tried' | t"
-        [value]="count(r.n_trials_run)"
-        [detail]="'This run' | t"
-      />
-      <app-stat-tile
-        bare
-        [label]="'Settings tried in all runs' | t"
-        [value]="count(r.n_trials_class)"
-        [detail]="'Of this strategy' | t"
-      />
-    </div>
-    <!-- The tuned score is fitted to the past: muted detail, never the outcome. -->
-    <p class="best-score muted">
-      {{ 'Best score on past data (tuned): {score}' | t: { score: score() } }}
-    </p>
-    @if (window(); as w) {
-      <p class="window muted">{{ w }}</p>
-    }
-
-    @if (r.registered_strategy_id; as id) {
-      <p class="registered">
-        {{ 'Put on trial as' | t }}
-        <a [routerLink]="['/strategies', id]">{{ displayName(id) }}</a>.
-      </p>
-    }
-
-    @if (r.ensure_job_id && fetched()) {
-      <p class="data-job">
-        {{
-          'Missing prices were fetched first, in a separate data job, before the tuning started.'
-            | t
-        }}
-      </p>
-    }
-    <p class="ledger-link">
-      {{ 'Every setting tried is kept in the' | t }}
-      <a routerLink="/lab/ledger">{{ 'Lab history' | t }}</a>.
-    </p>
-
-    @if (r.preflight) {
-      <app-preflight-issues [preflight]="r.preflight" />
-    }
-
-    <section aria-labelledby="best-params-title">
-      <h3 id="best-params-title">{{ 'Best settings' | t }}</h3>
-      @if (params().length) {
-        <dl class="params">
-          @for (p of params(); track p.name) {
-            <div>
-              <dt>{{ p.label }}</dt>
-              <dd class="num">{{ p.value }}</dd>
-            </div>
-          }
-        </dl>
-      } @else {
-        <p class="muted">{{ 'It has no settings to tune.' | t }}</p>
-      }
-    </section>
-
-    @if (r.benchmark) {
-      <section aria-labelledby="lr-bench-title">
-        <!-- Its own name: a backtest result beside it (Studio's Test tab) has
-             "Against the benchmark" too, and landmarks must be unique. -->
-        <h3 id="lr-bench-title">{{ 'Best settings against the benchmark' | t }}</h3>
-        <p class="muted bench-name">{{ benchName() }}</p>
-        <app-figure-grid
-          [label]="'Best settings against the benchmark' | t"
-          [figures]="benchHeadline()"
+    <ng-template #detailsBlock>
+      <div class="summary tile-grid">
+        <app-stat-tile
+          bare
+          [label]="'Settings tried' | t"
+          [value]="count(r.n_trials_run)"
+          [detail]="'This run' | t"
         />
-        <details class="bench-all">
-          <summary>{{ 'All figures' | t }}</summary>
-          <app-figure-grid [label]="'All benchmark figures' | t" [figures]="bench()" />
-        </details>
-      </section>
-    }
+        <app-stat-tile
+          bare
+          [label]="'Settings tried in all runs' | t"
+          [value]="count(r.n_trials_class)"
+          [detail]="'Of this strategy' | t"
+        />
+      </div>
+      <!-- The tuned score is fitted to the past: muted detail, never the outcome. -->
+      @if (!r.summary && r.checks; as c) {
+        <app-test-check-note [check]="c" />
+      }
+      @if (judged()) {
+        <p class="best-score muted">
+          {{ 'Best score on past data (tuned): {score}' | t: { score: score() } }}
+        </p>
+      }
+      @if (window(); as w) {
+        <p class="window muted">{{ w }}</p>
+      }
 
-    @if (r.heatmap; as h) {
-      <section class="heatmap" aria-labelledby="lr-heatmap-result-title">
-        <h3 id="lr-heatmap-result-title">{{ 'Parameter heatmap' | t }}</h3>
-        <app-param-heatmap [heatmap]="h" />
-      </section>
-    }
+      @if (r.registered_strategy_id; as id) {
+        <p class="registered">
+          {{ 'Put on trial as' | t }}
+          <a [routerLink]="['/strategies', id]">{{ displayName(id) }}</a>.
+        </p>
+      }
 
-    @if (held()) {
-      <ng-container [ngTemplateOutlet]="testsBlock" />
-    }
+      @if (r.ensure_job_id && fetched()) {
+        <p class="data-job">
+          {{
+            'Missing prices were fetched first, in a separate data job, before the tuning started.'
+              | t
+          }}
+        </p>
+      }
+      <p class="ledger-link">
+        {{ 'Every setting tried is kept in the' | t }}
+        <a routerLink="/lab/ledger">{{ 'Lab history' | t }}</a>.
+      </p>
+
+      @if (r.preflight) {
+        <app-preflight-issues [preflight]="r.preflight" />
+      }
+
+      <section aria-labelledby="best-params-title">
+        <h3 id="best-params-title">{{ 'Best settings' | t }}</h3>
+        @if (params().length) {
+          <dl class="params">
+            @for (p of params(); track p.name) {
+              <div>
+                <dt>{{ p.label }}</dt>
+                <dd class="num">{{ p.value }}</dd>
+              </div>
+            }
+          </dl>
+        } @else {
+          <p class="muted">{{ 'It has no settings to tune.' | t }}</p>
+        }
+      </section>
+
+      @if (r.benchmark && judged()) {
+        <section aria-labelledby="lr-bench-title">
+          <!-- Its own name: a backtest result beside it (Studio's Test tab) has
+               "Against the benchmark" too, and landmarks must be unique. -->
+          <h3 id="lr-bench-title">{{ 'Best settings against the benchmark' | t }}</h3>
+          <p class="muted bench-name">{{ benchName() }}</p>
+          <app-figure-grid
+            [label]="'Best settings against the benchmark' | t"
+            [figures]="benchHeadline()"
+          />
+          <details class="bench-all">
+            <summary>{{ 'All figures' | t }}</summary>
+            <app-figure-grid [label]="'All benchmark figures' | t" [figures]="bench()" />
+          </details>
+        </section>
+      }
+
+      @if (r.heatmap; as h) {
+        <section class="heatmap" aria-labelledby="lr-heatmap-result-title">
+          <h3 id="lr-heatmap-result-title">{{ 'Parameter heatmap' | t }}</h3>
+          <app-param-heatmap [heatmap]="h" />
+        </section>
+      }
+    </ng-template>
 
     <ng-template #testsBlock>
       <section class="survival" aria-labelledby="survival-title">
@@ -256,7 +290,9 @@ function paramText(v: unknown): string {
             <li class="test" [class.failed]="!t.passed">
               <div class="test-head">
                 <span class="test-name">{{ t.label }} <app-help-tip [term]="t.id" /></span>
-                <app-status-pill [status]="t.passed ? 'pass' : 'fail'" />
+                <app-status-pill
+                  [status]="t.notNeeded ? 'not_needed' : t.passed ? 'pass' : 'fail'"
+                />
               </div>
               <p class="reason">{{ t.reason }}</p>
               @if (t.hint) {
@@ -305,7 +341,8 @@ function paramText(v: unknown): string {
   `,
   styles: `
     @use 'breakpoints' as bp;
-    :host {
+    :host,
+    .stack {
       display: grid;
       gap: var(--space-4);
       min-width: 0;
@@ -459,6 +496,13 @@ export class LabRunResultView {
    * first" shows only when it did (null: not known).
    */
   readonly fetched = input<boolean | null>(null);
+  /** Next steps of a rule strategy's result the page can do, and the tapped one. */
+  readonly actions = input<readonly FlowNext['code'][]>([]);
+  /** The page projects its own next step in place of the result's. */
+  readonly ownNext = input(false);
+  readonly act = output<FlowNext['code']>();
+  /** False when a rule strategy has too few trades for a yearly figure or a Sharpe. */
+  protected readonly judged = computed(() => this.result().summary?.judged ?? true);
 
   protected readonly displayName = strategyDisplayName;
   protected readonly className = computed(
@@ -489,11 +533,14 @@ export class LabRunResultView {
   );
 
   protected readonly params = computed(() =>
-    Object.entries(this.result().best_params).map(([name, value]) => ({
-      name,
-      label: humanize(name),
-      value: paramText(value),
-    })),
+    Object.entries(this.result().best_params)
+      // A rule strategy's spec is the strategy itself, never a tuned value.
+      .filter(([name, value]) => !(name === 'spec' && value !== null && typeof value === 'object'))
+      .map(([name, value]) => ({
+        name,
+        label: humanize(name),
+        value: paramText(value),
+      })),
   );
 
   protected readonly bench = computed(() => {
@@ -516,8 +563,10 @@ export class LabRunResultView {
         label: testLabel(r.test_id),
         hint: testHint(r.test_id),
         passed: r.passed,
-        reason: testReason(r),
-        ...splitMetrics(r.test_id, r.metrics),
+        notNeeded: !!r.not_needed,
+        // A test on a handful of trades says nothing (REQ-FLOW-HONEST-10).
+        reason: this.judged() ? testReason(r) : t(TOO_FEW),
+        ...(this.judged() ? splitMetrics(r.test_id, r.metrics) : { key: [], rest: [] }),
       })),
   );
 

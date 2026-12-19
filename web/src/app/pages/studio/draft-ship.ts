@@ -5,18 +5,21 @@ import {
   inject,
   input,
   output,
+  resource,
   signal,
   viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import type { Draft } from '../../api/models';
+import type { Draft, TrialCheckView } from '../../api/models';
 import { StrategiesService } from '../../api/strategies.service';
 import { StudioService } from '../../api/studio.service';
 import { SubscriptionsService } from '../../api/subscriptions.service';
 import { SystemService } from '../../api/system.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { nextRunText } from '../../core/schedule/first-run';
+import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -27,6 +30,21 @@ import { StageBar } from '../strategies/stage-bar';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { StatusChangeDialog, type TicketBook } from '../../shared/ui/status-change-dialog';
 import { StatusPill } from '../../shared/ui/status-pill';
+
+/** How many of the names will never trade, and up to 5 of them. Null when all do. */
+export function untradedText(c: TrialCheckView): string | null {
+  if (!c.n_untraded) return null;
+  const names = c.untraded.join(', ');
+  const rest = c.n_untraded - c.untraded.length;
+  return t(
+    'The daily trading run does not trade some of its stocks ({n} of {total}): {names}. They will never give a trade.',
+    {
+      n: c.n_untraded,
+      total: c.n_names,
+      names: rest > 0 ? t('{names} and {n} more', { names, n: rest }) : names,
+    },
+  );
+}
 
 type Stage = 'draft' | 'shadow' | 'active' | 'retired';
 
@@ -54,7 +72,11 @@ export class DraftShip {
   private readonly subscriptions = inject(SubscriptionsService);
   private readonly portfolioCtx = inject(PortfolioContextService);
 
+  private readonly tradingDay = inject(TradingDayService);
+
   readonly draft = input.required<Draft>();
+  /** The tab is open: only then is the daily run's list asked for. */
+  readonly shown = input(true);
   readonly ensureSaved = input<() => Promise<boolean>>(() => Promise.resolve(true));
   /** The draft as the API returned it after a register / enable / disable. */
   readonly changed = output<Draft>();
@@ -80,6 +102,23 @@ export class DraftShip {
     return stage === 'draft' ? ('draft' as const) : stage;
   });
 
+  /** Names the daily trading run does not trade, read before Put on trial (REQ-FLOW-TEST-10). */
+  private readonly trialCheck = resource({
+    params: () =>
+      this.shown() && this.stage() === 'draft' && this.draft().kind === 'rule' && this.canTrial()
+        ? { id: this.draft().id, at: this.draft().updated_at }
+        : undefined,
+    loader: ({ params }) => this.studio.trialCheck(params.id),
+  });
+  protected readonly untraded = computed(() =>
+    this.trialCheck.hasValue() ? untradedText(this.trialCheck.value()) : null,
+  );
+  protected readonly trialCheckFailed = computed(() => !!this.trialCheck.error());
+  /** When the next trading run reads a strategy on trial (REQ-FLOW-TEST-9). */
+  protected readonly nextRun = computed(() =>
+    nextRunText(this.tradingDay.jobs(), this.tradingDay.schedulerStopped()),
+  );
+
   async register(): Promise<void> {
     if (!this.canTrial()) return;
     const d = this.draft();
@@ -89,6 +128,7 @@ export class DraftShip {
         'The saved rules become a strategy on trial. The system paper-tests it every run, with no real money. You can follow it with Alerts only right away. Later edits to the draft do not change it.',
       ),
       points: [
+        ...(this.untraded() ? [this.untraded()!] : []),
         t(
           'Everyone on this install will see its name, rules and results. Your draft stays private.',
         ),

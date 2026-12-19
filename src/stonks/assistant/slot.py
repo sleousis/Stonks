@@ -11,7 +11,8 @@ model makes the server unload one and load the other, which takes about
   first-out queue (CHAT-MODEL-25). Turns on the loaded model run side by
   side; a switch waits until the running turns end, so it never cuts
   another person's answer (CHAT-MODEL-9). Scheduled work (briefings, the
-  research loop) never starts a switch while a person waits (CHAT-MODEL-28).
+  research loop) never starts a switch while a person waits (CHAT-MODEL-28),
+  and its calls wait while a person's call runs or waits (CHAT-FAIL-10).
 - A switch is a record with an id and the time of each phase (waiting,
   unloading, loading, warming, then ready, failed, cancelled or
   interrupted), stored in ``assistant_model_switches`` and published to
@@ -45,6 +46,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
+from stonks.assistant.gpu import others_mb
 from stonks.assistant.memory import free_ram_bytes
 from stonks.assistant.model_server import (
     InstalledModel,
@@ -205,6 +207,7 @@ class ModelSlot:
         *,
         server_factory: ServerFactory | None = None,
         free_ram: Callable[[], int | None] = free_ram_bytes,
+        gpu_used: Callable[[], int | None] | None = None,
         notify: Notify | None = None,
         monotonic: Callable[[], float] = time.monotonic,
         now: Callable[[], datetime] | None = None,
@@ -213,6 +216,8 @@ class ModelSlot:
         self._store = store
         self._server_factory: ServerFactory = server_factory or _ollama_server
         self._free_ram = free_ram
+        #: MiB of GPU memory in use (CHAT-FAIL-22); None: never asked.
+        self._gpu_used = gpu_used
         self._notify = notify
         self._mono = monotonic
         self._now = now or (lambda: datetime.now(UTC))
@@ -948,6 +953,17 @@ class ModelSlot:
                     self._refreshing = True
                     loop.create_task(self._refresh_then_pump())
                     break
+                if entry.kind == "background":
+                    waiting = any(e.interactive for e in list(self._queue)[1:])
+                    if waiting and id(entry) not in moved:
+                        # a person's call goes first (CHAT-FAIL-10, CHAT-MODEL-28)
+                        self._queue.popleft()
+                        last = max(i for i, e in enumerate(self._queue) if e.interactive)
+                        self._queue.insert(last + 1, entry)
+                        moved.add(id(entry))
+                        continue
+                    if waiting or any(t.interactive for t in self._leases.values()):
+                        break  # scheduled work waits while a person's call runs
                 if entry.model == "":  # unload everything
                     needs = not (self._known and self._loaded is None)
                 else:
@@ -959,17 +975,6 @@ class ModelSlot:
                         self._end(entry.switch, "ready")
                     else:
                         self._grant(entry)
-                    continue
-                if (
-                    entry.kind == "background"
-                    and id(entry) not in moved
-                    and any(e.interactive for e in list(self._queue)[1:])
-                ):
-                    # scheduled work never starts a switch while a person waits
-                    self._queue.popleft()
-                    last = max(i for i, e in enumerate(self._queue) if e.interactive)
-                    self._queue.insert(last + 1, entry)
-                    moved.add(id(entry))
                     continue
                 if self._leases:
                     break  # the switch waits for the running turns (CHAT-MODEL-9)
@@ -1723,17 +1728,33 @@ class ModelSlot:
 
     async def _out_of_memory(self, entry: _Entry, rec: SwitchRecord, detail: str) -> None:
         """Out of memory (CHAT-MODEL-17): unload everything, wait, then load
-        the server default once."""
+        the server default once. When another program holds the GPU
+        (CHAT-FAIL-22) the turn hears so with a retry time, and nothing loads
+        until then: the default would not fit either."""
         s = self._settings()
-        self._count_failure()
-        self._fail(
-            entry,
-            rec,
-            "out_of_memory",
-            f"The server ran out of memory while loading {self._label(rec.to_model)}",
-            detail,
-        )
         server = self._server()
+        busy = await self._gpu_busy(server, s)
+        self._count_failure()
+        if busy:
+            until = self._now() + timedelta(seconds=s.gpu_busy_retry_seconds)
+            with self._lock:
+                self._cooldown[rec.to_model] = until
+            self._fail(
+                entry,
+                rec,
+                "gpu_busy",
+                "The GPU is busy with another program",
+                detail,
+                retry_in=s.gpu_busy_retry_seconds,
+            )
+        else:
+            self._fail(
+                entry,
+                rec,
+                "out_of_memory",
+                f"The server ran out of memory while loading {self._label(rec.to_model)}",
+                detail,
+            )
         with contextlib.suppress(Exception):
             loaded = await self._bounded(
                 server.loaded(bound=s.probe_timeout_seconds), s.probe_timeout_seconds
@@ -1745,7 +1766,24 @@ class ModelSlot:
                         s.unload_timeout_seconds,
                     )
         await self._refresh(bound=s.probe_timeout_seconds)
-        self._fallback(entry, rec, settle=s.oom_settle_seconds)
+        if not busy:
+            self._fallback(entry, rec, settle=s.oom_settle_seconds)
+
+    async def _gpu_busy(self, server: ModelServer, s: ModelSlotSettings) -> bool:
+        """Other programs than the model server hold at least
+        ``gpu_busy_mb`` of GPU memory (CHAT-FAIL-22). Unknown is not busy."""
+        if self._gpu_used is None or not self._check_memory():
+            return False  # no reading, or a model server on another machine
+        try:
+            used = await asyncio.to_thread(self._gpu_used)
+            loaded = await self._bounded(
+                server.loaded(bound=s.probe_timeout_seconds), s.probe_timeout_seconds
+            )
+        except Exception:  # no reading: the out of memory answer stands
+            return False
+        held = sum(m.size_vram for m in loaded)
+        others = others_mb(used, held)
+        return others is not None and others >= s.gpu_busy_mb
 
     def _fallback(self, entry: _Entry, rec: SwitchRecord, *, settle: float = 0.0) -> None:
         """Load the server default once after a failed load. A fallback that

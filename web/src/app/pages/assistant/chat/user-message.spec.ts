@@ -1,10 +1,19 @@
 import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+
+import { ConnectivityService } from '../../../core/pwa/connectivity.service';
 
 import { newMessage } from './chat-state';
 import { COPY } from './copy';
+import { COPY as SHELL_COPY } from '../shell/copy';
 import { UserMessage } from './user-message';
 
-function mount(opts: { running?: boolean } = {}) {
+function mount(opts: { running?: boolean; online?: ReturnType<typeof signal<boolean>> } = {}) {
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: ConnectivityService, useValue: { online: opts.online ?? signal(true) } },
+    ],
+  });
   const f = TestBed.createComponent(UserMessage);
   f.componentRef.setInput(
     'message',
@@ -18,8 +27,53 @@ function mount(opts: { running?: boolean } = {}) {
   return { f, el, start };
 }
 
+const PHOTO = { id: 'att_1', kind: 'image' as const, name: 'chart.png', sizeBytes: 2048 };
+const NOTES = { id: 'att_2', kind: 'text' as const, name: 'notes.csv', sizeBytes: 40 };
+
+function mountWith(earlier: boolean) {
+  const f = TestBed.createComponent(UserMessage);
+  f.componentRef.setInput(
+    'message',
+    newMessage({
+      key: 'c:1',
+      role: 'user',
+      id: 7,
+      text: 'look',
+      attachmentIds: [PHOTO.id, NOTES.id],
+      attachmentRefs: [PHOTO, NOTES],
+    }),
+  );
+  f.componentRef.setInput('earlier', earlier);
+  f.detectChanges();
+  const included: unknown[] = [];
+  f.componentInstance.includeAgain.subscribe((r) => included.push(r));
+  return { el: f.nativeElement as HTMLElement, included };
+}
+
 describe('UserMessage', () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it('CHAT-ATT-12: an image from an earlier turn says the model no longer sees it', () => {
+    const { el } = mountWith(true);
+    const rows = el.querySelectorAll('.unseen');
+    expect(rows.length).toBe(1); // text files are sent every turn, only images and frames drop
+    expect(rows[0].textContent).toContain('chart.png');
+    expect(rows[0].textContent).toContain(SHELL_COPY['C-ATT-12']);
+  });
+
+  it('CHAT-ATT-12: one tap on Include again hands the image back', () => {
+    const { el, included } = mountWith(true);
+    const btn = Array.from(el.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === SHELL_COPY['C-ATT-12-BUTTON'],
+    ) as HTMLButtonElement;
+    btn.click();
+    expect(included).toEqual([[PHOTO]]);
+  });
+
+  it('CHAT-ATT-12: in the latest message the image is still seen, so no note shows', () => {
+    const { el } = mountWith(false);
+    expect(el.querySelector('.unseen')).toBeNull();
+  });
 
   it('CHAT-A11Y-4: the bubble is not a tab stop; Tab goes straight to its Edit button', () => {
     const { el } = mount();
@@ -57,6 +111,23 @@ describe('UserMessage', () => {
     expect(el.querySelector('.blocked')).toBeNull();
   });
 
+  it('CHAT-PHONE-17: offline Edit is dimmed, says why and does not open; back online it works', () => {
+    const online = signal(false);
+    const { f, el, start } = mount({ online });
+    const edit = el.querySelector('button[aria-label="Edit message"]') as HTMLButtonElement;
+    expect(edit.getAttribute('aria-disabled')).toBe('true');
+    edit.click();
+    f.detectChanges();
+    expect(start).not.toHaveBeenCalled();
+    expect(el.querySelector('.blocked')?.textContent).toContain(COPY['C-OFF-READ']);
+    online.set(true);
+    f.detectChanges();
+    expect(el.querySelector('.blocked')).toBeNull();
+    expect(edit.getAttribute('aria-disabled')).toBeNull();
+    edit.click();
+    expect(start).toHaveBeenCalled();
+  });
+
   it('CHAT-A11Y-4: the line under a message stays at full strength without hover (contrast)', () => {
     const { el } = mount();
     const meta = el.querySelector('.meta') as HTMLElement;
@@ -69,5 +140,24 @@ describe('UserMessage', () => {
     f.componentRef.setInput('editText', 'edited but failed');
     f.detectChanges();
     expect(el.querySelector('app-edit-in-place')).not.toBeNull();
+  });
+
+  it('CHAT-LIST-11: a chip to something deleted or archived reads "No longer exists"', () => {
+    const f = TestBed.createComponent(UserMessage);
+    f.componentRef.setInput('message', {
+      ...newMessage({ key: 'c:2', role: 'user', id: 8, text: 'look', clientMessageId: 'c2' }),
+      contextRefs: [
+        { kind: 'portfolio', id: 'p1', label: 'Growth' },
+        { kind: 'strategy', id: 's-old', label: 's-old', gone: true },
+      ],
+    });
+    f.detectChanges();
+    const chips = [...(f.nativeElement as HTMLElement).querySelectorAll('.ref')];
+    expect(chips.map((c) => c.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Growth',
+      `s-old, ${COPY['C-TOOL-14']}`,
+    ]);
+    expect(chips[1].classList.contains('gone')).toBe(true);
+    expect(COPY['C-TOOL-14']).toBe('No longer exists');
   });
 });

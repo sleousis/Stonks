@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   effect,
+  inject,
   input,
   output,
   signal,
@@ -11,6 +12,8 @@ import {
 
 import type { ChatMessage, VersionInfo } from './chat-state';
 import { COPY } from './copy';
+import { COPY as SHELL_COPY } from '../shell/copy';
+import type { AttachmentRef } from '../contracts';
 import { MODEL_COPY } from './model-copy';
 import { EditInPlace } from './edit-in-place';
 import { MessageTime, shortTime } from './message-time';
@@ -18,6 +21,7 @@ import { VersionNav } from './version-nav';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
 import { personZone } from '../../../core/format/format';
+import { ConnectivityService } from '../../../core/pwa/connectivity.service';
 
 export const COLLAPSE_LINES = 12;
 
@@ -78,6 +82,18 @@ export function localLine(m: ChatMessage): string | null {
           <span class="att">{{ attachments() }}</span>
         }
       </div>
+      @if (m.contextRefs.length) {
+        <ul class="refs" [attr.aria-label]="'Named in this message' | t">
+          @for (r of m.contextRefs; track r.kind + '/' + r.id) {
+            <li class="ref" [class.gone]="r.gone">
+              <span class="ref-label">{{ r.label }}</span>
+              @if (r.gone) {
+                <span class="ref-gone"><span class="visually-hidden">, </span>{{ goneWords }}</span>
+              }
+            </li>
+          }
+        </ul>
+      }
       @if (long()) {
         <button
           type="button"
@@ -87,6 +103,15 @@ export function localLine(m: ChatMessage): string | null {
         >
           {{ expanded() ? ('Show less' | t) : ('Show more' | t) }}
         </button>
+      }
+      @for (a of unseen(); track a.id) {
+        <p class="unseen">
+          <span class="unseen-name" dir="auto">{{ a.name || ('Attachment' | t) }}</span>
+          <span>{{ unseenWords }}</span>
+          <button type="button" class="ghost" (click)="includeAgain.emit([a])">
+            {{ includeWords }}
+          </button>
+        </p>
       }
       @if (line(); as l) {
         <p class="local-line" [class.bad]="m.local === 'failed'">
@@ -118,8 +143,9 @@ export function localLine(m: ChatMessage): string | null {
           <button
             type="button"
             class="ghost"
+            data-action="edit"
             [attr.aria-label]="'Edit message' | t"
-            [attr.aria-disabled]="running() ? 'true' : null"
+            [attr.aria-disabled]="running() || offline() ? 'true' : null"
             (click)="onEdit()"
           >
             {{ 'Edit' | t }}
@@ -127,8 +153,8 @@ export function localLine(m: ChatMessage): string | null {
         }
         <app-message-time [at]="m.createdAt" [timeZone]="timeZone()" />
       </div>
-      @if (blocked() && running()) {
-        <p class="blocked" role="status">{{ waitWords }}</p>
+      @if (blocked() && (running() || offline())) {
+        <p class="blocked" role="status">{{ offline() ? offWords : waitWords }}</p>
       }
     }
   `,
@@ -168,6 +194,49 @@ export function localLine(m: ChatMessage): string | null {
       margin-top: var(--space-1);
       color: var(--muted);
       font-size: var(--text-xs);
+    }
+    .refs {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: var(--space-1);
+      max-width: min(85%, 40rem);
+      margin: var(--space-1) 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .ref {
+      display: inline-flex;
+      align-items: baseline;
+      gap: var(--space-1);
+      padding: 2px var(--space-2);
+      border: 1px solid var(--rule);
+      border-radius: var(--r-ctl);
+      color: var(--ink-2);
+      font-size: var(--text-xs);
+      overflow-wrap: anywhere;
+    }
+    .ref.gone .ref-label {
+      color: var(--muted);
+      text-decoration: line-through;
+    }
+    .ref-gone {
+      color: var(--ink-2);
+    }
+    .unseen {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: var(--space-1) var(--space-2);
+      max-width: min(85%, 40rem);
+      margin: var(--space-1) 0 0;
+      color: var(--ink-2);
+      font-size: var(--text-xs);
+    }
+    .unseen-name {
+      overflow-wrap: anywhere;
+      color: var(--ink);
     }
     .local-line {
       display: flex;
@@ -233,6 +302,8 @@ export class UserMessage {
   readonly timeZone = input(personZone());
   /** Text to reopen the edit with (an edit that was not sent, CHAT-CONV-19). */
   readonly editText = input<string | null>(null);
+  /** A later message exists: this one's images and frames are no longer sent (CHAT-ATT-12). */
+  readonly earlier = input(false);
 
   readonly startEdit = output<void>();
   readonly cancelEdit = output<void>();
@@ -241,6 +312,8 @@ export class UserMessage {
   readonly retrySend = output<void>();
   readonly editFailed = output<void>();
   readonly cancelHeld = output<void>();
+  /** Include again: hand an image or video back to the composer (CHAT-ATT-12). */
+  readonly includeAgain = output<readonly AttachmentRef[]>();
 
   /** Over 12 lines collapses with Show more (CHAT-MSG-8). */
   protected readonly long = computed(() => isLong(this.message().text));
@@ -248,13 +321,29 @@ export class UserMessage {
   /** Edit was tried while a turn runs: the reason shows until it ends (CHAT-QUEUE-15). */
   protected readonly blocked = signal(false);
   protected readonly waitWords = COPY['C-EDIT-3'];
+  /** A chip whose thing was deleted or archived since (CHAT-LIST-11). */
+  protected readonly goneWords = COPY['C-TOOL-14'];
+  /** Offline the chat is read-only: Edit waits for the connection (CHAT-PHONE-17). */
+  private readonly net = inject(ConnectivityService, { optional: true });
+  protected readonly offline = computed(() => !(this.net?.online() ?? true));
+  protected readonly offWords = COPY['C-OFF-READ'];
 
   constructor() {
     effect(() => {
-      if (!this.running()) untracked(() => this.blocked.set(false));
+      if (!this.running() && !this.offline()) untracked(() => this.blocked.set(false));
     });
   }
   protected readonly line = computed(() => localLine(this.message()));
+  protected readonly unseenWords = SHELL_COPY['C-ATT-12'];
+  protected readonly includeWords = SHELL_COPY['C-ATT-12-BUTTON'];
+  /**
+   * Images and video frames reach the model only in the turn they were
+   * attached (the server sends them with the current message only); text
+   * files go with every turn, so only images and videos get the note.
+   */
+  protected readonly unseen = computed(() =>
+    this.earlier() ? this.message().attachmentRefs.filter((a) => a.kind !== 'text') : [],
+  );
   protected readonly when = computed(() => shortTime(this.message().createdAt, this.timeZone()));
   protected readonly attachments = computed(() => {
     const n = this.message().attachmentIds.length;
@@ -275,7 +364,7 @@ export class UserMessage {
   }
 
   protected onEdit(): void {
-    if (this.running()) {
+    if (this.running() || this.offline()) {
       this.blocked.set(true);
       return;
     }

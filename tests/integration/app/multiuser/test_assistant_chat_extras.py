@@ -178,6 +178,84 @@ def test_text_and_image_attachments(app, client, people, model):
     assert client.delete(f"{API}/attachments/{img['id']}", headers=alice).status_code == 204
 
 
+def test_an_attachment_downloads_only_as_a_file_and_only_for_its_owner(client, people, model):
+    """CHAT-ATT-7: Content-Disposition attachment and nosniff on every variant,
+    under the uploaded name, and 404 for anyone else."""
+    alice, bob = people["alice"]["headers"], people["bob"]["headers"]
+    up = client.post(
+        f"{API}/attachments",
+        files={"file": ("notes.txt", b"plain words", "text/plain")},
+        headers=alice,
+    ).json()
+    img = client.post(
+        f"{API}/attachments", files={"file": ("p.png", _png(), "image/png")}, headers=alice
+    ).json()
+    for url in (
+        f"{API}/attachments/{up['id']}/content",
+        f"{API}/attachments/{img['id']}/content?variant=thumb",
+        f"{API}/attachments/{img['id']}/content?variant=full",
+    ):
+        got = client.get(url, headers=alice)
+        assert got.status_code == 200
+        assert got.headers["content-disposition"].startswith("attachment;")
+        assert got.headers["x-content-type-options"] == "nosniff"
+        assert client.get(url, headers=bob).status_code == 404
+    assert (
+        'filename="notes.txt"'
+        in client.get(f"{API}/attachments/{up['id']}/content", headers=alice).headers[
+            "content-disposition"
+        ]
+    )
+
+
+def test_the_server_enforces_the_files_per_message_setting(app, client, people, model):
+    """CHAT-ATT-5: [assistant.attachments] max_files holds on the server too."""
+    alice = people["alice"]["headers"]
+    app.state.services.context.settings.assistant.attachments.max_files = 2
+    ids = [
+        client.post(
+            f"{API}/attachments",
+            files={"file": (f"n{i}.txt", b"words", "text/plain")},
+            headers=alice,
+        ).json()["id"]
+        for i in range(3)
+    ]
+    cid = _chat(client, alice)
+    refused = _send(client, alice, cid, "three files", "c-00000004", attachmentIds=ids)
+    assert refused.status_code == 422
+    assert refused.json()["code"] == "invalid"
+    assert "Only 2 files per message." in refused.text
+    model.turns = [Script(text="Two read.")]
+    ok = _send(client, alice, cid, "two files", "c-00000005", attachmentIds=ids[:2])
+    assert ok.status_code in (200, 201, 202), ok.text
+    _wait(app, ok.json()["turn"]["id"])
+
+
+def test_low_disk_refuses_uploads_but_text_still_sends(app, client, people, model, monkeypatch):
+    """CHAT-ATT-16: below the free-disk floor an upload gets 507 with a plain
+    message, and a text message still runs."""
+    import shutil as _shutil
+
+    alice = people["alice"]["headers"]
+    usage = _shutil.disk_usage(".")
+    monkeypatch.setattr(
+        "stonks.assistant.attachments.shutil.disk_usage", lambda _p: usage._replace(free=0)
+    )
+    refused = client.post(
+        f"{API}/attachments", files={"file": ("n.txt", b"x", "text/plain")}, headers=alice
+    )
+    assert refused.status_code == 507
+    assert refused.json()["code"] == "disk_low"
+    assert "uploads are paused" in refused.text
+    cid = _chat(client, alice)
+    model.turns = [Script(text="Still here.")]
+    sent = _send(client, alice, cid, "hello", "c-00000003")
+    assert sent.status_code in (200, 201, 202), sent.text
+    _wait(app, sent.json()["turn"]["id"])
+    detail = client.get(f"{API}/conversations/{cid}", headers=alice).json()
+    assert any("Still here." in m["content"] for m in detail["messages"])
+
+
 def test_the_first_answer_gets_a_model_title_unless_renamed(app, client, people, model):
     alice = people["alice"]
     model.turns = [Script(text="Here is your cash."), Script(text="Cash overview")]

@@ -150,10 +150,11 @@ export class EmptyChat {
 
   /**
    * A starter in the console language. The server's starters are English
-   * catalogue texts; the shown text is the one sent, so a Greek desk asks
-   * in Greek (REQ-QUAL-I18N-9).
+   * catalogue templates with the person's own names as values (CHAT-CONV-9);
+   * the shown text is the one sent, so a Greek desk asks in Greek
+   * (REQ-QUAL-I18N-9).
    */
   protected starterText(s: Starter): string {
-    return t(s.text);
+    return t(s.template || s.text, s.params);
   }
 }

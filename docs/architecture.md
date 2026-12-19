@@ -93,7 +93,7 @@ The CLI opens the stores itself and reuses the services for lab and registry wor
 | `store` | `DuckDBLake` (market data) and `SqliteState` (everything that changes), migrations, the `BarStore` seam. |
 | `features` | Optional indicator and scoring helpers that strategies call. |
 | `factors` | Factor registry and library, an expression language compiled to DuckDB SQL, cached panels, tear sheets and model datasets. See [factors](factors.md). |
-| `strategies` | `BaseStrategy`, 40 example strategies (three of them intraday), 6 wrappers, the rule-based Studio strategy. |
+| `strategies` | `BaseStrategy`, 40 example strategies (three of them intraday), 6 wrappers, the rule-based Studio strategy, and `flow/`, a strategy as a document of typed blocks (one module per block) that compiles to rules. |
 | `portfolio` | Constructors and optimisers that turn signals into a target book, covariance and factor risk models, and the shared construction pipeline. |
 | `lab`, `stats` | Tuning (grid, random, Optuna), survival tests, trial ledger, parallel pool, parameter heatmaps, signal research, statistics. |
 | `lifecycle` | Model versions: scheduled retraining into candidates and governed swaps. See [model lifecycle](model-lifecycle.md). |

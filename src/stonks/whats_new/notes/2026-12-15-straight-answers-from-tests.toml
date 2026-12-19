@@ -1,0 +1,10 @@
+kind = "better"
+link = "/studio"
+
+[title]
+en = "Your test results now answer in plain words"
+el = "Οι δοκιμές σας απαντούν πλέον με απλά λόγια"
+
+[body]
+en = "A test of a strategy you built from rules now starts with one sentence that says if it beat simply holding the same stocks or was probably luck. You also get one next step. And if you edit a draft in two places, Stonks asks which one to keep, so nothing is overwritten."
+el = "Η δοκιμή μιας στρατηγικής που φτιάξατε με κανόνες ξεκινά με μία πρόταση που λέει αν ξεπέρασε την απλή διακράτηση των ίδιων μετοχών ή αν ήταν μάλλον τύχη. Παίρνετε και ένα επόμενο βήμα. Αν αλλάξετε ένα πρόχειρο σε δύο μέρη, το Stonks σας ρωτά ποιο να κρατήσει, ώστε να μη χαθεί τίποτα."

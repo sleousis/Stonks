@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
 import { activeFormat, browserFormat } from '../../../core/format/format';
-import { MessageTime, dayKey, fullDate, shortTime } from './message-time';
+import { MessageTime, dayKey, dayMonth, fullDate, shortTime } from './message-time';
 
 const AT = Date.UTC(2026, 11, 5, 13, 2);
 
@@ -20,6 +20,18 @@ describe('message time', () => {
 
   it('CHAT-MSG-7: an unknown zone falls back to UTC instead of throwing', () => {
     expect(shortTime(AT, 'Not/AZone')).toBe('13:02');
+  });
+
+  it('CHAT-A11Y-12: dates follow the locale and zone on the account, times stay 24 hour', () => {
+    expect(dayMonth(AT)).toBe('5 Dec');
+    activeFormat.set({ locale: 'en-US', timeZone: 'America/New_York', dateStyle: 'iso' });
+    expect(dayMonth(AT)).toBe('Dec 5');
+    expect(shortTime(AT)).toBe('08:02');
+    expect(fullDate(AT)).toMatch(/^Sat, Dec 5, 2026/);
+    const f = TestBed.createComponent(MessageTime);
+    f.componentRef.setInput('at', AT);
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('button').getAttribute('aria-label')).toMatch(/Dec 5/);
   });
 
   it('CHAT-MSG-7: the full date shows on tap and is the accessible name', async () => {

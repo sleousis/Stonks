@@ -3,8 +3,9 @@
 
 from __future__ import annotations
 
+import os
 import sys
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -291,6 +292,27 @@ def test_heavy_lock_waits_then_times_out_and_removes_itself(tmp_path: Path) -> N
             pass
         assert clock.slept == 30
     assert not lock.exists()
+
+
+def test_heavy_lock_takes_over_a_stale_lock_file(tmp_path: Path) -> None:
+    """REQ-OPS-CD-13: other tools sometimes leave the lock as a plain file
+    (2026-12-15: the build waited an hour behind one). A stale file is taken
+    over like a stale folder; a fresh one is waited for."""
+    clock = FakeClock()
+    lock = tmp_path / "heavy.lock"
+    lock.write_text("pid 1", encoding="utf-8")
+    old = (datetime.now(UTC) - timedelta(hours=2)).timestamp()
+    os.utime(lock, (old, old))
+    with heavy_lock(lock, clock, stale_minutes=45):
+        assert lock.is_dir()
+    assert not lock.exists() and clock.slept == 0
+    lock.write_text("pid 2", encoding="utf-8")
+    with (
+        pytest.raises(HeavyLockTimeout),
+        heavy_lock(lock, clock, stale_minutes=45, wait_seconds=20, poll_seconds=10),
+    ):
+        pass
+    assert lock.is_file() and clock.slept == 20
 
 
 # ---- self-update -------------------------------------------------------------------
