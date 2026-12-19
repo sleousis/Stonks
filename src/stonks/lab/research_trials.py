@@ -7,7 +7,9 @@ trial ledger as a one-trial run:
 - a signal IC run (owner LAB6, REQ-LAB-SIG-6) under its strategy class,
   so the class's trial count (deflated Sharpe, PBO) includes it;
 - a factor tear sheet (owner UNIV4, REQ-UNIV-FAC-12) in the factor bench's
-  family, so the bench's FDR count includes it.
+  family, so the bench's FDR count includes it;
+- a rank test (REQ-LEAD-RANK-7) in the same family: its score is the top
+  bucket's yearly return less the bottom bucket's, after costs.
 
 The run carries the job id, so the person who ran it is the job's owner.
 The trial's score is the IC at the look's main horizon; a look with no IC
@@ -24,10 +26,13 @@ from stonks.factors.bench import BENCH_FAMILY
 from stonks.lab.trials import LabRunSpec, TrialLedger, TrialRecord
 
 __all__ = [
+    "RANK_TEST_CLASS",
+    "RANK_TEST_TUNER",
     "SIGNAL_IC_TUNER",
     "TEARSHEET_CLASS",
     "TEARSHEET_TUNER",
     "record_factor_tearsheet",
+    "record_rank_test",
     "record_signal_ic",
 ]
 
@@ -36,6 +41,9 @@ SIGNAL_IC_TUNER = "signal_ic"
 #: The ledger's ``tuner`` and strategy class of a factor tear sheet.
 TEARSHEET_TUNER = "factor_tearsheet"
 TEARSHEET_CLASS = "stonks.factors.tearsheet:FactorTearSheet"
+#: The ledger's ``tuner`` and strategy class of a rank test.
+RANK_TEST_TUNER = "rank_test"
+RANK_TEST_CLASS = "stonks.lab.rank_test:RankTestResult"
 
 
 def _score(value: Any) -> float:
@@ -115,4 +123,50 @@ def record_factor_tearsheet(
         n_bars=sheet.get("n_dates"),
     )
     verdict = "pass" if sheet.get("status") == "ok" and trial.status == "ok" else "error"
+    return ledger.record_run(spec, [trial], verdict=verdict)
+
+
+def record_rank_test(
+    ledger: TrialLedger,
+    factor: Mapping[str, Any],
+    result: Mapping[str, Any],
+    *,
+    universe_id: str | None = None,
+    n_tickers: int | None = None,
+    every_bars: int | None = None,
+    job_id: str | None = None,
+) -> str:
+    """One trial in the factor bench's family for a rank test
+    (:meth:`RankTestResult.to_dict`). The score is the whole window's
+    top-minus-bottom yearly return after costs (already turned by the
+    factor's direction). A test with no result is a failed trial and still
+    counts. Returns the run id."""
+    spread = dict(result.get("spread") or {})
+    spec = LabRunSpec(
+        strategy_class=RANK_TEST_CLASS,
+        hypothesis=factor.get("hypothesis") or None,
+        tuner=RANK_TEST_TUNER,
+        objective="bucket_spread",
+        budget=1,
+        dataset={
+            "window": list(result.get("window") or []),
+            "universe_id": universe_id,
+            "n_tickers": n_tickers,
+            "every_bars": every_bars,
+            "n_buckets": result.get("n_buckets"),
+        },
+        family=BENCH_FAMILY,
+        job_id=job_id,
+    )
+    trial = TrialRecord(
+        trial_index=0,
+        params={
+            "factor": factor.get("id"),
+            "expression": factor.get("expression"),
+            "n_buckets": result.get("n_buckets"),
+        },
+        score=_score(spread.get("whole")),
+        n_bars=result.get("n_decisions"),
+    )
+    verdict = "pass" if result.get("status") == "ok" and trial.status == "ok" else "error"
     return ledger.record_run(spec, [trial], verdict=verdict)
