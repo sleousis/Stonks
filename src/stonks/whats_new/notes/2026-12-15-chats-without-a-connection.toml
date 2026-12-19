@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "Read your chats without a connection"
+el = "Διαβάστε τις συνομιλίες σας χωρίς σύνδεση"
+
+[body]
+en = "When your phone loses its connection, the assistant still opens and shows the chats you already read. A message you write waits and goes out when you are back online. Turning your phone also keeps your place in the chat."
+el = "Όταν το τηλέφωνό σας χάνει τη σύνδεση, ο βοηθός ανοίγει κανονικά και δείχνει τις συνομιλίες που έχετε ήδη διαβάσει. Ένα μήνυμα που γράφετε περιμένει και στέλνεται όταν επιστρέψει η σύνδεση. Αν γυρίσετε το τηλέφωνο, η συνομιλία μένει στο ίδιο σημείο."
