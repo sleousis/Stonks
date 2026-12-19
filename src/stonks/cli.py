@@ -835,7 +835,9 @@ def ingest_edgar(
         None, "--filers", help="manager CIKs for 13F holdings, e.g. 1067983"
     ),
     kinds: str = typer.Option(
-        "filings,insiders", "--kinds", help="comma-separated: filings, insiders, holdings"
+        "filings,insiders",
+        "--kinds",
+        help="comma-separated: filings, insiders, holdings, facts (statement figures as filed)",
     ),
     since: str | None = typer.Option(
         None, "--since", help="earliest acceptance day (YYYY-MM-DD)", callback=_validate_iso_date
@@ -845,21 +847,24 @@ def ingest_edgar(
     ),
 ) -> None:
     """Pull SEC EDGAR filings into the lake: filings with
-    their acceptance time and 8-K items, Form 4 insider trades and 13F
-    holdings. Needs \\[sources.edgar] user_agent (a name and an email)."""
+    their acceptance time and 8-K items, Form 4 insider trades, 13F
+    holdings and statement figures as filed, each correction a new version.
+    Needs \\[sources.edgar] user_agent (a name and an email)."""
     from stonks.ingest.sources.base import DataSourceError
     from stonks.ingest.sources.edgar import EdgarDataSource
 
     chosen = {k.strip() for k in kinds.split(",") if k.strip()}
-    unknown = chosen - {"filings", "insiders", "holdings"}
+    unknown = chosen - {"filings", "insiders", "holdings", "facts"}
     if unknown or not chosen:
         raise typer.BadParameter(
-            "--kinds takes filings, insiders and holdings", param_hint="--kinds"
+            "--kinds takes filings, insiders, holdings and facts", param_hint="--kinds"
         )
     names = _parse_tickers(tickers) if tickers else []
     ciks = [c.strip() for c in (filers or "").split(",") if c.strip()]
-    if chosen & {"filings", "insiders"} and not names:
-        raise typer.BadParameter("name --tickers for filings or insiders", param_hint="--tickers")
+    if chosen & {"filings", "insiders", "facts"} and not names:
+        raise typer.BadParameter(
+            "name --tickers for filings, insiders or facts", param_hint="--tickers"
+        )
     if "holdings" in chosen and not ciks:
         raise typer.BadParameter("name --filers for holdings", param_hint="--filers")
     if not all(c.isdigit() for c in ciks):
@@ -881,6 +886,8 @@ def ingest_edgar(
             _print_result(pipeline.run_insider_filings(names, since=since_d, until=until_d))
         if "holdings" in chosen:
             _print_result(pipeline.run_institutional_holdings(ciks, since=since_d, until=until_d))
+        if "facts" in chosen:
+            _print_result(pipeline.run_filed_facts(names))
 
 
 @ingest_app.command("aggregate")
@@ -1954,6 +1961,63 @@ def audit_statements_cmd(
         lake.migrate()
         report = _audit(settings, lake, _parse_tickers(tickers) or None)
     _print_audit(report)
+
+
+_DATA_SET_OPT = typer.Option(
+    ...,
+    "--data-set",
+    exists=True,
+    help="an SEC financial statement data set: its zip or a folder with sub.txt and num.txt",
+)
+_LAKE_COPY_OPT = typer.Option(
+    None,
+    "--lake",
+    help="the lake file to read (default the \\[lake] path, a backup copy works too)",
+)
+_MISSES_CSV_OPT = typer.Option(None, "--misses-csv", help="write every miss here")
+
+
+@audit_app.command("filed-facts")
+def audit_filed_facts_cmd(
+    data_set: Path = _DATA_SET_OPT,
+    tickers: str | None = typer.Option(
+        None, "--tickers", callback=check_tickers, help="comma-separated tickers, default all"
+    ),
+    lake_path: Path | None = _LAKE_COPY_OPT,
+    tolerance: float = typer.Option(0.005, "--tolerance", min=0.0, help="0.005 is 0.5%"),
+    min_match_rate: float = typer.Option(0.99, "--min-match-rate", min=0.0, max=1.0),
+    misses_csv: Path | None = _MISSES_CSV_OPT,
+) -> None:
+    """Check the statement figures stored as filed against the SEC's own
+    data set for the same filings (REQ-LEAD-HIST-10). Reads the lake only.
+    Exits 1 when fewer than --min-match-rate are within --tolerance."""
+    from stonks.ingest.sources.sec_data_sets import read_financial_statement_data_set
+    from stonks.store.filed_facts_check import check_filed_facts
+    from stonks.store.lake import DuckDBLake
+
+    reference = read_financial_statement_data_set(data_set)
+    lake = DuckDBLake(lake_path or _settings().lake.path, read_only=True)
+    try:
+        stored = lake.get_filed_facts(_parse_tickers(tickers) if tickers else None)
+    finally:
+        lake.close()
+    result = check_filed_facts(
+        stored, reference, tolerance=tolerance, min_match_rate=min_match_rate
+    )
+    if misses_csv is not None:
+        result.misses.to_csv(misses_csv, index=False)
+    colour = "green" if result.passed else "red"
+    console.print(
+        f"filed figures: [{colour}]{result.matched} of {result.compared}[/{colour}]"
+        f" within {tolerance:.1%} ({result.match_rate:.2%}, needs {min_match_rate:.0%})"
+    )
+    for miss in result.misses.head(20).to_dict("records"):
+        console.print(
+            f"  {miss['reason']}: {miss['ticker']} {miss['concept']} {miss['period_end']}"
+            f" {miss['accession_number']} stored {miss['value']} SEC {miss['reference_value']}"
+        )
+    if not result.passed:
+        raise typer.Exit(code=1)
 
 
 lab_app = typer.Typer(help="Strategy lab: tune, fit and run survival tests")
