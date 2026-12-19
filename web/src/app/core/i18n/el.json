@@ -10124,7 +10124,7 @@
   "Map size": "Μέγεθος χάρτη",
   "Map of your strategy": "Χάρτης της στρατηγικής σας",
   "Your strategy, lane by lane": "Η στρατηγική σας, στήλη στήλη",
-  "Earliest": "Νωρίτερα στις",
+  "Earliest": "Το νωρίτερο",
   "Earliest first real order": "Πρώτη εντολή με πραγματικά χρήματα, το νωρίτερο",
   "{n} trading days from today, if every gate passes on its first day": "{n} ημέρες συναλλαγών από σήμερα, αν κάθε έλεγχος περάσει την πρώτη του μέρα",
   "Steps at your broker": "Βήματα στον χρηματιστή σου",
@@ -10177,5 +10177,6 @@
   "Your answer was not saved. Try again.": "Η απάντησή σου δεν αποθηκεύτηκε. Δοκίμασε ξανά.",
   "Marked done": "Σημειώθηκε ως έτοιμο",
   "Marked not done": "Σημειώθηκε ως μη έτοιμο",
-  "One trading day from today, if every gate passes on its first day": "Μία ημέρα συναλλαγών από σήμερα, αν κάθε έλεγχος περάσει την πρώτη του μέρα"
+  "One trading day from today, if every gate passes on its first day": "Μία ημέρα συναλλαγών από σήμερα, αν κάθε έλεγχος περάσει την πρώτη του μέρα",
+  "{have} days, past the {need} needed": "{have} ημέρες, πάνω από τις {need} που χρειάζονται"
 }

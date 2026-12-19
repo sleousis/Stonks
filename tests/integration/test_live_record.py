@@ -262,6 +262,22 @@ def test_events_come_together_with_date_and_reason(state):
     assert [e.at for e in events] == sorted(e.at for e in events)
 
 
+def test_events_say_stages_and_strategies_in_everyday_words(state):
+    _to_live(state, D1)
+    AuditLog(state).record("system", "subscription.create", "subscription", "sub_1",
+                           portfolio_id=PF, at=datetime(2026, 12, 15, 10, 0, tzinfo=UTC),
+                           details={"strategy_id": "mom", "mode": "auto",
+                                    "reason": "default_book"})  # fmt: skip
+    events = record_events(state, PF, since=D1)
+    stages = [e.reason for e in events if e.kind == "stage"]
+    assert stages[-1] == "broker paper to small live: up"
+    [follow] = [e for e in events if e.kind == "strategy"]
+    assert follow.strategy_id == "mom" and follow.reason == "followed when it was approved"
+    # the view names the strategy as people read it, never by its id
+    [shown] = [e for e in build_record_view(state, PF).events if e.kind == "strategy"]
+    assert shown.reason == "Mom: followed when it was approved"
+
+
 def test_events_never_restart_or_shorten_the_record(state):
     _to_live(state, D1)
     for d in (D2, D3):

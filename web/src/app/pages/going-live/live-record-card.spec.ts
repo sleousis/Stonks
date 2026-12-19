@@ -135,4 +135,14 @@ describe('LiveRecordCard', () => {
     expect(events.map((li) => li.getAttribute('data-kind'))).toEqual(['amount', 'halt']);
     expect(events[1].textContent).toContain('news day');
   });
+
+  it('says how far past the need a proven result is', async () => {
+    const el = await render({
+      ...RECORD,
+      proof: { sessions: 300, needed: 260, sharpe: 1.6, proven: true, words: 'Proof' },
+    });
+    expect(el.querySelector('[data-testid="record-proof"]')!.textContent).toContain(
+      '300 days, past the 260 needed',
+    );
+  });
 });

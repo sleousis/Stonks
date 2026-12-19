@@ -35,7 +35,7 @@ from stonks.insights.track import (
 )
 from stonks.production.live.expectation import Expectation, frozen_expectations
 from stonks.production.live.record import RecordDay, first_live_day, record_series
-from stonks.production.live.record_events import EventKind, record_events
+from stonks.production.live.record_events import EventKind, RecordEvent, record_events
 from stonks.store.state import SqliteState
 
 #: Sessions a record needs before its phrase compares anything: the
@@ -146,11 +146,26 @@ def build_record_view(
             words=found.words,
         ),
         expectation=_expectation_view(expected),
-        events=[
-            RecordEventView(day=e.day, kind=e.kind, title=e.title, reason=e.reason)
-            for e in (record_events(state, portfolio_id, since=first) if first else [])
-        ],
+        events=_event_views(
+            state, record_events(state, portfolio_id, since=first) if first else []
+        ),
     )
+
+
+def _event_views(state: SqliteState, events: Sequence[RecordEvent]) -> list[RecordEventView]:
+    """The events, each about a strategy led by its name as people read it."""
+    from stonks.app.strategy_names import strategy_names
+
+    names = strategy_names(state, (e.strategy_id or "" for e in events))
+    return [
+        RecordEventView(
+            day=e.day,
+            kind=e.kind,
+            title=e.title,
+            reason=f"{names[e.strategy_id]}: {e.reason}" if e.strategy_id else e.reason,
+        )
+        for e in events
+    ]
 
 
 def _points(days: Sequence[RecordDay], expected: Expectation | None) -> list[RecordPointView]:

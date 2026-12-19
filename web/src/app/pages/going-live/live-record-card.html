@@ -52,8 +52,13 @@
             <dt>{{ 'Proof that it earns' | t }}</dt>
             <dd>
               {{ v.proof.words | t }}
-              <span class="num sub">
-                @if (v.proof.needed !== null) {
+              <span class="sub">
+                @if (v.proof.proven) {
+                  {{
+                    '{have} days, past the {need} needed'
+                      | t: { have: v.proof.sessions, need: v.proof.needed ?? 0 }
+                  }}
+                } @else if (v.proof.needed !== null) {
                   {{
                     '{have} of {need} days' | t: { have: v.proof.sessions, need: v.proof.needed }
                   }}

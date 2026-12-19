@@ -75,6 +75,8 @@ class RecordEvent:
     reason: str
     #: When it happened (ISO time), to order events of one day.
     at: str
+    #: The strategy it is about, when it is about one.
+    strategy_id: str | None = None
 
 
 def record_events(
@@ -92,13 +94,14 @@ def record_events(
     return sorted(out, key=lambda e: (e.at, e.kind))
 
 
-def _event(kind: EventKind, at: str, reason: str) -> RecordEvent:
+def _event(kind: EventKind, at: str, reason: str, strategy_id: str | None = None) -> RecordEvent:
     return RecordEvent(
         day=date.fromisoformat(at[:10]),
         kind=kind,
         title=KIND_WORDS[kind],
         reason=reason.strip() or KIND_WORDS[kind],
         at=at,
+        strategy_id=strategy_id,
     )
 
 
@@ -124,8 +127,22 @@ def _audit(state: SqliteState, portfolio_id: str, start: str) -> list[RecordEven
         reason = details.get("reason")
         if not isinstance(reason, str) or not reason.strip():
             reason = _audit_words(row["action"], details, row["target_id"])
-        out.append(_event(kind, row["created_at"], reason))
+        strategy = details.get("strategy_id")
+        out.append(
+            _event(
+                kind,
+                row["created_at"],
+                _REASON_WORDS.get(reason, reason),
+                strategy if isinstance(strategy, str) and strategy else None,
+            )
+        )
     return out
+
+
+#: Reasons the system writes as a code, in everyday words.
+_REASON_WORDS: dict[str, str] = {
+    "default_book": "followed when it was approved",
+}
 
 
 def _audit_words(action: str, details: Mapping[str, Any], target: str | None) -> str:
@@ -177,9 +194,19 @@ def _stages(state: SqliteState, portfolio_id: str, start: str) -> list[RecordEve
         [portfolio_id, start],
     )
     return [
-        _event("stage", r["created_at"], f"{r['from_stage']} to {r['to_stage']}: {r['reason']}")
+        _event(
+            "stage",
+            r["created_at"],
+            f"{_stage(r['from_stage'])} to {_stage(r['to_stage'])}: {r['reason']}",
+        )
         for r in rows
     ]
+
+
+def _stage(stage: str) -> str:
+    from stonks.production.live.alerts import STAGE_WORDS
+
+    return STAGE_WORDS.get(stage, stage)
 
 
 def _model_versions(state: SqliteState, portfolio_id: str, start: str) -> list[RecordEvent]:
@@ -193,7 +220,8 @@ def _model_versions(state: SqliteState, portfolio_id: str, start: str) -> list[R
         _event(
             "model_version",
             r["created_at"],
-            f"{r['strategy_id']} version {r['version']}: {r['reason']}",
+            f"version {r['version']}: {r['reason']}",
+            r["strategy_id"],
         )
         for r in rows
     ]

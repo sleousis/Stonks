@@ -39,6 +39,7 @@ p {
     display: grid;
     gap: 2px;
     min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   dt {
@@ -56,6 +57,7 @@ p {
   display: block;
   color: var(--ink-2);
   font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .small {
