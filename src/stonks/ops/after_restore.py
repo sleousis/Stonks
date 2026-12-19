@@ -16,7 +16,8 @@ come back to life:
   (:meth:`stonks.accounts.deletion.AccountDeletion.carry_over`).
 - **Live books.** The broker moved on since the backup. Every book at a
   broker is halted until a reconcile passes
-  (:mod:`stonks.production.restore_halts`).
+  (:mod:`stonks.production.restore_halts`). Halts the backup had stay open,
+  and the global operational halt stays on until a health check passes.
 
 - **Revoked API tokens.** A token revoked after the backup is revoked
   again, and each person gets a notice saying which of their tokens still
@@ -42,7 +43,12 @@ from stonks.ops.restored_tokens import (
     tell_people,
     working_tokens,
 )
-from stonks.production.restore_halts import RESTORE_ACTOR, RestoreHalt, halt_live_books
+from stonks.production.restore_halts import (
+    RESTORE_ACTOR,
+    RestoreHalt,
+    halt_live_books,
+    hold_until_healthy,
+)
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.ops.after_restore")
@@ -57,6 +63,8 @@ class AfterRestore:
     #: Users erased again because the replaced state had deleted them.
     deletions_replayed: list[str] = field(default_factory=list)
     halted: list[RestoreHalt] = field(default_factory=list)
+    #: The global halt on new buys that ends when a health check passes.
+    health_halt_id: int | None = None
     #: API tokens that work, tokens revoked again, and people told about it.
     tokens_working: int = 0
     tokens_revoked: int = 0
@@ -91,6 +99,7 @@ def secure_restored_state(
             pending_deletions(deletions_from) if deletions_from is not None else None
         )
     out.halted = halt_live_books(state, backup_id=backup_id, settings=settings)
+    out.health_halt_id = hold_until_healthy(state, backup_id=backup_id)
     _settle_tokens(state, out, deletions_from, backup_id=backup_id, backup_at=backup_at, now=stamp)
     _log.warning(
         "restore.secured",

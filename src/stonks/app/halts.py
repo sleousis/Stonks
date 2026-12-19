@@ -27,7 +27,8 @@ of a halt action carries its ``run_id`` (REQ-PORT-CC-5). Pending order drafts
 are held, not cancelled, and resume gives them back the time they had left
 (REQ-UX-SAFE-4). Engaging, resuming and clearing each write an ``audit_log``
 row; resuming and clearing also write the ``risk_reset`` row in
-``status_changes``. Resuming the kill switch needs a reason, and runs the
+``status_changes``, and tell the people the trip told
+(``production.halt_notices``, REQ-NOTIF-TRADE-9). Resuming the kill switch needs a reason, and runs the
 resume checks of roadmap 23.15 first (``production.resume_checks``): a
 failed check refuses the resume unless ``override_checks`` is set, and the
 audit row keeps them. When the switch covers a book that trades real money
@@ -53,10 +54,11 @@ from __future__ import annotations
 
 import functools
 import json
-from collections.abc import Callable, Iterator, Sequence
+import time
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -69,13 +71,23 @@ from stonks.app.serialize import UtcText
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.config import Settings
 from stonks.logging import get_logger, log_context, new_run_id
-from stonks.production.halt_cancels import CANCEL_ACTION, pending_for
+from stonks.production.halt_cancels import (
+    CANCEL_ACTION,
+    FIRST_CANCEL_SECONDS,
+    CancelOutcome,
+    CancelTrail,
+    cancel_outcomes,
+    pending_for,
+)
+from stonks.production.halt_notices import notify_cleared
 from stonks.production.halts import (
     Halt,
     HaltError,
     HaltKind,
     clear_halt,
+    covered_portfolios,
     escalate_halt,
     get_halt,
     list_halts,
@@ -92,6 +104,9 @@ from stonks.production.strategy_stops import (
     stop_strategy,
 )
 from stonks.store.state import SqliteState
+
+if TYPE_CHECKING:
+    from stonks.execution.cancel import CancelSummary
 
 _log = get_logger("stonks.app.halts")
 
@@ -179,6 +194,29 @@ _VIA_SOURCE: dict[str, HaltSource] = {
 }
 
 
+class HaltCancelView(BaseModel):
+    """What became of one broker order Stop trading set out to cancel."""
+
+    client_id: str
+    portfolio_id: str
+    ticker: str | None
+    side: Literal["buy", "sell"] | None
+    quantity: float | None
+    #: ``waiting``: the cancel is on its way. ``sent``: the broker took it and
+    #: has not confirmed it. ``confirmed``: the order no longer works at the
+    #: broker. ``filled``: it filled first. ``failed``: see ``next_step``.
+    status: Literal["waiting", "sent", "confirmed", "filled", "failed"]
+    #: After a failure: ``again`` (Stonks tries again every few minutes) or
+    #: ``by_hand`` (cancel it at your broker).
+    next_step: Literal["again", "by_hand"] | None
+    #: When this result came.
+    at: UtcText
+
+    @classmethod
+    def of(cls, o: CancelOutcome) -> HaltCancelView:
+        return cls.model_validate(o, from_attributes=True)
+
+
 class HaltView(BaseModel):
     id: int
     kind: HaltKind
@@ -210,6 +248,9 @@ class HaltView(BaseModel):
     #: Orders whose cancel could not be sent (the gateway was down). Stonks
     #: sends them when the gateway answers again. Empty once the halt ends.
     cancels_pending: list[str] = Field(default_factory=list)
+    #: Each broker order Stop trading set out to cancel, with its result so
+    #: far. Only orders of portfolios you may see. Empty once the halt ends.
+    cancels: list[HaltCancelView] = Field(default_factory=list)
 
     @classmethod
     def of(
@@ -221,6 +262,7 @@ class HaltView(BaseModel):
         source: HaltSource | None = None,
         cleared_source: HaltSource | None = None,
         cancels_pending: list[str] | None = None,
+        cancels: list[HaltCancelView] | None = None,
     ) -> HaltView:
         return cls(
             id=h.id,
@@ -241,6 +283,7 @@ class HaltView(BaseModel):
             source=source,
             cleared_source=cleared_source,
             cancels_pending=list(cancels_pending or []),
+            cancels=list(cancels or []),
         )
 
 
@@ -351,19 +394,29 @@ BrokerLookup = Callable[[str], object | None]
 def settings_brokers(context: AppContext) -> BrokerLookup:
     """Today only the default portfolio trades at an external broker
     (``[brokers].kind``). At IBKR it uses the API's own client id, so it
-    connects while a tick holds the tick's (roadmap 19.17)."""
+    connects while a tick holds the tick's (roadmap 19.17). It tries the
+    gateway once: while the gateway is down Stop trading answers at once and
+    the ``halt_cancels`` job sends the cancels later, instead of holding the
+    press for two minutes of reconnects (REQ-PORT-HALT-9)."""
 
     def lookup(portfolio_id: str) -> object | None:
         from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
         from stonks.core.types import Portfolio
         from stonks.execution.brokers import make_broker
 
-        settings = context.settings
+        settings = _one_try(context.settings)
         if portfolio_id != DEFAULT_PORTFOLIO_ID or settings.brokers.kind == "simulated":
             return None
         return make_broker(settings, Portfolio(cash=0.0), ibkr_role="api")
 
     return lookup
+
+
+def _one_try(settings: Settings) -> Settings:
+    """``settings`` whose IBKR connection is tried once, with no backoff."""
+    ibkr = settings.brokers.ibkr.model_copy(update={"reconnect_deadline_seconds": 0.0})
+    brokers = settings.brokers.model_copy(update={"ibkr": ibkr})
+    return settings.model_copy(update={"brokers": brokers})
 
 
 def _logged_run[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
@@ -407,12 +460,14 @@ class HaltService:
         today = _today()
         with self._state() as state:
             halts = list_halts(state, include_cleared=include_cleared, on=today)
-            return [self._view(state, h, today) for h in halts if self._visible(state, scope, h)]
+            return [
+                self._view(state, h, today, scope) for h in halts if self._visible(state, scope, h)
+            ]
 
     def get(self, who: Who, halt_id: int) -> HaltView:
         scope = _scope(who)
         with self._state() as state:
-            return self._view(state, self._load(state, scope, halt_id), _today())
+            return self._view(state, self._load(state, scope, halt_id), _today(), scope)
 
     # ---- the kill switch ---------------------------------------------------------------
 
@@ -422,6 +477,7 @@ class HaltService:
     ) -> HaltView:
         """Stop new orders at ``request.scope``. Idempotent: a kill switch
         already on at that scope is returned as it is."""
+        pressed = time.monotonic()
         scope = _scope(who)
         _check(
             who,
@@ -493,10 +549,10 @@ class HaltService:
                 escalated_from=escalated_from,
                 actor=scope.actor,
             )
-            self._cancel_working(state, scope, halt, ip)
+            self._cancel_working(state, scope, halt, ip, pressed)
             # Pending order drafts are held, not cancelled: they cannot be
             # approved and do not expire while this halt is on (REQ-UX-SAFE-4).
-            return self._view(state, halt, _today())
+            return self._view(state, halt, _today(), scope)
 
     @_logged_run
     def resume_kill(
@@ -573,7 +629,7 @@ class HaltService:
 
         settings = self._context.settings.production.live.resume
         out: list[ResumeCheckView] = []
-        for portfolio_id in _covered_portfolios(state, halt):
+        for portfolio_id in covered_portfolios(state, halt):
             broker: object | None = None
             try:
                 try:
@@ -615,7 +671,9 @@ class HaltService:
     def _check_restore_halt(self, state: SqliteState, who: Who, halt: Halt) -> None:
         """A halt a restore opened (REQ-OPS-BAK-18) is cleared by an admin,
         and only once a reconcile since the restore passed and no ticket
-        from before it still waits to be sent."""
+        from before it still waits to be sent. The operational halt a
+        restore keeps on ends by itself when a health check passes
+        (REQ-PORT-CC-10), so nobody clears it by hand."""
         from stonks.production.restore_halts import restore_halt_blockers, restored_at
 
         if restored_at(state, halt) is None:
@@ -629,8 +687,8 @@ class HaltService:
         problems = restore_halt_blockers(state, halt)
         if problems:
             raise ConflictError(
-                "this halt was opened by a restore and stays until the book matches the"
-                " broker. " + " ".join(problems)
+                "this halt was kept on by a restore and stays until the restored data is"
+                " checked. " + " ".join(problems)
             )
 
     # ---- stop one strategy (PORT5) ----------------------------------------------------
@@ -739,21 +797,40 @@ class HaltService:
 
     # ---- helpers -----------------------------------------------------------------------
 
-    def _cancel_working(self, state: SqliteState, scope: Scope, halt: Halt, ip: str | None) -> None:
+    def _cancel_working(
+        self, state: SqliteState, scope: Scope, halt: Halt, ip: str | None, pressed: float
+    ) -> None:
         """Cancel the working broker orders of every portfolio ``halt``
         covers (only opening orders for a reduce-only ``buys`` halt: buys and
         short sales, never covers, BE-12), and stop its sliced parents.
         Runs on every engage, so pressing again retries a cancel that
         failed. A broker that cannot be reached queues every working order
         of that portfolio for the ``halt_cancels`` job (REQ-EXEC-HALT-10).
+        Each result goes to the audit trail as it comes, and the time from
+        the press (``pressed``, monotonic) to the first answer of the broker
+        is kept against :data:`FIRST_CANCEL_SECONDS` (REQ-PORT-HALT-9).
         Never raises."""
         from stonks.execution.brokers.base import close_broker
-        from stonks.execution.cancel import cancel_working_orders, working_order_ids
+        from stonks.execution.cancel import (
+            CancelResult,
+            CancelSummary,
+            cancel_working_orders,
+            working_order_ids,
+        )
 
+        first: float | None = None
         reduce_only = halt.halt == "buys"
-        covered = _covered_portfolios(state, halt)
+        covered = covered_portfolios(state, halt)
         for portfolio_id in covered:
             broker: object | None = None
+            trail = CancelTrail(state, scope.actor, halt.id, portfolio_id, ip)
+
+            def on_result(client_id: str, result: CancelResult, trail: CancelTrail = trail) -> None:
+                nonlocal first
+                if first is None:
+                    first = time.monotonic() - pressed
+                trail.result(client_id, result)
+
             try:
                 try:
                     broker = self._brokers(portfolio_id)
@@ -763,7 +840,8 @@ class HaltService:
                     )
                     failed = working_order_ids(state, portfolio_id, openings_only=reduce_only)
                     _stop_parents(state, None, portfolio_id, halt)
-                    self._record_cancels(state, scope, halt, portfolio_id, [], failed, ip)
+                    summary = CancelSummary(failed=tuple(failed))
+                    self._record_cancels(state, scope, halt, portfolio_id, summary, ip)
                     continue
                 if broker is None:
                     continue
@@ -773,15 +851,26 @@ class HaltService:
                     portfolio_id=portfolio_id,
                     openings_only=reduce_only,
                     global_fallback=_may_cancel_all(halt, covered, broker),
+                    on_start=trail.start,
+                    on_result=on_result,
                 )
+                if summary.unsupported:  # nothing here can cancel: a person does
+                    left = working_order_ids(state, portfolio_id, openings_only=reduce_only)
+                    summary = CancelSummary(failed=tuple(left), unsupported=True)
                 _stop_parents(state, broker, portfolio_id, halt)
             except Exception as exc:
                 _log.error("kill_switch.cancel_failed", portfolio_id=portfolio_id, error=str(exc))
                 continue
             finally:
                 close_broker(broker)
-            self._record_cancels(
-                state, scope, halt, portfolio_id, summary.cancelled, summary.failed, ip
+            self._record_cancels(state, scope, halt, portfolio_id, summary, ip, first)
+        if first is not None:
+            log = _log.warning if first > FIRST_CANCEL_SECONDS else _log.info
+            log(
+                "kill_switch.first_cancel",
+                halt_id=halt.id,
+                seconds=round(first, 3),
+                target_seconds=FIRST_CANCEL_SECONDS,
             )
 
     def _record_cancels(
@@ -790,21 +879,31 @@ class HaltService:
         scope: Scope,
         halt: Halt,
         portfolio_id: str,
-        cancelled: Sequence[str],
-        failed: Sequence[str],
+        summary: CancelSummary,
         ip: str | None,
+        first: float | None = None,
     ) -> None:
         """One audit row per portfolio. Its failed list is the queue the
         ``halt_cancels`` job retries."""
-        if not cancelled and not failed:
+        if not (summary.cancelled or summary.failed or summary.not_cancelled):
             return
+        details: dict[str, Any] = {
+            "cancelled": list(summary.cancelled),
+            "failed": list(summary.failed),
+        }
+        if summary.not_cancelled:
+            details["not_cancelled"] = list(summary.not_cancelled)
+        if summary.unsupported:
+            details["unsupported"] = True
+        if first is not None:
+            details["first_cancel_seconds"] = round(first, 3)
         AuditLog(state).record(
             scope.actor,
             CANCEL_ACTION,
             "risk_halt",
             str(halt.id),
             portfolio_id=portfolio_id,
-            details={"cancelled": list(cancelled), "failed": list(failed)},
+            details=details,
             ip=ip,
         )
 
@@ -849,18 +948,28 @@ class HaltService:
                 )
         except HaltError as exc:
             raise ValidationError(str(exc)) from exc
-        return self._view(state, cleared, _today())
+        notify_cleared(state, cleared)
+        return self._view(state, cleared, _today(), scope)
 
     def _real_money(self, state: SqliteState, halt: Halt) -> bool:
         """The halt covers a portfolio that trades real money."""
-        return any_real_money(state, self._context.settings, _covered_portfolios(state, halt))
+        return any_real_money(state, self._context.settings, covered_portfolios(state, halt))
 
-    def _view(self, state: SqliteState, halt: Halt, today: date) -> HaltView:
-        live = halt.active_on(today) and self._real_money(state, halt)
+    def _view(self, state: SqliteState, halt: Halt, today: date, scope: Scope) -> HaltView:
+        active = halt.active_on(today)
+        live = active and self._real_money(state, halt)
         on, off = _sources(state, halt)
+        cancels: list[HaltCancelView] = []
+        pending: list[str] = []
+        if active and halt.kind == "kill":
+            # A global halt shows to everyone: its orders only to their owner
+            # and to the admins.
+            mine = None if _is_admin(scope) else _portfolios_of(state, scope.user_id)
+            pending = pending_for(state, halt, on=today, portfolios=mine)
+            cancels = [HaltCancelView.of(o) for o in cancel_outcomes(state, halt, portfolios=mine)]
         return HaltView.of(
             halt, today, real_money=live, source=on, cleared_source=off,
-            cancels_pending=pending_for(state, halt, on=today),
+            cancels_pending=pending, cancels=cancels,
         )  # fmt: skip
 
     def _owned(self, state: SqliteState, scope: Scope, portfolio_id: str) -> str:
@@ -901,6 +1010,11 @@ class HaltService:
         return halt
 
 
+def _portfolios_of(state: SqliteState, user_id: str | None) -> set[str]:
+    rows = state.sql("SELECT id FROM portfolios WHERE owner_id = ?", [user_id])
+    return {str(r["id"]) for r in rows}
+
+
 def _may_cancel_all(halt: Halt, covered: list[str], broker: object) -> bool:
     """Whether the kill switch may fall back to cancelling every order at
     the broker (IBKR's ``reqGlobalCancel``) when single cancels fail, say
@@ -938,20 +1052,6 @@ def _followed_in(state: SqliteState, user_id: str, strategy_id: str) -> list[str
         " AND s.enabled = 1 AND s.mode != 'notify' ORDER BY p.id",
         [user_id, strategy_id],
     )
-    return [r["id"] for r in rows]
-
-
-def _covered_portfolios(state: SqliteState, halt: Halt) -> list[str]:
-    """The ids of the open portfolios a halt stops."""
-    if halt.scope == "portfolio":
-        return [halt.portfolio_id] if halt.portfolio_id else []
-    if halt.scope == "user":
-        rows = state.sql(
-            "SELECT id FROM portfolios WHERE owner_id = ? AND status != 'archived' ORDER BY id",
-            [halt.user_id],
-        )
-    else:
-        rows = state.sql("SELECT id FROM portfolios WHERE status != 'archived' ORDER BY id")
     return [r["id"] for r in rows]
 
 

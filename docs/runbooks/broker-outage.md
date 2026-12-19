@@ -62,14 +62,28 @@ For a person with no technical knowledge, use the printed page [When the owner i
 
 Use this when the console says "Can't reach Stonks" and trading must stop now. The console's Stop trading links here when a press cannot reach the server.
 
-1. Stop at the broker. In IBKR (Trader Workstation, the web Client Portal or IBKR Mobile), cancel all working orders. In TWS: Edit, then Global Cancel. Do not close positions unless you mean to.
-2. If you can reach the server, stop the trading side so nothing new goes out when Stonks comes back:
+1. **Cancel the working orders at the broker.** This needs nothing from Stonks. Do not close positions unless you mean to.
+
+   | Broker | Where |
+   |--------|-------|
+   | Interactive Brokers | Trader Workstation: Global Cancel (in the Edit or Trade menu, by version). Or in Client Portal or IBKR Mobile: open Orders and cancel each live order. |
+   | Alpaca | The dashboard: Orders, select all, Cancel. Check that you are on the right account, paper or live. |
+   | eToro | Portfolio, then Orders: cancel each pending order. |
+
+   Menu names change. Look for the list of open orders. It is right when that list is empty.
+2. **Stop Stonks from sending more.** Stonks can be out of reach for you and still run. If you can reach the server, stop the app and the gateway, so nothing new goes out:
 
    ```bash
+   cd /opt/stonks/deploy
+   docker compose stop --timeout 10 api scheduler      # only the ones you run
    docker compose --profile ibkr-live stop ib-gateway-live   # or ib-gateway-paper
    ```
 
-3. When Stonks answers again, press Stop trading in the console as well, so the halt is recorded and every book stays stopped until someone resumes it.
-4. Then follow [After the outage](#after-the-outage): reconcile, check unknown orders, and resume only when it is safe.
+   If you cannot reach the server, call the broker's trading desk and ask them to cancel your orders and to block orders from the API. At Alpaca and eToro you can also delete the API key in your account settings.
+3. **Look again after a minute.** An order sent just before you stopped the server can show up late. Cancel it too.
+4. **Put the stop on record before trading can start.** Start the app with the gateway still stopped, and press Stop trading (or run `uv run stonks halts kill --scope global --reason "stopped at the broker"`). Only then start the gateway. Every portfolio now stays stopped until someone resumes it.
+5. Then follow [After the outage](#after-the-outage): reconcile, check unknown orders, and resume only when it is safe.
+
+The Stop trading sheet and the Stop and resume page both link to this part. The link opens on GitHub, so it works while Stonks is down. Keep a copy or a bookmark on your phone.
 
 Stonks never sends an order again on its own after a lost connection. A press that did not reach it changed nothing. The console asks Stonks what became of the press once it can, and says whether it went through.
