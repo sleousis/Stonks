@@ -190,10 +190,11 @@ def test_the_engine_stays_off_for_a_day_trading_margin_book(app, client, setting
     assert client.get("/api/stream/status", headers=ada).json()["engine_state"] == "not_started"
 
 
-def test_settings_warn_on_open_signup_with_a_personal_data_plan(client, settings, people):
+def test_settings_warn_on_open_signup_with_a_personal_data_plan(app, client, settings, people):
     """REQ-DATA-GOV-4: a personal plan serves the family install only (Owner S4)."""
     from datetime import UTC, datetime, timedelta
 
+    allow_step_up(app)
     ada = people["ada"]["headers"]
     assert client.get(URL, headers=ada).json()["licence_warning"] == []  # nobody from outside
     now = datetime.now(UTC)
