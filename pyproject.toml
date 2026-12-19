@@ -191,6 +191,8 @@ venv = ".venv"
 # xdist workers.
 branch = true
 source = ["stonks"]
+# A module a test writes into a package is gone when the report runs.
+omit = ["*/pytest-of-*/*"]
 
 [tool.coverage.report]
 # The gate is coverage.py's combined line-and-branch number. Target 90
