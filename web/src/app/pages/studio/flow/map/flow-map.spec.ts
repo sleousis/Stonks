@@ -421,8 +421,8 @@ describe('FlowBuild, the map', () => {
       total: 40,
       missing: [],
       blocks: [
-        { id: 'rsi14', kind: 'number', value: 28.5, chart: [28.5] },
-        { id: 'buy', kind: 'yes_no', value: true, chart: [true], count: { yes: 3, of: 20 } },
+        { id: 'rsi14', kind: 'number', current: 28.5, chart: [28.5] },
+        { id: 'buy', kind: 'yes_no', current: true, chart: [true], count: { yes: 3, of: 20 } },
         {
           id: 'sma50',
           kind: 'number',

@@ -52,7 +52,7 @@ function values(over: Partial<FlowValues> = {}): FlowValues {
     shown: 1,
     total: 40,
     missing: [],
-    blocks: [{ id: 'rsi14', kind: 'number', value: 27.4, chart: [31, 27.4] }],
+    blocks: [{ id: 'rsi14', kind: 'number', current: 27.4, chart: [31, 27.4] }],
     prices: [150, 152.3],
     previous_signal: '2026-03-02',
     next_signal: '2026-03-31',

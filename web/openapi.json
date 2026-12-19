@@ -3953,6 +3953,21 @@
               }
             ]
           },
+          "current": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the block says on the day: a number or yes and no. Never money: a measure of price is in the stock's own units.",
+            "title": "Current"
+          },
           "holdings": {
             "anyOf": [
               {
@@ -4036,20 +4051,6 @@
               }
             ],
             "description": "Said with a value that compares the names shown."
-          },
-          "value": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Value"
           }
         },
         "required": [

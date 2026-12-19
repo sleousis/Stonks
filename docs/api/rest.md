@@ -2028,6 +2028,7 @@ Everything a client needs to draw, label and check blocks.
 |-------|------|----------|-------------|
 | `chart` | list[number \| boolean \| null] \| null | no | One value per day of `days`, for the chosen stock. |
 | `count` | [ValueCount](#valuecount) \| null | no |  |
+| `current` | number \| boolean \| null | no | What the block says on the day: a number or yes and no. Never money: a measure of price is in the stock's own units. |
 | `holdings` | [HoldingsValue](#holdingsvalue) \| null | no |  |
 | `id` | string | yes |  |
 | `kind` | "number" \| "yes_no" \| "picks" \| "holdings" \| "names" \| null | no |  |
@@ -2036,7 +2037,6 @@ Everything a client needs to draw, label and check blocks.
 | `reason_text` | [Text](#text) \| null | no |  |
 | `rows` | list[[LimitRow](#limitrow)] \| null | no |  |
 | `scope` | [Text](#text) \| null | no | Said with a value that compares the names shown. |
-| `value` | number \| boolean \| null | no |  |
 
 ### BlockView
 

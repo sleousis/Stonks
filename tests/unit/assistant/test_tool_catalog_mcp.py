@@ -317,5 +317,9 @@ def test_the_strategy_block_tools_wait_for_the_assistant_stage():
         "get_draft_flow",
         "edit_draft_flow",
         "get_strategy_flow",
+        "get_flow_values",
+        "estimate_draft_test",
+        "quick_test_draft",
+        "fetch_flow_value_names",
     }
     assert offered & blocks == set()

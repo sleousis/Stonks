@@ -18,8 +18,8 @@ describe('value words', () => {
       reason_text: { en: 'Warming up', el: 'Ζεσταίνεται' },
     };
     expect(valueText(warming)).toBe('Warming up');
-    expect(valueText({ id: 'x', kind: 'yes_no', value: true })).toBe('Yes');
-    expect(valueText({ id: 'x', kind: 'number', value: 31.2 })).toBe('31.20');
+    expect(valueText({ id: 'x', kind: 'yes_no', current: true })).toBe('Yes');
+    expect(valueText({ id: 'x', kind: 'number', current: 31.2 })).toBe('31.20');
     expect(valueText({ id: 'x', not_used: true })).toBe('Not used');
     expect(valueText(undefined)).toBe('');
     expect(valueText({ id: 'names', kind: 'names', count: { yes: 20, of: 20 } })).toBe('20 names');

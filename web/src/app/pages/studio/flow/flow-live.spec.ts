@@ -23,7 +23,7 @@ function values(revision: string, over: Partial<FlowValues> = {}): FlowValues {
     shown: 1,
     total: 40,
     missing: [],
-    blocks: [{ id: 'rsi14', kind: 'number', value: 28.5, chart: [31, 28.5] }],
+    blocks: [{ id: 'rsi14', kind: 'number', current: 28.5, chart: [31, 28.5] }],
     ...over,
   };
 }
@@ -60,7 +60,7 @@ describe('FlowLive', () => {
     req.flush(values('rev1'));
     await tick();
     expect(live.state()).toBe('ready');
-    expect(live.byId().get('rsi14')?.value).toBe(28.5);
+    expect(live.byId().get('rsi14')?.current).toBe(28.5);
     expect(live.stale()).toBe(false);
   });
 
@@ -148,8 +148,8 @@ describe('FlowLive', () => {
     (await ask()).flush(
       values('rev1', {
         blocks: [
-          { id: 'rsi14', kind: 'number', value: 28.5, chart: [31, 28.5] },
-          { id: 'sma50', kind: 'number', value: 101, chart: [100, 101] },
+          { id: 'rsi14', kind: 'number', current: 28.5, chart: [31, 28.5] },
+          { id: 'sma50', kind: 'number', current: 101, chart: [100, 101] },
         ],
       }),
     );
@@ -162,8 +162,8 @@ describe('FlowLive', () => {
       values('rev1', {
         ticker: 'BBB.US',
         blocks: [
-          { id: 'rsi14', kind: 'number', value: 44.1, chart: [40, 44.1] },
-          { id: 'sma50', kind: 'number', value: 101, chart: [100, 101] },
+          { id: 'rsi14', kind: 'number', current: 44.1, chart: [40, 44.1] },
+          { id: 'sma50', kind: 'number', current: 101, chart: [100, 101] },
         ],
       }),
     );

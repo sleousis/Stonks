@@ -22,7 +22,7 @@ export function valueText(v: BlockValue | undefined): string {
   if (!v) return '';
   if (v.not_used) return t('Not used');
   if (v.reason) return say(v.reason_text) || t('No value');
-  const value = v.value;
+  const value = v.current;
   switch (v.kind) {
     case 'number':
       return typeof value === 'number' ? figure(value) : t('No value');

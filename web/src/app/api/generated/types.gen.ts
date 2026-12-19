@@ -2189,6 +2189,12 @@ export type BlockValue = {
      */
     chart?: Array<number | boolean | null> | null;
     count?: ValueCount | null;
+    /**
+     * Current
+     *
+     * What the block says on the day: a number or yes and no. Never money: a measure of price is in the stock's own units.
+     */
+    current?: number | boolean | null;
     holdings?: HoldingsValue | null;
     /**
      * Id
@@ -2217,10 +2223,6 @@ export type BlockValue = {
      * Said with a value that compares the names shown.
      */
     scope?: Text | null;
-    /**
-     * Value
-     */
-    value?: number | boolean | null;
 };
 
 /**

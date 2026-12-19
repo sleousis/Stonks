@@ -170,7 +170,11 @@ class BlockValue(BaseModel):
         "no_series.",
     )
     reason_text: Text | None = None
-    value: float | bool | None = None
+    current: float | bool | None = Field(
+        default=None,
+        description="What the block says on the day: a number or yes and no. Never money: a "
+        "measure of price is in the stock's own units.",
+    )
     chart: list[float | bool | None] | None = Field(
         default=None, description="One value per day of `days`, for the chosen stock."
     )
@@ -542,7 +546,8 @@ def _ready(base: FlowValues, result: dict[str, Any]) -> FlowValues:
         scope = raw.get("scope")
         blocks.append(
             BlockValue(
-                **{k: v for k, v in raw.items() if k not in ("scope",)},
+                **{k: v for k, v in raw.items() if k not in ("scope", "value")},
+                current=raw.get("value"),
                 reason_text=Text.of(words) if words is not None else None,
                 scope=Text.of(Words(scope["en"], scope["el"])) if scope else None,
             )

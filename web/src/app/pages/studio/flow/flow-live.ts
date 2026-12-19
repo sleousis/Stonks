@@ -21,7 +21,7 @@ export const SAY_ALONE_MS = 4000;
 
 /** What a block says, to tell whether it changed between two answers. */
 function said(v: BlockValue): string {
-  return JSON.stringify([v.value ?? null, v.reason ?? null, v.count?.yes ?? null, !!v.not_used]);
+  return JSON.stringify([v.current ?? null, v.reason ?? null, v.count?.yes ?? null, !!v.not_used]);
 }
 
 /** The ISO day `n` calendar days after `day`. */
