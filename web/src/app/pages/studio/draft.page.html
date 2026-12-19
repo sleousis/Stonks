@@ -379,6 +379,17 @@
           }}
         </p>
       }
+      @if (!isCode() && unusedNames().length) {
+        <p class="notice callout" role="note">
+          {{
+            unusedNames().length === 1
+              ? ('Not used, so this test leaves it out: {names}.'
+                | t: { names: unusedNames().join(', ') })
+              : ('Not used, so this test leaves them out: {names}.'
+                | t: { names: unusedNames().join(', ') })
+          }}
+        </p>
+      }
       <app-draft-test
         [draft]="d"
         [spec]="isCode() ? null : spec()"

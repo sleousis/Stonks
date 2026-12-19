@@ -184,6 +184,18 @@ describe('DraftPage', () => {
     expect(el.querySelector('#panel-test')?.textContent).toContain('One step needs setting up.');
   });
 
+  it('names the blocks that are not used on the Test tab, before a test (REQ-FLOW-WIRE-5)', async () => {
+    const flow = dipFlow();
+    flow.check = { ...flow.check, unused: ['sma50'] };
+    (
+      fixture.componentInstance as unknown as { flow: { flow: { set(f: unknown): void } } }
+    ).flow.flow.set(flow);
+    await settle();
+    expect(el.querySelector('#panel-test')?.textContent).toContain(
+      'Not used, so this test leaves it out: Average price.',
+    );
+  });
+
   it('sends the hypothesis typed on the Test tab as one change (REQ-STRAT-STUDIO-23)', async () => {
     fixture.componentRef.setInput('tab', 'test');
     fixture.detectChanges();

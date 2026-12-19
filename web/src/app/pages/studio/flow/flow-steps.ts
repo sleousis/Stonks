@@ -5,10 +5,12 @@ import {
   Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 
 import type { CatalogueBlock } from '../../../api/models';
@@ -16,8 +18,11 @@ import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { AddBlock } from './add-block';
 import { BlockStateMark } from './block-state';
+import { BlockValueMark } from './block-value';
+import { flashChanged } from './flash';
 import { ADD_WORDS, type AddChoice, LANE_HINTS, addChoices, addingEdits } from './flow-add';
 import { FlowEditor } from './flow-editor';
+import { FlowLive } from './flow-live';
 import {
   type Lane,
   type RuleRole,
@@ -43,12 +48,14 @@ import {
 @Component({
   selector: 'app-flow-steps',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, AddBlock, BlockStateMark],
+  imports: [TranslatePipe, AddBlock, BlockStateMark, BlockValueMark],
   templateUrl: './flow-steps.html',
   styleUrl: './flow-steps.scss',
 })
 export class FlowSteps {
   protected readonly editor = inject(FlowEditor);
+  /** Block values, when the page has them (REQ-FLOW-LIVE-1). */
+  protected readonly live = inject(FlowLive, { optional: true });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
 
@@ -78,6 +85,18 @@ export class FlowSteps {
     }
     return out;
   });
+
+  constructor() {
+    // Changed figures flash once as values settle (REQ-FLOW-MAP-7).
+    effect(() => {
+      const live = this.live;
+      if (!live?.flashes()) return;
+      const ids = untracked(() => live.changed());
+      afterNextRender(() => flashChanged(this.host.nativeElement, ids), {
+        injector: this.injector,
+      });
+    });
+  }
 
   protected name(row: StepRow): string {
     return nameOf(row);

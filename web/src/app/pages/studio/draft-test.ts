@@ -17,6 +17,7 @@ import {
 import { Router } from '@angular/router';
 
 import { JobsApiService } from '../../api/jobs-api.service';
+import { FlowWhy } from './flow/flow-why';
 import { LabService } from '../../api/lab.service';
 import type {
   BacktestResult,
@@ -25,8 +26,11 @@ import type {
   DraftLabRunRequest,
   FlowChecksView,
   FlowNext,
+  FlowTrade,
   Job,
   LabRunView,
+  QuickTest,
+  QuickTestRequest,
 } from '../../api/models';
 import { StudioService } from '../../api/studio.service';
 import { SessionService } from '../../core/auth/session.service';
@@ -179,6 +183,8 @@ export class DraftTest {
   private readonly formFocus = inject(FormFocusService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly lockbox = inject(LabLockboxState);
+  /** "Why did it buy this?" goes to the Build tab through it. */
+  private readonly flowWhy = inject(FlowWhy, { optional: true });
 
   /** Backtests and lab runs need `lab.run`. */
   protected readonly canLab = computed(() => this.session.can('lab.run'));
@@ -385,6 +391,11 @@ export class DraftTest {
   // ---- runs ------------------------------------------------------------------
   protected readonly backtest = new DraftRun<BacktestResult, DraftBacktestRequest>();
   protected readonly labRun = new DraftRun<LabRunView, DraftLabRunRequest>();
+  /** The quick test (REQ-FLOW-TEST-1) and what made it one. */
+  protected readonly quick = new DraftRun<BacktestResult, QuickTestRequest>();
+  protected readonly quickInfo = signal<QuickTest | null>(null);
+  /** A rule draft has a quick test and "Why did it buy this?". */
+  protected readonly isRule = computed(() => this.draft().kind === 'rule');
   /** Counts finished backtests, so the compare section loads the new one. */
   protected readonly btDone = signal(0);
 
@@ -423,6 +434,53 @@ export class DraftTest {
       rebalance_every_bars: this.rebalanceEvery(),
       ...costFields(this.costForm()),
     });
+  }
+
+  /**
+   * A quick test: the real backtest over up to 20 names Stonks picks from
+   * the strategy's lineage and 5 years up to the practice end. Progress
+   * shows at once, and it counts as one check (REQ-FLOW-TEST-1).
+   */
+  async runQuick(): Promise<void> {
+    const run = this.quick;
+    if (run.busy() || !this.canLab()) return;
+    run.busy.set(true);
+    try {
+      if (!(await this.ensureSaved()())) return;
+      run.request = {};
+      run.rules.set(this.rulesNow());
+      const job = await this.studio.quickTest(this.draft().id, {});
+      this.quickInfo.set((job.params?.['quick'] as QuickTest | undefined) ?? null);
+      if (!(await this.follow(run, job))) return;
+      this.toasts.success(t('Quick test finished.'));
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      run.busy.set(false);
+    }
+  }
+
+  /** "Why did it buy this?" on a trade of a test: the Build tab lights the path. */
+  protected explain(trade: FlowTrade, run: DraftRun<unknown, unknown>): void {
+    const test = run.handle()?.jobId;
+    if (!test || !this.flowWhy) return;
+    this.flowWhy.ask({ test, ticker: trade.ticker, bought: trade.bought.slice(0, 10) });
+    this.goTo.emit('build');
+  }
+
+  /**
+   * A test with no trades: the Build tab marks the block that stopped every
+   * stock, among the test's own names (REQ-FLOW-TRACE-3).
+   */
+  protected findStopper(run: DraftRun<unknown, unknown>): void {
+    const test = run.handle()?.jobId;
+    if (!test || !this.flowWhy) return;
+    this.flowWhy.ask({ test, ticker: null, bought: null });
+    this.goTo.emit('build');
+  }
+
+  protected noTradesIn(result: BacktestResult): boolean {
+    return (result.trade_count ?? 0) === 0;
   }
 
   /** Queue a backtest with this request (the form's, or a failed run's again). */
@@ -528,7 +586,12 @@ export class DraftTest {
   private async restore(draftId: string): Promise<void> {
     const found = await this.studio.jobs(draftId).catch(() => null);
     if (!found || this.draftId() !== draftId) return;
-    void this.resume(this.backtest, found.backtest);
+    if (found.backtest?.quick) {
+      this.quickInfo.set(found.backtest.quick);
+      void this.resume(this.quick, found.backtest);
+    } else {
+      void this.resume(this.backtest, found.backtest);
+    }
     void this.resume(this.labRun, found.lab_run);
   }
 
@@ -549,7 +612,7 @@ export class DraftTest {
     }
   }
 
-  private isOld(run: DraftRun<unknown, unknown>): boolean {
+  protected isOld(run: DraftRun<unknown, unknown>): boolean {
     const ran = run.rules();
     return ran !== null && ran !== this.rulesNow();
   }

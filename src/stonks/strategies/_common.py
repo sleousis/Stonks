@@ -325,6 +325,19 @@ class BarCache:
         its own stamp (see :func:`memo_scope`)."""
         return self if self._root is None else self._root
 
+    def history(self, ticker: str, interval: Interval) -> tuple[pd.DataFrame, SeriesAdjustment]:
+        """The whole cached series, raw and oldest first, with its adjustment
+        factors. It holds bars after any cutoff: index it only below
+        :meth:`visible_count`."""
+        series = self._get(ticker, interval)
+        return series.frame, series.adjustment
+
+    def visible_count(self, ticker: str, interval: Interval, as_of: Any) -> int:
+        """How many bars of :meth:`history` a decision on ``as_of`` may read:
+        the end of :meth:`last_n_bars`'s window."""
+        series = self._get(ticker, interval)
+        return self._limit(series, series.visible_end(as_of))
+
     def price_factor(self, ticker: str, interval: Interval, as_of: Any) -> float:
         """The back-adjustment factor of the last bar an adjusted read at
         ``as_of`` returns (1.0 without one). Adjusted rows are the raw rows

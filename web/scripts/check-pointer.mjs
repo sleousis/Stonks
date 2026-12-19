@@ -19,6 +19,8 @@ export const DRAGS = {
     'Drop a file: Add files in the attach menu, or paste.',
   'src/app/pages/connections/statement-import.page.ts':
     'Drop a CSV: the same box is a file field, so a press opens the file picker.',
+  'src/app/pages/studio/flow/limit-line.ts':
+    'Move a limit: the number field of the same condition just below, or the arrow keys on the line.',
   'src/app/pages/landing/order-flow/motion.ts':
     'No action: the picture leans toward the pointer as decoration.',
 };

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
-import type { BacktestResult, FlowNext } from '../../api/models';
+import type { BacktestResult, FlowNext, FlowTrade } from '../../api/models';
 import { formatMoney, formatNumber, formatPercent, toneClass } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -70,6 +70,8 @@ export function chartTime(timestamp: string, interval: string): string {
         [checks]="r.checks"
         [actions]="actions()"
         (act)="act.emit($event)"
+        [explains]="explains()"
+        (why)="why.emit($event)"
       >
         @if (noTrades(); as why) {
           <p lead>{{ why }}</p>
@@ -230,6 +232,9 @@ export class BacktestResultView {
   /** Next steps of a rule strategy's result the page can do, and the tapped one. */
   readonly actions = input<readonly FlowNext['code'][]>([]);
   readonly act = output<FlowNext['code']>();
+  /** A rule strategy's trades offer "Why did it buy this?" (REQ-FLOW-TRACE-2). */
+  readonly explains = input(false);
+  readonly why = output<FlowTrade>();
   protected readonly strategyName = (id: string) => strategyDisplayName(id);
 
   /** The API's trade count (older results carry none). */

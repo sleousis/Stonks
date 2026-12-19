@@ -167,3 +167,24 @@ fieldset.group {
 .danger {
   color: var(--down);
 }
+
+// What the block says on the day shown, in figures, under its sentence.
+.value-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.value-day {
+  color: var(--muted);
+  font-family: var(--font-figure);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.scope {
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}

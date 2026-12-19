@@ -127,6 +127,24 @@
   background: var(--accent-soft);
 }
 
+// "Why did it buy this?": the path keeps its ink edge, the rest steps back,
+// and the first block that said no wears the warning tone all round.
+.step.on-path .step-main {
+  border-color: var(--ink-2);
+}
+
+// Steps back by its ground and edge, never by opacity: its words keep their
+// contrast.
+.step.off-path .step-main {
+  border-color: var(--rule);
+  background: var(--sunk);
+}
+
+.step.said-no .step-main {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+
 // A block that does not reach Holdings, or is switched off, is greyed.
 .step[data-state='not_used'] .step-main,
 .step[data-state='off'] .step-main {
@@ -204,4 +222,9 @@
     stroke-width: 1.6;
     stroke-linecap: round;
   }
+}
+
+// What the block says on the day shown, under its sentence.
+.step-value {
+  margin-top: 2px;
 }

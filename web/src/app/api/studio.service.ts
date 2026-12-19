@@ -8,10 +8,13 @@ import {
   disableDraft,
   editDraftFlow,
   enableDraft,
+  estimateDraftTest,
+  fetchFlowValueNames,
   getBlockCatalogue,
   getDraft,
   getDraftChecks,
   getDraftFlow,
+  getFlowValues,
   getDraftJobs,
   getDraftTrialCheck,
   getStudioCapabilities,
@@ -21,6 +24,7 @@ import {
   listStudioTemplates,
   moveDraftPracticeEnd,
   openStudioFirstVisit,
+  quickTestDraft,
   registerDraft,
   startDraftBacktest,
   startDraftLabRun,
@@ -34,6 +38,9 @@ import type {
   DraftLabRunRequest,
   DraftUpdate,
   FlowEditRequest,
+  FlowValuesRequest,
+  QuickTestRequest,
+  FetchNamesRequest,
   ListDraftBacktestsData,
   ListDraftsData,
   SpecValidateRequest,
@@ -175,5 +182,33 @@ export class StudioService {
    */
   editFlow(draftId: string, body: FlowEditRequest) {
     return unwrap(editDraftFlow({ path: { draft_id: draftId }, body, headers: SILENT_HEADERS }));
+  }
+
+  /**
+   * What every block says for one stock up to one day (REQ-FLOW-LIVE-1).
+   * Silent: the values strip says what went wrong, and an edit never waits on it.
+   */
+  values(draftId: string, body: FlowValuesRequest) {
+    return unwrap(getFlowValues({ path: { draft_id: draftId }, body, headers: SILENT_HEADERS }));
+  }
+
+  /** Fetch the bars the block values lack, as the lab's data job (REQ-FLOW-LIVE-8). */
+  fetchNames(draftId: string, body: FetchNamesRequest) {
+    return unwrap(fetchFlowValueNames({ path: { draft_id: draftId }, body }));
+  }
+
+  /**
+   * A quick test (REQ-FLOW-TEST-1): the real backtest over up to 20 names
+   * Stonks picks from the lineage and 5 years up to the practice end.
+   */
+  quickTest(draftId: string, body: QuickTestRequest = {}) {
+    return unwrap(quickTestDraft({ path: { draft_id: draftId }, body }));
+  }
+
+  /** What a backtest with this body would cost before it starts (REQ-FLOW-LIMIT-2). */
+  estimateTest(draftId: string, body: DraftBacktestRequest) {
+    return unwrap(
+      estimateDraftTest({ path: { draft_id: draftId }, body, headers: SILENT_HEADERS }),
+    );
   }
 }
