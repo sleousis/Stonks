@@ -5,7 +5,13 @@ One row per market (the exchange part of the ticker, ``US`` in
 first year one was delisted, the first year of statements, the first year
 of statements stored live, and the first year of as-filed statements. All
 counted from the lake itself, never copied from a vendor page. The first
-day with stored analyst estimates is given too (REQ-LEAD-HIST-6).
+day with stored analyst estimates is given too (REQ-LEAD-HIST-6). The
+SEC's figures as filed (``filed_fact_versions``, REQ-LEAD-HIST-8) count as
+as-filed statements.
+
+Per delisting year since 2009, the US stocks delisted, those matched to
+their SEC number and those whose figures as filed are stored
+(REQ-LEAD-HIST-11, :mod:`stonks.ingest.sec_match`).
 """
 
 from __future__ import annotations
@@ -16,7 +22,9 @@ from typing import Any
 import pandas as pd
 from pydantic import BaseModel, Field
 
-__all__ = ["HistoryCoverage", "MarketHistoryRow", "history_coverage"]
+from stonks.ingest.sec_match import delisted_match_by_year
+
+__all__ = ["DelistedMatchRow", "HistoryCoverage", "MarketHistoryRow", "history_coverage"]
 
 _STATEMENT_TABLES = ("income_statement", "balance_sheet", "cash_flow_statement")
 #: The market of a ticker: the part after its last dot (``US`` when none).
@@ -41,10 +49,23 @@ class MarketHistoryRow(BaseModel):
     first_as_filed_year: int | None = None
 
 
+class DelistedMatchRow(BaseModel):
+    """US stocks delisted in one year (REQ-LEAD-HIST-11)."""
+
+    year: int
+    delisted: int
+    #: Those with their SEC number stored, so EDGAR can be read for them.
+    matched: int
+    #: Those with figures as filed stored.
+    loaded: int
+
+
 class HistoryCoverage(BaseModel):
     markets: list[MarketHistoryRow] = Field(default_factory=list)
     #: The first day Stonks stored analyst estimates (null: none yet).
     first_estimate_day: date | None = None
+    #: Per delisting year since 2009, US stocks matched to the SEC.
+    delisted_us: list[DelistedMatchRow] = Field(default_factory=list)
 
 
 def _market(col: str) -> str:
@@ -104,7 +125,16 @@ def history_coverage(lake: Any, *, bar_index_ready: bool = False) -> HistoryCove
         )
 
     live, filed = graded("seen_live"), graded("as_filed")
-    markets = sorted({*prices, *delisted, *statements})
+    sec = _years(
+        lake,
+        f"SELECT {_market('ticker')} AS market, COUNT(DISTINCT ticker) AS n,"
+        " MIN(year(filing_date)) AS y FROM filed_fact_versions GROUP BY 1",
+    )
+    for market, (n, year) in sec.items():
+        known = filed.get(market, (0, None))[1]
+        first = year if known is None or (year is not None and year < known) else known
+        filed[market] = (n, first)
+    markets = sorted({*prices, *delisted, *statements, *filed})
     rows = [
         MarketHistoryRow(
             market=m,
@@ -119,4 +149,10 @@ def history_coverage(lake: Any, *, bar_index_ready: bool = False) -> HistoryCove
         for m in markets
     ]
     first = lake.first_estimate_seen() if hasattr(lake, "first_estimate_seen") else None
-    return HistoryCoverage(markets=rows, first_estimate_day=first.date() if first else None)
+    matches = [
+        DelistedMatchRow(year=m.year, delisted=m.delisted, matched=m.matched, loaded=m.loaded)
+        for m in delisted_match_by_year(lake)
+    ]
+    return HistoryCoverage(
+        markets=rows, first_estimate_day=first.date() if first else None, delisted_us=matches
+    )

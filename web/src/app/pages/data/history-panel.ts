@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, resource } from '
 
 import type { HistoryCoverage } from '../../api/models';
 import { MarketService } from '../../api/market.service';
-import { MISSING, formatDate, formatNumber } from '../../core/format/format';
+import { MISSING, formatDate, formatNumber, formatPercent } from '../../core/format/format';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ErrorState } from '../../shared/ui/states';
 
@@ -11,12 +11,18 @@ export function yearCell(year: number | null | undefined): string {
   return year == null ? MISSING : String(year);
 }
 
+/** A part of a whole as a percent, or a dash for an empty whole. */
+export function shareCell(part: number, whole: number): string {
+  return whole ? formatPercent(part / whole, { digits: 0 }) : MISSING;
+}
+
 /**
  * How far back the stored history goes per market (REQ-LEAD-HIST-7):
  * prices, delisted names, statements, statements stored live and
  * statements read from the filing itself, counted from the lake. Also the
- * first day with stored analyst estimates (REQ-LEAD-HIST-6). Hidden until
- * the lake holds prices.
+ * first day with stored analyst estimates (REQ-LEAD-HIST-6), and per year
+ * the share of delisted US companies matched to their SEC number and
+ * loaded (REQ-LEAD-HIST-11). Hidden until the lake holds prices.
  */
 @Component({
   selector: 'app-history-panel',
@@ -75,6 +81,44 @@ export function yearCell(year: number | null | undefined): string {
                   | t
               }}
             </p>
+            @if (h.delisted_us?.length) {
+              <h3 class="sub" id="history-delisted-title">
+                {{ 'US companies that were delisted, matched to their SEC filings' | t }}
+              </h3>
+              <div
+                class="scroll"
+                tabindex="0"
+                role="region"
+                aria-labelledby="history-delisted-title"
+              >
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'Year delisted' | t }}</th>
+                      <th scope="col" class="right">{{ 'Companies' | t }}</th>
+                      <th scope="col" class="right">{{ 'Matched' | t }}</th>
+                      <th scope="col" class="right">{{ 'Figures loaded' | t }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (d of h.delisted_us ?? []; track d.year) {
+                      <tr>
+                        <th scope="row" class="num">{{ d.year }}</th>
+                        <td class="num right">{{ count(d.delisted) }}</td>
+                        <td class="num right">{{ share(d.matched, d.delisted) }}</td>
+                        <td class="num right">{{ share(d.loaded, d.delisted) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <p class="note">
+                {{
+                  'A company that is gone is matched by the SEC number kept with its details, never by its ticker, which a later company may reuse.'
+                    | t
+                }}
+              </p>
+            }
             <p class="note">
               @if (h.first_estimate_day; as day) {
                 {{ 'Analyst estimates are kept from {day}.' | t: { day: date(day) } }}
@@ -112,6 +156,12 @@ export function yearCell(year: number | null | undefined): string {
     .right {
       text-align: right;
     }
+    .sub {
+      margin: 1.25rem 0 0.5rem;
+      font-size: var(--text-sm);
+      font-weight: var(--weight-semibold);
+      color: var(--ink-2);
+    }
     .note {
       margin: 0.5rem 0 0;
       font-size: var(--text-body);
@@ -132,6 +182,10 @@ export class HistoryPanel {
 
   protected count(n: number | null | undefined): string {
     return formatNumber(n ?? 0, { digits: 0 });
+  }
+
+  protected share(part: number, whole: number): string {
+    return shareCell(part, whole);
   }
 
   protected date(d: string): string {

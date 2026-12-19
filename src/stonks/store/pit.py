@@ -166,6 +166,7 @@ _READERS: Mapping[str, str] = {
     "get_corporate_filings": "get_corporate_filings",
     "get_institutional_holdings": "get_institutional_holdings",
     "get_filed_facts": "get_filed_facts",
+    "statement_sources": "get_statement_versions",
     "get_earnings_calendar": "get_earnings_calendar",
     "get_analyst_forecasts": "get_analyst_forecast_versions",
     "members_as_of": "members_between",
@@ -321,7 +322,8 @@ class PointInTimeLake:
         if self._versioned():
             full = self._versions(statement, ticker, missing_filing_lag_days, True)
             filed = _on_or_before(pd.Series(full["available_date"]), self._filed_by)
-            return known_versions(full, self._reach, filed).drop(columns=[GRADE], errors="ignore")
+            known = known_versions(full, self._reach, filed).drop(columns=[GRADE], errors="ignore")
+            return self._with_sec(statement, ticker, known)
         full = self._cached(
             ("statement_history", statement, ticker, missing_filing_lag_days),
             lambda: self._lake.get_statement_history(
@@ -342,17 +344,88 @@ class PointInTimeLake:
         """Rows filed before the decision day: a filing is used from the
         day after it (BE-22). Each period reads the version known then."""
         if self._versioned():
-            full = self._versions(table, ticker, 90, False)
-            filed = self._filed(full)
-            picked = known_versions(full, self._reach, filed).drop(
-                columns=["available_date", GRADE], errors="ignore"
-            )
+            picked, _ = self._merged_statement(table, ticker, with_sources=False)
+            return picked
+        full = self._cached((table, ticker), lambda: getattr(self._lake, f"get_{table}")(ticker))
+        return _rows(full, self._filed(full))
+
+    def _merged_statement(
+        self, table: str, ticker: str, *, with_sources: bool
+    ) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+        """The vendor's rows known at the decision with the SEC's figures as
+        filed in place of its values (REQ-LEAD-HIST-12), and, ``with_sources``,
+        where each value came from."""
+        from stonks.store.statement_sources import overlay_sec_figures, sec_figures
+
+        full = self._versions(table, ticker, 90, False)
+        known = known_versions(full, self._reach, self._filed(full))
+        grades = pd.Series(known[GRADE]) if GRADE in known.columns else None
+        picked = known.drop(columns=["available_date", GRADE], errors="ignore")
+        facts = self._sec_facts(ticker)
+        figures = sec_figures(facts, table, picked.columns) if facts is not None else pd.DataFrame()
+        if figures.empty and not with_sources:
             picked = picked.sort_values(
                 ["period_end", "frequency"], ascending=[False, True], kind="stable"
             )
-            return picked.reset_index(drop=True)
-        full = self._cached((table, ticker), lambda: getattr(self._lake, f"get_{table}")(ticker))
-        return _rows(full, self._filed(full))
+            return picked.reset_index(drop=True), None
+        return overlay_sec_figures(
+            picked,
+            figures,
+            ticker=ticker,
+            vendor_grades=grades,
+            with_sources=with_sources,
+        )
+
+    def _with_sec(self, table: str, ticker: str, rows: pd.DataFrame) -> pd.DataFrame:
+        """``rows`` of the statement history with the SEC's figures as filed
+        in place (REQ-LEAD-HIST-12), oldest period first as the history
+        reads. A period only the SEC has is available from the day after
+        its filing, as any filing is (BE-22)."""
+        from stonks.store.statement_sources import overlay_sec_figures, sec_figures
+
+        facts = self._sec_facts(ticker)
+        if facts is None:
+            return rows
+        figures = sec_figures(facts, table, rows.columns)
+        if figures.empty:
+            return rows
+        merged, _ = overlay_sec_figures(rows, figures, ticker=ticker, with_sources=False)
+        if "available_date" in merged.columns:
+            missing = pd.Series(merged["available_date"]).isna()
+            if bool(missing.any()):
+                filed = pd.to_datetime(merged.loc[missing, "filing_date"]) + pd.Timedelta(days=1)
+                merged.loc[missing, "available_date"] = [d.date() for d in filed]
+        if "statement" in merged.columns:
+            merged["statement"] = merged["statement"].fillna(table)
+        return merged.sort_values(["period_end", "frequency"], kind="stable").reset_index(drop=True)
+
+    def _sec_facts(self, ticker: str) -> pd.DataFrame | None:
+        """``ticker``'s figures as filed known at the decision, or ``None``
+        for a non-US name or a lake that holds none."""
+        base, dot, suffix = ticker.rpartition(".")
+        if dot and base and suffix.upper() != "US":
+            return None
+        if not callable(getattr(self._lake, "get_filed_facts", None)):
+            return None
+
+        def any_stored() -> bool:
+            try:
+                return not self._lake.sql("SELECT 1 FROM filed_fact_versions LIMIT 1").empty
+            except Exception:  # an old lake without the table
+                return False
+
+        if not self._cached(("filed_facts_any",), any_stored):
+            return None
+        facts = self._read_get_filed_facts([ticker])
+        return None if facts.empty else facts
+
+    def _read_statement_sources(self, table: str, ticker: str) -> pd.DataFrame:
+        """Where each value of ``ticker``'s ``table`` a decision reads came
+        from (REQ-LEAD-HIST-12): per period, frequency and line item, the
+        source (``sec`` or ``vendor``), the filing's accession number (SEC
+        only), its filing date and its evidence grade."""
+        _, sources = self._merged_statement(table, ticker, with_sources=True)
+        return sources if sources is not None else pd.DataFrame()
 
     def _filed(self, frame: pd.DataFrame) -> pd.Series:
         """Rows filed before the decision day whose period has ended by it:

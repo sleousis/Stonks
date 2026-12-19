@@ -1858,6 +1858,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `end` | date | yes |  |
 | `equity` | list[[EquityPoint](#equitypoint)] | yes |  |
 | `es_95` | number \| null | no |  |
+| `evidence` | [EvidenceView](#evidenceview) \| null | no |  |
 | `final_return` | number \| null | yes |  |
 | `fitness` | number \| null | no |  |
 | `interval` | string | yes |  |
@@ -3237,6 +3238,17 @@ What stops the account being deleted now (empty and false: nothing) and what a d
 | `portfolios` | list[[PortfolioBlockerView](#portfolioblockerview)] | yes |  |
 | `stays_at_broker` | list[[StayingPositionView](#stayingpositionview)] | yes |  |
 
+### DelistedMatchRow
+
+US stocks delisted in one year (REQ-LEAD-HIST-11).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `delisted` | integer | yes |  |
+| `loaded` | integer | yes |  |
+| `matched` | integer | yes |  |
+| `year` | integer | yes |  |
+
 ### DemoPointView
 
 | Field | Type | Required | Description |
@@ -4121,6 +4133,7 @@ How point in time the data behind a result is, per year (REQ-LEAD-HIST-2 to -4, 
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `by_table` | dict[str, list[[YearCoverageView](#yearcoverageview)]] | no |  |
 | `coverage` | list[[YearCoverageView](#yearcoverageview)] | no |  |
 | `estimates` | list[[YearGradesView](#yeargradesview)] | no |  |
 | `non_us` | [NonUsNoteView](#nonusnoteview) \| null | no |  |
@@ -4965,6 +4978,7 @@ A ticker the reader's portfolios hold.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `delisted_us` | list[[DelistedMatchRow](#delistedmatchrow)] | no |  |
 | `first_estimate_day` | date \| null | no |  |
 | `markets` | list[[MarketHistoryRow](#markethistoryrow)] | no |  |
 
@@ -5188,7 +5202,7 @@ A bar run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what
 | `indicators` | list[string] | no |  |
 | `interval` | string \| null | no |  |
 | `intraday_since` | date \| null | no |  |
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "statement_audit" | yes |  |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "statement_audit" \| "estimates" | yes |  |
 | `markets` | list[string] | no |  |
 | `pairs` | list[string] | no |  |
 | `reason` | string \| null | no | Why, kept in the audit log. Required when a person asks, 422 without it. |
@@ -8894,6 +8908,7 @@ The BL-37 data preflight of a lab run. A run only starts with no errors, so a re
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `evidence` | [EvidenceView](#evidenceview) \| null | no |  |
 | `issues` | list[[PreflightIssueView](#preflightissueview)] | yes |  |
 | `ok` | boolean | yes |  |
 | `skipped` | boolean | yes |  |

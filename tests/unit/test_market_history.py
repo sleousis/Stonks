@@ -99,3 +99,45 @@ def test_one_row_per_market_counted_from_the_lake(lake):
 def test_an_empty_lake_has_no_rows(lake):
     out = history_coverage(lake)
     assert out.markets == [] and out.first_estimate_day is None
+
+
+def _filed_fact(lake, ticker, filed):
+    lake.con.execute(
+        "INSERT INTO filed_fact_versions (ticker, issuer_cik, line_item, concept, unit,"
+        " period_end, form, accession_number, filing_date, known_at, known_at_basis, value,"
+        " source, natural_key) VALUES (?, '0000000001', 'revenue', 'us-gaap:Revenues', 'USD',"
+        " ?, '10-K', ?, ?, ?, 'acceptance', 1.0, 'edgar', ?)",
+        [ticker, date(filed.year - 1, 12, 31), f"a-{ticker}", filed, filed, f"k-{ticker}"],
+    )
+
+
+def test_figures_read_from_sec_filings_count_as_filed(lake):
+    """REQ-LEAD-HIST-7: the SEC's figures as filed (REQ-LEAD-HIST-8) give
+    the first as-filed year of their market."""
+    _prices(lake, "A.US", date(2001, 1, 2))
+    _filed_fact(lake, "A.US", date(2010, 2, 1))
+    [us] = history_coverage(lake).markets
+    assert us.first_as_filed_year == 2010
+
+
+def test_delisted_us_names_matched_per_year(lake):
+    """REQ-LEAD-HIST-11: per delisting year, the share matched to an SEC
+    number and the share loaded."""
+    lake.upsert_instrument_profile(
+        pd.DataFrame(
+            [
+                {
+                    "id": "OLD.US",
+                    "is_delisted": True,
+                    "delisted_date": date(2012, 5, 1),
+                    "cik": "320193",
+                },
+                {"id": "GONE.US", "is_delisted": True, "delisted_date": date(2012, 9, 1)},
+            ]
+        )
+    )
+    _filed_fact(lake, "OLD.US", date(2011, 2, 1))
+    view = history_coverage(lake)
+    assert [r.model_dump() for r in view.delisted_us] == [
+        {"year": 2012, "delisted": 2, "matched": 1, "loaded": 1}
+    ]

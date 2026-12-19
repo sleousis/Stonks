@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 
 import type { HistoryCoverage } from '../../api/models';
 import { MarketService } from '../../api/market.service';
-import { HistoryPanel, yearCell } from './history-panel';
+import { HistoryPanel, shareCell, yearCell } from './history-panel';
 
 const FULL: HistoryCoverage = {
   markets: [
@@ -53,6 +53,20 @@ describe('HistoryPanel', () => {
   it('says when no estimates are kept yet', async () => {
     const el = await render({ ...FULL, first_estimate_day: null });
     expect(el.textContent).toContain('No analyst estimates are kept yet.');
+  });
+
+  it('shows the share of delisted US companies matched and loaded per year', async () => {
+    expect(shareCell(1, 4)).toBe('25%');
+    expect(shareCell(0, 0)).toBe('–');
+    const el = await render({
+      ...FULL,
+      delisted_us: [{ year: 2012, delisted: 4, matched: 3, loaded: 1 }],
+    });
+    const rows = [...el.querySelectorAll('tbody tr')].map((r) => r.textContent!);
+    expect(rows[1]).toContain('2012');
+    expect(rows[1]).toContain('75%');
+    expect(rows[1]).toContain('25%');
+    expect(el.textContent).toContain('matched to their SEC filings');
   });
 
   it('stays hidden while the lake holds no prices', async () => {

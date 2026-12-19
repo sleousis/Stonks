@@ -223,3 +223,144 @@ def test_a_delisted_name_counts_only_in_years_it_traded():
     rows = factor_coverage(scores, {"D.US"}, present)
     assert rows == [YearCoverage(2020, 1, 1, 1, 1), YearCoverage(2021, 1, 1, 0, 0)]
     assert not any(r.warn for r in rows)
+
+
+def _balance(lake, ticker, period_end, filing_date, known_at):
+    lake.upsert_balance_sheet(
+        pd.DataFrame(
+            [
+                {
+                    "ticker": ticker,
+                    "period_end": period_end,
+                    "frequency": "A",
+                    "filing_date": filing_date,
+                    "total_assets": 1.0,
+                }
+            ]
+        ),
+        known_at=known_at,
+    )
+
+
+def test_coverage_is_counted_per_statement_table(lake):
+    """REQ-LEAD-HIST-3: each input the result reads is counted on its own,
+    so a gap in one table is not hidden by another."""
+    for t in ("A.US", "D.US"):
+        _bars(lake, t, "2023-01-02", "2023-12-29")
+    lake.upsert_instrument_profile(
+        pd.DataFrame([{"id": "D.US", "is_delisted": True, "delisted_date": date(2024, 1, 1)}])
+    )
+    for t in ("A.US", "D.US"):
+        _statement(lake, t, date(2022, 12, 31), date(2023, 2, 20), datetime(2023, 2, 21))
+    _balance(lake, "A.US", date(2022, 12, 31), date(2023, 2, 20), datetime(2023, 2, 21))
+    report = evidence_report(
+        lake,
+        ["A.US", "D.US"],
+        date(2023, 1, 1),
+        date(2023, 12, 31),
+        tables=("income_statement", "balance_sheet"),
+    )
+    assert report.by_table == {
+        "income_statement": [YearCoverage(2023, 1, 1, 1, 1)],
+        "balance_sheet": [YearCoverage(2023, 1, 1, 1, 0)],
+    }
+    assert report.short_tables() == {"balance_sheet": [2023]}
+    assert report.to_dict()["by_table"]["balance_sheet"][0]["warn"] is True
+
+
+def test_the_preflight_names_the_table_with_the_delisted_gap(lake):
+    from stonks.backtest.costs import CostModelSettings
+    from stonks.lab.dataset import LabDataset
+    from stonks.lab.preflight import run_preflight
+
+    for t in ("A.US", "D.US"):
+        _bars(lake, t, "2023-01-02", "2023-12-29")
+    lake.upsert_instrument_profile(
+        pd.DataFrame([{"id": "D.US", "is_delisted": True, "delisted_date": date(2024, 1, 1)}])
+    )
+    for t in ("A.US", "D.US"):
+        _statement(lake, t, date(2022, 12, 31), date(2023, 2, 20), datetime(2023, 2, 21))
+    _balance(lake, "A.US", date(2022, 12, 31), date(2023, 2, 20), datetime(2023, 2, 21))
+    ds = LabDataset(
+        lake=lake,
+        universe=["A.US", "D.US"],
+        start=date(2023, 1, 1),
+        end=date(2023, 12, 29),
+        costs=CostModelSettings.model_validate({"default": {"fee_bps": 1.0}}),
+        benchmark="none",
+    )
+    report = run_preflight(ds, _ReadsStatements())
+    issues = {i.code: i for i in report.issues}
+    assert "balance sheet" in issues["delisted_coverage"].message
+    assert issues["delisted_coverage"].details["tables"] == {"balance_sheet": [2023]}
+
+
+def test_a_lab_result_always_carries_the_mix(lake):
+    """REQ-LEAD-HIST-2: the per-year mix is shown even when every year is
+    point in time, so a reader sees it is clean."""
+    from stonks.backtest.costs import CostModelSettings
+    from stonks.lab.dataset import LabDataset
+    from stonks.lab.preflight import run_preflight
+
+    _bars(lake, "A.US", "2023-01-02", "2023-12-29")
+    _statement(lake, "A.US", date(2022, 12, 31), date(2023, 2, 20), datetime(2023, 2, 21))
+    ds = LabDataset(
+        lake=lake,
+        universe=["A.US"],
+        start=date(2023, 1, 1),
+        end=date(2023, 12, 29),
+        costs=CostModelSettings.model_validate({"default": {"fee_bps": 1.0}}),
+        benchmark="none",
+    )
+    report = run_preflight(ds, _ReadsStatements())
+    assert "not_point_in_time" not in {i.code for i in report.issues}
+    assert report.evidence is not None
+    assert report.evidence["sentence"] == "Every year is point in time."
+    assert report.evidence["statements"] == [
+        {"year": 2023, "counts": {"seen_live": 1}, "total": 1, "point_in_time": True}
+    ]
+    assert report.to_dict()["evidence"]["sentence"] == "Every year is point in time."
+    # nothing read from statements: no evidence at all
+    assert run_preflight(ds, object()).evidence is None
+
+
+def test_strategy_evidence_for_any_backtest(lake):
+    from stonks.lab.evidence import strategy_evidence
+
+    _bars(lake, "A.US", "2023-01-02", "2023-12-29")
+    _statement(lake, "A.US", date(2022, 12, 31), date(2023, 2, 20), datetime(2026, 12, 1))
+    found = strategy_evidence(
+        lake, _ReadsStatements(), None, ["A.US"], date(2023, 1, 1), date(2023, 12, 29)
+    )
+    assert found is not None
+    assert found["sentence"].startswith("Not point in time: statements in 2023")
+    assert (
+        strategy_evidence(lake, object(), None, ["A.US"], date(2023, 1, 1), date(2023, 12, 29))
+        is None
+    )
+
+
+def test_a_strategy_reading_sector_labels_gets_them_graded(lake):
+    from stonks.lab.evidence import strategy_evidence
+
+    class _ReadsSectors:
+        data_tables = ("instrument_sector_versions",)
+
+    lake.con.execute(
+        "INSERT INTO instrument_sector_versions VALUES"
+        " ('A.US', 'Tech', NULL, TIMESTAMP '1970-01-01')"
+    )
+    found = strategy_evidence(
+        lake, _ReadsSectors(), None, ["A.US"], date(2023, 1, 1), date(2023, 12, 31)
+    )
+    assert found is not None
+    assert found["sectors"] == [
+        {"year": 2023, "counts": {"date_assumed": 1}, "total": 1, "point_in_time": False}
+    ]
+    assert "sector labels in 2023" in found["sentence"]
+
+
+def test_quant_value_declares_what_it_reads():
+    from stonks.strategies.examples.quant_value import QuantValue
+
+    assert {"income_statement", "instrument_sector_versions"} <= set(QuantValue.data_tables)

@@ -172,3 +172,11 @@ def test_audit_filed_facts_compares_with_the_sec_data_set(tmp_path, monkeypatch)
         ["audit", "filed-facts", "--data-set", str(data_set), "--min-match-rate", "0.6"],
     )
     assert passing.exit_code == 0, passing.output
+
+    # the fixed sample (one active company here) reads its five line items only,
+    # so the EPS miss is left out
+    sampled = CliRunner().invoke(
+        app, ["audit", "filed-facts", "--data-set", str(data_set), "--sample"]
+    )
+    assert "sample: 1 active and 0 delisted (50 delisted short)" in sampled.output
+    assert "EarningsPerShareDiluted" not in sampled.output

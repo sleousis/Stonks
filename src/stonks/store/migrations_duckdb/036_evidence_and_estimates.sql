@@ -1,6 +1,6 @@
--- two-way: the version before ignores the new column and table.
+-- two-way: the version before ignores the new columns and tables.
 -- Evidence grades on statement versions and stored analyst estimates
--- (REQ-LEAD-HIST-1 and REQ-LEAD-HIST-5, principle P12).
+-- (REQ-LEAD-HIST-1, -5 and -6, principle P12).
 --
 -- evidence_grade says how far a statement version can be trusted
 -- (store/evidence.py): as_filed (read from the filing itself), seen_live
@@ -41,3 +41,12 @@ UPDATE cash_flow_statement_versions SET evidence_grade = CASE
 CREATE TABLE analyst_forecasts_versions AS
     SELECT *, CAST(NULL AS TIMESTAMP) AS known_at FROM analyst_forecasts WHERE FALSE;
 ALTER TABLE analyst_forecasts_versions ALTER COLUMN known_at SET NOT NULL;
+
+-- estimate_refreshes: when Stonks last asked the vendor for a ticker's
+-- estimates (REQ-LEAD-HIST-6). A refresh that changes nothing adds no
+-- version, so the versions alone cannot say when a name was last asked.
+-- The weekly refresh takes the names asked longest ago first.
+CREATE TABLE estimate_refreshes (
+    ticker       VARCHAR   PRIMARY KEY,
+    refreshed_at TIMESTAMP NOT NULL
+);

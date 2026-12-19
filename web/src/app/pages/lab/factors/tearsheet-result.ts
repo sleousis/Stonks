@@ -17,7 +17,7 @@ import { ResearchOnly } from '../../../shared/ui/research-only';
 import { StatTile } from '../../../shared/ui/stat-tile';
 import { directionText, divergingColor, maxMagnitude } from './factor-requests';
 import { ValueText } from '../../../shared/ui/value-text';
-import { EvidenceSection } from './evidence-section';
+import { EvidenceSection } from '../../../shared/lab-results/evidence-section';
 
 export const MONTHS = [
   'Jan',

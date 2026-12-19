@@ -36,12 +36,14 @@ from typing import Any
 import pandas as pd
 
 from stonks.core.interval import Interval
+from stonks.logging import get_logger
 from stonks.store.evidence import EVIDENCE_GRADES, POINT_IN_TIME_GRADES, evidence_grade
 
 __all__ = [
     "DELISTED_GAP_POINTS",
     "ESTIMATE_TABLES",
     "POINT_IN_TIME_SHARE",
+    "SECTOR_TABLES",
     "STATEMENT_TABLES",
     "EvidenceReport",
     "NonUsNote",
@@ -50,13 +52,18 @@ __all__ = [
     "evidence_issues",
     "evidence_report",
     "factor_coverage",
+    "issues_of",
     "member_coverage",
     "reads_evidence",
+    "strategy_evidence",
+    "strategy_report",
     "years_text",
 ]
 
 STATEMENT_TABLES: tuple[str, ...] = ("income_statement", "balance_sheet", "cash_flow_statement")
 ESTIMATE_TABLES: tuple[str, ...] = ("analyst_forecasts",)
+#: A strategy that declares one of these reads sector labels.
+SECTOR_TABLES: tuple[str, ...] = ("instrument_sector_versions", "instrument_sectors")
 #: A year is point in time when at least this share of its values is.
 POINT_IN_TIME_SHARE = 0.95
 #: Warn when the delisted names with a value trail the active ones by more.
@@ -65,6 +72,8 @@ DELISTED_GAP_POINTS = 10.0
 #: this many days before the year's end (an annual report lasts a year).
 _VALUE_REACH_DAYS = 400
 _EPOCH = datetime(1971, 1, 1)
+
+_log = get_logger("stonks.lab.evidence")
 
 
 @dataclass(frozen=True)
@@ -183,6 +192,17 @@ class EvidenceReport:
     #: Members with a statement value per year (empty without statements).
     coverage: list[YearCoverage] = field(default_factory=list)
     non_us: NonUsNote | None = None
+    #: The same count per statement table read, so a gap in one input is
+    #: not hidden by another (REQ-LEAD-HIST-3).
+    by_table: dict[str, list[YearCoverage]] = field(default_factory=dict)
+
+    def short_tables(self) -> dict[str, list[int]]:
+        """Per table, the years its delisted names trail by too much."""
+        out: dict[str, list[int]] = {}
+        for table, rows in self.by_table.items():
+            if years := [c.year for c in rows if c.warn]:
+                out[table] = years
+        return out
 
     def bad_years(self, kind: str) -> list[int]:
         grades: list[YearGrades] = getattr(self, kind)
@@ -216,7 +236,16 @@ class EvidenceReport:
             "estimates": [g.to_dict() for g in self.estimates],
             "coverage": [c.to_dict() for c in self.coverage],
             "non_us": self.non_us.to_dict() if self.non_us else None,
+            "by_table": {t: [c.to_dict() for c in rows] for t, rows in self.by_table.items()},
         }
+
+
+#: Statement tables in words, for messages.
+_TABLE_WORDS: dict[str, str] = {
+    "income_statement": "income statement",
+    "balance_sheet": "balance sheet",
+    "cash_flow_statement": "cash flow statement",
+}
 
 
 def years_text(years: Sequence[int]) -> str:
@@ -451,14 +480,18 @@ def evidence_report(
         inside = pd.DataFrame(rows.loc[[d >= first_day for d in rows["public"]]])
         report.statements = _year_grades((d.year for d in inside["public"]), inside["grade"])
         has_value: dict[str, set[int]] = {}
-        for ticker, public in zip(rows["ticker"], rows["public"], strict=True):
+        per_table: dict[str, dict[str, set[int]]] = {t: {} for t in STATEMENT_TABLES if t in read}
+        for table, ticker, public in zip(rows["tbl"], rows["ticker"], rows["public"], strict=True):
             reach = public + timedelta(days=_VALUE_REACH_DAYS)
-            has_value.setdefault(str(ticker), set()).update(
-                y for y in years if public <= date(y, 12, 31) and reach >= date(y, 1, 1)
-            )
+            valued = {y for y in years if public <= date(y, 12, 31) and reach >= date(y, 1, 1)}
+            has_value.setdefault(str(ticker), set()).update(valued)
+            per_table[str(table)].setdefault(str(ticker), set()).update(valued)
         member_years = _member_years(lake, names, start, end)
         delisted = set(lake.delisted_tickers(names))
         report.coverage = member_coverage(member_years, has_value, delisted)
+        report.by_table = {
+            t: member_coverage(member_years, valued, delisted) for t, valued in per_table.items()
+        }
         report.non_us = _non_us(lake, names, rows)
     if read & set(ESTIMATE_TABLES):
         report.estimates = _estimate_grades(lake, names, years)
@@ -483,7 +516,11 @@ def evidence_issues(
     read = tuple(tables)
     if not (reads_evidence(read) or sectors):
         return []
-    report = evidence_report(lake, tickers, start, end, tables=read, sectors=sectors)
+    return issues_of(evidence_report(lake, tickers, start, end, tables=read, sectors=sectors))
+
+
+def issues_of(report: EvidenceReport) -> list[tuple[str, str, dict[str, Any]]]:
+    """The warnings of one :class:`EvidenceReport` (:func:`evidence_issues`)."""
     out: list[tuple[str, str, dict[str, Any]]] = []
     if report.not_point_in_time:
         details: dict[str, Any] = {}
@@ -493,15 +530,24 @@ def evidence_issues(
             details["sector_labels"] = [g.describe() for g in report.sectors]
         out.append(("not_point_in_time", report.sentence(), details))
     short = [c for c in report.coverage if c.warn]
-    if short:
-        years = years_text([c.year for c in short])
+    tables_short = report.short_tables()
+    if short or tables_short:
+        where = (
+            ", ".join(
+                f"{_TABLE_WORDS.get(t, t)} in {years_text(ys)}" for t, ys in tables_short.items()
+            )
+            or f"statements in {years_text([c.year for c in short])}"
+        )
         out.append(
             (
                 "delisted_coverage",
-                f"In {years} fewer delisted names have statements than active ones, by more "
-                f"than {DELISTED_GAP_POINTS:.0f} points. Names that later failed are then "
+                f"Fewer delisted names have values than active ones, by more than "
+                f"{DELISTED_GAP_POINTS:.0f} points: {where}. Names that later failed are then "
                 "missing from the ranking, so the result looks better than it should.",
-                {"years": [c.describe() for c in short]},
+                {
+                    "years": [c.describe() for c in short],
+                    "tables": tables_short,
+                },
             )
         )
     if report.non_us is not None:
@@ -518,3 +564,44 @@ def evidence_issues(
             )
         )
     return out
+
+
+def strategy_evidence(
+    lake: Any,
+    strategy: Any,
+    params: Mapping[str, Any] | None,
+    tickers: Sequence[str],
+    start: date,
+    end: date,
+) -> dict[str, Any] | None:
+    """The evidence report (:meth:`EvidenceReport.to_dict`) of any result of
+    ``strategy`` over ``tickers``: lab runs, backtests, Studio drafts and
+    tear sheets (REQ-LEAD-HIST-2, -3). ``None`` when the strategy reads
+    no statements, estimates or sector labels (its ``data_tables``), or when the
+    lake cannot say: the evidence never stops a result."""
+    report = strategy_report(lake, strategy, params, tickers, start, end)
+    return report.to_dict() if report is not None else None
+
+
+def strategy_report(
+    lake: Any,
+    strategy: Any,
+    params: Mapping[str, Any] | None,
+    tickers: Sequence[str],
+    start: date,
+    end: date,
+) -> EvidenceReport | None:
+    """:func:`strategy_evidence` as the report itself."""
+    from stonks.lab.manifest import strategy_data_tables
+
+    if strategy is None:
+        return None
+    tables = strategy_data_tables(strategy, params)
+    sectors = bool(set(tables) & set(SECTOR_TABLES))
+    if not (reads_evidence(tables) or sectors):
+        return None
+    try:
+        return evidence_report(lake, tickers, start, end, tables=tables, sectors=sectors)
+    except Exception as exc:  # a lake without these tables: the result goes on
+        _log.warning("lab.evidence.failed", error=str(exc))
+        return None

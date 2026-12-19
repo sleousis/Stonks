@@ -85,7 +85,7 @@ class JobConfig(BaseModel):
     #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
-    #: ``pnl_agreement``, ``ingest_funds``, ``slo_report``,
+    #: ``pnl_agreement``, ``ingest_funds``, ``estimates_refresh``, ``slo_report``,
     #: ``notification_digest``).
     action: str
     trigger: TriggerConfig
@@ -169,6 +169,9 @@ def default_jobs() -> list[JobConfig]:
     ``ingest_funds`` (Saturday 04:30 UTC) refreshes the holdings list of
     every fund held in any portfolio, so look-through never rests on an old
     list. It skips on the free EODHD plan, which has no lists.
+    ``estimates_refresh`` (05:30 UTC) refreshes the analyst estimates of
+    the index stocks not refreshed within a week, within a share of the
+    day's vendor calls (REQ-LEAD-HIST-6). It skips on the free EODHD plan.
     ``slo_report`` (08:30 UTC) warns the admins of a spent error budget and
     sends the service level results once a week.
     ``controls_review`` (Monday 08:00 UTC) reminds the admins of the
@@ -526,6 +529,15 @@ def default_jobs() -> list[JobConfig]:
             name="ingest_funds",
             action="ingest_funds",
             trigger=DailyTriggerConfig(at=time(4, 30), weekdays=[5]),
+            params={"source": "eodhd"},
+            retries=3,
+        ),
+        # REQ-LEAD-HIST-6: estimates are point in time only from the day they
+        # are stored, so every index stock is asked again at least weekly.
+        JobConfig(
+            name="estimates_refresh",
+            action="estimates_refresh",
+            trigger=DailyTriggerConfig(at=time(5, 30)),
             params={"source": "eodhd"},
             retries=3,
         ),

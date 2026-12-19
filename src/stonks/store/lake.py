@@ -3456,6 +3456,29 @@ class DuckDBLake:
         row = self.con.execute("SELECT MIN(known_at) FROM analyst_forecasts_versions").fetchone()
         return row[0] if row and row[0] is not None else None
 
+    def record_estimate_refreshes(self, tickers: Sequence[str], at: datetime) -> None:
+        """Note that the vendor was asked for ``tickers``' estimates at ``at``
+        (naive UTC), whether or not they changed (REQ-LEAD-HIST-6)."""
+        names = sorted(set(tickers))
+        if not names:
+            return
+        self.con.executemany(
+            "INSERT INTO estimate_refreshes (ticker, refreshed_at) VALUES (?, ?)"
+            " ON CONFLICT (ticker) DO UPDATE SET refreshed_at = EXCLUDED.refreshed_at",
+            [[t, at] for t in names],
+        )
+
+    def estimate_refreshed_at(self, tickers: Sequence[str]) -> dict[str, datetime]:
+        """When each of ``tickers`` last had its estimates asked for. Names
+        never asked are left out."""
+        if not tickers:
+            return {}
+        rows = self.con.execute(
+            "SELECT ticker, refreshed_at FROM estimate_refreshes WHERE ticker = ANY(?)",
+            [list(tickers)],
+        ).fetchall()
+        return {str(t): at for t, at in rows}
+
     def upsert_esg_snapshots(self, df: pd.DataFrame) -> int:
         return self._upsert_on_change(
             df,

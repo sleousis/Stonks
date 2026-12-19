@@ -1708,6 +1708,7 @@ export type BacktestResult = {
      * Es 95
      */
     es_95?: number | null;
+    evidence?: EvidenceView | null;
     /**
      * Final Return
      */
@@ -5423,6 +5424,30 @@ export type DeletionCheckView = {
 };
 
 /**
+ * DelistedMatchRow
+ *
+ * US stocks delisted in one year (REQ-LEAD-HIST-11).
+ */
+export type DelistedMatchRow = {
+    /**
+     * Delisted
+     */
+    delisted: number;
+    /**
+     * Loaded
+     */
+    loaded: number;
+    /**
+     * Matched
+     */
+    matched: number;
+    /**
+     * Year
+     */
+    year: number;
+};
+
+/**
  * DemoPointView
  */
 export type DemoPointView = {
@@ -7834,6 +7859,12 @@ export type EventAlertSwitchView = {
  */
 export type EvidenceView = {
     /**
+     * By Table
+     */
+    by_table?: {
+        [key: string]: Array<YearCoverageView>;
+    };
+    /**
      * Coverage
      */
     coverage?: Array<YearCoverageView>;
@@ -10184,6 +10215,10 @@ export type HeldTickerView = {
  */
 export type HistoryCoverage = {
     /**
+     * Delisted Us
+     */
+    delisted_us?: Array<DelistedMatchRow>;
+    /**
      * First Estimate Day
      */
     first_estimate_day?: string | null;
@@ -10797,7 +10832,7 @@ export type IngestStart = {
     /**
      * Kind
      */
-    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options' | 'funds' | 'macro' | 'tvl' | 'fx' | 'filings' | 'insiders' | 'holdings' | 'facts' | 'aggregate' | 'all_intervals' | 'statement_audit';
+    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options' | 'funds' | 'macro' | 'tvl' | 'fx' | 'filings' | 'insiders' | 'holdings' | 'facts' | 'aggregate' | 'all_intervals' | 'statement_audit' | 'estimates';
     /**
      * Markets
      */
@@ -21452,6 +21487,7 @@ export type PreflightIssueView = {
  * errors, so a result carries warnings (and ``ok`` true).
  */
 export type PreflightView = {
+    evidence?: EvidenceView | null;
     /**
      * Issues
      */

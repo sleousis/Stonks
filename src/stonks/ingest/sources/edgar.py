@@ -42,7 +42,7 @@ from __future__ import annotations
 import threading
 import time
 import xml.etree.ElementTree as ET
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import UTC, date, datetime
 from typing import Any, Literal
 
@@ -387,6 +387,9 @@ class EdgarDataSource(DataSource):
         self._pace = threading.Lock()
         self._ciks: dict[str, str] | None = None
         self._ciks_lock = threading.Lock()
+        #: SEC numbers stored on the lake's profiles, for names EDGAR's
+        #: current ticker list no longer has (REQ-LEAD-HIST-11).
+        self._stored: dict[str, str] = {}
 
     @classmethod
     def from_config(cls, cfg: Any, **kwargs: Any) -> EdgarDataSource:
@@ -450,9 +453,21 @@ class EdgarDataSource(DataSource):
 
     # ---- lookups --------------------------------------------------------------------
 
+    def use_ciks(self, ciks: Mapping[str, str]) -> None:
+        """Read ``ciks`` (``{ticker: CIK}``, e.g. delisted names from
+        :func:`stonks.ingest.sec_match.delisted_us_ciks`) before EDGAR's
+        current ticker list, which names live tickers only and may give a
+        reused symbol to a later company."""
+        with self._ciks_lock:
+            self._stored.update({str(t): str(int(c)).zfill(10) for t, c in ciks.items()})
+
     def cik_for(self, ticker: str) -> str:
-        """The 10-digit CIK of a US ticker."""
-        with self._ciks_lock:  # fetched once, also when threads share the source
+        """The 10-digit CIK of a US ticker: a stored one (:meth:`use_ciks`)
+        first, else EDGAR's current ticker list."""
+        with self._ciks_lock:
+            stored = self._stored.get(ticker)
+            if stored is not None:
+                return stored  # fetched once, also when threads share the source
             if self._ciks is None:
                 payload = self._json(f"{self._base}/files/company_tickers.json")
                 entries = payload.values() if isinstance(payload, dict) else payload

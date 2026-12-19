@@ -136,10 +136,13 @@ def render_backtest_tear_sheet(
         )
         report, request = ran.report, ran.request
         attribution = _factor_attribution(lake, request, report, title)
+        evidence = _evidence_section(lake, strategy, request)
     heatmap = _registered_heatmap(context, ref.strategy_id) if ref.strategy_id else None
     sections = tuple(strategy_report_sections(strategy))
     if attribution:
         sections = (*sections, attribution)
+    if evidence:
+        sections = (*sections, evidence)
     return render_tear_sheet_page(
         TearSheet(
             title=title,
@@ -169,6 +172,19 @@ def _summary_html(summary: FlowResultView) -> str:
         f"<p>{e(facts)}</p>"
         f"<p>{e(f'Next: {summary.next.message} {summary.next.reason}')}</p>"
     )
+
+
+def _evidence_section(lake: Any, strategy: Any, request: BacktestRequest) -> str:
+    """How point in time the statements and estimates the strategy read are
+    (REQ-LEAD-HIST-2, -3); empty when it reads neither."""
+    from stonks.lab.evidence import strategy_evidence
+    from stonks.reporting.evidence import render_evidence_section
+
+    names = list(request.universe)
+    if not names and request.universe_id:
+        names = lake.members_between(request.universe_id, request.start, request.end)
+    found = strategy_evidence(lake, strategy, None, names, request.start, request.end)
+    return render_evidence_section(found)
 
 
 def _factor_attribution(lake: Any, request: BacktestRequest, report: Any, title: str) -> str:

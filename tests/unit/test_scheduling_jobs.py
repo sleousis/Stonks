@@ -84,6 +84,7 @@ def test_default_jobs_build():
         "strategy_reviews",
         "pnl_agreement",
         "ingest_funds",
+        "estimates_refresh",
         "slo_report",
         "api_housekeeping",
         "offsite_backup",
@@ -314,6 +315,7 @@ def test_idempotent_data_jobs_retry_three_times_by_default():
     assert retrying == {
         "ingest_prices",
         "ingest_funds",
+        "estimates_refresh",
         "ingest_metadata",
         "calendars_refresh",
         "universes_refresh",

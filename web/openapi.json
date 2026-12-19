@@ -2986,6 +2986,16 @@
             ],
             "title": "Es 95"
           },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "final_return": {
             "anyOf": [
               {
@@ -10013,6 +10023,35 @@
         "title": "DeletionCheckView",
         "type": "object"
       },
+      "DelistedMatchRow": {
+        "description": "US stocks delisted in one year (REQ-LEAD-HIST-11).",
+        "properties": {
+          "delisted": {
+            "title": "Delisted",
+            "type": "integer"
+          },
+          "loaded": {
+            "title": "Loaded",
+            "type": "integer"
+          },
+          "matched": {
+            "title": "Matched",
+            "type": "integer"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "delisted",
+          "matched",
+          "loaded"
+        ],
+        "title": "DelistedMatchRow",
+        "type": "object"
+      },
       "DemoPointView": {
         "properties": {
           "day": {
@@ -14495,6 +14534,16 @@
       "EvidenceView": {
         "description": "How point in time the data behind a result is, per year\n(REQ-LEAD-HIST-2 to -4, :mod:`stonks.lab.evidence`).",
         "properties": {
+          "by_table": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/YearCoverageView"
+              },
+              "type": "array"
+            },
+            "title": "By Table",
+            "type": "object"
+          },
           "coverage": {
             "items": {
               "$ref": "#/components/schemas/YearCoverageView"
@@ -18579,6 +18628,13 @@
       },
       "HistoryCoverage": {
         "properties": {
+          "delisted_us": {
+            "items": {
+              "$ref": "#/components/schemas/DelistedMatchRow"
+            },
+            "title": "Delisted Us",
+            "type": "array"
+          },
           "first_estimate_day": {
             "anyOf": [
               {
@@ -19755,7 +19811,8 @@
               "facts",
               "aggregate",
               "all_intervals",
-              "statement_audit"
+              "statement_audit",
+              "estimates"
             ],
             "title": "Kind",
             "type": "string"
@@ -38909,6 +38966,16 @@
       "PreflightView": {
         "description": "The BL-37 data preflight of a lab run. A run only starts with no\nerrors, so a result carries warnings (and ``ok`` true).",
         "properties": {
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "issues": {
             "items": {
               "$ref": "#/components/schemas/PreflightIssueView"

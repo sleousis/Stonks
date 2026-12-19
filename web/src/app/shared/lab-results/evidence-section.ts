@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-import type { EvidenceView, YearCoverageView, YearGradesView } from '../../../api/models';
-import { formatDate, formatPercent } from '../../../core/format/format';
-import { msg, t } from '../../../core/i18n/translate';
-import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import type { EvidenceView, YearCoverageView, YearGradesView } from '../../api/models';
+import { formatDate, formatPercent } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 /** `[2015, 2016, 2017, 2020]` reads "2015 to 2017 and 2020". */
 export function yearsText(years: readonly number[]): string {
@@ -31,6 +31,21 @@ export function gradeShares(row: YearGradesView): { grade: string; share: number
   return Object.entries(row.counts ?? {})
     .map(([grade, n]) => ({ grade, share: n / total }))
     .sort((a, b) => b.share - a.share);
+}
+
+const TABLE_LABELS: Record<string, string> = {
+  income_statement: msg('income statement'),
+  balance_sheet: msg('balance sheet'),
+  cash_flow_statement: msg('cash flow statement'),
+};
+
+/** Per statement table, the years its delisted names trail the active ones. */
+export function shortTables(
+  byTable: Record<string, readonly YearCoverageView[]> | null | undefined,
+): { table: string; years: number[] }[] {
+  return Object.entries(byTable ?? {})
+    .map(([table, rows]) => ({ table, years: rows.filter((c) => c.warn).map((c) => c.year) }))
+    .filter((r) => r.years.length > 0);
 }
 
 const GRADE_LABELS: Record<string, string> = {
@@ -82,7 +97,16 @@ const GRADE_LABELS: Record<string, string> = {
             }
           </ul>
         }
-        @if (shortYears().length) {
+        @if (tables().length) {
+          @for (s of tables(); track s.table) {
+            <p class="note">
+              {{
+                'In {years} delisted names have a {input} less often than active ones, so names that later failed are missing.'
+                  | t: { years: years(s.years), input: tableLabel(s.table) }
+              }}
+            </p>
+          }
+        } @else if (shortYears().length) {
           <p class="note">
             {{
               'In {years} delisted names have a value less often than active ones, so names that later failed are missing.'
@@ -139,8 +163,11 @@ export class EvidenceSection {
   readonly coverage = input<readonly YearCoverageView[] | null | undefined>(null);
 
   protected readonly shortYears = computed(() =>
-    (this.coverage() ?? []).filter((c) => c.warn).map((c) => c.year),
+    (this.coverage() ?? this.evidence()?.coverage ?? []).filter((c) => c.warn).map((c) => c.year),
   );
+
+  /** Per statement table read, the years with too few delisted values. */
+  protected readonly tables = computed(() => shortTables(this.evidence()?.by_table));
 
   protected readonly hasAny = computed(() => {
     const e = this.evidence();
@@ -149,7 +176,8 @@ export class EvidenceSection {
       e?.sectors?.length ||
       e?.estimates?.length ||
       e?.non_us ||
-      this.shortYears().length,
+      this.shortYears().length ||
+      this.tables().length,
     );
   });
 
@@ -172,6 +200,10 @@ export class EvidenceSection {
     return gradeShares(row)
       .map((g) => `${t(GRADE_LABELS[g.grade] ?? g.grade)} ${formatPercent(g.share, { digits: 0 })}`)
       .join(', ');
+  }
+
+  protected tableLabel(table: string): string {
+    return t(TABLE_LABELS[table] ?? table);
   }
 
   protected years(list: readonly number[]): string {

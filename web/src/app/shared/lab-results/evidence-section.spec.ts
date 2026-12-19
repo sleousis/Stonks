@@ -1,7 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 
-import type { EvidenceView, YearCoverageView, YearGradesView } from '../../../api/models';
-import { EvidenceSection, badYears, gradeShares, yearsText } from './evidence-section';
+import type { EvidenceView, YearCoverageView, YearGradesView } from '../../api/models';
+import {
+  EvidenceSection,
+  badYears,
+  gradeShares,
+  shortTables,
+  yearsText,
+} from './evidence-section';
 
 const MIXED: YearGradesView = {
   year: 2023,
@@ -35,7 +41,10 @@ const SHORT: YearCoverageView = {
   warn: true,
 };
 
-function render(evidence: EvidenceView | null, coverage: YearCoverageView[] = []): HTMLElement {
+function render(
+  evidence: EvidenceView | null,
+  coverage: YearCoverageView[] | null = [],
+): HTMLElement {
   TestBed.configureTestingModule({ imports: [EvidenceSection] });
   const fixture = TestBed.createComponent(EvidenceSection);
   fixture.componentRef.setInput('evidence', evidence);
@@ -72,6 +81,21 @@ describe('EvidenceSection', () => {
       non_us: null,
     });
     expect(el.textContent).toContain('Every year reads values as they were known then.');
+  });
+
+  it('names the statement table whose delisted values are short', () => {
+    const clean = { ...SHORT, year: 2024, delisted_with_value: 4, gap_points: 0, warn: false };
+    const byTable = { income_statement: [clean], balance_sheet: [SHORT, clean] };
+    expect(shortTables(byTable)).toEqual([{ table: 'balance_sheet', years: [2023] }]);
+    const el = render({ ...EVIDENCE, by_table: byTable, coverage: [SHORT] }, null);
+    const text = el.textContent!;
+    expect(text).toContain('In 2023 delisted names have a balance sheet less often');
+    expect(text).not.toContain('a value less often');
+  });
+
+  it('reads the coverage from the evidence when none is given', () => {
+    const el = render({ ...EVIDENCE, coverage: [SHORT] }, null);
+    expect(el.textContent).toContain('In 2023 delisted names have a value less often');
   });
 
   it('stays hidden without data to grade', () => {
