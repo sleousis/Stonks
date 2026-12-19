@@ -12,17 +12,25 @@ import { allItems, unwrap } from './api-call';
 import {
   acceptAssistantRemoteModel,
   clearAssistantFreeze,
+  getAssistantCase,
   getAssistantMetrics,
   getAssistantStatus,
   getAssistantTurnTrace,
+  listAssistantCases,
+  listAssistantEvalCandidates,
   listAssistantStarters,
   listAssistantTools,
   listAssistantTurns,
+  promoteAssistantCase,
+  setAssistantDefaultModel,
   warmAssistantModel,
 } from './generated/sdk.gen';
 import type {
   AssistantMetricsView,
   AssistantStatusView,
+  CaseDetailView,
+  CaseView,
+  EvalCandidateView,
   ToolCatalogView,
 } from './generated/types.gen';
 
@@ -33,6 +41,12 @@ export const ASSISTANT_FETCH = new InjectionToken<typeof fetch>('ASSISTANT_FETCH
 });
 
 /** The server's status view as the page shell reads it (spec 6.11). */
+/** The context floor warning of a status, or null (CHAT-MEM-1). */
+function contextFloor(v: AssistantStatusView): { fix: string | null } | null {
+  const w = (v.warnings ?? []).find((x) => x.code === 'context_floor');
+  return w ? { fix: w.adminFix ?? null } : null;
+}
+
 export function toStatus(v: AssistantStatusView): AssistantStatus {
   const env = v.envelope;
   const limits = v.limits;
@@ -68,6 +82,7 @@ export function toStatus(v: AssistantStatusView): AssistantStatus {
     remoteModel: v.remoteModel && !v.remoteModel.accepted ? v.remoteModel.host : null,
     role,
     isAdmin: v.isAdmin ?? role === 'admin',
+    contextFloor: contextFloor(v),
     maxSteps: v.maxSteps ?? 8,
     retryInS: null,
     loading: v.loading ?? false,
@@ -108,6 +123,16 @@ function toMetrics(v: AssistantMetricsView): AssistantMetrics {
       tokensPerS: r.tokensPerSecond ?? null,
       thumbsDownRate: r.thumbsDownRate ?? null,
       unverifiedShare: r.unverifiedShare ?? null,
+    })),
+    people: (v.people ?? []).map((p) => ({
+      userId: p.userId,
+      name: p.name,
+      toolCalls: p.toolCalls ?? 0,
+      writes: p.writes ?? 0,
+      refused: p.refused ?? 0,
+      injectionFlags: p.injectionFlags ?? 0,
+      freezes: p.freezes ?? 0,
+      sharedCases: p.sharedCases ?? 0,
     })),
   };
 }
@@ -159,6 +184,30 @@ export class AssistantService {
 
   async metrics(): Promise<AssistantMetrics> {
     return toMetrics(await unwrap(getAssistantMetrics()));
+  }
+
+  /** Models with a recorded eval, the one to pick first (CHAT-OBS-8). */
+  evalCandidates(): Promise<EvalCandidateView[]> {
+    return unwrap(listAssistantEvalCandidates());
+  }
+
+  /** Make a model the default; the server refuses one that scores lower. */
+  setDefaultModel(model: string) {
+    return unwrap(setAssistantDefaultModel({ body: { model } }));
+  }
+
+  /** Answers people shared for review with a thumbs down (CHAT-OBS-6). */
+  cases(): Promise<CaseView[]> {
+    return unwrap(listAssistantCases());
+  }
+
+  caseDetail(id: string): Promise<CaseDetailView> {
+    return unwrap(getAssistantCase({ path: { case_id: id } }));
+  }
+
+  /** Strip personal data and add the case to the checks. */
+  promoteCase(id: string): Promise<CaseView> {
+    return unwrap(promoteAssistantCase({ path: { case_id: id } }));
   }
 
   acceptRemoteModel(host: string) {

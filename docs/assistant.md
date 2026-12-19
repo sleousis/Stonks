@@ -20,6 +20,12 @@ an order: at most it suggests one, and you approve it in Approvals.
   it expires, whatever you send next.
 - Follow a skill: named instructions such as `portfolio-review`. Six ship
   built in. You can write your own or import a `SKILL.md` file.
+- Remember a note when you ask: type `/remember` and the note, or add one
+  in Assistant settings. Every chat reads your notes as data, never as
+  orders, unless you turn memory off for that chat. The assistant never
+  saves a note by itself. Edit or delete notes in Assistant settings.
+- Know the date in your time zone, whether the main markets are open, and
+  the base currency and tax region of the chat's portfolio.
 - Read files you attach: text, CSV, Markdown, JSON, PDF and images, up to
   50 MB a file. A PDF is read as text; a scanned PDF is read with OCR when
   Tesseract is installed, and otherwise the chat says it could not read it.
@@ -187,15 +193,30 @@ covers you. The chat counts as seen while it is open in a visible tab.
 
 ## Your data
 
-- Chats, skills, attachments and your instructions are yours. Other people,
+- Chats, skills, attachments, saved notes and your instructions are yours. Other people,
   admins included, never see them, unless you share an answer for review.
 - Delete moves a chat to Recently deleted for 7 days, then the daily purge
   removes it with its files. Delete forever now, in Recently deleted,
   removes it at once. Chats older than the retention (180 days, or
   your own setting) are purged too. Pinned chats are kept.
+- Backups keep a deleted chat until backup retention rotates that backup
+  out (`[backup.retention]`, 12 months at most by default). A restore
+  purges again every chat purged after the backup, unless the admin asks
+  to keep them (`stonks backup restore --keep-purged-chats`). The restore
+  report says how many there were.
+- A temporary chat (the Temporary chat button on a new chat, before its
+  first message) is never in your chats, search, prompt history or the
+  export zip, and cannot be shared for review. It is erased with its files
+  once its last answer is 5 minutes old (`reattach_window_seconds`). The
+  audit rows of its tool calls stay, as for any purged chat.
 - Export gives one chat as Markdown or JSON, or everything as a zip.
-  Account-like numbers keep only their last four digits.
+  Account-like numbers and IBANs keep only their last four characters.
 - Chat text never reaches the logs.
+- Admins see use by person on the Assistant quality page: tool calls,
+  changes made, refused calls, tool results that read like planted
+  instructions, freezes and answers shared for review, over 30 days. Counts
+  only, never text. Each read writes an `admin.read.assistant_usage` audit
+  row.
 
 ## When the model runs elsewhere
 

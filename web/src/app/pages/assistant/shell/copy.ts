@@ -18,6 +18,10 @@ const EN = {
   ),
   'C-FIRST-1-BUTTON': msg('Got it'),
   'C-EMPTY-TITLE': msg('Ask about your desk'),
+  'C-TEMP-TOGGLE': msg('Temporary chat'),
+  'C-TEMP-LINE': msg(
+    'Temporary chat. It is not saved, not in your chats or search, and is erased 5 minutes after the last answer.',
+  ),
 
   'C-ENV-1': msg('Research only'),
   'C-ENV-2': msg('Can suggest orders'),
@@ -85,6 +89,17 @@ const EN = {
 
   'C-MEM-1': msg('This chat is getting long.'),
   'C-MEM-1-BUTTON': msg('Summarize and continue'),
+  'C-MEM-4': msg(
+    "The model's memory is smaller than the assistant needs, so long chats forget earlier messages.",
+  ),
+  'C-MEM-4-USER': msg('Ask your admin to give the model more memory.'),
+  'C-MEM-5': msg('Saved to memory.'),
+  'C-MEM-6': msg('Memory'),
+  'C-MEM-7': msg(
+    'Notes you asked the assistant to keep. Every chat reads them unless you turn memory off for that chat. Save one with /remember.',
+  ),
+  'C-MEM-8': msg('Nothing saved yet.'),
+  'C-MEM-9': msg('Use my memory in this chat'),
 
   'C-OFF-1': msg('Offline. You can read chats; new messages wait for the connection.'),
   'C-OFF-READ': msg('Offline. This works again when the connection returns.'),

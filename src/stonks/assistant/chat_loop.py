@@ -46,10 +46,20 @@ from stonks.assistant.chat_grounding import (
     timed_out,
 )
 from stonks.assistant.chat_store import ChatStore, MessageRow
-from stonks.assistant.context import estimate_tokens, fit_history, shorten, tools_tokens
+from stonks.assistant.context import (
+    IMAGE_TOKENS,
+    ContextOverflow,
+    estimate_tokens,
+    fit_history,
+    message_tokens,
+    shorten,
+    tools_tokens,
+    truncated_prompt,
+)
 from stonks.assistant.errors import ModelTimeout
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.guard import Gate
+from stonks.assistant.injection import looks_like_injection
 from stonks.assistant.markup import StreamSplitter, parse_tool_block
 from stonks.assistant.model import (
     ChatMessage,
@@ -214,6 +224,8 @@ class TurnState:
     ending: str | None = None
     interrupts: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     first_token_at: float | None = None
+    #: Milliseconds from the turn's start to its first token, set when it ends.
+    ttft_ms: int | None = None
     model_calls: int = 0
     prompt_tokens: int = 0
     completion_tokens: int = 0
@@ -252,6 +264,8 @@ class TurnState:
     pit: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     #: The grounding check's turn columns (admin metrics), once it ran.
     grounding_metrics: dict[str, Any] = field(default_factory=dict[str, Any])
+    #: The server read fewer prompt tokens than were sent (CHAT-MEM-8).
+    context_truncated: bool = False
 
     def carry(self) -> dict[str, Any]:
         """What the second half of a paused turn must still know, as plain
@@ -453,6 +467,10 @@ class ChatTurn:
         """One model call, streamed. None when the turn ended (length,
         repetition, empty reasoning): ``state.ending`` says why."""
         messages = self._messages(specs, extra)
+        # text only: servers count images very differently (CHAT-MEM-8)
+        estimated = tools_tokens(specs) + sum(
+            message_tokens(m) - IMAGE_TOKENS * len(m.images) for m in messages
+        )
         self.state.model_calls += 1
         max_tokens = self._cfg.max_tokens + (
             self._cfg.reasoning_budget if self.input.thinking else 0
@@ -524,6 +542,7 @@ class ChatTurn:
         if turn is not None:
             self._account(turn)
             self._exact_usage(turn)
+            self._check_truncated(turn.prompt_tokens, estimated)
         if repeated:
             self.state.text = _cut_repeat(self.state.text)
             self._close_text(status="complete")
@@ -708,6 +727,22 @@ class ChatTurn:
             {"toolCallId": delta.id, "toolCallName": delta.name, "parentMessageId": parent},
         )
 
+    def _check_truncated(self, reported: int | None, estimated: int) -> None:
+        """CHAT-MEM-8: the server's prompt count against the estimate; a cut
+        prompt flags the turn once and the console says so."""
+        if self.state.context_truncated or not truncated_prompt(
+            reported=reported, estimated=estimated, context_tokens=self._context_tokens
+        ):
+            return
+        self.state.context_truncated = True
+        _log.warning(
+            "assistant.context_truncated",
+            turn_id=self.input.turn_id,
+            reported=reported,
+            estimated=estimated,
+        )
+        self.emit("notice", {"kind": "context_truncated", "data": {}})
+
     def _account(self, turn: ModelTurn) -> None:
         s = self.state
         s.prompt_tokens += turn.prompt_tokens or 0
@@ -824,6 +859,11 @@ class ChatTurn:
         writes = {t for t in ok if (i := self._all_infos.get(t)) is not None and not i.read_only}
         claim = honesty.unbacked_claim(s.text, ok, writes)
         if claim is None:
+            # CHAT-MKT-11: a fill only a booked fill in this turn's data backs
+            results = [p.get("result") for p in s.tool_payloads]
+            if honesty.unconfirmed_fill(s.text, results) is not None:
+                _log.info("assistant.unconfirmed_fill", turn_id=self.input.turn_id)
+                self._text(f"\n\n> {honesty.FILL_NOTE}")
             return False
         s.claims_flagged += 1
         _log.info(
@@ -1716,6 +1756,7 @@ class ChatTurn:
             duration_ms=duration_ms,
             write=writes,
             change_summary=(change or {}).get("summary"),
+            injection_flag=looks_like_injection(short.text),
         )
         s.trace.append(
             {
@@ -1981,12 +2022,15 @@ def btw_messages(
         if m.role != "tool" and not m.tool_calls
     ]
     turns = _turns(history)
-    kept, _dropped = fit_history(
-        estimate_tokens(system) + estimate_tokens(question),
-        turns,
-        context_tokens=context_tokens,
-        reserve_tokens=reserve_tokens,
-    )
+    try:
+        kept, _dropped = fit_history(
+            estimate_tokens(system) + estimate_tokens(question),
+            turns,
+            context_tokens=context_tokens,
+            reserve_tokens=reserve_tokens,
+        )
+    except ContextOverflow:
+        kept = []  # the last turn alone is too long: the question goes without it
     return [ChatMessage("system", system), *kept, ChatMessage("user", question)]
 
 

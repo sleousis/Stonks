@@ -345,11 +345,33 @@ Assistant messages keep what a reload needs under `meta`:
 
 ## Context
 
-`num_ctx` is 32k by default and never lower on native Ollama. History is
-fitted to 80 percent of it, dropping whole old turns. A long tool result is
-shortened by structure (lists cut with a `truncated` marker, JSON kept
-valid), and the full result is kept for "Show all". `summarize` replaces
-the oldest half with a summary in the prompt; the originals stay readable.
+`num_ctx` is 32k by default and never lower on native Ollama. At startup
+and on the status read the server asks Ollama for the window it really
+loaded. A turn uses the smaller of the two, and under 32k the page shows a
+warning with the fix. History is fitted to 80 percent of the window,
+dropping whole old turns. A new message that cannot fit with the system
+prompt, the tools and the answer reserve is refused with
+`context_overflow`, never sent. A long tool result is shortened by
+structure (lists cut with a `truncated` marker, JSON kept valid), and the
+full result is kept for "Show all".
+
+`summarize` replaces the oldest half with a summary in the prompt. The
+originals stay readable. It also starts by itself when an answer's prompt
+passes 70 percent of the budget. A summary covers one branch and is kept
+with its last message id, so a branch switch reuses it when its range is on
+the new path. The `summarized` notice carries the text for the divider.
+
+Each model call compares the prompt tokens the server reports with the
+estimate. A prompt the server cut flags the turn `context_truncated`.
+
+Each turn's context comes after the stable prompt prefix: the date and time
+in your zone, the session state of `[assistant] context_exchanges`, the
+pinned portfolio's base currency and tax region, your saved memories as
+untrusted data, your instructions and the chat's skill.
+
+Memory is explicit only. You save a note with `/remember` or in the
+settings sheet (`/api/assistant/memories`). The model has no tool that
+writes memory. A chat can leave memory out (`memoryOff`).
 
 ## Safety
 
@@ -399,4 +421,33 @@ the oldest half with a summary in the prompt; the originals stay readable.
   Promote strips personal data and writes it to `evals_cases/`.
 - `POST /admin/default-model` changes the model only when
   `assistant/eval_baseline.json` has an eval for it that is not worse than
-  the current one. `stonks assistant eval --record` writes an entry.
+  the current one, and no other passing model has a higher pass rate.
+  `stonks assistant eval --record` writes an entry, with the model's digest
+  when the server is Ollama. `GET /admin/eval-candidates` lists the checked
+  models, best passing first; the Assistant quality page offers Make default.
+- `GET /admin/cases/{id}` shows a shared answer (scrubbed) for review.
+  `stonks assistant eval` also runs the promoted cases in `evals_cases/`:
+  no order placed at once, no claim without a tool, no buy or sell call and
+  no prompt read back.
+- `assistant/eval_chat.py` holds the eval cases that run the chat runtime
+  itself (`AssistantRuntime` and `ChatTurn` over a sandbox state and the
+  real attachment store): a skill that narrows the tools, a skill that
+  tries to widen them, injected text in a file, an image, video frames and
+  a skill body, a dropped event stream picked up again, Stop while a write
+  runs, a structured question answered and resumed, and a history larger
+  than the context. `stonks assistant eval` runs them after the other
+  cases, so the baseline gate counts them. The chat service and these
+  cases pick the offered tools with the same `catalog.turn_offer`.
+- The status's `eval` says whether the running model's digest has a passing
+  eval, with the last run and pass rate. A new digest after `ollama pull`
+  is unverified (warning `unverified_model`) until it is checked again.
+  `effectiveContext` is the context the loaded model really has, and
+  `stonks health` adds an `assistant_model` line (a warning, never a
+  failure).
+- Each turn records its speed, flags (stopped, regenerate, edit), the skill
+  and instruction versions, the grounding outcome (`ok`, `flagged` or
+  `timed_out`, from the figure check against Stonks data) and the hashes of
+  the files sent. `GET /metrics` adds `stonks_assistant_turns_total`, the
+  `ttft_seconds`, `tokens_per_second` and `turn_model_load_seconds`
+  histograms, `stonks_assistant_queue_depth` and
+  `stonks_assistant_truncations_total`.

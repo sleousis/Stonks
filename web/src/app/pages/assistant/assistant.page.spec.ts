@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
 
 import { AssistantConversationsService } from '../../api/assistant-conversations.service';
+import { AssistantChatService } from '../../api/assistant-chat.service';
 import { AssistantPrefsService } from '../../api/assistant-prefs.service';
 import { AssistantService } from '../../api/assistant.service';
 import { AssistantSkillsService } from '../../api/assistant-skills.service';
@@ -36,6 +37,7 @@ describe('AssistantPage', () => {
   let assistant: Record<string, ReturnType<typeof vi.fn>>;
   let conversations: Record<string, ReturnType<typeof vi.fn>>;
   let online: ReturnType<typeof signal<boolean>>;
+  let chatApi: { setPresence: ReturnType<typeof vi.fn> };
   let shell: AssistantStatus;
 
   async function settle(): Promise<void> {
@@ -60,6 +62,7 @@ describe('AssistantPage', () => {
         ]),
         { provide: AssistantService, useValue: assistant },
         { provide: AssistantConversationsService, useValue: conversations },
+        { provide: AssistantChatService, useValue: chatApi },
         {
           provide: AssistantPrefsService,
           useValue: {
@@ -104,6 +107,7 @@ describe('AssistantPage', () => {
   beforeEach(() => {
     shell = status();
     online = signal(true);
+    chatApi = { setPresence: vi.fn(async () => undefined) };
     assistant = {
       shellStatus: vi.fn(async () => shell),
       warm: vi.fn(async () => undefined),
@@ -148,6 +152,28 @@ describe('AssistantPage', () => {
     await settle();
     expect(el.querySelector('app-chat-list')).not.toBeNull();
     expect(el.querySelector('app-empty-chat')).not.toBeNull();
+  });
+
+  it('CHAT-PRIV-9: the Temporary chat toggle makes the header say the chat is not kept', async () => {
+    await mount();
+    expect(el.querySelector('.chat-head [data-copy="C-TEMP-LINE"]')).toBeNull();
+    el.querySelector<HTMLButtonElement>('[data-copy="C-TEMP-TOGGLE"]')!.click();
+    await settle();
+    expect(el.querySelector('#chat-title')?.textContent?.trim()).toBe('Temporary chat');
+    expect(el.querySelector('.chat-head [data-copy="C-TEMP-LINE"]')?.textContent?.trim()).toBe(
+      COPY['C-TEMP-LINE'],
+    );
+    expect(el.querySelectorAll('[data-copy="C-TEMP-LINE"]')).toHaveLength(1);
+  });
+
+  it('CHAT-PRIV-9: an open temporary chat keeps its header line and offers no toggle', async () => {
+    conversations['get'].mockImplementation(async (id: string) => ({
+      ...chat(id, new Date().toISOString()),
+      temporary: true,
+    }));
+    await mount('/assistant/cnv_tmp');
+    expect(el.querySelector('.chat-head [data-copy="C-TEMP-LINE"]')).not.toBeNull();
+    expect(el.querySelector('[data-copy="C-TEMP-TOGGLE"]')).toBeNull();
   });
 
   it('CHAT-CONV-7 and CHAT-STATE-3: an empty chat on the first visit shows the card with the notice once', async () => {
@@ -252,6 +278,16 @@ describe('AssistantPage', () => {
   it('CHAT-LIST-6: search words with no message to open at mark nothing', async () => {
     await mount('/assistant/c1?q=sharpe');
     expect(page.focusQuery()).toBeNull();
+  });
+
+  it('CHAT-PHONE-12: text shared from another app lands in a new chat draft, unsent', async () => {
+    localStorage.removeItem('stonks.assistant.draft.me.new');
+    await mount('/assistant?share_title=Apple&share_text=Revenue%20up');
+    const stored = JSON.parse(localStorage.getItem('stonks.assistant.draft.me.new')!);
+    expect(stored.text).toBe('Apple\nRevenue up');
+    expect(TestBed.inject(Router).url).toBe('/assistant');
+    expect(page.id()).toBeNull();
+    localStorage.removeItem('stonks.assistant.draft.me.new');
   });
 
   it('CHAT-CONV-10: Thinking the chat view saved shows in the header chip and the Tools sheet', async () => {
@@ -420,6 +456,37 @@ describe('AssistantPage', () => {
     el.querySelector<HTMLButtonElement>('.list-btn')!.click();
     fixture.detectChanges();
     expect(fixture.nativeElement.getAttribute('data-view')).toBe('list');
+  });
+
+  it('CHAT-PHONE-8: in the installed app a swipe from the left edge opens the list', async () => {
+    await mount('/assistant/c1');
+    const standalone = vi.fn((q: string) => ({ matches: q.includes('standalone') }));
+    vi.stubGlobal('matchMedia', standalone);
+    const touch = (type: string, x: number) => {
+      const e = new Event(type, { bubbles: true });
+      const point = [{ clientX: x, clientY: 200 }];
+      Object.defineProperty(e, type === 'touchend' ? 'changedTouches' : 'touches', {
+        value: point,
+      });
+      document.dispatchEvent(e);
+    };
+    touch('touchstart', 30);
+    touch('touchend', 200);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.getAttribute('data-view')).toBe('chat');
+    touch('touchstart', 8);
+    touch('touchend', 120);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.getAttribute('data-view')).toBe('list');
+    vi.unstubAllGlobals();
+  });
+
+  it('CHAT-PHONE-10: the open page tells the server this tab is in sight, and that it left', async () => {
+    await mount('/assistant/c1');
+    const visible = document.visibilityState === 'visible';
+    expect(chatApi.setPresence).toHaveBeenCalledWith(expect.any(String), visible);
+    fixture.destroy();
+    if (visible) expect(chatApi.setPresence).toHaveBeenLastCalledWith(expect.any(String), false);
   });
 
   it('CHAT-SKILL-8: a skill picked before the first message shows in the header and is pinned on create', async () => {

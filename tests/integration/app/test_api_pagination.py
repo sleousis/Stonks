@@ -40,6 +40,8 @@ CATALOGS = {
     # few seconds (CHAT-GENUI-19). Bounded by that chat, whose detail route
     # also answers its messages whole.
     "/api/assistant/conversations/{conversation_id}/suggested-orders",
+    # The person's saved memories, capped per person (CHAT-MEM-12).
+    "/api/assistant/memories",
     # One row per quota kind and per notice: set by the code, not by use.
     "/api/account/quotas",
     "/api/auth/consents",
@@ -57,6 +59,11 @@ CATALOGS = {
     # most one day note per trading day, asked for by month.
     "/api/journal/trades/{trade_id}/images",
     "/api/journal/days",
+    # At most 2000 notes on tickers and playbooks per person (the store caps
+    # them), filtered by subject in the console (CHAT-MSG-10).
+    "/api/journal/notes",
+    # One recorded eval per model, for the admin picking a default model.
+    "/api/assistant/admin/eval-candidates",
     # At most 50 saved column mappings per person (the service caps them).
     "/api/statement-imports/mappings",
 }

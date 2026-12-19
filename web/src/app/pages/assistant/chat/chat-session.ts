@@ -189,6 +189,8 @@ export class ChatSession {
   /** Set when a new chat was stored on its first send (CHAT-CONV-20). */
   readonly created = signal<string | null>(null);
   readonly title = signal<string | null>(null);
+  /** The chat this one was branched from (CHAT-QUEUE-10). */
+  readonly source = signal<{ conversationId: string; messageId: number | null } | null>(null);
   /** Messages held for uploads or the connection (CHAT-FAIL-27, CHAT-CONV-24). */
   readonly pending = signal<readonly Pending[]>([]);
   /** Text handed back to the composer; the view consumes and clears it. */
@@ -519,6 +521,14 @@ export class ChatSession {
     });
     this.hasMore.set(!!detail.hasMore);
     this.title.set(detail.title ?? null);
+    this.source.set(
+      detail.sourceConversationId
+        ? {
+            conversationId: detail.sourceConversationId,
+            messageId: detail.sourceMessageId ?? null,
+          }
+        : null,
+    );
     if (turn) {
       // The chat opened after RUN_STARTED went out (a new chat gets its id on
       // first send, a reload, a second tab): the stream resumes after lastSeq,
@@ -1034,10 +1044,13 @@ export class ChatSession {
     // changes). A mode the server does not open to this person (a viewer, a
     // halt) is refused with 409; the chat is then made with the server's own.
     const mode = this.createMode ?? this.mode();
-    const body = model ? { thinking, model, mode } : { thinking, mode };
+    const temporary = this.createTemporary ? { temporary: true } : {};
+    const body = model ? { thinking, model, mode, ...temporary } : { thinking, mode, ...temporary };
     const created = await withTimeout(this.api.create(body)).catch((e: unknown) => {
       if (e instanceof ApiError && e.status === 409) {
-        return withTimeout(this.api.create(model ? { thinking, model } : { thinking }));
+        return withTimeout(
+          this.api.create(model ? { thinking, model, ...temporary } : { thinking, ...temporary }),
+        );
       }
       throw e;
     });
@@ -1454,10 +1467,17 @@ export class ChatSession {
       : Promise.resolve(false);
   }
 
-  regenerate(answer: ChatMessage, withdrawDraftIds: string[] = []): Promise<boolean> {
+  /** A new version of the answer; ``model`` runs that one version on another model (CHAT-MSG-9). */
+  regenerate(
+    answer: ChatMessage,
+    withdrawDraftIds: string[] = [],
+    model?: string,
+  ): Promise<boolean> {
     if (answer.id === null) return Promise.resolve(false);
     this._state.update((s) => ({ ...s, needsRefetch: true }));
-    return this.turnCall(() => this.api.regenerate(answer.id!, newClientId(), withdrawDraftIds));
+    return this.turnCall(() =>
+      this.api.regenerate(answer.id!, newClientId(), withdrawDraftIds, model),
+    );
   }
 
   continueTurn(answer: ChatMessage): Promise<boolean> {
@@ -1636,6 +1656,13 @@ export class ChatSession {
   /** Sets the mode a new chat is created in: the one its pill shows (CHAT-SAFE-6). */
   newChatMode(mode: ChatMode): void {
     this.createMode = mode;
+  }
+
+  /** A new chat is made temporary (CHAT-PRIV-9): kept out of every list and erased soon. */
+  private createTemporary = false;
+
+  newChatTemporary(on: boolean): void {
+    this.createTemporary = on;
   }
 
   async setMode(mode: ChatMode): Promise<boolean> {
