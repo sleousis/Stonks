@@ -73,6 +73,17 @@ def _default_models() -> list[AssistantModelSpec]:
             cutoff=None,  # Qwen states no official cutoff
             hint="Lighter on the GPU and writes faster once it starts",
         ),
+        AssistantModelSpec(
+            id="qwen4",
+            label="Qwen4 35B-A3B",
+            # Strata's Compact pack, a mixture of experts model
+            # (docs/operations.md#strata); Ollama does not serve it
+            model="qwen4-35b-a3b-compact",
+            supports_thinking=True,
+            supports_vision=False,  # Strata can read pictures with --vision on
+            cutoff=None,  # Qwen states no official cutoff
+            hint="Mixture of experts on Strata, best with thinking on",
+        ),
     ]
 
 
