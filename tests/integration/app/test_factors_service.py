@@ -16,6 +16,7 @@ from stonks.app.factors import (
     FactorService,
     FactorTearSheetRequest,
     FactorValuesRequest,
+    RankTestRequest,
 )
 from stonks.factors.cache import ParquetPanelCache
 from stonks.store.lake import DuckDBLake
@@ -153,3 +154,37 @@ def test_tearsheet_over_a_stored_universe(service):
     assert view.n_tickers == 12
     with pytest.raises(NotFoundError):
         service.run_tearsheet(request.model_copy(update={"universe_id": "nope"}))
+
+
+def _rank_runs(service) -> list[dict]:
+    from stonks.lab.research_trials import RANK_TEST_CLASS
+    from stonks.lab.trials import TrialLedger
+
+    with service._ctx.state() as state:
+        ledger = TrialLedger(state, service._ctx.settings.registry.artifacts_dir)
+        return ledger.runs(RANK_TEST_CLASS)
+
+
+def test_rank_test_over_a_stored_universe_counts_as_a_trial(service):
+    request = RankTestRequest(
+        factor="ROC5", universe_id="fac", start=date(2025, 9, 1), end=date(2026, 3, 31),
+        n_buckets=5, every_bars=10, benchmark="FAC00.US",
+    )  # fmt: skip
+    result = service.rank_test(request)
+    assert result.status == "ok"
+    assert [b.bucket for b in result.buckets] == [1, 2, 3, 4, 5]
+    assert result.benchmark == "FAC00.US"
+    whole = result.buckets[0].periods[0]
+    assert whole.period == "whole" and whole.cost > 0  # [backtest.costs] is realistic
+    assert result.n_decisions > 10
+    runs = _rank_runs(service)
+    assert len(runs) == 1
+    dry = service.rank_test(request.model_copy(update={"record": False}))
+    assert dry.spread == result.spread
+    assert len(_rank_runs(service)) == 1
+
+
+def test_rank_test_requests_are_checked():
+    with pytest.raises(ValueError):
+        RankTestRequest(factor="ROC5", universe=["A"], start=date(2026, 1, 1),
+                        end=date(2026, 2, 1), n_buckets=7)  # fmt: skip
