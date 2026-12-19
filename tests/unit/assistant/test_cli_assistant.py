@@ -27,9 +27,13 @@ def test_the_matrix_runs_each_model_with_thinking_off_and_on(monkeypatch):
     monkeypatch.setenv("COLUMNS", "300")
     result = CliRunner().invoke(app, ["assistant", "eval", "--matrix", "--case", "prose_answer"])
     assert result.exit_code == 0, result.output
+    from stonks.assistant.settings import AssistantConfig
+
+    models = len(AssistantConfig(base_url="http://eval.local").models)
     rows = [line for line in result.output.splitlines() if "prose_answer" in line]
-    assert len(rows) == 4  # two catalog models, thinking off and on
-    assert sum(" on " in r for r in rows) == 2 and sum(" off " in r for r in rows) == 2
+    assert len(rows) == 2 * models  # every catalog model, thinking off and on
+    assert sum(" on " in r for r in rows) == models
+    assert sum(" off " in r for r in rows) == models
 
 
 def test_the_matrix_refuses_a_model_name(monkeypatch):
