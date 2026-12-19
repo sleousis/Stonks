@@ -305,8 +305,7 @@ def ranktest_verify(
         Path(json_path).write_text(json.dumps(check.to_dict(), indent=2), encoding="utf-8")
     code = {True: "changed", False: "unchanged", None: "unknown"}[check.code_changed]
     console.print(
-        f"{check.factor}: {check.window[0]} to {check.window[1]}, run {check.run_id}, "
-        f"code {code}"
+        f"{check.factor}: {check.window[0]} to {check.window[1]}, run {check.run_id}, code {code}"
     )
     if check.data_changed:
         console.print(f"data changed for {', '.join(check.changed_tickers)}")
