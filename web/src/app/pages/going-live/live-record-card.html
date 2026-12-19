@@ -1,0 +1,123 @@
+<section class="panel" aria-labelledby="real-money-record-title">
+  <div class="panel-head">
+    <h2 id="real-money-record-title">{{ 'Real money record' | t }}</h2>
+    @if (view.hasValue() && view.value().first_day) {
+      <app-status-pill
+        [status]="view.value().phrase"
+        [label]="phraseWords[view.value().phrase] | t"
+        [tone]="tone(view.value().phrase)"
+        form="lamp"
+      />
+    }
+  </div>
+  <div class="panel-body stack">
+    @if (view.error(); as err) {
+      <app-error-state
+        [title]="'Could not load the record' | t"
+        [error]="err"
+        (retry)="view.reload()"
+      />
+    } @else if (!view.hasValue()) {
+      <app-loading-state [label]="'Loading the record' | t" [rows]="4" />
+    } @else {
+      @let v = view.value();
+      @if (!v.first_day) {
+        <p class="muted" data-testid="record-empty">
+          {{
+            'This portfolio has not traded real money yet. Its record starts on its first day at the real money stage, and nothing a change does later shortens it.'
+              | t
+          }}
+        </p>
+      } @else {
+        <p class="gap" data-testid="record-gap">{{ v.gap_sentence | t }}</p>
+        <p class="why">
+          <span class="phrase">{{ phraseWords[v.phrase] | t }}:</span> {{ v.phrase_reason | t }}
+        </p>
+        <app-time-series-chart
+          [series]="series()"
+          [ariaLabel]="'Your real money next to its test' | t"
+          [summary]="chartSummary()"
+          [height]="260"
+        />
+        <dl class="facts">
+          <div>
+            <dt>{{ 'Since' | t }}</dt>
+            <dd class="num">{{ v.first_day | day }}</dd>
+          </div>
+          <div>
+            <dt>{{ 'Trading days' | t }}</dt>
+            <dd class="num">{{ v.sessions }}</dd>
+          </div>
+          <div data-testid="record-proof">
+            <dt>{{ 'Proof that it earns' | t }}</dt>
+            <dd>
+              {{ v.proof.words | t }}
+              <span class="num sub">
+                @if (v.proof.needed !== null) {
+                  {{
+                    '{have} of {need} days' | t: { have: v.proof.sessions, need: v.proof.needed }
+                  }}
+                } @else {
+                  {{ '{have} days, more needed' | t: { have: v.proof.sessions } }}
+                }
+              </span>
+            </dd>
+          </div>
+        </dl>
+        @if (v.expectation; as e) {
+          <section class="expected" aria-labelledby="record-expected-title">
+            <h3 id="record-expected-title">{{ 'What its test expected' | t }}</h3>
+            <p class="muted">
+              {{
+                'Stored on {day} at the move to real money. Nobody can change it.'
+                  | t: { day: (e.first_day | day) }
+              }}
+            </p>
+            <dl class="facts">
+              <div>
+                <dt>{{ 'Yearly return range' | t }}</dt>
+                <dd class="num">
+                  {{
+                    '{low} to {high}'
+                      | t: { low: pct(e.yearly_return_low), high: pct(e.yearly_return_high) }
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt>{{ 'Worst expected drop' | t }}</dt>
+                <dd class="num">{{ pct(e.worst_drop) }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'Cost per year' | t }}</dt>
+                <dd class="num">{{ pct(e.cost_annual) }}</dd>
+              </div>
+            </dl>
+            @if (e.missing?.length) {
+              <p class="muted small">
+                {{ 'Its tests never recorded: {what}.' | t: { what: e.missing!.join(', ') } }}
+              </p>
+            }
+          </section>
+        }
+        <section class="events" aria-labelledby="record-events-title">
+          <h3 id="record-events-title">{{ 'What changed along the way' | t }}</h3>
+          @if (v.events.length) {
+            <ol class="event-list">
+              @for (e of v.events; track $index) {
+                <li [attr.data-kind]="e.kind">
+                  <span class="num when">{{ e.day | day }}</span>
+                  <span class="what">
+                    <strong>{{ e.title | t }}</strong>
+                    <span class="reason">{{ e.reason }}</span>
+                  </span>
+                </li>
+              }
+            </ol>
+          } @else {
+            <p class="muted">{{ 'Nothing changed since the first day.' | t }}</p>
+          }
+        </section>
+      }
+    }
+  </div>
+</section>

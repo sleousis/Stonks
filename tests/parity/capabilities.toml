@@ -3137,6 +3137,24 @@ cli = ["stonks live stage path"]
 mcp = "get_live_path"
 
 [[capability]]
+id = "live.path_steps"
+domain = "trading"
+title = "Tick the steps on the path to real money that Stonks cannot see, each stored with its date"
+routes = ["PUT /api/portfolios/{portfolio_id}/live/path/steps/{step}"]
+console = ["tickLivePathStep"]
+cli = { limited = "a tick is the portfolio owner's own word, given in the web app; stonks live stage path lists the steps" }
+mcp = { limited = "a tick is the portfolio owner's own word, given in the web app" }
+
+[[capability]]
+id = "live.record"
+domain = "trading"
+title = "A portfolio's real-money record: three returns per session, the gap, one phrase, proof so far, the frozen expectation and the events"
+routes = ["GET /api/portfolios/{portfolio_id}/live/record"]
+console = ["getLiveRecord"]
+cli = ["stonks live record"]
+mcp = "get_live_record"
+
+[[capability]]
 id = "live.stops"
 domain = "trading"
 title = "Real-money positions with no stop at the broker, and the owner's choice of stops on or the risk accepted"

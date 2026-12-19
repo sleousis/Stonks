@@ -229,7 +229,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `pnl_agreement`: compare each book's realised P&L of the year in the journal and in tax (before wash sales, Stonks' own share and option fills only, UK books left out because share matching differs from lots) and alert the admins, once a day, when they differ by a cent or more. Nothing changes | 05:15 UTC | none |
 | `slo_report`: warn the admins when a quarter's error budget is spent, once per service level, and send the 28-day results once a week ([slo.md](slo.md)) | 08:30 UTC | none |
 | `options_expiry_watch`: alert on a short option still in the money on its expiry day (see Live options) | close - 60 min | none |
-| `live_gate_days`: the live stages' gate metrics for the session (see Live trading) | close + 75 min | none |
+| `live_gate_days`: the live stages' gate metrics for the session, and the real-money record's three returns (see Live trading) | close + 75 min | none |
 | `live_margin`: the margin cushion of each margin account, with an alert when it is thin (see Margin accounts) | every 30 minutes | none |
 | `algo_slices`: sends the due child slices of TWAP and VWAP orders Stonks works itself (see [execution algos](execution-algos.md)) | every 5 minutes | none |
 | `halt_cancels`: sends the cancels the kill switch could not send while the broker gateway was down | every 2 minutes | none |
@@ -1411,10 +1411,11 @@ The console shows the words, the API and the CLI the ids in brackets. Only the t
 - Moving up also runs that preview once and keeps it with the gate report of the move, so the stage changes list shows what would have gone out at that moment. A preview that cannot run is kept as its reason and never blocks the move.
 
 ```
-uv run stonks live stage show|report|path PORTFOLIO   # path: every gate left, in order
+uv run stonks live stage show|report|path PORTFOLIO   # path: every gate left, in order, with its earliest date
 uv run stonks live stage promote PORTFOLIO --to broker_paper --reason "..."   # asks you to type the stage
 uv run stonks live stage demote PORTFOLIO --to sim_paper --reason "..."
 uv run stonks live preview PORTFOLIO
+uv run stonks live record PORTFOLIO   # the real-money record next to its test, with every change by date
 ```
 
 In the console: Real-money settings of the portfolio, the Stage card and Order preview. Moving up asks you to type the next stage's name ("Broker paper"). Over the API: `GET /api/portfolios/{id}/live/stage`, `GET .../live/gate-report`, `POST .../live/stage/promote`, `POST .../live/stage/demote`, `POST .../live/preview`. MCP reads the stage and the gate report only.

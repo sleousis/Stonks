@@ -417,11 +417,40 @@ def stage_path(portfolio: str = typer.Argument(..., help="portfolio id")) -> Non
     }
     console.print(f"[bold]{view.portfolio_id}[/bold]: path to real money from {view.stage}")
     for item in view.items:
-        console.print(f"  {marks[item.state]} {item.title}: {item.detail}")
+        due = f" (earliest {item.due})" if item.due else ""
+        console.print(f"  {marks[item.state]} {item.title}{due}: {item.detail}")
         if item.action:
             console.print(f"       next: {item.action}")
+    if view.first_real_order:
+        console.print(
+            f"earliest first real order: {view.first_real_order}"
+            f" ({view.first_real_order_sessions} sessions of {view.calendar})"
+        )
+    for step in view.owner_steps:
+        tick = "[green]ticked[/green]" if step.done else "[dim]not ticked[/dim]"
+        console.print(f"  {tick} {step.title}: {step.detail} ({step.guide})")
     if view.ready:
         console.print("[green]every gate is passed[/green]")
+
+
+@app.command("record")
+def record(portfolio: str = typer.Argument(..., help="portfolio id")) -> None:
+    """The real-money record: the three returns per session, the gap, one
+    phrase, whether it is proof yet, the frozen expectation and the events."""
+    view = _call(lambda: _service().record(_operator(), portfolio))
+    console.print(f"{view.portfolio_id}: {view.gap_sentence}", markup=False)
+    console.print(f"{view.phrase_words}: {view.phrase_reason}", markup=False)
+    needed = view.proof.needed if view.proof.needed is not None else "more"
+    console.print(
+        f"{view.proof.words}: {view.proof.sessions} sessions of {needed} needed", markup=False
+    )
+    for point in view.points:
+        cells = [
+            "-" if v is None else f"{v - 1.0:+.2%}" for v in (point.live, point.model, point.replay)
+        ]
+        console.print(f"  {point.day}  own {cells[0]}  model {cells[1]}  test {cells[2]}")
+    for event in view.events:
+        console.print(f"  {event.day} {event.title}: {event.reason}", markup=False)
 
 
 @stage_app.command("promote")

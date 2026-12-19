@@ -1,0 +1,138 @@
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component, input } from '@angular/core';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+
+import type { LiveRecordView } from '../../api/models';
+import { provideApi } from '../../api/provide-api';
+import type { ChartSeries } from '../../shared/chart/chart-engine';
+import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
+import { nextRequest, tick } from '../../../testing/http';
+import { LiveRecordCard, phraseTone, recordSeries } from './live-record-card';
+
+/** The chart, stubbed: its own spec covers drawing. */
+@Component({ selector: 'app-time-series-chart', template: 'chart' })
+class StubChart {
+  readonly series = input.required<readonly ChartSeries[]>();
+  readonly ariaLabel = input.required<string>();
+  readonly summary = input.required<string | null>();
+  readonly height = input(280);
+}
+
+const EMPTY: LiveRecordView = {
+  portfolio_id: 'pf_b',
+  first_day: null,
+  sessions: 0,
+  points: [],
+  gap_sentence: 'No real-money session is recorded yet.',
+  phrase: 'too_early',
+  phrase_words: 'Too early to tell',
+  phrase_reason: '0 of the 63 sessions needed to compare',
+  proof: { sessions: 0, needed: null, sharpe: null, proven: false, words: 'Not proof yet' },
+  expectation: null,
+  events: [],
+};
+
+const RECORD: LiveRecordView = {
+  ...EMPTY,
+  first_day: '2026-12-14',
+  sessions: 2,
+  points: [
+    { day: '2026-12-15', live: 1.02, model: 1.01, replay: 1.01, test_low: 0.99, test_high: 1.01 },
+    {
+      day: '2026-12-16',
+      live: null,
+      live_missing: 'the value is not known',
+      model: 1.02,
+      replay: 1.0201,
+      test_low: 0.98,
+      test_high: 1.02,
+    },
+  ],
+  gap_sentence: 'Over 1 session the portfolio returned +2.00% and the replayed test +1.00%.',
+  proof: { sessions: 1, needed: 680, sharpe: 1.0, proven: false, words: 'Not proof yet' },
+  expectation: {
+    first_day: '2026-12-14',
+    created_at: '2026-12-14T13:00:00+00:00',
+    strategies: [{ strategy_id: 'mom', weight: 1, mode: 'auto', version: 3 }],
+    settings: {},
+    yearly_return_low: -0.1,
+    yearly_return_mid: 0.12,
+    yearly_return_high: 0.3,
+    worst_drop: 0.2,
+    turnover_annual: 4,
+    cost_annual: 0.004,
+    missing: [],
+  },
+  events: [
+    { day: '2026-12-15', kind: 'amount', title: 'Amount changed', reason: 'add 1,000' },
+    { day: '2026-12-16', kind: 'halt', title: 'Trading halted', reason: 'news day' },
+  ],
+};
+
+describe('record helpers', () => {
+  it('draws each line from the same start, and leaves a gap where a value is missing', () => {
+    const series = recordSeries(RECORD);
+    expect(series.map((s) => s.id)).toEqual(['live', 'replay', 'model', 'test_high', 'test_low']);
+    const live = series.find((s) => s.id === 'live')!;
+    expect(live.points).toEqual([{ time: '2026-12-15', value: expect.closeTo(0.02, 6) }]);
+    expect(live.color).toBe('brass');
+    // told apart by style and label too, never by colour alone
+    expect(series.find((s) => s.id === 'replay')!.dashed).toBe(true);
+    expect(new Set(series.map((s) => s.label)).size).toBe(series.length);
+  });
+
+  it('gives each phrase its tone', () => {
+    expect(phraseTone('on_track')).toBe('positive');
+    expect(phraseTone('below_test')).toBe('warn');
+    expect(phraseTone('too_early')).toBe('neutral');
+  });
+});
+
+describe('LiveRecordCard', () => {
+  let fixture: ComponentFixture<LiveRecordCard>;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
+    });
+    TestBed.overrideComponent(LiveRecordCard, {
+      remove: { imports: [TimeSeriesChart] },
+      add: { imports: [StubChart] },
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  async function render(view: LiveRecordView): Promise<HTMLElement> {
+    fixture = TestBed.createComponent(LiveRecordCard);
+    fixture.componentRef.setInput('portfolioId', 'pf_b');
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/portfolios/pf_b/live/record')).flush(view);
+    await tick();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('says the record starts with real money when there is none yet', async () => {
+    const el = await render(EMPTY);
+    expect(el.querySelector('[data-testid="record-empty"]')).toBeTruthy();
+    expect(el.querySelector('app-time-series-chart')).toBeNull();
+  });
+
+  it('shows the gap, the phrase, proof, the frozen expectation and the events', async () => {
+    const el = await render(RECORD);
+    expect(el.querySelector('[data-testid="record-gap"]')!.textContent).toContain('+2.00%');
+    expect(el.querySelector('.panel-head')!.textContent).toContain('Too early to tell');
+    expect(el.querySelector('[data-testid="record-proof"]')!.textContent).toContain(
+      'Not proof yet',
+    );
+    expect(el.querySelector('[data-testid="record-proof"]')!.textContent).toContain('680');
+    expect(el.querySelector('.expected')!.textContent).toContain('Nobody can change it');
+    const events = [...el.querySelectorAll('.event-list > li')];
+    expect(events.map((li) => li.getAttribute('data-kind'))).toEqual(['amount', 'halt']);
+    expect(events[1].textContent).toContain('news day');
+  });
+});

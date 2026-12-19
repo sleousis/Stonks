@@ -1,0 +1,140 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  resource,
+} from '@angular/core';
+
+import { LiveService } from '../../api/live.service';
+import type { LiveRecordView, RecordPointView } from '../../api/models';
+import { formatPercent } from '../../core/format/format';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import type { ChartSeries } from '../../shared/chart/chart-engine';
+import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
+import { DayPipe } from '../../shared/format.pipes';
+import { ErrorState, LoadingState } from '../../shared/ui/states';
+import { StatusPill } from '../../shared/ui/status-pill';
+
+export type RecordPhrase = LiveRecordView['phrase'];
+
+/** The one phrase in console words (REQ-LEAD-GAP-3). */
+export const PHRASE_WORDS: Record<RecordPhrase, string> = {
+  on_track: msg('On track'),
+  below_test: msg('Below what its test suggested'),
+  too_early: msg('Too early to tell'),
+};
+
+export function phraseTone(phrase: RecordPhrase): 'positive' | 'warn' | 'neutral' {
+  if (phrase === 'on_track') return 'positive';
+  if (phrase === 'below_test') return 'warn';
+  return 'neutral';
+}
+
+type Line = 'live' | 'replay' | 'model' | 'test_low' | 'test_high';
+
+function points(view: readonly RecordPointView[], line: Line): { time: string; value: number }[] {
+  const out: { time: string; value: number }[] = [];
+  for (const p of view) {
+    const v = p[line];
+    // a missing value leaves a gap in its line, never a zero
+    if (typeof v === 'number') out.push({ time: p.day, value: v - 1 });
+  }
+  return out;
+}
+
+/**
+ * The lines of the record chart, all from the same start: the person's own
+ * real result (brass: real money), the replayed test, the test book and the
+ * test's range. Each is told apart by colour, line style and its label in
+ * the legend, never by colour alone (REQ-LEAD-GAP-2).
+ */
+export function recordSeries(view: LiveRecordView): ChartSeries[] {
+  const lines: ChartSeries[] = [
+    {
+      id: 'live',
+      label: t(msg('Your real money')),
+      kind: 'line',
+      color: 'brass',
+      format: 'percent',
+      points: points(view.points, 'live'),
+    },
+    {
+      id: 'replay',
+      label: t(msg('Replayed test')),
+      kind: 'line',
+      color: 'primary',
+      dashed: true,
+      format: 'percent',
+      points: points(view.points, 'replay'),
+    },
+    {
+      id: 'model',
+      label: t(msg('Test book')),
+      kind: 'line',
+      color: 'ink',
+      format: 'percent',
+      points: points(view.points, 'model'),
+    },
+    {
+      id: 'test_high',
+      label: t(msg('Test range, high')),
+      kind: 'line',
+      color: 'muted',
+      dashed: true,
+      format: 'percent',
+      points: points(view.points, 'test_high'),
+    },
+    {
+      id: 'test_low',
+      label: t(msg('Test range, low')),
+      kind: 'line',
+      color: 'muted',
+      dashed: true,
+      format: 'percent',
+      points: points(view.points, 'test_low'),
+    },
+  ];
+  return lines.filter((s) => s.points.length > 0);
+}
+
+/**
+ * The real-money record of one portfolio (docs/requirements/lead.md, Gap 1):
+ * one chart of the real result next to the replayed test, the model book
+ * and the test's range, the total gap in one sentence, one phrase by the
+ * shared rule, whether it is proof yet, the expectation frozen at the move
+ * to real money, and every change, deposit, order by hand and halt with its
+ * date and reason.
+ */
+@Component({
+  selector: 'app-live-record-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TimeSeriesChart, StatusPill, ErrorState, LoadingState, TranslatePipe, DayPipe],
+  templateUrl: './live-record-card.html',
+  styleUrl: './live-record-card.scss',
+})
+export class LiveRecordCard {
+  private readonly live = inject(LiveService);
+
+  readonly portfolioId = input.required<string>();
+
+  protected readonly view = resource({
+    params: () => ({ id: this.portfolioId() }),
+    loader: ({ params }) => this.live.record(params.id),
+  });
+
+  protected readonly phraseWords = PHRASE_WORDS;
+  protected readonly tone = phraseTone;
+  protected readonly series = computed(() =>
+    this.view.hasValue() ? recordSeries(this.view.value()) : [],
+  );
+  protected readonly chartSummary = computed(() =>
+    this.view.hasValue() ? this.view.value().gap_sentence : null,
+  );
+
+  protected pct(value: number | null | undefined): string {
+    return formatPercent(value ?? null, { digits: 1 });
+  }
+}

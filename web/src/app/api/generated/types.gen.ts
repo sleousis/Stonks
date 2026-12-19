@@ -7865,6 +7865,62 @@ export type ExecAlgoAssumption = {
 };
 
 /**
+ * ExpectationView
+ *
+ * What the tests expected at the move to real money, frozen then.
+ */
+export type ExpectationView = {
+    /**
+     * Cost Annual
+     */
+    cost_annual: number | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * First Day
+     */
+    first_day: string;
+    /**
+     * Missing
+     */
+    missing?: Array<string>;
+    /**
+     * Settings
+     */
+    settings: {
+        [key: string]: unknown;
+    };
+    /**
+     * Strategies
+     */
+    strategies: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * Turnover Annual
+     */
+    turnover_annual: number | null;
+    /**
+     * Worst Drop
+     */
+    worst_drop: number | null;
+    /**
+     * Yearly Return High
+     */
+    yearly_return_high: number | null;
+    /**
+     * Yearly Return Low
+     */
+    yearly_return_low: number | null;
+    /**
+     * Yearly Return Mid
+     */
+    yearly_return_mid: number | null;
+};
+
+/**
  * ExportView
  */
 export type ExportView = {
@@ -13538,6 +13594,50 @@ export type LivePreviewView = {
 };
 
 /**
+ * LiveRecordView
+ */
+export type LiveRecordView = {
+    /**
+     * Events
+     */
+    events: Array<RecordEventView>;
+    expectation: ExpectationView | null;
+    /**
+     * First Day
+     */
+    first_day: string | null;
+    /**
+     * Gap Sentence
+     */
+    gap_sentence: string;
+    /**
+     * Phrase
+     */
+    phrase: 'on_track' | 'below_test' | 'too_early';
+    /**
+     * Phrase Reason
+     */
+    phrase_reason: string;
+    /**
+     * Phrase Words
+     */
+    phrase_words: string;
+    /**
+     * Points
+     */
+    points: Array<RecordPointView>;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    proof: ProofView;
+    /**
+     * Sessions
+     */
+    sessions: number;
+};
+
+/**
  * LiveRuleView
  */
 export type LiveRuleView = {
@@ -17207,6 +17307,49 @@ export type OvertradingView = {
 };
 
 /**
+ * OwnerStepBody
+ */
+export type OwnerStepBody = {
+    /**
+     * Done
+     */
+    done: boolean;
+};
+
+/**
+ * OwnerStepView
+ *
+ * A step Stonks cannot see, ticked by the portfolio's owner
+ * (REQ-LEAD-START-2).
+ */
+export type OwnerStepView = {
+    /**
+     * At
+     */
+    at?: string | null;
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Done
+     */
+    done: boolean;
+    /**
+     * Guide
+     */
+    guide: string;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
  * Page[AlertView]
  */
 export type PageAlertView = {
@@ -19080,6 +19223,10 @@ export type PathItemView = {
      * Detail
      */
     detail: string;
+    /**
+     * Due
+     */
+    due?: string | null;
     /**
      * Key
      */
@@ -22365,6 +22512,14 @@ export type PromotionChecklistView = {
      * Premortem
      */
     premortem?: string | null;
+    /**
+     * Track
+     */
+    track?: string | null;
+    /**
+     * Track Reason
+     */
+    track_reason?: string | null;
 };
 
 /**
@@ -22411,6 +22566,32 @@ export type PromptHistoryItem = {
      * Title
      */
     title: string;
+};
+
+/**
+ * ProofView
+ */
+export type ProofView = {
+    /**
+     * Needed
+     */
+    needed: number | null;
+    /**
+     * Proven
+     */
+    proven: boolean;
+    /**
+     * Sessions
+     */
+    sessions: number;
+    /**
+     * Sharpe
+     */
+    sharpe: number | null;
+    /**
+     * Words
+     */
+    words: string;
 };
 
 /**
@@ -22920,6 +23101,18 @@ export type Readiness = {
  */
 export type RealMoneyPathView = {
     /**
+     * Calendar
+     */
+    calendar?: string | null;
+    /**
+     * First Real Order
+     */
+    first_real_order?: string | null;
+    /**
+     * First Real Order Sessions
+     */
+    first_real_order_sessions?: number | null;
+    /**
      * Items
      */
     items: Array<PathItemView>;
@@ -22927,6 +23120,10 @@ export type RealMoneyPathView = {
      * Next Key
      */
     next_key: string | null;
+    /**
+     * Owner Steps
+     */
+    owner_steps?: Array<OwnerStepView>;
     /**
      * Portfolio Id
      */
@@ -23096,6 +23293,70 @@ export type ReconcileReportView = {
      * Taken At
      */
     taken_at: string;
+};
+
+/**
+ * RecordEventView
+ */
+export type RecordEventView = {
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Kind
+     */
+    kind: 'strategy' | 'model_version' | 'weight' | 'limit' | 'amount' | 'deposit' | 'withdrawal' | 'manual_order' | 'halt' | 'stage';
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * RecordPointView
+ */
+export type RecordPointView = {
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Live
+     */
+    live?: number | null;
+    /**
+     * Live Missing
+     */
+    live_missing?: string | null;
+    /**
+     * Model
+     */
+    model?: number | null;
+    /**
+     * Model Missing
+     */
+    model_missing?: string | null;
+    /**
+     * Replay
+     */
+    replay?: number | null;
+    /**
+     * Replay Missing
+     */
+    replay_missing?: string | null;
+    /**
+     * Test High
+     */
+    test_high?: number | null;
+    /**
+     * Test Low
+     */
+    test_low?: number | null;
 };
 
 /**
@@ -26774,6 +27035,24 @@ export type StarterLabelView = {
      * Title
      */
     title: string;
+};
+
+/**
+ * StarterSetView
+ */
+export type StarterSetView = {
+    /**
+     * Id
+     */
+    id: 'us' | 'eu';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Universe
+     */
+    universe: Array<string>;
 };
 
 /**
@@ -32930,6 +33209,14 @@ export type StonksAppStarterStarterView = {
      * Every starter is registered (in any status).
      */
     installed: boolean;
+    /**
+     * Set
+     */
+    set?: 'us' | 'eu';
+    /**
+     * Sets
+     */
+    sets?: Array<StarterSetView>;
     /**
      * Strategies
      */
@@ -54528,6 +54815,56 @@ export type GetLivePathResponses = {
 
 export type GetLivePathResponse = GetLivePathResponses[keyof GetLivePathResponses];
 
+export type TickLivePathStepData = {
+    body: OwnerStepBody;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+        /**
+         * Step
+         */
+        step: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/path/steps/{step}';
+};
+
+export type TickLivePathStepErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type TickLivePathStepError = TickLivePathStepErrors[keyof TickLivePathStepErrors];
+
+export type TickLivePathStepResponses = {
+    /**
+     * Successful Response
+     */
+    200: RealMoneyPathView;
+};
+
+export type TickLivePathStepResponse = TickLivePathStepResponses[keyof TickLivePathStepResponses];
+
 export type PreviewLiveOrdersData = {
     body?: never;
     path: {
@@ -54573,6 +54910,52 @@ export type PreviewLiveOrdersResponses = {
 };
 
 export type PreviewLiveOrdersResponse = PreviewLiveOrdersResponses[keyof PreviewLiveOrdersResponses];
+
+export type GetLiveRecordData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/live/record';
+};
+
+export type GetLiveRecordErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetLiveRecordError = GetLiveRecordErrors[keyof GetLiveRecordErrors];
+
+export type GetLiveRecordResponses = {
+    /**
+     * Successful Response
+     */
+    200: LiveRecordView;
+};
+
+export type GetLiveRecordResponse = GetLiveRecordResponses[keyof GetLiveRecordResponses];
 
 export type GetLiveRulesData = {
     body?: never;
@@ -57616,7 +57999,12 @@ export type ListDataSourcesResponse = ListDataSourcesResponses[keyof ListDataSou
 export type GetStarterSetData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * Set
+         */
+        set?: 'us' | 'eu';
+    };
     url: '/api/starter';
 };
 
@@ -57657,7 +58045,12 @@ export type GetStarterSetResponse = GetStarterSetResponses[keyof GetStarterSetRe
 export type InstallStarterSetData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * Set
+         */
+        set?: 'us' | 'eu';
+    };
     url: '/api/starter/install';
 };
 
