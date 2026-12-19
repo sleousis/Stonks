@@ -38,7 +38,9 @@ from stonks.factors.settings import make_panel_cache
 from stonks.factors.tearsheet import FactorTearSheet, TearSheetOptions, factor_tearsheet
 from stonks.lab.rank_gap import RankGapComparison
 from stonks.lab.rank_test import RankTestOptions, RankTestResult, rank_test
-from stonks.lab.research_trials import record_factor_tearsheet, record_rank_test
+from stonks.lab.rank_test_verify import MANIFEST_KEY as RANK_TEST_MANIFEST
+from stonks.lab.rank_test_verify import RankTestCheck, compare_figures, rank_test_figures
+from stonks.lab.research_trials import RANK_TEST_CLASS, record_factor_tearsheet, record_rank_test
 from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
 
@@ -369,6 +371,44 @@ def factor_view(factor: Factor, set_name: str | None = None) -> FactorView:
     return FactorView.model_validate(factor.to_dict() | {"set": set_name})
 
 
+def _rank_test_fingerprint(
+    lake: Any, request: RankTestRequest, universe: Any, benchmark: str | None
+) -> dict[str, Any] | None:
+    """The data a rank test read, for a later rerun (REQ-LEAD-RANK-10).
+    Best effort: a fingerprint that cannot be read never blocks the test."""
+    from stonks.lab.manifest import panel_fingerprint
+
+    references = [benchmark] if benchmark and benchmark.upper() != "EW" else []
+    try:
+        return panel_fingerprint(
+            lake, list(universe), references, request.interval, request.start, request.end
+        )
+    except Exception as exc:
+        _log.warning("factor.rank_test_fingerprint_failed", error=str(exc))
+        return None
+
+
+def _rank_test_manifest(
+    request: RankTestRequest,
+    universe: Any,
+    fingerprint: dict[str, Any] | None,
+    result: RankTestResult,
+) -> dict[str, Any]:
+    """What a rerun of a rank test needs (REQ-LEAD-RANK-10): the request,
+    the names it read, the data fingerprint, the code and the figures."""
+    from stonks.lab.manifest import code_identity
+
+    return {
+        RANK_TEST_MANIFEST: {
+            "request": request.model_dump(mode="json", exclude={"record"}),
+            "tickers": sorted(universe),
+            "fingerprint": fingerprint,
+            "code": code_identity(),
+            "figures": rank_test_figures(result.to_dict()),
+        }
+    }
+
+
 def _resolve(text: str) -> Factor:
     try:
         return resolve_factor(text)
@@ -602,6 +642,13 @@ class FactorService:
                 )
             if curve is not None:
                 bench = pd.Series(curve.values, index=panel.closes.index)
+            fingerprint = (
+                _rank_test_fingerprint(
+                    lake, request, panel_request.universe, curve.name if curve else None
+                )
+                if request.record
+                else None
+            )
         with step("simulate", "Simulating the buckets", weight=3):
             result = rank_test(
                 scores.reindex(index=rows, columns=list(panel_request.universe)),
@@ -613,8 +660,50 @@ class FactorService:
                 benchmark_name=curve.name if curve is not None else None,
             )
         if request.record:
-            self._record_rank_test(factor, request, result, len(panel_request.universe), job_id)
+            manifest = _rank_test_manifest(request, panel_request.universe, fingerprint, result)
+            self._record_rank_test(
+                factor, request, result, len(panel_request.universe), job_id, manifest
+            )
         return result
+
+    def verify_rank_test(self, run_id: str, *, tolerance: float = 1e-9) -> RankTestCheck:
+        """Run a stored rank test again on today's lake with the same
+        request (REQ-LEAD-RANK-10): the tickers whose data changed and every
+        figure that moved by more than ``tolerance``. The rerun is not a new
+        trial."""
+        from stonks.lab.manifest import code_identity_changed, fingerprint_changes, refingerprint
+
+        with self._ctx.state() as state:
+            state.migrate()
+            run = TrialLedger(state, self._ctx.settings.registry.artifacts_dir).run(run_id)
+        if run is None:
+            raise NotFoundError(f"no lab run {run_id!r} in the trial ledger")
+        stored = (run.get("manifest") or {}).get(RANK_TEST_MANIFEST)
+        if run.get("strategy_class") != RANK_TEST_CLASS or not stored:
+            raise ValidationError(
+                f"lab run {run_id!r} is not a rank test stored with what a rerun needs"
+            )
+        request = RankTestRequest.model_validate({**stored["request"], "record": False})
+        current = self.rank_test(request)
+        fingerprint = stored.get("fingerprint")
+        changed: list[str] = []
+        if fingerprint:
+            with self._ctx.lake() as lake:
+                changed = fingerprint_changes(fingerprint, refingerprint(lake, fingerprint))
+        return RankTestCheck(
+            run_id=run_id,
+            factor=request.factor,
+            window=(request.start.isoformat(), request.end.isoformat()),
+            tolerance=tolerance,
+            code_changed=code_identity_changed(stored.get("code") or {}),
+            data_changed=bool(changed),
+            changed_tickers=changed,
+            drifts=compare_figures(
+                stored.get("figures") or {},
+                rank_test_figures(current.to_dict()),
+                tolerance=tolerance,
+            ),
+        )
 
     def _record_rank_test(
         self,
@@ -623,6 +712,7 @@ class FactorService:
         result: RankTestResult,
         n_tickers: int,
         job_id: str | None,
+        manifest: dict[str, Any] | None = None,
     ) -> None:
         """A failed ledger write is logged; the result still returns."""
         try:
@@ -637,6 +727,7 @@ class FactorService:
                     n_tickers=n_tickers,
                     every_bars=request.every_bars,
                     job_id=job_id,
+                    manifest=manifest,
                 )
         except Exception as exc:
             _log.warning("factor.rank_test_trial_failed", error=str(exc), job_id=job_id)

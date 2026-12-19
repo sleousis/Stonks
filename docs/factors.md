@@ -164,6 +164,16 @@ Each bucket is simulated by `lab/vectorized.py` with the backtest's own cost mod
 
 Each test is one trial in the `factor_bench` family (P2), scored by the top bucket's yearly return less the bottom bucket's. `--no-record` skips the ledger for a dry look. `uv run python -m tools.rank_test_bench` times the bucket books on synthetic prices.
 
+### Run a stored rank test again
+
+A recorded test keeps its request, a fingerprint of the bars, corporate actions and statement versions it read, the code version and every figure. Run it again on today's data:
+
+```bash
+uv run stonks factors ranktest-verify lab_1a2b3c [--tolerance 1e-9 --json check.json]
+```
+
+On unchanged data and code it prints `same numbers`. When a vendor changed its data, it names the tickers whose data changed and lists each figure that moved (spread, and each bucket's yearly return, turnover and cost per period) with its size, and exits with code 1. The rerun is not a new trial. Tests recorded before this check existed have no fingerprint and are refused.
+
 ## The factor bench
 
 The bench scores many factors at once on one universe and window, and says which still work.

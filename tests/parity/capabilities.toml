@@ -552,6 +552,15 @@ cli = "stonks factors ranktest"
 mcp = { limited = "a research run from the shell until the rank test page lands (REQ-LEAD-RANK-17)" }
 
 [[capability]]
+id = "factors.ranktest_verify"
+domain = "lab"
+title = "Run a stored rank test again: the same numbers, or the tickers whose data changed and the size of the drift (REQ-LEAD-RANK-10)"
+routes = []
+console = { limited = "a research check run from the shell until the rank test page lands (REQ-LEAD-RANK-17)" }
+cli = "stonks factors ranktest-verify"
+mcp = { limited = "a research check run from the shell until the rank test page lands (REQ-LEAD-RANK-17)" }
+
+[[capability]]
 id = "lab.survival_tests"
 domain = "lab"
 title = "Survival test catalog"
