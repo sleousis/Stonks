@@ -2470,7 +2470,7 @@ Safety: writes, non-destructive, idempotent, closed world. Needs confirm: no.
 Queue a quick test of a rule draft: the real backtest over up to
 20 names Stonks picks from the strategy's lineage and 5 years up to
 the practice end, plus up to 5 names of your own. It counts as one
-check and is never a lab run or a go-live check. Returns the job:
+check and is never a lab run, a trial or an approval check. Returns the job:
 wait_for_job for the BacktestResult.
 
 Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no.

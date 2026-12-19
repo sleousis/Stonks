@@ -7868,7 +7868,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Queue a quick test of a rule draft: the real backtest over up to\n20 names Stonks picks from the strategy's lineage and 5 years up to\nthe practice end, plus up to 5 names of your own. It counts as one\ncheck and is never a lab run or a go-live check. Returns the job:\nwait_for_job for the BacktestResult.",
+      "description": "Queue a quick test of a rule draft: the real backtest over up to\n20 names Stonks picks from the strategy's lineage and 5 years up to\nthe practice end, plus up to 5 names of your own. It counts as one\ncheck and is never a lab run, a trial or an approval check. Returns the job:\nwait_for_job for the BacktestResult.",
       "input_schema": {
         "properties": {
           "draft_id": {
