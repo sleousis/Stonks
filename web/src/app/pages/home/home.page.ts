@@ -2,10 +2,12 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { RouterLink } from '@angular/router';
 
 import { SessionService } from '../../core/auth/session.service';
+import { isStaleDay, oldestDay } from '../../core/format/data-day';
 import { dayChangeFrom } from '../../core/format/day-change';
 import { msg, t } from '../../core/i18n/translate';
 import {
   activeFormat,
+  formatDate,
   formatLongDay,
   formatPercent,
   formatTime,
@@ -57,6 +59,41 @@ export interface StandfirstFacts {
   stopped?: boolean;
   /** A trading run not finished 15 minutes after its due time, and why (REQ-PORT-TICK-19). */
   missed?: { at: string; reason: string } | null;
+  /** How fresh the held tickers' prices are (REQ-UX-TODAY-8); null without priced holdings. */
+  prices?: PricesFreshness | null;
+}
+
+/** The oldest price date behind the holdings, and how many are older than the last session. */
+export interface PricesFreshness {
+  oldest: string;
+  stale: number;
+}
+
+/**
+ * The freshness of the held tickers' prices (REQ-UX-TODAY-8): the oldest
+ * price date, and how many holdings are priced before the last session
+ * (the server's `stale_as_of` rule, `isStaleDay`).
+ */
+export function pricesFreshness(
+  positions: readonly { price_date?: string | null }[],
+  now = new Date(),
+): PricesFreshness | null {
+  const days = positions.map((p) => p.price_date ?? null).filter((d): d is string => !!d);
+  const oldest = oldestDay(days);
+  if (!oldest) return null;
+  return { oldest, stale: days.filter((d) => isStaleDay(d, now)).length };
+}
+
+/** The freshness sentence: the price date, or a warning when some are old. */
+function pricesSentence(p: PricesFreshness): string {
+  const date = formatDate(p.oldest);
+  if (p.stale === 0) return t('Prices of your holdings are from {date}.', { date });
+  return p.stale === 1
+    ? t('Warning: 1 holding has a price older than the last session, from {date}.', { date })
+    : t('Warning: {n} holdings have prices older than the last session, the oldest from {date}.', {
+        n: p.stale,
+        date,
+      });
 }
 
 /** Why a trading run is missed, as the end of a sentence. */
@@ -109,6 +146,7 @@ export function standfirst(f: StandfirstFacts): string {
   } else {
     parts.push(t('What your strategies signalled, and what runs next.'));
   }
+  if (f.prices) parts.push(pricesSentence(f.prices));
   if (f.missed) {
     const reason = t(MISSED_REASONS[f.missed.reason] ?? msg('it did not finish'));
     parts.push(
@@ -359,6 +397,7 @@ export class HomePage {
       nextRun: job?.next_run_at ? runTime(job.next_run_at, now) : null,
       stopped: this.day.schedulerStopped(),
       missed: missedRun(this.day.missedRun(), now),
+      prices: book ? pricesFreshness(book.positions, new Date(now)) : null,
     });
   });
 
