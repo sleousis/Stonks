@@ -34,8 +34,9 @@ export const LOCALE_OPTIONS: readonly { value: string; label: string }[] = [
  * The one place that decides how numbers, money, percentages and dates look:
  * locale, time zone and date style. Signed in, the region format and the
  * zone kept on the account win (REQ-QUAL-I18N-4, REQ-ACCT-ID-9); otherwise
- * the choice is this browser's, kept in localStorage. It feeds the `activeFormat` signal every formatter in
- * format.ts reads, so figures re-render as soon as it changes.
+ * the choice is this browser's, kept in localStorage. It feeds the
+ * `activeFormat` signal every formatter in format.ts reads, so figures
+ * re-render as soon as it changes.
  *
  * Instantiated at startup (app.config) so the stored choice applies before
  * the first page renders.

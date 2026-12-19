@@ -86,9 +86,10 @@ export class TimeZoneService {
   }
 
   /**
-   * The person's region format for figures and dates; null means the
-   * browser's. It shows at once and is kept on this device too. Rejects
-   * when the account could not keep it, with the old format back.
+   * The person's region format for figures and dates; null means this
+   * device's. It shows at once. Signed in it is kept on the account only,
+   * so it never stays on a shared device after sign-out. Rejects when the
+   * account could not keep it, with the old format back.
    */
   async chooseLocale(locale: string | null): Promise<void> {
     if (this.session.me()?.via !== 'session') {
@@ -96,16 +97,11 @@ export class TimeZoneService {
       return;
     }
     const before = this.format.accountLocale();
-    const beforeDevice = this.format.prefs().locale;
     this.format.setAccountLocale(locale);
-    this.format.update({ locale });
     try {
       await this.auth.setFormat(locale);
     } catch (err) {
-      if (this.format.accountLocale() === locale) {
-        this.format.setAccountLocale(before);
-        this.format.update({ locale: beforeDevice });
-      }
+      if (this.format.accountLocale() === locale) this.format.setAccountLocale(before);
       throw err;
     }
   }

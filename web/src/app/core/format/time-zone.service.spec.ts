@@ -167,6 +167,8 @@ describe('TimeZoneService (REQ-ACCT-ID-9)', () => {
       await service.chooseLocale(null);
       expect(formats).toEqual(['fr-FR', 'de-DE', null]);
       expect(activeFormat().locale).toBe(browserFormat().locale);
+      // Kept on the account only, never on this (maybe shared) device.
+      expect(TestBed.inject(FormatService).prefs().locale).toBeNull();
     });
 
     it('keeps the choice on this device when signed out', async () => {
