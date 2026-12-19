@@ -10186,7 +10186,7 @@
   "{ticker} closed at {close} on {day}.": "Η {ticker} έκλεισε στο {close} στις {day}.",
   "It closed at {close} on {day}, the last day shown.": "Έκλεισε στο {close} στις {day}, την τελευταία ημέρα που φαίνεται.",
   "Why did it buy this?": "Γιατί το αγόρασε;",
-  "Why did it buy {ticker} on {day}?": "Γιατί αγόρασε την {ticker} στις {day};",
+  "Why did it buy this? {ticker} on {day}": "Γιατί το αγόρασε; {ticker} στις {day}",
   "Quick test": "Γρήγορη δοκιμή",
   "Run a quick test": "Εκτέλεση γρήγορης δοκιμής",
   "Quick test of 1 stock over {years} years.": "Γρήγορη δοκιμή 1 μετοχής σε {years} έτη.",

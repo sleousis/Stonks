@@ -56,7 +56,8 @@ def test_every_block_shows_its_value_and_a_limit_moves_on_its_chart(browse, stac
     v.check_page("studio-values")
 
     step(page, "Buy when").click()
-    line = page.get_by_role("slider").first
+    # The limit line, not the day slider above the blocks.
+    line = page.locator("app-limit-line").get_by_role("slider").first
     expect(line).to_be_visible()
     before = line.get_attribute("aria-valuenow")
     edits = re.compile(rf"/api/studio/drafts/{draft_id}/flow/edits$")

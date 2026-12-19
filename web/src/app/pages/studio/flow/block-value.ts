@@ -10,7 +10,7 @@ const H = 16;
  * What one block says on the day shown, in mono figures (REQ-FLOW-LIVE-1):
  * a number, Yes or No with how many of the names shown say yes, or the
  * reason there is no value. With `trace` a small line of the days before
- * stands beside a number, and a row of marks beside a yes or no. Grey while
+ * stands beside a number, and a row of marks beside a yes or no. Muted while
  * a newer answer is on its way (REQ-FLOW-LIVE-2).
  */
 @Component({
@@ -50,13 +50,21 @@ const H = 16;
       gap: 2px var(--space-2);
       min-width: 0;
       color: var(--ink);
-      transition: opacity var(--dur-fast) var(--ease-out);
+      transition: color var(--dur-fast) var(--ease-out);
     }
     :host(.empty) {
       display: none;
     }
+    /* Old values step back by colour, never by opacity: the words keep their
+       contrast while a newer answer is on its way. */
     :host(.stale) {
-      opacity: 0.5;
+      color: var(--muted);
+    }
+    :host(.stale) .trace polyline {
+      stroke: var(--muted);
+    }
+    :host(.stale) .ticks rect {
+      fill: var(--muted);
     }
     /* Words in the body face, a number in the figure face (the Mono Figure Rule). */
     .said {

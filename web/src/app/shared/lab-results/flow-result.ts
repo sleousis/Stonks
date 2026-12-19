@@ -430,7 +430,8 @@ export class FlowResult {
       result: pctOrNa(x.return_pct, true),
       tone: toneClass(x.return_pct),
       trade: x,
-      whyLabel: t('Why did it buy {ticker} on {day}?', {
+      // The visible words come first, so the name keeps them (WCAG 2.5.3).
+      whyLabel: t('Why did it buy this? {ticker} on {day}', {
         ticker: x.ticker,
         day: formatDate(barDay(x.bought)),
       }),

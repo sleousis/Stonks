@@ -94,10 +94,11 @@
   color: var(--ink-2);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
-  transition: opacity var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out);
 
+  // Steps back by colour, never by opacity: the words keep their contrast.
   .stale & {
-    opacity: 0.5;
+    color: var(--muted);
   }
 }
 
