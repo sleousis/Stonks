@@ -41,8 +41,10 @@ REGISTERED_REASON = "Put on trial"
 
 def record_author(registry: StrategyRegistry, strategy_id: str, owner_id: str | None) -> None:
     """Record that ``owner_id`` put ``strategy_id`` on trial (nothing for a
-    job or draft without an owner)."""
+    job or draft without an owner). The person also becomes its creator
+    when a source (the lab, the Studio) registered it (REQ-STRAT-REG-16)."""
     if owner_id:
+        registry.set_creator(strategy_id, owner_id)
         registry.record_intervention(
             "config",
             actor=f"user:{owner_id}",

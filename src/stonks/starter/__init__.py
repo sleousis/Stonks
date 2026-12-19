@@ -106,7 +106,7 @@ def install_starters(
             skipped.append(spec.id)
             continue
         strategy = load_strategy_class(spec.class_path)(dict(spec.params))  # type: ignore[call-arg]
-        registry.register(strategy, reports=[], strategy_id=spec.id)
+        registry.register(strategy, reports=[], strategy_id=spec.id, created_by="starter")
         registry.record_intervention(
             "config", actor=actor, reason=STARTER_REASON, strategy_id=spec.id
         )
