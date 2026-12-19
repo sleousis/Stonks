@@ -11,12 +11,17 @@ Three kinds of data, all free and keyless:
 - **Insider trades** (:meth:`EdgarDataSource.fetch_insider_filings`): the
   non-derivative lines of each Form 4, with the acceptance time of the
   Form 4 as ``known_at``: the moment the market could first see the trade.
+- **Statement figures as filed** (:meth:`EdgarDataSource.fetch_filed_facts`):
+  the company facts of each XBRL filing, the first value of each figure
+  and every later correction, with the filing's accession number and
+  acceptance time (:mod:`stonks.ingest.sources.sec_facts`).
 - **Institutional holdings** (:meth:`EdgarDataSource.fetch_institutional_holdings`):
   every line of a manager's 13F holdings report, by CUSIP.
 
 Endpoints (plain HTTP, ``requests``): ``/files/company_tickers.json``
 (ticker to CIK), ``data.sec.gov/submissions/CIK##########.json`` (the
-filing list), and the filing documents under ``/Archives/edgar/data``.
+filing list), ``data.sec.gov/api/xbrl/companyfacts/CIK##########.json``
+(the tagged statement figures), and the filing documents under ``/Archives/edgar/data``.
 
 **Fair access** (https://www.sec.gov/os/accessing-edgar-data): every
 request names the client in its User-Agent (a name and a contact address
@@ -43,7 +48,11 @@ from typing import Any, Literal
 
 import requests
 
-from stonks.ingest.filing_schemas import CorporateFilingRow, InstitutionalHoldingRow
+from stonks.ingest.filing_schemas import (
+    CorporateFilingRow,
+    FiledFactRow,
+    InstitutionalHoldingRow,
+)
 from stonks.ingest.schemas import FinancialStatementsBundle, InsiderTransactionRow, RawPriceBar
 from stonks.ingest.sources.base import (
     DataSource,
@@ -53,6 +62,7 @@ from stonks.ingest.sources.base import (
     UnsupportedCapabilityError,
     check_answer_size,
 )
+from stonks.ingest.sources.sec_facts import parse_company_facts
 from stonks.logging import get_logger
 
 __all__ = [
@@ -518,6 +528,17 @@ class EdgarDataSource(DataSource):
                     "edgar.form4_skipped", accession=filing.accession_number, error=str(exc)
                 )
         return rows
+
+    def fetch_filed_facts(self, ticker: str) -> list[FiledFactRow]:
+        """The company's statement figures as filed, each correction a new
+        version. The acceptance times come from the full submissions list.
+        A figure whose filing is not in it counts from the day after its
+        filing date."""
+        cik = self.cik_for(ticker)
+        payload = self._json(f"{self._data}/api/xbrl/companyfacts/CIK{cik}.json")
+        _, filings = self._submissions(cik, ticker, None, None, None)
+        accepted = {f.accession_number: f.known_at for f in filings}
+        return parse_company_facts(payload, ticker, accepted=accepted)
 
     def fetch_institutional_holdings(
         self,
