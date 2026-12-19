@@ -272,6 +272,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Reload and make your change again."),
     _E("quota", 409, "You have as many as you can keep.",
        "Delete one first."),
+    _E("temporary", 409, "A temporary chat is not kept.",
+       "Start a normal chat to share an answer or save a memory."),
     _E("pdf_locked", 422, "The PDF is password protected.",
        "Attach a copy without a password."),
     _E("scan_unreadable", 422, "No text could be read from this file.",

@@ -125640,6 +125640,14 @@
       "status": 503
     },
     {
+      "action": "Start a normal chat to share an answer or save a memory.",
+      "code": "temporary",
+      "generic": false,
+      "meaning": "A temporary chat is not kept.",
+      "refusal": false,
+      "status": 409
+    },
+    {
       "action": "Approve the draft again when the run ends.",
       "code": "tick_running",
       "generic": false,
