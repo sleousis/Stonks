@@ -75,6 +75,19 @@ uv run stonks audit filed-facts --data-set 2026q3.zip --misses-csv misses.csv
 
 It reads the lake only, so point `--lake` at a backup copy while the app runs. For each stored figure whose filing is in the data set, it looks for the same element, unit, period end and length. A figure matches within 0.5%. The command exits 1 below 99% and lists the misses.
 
+### Sample check against a second source
+
+```bash
+uv run stonks audit sample-check [--prices 300 --statements 300 --seed 7 --json check.json]
+```
+
+It draws a random sample of stored history and compares it with a second source:
+
+- **Prices**: daily bars, split days and dividend ex-days. For each point it compares the one-day adjusted return into that day with the second price source (`[production.price_check] source`, Yahoo by default, or `--source`). Returns, not levels, so sources that adjust from different bases still agree, while a missed split or dividend shows up. 99% must match within 0.5 points.
+- **Statements**: stored statement values against the SEC figure for the same company, line item, period end (within a week) and period length, the latest version of each. 97% must match within 0.5%. A value only signed the other way matches, as sources sign costs differently.
+
+A point or value the second source cannot check is counted apart and never judged. It reads the lake only and exits 1 when a half is under its rate. The monthly job, a stored rate and the admin alert are not built yet (REQ-LEAD-HIST-13).
+
 ## In the backfill
 
 The `edgar` phase of the [backfill](backfill.md) pulls the full history of every active US stock in the lake: filings of every form and the Form 4 insider trades (and the statement figures as filed when `edgar_kinds` holds `facts`), plus the 13F holdings of the managers in `[ingest.backfill] edgar_filers`. It spends no EODHD calls and skips with a message until `user_agent` is set. A ticker EDGAR does not list is done with nothing stored.

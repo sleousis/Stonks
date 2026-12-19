@@ -158,6 +158,7 @@ MEMORY_PAGED: dict[str, tuple[str, str]] = {
     "services.price_alerts.list": ("app/price_alerts.py", "ORDER BY created_at, id"),
     "reports@reconcile": ("production/live/checks.py", "ORDER BY taken_at DESC, rowid DESC"),
     "services.retirement_choices.list_open": ("accounts/retirement.py", "ORDER BY asked_at, id"),
+    "services.ranking.list": ("app/ranking.py", "ORDER BY created_at, id"),
     "services.screener.list": ("app/screener.py", "ORDER BY created_at, id"),
     # One alert per screen: screen_id is the primary key.
     "services.screen_alerts.list": (

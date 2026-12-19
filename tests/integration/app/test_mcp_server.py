@@ -218,6 +218,9 @@ READ_TOOLS = {
     "list_screen_metrics",
     "run_screen",
     "list_screens",
+    "list_ranking_systems",
+    "get_ranking_system",
+    "get_ranking_scores",
     "get_screen",
     "list_screen_alerts",
     "list_screen_alert_events",
@@ -265,6 +268,7 @@ JOB_TOOLS = {
     "draft_order",
     "start_research",
     "create_screen",
+    "create_ranking_system",
     "retrain_models",
 }
 # Overwrite a draft's fields; no confirm (a draft is never traded).
@@ -276,6 +280,7 @@ EDIT_TOOLS = {
     "update_watchlist",
     "update_price_alert",
     "update_screen",
+    "update_ranking_system",
     "set_screen_alert",
 }
 GUARDED_TOOLS = {
@@ -305,6 +310,7 @@ GUARDED_TOOLS = {
     "set_event_alerts",
     "save_screen_as_universe",
     "delete_screen",
+    "delete_ranking_system",
     "delete_screen_alert",
     "swap_model_version",
     "reject_model_version",

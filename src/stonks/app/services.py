@@ -60,6 +60,7 @@ from stonks.app.portfolio import PortfolioService
 from stonks.app.portfolio_access import PortfolioAccessService
 from stonks.app.price_alerts import PriceAlertService
 from stonks.app.price_checks import PriceCheckService
+from stonks.app.ranking import RankingService
 from stonks.app.real_money import RealMoneyService
 from stonks.app.retirement_choices import RetirementChoiceService
 from stonks.app.schedule import ScheduleService
@@ -336,6 +337,8 @@ class Services:
     research: ResearchService
     telegram: TelegramService
     factors: FactorService
+    #: Saved ranking systems and their scores (REQ-LEAD-RANK-1).
+    ranking: RankingService
     options: OptionsService
     calendars: CalendarService
     #: The iCalendar feed behind a revocable token (REQ-UNIV-CAL-17).
@@ -532,6 +535,7 @@ class Services:
             telegram=TelegramService(context),
             briefings=BriefingService(context, assistant),
             factors=FactorService(context, runner),
+            ranking=RankingService(context),
             options=OptionsService(context, runner, portfolio),
             calendars=CalendarService(context, runner, after_refresh=calendar_push.push_all),
             calendar_feeds=calendar_feeds,

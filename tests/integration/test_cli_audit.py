@@ -172,3 +172,45 @@ def test_audit_filed_facts_compares_with_the_sec_data_set(tmp_path, monkeypatch)
         ["audit", "filed-facts", "--data-set", str(data_set), "--min-match-rate", "0.6"],
     )
     assert passing.exit_code == 0, passing.output
+
+
+def test_audit_sample_check_compares_a_sample_with_a_second_source(tmp_path, monkeypatch):
+    """`stonks audit sample-check` (REQ-LEAD-HIST-13): statement values
+    against the SEC's figures and prices against a second source, read
+    only, exit 1 when a half is under its rate."""
+    import json
+    from types import SimpleNamespace
+
+    import pandas as pd
+
+    from stonks.ingest.pipeline import IngestPipeline
+    from stonks.ingest.sources.edgar import EdgarDataSource
+    from tests.unit.test_sec_company_facts import AGENT, _Session
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("STONKS_DATA_DIR", raising=False)
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "default.toml").write_text(CONFIG)
+    (tmp_path / "data").mkdir()
+    lake = DuckDBLake(tmp_path / "data" / "lake.duckdb")
+    lake.migrate()
+    source = EdgarDataSource(user_agent=AGENT, session=_Session(), sleep=lambda s: None)
+    IngestPipeline(source, lake).run_filed_facts(["AAPL.US"])
+    lake.upsert_income_statement(
+        pd.DataFrame(
+            [{"ticker": "AAPL.US", "period_end": date(2025, 9, 27), "frequency": "A",
+              "revenue": 416161000000.0 * 1.03}]
+        )
+    )  # fmt: skip
+    lake.close()
+    monkeypatch.setattr(
+        "stonks.ingest.sources.registry.build_source",
+        lambda name, settings: SimpleNamespace(source_id="stub", fetch_prices=lambda *a, **k: []),
+    )
+    out_json = tmp_path / "check.json"
+    out = CliRunner().invoke(app, ["audit", "sample-check", "--seed", "3", "--json", str(out_json)])
+    assert out.exit_code == 1, out.output
+    assert "statements vs SEC: 0 of 1" in out.output
+    result = json.loads(out_json.read_text())
+    assert result["statements"]["misses"][0]["line_item"] == "revenue"
+    assert result["prices"]["sampled"] == 0  # no bars stored

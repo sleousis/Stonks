@@ -345,6 +345,19 @@ def screener_save(app: RunningApp, *, name: str, spec: str) -> None:
     app.done(f"saved {saved['id']} ({saved['name']})")
 
 
+def ranking_save(app: RunningApp, *, name: str, spec: str | None, file: Path | None) -> None:
+    from stonks.cli_rankings import read_spec
+
+    body = {"name": name, "spec": read_spec(spec, file)}
+    saved = app.post("/api/factors/rankings", body, what="ranking system")
+    app.done(f"saved {saved['id']} ({saved['name']}, {saved['factor_count']} factors)")
+
+
+def ranking_delete(app: RunningApp, *, ranking_id: str) -> None:
+    app.delete(f"/api/factors/rankings/{_seg(ranking_id)}", what="ranking system delete")
+    app.done(f"deleted {ranking_id}")
+
+
 def screener_delete(app: RunningApp, *, screen_id: str) -> None:
     app.delete(f"/api/screener/screens/{_seg(screen_id)}", what="screen delete")
     app.done(f"deleted {screen_id}")
