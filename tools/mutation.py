@@ -1,7 +1,7 @@
 """Mutation testing of the money paths with cosmic-ray (TT-04).
 
 Each target is one module and the tests that guard it. For every target
-the runner copies ``src/``, ``tests/`` and ``pyproject.toml`` into a temp
+the runner copies ``src/``, ``tests/``, ``tools/`` and ``pyproject.toml`` into a temp
 folder, points ``PYTHONPATH`` at the copy, and lets cosmic-ray mutate the
 copy. The working tree is never touched, so it is safe to run while you
 work. It prints one line per target and writes a JSON summary.
@@ -40,22 +40,41 @@ class Target:
     name: str
     module: str
     tests: tuple[str, ...]
+    #: The money path it guards. A survivor in P&L, sizing, halts or order
+    #: building opens an issue (tools/mutation_issue.py, REQ-QUAL-TEST-6).
+    area: str
     timeout: float = 120.0
 
 
-#: Money paths: orders, fills, risk rules, the ledger sync, drift and P&L.
+#: Money paths: orders, sizing, fills, risk rules, halts, the ledger sync,
+#: drift and P&L.
 TARGETS: tuple[Target, ...] = (
-    Target("pnl", "src/stonks/production/pnl.py", ("tests/unit/test_pnl.py",)),
+    Target("pnl", "src/stonks/production/pnl.py", ("tests/unit/test_pnl.py",), "P&L"),
     Target(
-        "client_ids", "src/stonks/execution/orders.py", ("tests/unit/test_execution_orders.py",)
+        "client_ids",
+        "src/stonks/execution/orders.py",
+        ("tests/unit/test_execution_orders.py",),
+        "order building",
     ),
-    Target("orders", "src/stonks/portfolio/orders.py", ("tests/unit/test_portfolio_orders.py",)),
+    Target(
+        "orders",
+        "src/stonks/portfolio/orders.py",
+        ("tests/unit/test_portfolio_orders.py",),
+        "order building",
+    ),
+    Target(
+        "sizing",
+        "src/stonks/portfolio/lots.py",
+        ("tests/unit/test_lots.py", "tests/unit/test_pipeline_lots.py"),
+        "sizing",
+    ),
     Target(
         "fills",
         "src/stonks/backtest/fills.py",
         ("tests/unit/test_fills.py", "tests/unit/test_simulated_broker_fills.py"),
+        "fills",
     ),
-    Target("risk", "src/stonks/production/risk.py", ("tests/unit/test_risk.py",)),
+    Target("risk", "src/stonks/production/risk.py", ("tests/unit/test_risk.py",), "risk"),
     Target(
         "rules",
         "src/stonks/production/rules",
@@ -65,19 +84,35 @@ TARGETS: tuple[Target, ...] = (
             "tests/unit/test_rules_circuit_breaker.py",
             "tests/unit/test_rules_position.py",
         ),
+        "risk",
     ),
     Target(
-        "ledger_sync", "src/stonks/execution/reconcile.py", ("tests/integration/test_reconcile.py",)
+        "halts",
+        "src/stonks/production/halts.py",
+        (
+            "tests/integration/test_risk_halts.py",
+            "tests/integration/test_risk_halts_edges.py",
+            "tests/unit/test_production_halts_reason.py",
+        ),
+        "halts",
+    ),
+    Target(
+        "ledger_sync",
+        "src/stonks/execution/reconcile.py",
+        ("tests/integration/test_reconcile.py",),
+        "ledger",
     ),
     Target(
         "drift",
         "src/stonks/execution/drift.py",
         ("tests/unit/test_drift.py", "tests/unit/test_drift_cash.py"),
+        "ledger",
     ),
     Target(
         "ibkr_orders",
         "src/stonks/execution/brokers/ibkr/orders.py",
         ("tests/unit/test_ibkr_orders.py",),
+        "order building",
     ),
 )
 
@@ -186,7 +221,8 @@ def _outcomes(session: Path) -> tuple[list[str], list[dict[str, Any]]]:
 
 def run_target(target: Target, workdir: Path) -> dict[str, Any]:
     copy = workdir / target.name
-    for name in ("src", "tests"):
+    # tests/conftest.py reads tools/quarantine.py, so tools/ comes too.
+    for name in ("src", "tests", "tools"):
         shutil.copytree(ROOT / name, copy / name, ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy2(ROOT / "pyproject.toml", copy / "pyproject.toml")
     config = copy / "cosmic-ray.toml"
@@ -212,6 +248,7 @@ def run_target(target: Target, workdir: Path) -> dict[str, Any]:
     return {
         "target": target.name,
         "module": target.module,
+        "area": target.area,
         "mutants": sum(o in {"killed", "survived", "incompetent"} for o in outcomes),
         "skipped_in_annotations": skipped,
         "killed": outcomes.count("killed"),
