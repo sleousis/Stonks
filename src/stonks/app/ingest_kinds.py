@@ -117,6 +117,10 @@ def _holdings(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> Inge
     )
 
 
+def _facts(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+    return _edgar_pipeline(ctx, lake).run_filed_facts(request.tickers)
+
+
 def _aggregate(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
     source = Interval.parse(request.interval or "")
     target = Interval.parse(request.target_interval or "")
@@ -154,6 +158,7 @@ RUNS: dict[str, Callable[[AppContext, IngestRequest, DuckDBLake], IngestRunResul
     "filings": _filings,
     "insiders": _insiders,
     "holdings": _holdings,
+    "facts": _facts,
     "aggregate": _aggregate,
     "all_intervals": _all_intervals,
     "statement_audit": _statement_audit,
@@ -166,6 +171,7 @@ NEEDS: dict[str, str] = {
     "filings": "tickers",
     "insiders": "tickers",
     "holdings": "filers",
+    "facts": "tickers",
     "aggregate": "tickers",
     "all_intervals": "tickers",
 }
