@@ -569,6 +569,13 @@ def in_process_backfill_topup(ctx: RunContext) -> JobOutcome:
     return backfill_topup_outcome(status, error, result, job_id)
 
 
+@IN_PROCESS_ACTIONS.register("data_plan_reminders")
+def in_process_data_plan_reminders(ctx: RunContext) -> JobOutcome:
+    from stonks.scheduling.local import data_plan_reminders_action
+
+    return data_plan_reminders_action(ctx)
+
+
 @IN_PROCESS_ACTIONS.register("controls_review")
 def in_process_controls_review(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import controls_review_action

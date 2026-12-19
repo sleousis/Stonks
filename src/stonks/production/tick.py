@@ -216,6 +216,7 @@ from stonks.production.shadow import (
 from stonks.production.signals import record_signals, signals_recorded
 from stonks.production.strategy_stops import GATE as STRATEGY_STOP_GATE
 from stonks.production.strategy_stops import gate_stopped, stopped_strategies
+from stonks.production.order_lineage import data_lineage, stamp_lineage
 from stonks.production.tca import annotate_orders, decision_values, tca_recorded
 from stonks.production.tick_deadline import TickDeadline, TickTimeoutError
 from stonks.production.tick_lock import tick_lock
@@ -1838,6 +1839,19 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         volumes=book_prices.volumes,
         asset_classes=asset_classes,
     )
+    # REQ-DATA-GOV-5: each order links the data it used (bar session,
+    # source and run, the day's price check).
+    if orders_with_tick:
+        orders_with_tick = stamp_lineage(
+            orders_with_tick,
+            data_lineage(
+                lake,
+                state,
+                {o.ticker: book_prices.bar_dates[o.ticker] for o in orders_with_tick
+                 if o.ticker in book_prices.bar_dates},
+                as_of,
+            ),
+        )  # fmt: skip
     open_conflicts: list[dict[str, str]] = []
     if external:
         orders_with_tick, open_conflicts = _drop_open_order_conflicts(

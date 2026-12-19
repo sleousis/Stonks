@@ -734,6 +734,17 @@ reserve_fraction = 0.1             # part of the daily limit kept back
 # All-in-one set "all_in_one" in your own config or STONKS_EODHD_PLAN.
 eodhd = "free"
 
+[ensure.licences]
+# Licence class of each source's plan: personal or commercial (REQ-DATA-GOV-4).
+# The owner's personal EODHD plan serves the family install only (Owner S4).
+# Settings warns an admin who keeps sign-up open to people outside it.
+eodhd = "personal"
+
+# [ensure.plan_ends]
+# The day each paid plan ends (YYYY-MM-DD). Admins get a reminder 30, 7 and
+# 1 days before (the data_plan_reminders job). Usually set in Settings.
+# eodhd = 2027-03-31
+
 [ensure.history_days.eodhd]
 # Days of daily history each EODHD plan serves (0: no limit).
 free = 365
