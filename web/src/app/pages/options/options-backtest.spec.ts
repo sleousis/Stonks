@@ -10,7 +10,7 @@ import { TRADER } from '../../../testing/auth-fixtures';
 import { provideFakeChart } from '../../../testing/fake-chart';
 import { nextRequest, tick } from '../../../testing/http';
 import { setTickers, tickerChips } from '../../../testing/ticker-field';
-import type { MeView } from '../../api/models';
+import type { MeView, OptionsBacktestView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { JOB_FETCH, JOB_POLL_MS } from '../../core/jobs/jobs.service';
@@ -23,6 +23,20 @@ describe('OptionsBacktest', () => {
   let fixture: ComponentFixture<OptionsBacktest>;
   let controller: HttpTestingController;
   let el: HTMLElement;
+  let result: OptionsBacktestView;
+
+  beforeEach(() => {
+    result = {
+      ...BACKTEST,
+      synthetic: false,
+      verdict: 'passed',
+      validation: [],
+      sources: ['eodhd'],
+      evidence: true,
+      real_quote_days: 61,
+      min_real_quote_days: 60,
+    };
+  });
 
   async function render(me: MeView): Promise<void> {
     TestBed.configureTestingModule({
@@ -58,7 +72,7 @@ describe('OptionsBacktest', () => {
     }
     if (path === '/api/jobs/ob-2') return req.flush(job('ob-2'));
     if (path === '/api/options/backtests/ob-2/result') {
-      return req.flush({ ...BACKTEST, synthetic: false, verdict: 'passed', validation: [] });
+      return req.flush(result);
     }
     throw new Error(`unexpected ${req.request.method} ${path}`);
   }
@@ -94,8 +108,25 @@ describe('OptionsBacktest', () => {
     await settle();
     expect(el.textContent).toContain('Checks passed');
     expect(el.textContent).not.toContain('never evidence');
+    expect(el.textContent).not.toContain('Not evidence yet');
     expect(el.querySelector('app-time-series-chart')).not.toBeNull();
     expect(el.querySelector('.checks')).toBeNull();
+  });
+
+  it('says a result on too few real quote days is not evidence yet', async () => {
+    result = { ...result, evidence: false, real_quote_days: 12 };
+    await render(TRADER);
+    const select = el.querySelector<HTMLSelectElement>('#obt-strategy')!;
+    select.value = 'vertical_spread';
+    select.dispatchEvent(new Event('change'));
+    [...el.querySelectorAll('button')]
+      .find((b) => b.textContent!.trim() === 'Run backtest')!
+      .click();
+    await settle();
+    const note = el.querySelector('.callout[data-tone="warn"]');
+    expect(note?.textContent).toContain(
+      'Not evidence yet: this window holds 12 days of real option quotes, and a result needs 60.',
+    );
   });
 
   it('backtests the underlyings picked in the ticker field', async () => {

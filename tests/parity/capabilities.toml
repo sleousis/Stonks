@@ -2551,6 +2551,15 @@ cli = "stonks options surface"
 mcp = { limited = "a research check for quants, run from the CLI" }
 
 [[capability]]
+id = "options.volatility"
+domain = "options"
+title = "At-the-money term structure, expected move to each expiry, one expiry's skew, and IV rank and percentile"
+routes = ["GET /api/options/volatility/{underlying}"]
+console = "getOptionVolatility"
+cli = "stonks options iv-history"
+mcp = "get_option_volatility"
+
+[[capability]]
 id = "options.covered_calls"
 domain = "options"
 title = "Covered call yield on a portfolio's holdings"

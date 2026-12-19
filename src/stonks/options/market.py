@@ -17,7 +17,7 @@ from datetime import date
 from stonks.core.options import OptionContract
 from stonks.options.dividends import DividendForecast, FlatDividendYield, NoDividends
 from stonks.options.pricing import PricingInputs
-from stonks.options.rates import FlatRateCurve, RateCurve
+from stonks.options.rates import FlatRateCurve, RateCurve, TreasuryRateCurve
 
 
 @dataclass(frozen=True)
@@ -69,6 +69,14 @@ class PricingMarket:
             vol=vol,
             cash_dividends=cash,
         )
+
+
+def pricing_note(market: PricingMarket | None, as_of: date | None) -> str | None:
+    """The one line a view shows when its prices fell back to the flat
+    rate (REQ-ADV-OPTPRICE-11). A market built flat on purpose says nothing."""
+    if market is None or as_of is None or not isinstance(market.rates, TreasuryRateCurve):
+        return None
+    return market.rates.fallback_note(as_of)
 
 
 def market_or_flat(

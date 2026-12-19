@@ -1,0 +1,10 @@
+kind = "better"
+link = "/options"
+
+[title]
+en = "See an option idea before it expires"
+el = "Δείτε μια ιδέα με options πριν λήξει"
+
+[body]
+en = "The options page now shows what a position is worth today and on a day you pick, how far the market expects each stock to move, and whether its options cost more or less than usual this past year. Tap any options word for a one-line explanation. Research only, nothing here trades."
+el = "Η σελίδα options δείχνει πλέον τι αξίζει μια θέση σήμερα και σε μια ημέρα που διαλέγετε, πόσο περιμένει η αγορά να κινηθεί κάθε μετοχή, και αν τα options της κοστίζουν περισσότερο ή λιγότερο από ό,τι συνήθως τον τελευταίο χρόνο. Αγγίξτε κάθε όρο για μια εξήγηση σε μία γραμμή. Μόνο για έρευνα, τίποτα εδώ δεν κάνει συναλλαγές."
