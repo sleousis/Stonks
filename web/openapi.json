@@ -30405,6 +30405,17 @@
             ],
             "title": "Cagr"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "equity": {
             "items": {
               "$ref": "#/components/schemas/EquityPointView"

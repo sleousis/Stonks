@@ -159,6 +159,7 @@ export const BENCHMARK: OptionsBenchmarkView = {
     { date: '2026-01-05', value: 101000 },
     { date: '2026-01-06', value: 102500 },
   ],
+  currency: 'USD',
 };
 
 export const BACKTEST: OptionsBacktestView = {

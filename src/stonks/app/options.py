@@ -303,6 +303,8 @@ class OptionsBenchmarkView(BaseModel):
     max_drawdown: FiniteFloat = None
     cagr: FiniteFloat = None
     equity: list[EquityPointView]
+    #: The currency of the values, the backtest's own (null when unknown).
+    currency: str | None = None
 
 
 class OptionsBacktestView(BaseModel):
@@ -737,6 +739,7 @@ class OptionsService:
                     EquityPointView(date=d, value=v)
                     for d, v in zip(r.equity_dates, held, strict=True)
                 ],
+                currency=currency,
             )
         return OptionsBacktestView(
             strategy=request.strategy,

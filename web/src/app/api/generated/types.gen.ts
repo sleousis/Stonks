@@ -16415,6 +16415,10 @@ export type OptionsBenchmarkView = {
      */
     cagr?: number | null;
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Equity
      */
     equity: Array<EquityPointView>;

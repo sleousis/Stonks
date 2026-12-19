@@ -123,6 +123,7 @@ def test_buy_and_hold_of_the_underlying_is_shown_beside_the_result(make_services
     view = make_services().options.run_backtest(_request(validation=False))
     bench = view.benchmark
     assert bench is not None and bench.underlyings == ["UP.US"]
+    assert bench.currency == view.currency == "USD"
     assert [p.date for p in bench.equity] == [p.date for p in view.equity]
     assert bench.equity[0].value == pytest.approx(100_000.0)
     assert bench.final_return == pytest.approx(bench.equity[-1].value / 100_000.0 - 1)

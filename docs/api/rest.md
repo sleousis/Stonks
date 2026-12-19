@@ -7089,6 +7089,7 @@ Buy and hold of the underlyings over the same days, from the same starting cash 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `cagr` | number \| null | no |  |
+| `currency` | string \| null | no |  |
 | `equity` | list[[EquityPointView](#equitypointview)] | yes |  |
 | `final_return` | number \| null | no |  |
 | `max_drawdown` | number \| null | no |  |
