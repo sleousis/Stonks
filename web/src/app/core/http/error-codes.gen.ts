@@ -349,6 +349,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: true,
     generic: false,
   },
+  locale_unknown: {
+    status: 422,
+    meaning: 'The region format is not one Stonks knows.',
+    action: 'Pick a region format from the list.',
+    refusal: false,
+    generic: false,
+  },
   locked: {
     status: 409,
     meaning: 'Your admin fixed the model for all chats.',
