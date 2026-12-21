@@ -92,9 +92,12 @@ def draw_filings(
     if corrected > filings:
         raise ValueError("corrected filings cannot outnumber the filings drawn")
     marked = _with_later(versions)
-    by_filing = marked.groupby("accession_number")["corrected"].any()
-    fixed = sorted(by_filing[by_filing].index)
-    clean = sorted(by_filing[~by_filing].index)
+    by_filing: dict[str, bool] = {
+        str(acc): bool(flag)
+        for acc, flag in marked.groupby("accession_number")["corrected"].any().items()
+    }
+    fixed = sorted(acc for acc, flag in by_filing.items() if flag)
+    clean = sorted(acc for acc, flag in by_filing.items() if not flag)
     if len(fixed) < corrected:
         raise ValueError(f"only {len(fixed)} corrected filings are stored, {corrected} asked")
     if len(clean) < filings - corrected:
@@ -117,7 +120,7 @@ def draw_filings(
     for column in SHEET_COLUMNS:
         if column not in sheet:
             sheet[column] = None
-    return sheet[SHEET_COLUMNS]
+    return pd.DataFrame(sheet[SHEET_COLUMNS])
 
 
 @dataclass(frozen=True)
@@ -160,10 +163,11 @@ def score_review(
     within ``tolerance`` of the one read from the document. Passes when at
     least ``required`` figures were read and at most ``allowed_misses`` of
     them differ."""
-    read = sheet[pd.to_numeric(sheet["document_value"], errors="coerce").notna()]
+    readings = pd.Series(pd.to_numeric(sheet["document_value"], errors="coerce"))
+    read = pd.DataFrame(sheet[readings.notna()])
     matched = 0
     misses: list[dict[str, Any]] = []
-    for row in read.to_dict("records"):
+    for row in read.to_dict(orient="records"):
         stored, seen = float(row["value"]), float(row["document_value"])
         if abs(stored - seen) <= tolerance * max(abs(seen), 1e-9):
             matched += 1
@@ -210,9 +214,9 @@ def vendor_difference(
     version of each figure: how many of the values both hold differ by
     more than ``tolerance`` (0.1%, above rounding to thousands, below most
     corrections)."""
-    first = versions[versions["version"] == 1] if "version" in versions else versions
+    first = pd.DataFrame(versions[versions["version"] == 1]) if "version" in versions else versions
     half = compare_statement_values(vendor_values, first, tolerance=tolerance)
-    companies = int(vendor_values["ticker"].nunique()) if len(vendor_values) else 0
+    companies = len(set(vendor_values["ticker"]))
     return VendorDifference(half.compared, half.compared - half.matched, companies)
 
 
