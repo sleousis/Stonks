@@ -37,6 +37,10 @@ class Permission(StrEnum):
     PORTFOLIO_MANAGE = "portfolio.manage"
     PORTFOLIO_TRADE = "portfolio.trade"
     AUTO_ENABLE = "subscription.auto_enable"
+    #: Put more at stake on a real-money plan: raise its amount, change its
+    #: mix or move it to Automatic (REQ-LEAD-PLAN-8). Pausing, lowering or
+    #: ending a plan never needs it (P40: reducing risk is always free).
+    PLAN_RAISE = "plan.raise"
     CONNECTION_MANAGE = "connection.manage"
     LAB_RUN = "lab.run"
     KILLSWITCH_USER = "killswitch.user"
@@ -155,6 +159,7 @@ POLICY: dict[Permission, Rule] = {
     Permission.PORTFOLIO_MANAGE: Rule(_TRADERS, frozenset({ApiScope.TRADE})),
     Permission.PORTFOLIO_TRADE: Rule(_TRADERS, frozenset({ApiScope.TRADE})),
     Permission.AUTO_ENABLE: Rule(_TRADERS, frozenset({ApiScope.TRADE}), step_up=True),
+    Permission.PLAN_RAISE: Rule(_TRADERS, frozenset({ApiScope.TRADE}), step_up=True),
     Permission.CONNECTION_MANAGE: Rule(_TRADERS, frozenset({ApiScope.TRADE}), step_up=True),
     Permission.LAB_RUN: Rule(_TRADERS, frozenset({ApiScope.LAB})),
     Permission.KILLSWITCH_USER: Rule(_TRADERS, frozenset({ApiScope.TRADE})),

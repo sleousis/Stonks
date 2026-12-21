@@ -396,6 +396,20 @@ class IbkrBroker:
         cash = self.fetch_account().cash
         return Portfolio(cash=cash, positions=positions)
 
+    def prefund(self, orders: Sequence[Order], group_id: str) -> None:
+        """Convert once per currency for every buy of ``orders`` before they
+        go out (a plan date, REQ-LEAD-COST-3). Nothing happens without the
+        portfolio's ``convert`` policy. The same stage and account guards as
+        an order come first, so a refused buy never converts."""
+        account = self._ensure_may_trade()
+        self._ensure_not_read_only()
+        buys = [o for o in orders if o.side == "buy" and not is_option_id(o.ticker)]
+        if self.fx_funding is None or not buys:
+            return
+        for order in buys:
+            self._ensure_stage_allows(order)
+        fx_broker.fund_batch(self, buys, group_id, account)
+
     def broker_ref(self, client_id: str) -> str:
         """The ``orderRef`` sent for ``client_id`` (stored in ``orders.broker_ref``)."""
         return broker_ref(client_id, self.order_settings.order_ref_max_length)
