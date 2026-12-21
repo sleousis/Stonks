@@ -124,6 +124,11 @@ READ_TOOLS = {
     "list_studio_templates",
     "get_rule_schema",
     "validate_rule_spec",
+    "get_flow_schema",
+    "get_block_catalogue",
+    "check_flow",
+    "get_draft_flow",
+    "get_strategy_flow",
     "list_drafts",
     "get_draft",
     "list_draft_backtests",
@@ -266,6 +271,7 @@ JOB_TOOLS = {
 # Overwrite a draft's fields; no confirm (a draft is never traded).
 EDIT_TOOLS = {
     "update_draft",
+    "edit_draft_flow",
     "edit_journal_note",
     "cancel_job",
     "update_watchlist",
