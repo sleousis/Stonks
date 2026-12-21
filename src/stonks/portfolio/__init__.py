@@ -6,6 +6,9 @@
 - :mod:`.orders` diffs target weights against the book with a no-trade buffer.
 """
 
+from typing import TYPE_CHECKING
+
+from stonks.core.lazy import lazy_exports
 from stonks.portfolio.base import (
     ConstructionInput,
     ConstructorSettings,
@@ -16,7 +19,15 @@ from stonks.portfolio.base import (
     register_constructor,
 )
 from stonks.portfolio.orders import orders_from_targets
-from stonks.portfolio.signals import SignalContext, normalize
+
+if TYPE_CHECKING:  # pragma: no cover
+    from stonks.portfolio.signals import SignalContext, normalize
+
+# Signals need pandas; the settings that import this package do not
+# (performance plan row 4).
+__getattr__ = lazy_exports(
+    __name__, dict.fromkeys(("SignalContext", "normalize"), "stonks.portfolio.signals")
+)
 
 __all__ = [
     "ConstructionInput",
