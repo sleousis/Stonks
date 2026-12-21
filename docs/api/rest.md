@@ -17,7 +17,7 @@ session cookie (plus `X-CSRF-Token` on writes) or `Authorization: Bearer stk_...
 The Auth column names the permission a route checks (see `docs/security.md`).
 "sign-in" means any signed-in user.
 
-Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
+Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [plans](#plans-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
 
 ## account endpoints
 
@@ -722,6 +722,22 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/people/{user_id}/sign-out` | Sign Out Person | `users.manage` |  | [PersonSignedOutView](#personsignedoutview) |
 | POST | `/api/people/{user_id}/test-notification` | Send Person Test Notification | `users.support` |  | [TestSentView](#testsentview) |
 | POST | `/api/people/{user_id}/unlock` | Unlock Person | `users.manage` |  | [UnlockedView](#unlockedview) |
+
+## plans endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#plans)
+
+| Method | Path | Summary | Auth | Request | Response |
+|--------|------|---------|------|---------|----------|
+| GET | `/api/plans` | List Plans | sign-in |  | [Page_PlanView_](#page_planview_) |
+| POST | `/api/plans` | Create Plan | `portfolio.manage` | [PlanCreate](#plancreate) | [PlanView](#planview) |
+| POST | `/api/plans/run` | Run Plans | `operations.run` | [PlanRunRequest](#planrunrequest) \| null | [PlanRunView](#planrunview) |
+| GET | `/api/plans/{plan_id}` | Get Plan | sign-in |  | [PlanView](#planview) |
+| PUT | `/api/plans/{plan_id}` | Change Plan | `portfolio.manage` | [PlanTerms](#planterms) | [PlanView](#planview) |
+| POST | `/api/plans/{plan_id}/actions` | Act On Plan | `portfolio.manage` | [PlanActionRequest](#planactionrequest) | [PlanView](#planview) |
+| GET | `/api/plans/{plan_id}/dates` | List Plan Dates | sign-in |  | list[[PlanDateView](#plandateview)] |
+| POST | `/api/plans/{plan_id}/dates/{due_date}/catch-up` | Catch Up Plan Date | `portfolio.manage` |  | [PlanDateView](#plandateview) |
+| POST | `/api/plans/{plan_id}/dates/{due_date}/lines/{ticker}` | Mark Plan Line | `portfolio.manage` | [PlanLineMark](#planlinemark) | [PlanBuyLineView](#planbuylineview) |
 
 ## platform endpoints
 
@@ -6691,6 +6707,15 @@ A scheduled trading run that did not finish within :data:`MISSED_RUN_GRACE` of i
 | `unconverted` | integer | yes | Tagged trades left out because no exchange rate converts them. |
 | `until` | date | yes |  |
 
+### MixTarget
+
+A fixed mix: each ticker's share of the plan, adding up to 100%.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `kind` | "mix" | no |  |
+| `weights` | dict[str, number] | yes | Ticker to its share of the plan, as a fraction (0.6 is 60%). The shares add up to 1. |
+
 ### ModelAdminAction
 
 | Field | Type | Required | Description |
@@ -7583,6 +7608,15 @@ What is down now that a signed-in person should know about.
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_PlanView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[PlanView](#planview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_PlaybookView_
 
 | Field | Type | Required | Description |
@@ -8270,6 +8304,34 @@ One person, for troubleshooting. No holdings, amounts or secrets.
 | `status` | "active" \| "disabled" | yes |  |
 | `window_days` | integer | yes |  |
 
+### PlanActionRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `action` | "pause" \| "resume" \| "skip" \| "end" | yes |  |
+
+### PlanBuyLineView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `entered_at` | date-time \| null | no |  |
+| `entered_by_you` | boolean | no | The person typed what they bought. Their own record, never a Stonks fill. |
+| `entered_fee` | number \| null | no |  |
+| `entered_price` | number \| null | no |  |
+| `entered_shares` | number \| null | no |  |
+| `fill_price` | number \| null | no |  |
+| `filled_shares` | number \| null | no |  |
+| `money` | number | yes | The money of the line, in the plan's currency. |
+| `note` | string \| null | no |  |
+| `order_client_id` | string \| null | no | The order of a simulated portfolio for the line. |
+| `price` | number \| null | yes | The price the shares were worked out at. |
+| `price_date` | date \| null | yes | The date of that price. |
+| `reason` | string \| null | no | Why the line buys nothing. |
+| `shares` | number | yes | About how many whole shares to buy. |
+| `status` | "open" \| "done" \| "changed" \| "skipped" \| "ordered" \| "refused" | yes |  |
+| `ticker` | string | yes |  |
+| `trade_date` | date | yes | The open day of the ticker's exchange for the date. |
+
 ### PlanConfirm
 
 | Field | Type | Required | Description |
@@ -8293,6 +8355,47 @@ One person, for troubleshooting. No holdings, amounts or secrets.
 | `ticket_ids` | list[string] | yes |  |
 | `written` | integer | yes | New tickets. A repeat of the same key writes none. |
 
+### PlanCreate
+
+A new plan: its terms and the portfolio it puts money into.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `amount` | number | yes | The money of each due date. |
+| `cadence` | "weekly" \| "monthly" \| "quarterly" | yes |  |
+| `currency` | string | yes | The currency of amount. |
+| `first_date` | date | yes | The first due date. Later dates keep its day. |
+| `name` | string \| null | no |  |
+| `portfolio_id` | string | yes |  |
+| `runs_as` | "simulated" \| "remind" | no | simulated: the plan deposits and buys on a simulated portfolio. remind: you get a list on the due date and buy at your own broker. |
+| `target` | [MixTarget](#mixtarget) \| [StrategyTarget](#strategytarget) | yes |  |
+
+### PlanDateView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `amount` | number | yes | The plan's amount put in on this date. |
+| `carried_in` | number | yes | What earlier dates carried into this one. |
+| `carried_out` | number \| null | no | What the plan carries after it. |
+| `due_date` | date | yes |  |
+| `late_days` | integer | no |  |
+| `lines` | list[[PlanBuyLineView](#planbuylineview)] | no |  |
+| `reason` | string \| null | no |  |
+| `state` | "working" \| "bought" \| "reminded" \| "carried" \| "skipped" \| "missed" | yes |  |
+| `version` | integer | yes |  |
+| `work_date` | date \| null | no |  |
+
+### PlanLineMark
+
+What you did with one line of a list.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `fee` | number \| null | no | The fee you paid. |
+| `mark` | "done" \| "changed" \| "skipped" | yes |  |
+| `price` | number \| null | no | The price you paid. |
+| `shares` | number \| null | no | Shares bought (changed; done defaults to the list). |
+
 ### PlanLineView
 
 | Field | Type | Required | Description |
@@ -8313,6 +8416,22 @@ One person, for troubleshooting. No holdings, amounts or secrets.
 | `value` | number | yes |  |
 | `weight_after` | number | yes |  |
 
+### PlanNextView
+
+What the next date will do, worked out with today's prices.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `amount` | number | yes |  |
+| `carried` | number | yes | Money earlier dates carry into it. |
+| `due_date` | date | yes | The next due date. |
+| `estimated_fees` | number \| null | no | The cost model's fees and spread for the listed buys. |
+| `fee_share` | number \| null | no | estimated_fees over the amount. |
+| `fee_warning` | boolean | no | The fees are above 1% of the amount. |
+| `lines` | list[[PlanBuyLineView](#planbuylineview)] | no |  |
+| `skipped` | boolean | yes | You chose to skip this date. |
+| `trade_date` | date | yes | The day it is worked: the next open day of the tickers. |
+
 ### PlanRequest
 
 | Field | Type | Required | Description |
@@ -8324,6 +8443,24 @@ One person, for troubleshooting. No holdings, amounts or secrets.
 | `source` | "strategy" \| "targets" | yes | strategy: the weights of the strategy's test book; targets: your list. |
 | `strategy_id` | string \| null | no |  |
 | `targets` | list[[PlanTarget](#plantarget)] | no |  |
+
+### PlanRunRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date \| null | no |  |
+
+### PlanRunView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `failed` | integer | yes |  |
+| `missed` | integer | yes |  |
+| `plans` | integer | yes |  |
+| `skipped` | integer | yes |  |
+| `waiting` | integer | yes |  |
+| `worked` | integer | yes |  |
 
 ### PlanTarget
 
@@ -8341,6 +8478,38 @@ One person, for troubleshooting. No holdings, amounts or secrets.
 | `long_term_gain` | number | yes |  |
 | `lots` | list[[LotSaleView](#lotsaleview)] | yes |  |
 | `short_term_gain` | number | yes |  |
+
+### PlanTerms
+
+Everything a plan does on a due date.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `amount` | number | yes | The money of each due date. |
+| `cadence` | "weekly" \| "monthly" \| "quarterly" | yes |  |
+| `currency` | string | yes | The currency of amount. |
+| `first_date` | date | yes | The first due date. Later dates keep its day. |
+| `name` | string \| null | no |  |
+| `runs_as` | "simulated" \| "remind" | no | simulated: the plan deposits and buys on a simulated portfolio. remind: you get a list on the due date and buy at your own broker. |
+| `target` | [MixTarget](#mixtarget) \| [StrategyTarget](#strategytarget) | yes |  |
+
+### PlanView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `carried` | number | yes | What the plan carries into its next date. |
+| `created_at` | date-time | yes |  |
+| `holdings` | dict[str, number] | no | Shares the plan bought so far, per ticker. |
+| `id` | string | yes |  |
+| `money` | "paper" \| "real" | yes | paper: a simulated portfolio, no real money moves. real: you buy at your own broker with your own money. |
+| `next` | [PlanNextView](#plannextview) \| null | no |  |
+| `portfolio_id` | string | yes |  |
+| `portfolio_name` | string \| null | no |  |
+| `skip_date` | date \| null | no |  |
+| `status` | "active" \| "paused" \| "ended" | yes |  |
+| `terms` | [PlanTerms](#planterms) | yes |  |
+| `updated_at` | date-time | yes |  |
+| `version` | integer | yes |  |
 
 ### PlateauOverlayView
 
@@ -11295,6 +11464,15 @@ How many registered strategies are in each lifecycle status.
 | `starter` | [StarterLabelView](#starterlabelview) \| null | no | Set for a starter strategy: its plain title and summary. |
 | `status` | "active" \| "shadow" \| "retired" | yes |  |
 | `updated_at` | string | yes |  |
+
+### StrategyTarget
+
+One strategy the portfolio follows: the plan only adds money for it to invest (REQ-LEAD-PLAN-9).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `kind` | "strategy" | no |  |
+| `strategy_id` | string | yes |  |
 
 ### StreamHealthView
 

@@ -21,6 +21,8 @@ The actions call the same services as the CLI:
   the newest local backup.
 - ``price_alerts``: every person's price alert rules checked against the
   latest closes (roadmap 20.2);
+- ``plans``: every due regular investing plan date: deposits and buys on
+  simulated portfolios, reminder lists and their messages.
 - ``screen_alerts``: every due saved-screen alert run on the day's data,
   names that newly match sent to their owner (roadmap 23.17);
 - ``connections_sync``: every due broker connection synced as
@@ -511,6 +513,25 @@ def price_alerts_action(ctx: RunContext) -> JobOutcome:
             )
     finally:
         state.close()
+    return JobOutcome("succeeded", out.as_dict())
+
+
+@register_action("plans")
+def plans_action(ctx: RunContext) -> JobOutcome:
+    """Every due plan date of every person, in this process (REQ-LEAD-PLAN-2)."""
+    from types import SimpleNamespace
+
+    from stonks.app.cash_flows import CashFlowService
+    from stonks.app.context import AppContext
+    from stonks.app.manual_orders import ManualOrdersService
+    from stonks.app.plans import PlanService
+
+    context = AppContext(ctx.settings)
+    # Only the two services a plan uses: deposits and orders.
+    services = SimpleNamespace(
+        cash_flows=CashFlowService(context), manual_orders=ManualOrdersService(context)
+    )
+    out = PlanService(context, services=services).run(as_of=ctx.fire.as_of)
     return JobOutcome("succeeded", out.as_dict())
 
 

@@ -37,7 +37,7 @@ def ensure_default_subscription(
     approved the strategy: only the portfolio's own owner makes it follow
     (``None`` skips that check). Returns the new id, or ``None`` when
     nothing was written (a subscription exists, somebody else approved, or
-    ``pf_default`` does not exist)."""
+    ``pf_default`` does not exist, or a fixed mix plan runs it)."""
     mode = Mode.PAPER
     with state.transaction():
         owner = state.sql(
@@ -46,6 +46,10 @@ def ensure_default_subscription(
         )
         if not owner or approved_by not in (None, owner[0]["owner_id"]):
             return None
+        from stonks.plans.guard import mix_plan_on
+
+        if mix_plan_on(state, DEFAULT_PORTFOLIO_ID) is not None:
+            return None  # a fixed mix plan runs it (REQ-LEAD-PLAN-9)
         exists = state.sql(
             "SELECT id, enabled FROM subscriptions WHERE portfolio_id = ? AND strategy_id = ?",
             [DEFAULT_PORTFOLIO_ID, strategy_id],

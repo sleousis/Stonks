@@ -95,6 +95,7 @@ describe('navigation', () => {
       expect(group(el, 'Portfolio')).toEqual([
         'Overview',
         'Portfolios',
+        'Regular investing',
         'Going live',
         'Stop and resume',
       ]);
@@ -171,7 +172,12 @@ describe('navigation', () => {
 
     it('hides Stop and resume while there is nothing to stop (F101)', () => {
       stopShown.set(false);
-      expect(group(render(TRADER), 'Portfolio')).toEqual(['Overview', 'Portfolios', 'Going live']);
+      expect(group(render(TRADER), 'Portfolio')).toEqual([
+        'Overview',
+        'Portfolios',
+        'Regular investing',
+        'Going live',
+      ]);
     });
 
     it('shows everything under open reads (dev, nobody signed in)', () => {

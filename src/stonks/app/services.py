@@ -58,6 +58,7 @@ from stonks.app.pagination import CursorPage
 from stonks.app.planner import ExecutionService
 from stonks.app.portfolio import PortfolioService
 from stonks.app.portfolio_access import PortfolioAccessService
+from stonks.app.plans import PlanService
 from stonks.app.price_alerts import PriceAlertService
 from stonks.app.price_checks import PriceCheckService
 from stonks.app.real_money import RealMoneyService
@@ -302,6 +303,7 @@ class Services:
     tickets: TicketService
     execution: ExecutionService
     price_alerts: PriceAlertService
+    plans: PlanService
     retirement_choices: RetirementChoiceService
     ingest: IngestService
     ticks: TickService
@@ -485,6 +487,7 @@ class Services:
             tickets=TicketService(context),
             execution=ExecutionService(context),
             price_alerts=PriceAlertService(context),
+            plans=PlanService(context),
             retirement_choices=RetirementChoiceService(context),
             ingest=IngestService(context, runner, after_prices=market.refresh_breadth),
             ticks=TickService(context, orders, runner),
@@ -547,6 +550,7 @@ class Services:
             slow_reads=SlowReads(lambda: context.base_settings.api.slow_read_wait_seconds),
         )
         services.schedule.bind(services)
+        services.plans.bind(services)
         services.assistant_chat.app_getter = lambda: services.asgi_app
         services.order_drafts.on_change = services.assistant_chat.draft_changed
         services.order_drafts.on_recheck = services.assistant_chat.draft_rechecked

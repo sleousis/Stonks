@@ -1,0 +1,386 @@
+"""Working a plan's due dates (REQ-LEAD-PLAN-4 to -7, REQ-LEAD-MSG-1, -2).
+
+The runner is driven over a real state file with fake actions: a fake
+portfolio that records deposits and orders once per key, a fake channel
+and the real exchange calendars.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import date
+
+import pytest
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
+
+from stonks.accounts import Role
+from stonks.notify.events import Event
+from stonks.plans.runner import (
+    CATCH_UP_TRADING_DAYS,
+    Fill,
+    PlanRow,
+    carried,
+    catch_up,
+    holdings,
+    mark_line,
+    next_date,
+    plan_client_key,
+    run_plans,
+    versions,
+)
+from stonks.plans.store import change_plan, create_plan, set_status, skip_next
+from stonks.plans.terms import PlanTerms
+from stonks.scheduling.calendar import MarketCalendar, calendar_for_ticker, get_calendar
+from stonks.store.state import SqliteState
+from tests.integration.auth.helpers import add_user
+
+
+class Stop(BaseException):
+    """The process stops here (not an Exception: nothing may catch it)."""
+
+
+@dataclass
+class FakeBook:
+    quotes: dict[str, float]
+    deposits: dict[tuple[str, date], int] = field(default_factory=dict)
+    orders: dict[str, tuple[str, float]] = field(default_factory=dict)
+    deposit_calls: int = 0
+    events: list[Event] = field(default_factory=list)
+    refuse: set[str] = field(default_factory=set)
+
+    # PlanActions
+    def prices(
+        self, tickers: Sequence[str], day: date, currency: str
+    ) -> Mapping[str, tuple[float, date]]:
+        return {t: (self.quotes[t], day) for t in tickers if t in self.quotes}
+
+    def deposit(self, plan: PlanRow, due: date, amount: float, day: date) -> int:
+        self.deposit_calls += 1
+        key = (plan.id, due)
+        if key not in self.deposits:  # the app finds its own earlier deposit
+            self.deposits[key] = len(self.deposits) + 1
+        return self.deposits[key]
+
+    def buy(self, plan: PlanRow, due: date, ticker: str, shares: float, day: date) -> Fill:
+        key = plan_client_key(plan.id, due, ticker)
+        if ticker in self.refuse:
+            raise RuntimeError("a risk rule refused it")
+        self.orders.setdefault(key, (ticker, shares))
+        return Fill("filled", key, self.orders[key][1], self.quotes[ticker])
+
+    def publish(self, event: Event) -> None:
+        self.events.append(event)
+
+    def calendar(self, ticker: str | None) -> MarketCalendar:
+        return get_calendar("XNYS") if ticker is None else calendar_for_ticker(ticker)
+
+
+@pytest.fixture
+def state(tmp_path):
+    path = tmp_path / "state.sqlite"
+    with SqliteState(path) as s:
+        s.migrate()
+    owner = add_user(path, "pat@example.com", Role.TRADER)
+    with SqliteState(path) as s:
+        s.owner = owner  # type: ignore[attr-defined]
+        yield s
+
+
+def _terms(**over) -> PlanTerms:
+    base = {
+        "name": "Monthly",
+        "amount": 200.0,
+        "currency": "USD",
+        "cadence": "monthly",
+        "first_date": date(2026, 3, 2),
+        "target": {"kind": "mix", "weights": {"AAA.US": 0.5, "BBB.US": 0.5}},
+        "runs_as": "remind",
+    }
+    return PlanTerms.model_validate(base | over)
+
+
+def _plan(state, today=date(2026, 3, 1), **over) -> PlanRow:
+    return create_plan(
+        state,
+        owner_id=state.owner,
+        portfolio_id="pf_x",
+        terms=_terms(**over),
+        actor=f"user:{state.owner}",
+        today=today,
+    )
+
+
+def _dates(state, plan_id):
+    return {
+        r["due_date"]: dict(r)
+        for r in state.sql("SELECT * FROM invest_plan_dates WHERE plan_id = ?", [plan_id])
+    }
+
+
+def _lines(state, plan_id, due):
+    return {
+        r["ticker"]: dict(r)
+        for r in state.sql(
+            "SELECT * FROM invest_plan_lines WHERE plan_id = ? AND due_date = ?", [plan_id, due]
+        )
+    }
+
+
+def test_a_reminder_date_writes_a_list_and_one_message(state) -> None:
+    plan = _plan(state)
+    book = FakeBook({"AAA.US": 40.0, "BBB.US": 25.0})
+    out = run_plans(state, book, date(2026, 3, 2))
+    assert out.worked == 1
+    row = _dates(state, plan.id)["2026-03-02"]
+    assert row["state"] == "reminded" and row["amount"] == 200.0
+    lines = _lines(state, plan.id, "2026-03-02")
+    assert lines["AAA.US"]["shares"] == 2 and lines["BBB.US"]["shares"] == 4
+    assert lines["AAA.US"]["price_date"] == "2026-03-02"
+    assert all(line["status"] == "open" for line in lines.values())
+    [event] = book.events
+    assert event.category == "order" and event.deep_link == f"/plans/{plan.id}?date=2026-03-02"
+    assert "200" not in event.body  # a message never names an amount
+    # a second run that day does nothing more
+    again = run_plans(state, book, date(2026, 3, 2))
+    assert again.worked == 0 and len(book.events) == 1
+
+
+def test_a_closed_due_day_waits_for_each_exchange(state) -> None:
+    # 2026-07-03: New York closed (Independence Day observed), London open
+    plan = _plan(
+        state,
+        today=date(2026, 6, 1),
+        first_date=date(2026, 7, 3),
+        target={"kind": "mix", "weights": {"AAA.US": 0.5, "CCC.LSE": 0.5}},
+    )
+    book = FakeBook({"AAA.US": 10.0, "CCC.LSE": 10.0})
+    assert run_plans(state, book, date(2026, 7, 3)).waiting == 1
+    assert _dates(state, plan.id) == {}
+    run_plans(state, book, date(2026, 7, 6))
+    lines = _lines(state, plan.id, "2026-07-03")
+    assert lines["AAA.US"]["trade_date"] == "2026-07-06"
+    assert lines["CCC.LSE"]["trade_date"] == "2026-07-03"
+
+
+def test_a_short_month_uses_its_last_day(state) -> None:
+    plan = _plan(state, today=date(2026, 1, 1), first_date=date(2026, 1, 31))
+    book = FakeBook({"AAA.US": 10.0, "BBB.US": 10.0})
+    for day in (date(2026, 2, 2), date(2026, 3, 2)):
+        run_plans(state, book, day)
+    # 31 Jan is a Saturday: worked on Monday 2 Feb. 28 Feb is a Saturday too.
+    assert sorted(_dates(state, plan.id)) == ["2026-01-31", "2026-02-28"]
+
+
+def test_a_date_within_five_trading_days_runs_once_on_return(state) -> None:
+    plan = _plan(state)
+    book = FakeBook({"AAA.US": 10.0, "BBB.US": 10.0})
+    # Stonks was off from 2 March; back on Monday 9 March, 5 trading days later
+    run_plans(state, book, date(2026, 3, 9))
+    row = _dates(state, plan.id)["2026-03-02"]
+    assert row["state"] == "reminded" and row["late_days"] == CATCH_UP_TRADING_DAYS
+
+
+def test_a_date_more_than_five_trading_days_late_is_missed_and_told(state) -> None:
+    plan = _plan(state)
+    book = FakeBook({"AAA.US": 10.0, "BBB.US": 10.0})
+    run_plans(state, book, date(2026, 3, 10))
+    row = _dates(state, plan.id)["2026-03-02"]
+    assert row["state"] == "missed" and "6 trading days" in row["reason"]
+    assert _lines(state, plan.id, "2026-03-02") == {}
+    [event] = book.events
+    assert event.title.startswith("Plan date missed") and event.level == "warning"
+    # a tap buys it later, once
+    assert catch_up(state, book, plan.id, date(2026, 3, 2), date(2026, 3, 10)) == "reminded"
+    with pytest.raises(ValueError):
+        catch_up(state, book, plan.id, date(2026, 3, 2), date(2026, 3, 10))
+
+
+def test_two_open_dates_never_double_the_amount(state) -> None:
+    plan = _plan(state, cadence="weekly")
+    book = FakeBook({"AAA.US": 10.0, "BBB.US": 10.0})
+    # off from 2 March to 10 March: 2 March is 6 days late, 9 March is due
+    run_plans(state, book, date(2026, 3, 10))
+    dates = _dates(state, plan.id)
+    assert dates["2026-03-02"]["state"] == "missed"
+    assert dates["2026-03-09"]["state"] == "reminded"
+    assert dates["2026-03-09"]["amount"] == 200.0 and dates["2026-03-09"]["carried_in"] == 0
+
+
+def test_marks_move_holdings_carry_and_the_next_list(state) -> None:
+    plan = _plan(state)
+    book = FakeBook({"AAA.US": 40.0, "BBB.US": 25.0})
+    run_plans(state, book, date(2026, 3, 2))
+    mark_line(state, plan.id, date(2026, 3, 2), "AAA.US", "done", price=39.0, fee=1.0)
+    mark_line(state, plan.id, date(2026, 3, 2), "BBB.US", "skipped")
+    assert holdings(state, plan.id) == {"AAA.US": 2.0}
+    # 200 in, 2 x 39 + 1 spent, BBB's 100 not bought: 121 carried
+    assert carried(state, plan.id) == pytest.approx(121.0)
+    assert _dates(state, plan.id)["2026-03-02"]["carried_out"] == pytest.approx(121.0)
+    run_plans(state, book, date(2026, 4, 2))
+    row = _dates(state, plan.id)["2026-04-02"]
+    assert row["carried_in"] == pytest.approx(121.0)
+    lines = _lines(state, plan.id, "2026-04-02")
+    # 321 toward 50/50 with AAA held at 80: BBB is furthest below
+    assert lines["BBB.US"]["money"] > lines["AAA.US"]["money"]
+    with pytest.raises(ValueError):
+        mark_line(state, plan.id, date(2026, 4, 2), "AAA.US", "done")  # no price typed
+    changed = mark_line(state, plan.id, date(2026, 4, 2), "AAA.US", "changed", shares=1, price=41.0)
+    assert changed["status"] == "changed" and changed["entered_shares"] == 1
+
+
+def test_an_unanswered_list_carries_nothing(state) -> None:
+    plan = _plan(state)
+    book = FakeBook({"AAA.US": 40.0, "BBB.US": 25.0})
+    run_plans(state, book, date(2026, 3, 2))
+    run_plans(state, book, date(2026, 4, 2))
+    assert _dates(state, plan.id)["2026-04-02"]["carried_in"] == 0
+
+
+def test_pause_skip_resume_and_end(state) -> None:
+    plan = _plan(state, cadence="weekly")
+    actor = f"user:{state.owner}"
+    book = FakeBook({"AAA.US": 10.0, "BBB.US": 10.0})
+    skip_next(state, plan.id, actor=actor, today=date(2026, 3, 1))
+    run_plans(state, book, date(2026, 3, 2))
+    assert _dates(state, plan.id)["2026-03-02"]["state"] == "skipped"
+    set_status(state, plan.id, "pause", actor=actor, today=date(2026, 3, 3))
+    run_plans(state, book, date(2026, 3, 9))
+    assert _dates(state, plan.id)["2026-03-09"]["reason"] == "the plan was paused"
+    # paused through 16 March while Stonks was off: resuming closes it as skipped
+    set_status(state, plan.id, "resume", actor=actor, today=date(2026, 3, 20))
+    assert _dates(state, plan.id)["2026-03-16"]["state"] == "skipped"
+    run_plans(state, book, date(2026, 3, 23))
+    assert _dates(state, plan.id)["2026-03-23"]["state"] == "reminded"
+    set_status(state, plan.id, "end", actor=actor, today=date(2026, 3, 24))
+    assert run_plans(state, book, date(2026, 3, 30)).plans == 0
+    actions = [
+        r["action"]
+        for r in state.sql(
+            "SELECT action FROM audit_log WHERE target_id = ? ORDER BY id", [plan.id]
+        )
+    ]
+    assert actions == ["plan.create", "plan.skip", "plan.pause", "plan.resume", "plan.end"]
+
+
+def test_a_change_starts_with_the_next_date_and_keeps_the_old_version(state) -> None:
+    plan = _plan(state)
+    actor = f"user:{state.owner}"
+    book = FakeBook({"AAA.US": 10.0, "BBB.US": 10.0})
+    run_plans(state, book, date(2026, 3, 2))
+    changed = change_plan(state, plan.id, _terms(amount=300.0), actor=actor, today=date(2026, 3, 2))
+    assert changed.version == 2
+    [v1, v2] = versions(state, plan.id)
+    assert v1.terms.amount == 200 and v2.terms.amount == 300
+    assert v2.effective_from == date(2026, 4, 2)
+    assert next_date(state, changed, [v1, v2], date(2026, 3, 3)) == date(2026, 4, 2)
+    run_plans(state, book, date(2026, 4, 2))
+    dates = _dates(state, plan.id)
+    assert dates["2026-03-02"]["version"] == 1 and dates["2026-04-02"]["amount"] == 300
+    with pytest.raises(Exception, match="append-only"):
+        state.execute("UPDATE invest_plan_versions SET terms_json = '{}'")
+
+
+def test_a_simulated_plan_deposits_and_buys_once(state) -> None:
+    plan = _plan(state, runs_as="simulated")
+    book = FakeBook({"AAA.US": 40.0, "BBB.US": 25.0})
+    run_plans(state, book, date(2026, 3, 2))
+    row = _dates(state, plan.id)["2026-03-02"]
+    assert row["state"] == "bought" and row["deposit_flow_id"] == 1
+    assert sorted(t for t, _ in book.orders.values()) == ["AAA.US", "BBB.US"]
+    assert holdings(state, plan.id) == {"AAA.US": 2.0, "BBB.US": 4.0}
+    # 200 in, 2 x 40 + 4 x 25 bought: 20 carried, as whole shares leave it
+    assert carried(state, plan.id) == pytest.approx(20.0)
+
+
+def test_a_refused_order_carries_its_money_with_the_reason(state) -> None:
+    plan = _plan(state, runs_as="simulated")
+    book = FakeBook({"AAA.US": 40.0, "BBB.US": 25.0}, refuse={"BBB.US"})
+    run_plans(state, book, date(2026, 3, 2))
+    line = _lines(state, plan.id, "2026-03-02")["BBB.US"]
+    assert line["status"] == "refused" and "risk rule" in line["note"]
+    # the refused 4 x 25 and the 20 whole shares left
+    assert carried(state, plan.id) == pytest.approx(120.0)
+
+
+def test_a_strategy_plan_only_adds_money(state) -> None:
+    plan = _plan(state, runs_as="simulated", target={"kind": "strategy", "strategy_id": "strat_1"})
+    book = FakeBook({})
+    run_plans(state, book, date(2026, 3, 2))
+    row = _dates(state, plan.id)["2026-03-02"]
+    assert row["state"] == "bought" and row["deposit_flow_id"] == 1
+    assert "strat_1" in row["reason"] and book.orders == {}
+    assert _lines(state, plan.id, "2026-03-02") == {}
+
+
+def test_one_failing_plan_does_not_stop_the_others(state) -> None:
+    bad = _plan(state)
+    good = _plan(state)
+    book = FakeBook({"AAA.US": 10.0, "BBB.US": 10.0})
+    state.execute("UPDATE invest_plans SET terms_json = 'not json' WHERE id = ?", [bad.id])
+    out = run_plans(state, book, date(2026, 3, 2))
+    assert out.failed == 1 and out.worked == 1
+    assert "2026-03-02" in _dates(state, good.id)
+
+
+STEPS = [
+    "claim",
+    "deposit",
+    "deposit-marked",
+    "lines",
+    "order:AAA.US",
+    "order-marked:AAA.US",
+    "order:BBB.US",
+    "order-marked:BBB.US",
+    "notify",
+    "finish",
+]
+
+
+@settings(
+    deadline=None, max_examples=40, suppress_health_check=[HealthCheck.function_scoped_fixture]
+)
+@given(stops=st.lists(st.sampled_from(STEPS), min_size=1, max_size=4))
+def test_stopping_at_any_step_never_makes_a_second_deposit_or_order(
+    tmp_path_factory, stops
+) -> None:
+    """REQ-LEAD-PLAN-5: the process stops after any step, any number of
+    times, and is started again. Each date still ends with one deposit and
+    one order per ticker."""
+    path = tmp_path_factory.mktemp("plans") / "state.sqlite"
+    with SqliteState(path) as s:
+        s.migrate()
+    owner = add_user(path, "pat@example.com", Role.TRADER)
+    book = FakeBook({"AAA.US": 40.0, "BBB.US": 25.0})
+    pending = list(stops)
+
+    def crash(step: str) -> None:
+        if pending and pending[0] == step:
+            pending.pop(0)
+            raise Stop(step)
+
+    with SqliteState(path) as s:
+        plan = create_plan(
+            s,
+            owner_id=owner,
+            portfolio_id="pf_x",
+            terms=_terms(runs_as="simulated"),
+            actor=f"user:{owner}",
+            today=date(2026, 3, 1),
+        )
+    for _ in range(len(stops) + 2):
+        with SqliteState(path) as s:  # a new process each time
+            try:
+                run_plans(s, book, date(2026, 3, 2), crash=crash)
+            except Stop:
+                continue
+    with SqliteState(path) as s:
+        row = s.sql("SELECT * FROM invest_plan_dates WHERE plan_id = ?", [plan.id])[0]
+        assert row["state"] == "bought"
+        lines = s.sql("SELECT * FROM invest_plan_lines WHERE plan_id = ?", [plan.id])
+    assert len(book.deposits) == 1
+    assert sorted(t for t, _ in book.orders.values()) == ["AAA.US", "BBB.US"]
+    assert {r["ticker"]: r["filled_shares"] for r in lines} == {"AAA.US": 2.0, "BBB.US": 4.0}
+    # the deposit is made again only when the stop came before its mark
+    assert book.deposit_calls <= 1 + stops.count("deposit")

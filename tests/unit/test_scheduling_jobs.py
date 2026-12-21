@@ -31,6 +31,7 @@ BUILTIN = {
     "universes_refresh",
     "price_alerts",
     "screen_alerts",
+    "plans",
     "calendars_refresh",
     "price_check",
 }
@@ -50,6 +51,7 @@ def test_default_jobs_build():
         "ingest_metadata",
         "price_alerts",
         "screen_alerts",
+        "plans",
         "broker_health",
         "ibkr_reauth_reminder",
         "live_sod_check",
@@ -133,6 +135,9 @@ def test_default_jobs_build():
     assert ingest_at < by_name["price_alerts"].trigger.offset
     # screen alerts run the saved screens on the same closes (roadmap 23.17)
     assert ingest_at < by_name["screen_alerts"].trigger.offset < tick.trigger.offset
+    # REQ-LEAD-PLAN-2: plans work the stored closes, before the tick invests
+    # a strategy plan's money
+    assert ingest_at < by_name["plans"].trigger.offset < tick.trigger.offset
     # 23.6: the price check reads the stored closes and runs before the tick
     check_at = by_name["price_check"].trigger.offset
     assert ingest_at < check_at < tick.trigger.offset
