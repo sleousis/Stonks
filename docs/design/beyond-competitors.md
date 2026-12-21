@@ -6,6 +6,8 @@ Competitor facts were read on their official pages on 2026-12-14. "Excerpt" mean
 
 Which open source rival code to adopt, port or rebuild, with licences: [open-source-adopt-or-build.md](open-source-adopt-or-build.md).
 
+Where Stonks spends its time and how to make it faster and leaner, including the verdict on changing language: [performance-plan.md](performance-plan.md).
+
 ## 1. The short version
 
 Stonks cannot beat these products on size. It can beat each of them on something a person can check.

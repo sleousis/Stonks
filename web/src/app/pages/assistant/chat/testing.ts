@@ -259,7 +259,7 @@ export function fakeSession(initial: Partial<ChatState> = {}) {
     interrupts: computed(() => state().interrupts),
     pendingInterrupt: computed(() => state().interrupts[0] ?? null),
     status: computed(() => state().status),
-    returned: signal<{ text: string; attachmentIds: string[] } | null>(null),
+    returned: signal<{ text: string; attachmentIds: string[]; quote?: boolean } | null>(null),
     hasMore: signal(false),
     loadingOlder: signal(false),
     olderError: signal<string | null>(null),
@@ -316,6 +316,7 @@ export function fakeSession(initial: Partial<ChatState> = {}) {
     branchToNew: vi.fn(async () => 'cnv_2'),
     feedback: vi.fn(async () => undefined),
     open: vi.fn(async () => undefined),
+    quote: vi.fn(),
     dispose: vi.fn(),
     // ---- keys (composer)
     mode: computed(() => {

@@ -22,6 +22,7 @@ uv run python -m tools.benchmark risk --positions 100 # risk step, every rule on
 uv run python -m tools.benchmark tickets --batch 50   # ticket approval
 uv run python -m tools.benchmark registry --count 10000 --versions 100
 uv run python -m tools.benchmark preview --positions 100 # manual order preview, paper and at a fake broker
+uv run python -m tools.benchmark rules                # one backtest of two Studio templates
 uv run python -m tools.benchmark tick-full            # 20 strategies, 50 portfolios, 500 tickers
 uv run python -m tools.benchmark reads --clients 20   # reads by 20 signed-in people
 uv run python -m tools.benchmark books                # every books page's read with 5,000 fills, against 2 s (warns only)
@@ -142,7 +143,10 @@ Measured on the same PC, best of several runs.
 | Registry reads | 500 strategies, 20 versions each | slowest read 3 ms | under 1 s at 10,000 by 100 (REQ-STRAT-LIM-10) |
 | Manual preview, paper | 101 tickers in the lake, 20 previews | p95 0.06 s | p95 under 2 s (REQ-EXEC-MAN-19) |
 | Manual preview at a broker | 100 positions, a fake broker that takes 0.2 s for each answer | p95 0.88 s | p95 under 5 s (REQ-EXEC-MAN-19) |
+| Rule backtest, trend template | 10 names, 252 daily bars | 1.3 to 1.6 s, was 4.3 to 4.8 s | at least 15% faster than before (REQ-FLOW-SPEED-1) |
+| Rule backtest, RSI template | 10 names, 252 daily bars | 2.0 s, was 4.8 to 5.9 s | the same |
 
+- **Rule backtests.** Each decision has its own view of the lake, and a rule strategy asked the lake for every ticker's asset class again in each view. It now asks once per run. Old and new code were timed in turns on the same PC on 2026-12-14, each the best of three, while other work ran. The orders are the same.
 - **Ingest.** At 45 ms a ticker, 5,000 tickers take about 4 minutes (estimate, linear). Most of the time is one DuckDB upsert per ticker. Skipping the instrument insert for tickers the lake already knows made the run 40% faster.
 - **Risk step.** The portfolio volatility rule took 1.5 s of a 1.55 s step before this change: pandas worked out the covariance of every pair at every bar. It now computes only the last one, with the same numbers. The slowest rule is now style exposure, about 0.1 s.
 - **Bar reads.** A read never waits for a writer: readers take no lock, and a writer moves whole files into place. During an ingest in the same process the p95 grows because both share the processor, and it stays under the same 0.5 s limit. `tests/integration/app/test_reads_during_writes.py` fails when either p95 passes it.

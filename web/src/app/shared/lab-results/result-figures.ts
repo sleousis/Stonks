@@ -30,6 +30,9 @@ export interface Figure {
   why?: string;
 }
 
+/** Shown in place of a yearly return, a Sharpe or a win rate (REQ-FLOW-HONEST-10). */
+export const TOO_FEW = msg('Too few trades to judge');
+
 const PER_YEAR = msg('per year');
 const PER_BAR = msg('per bar');
 const WHOLE_WINDOW = msg('whole window');
@@ -160,7 +163,8 @@ export function tradeFigures(s: TradeStatsView, currency: string | null | undefi
     },
     {
       label: msg('Win rate'),
-      value: closed ? pctOrNa(s.win_rate, false) : NA,
+      // The API leaves it out when the trades are too few to judge (REQ-FLOW-HONEST-10).
+      value: !closed ? NA : s.win_rate === null ? t(TOO_FEW) : pctOrNa(s.win_rate, false),
       unit: msg('of closed trades'),
       why: none,
     },
