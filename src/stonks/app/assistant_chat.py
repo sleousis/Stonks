@@ -16,6 +16,7 @@ import asyncio
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -35,6 +36,7 @@ from stonks.app.assistant_chat_build import (
 )
 from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
 from stonks.app.assistant_chat_update import ChatUpdateMixin
+from stonks.app.assistant_refs import gone_refs, mark_gone
 from stonks.app.assistant_starters import build_starters
 from stonks.app.assistant_views import (
     AssistantResumeRequest,
@@ -150,6 +152,25 @@ def _capable(setting: Any, name: str, reported: frozenset[str]) -> bool:
     if setting is True or setting is False:
         return bool(setting)
     return name in reported
+
+
+def declared_capabilities(cfg: AssistantConfig) -> CapabilitiesView:
+    """What the chat may offer on a server Stonks does not probe (an OpenAI
+    endpoint such as Strata, vLLM or a llama.cpp server): a setting forced
+    on or off wins, else the catalog entry of the default model says. A
+    model outside the catalog offers tools only."""
+    spec = cfg.find(cfg.model)
+
+    def declared(setting: Any, supported: bool) -> bool:
+        if setting is True or setting is False:
+            return bool(setting)
+        return spec is not None and supported
+
+    return CapabilitiesView(
+        tools=cfg.tools is not False,
+        vision=declared(cfg.vision, spec.supports_vision if spec else False),
+        thinking=declared(cfg.thinking, spec.supports_thinking if spec else False),
+    )
 
 
 #: A chat is named by this many words of its first message until the model
@@ -444,10 +465,14 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         is_admin = principal.role.value == "admin"
         info = await self._model_info()
         warnings: list[StatusWarningView] = []
-        caps = CapabilitiesView(
-            tools=cfg.tools is not False,
-            vision=cfg.vision is True,
-            thinking=cfg.thinking is True,
+        caps = (
+            declared_capabilities(cfg)
+            if info is None  # OpenAI endpoints are not probed
+            else CapabilitiesView(
+                tools=cfg.tools is not False,
+                vision=cfg.vision is True,
+                thinking=cfg.thinking is True,
+            )
         )
         reachable = cfg.enabled and info is None  # OpenAI endpoints are not probed
         loaded = False
@@ -629,7 +654,10 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
     def _view(self, conv: ConversationRow) -> ConversationView:
         running = self.store.running_in(conv.id) is not None
         waiting = bool(self.store.open_interrupts(conv.id))
-        view = conversation_view(conv, running=running, waiting_card=waiting)
+        pending = self.store.pending_drafts(conv.id)  # the list marks it (CHAT-LIST-8)
+        view = conversation_view(
+            conv, running=running, waiting_card=waiting, pending_orders=pending
+        )
         if conv.portfolio_id:
             view = view.model_copy(
                 update={"portfolio": self._portfolio_ref(conv.owner_id, conv.portfolio_id)}
@@ -740,9 +768,16 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         base = self._view(conv)
         # running turn, its phase and lastSeq come from one read (CHAT-STREAM)
         fields = {**base.model_dump(by_alias=False), "last_seq": snap.last_seq}
+        # a chip whose thing was deleted or archived since reads "No longer exists"
+        gone = gone_refs(
+            self._ctx.state,
+            self._ctx.lake,
+            conv.owner_id,
+            ((str(r.get("kind", "")), str(r.get("id", ""))) for m in page for r in m.context_refs),
+        )
         return ConversationDetailView(
             **fields,
-            messages=[self._message_with_files(m, conv.owner_id) for m in page],
+            messages=[self._message_with_files(m, conv.owner_id, gone) for m in page],
             has_more=start > 0,
             versions=versions(all_messages, set(ids), wrote),
             active_leaf_id=conv.active_leaf_id,
@@ -860,7 +895,11 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         except Exception as exc:  # a closed log never fails the re-check
             _log.warning("assistant_chat.recheck_event_failed", error=str(exc))
 
-    def _message_with_files(self, m: MessageRow, owner_id: str) -> MessageView:
+    def _message_with_files(
+        self, m: MessageRow, owner_id: str, gone: set[tuple[str, str]] | None = None
+    ) -> MessageView:
+        if gone and m.context_refs:
+            m = replace(m, context_refs=mark_gone(m.context_refs, gone))
         view = message_view(m)
         if m.attachments:
             from stonks.app.assistant_chat_more import attachment_view
@@ -2049,6 +2088,13 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         decision = body.decision
         if expired and decision in ("confirm", "accept"):
             self.store.answer_interrupt(card.id, "expired_released", None)
+            # the released card no longer holds the chat (CHAT-OBS-15): the
+            # next message runs, and its history answers the open call
+            if conv.queue_hold in ("card", "question") and not self.store.open_interrupts(conv.id):
+                self._principals[principal.user_id] = principal
+                self.store.set_hold(conv.id, None)
+                self.runtime.emit_queue(conv.id)
+                self._dispatch(principal.user_id)
             raise ChatError(
                 "This card expired. Ask again to get a fresh one.", code="card_expired", status=410
             )
