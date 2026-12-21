@@ -56,9 +56,9 @@ from stonks.app.orders import OrdersService
 from stonks.app.ownership import check_owner, owner_filter, owner_of, sees_all
 from stonks.app.pagination import CursorPage
 from stonks.app.planner import ExecutionService
+from stonks.app.plans import PlanService
 from stonks.app.portfolio import PortfolioService
 from stonks.app.portfolio_access import PortfolioAccessService
-from stonks.app.plans import PlanService
 from stonks.app.price_alerts import PriceAlertService
 from stonks.app.price_checks import PriceCheckService
 from stonks.app.real_money import RealMoneyService

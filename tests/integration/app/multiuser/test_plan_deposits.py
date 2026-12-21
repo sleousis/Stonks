@@ -82,3 +82,21 @@ def test_a_broker_portfolio_is_refused(people, settings):
     who = Scope(user_id=alice["id"], role=Role.TRADER)
     with pytest.raises(ConflictError):
         _service(settings).record_for_plan(who, pid, plan_id="p1", due=DUE, amount=200.0)
+
+
+def test_a_date_worked_late_goes_in_that_day_and_is_found_by_its_due_date(people, settings):
+    """REQ-LEAD-PLAN-6: a date worked days late puts its money in on the day
+    it is worked, after the book's latest snapshot, and a repeat still finds
+    it by the due date."""
+    alice = people["alice"]
+    pid = _book(settings, alice["id"])
+    who = Scope(user_id=alice["id"], role=Role.TRADER)
+    later = date(2026, 3, 9)
+    service = _service(settings)
+    first = service.record_for_plan(who, pid, plan_id="p1", due=DUE, amount=200.0, flow_date=later)
+    again = service.record_for_plan(
+        who, pid, plan_id="p1", due=DUE, amount=200.0, flow_date=date(2026, 3, 10)
+    )
+    assert first.outcome == "recorded" and again.outcome == "already"
+    assert first.flow is not None and first.flow.flow_date == later
+    assert again.flow is not None and again.flow.id == first.flow.id

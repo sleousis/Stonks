@@ -521,16 +521,13 @@ def plans_action(ctx: RunContext) -> JobOutcome:
     """Every due plan date of every person, in this process (REQ-LEAD-PLAN-2)."""
     from types import SimpleNamespace
 
-    from stonks.app.cash_flows import CashFlowService
     from stonks.app.context import AppContext
     from stonks.app.manual_orders import ManualOrdersService
     from stonks.app.plans import PlanService
 
     context = AppContext(ctx.settings)
-    # Only the two services a plan uses: deposits and orders.
-    services = SimpleNamespace(
-        cash_flows=CashFlowService(context), manual_orders=ManualOrdersService(context)
-    )
+    # Only the service a plan's buys use. Deposits build their own.
+    services = SimpleNamespace(manual_orders=ManualOrdersService(context))
     out = PlanService(context, services=services).run(as_of=ctx.fire.as_of)
     return JobOutcome("succeeded", out.as_dict())
 

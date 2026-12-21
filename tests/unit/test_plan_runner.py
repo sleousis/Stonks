@@ -235,7 +235,9 @@ def test_an_unanswered_list_carries_nothing(state) -> None:
     book = FakeBook({"AAA.US": 40.0, "BBB.US": 25.0})
     run_plans(state, book, date(2026, 3, 2))
     run_plans(state, book, date(2026, 4, 2))
-    assert _dates(state, plan.id)["2026-04-02"]["carried_in"] == 0
+    # the listed buys (2 x 40 and 4 x 25) wait for a mark and carry nothing.
+    # Only what whole shares left (200 - 180) is carried
+    assert _dates(state, plan.id)["2026-04-02"]["carried_in"] == pytest.approx(20.0)
 
 
 def test_pause_skip_resume_and_end(state) -> None:

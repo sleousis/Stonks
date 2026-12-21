@@ -1,3 +1,4 @@
+# ruff: noqa: F811 (pytest fixtures imported from the no-broker path)
 """A regular investing plan with no broker (REQ-LEAD-PLAN-2, REQ-LEAD-PLAN-5,
 REQ-LEAD-MSG-1, REQ-LEAD-MSG-2).
 
@@ -14,7 +15,6 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
-from stonks.app.plans import deposit_note
 from stonks.store.state import SqliteState
 from tests.integration.test_no_broker_signal_path import (  # noqa: F401 (fixtures)
     AS_OF,
@@ -132,8 +132,9 @@ def test_a_simulated_plan_deposits_and_buys_once(client, owner, settings, spy, a
         services.plans.run(as_of=AS_OF)
     [day] = client.get(f"/api/plans/{plan['id']}/dates", headers=owner).json()
     assert day["state"] == "bought", day
-    note = deposit_note(plan["id"], AS_OF)
-    assert _count(settings, "portfolio_cash_flows", "WHERE note = ?", [note]) == 1
+    by_plan = "WHERE created_by = ?"
+    actor = [f"plan:{plan['id']}"]
+    assert _count(settings, "portfolio_cash_flows", by_plan, actor) == 1
     tickers = sorted(line["ticker"] for line in day["lines"] if line["status"] == "ordered")
     assert tickers == ["RISE.US", "WAVE.US"]
     assert _count(settings, "orders", "WHERE client_id LIKE ?", [f"%{plan['id']}%"]) == 2
@@ -147,6 +148,6 @@ def test_a_simulated_plan_deposits_and_buys_once(client, owner, settings, spy, a
             [plan["id"]],
         )
     services.plans.run(as_of=AS_OF)
-    assert _count(settings, "portfolio_cash_flows", "WHERE note = ?", [note]) == 1
+    assert _count(settings, "portfolio_cash_flows", by_plan, actor) == 1
     assert _count(settings, "orders", "WHERE client_id LIKE ?", [f"%{plan['id']}%"]) == 2
     assert date.fromisoformat(day["due_date"]) == AS_OF

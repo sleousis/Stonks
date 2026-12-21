@@ -247,29 +247,29 @@ class AppPlanActions:
         return out
 
     def deposit(self, plan: PlanRow, due: date, amount: float, day: date) -> int:
-        from stonks.app.cash_flows import CashFlowCreate, CashFlowService
+        """The date's deposit, made by the plan for its owner through
+        :meth:`~stonks.app.cash_flows.CashFlowService.record_for_plan`,
+        which writes it at most once per plan and date (REQ-LEAD-CASH-2).
+        A trading run that is still working leaves the date for the next run."""
+        from stonks.accounts import Role
+        from stonks.app.cash_flows import CashFlowService
 
-        note = deposit_note(plan.id, due)
-        found = self._state.sql(
-            "SELECT id FROM portfolio_cash_flows WHERE portfolio_id = ? AND note = ?"
-            " AND reverses_id IS NULL ORDER BY id LIMIT 1",
-            [plan.portfolio_id, note],
-        )
-        if found:
-            return int(found[0]["id"])  # recorded before a stop: never a second one
-        service = self._services.cash_flows if self._services else CashFlowService(self._ctx)
-        view = service.record(
-            Scope.service("plans"),
+        users = self._state.sql("SELECT role FROM users WHERE id = ?", [plan.owner_id])
+        if not users:
+            raise LookupError(f"the owner of plan {plan.id} is gone")
+        owner = Scope(user_id=plan.owner_id, role=Role(users[0]["role"]))
+        done = CashFlowService(self._ctx).record_for_plan(
+            owner,
             plan.portfolio_id,
-            CashFlowCreate(
-                kind="deposit",
-                amount=amount,
-                currency=plan.terms.currency,
-                flow_date=day,
-                note=note,
-            ),
+            plan_id=plan.id,
+            due=due,
+            amount=amount,
+            currency=plan.terms.currency,
+            flow_date=day,
         )
-        return int(view.id or 0)
+        if done.flow is None:
+            raise RuntimeError("a trading run is working; the date is worked at the next run")
+        return int(done.flow.id or 0)
 
     def buy(self, plan: PlanRow, due: date, ticker: str, shares: float, day: date) -> Fill:
         from stonks.app.manual_orders import ManualOrderRequest
@@ -304,11 +304,6 @@ class AppPlanActions:
             except (UnknownCalendarError, ValueError):
                 pass
         return get_calendar("XNYS")
-
-
-def deposit_note(plan_id: str, due: date) -> str:
-    """The note on a plan's deposit: how a second run finds it."""
-    return f"Regular investing plan {plan_id}, date {due.isoformat()}"
 
 
 class PlanService:
@@ -366,7 +361,7 @@ class PlanService:
             )
         by_date: dict[str, list[PlanBuyLineView]] = {}
         for line in lines:
-            by_date.setdefault(line["due_date"], []).append(_line_view(line))
+            by_date.setdefault(line["due_date"], []).append(_line_view(dict(line)))
         return [
             PlanDateView(
                 due_date=date.fromisoformat(r["due_date"]),

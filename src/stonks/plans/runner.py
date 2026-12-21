@@ -46,7 +46,7 @@ import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 from stonks.logging import get_logger
 from stonks.notify.events import Audience, Event
@@ -328,7 +328,7 @@ def holdings(state: SqliteState, plan_id: str) -> dict[str, float]:
     return {r["ticker"]: float(r["shares"] or 0.0) for r in rows if (r["shares"] or 0) > 0}
 
 
-def _date_row(state: SqliteState, plan_id: str, due: date) -> dict[str, object] | None:
+def _date_row(state: SqliteState, plan_id: str, due: date) -> dict[str, Any] | None:
     rows = state.sql(
         "SELECT * FROM invest_plan_dates WHERE plan_id = ? AND due_date = ?",
         [plan_id, due.isoformat()],

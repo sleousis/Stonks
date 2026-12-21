@@ -15,10 +15,10 @@ from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.plans import (
+    PlanBuyLineView,
     PlanCreate,
     PlanDateView,
     PlanLineMark,
-    PlanBuyLineView,
     PlanRunView,
     PlanView,
 )
