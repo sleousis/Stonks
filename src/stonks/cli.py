@@ -2553,6 +2553,7 @@ def lab_run(
     from stonks.app.serialize import to_jsonable
     from stonks.app.strategies import StrategyRef
     from stonks.core.interval import Interval
+    from stonks.lab.trials import starter
     from stonks.strategies.rules.meaning import rule_inside
 
     # -- validate everything before touching the lake ------------------------
@@ -2691,6 +2692,7 @@ def lab_run(
             lake=lake,
             state=state,
             fixed_params=pinned,
+            started_by=starter("cli"),
             parallel=_parallel_settings(settings, workers),
             data_ensurer=(
                 build_data_ensurer(settings, lake, ensure_source)
@@ -2719,6 +2721,8 @@ def lab_run(
         table.add_row(rep.test_id, _passed_word(rep), metrics)
     console.print(f"run: {result.run_id}")
     console.print(f"best params: {dict(result.best_params)}")
+    if result.search_note:
+        console.print(f"[yellow]search[/yellow] {result.search_note}")
     console.print(
         f"best {objective} (train): {result.best_score:.4g}  "
         f"[{result.n_trials_run} trials, {result.n_trials_class} for this class]"
@@ -2861,7 +2865,9 @@ def lab_sweep(
     from stonks.app.strategies import StrategyRef
     from stonks.app.sweep import (
         class_trial_counts,
+        objective_direction,
         plan_sweep,
+        rank_rows,
         run_sweep,
         with_class_counts,
         write_csv,
@@ -2869,6 +2875,7 @@ def lab_sweep(
     )
     from stonks.core.interval import Interval
     from stonks.lab.governance import check_sweep_limits, hypothesis_problem
+    from stonks.lab.trials import starter
 
     start_d, end_d = date.fromisoformat(start), date.fromisoformat(end)
     if start_d >= end_d:
@@ -2950,21 +2957,28 @@ def lab_sweep(
     )
     _record_cli_lockbox(settings, opening, classes, start_d, end_d)
     try:
-        rows = run_sweep(settings, tasks, request, lake=lake, parallel=parallel)
+        rows = run_sweep(
+            settings, tasks, request, lake=lake, parallel=parallel, started_by=starter("cli")
+        )
         rows = with_class_counts(rows, class_trial_counts(settings, tasks))
+        rows = rank_rows(rows, objective_direction(request.objective))
     finally:
         lake.close()
 
-    table = Table(title=f"lab sweep: {len(rows)} runs")
-    for col in ("strategy", "ticker", "verdict", "score", "tried", "failed tests", "best params"):
+    table = Table(title=f"lab sweep: {len(rows)} runs, best deflated Sharpe first")
+    columns = ("rank", "strategy", "ticker", "verdict", "deflated", "raw rank", "score")
+    for col in (*columns, "tried", "failed tests", "best params"):
         table.add_column(col)
-    for row in rows:
+    for row in sorted(rows, key=lambda r: (r.rank is None, r.rank or 0)):
         colour = {"pass": "green", "fail": "red"}.get(row.verdict, "yellow")
         failed = [t for t, rep in row.survival.items() if not rep["passed"]]
         table.add_row(
+            "-" if row.rank is None else str(row.rank),
             row.strategy,
             row.ticker or "*",
             f"[{colour}]{row.verdict}[/{colour}]",
+            "-" if row.adjusted_score is None else f"{row.adjusted_score:.2f}",
+            "-" if row.raw_rank is None else str(row.raw_rank),
             "-" if row.best_score is None else f"{row.best_score:.3g}",
             f"{row.n_trials} of {row.n_trials_class}",
             ",".join(failed) if row.verdict != "error" else (row.error or "")[:60],
