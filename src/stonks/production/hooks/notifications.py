@@ -67,7 +67,7 @@ class EnqueueNotifications(PostTickHook):
         per_strategy: dict[str, int] = {}
         notices = []
         moves: dict[str, dict[str, list[tuple[str, int | None]]]] = {}
-        ranked: dict[str, int | None] = {}
+        universe_size: dict[str, int | None] = {}
         for event in events_for(ctx.state, ctx.as_of, sorted(set(picks) & stored)):
             if event.strategy_id in ranking:
                 if event.kind in ("entry", "exit"):
@@ -75,7 +75,7 @@ class EnqueueNotifications(PostTickHook):
                     book = moves.setdefault(event.strategy_id, {"buys": [], "sells": []})
                     book[side].append((event.ticker, _int(event.reason.get("universe_rank"))))
                     size = _int(event.reason.get("universe_size"))
-                    ranked[event.strategy_id] = size or ranked.get(event.strategy_id)
+                    universe_size[event.strategy_id] = size or universe_size.get(event.strategy_id)
                 continue
             if event.kind == "risk" or per_strategy.get(event.strategy_id, 0) >= MAX_PICKS:
                 continue
@@ -97,7 +97,7 @@ class EnqueueNotifications(PostTickHook):
                 as_of,
                 buys=tuple(sorted(m["buys"], key=_by_rank)),
                 sells=tuple(sorted(m["sells"], key=_by_rank)),
-                ranked=ranked.get(sid),
+                ranked=universe_size.get(sid),
             )
             for sid, m in sorted(moves.items())
         ]
