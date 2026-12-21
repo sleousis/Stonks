@@ -129,7 +129,12 @@ const STANDFIRST: Record<JournalView, string> = {
               <app-journal-playbooks />
             }
             @case ('notes') {
-              <app-journal-notes />
+              <!-- deferred: the notes' markdown stays out of the journal's chunk (CHAT-PERF-11) -->
+              @defer {
+                <app-journal-notes />
+              } @placeholder {
+                <app-loading-state [label]="'Loading your notes' | t" [rows]="3" />
+              }
             }
             @case ('costs') {
               <div class="section-stack">
@@ -145,7 +150,13 @@ const STANDFIRST: Record<JournalView, string> = {
       @case ('none') {
         <!-- Notes are yours, not a portfolio's: they open without one (CHAT-MSG-10). -->
         @if (shown() === 'notes') {
-          <div class="view"><app-journal-notes /></div>
+          <div class="view">
+            @defer {
+              <app-journal-notes />
+            } @placeholder {
+              <app-loading-state [label]="'Loading your notes' | t" [rows]="3" />
+            }
+          </div>
         } @else {
           <app-no-book
             importCsv
