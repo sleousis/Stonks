@@ -6,5 +6,5 @@ en = "A warning when there is too little price history"
 el = "Προειδοποίηση όταν το ιστορικό τιμών δεν φτάνει"
 
 [body]
-en = "Every strategy in the Lab list now says how much price history it needs before it can act. Rules you make in Build a strategy show the same when you check them, and Stonks tells you when there are too few days of prices, so you know why they may not trade. A strategy can sit inside at most three filters, never one inside itself."
-el = "Κάθε στρατηγική στη λίστα του Εργαστηρίου λέει πλέον πόσο ιστορικό τιμών χρειάζεται πριν μπορέσει να ενεργήσει. Οι κανόνες που φτιάχνετε στο «Φτιάξτε στρατηγική» δείχνουν το ίδιο όταν τους ελέγχετε, και το Stonks σας λέει όταν οι μέρες τιμών δεν φτάνουν, ώστε να ξέρετε γιατί ίσως δεν κάνουν συναλλαγές. Μια στρατηγική μπαίνει το πολύ σε τρία φίλτρα, και ποτέ ένα φίλτρο μέσα στον εαυτό του."
+en = "The Lab list now says how much price history each strategy needs. Rules you make in Build a strategy show it when you check them, and say when there are too few days of prices. A strategy can sit inside at most three filters, never one inside itself."
+el = "Η λίστα του Εργαστηρίου λέει πλέον πόσο ιστορικό τιμών χρειάζεται κάθε στρατηγική. Οι κανόνες στο «Φτιάξτε στρατηγική» το δείχνουν στον έλεγχο και λένε πότε οι μέρες τιμών δεν φτάνουν. Μια στρατηγική μπαίνει το πολύ σε τρία φίλτρα, ποτέ μέσα στον εαυτό της."
