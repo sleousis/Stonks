@@ -13,7 +13,7 @@ For any :class:`~stonks.factors.base.Factor` over a universe and window:
   size bucket. Size is the market cap known on each date when the lake has
   it for most names, else the trailing 20-bar mean dollar volume. The
   sector is the one known on each date (``instrument_sector_versions``,
-  through :func:`stonks.factors.style.sector_labels`, P12). Asset class is
+  through :func:`stonks.factors.groups.sector_labels`, P12). Asset class is
   today's classification: it has no versions.
 - **Returns per quantile**: mean forward return of each equal-count bucket
   per horizon, the top-minus-bottom spread, and cumulative returns of each
@@ -60,8 +60,8 @@ from stonks.core.types import AssetClass
 from stonks.factors.base import Factor
 from stonks.factors.engine import PanelRequest, evaluate, prepare_bars, read_bars
 from stonks.factors.expression import next_open_label
+from stonks.factors.groups import sector_labels
 from stonks.factors.panels import FactorEngine
-from stonks.factors.style import sector_labels
 from stonks.features.volatility import periods_per_year
 from stonks.lab.signal_eval import (
     MIN_UNIVERSE,
