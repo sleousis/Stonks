@@ -374,36 +374,34 @@ class ChatExtrasMixin:
         *,
         portfolio_id: str | None = None,
         memory: bool = True,
-    ) -> tuple[str, Skill | None]:
-        """The system prompt's per-turn part, after the stable prefix
-        (CHAT-PERF-13): date, zone and market sessions (CHAT-MEM-9), the
-        pinned portfolio (CHAT-MEM-10), saved memories as untrusted data
-        (CHAT-MEM-12), then the person's instructions and the chat's skill,
-        each marked as the person's words (CHAT-MEM-11)."""
+    ) -> tuple[str, str, Skill | None]:
+        """The system prompt's per-chat and per-turn parts. The per-chat
+        part: the pinned portfolio (CHAT-MEM-10), saved memories as
+        untrusted data (CHAT-MEM-12), then the person's instructions and the
+        chat's skill, each marked as the person's words (CHAT-MEM-11). The
+        per-turn part, apart: date, zone and market sessions (CHAT-MEM-9).
+        It goes after everything stable, so two turns share the prompt
+        prefix (CHAT-PERF-13)."""
         prefs = self._prefs_view(owner_id)
         cfg = self._ctx.settings.assistant
+        zone = prefs.time_zone
         portfolio = self._pinned_portfolio(owner_id, portfolio_id) if portfolio_id else None
         memories = [m.text for m in self.store.memories(owner_id)] if memory else []
         now = datetime.now(UTC)
-        text = turn_context_mod.build(
-            now=now,
-            time_zone=prefs.time_zone,
-            exchanges=(),  # the sessions come from market_lines below
-            portfolio=portfolio,
-            memories=memories,
+        tail_lines = [turn_context_mod.build(now=now, time_zone=zone, exchanges=())]
+        tail_lines.extend(self.market_lines(owner_id, now, zone, cfg.context_exchanges))
+        stable = turn_context_mod.build(
+            now=now, time_zone=zone, exchanges=(), portfolio=portfolio, memories=memories
         )
-        first, _, rest = text.partition("\n")
-        lines = [first]
-        lines.extend(self.market_lines(owner_id, now, prefs.time_zone, cfg.context_exchanges))
-        if rest:
-            lines.append(rest)
+        _, _, rest = stable.partition("\n")
+        lines: list[str] = [rest] if rest else []
         if prefs.instructions.strip():
             body = prefs.instructions.replace("</instructions", "&lt;/instructions")
             lines.append(f'<instructions trust="user">\n{body}\n</instructions>')
         skill = self.skill_store.get(owner_id, skill_id) if skill_id else None
         if skill is not None:
             lines.append(skills_mod.prompt_block(skill))
-        return "\n".join(lines), skill
+        return "\n".join(lines), "\n".join(tail_lines), skill
 
     #: At most this many markets in the turn context.
     MAX_MARKETS = 5
@@ -556,7 +554,7 @@ class ChatExtrasMixin:
             text = "\n".join(
                 f"{m.role}: {m.content[:500]}" for m in path if m.role in ("user", "assistant")
             )
-            model = await self._model(False)
+            model = await self._model(False, self.side_config(conv))
             parts: list[str] = []
             scheduler = self.runtime.scheduler
 
