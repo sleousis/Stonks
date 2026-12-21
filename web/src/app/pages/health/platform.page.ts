@@ -10,6 +10,7 @@ import {
 import type { PlatformContainer, PlatformView } from '../../api/models';
 import { type PlatformLogLevel, PlatformService } from '../../api/platform.service';
 import { msg, t } from '../../core/i18n/translate';
+import { queryState } from '../../core/router/url-state';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { Sparkline } from '../../shared/chart/sparkline';
@@ -416,7 +417,12 @@ export class PlatformPage {
       : [],
   );
   protected readonly file = computed(() => this.picked() ?? this.fileOptions()[0]?.value ?? '');
-  protected readonly level = signal<'all' | 'error' | 'warning'>('error');
+  /** The log level, kept in the address (`?log_level=warning`, REQ-UX-NAV-12). */
+  protected readonly level = queryState<'all' | 'error' | 'warning'>('log_level', 'error', [
+    'error',
+    'warning',
+    'all',
+  ]);
   protected readonly levels: SegmentOption<'all' | 'error' | 'warning'>[] = [
     { value: 'error', label: msg('Errors') },
     { value: 'warning', label: msg('Warnings') },

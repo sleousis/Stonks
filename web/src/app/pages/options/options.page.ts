@@ -13,6 +13,7 @@ import {
 import type { OptionChainRow, OptionPayoffView, OptionStructureView } from '../../api/models';
 import { OptionsService } from '../../api/options.service';
 import { formatDate, formatNumber, formatPrice } from '../../core/format/format';
+import { queryState } from '../../core/router/url-state';
 import { currencyLabel } from '../../shared/ui/data-table/cell-format';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
@@ -112,7 +113,8 @@ export class OptionsPage {
   protected readonly underlying = signal('');
   protected readonly asOf = signal('');
   protected readonly expiry = signal('');
-  protected readonly side = signal<ChainSide>('both');
+  /** The chain side, kept in the address (`?chain_side=puts`, REQ-UX-NAV-12). */
+  protected readonly side = queryState<ChainSide>('chain_side', 'both', ['both', 'calls', 'puts']);
 
   protected readonly chain = resource({
     params: () =>
