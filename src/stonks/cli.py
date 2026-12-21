@@ -2139,7 +2139,7 @@ def audit_sample_check_cmd(
     prices: int = typer.Option(300, "--prices", min=0, help="price, split and dividend points"),
     statements: int = typer.Option(300, "--statements", min=0, help="statement values"),
     source: str | None = typer.Option(
-        None, "--source", help="the second price source, default [production.price_check] source"
+        None, "--source", help="the second price source, default \\[production.price_check] source"
     ),
     seed: int | None = typer.Option(None, "--seed", help="repeat a draw"),
     lake_path: Path | None = _LAKE_COPY_OPT,
