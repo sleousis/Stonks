@@ -120,10 +120,11 @@ def _event(away: AwayTrader, config: HealthConfig) -> Any:
     from stonks.notify.events import Audience, Event, name_some
 
     names = name_some([name for _, name in away.portfolios])
-    trades = "trades" if len(away.portfolios) == 1 else "trade"
+    one = len(away.portfolios) == 1
+    trades, keeps = ("trades", "It keeps") if one else ("trade", "They keep")
     # One alert when the absence starts, then one each week it lasts.
     week = (away.days - config.trader_away_days) // REMIND_EVERY_DAYS
-    single = away.portfolios[0][0] if len(away.portfolios) == 1 else None
+    single = away.portfolios[0][0] if one else None
     return Event(
         category="risk",
         level="warning",
@@ -131,7 +132,7 @@ def _event(away: AwayTrader, config: HealthConfig) -> Any:
         title="You have been away from real money",
         body=(
             f"You have not signed in for {away.days} days while {names} {trades}"
-            " real money. It keeps trading. Sign in to check it."
+            f" real money. {keeps} trading. Sign in to check {'it' if one else 'them'}."
         ),
         audience=Audience.users(away.user_id),
         deep_link=f"/profile/live/{single}" if single else None,

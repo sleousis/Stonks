@@ -76,6 +76,20 @@ def test_a_trader_away_14_days_from_real_money_gets_one_high_alert(state, people
     assert _outbox(state, ada) == []
 
 
+def test_two_real_money_portfolios_share_one_alert(state, people):
+    bob, _, pid = people
+    other = PortfolioRepository(state).create(
+        Scope(user_id=bob, role=Role.TRADER), name="Income", kind="broker"
+    )
+    _live(state, pid)
+    _live(state, other.id)
+    alert_away_traders(state, HealthConfig(), NOW)
+    [alert] = _outbox(state, bob)
+    assert alert["urgency"] == "high"
+    assert "Growth, Income trade" in alert["body"]
+    assert "They keep trading. Sign in to check them." in alert["body"]
+
+
 def test_paper_only_is_never_an_absence(state, people):
     bob, _, _ = people
     assert away_traders(state, HealthConfig(), NOW) == []
