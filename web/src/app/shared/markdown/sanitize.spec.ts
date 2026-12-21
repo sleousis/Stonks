@@ -139,6 +139,19 @@ describe('sanitize (XSS corpus)', () => {
     expect(root.querySelector('img')).toBeNull();
   });
 
+  it('CHAT-SAFE-15: an image never calls the API by itself, only an attachment is read', () => {
+    expect(safeImageSrc('/api/assistant/attachments/att_1/content')).not.toBeNull();
+    expect(safeImageSrc('/api/auth/logout')).toBeNull();
+    expect(safeImageSrc('/api/orders/drafts/od_1/approve')).toBeNull();
+    expect(safeImageSrc('/x/../api/auth/logout')).toBeNull();
+    expect(safeImageSrc('/API/auth/logout')).toBeNull();
+    expect(safeImageSrc('/api/assistant/attachments/a/../../../auth/logout')).toBeNull();
+    expect(safeImageSrc('/assets/chart.png')).toBe('/assets/chart.png');
+    const root = document.createElement('div');
+    root.innerHTML = sanitize('<p><img src="/api/auth/logout" alt="x"></p>');
+    expect(root.querySelector('img')).toBeNull();
+  });
+
   it('CHAT-SAFE-13: keeps highlight classes and drops any other class', () => {
     const root = document.createElement('div');
     root.innerHTML = sanitize('<span class="hljs-keyword evil">if</span><span class="x">y</span>');
