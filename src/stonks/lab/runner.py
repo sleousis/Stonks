@@ -66,6 +66,7 @@ from stonks.lab.offload.settings import LabOffloadSettings
 from stonks.lab.parallel import ParallelSettings, run_max_workers
 from stonks.lab.preflight import (
     PreflightError,
+    PreflightIssue,
     PreflightReport,
     ensure_issue,
     forecast_issues,
@@ -117,7 +118,12 @@ LAB_RUN_TUNING_FAILED_MESSAGE = (
     "Ask an admin to look at the details."
 )
 
+#: Runs of a class on one validation window before the reuse warning, when
+#: the runner has no settings (``[lab] window_reuse_limit``).
+DEFAULT_WINDOW_REUSE_LIMIT = 10
+
 __all__ = [
+    "DEFAULT_WINDOW_REUSE_LIMIT",
     "LAB_RUN_CRASH_MESSAGE",
     "LAB_RUN_STOPPED_MESSAGE",
     "LAB_RUN_TUNING_FAILED_MESSAGE",
@@ -241,6 +247,9 @@ class LabRunResult:
     #: Index (in ``trials``) of the tuner's winner, ``None`` when no trial
     #: matches it (a tuner that reports a winner it did not try).
     best_trial_index: int | None = None
+    #: What the tuner did with a search larger than the budget, in plain
+    #: words (a sampled grid, REQ-LAB-TUNE-10), else ``None``.
+    search_note: str | None = None
 
     @property
     def artifact_meta(self) -> dict[str, Any]:
@@ -293,6 +302,7 @@ class LabRunner:
         parallel: ParallelSettings | None = None,
         job_id: str | None = None,
         parking: RunParking | None = None,
+        started_by: str | None = None,
         lineage: LineageEvidence | None = None,
     ) -> None:
         """``ledger`` persists runs and trials (``None``: in-memory only);
@@ -308,9 +318,11 @@ class LabRunner:
         ``job_id`` is the job running the run, stored on its ledger row.
         ``parking`` (needs a ``ledger``) keeps the finished trials when a
         restart parks the run and goes on from them after the start
-        (:mod:`stonks.lab.trial_memory`). ``lineage`` is what the person
-        already saw of this strategy: the luck bar counts it
-        (REQ-FLOW-HONEST-4)."""
+        (:mod:`stonks.lab.trial_memory`). ``started_by`` records who or
+        what started the run on its ledger row
+        (:func:`~stonks.lab.trials.starter`, REQ-LAB-LEDG-10). ``lineage``
+        is what the person already saw of this strategy: the luck bar
+        counts it (REQ-FLOW-HONEST-4)."""
         self._lineage = lineage
         self._tuner = tuner
         self._objective = objective
@@ -326,6 +338,7 @@ class LabRunner:
         self._parallel = parallel
         self._job_id = job_id
         self._parking = parking if ledger is not None else None
+        self._started_by = started_by
 
     def run(
         self,
@@ -375,6 +388,15 @@ class LabRunner:
         memory = TrialMemory(self._parking.asked) if self._parking is not None else None
         resumed = self._resumable(manifest, memory)
         run_id = resumed or new_run_id()
+        # a run that goes on after a restart passed this check when it began
+        reuse = None if resumed else self._window_reuse(class_path, manifest)
+        if reuse is not None:
+            # the warning rides with the preflight's, also when it was off
+            preflight = preflight or PreflightReport([])
+            preflight.issues.append(reuse)
+            manifest["preflight"] = preflight.to_dict()
+            if not preflight.ok:
+                raise PreflightError(preflight)
         if self._ledger is not None:
             self._reap_stale_runs()
         recorded = 0
@@ -395,6 +417,7 @@ class LabRunner:
                     manifest=manifest,
                     family=family,
                     job_id=self._job_id,
+                    started_by=self._started_by,
                 ),
                 run_id=run_id,
             )
@@ -445,6 +468,36 @@ class LabRunner:
             if resumed is not None:
                 TrialMemory.forget(self._ledger.trials_dir, run_id)
         return result
+
+    def _window_reuse(self, class_path: str, manifest: Mapping[str, Any]) -> PreflightIssue | None:
+        """``reused_window`` when the class was already scored on this
+        run's validation window ``[lab] window_reuse_limit`` times or more,
+        so the window has become in-sample (REQ-LAB-DATA-13, P7). A warning,
+        an error with the strict preflight. ``None`` without a ledger."""
+        limit = (
+            self._settings.lab.window_reuse_limit
+            if isinstance(self._settings, Settings)
+            else DEFAULT_WINDOW_REUSE_LIMIT
+        )
+        if self._ledger is None or limit <= 0:
+            return None
+        window = list((manifest.get("dataset") or {}).get("val_window") or [])
+        try:
+            n = self._ledger.n_runs_on_window(class_path, window)
+        except Exception as exc:  # a count must never block a run
+            _log.warning("lab.window_reuse.failed", strategy=class_path, error=str(exc))
+            return None
+        if n < limit:
+            return None
+        _log.warning("lab.window_reuse", strategy=class_path, runs=n, val_window=window)
+        return PreflightIssue(
+            "reused_window",
+            "error" if self._strict_preflight else "warning",
+            f"this strategy was already scored {n} times on the validation window "
+            f"{window[0]} to {window[1]}, so the window no longer tests it fairly: "
+            "judge it on a later window before trusting the result",
+            {"runs": n, "limit": limit, "val_window": window},
+        )
 
     def _budget_for(
         self, strategy_cls: type[Strategy], fixed_params: Mapping[str, Any] | None
@@ -575,6 +628,10 @@ class LabRunner:
         trials, matrix = sink.records(tuned)
         sink.store(trials, matrix)
         best_index = _winner_index(trials, tuned.best_params, tuned.best_score)
+        # read before the suite: a test that re-tunes runs the tuner again
+        search_note = _search_note(self._tuner)
+        if search_note is not None:
+            manifest["search_note"] = search_note
         heatmap: ParameterHeatmap | None = None
         stages = current()
         if self._heatmap is not None:
@@ -665,6 +722,7 @@ class LabRunner:
             manifest=manifest,
             heatmap=heatmap,
             best_trial_index=best_index,
+            search_note=search_note,
         )
 
     def _sweep(
@@ -874,6 +932,12 @@ class _TrialCollector:
         """Make ``trials`` the run's whole list in the ledger (each once)."""
         if self._ledger is not None:
             self._ledger.replace_trials(self._run_id, trials, matrix)
+
+
+def _search_note(tuner: Any) -> str | None:
+    """The tuner's plain note on its last search (``search_note``), if any."""
+    note = getattr(tuner, "search_note", None)
+    return note if isinstance(note, str) and note else None
 
 
 def _winner_index(
