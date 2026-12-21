@@ -14,9 +14,9 @@ strategy's author or an admin.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Query, Response
 
 from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
@@ -36,6 +36,7 @@ from stonks.app.studio import (
     DraftLabRunRequest,
     DraftUpdate,
     DraftValidation,
+    FirstVisit,
     PracticeEndUpdate,
     RuleTemplateView,
     SpecValidateRequest,
@@ -44,6 +45,15 @@ from stonks.app.studio import (
     TrialCheckView,
     ValidateRequest,
     studio_service,
+)
+from stonks.app.studio_flow import (
+    BlockCatalogue,
+    DraftFlow,
+    FlowCheck,
+    FlowCheckRequest,
+    FlowEditRequest,
+    SavedFlow,
+    StrategyFlow,
 )
 from stonks.auth import Permission, Principal, require
 
@@ -88,6 +98,18 @@ def templates(services: ServicesDep) -> list[RuleTemplateView]:
     return _call(services, lambda s: s.templates())
 
 
+@router.post(
+    "/first-visit",
+    response_model=FirstVisit,
+    operation_id="openStudioFirstVisit",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def first_visit(services: ServicesDep, principal: PrincipalDep) -> FirstVisit:
+    """A person's first visit opens the template "Buy the dip in strong
+    stocks" as a private draft. Later visits get no draft and open the list."""
+    return _call(services, lambda s: s.first_visit(principal))
+
+
 @router.get("/schema", response_model=dict[str, Any], operation_id="getRuleSpecSchema")
 def schema(services: ServicesDep) -> dict[str, Any]:
     """JSON Schema of a rule spec (version 1)."""
@@ -103,6 +125,45 @@ def schema(services: ServicesDep) -> dict[str, Any]:
 def validate_spec(body: SpecValidateRequest, services: ServicesDep) -> DraftValidation:
     """Validate a rule spec without saving it (no smoke run)."""
     return _call(services, lambda s: s.validate_spec(body.spec))
+
+
+@router.get("/blocks", response_model=BlockCatalogue, operation_id="getBlockCatalogue")
+def block_catalogue(
+    services: ServicesDep,
+    q: Annotated[
+        str, Query(max_length=100, description="Search names and sentences, English or Greek.")
+    ] = "",
+) -> BlockCatalogue:
+    """The blocks a strategy is made of, with their settings, bounds and
+    words in English and Greek. The only block list there is."""
+    return _call(services, lambda s: s.flow.catalogue(q))
+
+
+@router.get("/flow/schema", response_model=dict[str, Any], operation_id="getFlowSchema")
+def flow_schema(services: ServicesDep) -> dict[str, Any]:
+    """JSON Schema of a strategy as blocks (version 1)."""
+    return _call(services, lambda s: s.flow.schema())
+
+
+@router.post(
+    "/flow/check",
+    response_model=FlowCheck,
+    operation_id="checkFlow",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def check_flow(body: FlowCheckRequest, services: ServicesDep) -> FlowCheck:
+    """Check a strategy as blocks without saving it: every problem, each with
+    the block, the field and one fix."""
+    return _call(services, lambda s: s.flow.check(body.document))
+
+
+@router.get(
+    "/strategies/{strategy_id}/flow", response_model=StrategyFlow, operation_id="getStrategyFlow"
+)
+def strategy_flow(strategy_id: str, services: ServicesDep) -> StrategyFlow:
+    """The rules of a registered strategy as blocks, to read only. A strategy
+    that is not made of rules answers 422."""
+    return _call(services, lambda s: s.flow.of_strategy(strategy_id))
 
 
 @router.get("/drafts", response_model=Page[Draft], operation_id="listDrafts")
@@ -158,6 +219,31 @@ def update_draft(
     answer is a 409 with the code ``draft_moved``."""
     _guard_code(services, principal, draft_id)
     return _call(services, lambda s: s.update_draft(draft_id, body))
+
+
+@router.get("/drafts/{draft_id}/flow", response_model=DraftFlow, operation_id="getDraftFlow")
+def get_draft_flow(
+    draft_id: str, services: ServicesDep, principal: OptionalPrincipalDep
+) -> DraftFlow:
+    """One of your rule drafts as blocks. Reading changes nothing: an older
+    draft keeps its rules until the first change."""
+    return _call(services, lambda s: s.flow.get(draft_id, principal))
+
+
+@router.post(
+    "/drafts/{draft_id}/flow/edits",
+    response_model=SavedFlow,
+    operation_id="editDraftFlow",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def edit_draft_flow(
+    draft_id: str, body: FlowEditRequest, services: ServicesDep, principal: PrincipalDep
+) -> SavedFlow:
+    """Change a rule draft as blocks: all of the edits, or none. 409
+    `draft_changed` when the draft is no longer at `revision`, and 422
+    `flow_refused` with every problem in `errors`. The answer has the edits
+    that undo the change."""
+    return _call(services, lambda s: s.flow.edit(draft_id, body, principal))
 
 
 @router.delete(

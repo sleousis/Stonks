@@ -1,4 +1,7 @@
 import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+
+import { ConnectivityService } from '../../../core/pwa/connectivity.service';
 
 import { newMessage } from './chat-state';
 import { COPY } from './copy';
@@ -6,7 +9,12 @@ import { COPY as SHELL_COPY } from '../shell/copy';
 import { ANNOUNCER } from '../contracts';
 import { UserMessage } from './user-message';
 
-function mount(opts: { running?: boolean } = {}) {
+function mount(opts: { running?: boolean; online?: ReturnType<typeof signal<boolean>> } = {}) {
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: ConnectivityService, useValue: { online: opts.online ?? signal(true) } },
+    ],
+  });
   const f = TestBed.createComponent(UserMessage);
   f.componentRef.setInput(
     'message',
@@ -104,6 +112,23 @@ describe('UserMessage', () => {
     expect(el.querySelector('.blocked')).toBeNull();
   });
 
+  it('CHAT-PHONE-17: offline Edit is dimmed, says why and does not open; back online it works', () => {
+    const online = signal(false);
+    const { f, el, start } = mount({ online });
+    const edit = el.querySelector('button[aria-label="Edit message"]') as HTMLButtonElement;
+    expect(edit.getAttribute('aria-disabled')).toBe('true');
+    edit.click();
+    f.detectChanges();
+    expect(start).not.toHaveBeenCalled();
+    expect(el.querySelector('.blocked')?.textContent).toContain(COPY['C-OFF-READ']);
+    online.set(true);
+    f.detectChanges();
+    expect(el.querySelector('.blocked')).toBeNull();
+    expect(edit.getAttribute('aria-disabled')).toBeNull();
+    edit.click();
+    expect(start).toHaveBeenCalled();
+  });
+
   it('CHAT-A11Y-4: the line under a message stays at full strength without hover (contrast)', () => {
     const { el } = mount();
     const meta = el.querySelector('.meta') as HTMLElement;
@@ -116,6 +141,25 @@ describe('UserMessage', () => {
     f.componentRef.setInput('editText', 'edited but failed');
     f.detectChanges();
     expect(el.querySelector('app-edit-in-place')).not.toBeNull();
+  });
+
+  it('CHAT-LIST-11: a chip to something deleted or archived reads "No longer exists"', () => {
+    const f = TestBed.createComponent(UserMessage);
+    f.componentRef.setInput('message', {
+      ...newMessage({ key: 'c:2', role: 'user', id: 8, text: 'look', clientMessageId: 'c2' }),
+      contextRefs: [
+        { kind: 'portfolio', id: 'p1', label: 'Growth' },
+        { kind: 'strategy', id: 's-old', label: 's-old', gone: true },
+      ],
+    });
+    f.detectChanges();
+    const chips = [...(f.nativeElement as HTMLElement).querySelectorAll('.ref')];
+    expect(chips.map((c) => c.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Growth',
+      `s-old, ${COPY['C-TOOL-14']}`,
+    ]);
+    expect(chips[1].classList.contains('gone')).toBe(true);
+    expect(COPY['C-TOOL-14']).toBe('No longer exists');
   });
 });
 
