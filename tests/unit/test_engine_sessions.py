@@ -390,3 +390,19 @@ def test_minutes_to_close_is_none_when_closed() -> None:
     s = state(utc(2026, 1, 5, 15, 30))
     assert s.minutes_to_close == pytest.approx(30)
     assert s.session is not None and s.session.close - s.at == timedelta(minutes=30)
+
+
+def test_flatten_goes_out_at_market_in_the_last_minute() -> None:
+    """A limit that has not filled by the last minute would leave the book
+    holding overnight: the last attempt is a market order."""
+    orders = flatten_orders(
+        {"AAPL.US": 10},
+        lambda t: state(utc(2026, 1, 5, 15, 59), t, rules=FLATTEN),
+        prices={"AAPL.US": 100.0},
+        market_minutes=FLATTEN.flatten_market_minutes,
+    )
+    assert [(o.order_type, o.limit_price) for o in orders] == [("market", None)]
+
+
+def test_flatten_market_minutes_defaults_to_one() -> None:
+    assert SessionRules().flatten_market_minutes == 1
