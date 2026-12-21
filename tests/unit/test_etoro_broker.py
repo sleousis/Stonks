@@ -285,3 +285,16 @@ def test_lot_specs_follow_etoros_trading_rules():
     assert specs["AAPL.US"].fractional is True
     assert specs["WHOLE.US"].fractional is False and specs["WHOLE.US"].step == 1.0
     assert "ZZZZ.US" not in specs
+
+
+def test_a_plan_is_told_which_instruments_are_real_shares():
+    """REQ-LEAD-BUY-8: an instrument eToro offers only as a derivative is
+    refused when a plan is made, and fractional share is said only where
+    the client owns part of the real share."""
+    fake = FakeEtoro()
+    found = broker(fake).plan_instruments(["AAPL.US", "WHOLE.US", "CFDX.US", "ZZZZ.US"])
+    assert found["AAPL.US"].allowed and found["AAPL.US"].fractional_share
+    assert found["WHOLE.US"].allowed and not found["WHOLE.US"].fractional_share
+    assert not found["CFDX.US"].allowed and not found["CFDX.US"].fractional_share
+    assert "derivative" in (found["CFDX.US"].reason or "")
+    assert not found["ZZZZ.US"].allowed and found["ZZZZ.US"].reason
