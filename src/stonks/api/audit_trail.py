@@ -58,6 +58,7 @@ NOT_WRITES: dict[tuple[str, str], str] = {
     ("POST", "/api/screener/size"): _COMPUTES,
     ("POST", "/api/statement-imports/preview"): _COMPUTES,
     ("POST", "/api/studio/drafts/{draft_id}/validate"): _COMPUTES,
+    ("POST", "/api/studio/flow/check"): _COMPUTES,
     ("POST", "/api/studio/spec/validate"): _COMPUTES,
     ("POST", "/api/jobs/{job_id}/stream-token"): "makes a short-lived read token",
     ("POST", "/api/lab/worker/claim"): _POLL,

@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from stonks.ingest.backfill.settings import BackfillSettings
-from stonks.ingest.filing_schemas import CorporateFilingRow
+from stonks.ingest.filing_schemas import CorporateFilingRow, FiledFactRow
 from stonks.ingest.reference_schemas import (
     ExchangeDetailsRow,
     ExchangeHolidayRow,
@@ -138,6 +138,25 @@ class FreeSource(DataSource):
     def fetch_insider_filings(self, ticker, since=None, until=None):
         self.requests.append(f"insiders:{ticker}")
         return []
+
+    def fetch_filed_facts(self, ticker):
+        self.requests.append(f"facts:{ticker}")
+        return [
+            FiledFactRow(
+                ticker=ticker,
+                issuer_cik="0000000001",
+                line_item="total_assets",
+                concept="us-gaap:Assets",
+                unit="USD",
+                period_end=date(2025, 12, 31),
+                form="10-K",
+                accession_number="0000000001-26-000002",
+                filing_date=date(2026, 2, 20),
+                known_at=datetime(2026, 2, 20, 21, 5),
+                known_at_basis="acceptance",
+                value=1.5e9,
+            )
+        ]
 
     def fetch_borrow_rates(self, market):
         self.requests.append(f"borrow:{market}")
@@ -304,6 +323,25 @@ def test_edgar_stores_filings_and_marks_unknown_tickers_done(lake, state, vendor
     # active US stocks only: AAA (known) and no delisted OLD
     assert free.requests == ["filings:AAA.US", "insiders:AAA.US"]
     assert _count(lake, "SELECT COUNT(*) FROM corporate_filings") == 1
+    assert bstate.summary()["edgar"].done == 1
+
+
+def test_edgar_stores_figures_as_filed_when_asked(lake, state, vendor, clock):
+    _run(lake, state, vendor, clock, _settings(), phases=["symbols"], until_budget=True)
+    free = FreeSource()
+    report, bstate, _ = _run(
+        lake,
+        state,
+        vendor,
+        clock,
+        _settings(edgar_kinds=["facts"]),
+        phases=["edgar"],
+        until_budget=True,
+        sources=_free(free),
+    )
+    assert report.stopped == "finished"
+    assert free.requests == ["facts:AAA.US"]
+    assert _count(lake, "SELECT COUNT(*) FROM filed_fact_versions") == 1
     assert bstate.summary()["edgar"].done == 1
 
 
