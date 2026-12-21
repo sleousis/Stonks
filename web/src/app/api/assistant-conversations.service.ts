@@ -33,6 +33,7 @@ export function toSummary(v: ConversationView): ChatSummary {
     portfolioId: v.portfolio?.id ?? null,
     portfolioName: v.portfolio?.name ?? null,
     portfolioLive: v.portfolio?.stamp === 'LIVE',
+    portfolioGone: v.portfolio?.gone ?? false,
     running: v.running ?? false,
     pendingOrders: v.pendingOrders ?? 0,
     sharedCase: false,
@@ -145,6 +146,7 @@ export class AssistantConversationsService {
       snippet: h.snippet,
       matchStart: h.matchStart,
       matchEnd: h.matchEnd,
+      query: h.snippet.slice(h.matchStart, h.matchEnd).trim() || q.trim(),
     }));
   }
 

@@ -20,6 +20,7 @@ import { ChatSession } from './chat-session';
 import { Composer } from './composer';
 import { composerKeyAction } from './composer-keys';
 import { COPY } from './copy';
+import { highlightMatch } from './search-highlight';
 import { focusAfterStop, focusOnSuggestedOrder } from './focus';
 import { FollowScroll } from './follow-scroll';
 import { ReadingAnchor } from './reading-anchor';
@@ -317,6 +318,8 @@ export class ChatView {
   readonly conversationId = input<string | null>(null);
   readonly draftKey = input<string>('new');
   readonly focusMessageId = input<number | null>(null);
+  /** The search words that opened this chat at a message: the match is marked (CHAT-LIST-6). */
+  readonly focusQuery = input<string | null>(null);
   readonly conversationCreated = output<string>();
   readonly titleChanged = output<string>();
   /** Chat settings the server confirmed (Thinking), for the header chip and the Tools sheet (CHAT-CONV-10). */
@@ -600,6 +603,8 @@ export class ChatView {
       if (focus !== null) {
         const msg = el.querySelector<HTMLElement>(`[data-message-id="${focus}"]`);
         if (msg) {
+          const q = this.focusQuery();
+          if (q) highlightMatch(msg, q);
           msg.scrollIntoView({ block: 'start' });
           msg.focus();
           return;
