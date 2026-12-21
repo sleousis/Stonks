@@ -120,6 +120,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks backup restore-snapshot` | It fills a new data folder on the server before an app runs there. |
 | `stonks db init` | The app migrates both databases itself when it starts. |
 | `stonks factors bench` | It only counts its trials in the ledger. The app has no bench job yet. |
+| `stonks factors ranktest` | It only counts its trial in the ledger, with no app job yet. |
 | `stonks halts drill` | It works on a scratch copy and a simulated broker, so nothing real stops. |
 | `stonks live reconcile` | The app does it by itself before it sends orders. |
 | `stonks mcp` | It is a client of the app. |
