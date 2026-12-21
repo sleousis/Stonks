@@ -12,7 +12,10 @@ Per bar:
 - ``estimate_return(ticker)`` reads the last bars with ``timestamp <=
   as_of`` (through the shared, look-ahead-safe :class:`BarCache`),
   evaluates entry and exit, and returns a positive, rank-preserving score
-  when entry holds and exit doesn't (``None`` otherwise).
+  when entry holds and exit doesn't (``None`` otherwise). The price
+  indicators come from an :class:`~stonks.strategies.rules.memo.IndicatorMemo`
+  kept per run, which works out many bars' windows at once and answers bit
+  for bit what working out this bar's window alone would.
 - ``decide`` first sells held tickers whose exit condition was true on
   this bar, that no longer pass entry (when ``exit_when_entry_false``) or
   that hit a stop-loss / take-profit, then buys the best-ranked picks into
@@ -67,10 +70,12 @@ from stonks.strategies.base import BaseStrategy
 from stonks.strategies.rules.interpreter import (
     FundamentalLookup,
     evaluate,
+    figure_values,
     snapshot,
     stop_width,
     window_size,
 )
+from stonks.strategies.rules.memo import MISSING, IndicatorMemo
 from stonks.strategies.rules.spec import RuleSpec, validate_spec
 from stonks.strategies.rules.templates import RIDE_THE_TREND
 
@@ -135,6 +140,9 @@ class RuleStrategy(BaseStrategy):
         self._window = window_size(self.spec)
         self._tickers = set(self.spec.universe.tickers or ())
         self._bar_caches = LakeBarCaches()
+        #: The price indicators of each window, worked out once per run
+        #: (``None``: work every window out on its own, as ``snapshot`` does).
+        self._memo: IndicatorMemo | None = IndicatorMemo(self.spec, self._window)
         self._fundamentals = FundamentalsReader(bar_caches=self._bar_caches)
         self.data_tables = self.data_tables_for(self.params)  # type: ignore[misc]
         self._classes: weakref.WeakKeyDictionary[Any, dict[str, str | None]] = (
@@ -187,14 +195,26 @@ class RuleStrategy(BaseStrategy):
             self._last_lake = weakref.ref(lake)
         except TypeError:
             self._last_lake = None
-        bars = self._bar_caches.for_lake(lake).last_n_bars(
-            ticker, self._interval, as_of, self._window
+        cache = self._bar_caches.for_lake(lake)
+        prices = (
+            MISSING
+            if self._memo is None
+            else self._memo.values(cache, lake, ticker, self._interval, as_of)
         )
+        bars: Any = None
+        if prices is MISSING or self.spec.risk.has_trailing_stop or self.spec.uses_fundamentals:
+            bars = cache.last_n_bars(ticker, self._interval, as_of, self._window)
         width = None
         if self.spec.risk.has_trailing_stop:
             per_year = periods_per_year(self._asset_class(ticker, lake), self._interval)  # type: ignore[arg-type]
             width = stop_width(self.spec.risk, bars, per_year)
-        values = snapshot(self.spec, bars, self._figures(ticker, as_of, lake, bars))
+        if isinstance(prices, dict):
+            figures = self._figures(ticker, as_of, lake, bars)
+            values = {**prices, **figure_values(self.spec, self._window, figures)}
+        elif prices is None:
+            values = None
+        else:
+            values = snapshot(self.spec, bars, self._figures(ticker, as_of, lake, bars))
         if values is None:
             if width is not None:
                 self._remember(as_of, ticker, _Evaluation(False, False, width))
@@ -338,21 +358,27 @@ class RuleStrategy(BaseStrategy):
         lake = self._last_lake() if self._last_lake is not None else None
         if lake is None or not self._in_universe(ticker, lake):
             return
-        bars = self._bar_caches.for_lake(lake).last_n_bars(
-            ticker, self._interval, as_of, REPLAY_BARS + self._window
-        )
+        cache = self._bar_caches.for_lake(lake)
+        bars = cache.last_n_bars(ticker, self._interval, as_of, REPLAY_BARS + self._window)
         n = len(bars)
         if n < 2:
             return
         first = max(0, n - 1 - REPLAY_BARS)
+        memo = self._replay_prices(cache, lake, ticker, as_of, n, first)
 
         def window(i: int) -> Any:
             return bars.iloc[max(0, i + 1 - self._window) : i + 1]
 
         def on(i: int) -> bool:
+            prices = memo.get(i, MISSING)
+            if prices is None:
+                return False
             rows = window(i)
             figures = self._figures(ticker, rows["timestamp"].iloc[-1], lake, rows, as_of)
-            values = snapshot(self.spec, rows, figures)
+            if isinstance(prices, dict):
+                values = {**prices, **figure_values(self.spec, len(rows), figures)}
+            else:
+                values = snapshot(self.spec, rows, figures)
             if values is None or math.isnan(values[self.spec.rank.by][1]):
                 return False
             if not evaluate(self.spec.entry, values):
@@ -383,6 +409,19 @@ class RuleStrategy(BaseStrategy):
         self._trails[ticker] = trail
         # the bars are adjusted as of their last one: priced in today's shares
         self._ref_days[ticker] = as_datetime(as_of).date()
+
+    def _replay_prices(
+        self, cache: Any, lake: Any, ticker: str, as_of: Any, n: int, first: int
+    ) -> dict[int, Any]:
+        """The memo's price indicators for the replay's full windows, by row
+        of the ``n`` bars read at ``as_of`` (all adjusted as of its last)."""
+        full = [i for i in range(first, n - 1) if i + 1 >= self._window]
+        if self._memo is None or not full:
+            return {}
+        end = cache.bar_count(ticker, self._interval, as_of)
+        ends = [end - n + i + 1 for i in full]
+        found = self._memo.windows(cache, lake, ticker, self._interval, ends, anchor=end - 1)
+        return dict(zip(full, found, strict=True))
 
     def _figures(
         self, ticker: str, as_of: Any, lake: Any, bars: Any, adjusted_to: Any = None
