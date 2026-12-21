@@ -159,7 +159,13 @@ export function noteSubjects(notes: readonly SubjectNoteView[]): NoteSubject[] {
                     }
                   }
                 </header>
-                <app-markdown class="jn-body" [markdown]="n.body" />
+                <!-- The markdown bundle loads with the chat only (CHAT-PERF-11), so
+                     here it comes in its own chunk after the list. -->
+                @defer (on immediate) {
+                  <app-markdown class="jn-body" [markdown]="n.body" />
+                } @placeholder {
+                  <p class="jn-body jn-plain">{{ n.body }}</p>
+                }
                 <footer class="jn-foot muted">
                   @if (n.as_of) {
                     <p>
