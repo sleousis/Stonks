@@ -97,7 +97,7 @@ The CLI opens the stores itself and reuses the services for lab and registry wor
 | `portfolio` | Constructors and optimisers that turn signals into a target book, covariance and factor risk models, and the shared construction pipeline. |
 | `lab`, `stats` | Tuning (grid, random, Optuna), survival tests, trial ledger, parallel pool, parameter heatmaps, signal research, statistics. |
 | `lifecycle` | Model versions: scheduled retraining into candidates and governed swaps. See [model lifecycle](model-lifecycle.md). |
-| `backtest` | Engine, simulated broker, fills, costs, trade ledger, metrics, benchmark, corporate actions, the intraday backtest, cost calibration. |
+| `backtest` | Engine, simulated broker, fills, costs, trade ledger, metrics, benchmark, corporate actions, the intraday backtest, cost calibration. A strategy with `score_block` (`strategies/block.py`) is scored once per run instead of once per ticker and bar. |
 | `registry` | Strategy status, artifacts on disk, the governance audit. |
 | `production` | The tick, ranker, model books, risk rules, hooks, go-live gate, P&L, health, manual orders, and the live path (`live/`: tickets, submit window, reconcile checks, stages and gates, protective stops). |
 | `execution` | Client ids, the simulated, Alpaca and IBKR brokers, reconciliation, drift, margin and borrow. |

@@ -72,6 +72,16 @@ applied event is listed in ``BacktestReport.corporate_actions`` so equity
 jumps are explainable. A ticker with no corporate-action rows behaves
 exactly as before. See ``stonks.backtest.corporate_actions``.
 
+Block scoring (REQ-LEAD-SPEED-5)
+--------------------------------
+A strategy that offers ``score_block`` scores every ticker on every bar of
+the run in one call, made once after the bars load, through the
+point-in-time view at the last bar. Each decision then reads its scores
+from that block instead of calling ``estimate_return`` per ticker. The
+block must give the same scores as the one-by-one path (see
+``stonks.strategies.block``); a block that fails is logged and the run
+scores one by one. ``BacktestConfig.block_scoring=False`` turns it off.
+
 Construction (BL-12)
 --------------------
 With ``BacktestConfig.construction`` unset, each strategy decides against
@@ -235,6 +245,7 @@ if TYPE_CHECKING:
     from stonks.config import RiskPolicy
     from stonks.portfolio.base import TargetBook
     from stonks.portfolio.pipeline import ConstructionSettings
+    from stonks.strategies.block import BlockLookup
     from stonks.universes.member_series import ReusedSpan
 
 _log = get_logger("stonks.backtest.engine")
@@ -310,6 +321,10 @@ class BacktestConfig:
     #: names a worker snapshot holds (RS-01), so a run never ranks or scans
     #: the whole store (P49).
     listed_tickers: tuple[str, ...] | None = None
+    #: Score a strategy that offers ``score_block`` in one call per run
+    #: (REQ-LEAD-SPEED-5, ``strategies/block.py``). ``False`` scores one
+    #: ticker and one bar at a time, the path the block is proven against.
+    block_scoring: bool = True
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.dividend_withholding_rate <= 1.0:
@@ -365,6 +380,8 @@ class Backtester:
         self._strategies = list(strategies)
         #: One per strategy: a ticker it raises on is logged and skipped.
         self._scorers = [TickerScorer(s) for s in self._strategies]
+        #: One per strategy: its block of scores for the run, or ``None``.
+        self._blocks: list[BlockLookup | None] = []
         self._broker = broker
         self._lake = lake
         self._config = config
@@ -437,6 +454,7 @@ class Backtester:
             self._history = self._load_history(bars_by_ts)
             self._broker.set_asset_classes(asset_classes)
             self._membership = self._load_membership()
+            self._blocks = self._load_blocks(list(bars_by_ts))
         with step(
             "simulate",
             "Simulating",
@@ -1043,7 +1061,7 @@ class Backtester:
             scorer = self._scorers[index]
             shorts = self._config.allow_short and getattr(strategy, "supports_short", False)
             for ticker in tradable:
-                r = scorer.estimate(ticker, as_of, self._view)
+                r = self._estimate(index, ticker, as_of)
                 if r is not None and (r > threshold or (shorts and r < -threshold)):
                     picks_by_strategy[index].append((r, ticker))
             scorer.raise_if_never_scored()
@@ -1096,11 +1114,13 @@ class Backtester:
         assert construction is not None
         keys = [str(i) for i in range(len(self._strategies))]
         signals: dict[str, dict[str, float]] = {}
-        for key, strategy, scorer in zip(keys, self._strategies, self._scorers, strict=True):
+        for index, (key, strategy, scorer) in enumerate(
+            zip(keys, self._strategies, self._scorers, strict=True)
+        ):
             scores: dict[str, float] = {}
             shorts = self._config.allow_short and getattr(strategy, "supports_short", False)
             for ticker in tradable:
-                r = scorer.estimate(ticker, as_of, self._view)
+                r = self._estimate(index, ticker, as_of)
                 if r is not None and (
                     r > self._config.threshold or (shorts and r < -self._config.threshold)
                 ):
@@ -1182,6 +1202,32 @@ class Backtester:
             o if stamp in o.client_id else replace(o, client_id=f"{o.client_id}@{stamp}")
             for o in result.orders
         ]
+
+    # ---- block scoring (REQ-LEAD-SPEED-5) -----------------------------------
+
+    def _load_blocks(self, stamps: list[datetime]) -> list[BlockLookup | None]:
+        """Each strategy's block of scores for every bar of the run, read
+        through the point-in-time view at the last bar, or ``None`` where
+        it scores one by one (``strategies/block.py``)."""
+        if not stamps or not self._config.block_scoring:
+            return [None] * len(self._strategies)
+        from stonks.strategies._common import decision_interval
+        from stonks.strategies.block import load_block
+
+        view = self._pit.at(stamps[-1], decision_interval=self._config.interval)
+        with decision_interval(self._config.interval):
+            return [
+                load_block(strategy, self._config.universe, stamps, view)
+                for strategy in self._strategies
+            ]
+
+    def _estimate(self, index: int, ticker: str, as_of: datetime) -> float | None:
+        """Strategy ``index``'s score of ``ticker`` at ``as_of``: from its
+        block when it has one for this bar, else one call."""
+        block = self._blocks[index] if index < len(self._blocks) else None
+        if block is not None and block.has(as_of):
+            return block.score(ticker, as_of)
+        return self._scorers[index].estimate(ticker, as_of, self._view)
 
     def _count_signals(self, n: int) -> None:
         if n:
