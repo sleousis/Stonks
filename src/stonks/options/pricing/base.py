@@ -38,8 +38,6 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any, ClassVar, Literal
 
-from scipy.optimize import brentq
-
 from stonks.core.discovery import import_once, register_into
 from stonks.core.options import OptionContract, OptionRight
 
@@ -249,6 +247,8 @@ def solve_implied_vol(
         return MIN_VOL
     if f_lo > 0 or f_hi < 0:
         return None
+    from scipy.optimize import brentq  # here, not at import: scipy is slow to load
+
     root: Any = brentq(lambda v: price_fn(inputs.with_vol(v)) - price, MIN_VOL, MAX_VOL, xtol=1e-10)
     return float(root)
 
