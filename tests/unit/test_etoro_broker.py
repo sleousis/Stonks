@@ -274,3 +274,14 @@ def test_open_orders_name_our_client_ids():
         ("MSFT.US", "sell", "c-sell"),
         ("MSFT.US", "buy", None),
     }
+
+
+def test_lot_specs_follow_etoros_trading_rules():
+    """REQ-LEAD-BUY-7: fractions where eToro takes them, whole units where it
+    does not, its minimum position as the smallest order, nothing for an
+    instrument it does not list (sizing then uses whole shares)."""
+    fake = FakeEtoro()
+    specs = broker(fake).lot_specs(["AAPL.US", "WHOLE.US", "ZZZZ.US"])
+    assert specs["AAPL.US"].fractional is True
+    assert specs["WHOLE.US"].fractional is False and specs["WHOLE.US"].step == 1.0
+    assert "ZZZZ.US" not in specs
