@@ -205,3 +205,82 @@ def test_the_gate_reason_names_material_kinds_and_detail():
     report = ReconcileReport(id="rec_2", portfolio_id="pf", kind="submit", as_of=report.as_of,
                              taken_at="x", status="drift", items=(drift,))  # fmt: skip
     assert _gate_reason(CheckResult(report)) == "submit check rec_2 is drift: position_qty"
+
+
+# ---- the send path under races (findings 164, 165, 171) ----------------------------
+
+
+class KillDuringPass(_Quoting):
+    """The owner presses the kill switch while the pass runs: after the
+    pass read the halts, before the ticket goes out."""
+
+    def __init__(self, inner, world, quotes) -> None:
+        super().__init__(inner, quotes)
+        self.world = world
+
+    def quotes(self, tickers):
+        trip_halt(self.world.state, "kill", reason="panic", actor="t",
+                  portfolio_id=self.world.live, on=DAY1)  # fmt: skip
+        return super().quotes(tickers)
+
+
+def test_a_kill_switch_pressed_during_the_pass_holds_what_is_still_to_go(world):
+    at = {"UP.US": _decision(world)}
+    result = submit(world, lambda t: KillDuringPass(t, world, at), risk=BAND)
+    [pf] = result.portfolios
+    assert (pf.sent, pf.held) == (0, 1)
+    assert ticket(world).status == "approved" and world.book.orders == {}
+
+
+def test_a_second_pass_for_the_same_portfolio_sends_nothing(world, tmp_path):
+    from stonks.production.send_lock import send_lock
+    from stonks.production.submit import BUSY_REASON
+    from stonks.store.state import SqliteState
+
+    other = SqliteState(world.state.path)
+    try:
+        with send_lock(other, world.live):
+            result = submit(world)
+    finally:
+        other.close()
+    [pf] = result.portfolios
+    assert (pf.status, pf.sent, pf.reason) == ("skipped", 0, BUSY_REASON)
+    assert ticket(world).status == "approved" and world.book.orders == {}
+    assert submit(world).sent == 1
+
+
+def test_only_one_claim_wins_and_a_never_arrived_row_may_be_claimed_again(world):
+    from stonks.execution.reconcile import NOT_FOUND_REASON
+    from stonks.production.submit import claim_orders
+
+    order = ticket(world).order
+    assert claim_orders(world.state, [order], world.live)
+    assert not claim_orders(world.state, [order], world.live)
+    write_state(world.state, order.client_id, "rejected", reason=NOT_FOUND_REASON)
+    assert claim_orders(world.state, [order], world.live)
+    assert current_state(world.state, order.client_id) == "pending"
+
+
+class RejectedInFlight(Faulty):
+    """A reconcile elsewhere calls the order never arrived while its send
+    is still in flight."""
+
+    def place_order(self, order):
+        from stonks.execution.reconcile import NOT_FOUND_REASON
+
+        write_state(self.world_state, order.client_id, "rejected", reason=NOT_FOUND_REASON)
+        return super().place_order(order)
+
+
+def test_an_order_called_never_arrived_during_its_send_is_followed(world):
+    def wrap(t):
+        broker = RejectedInFlight(t)
+        broker.world_state = world.state
+        return broker
+
+    result = submit(world, wrap)
+    [pf] = result.portfolios
+    assert (pf.status, pf.sent) == ("ok", 1)
+    t = ticket(world)
+    assert t.status in ("submitted", "filled")
+    assert current_state(world.state, t.client_id) not in ("rejected", None)

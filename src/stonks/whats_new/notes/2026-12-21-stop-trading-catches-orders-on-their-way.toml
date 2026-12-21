@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/ops/halts"
+
+[title]
+en = "Stop trading also catches orders on their way out"
+el = "Η Διακοπή συναλλαγών πιάνει και εντολές που μόλις φεύγουν"
+
+[body]
+en = "If you press Stop trading while Stonks is sending your approved orders, it now stops the rest at once and cancels the one that was already leaving. Each order also goes to your broker only once, and an order that filled while Stonks was off is booked from your broker's statement, not marked as lost."
+el = "Αν πατήσετε Διακοπή συναλλαγών ενώ το Stonks στέλνει τις εγκεκριμένες εντολές σας, σταματά αμέσως τις υπόλοιπες και ακυρώνει αυτή που έφευγε ήδη. Κάθε εντολή πηγαίνει επίσης στον μεσίτη σας μόνο μία φορά, και μια εντολή που εκτελέστηκε ενώ το Stonks ήταν κλειστό καταχωρείται από την κατάσταση του μεσίτη αντί να σημειωθεί ως χαμένη."

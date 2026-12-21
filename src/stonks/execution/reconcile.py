@@ -79,6 +79,9 @@ _log = get_logger("stonks.execution.reconcile")
 
 NON_TERMINAL_STATUSES = ("pending", "partially_filled")
 NOT_FOUND_REASON = "not found at the broker: the submission never arrived"
+#: How long a ``pending`` row stays out of the never-arrived rule after it
+#: was written: a broker may list an order a moment after it took it.
+NEVER_ARRIVED_GRACE = timedelta(minutes=2)
 #: How far back the execution path asks for executions: brokers keep about
 #: a day (orders must settle the same session, the end-of-day check says).
 EXECUTIONS_LOOKBACK = timedelta(days=1)
@@ -145,6 +148,7 @@ def _reconcile_by_order_state(
     *,
     book_fill: bool = True,
     client_ids: Sequence[str] | None = None,
+    reject_unknown: bool = True,
 ) -> ReconcileSummary:
     rows = _open_client_ids(state, portfolio_id) if client_ids is None else list(client_ids)
     updated = inserted = 0
@@ -152,7 +156,14 @@ def _reconcile_by_order_state(
     failed: list[str] = []
     for client_id in rows:
         try:
-            outcome = reconcile_order(broker, state, client_id, now=now, book_fill=book_fill)
+            outcome = reconcile_order(
+                broker,
+                state,
+                client_id,
+                now=now,
+                book_fill=book_fill,
+                reject_unknown=reject_unknown,
+            )
         except Exception as exc:
             _log.warning("reconcile.order_failed", client_id=client_id, error=str(exc))
             failed.append(client_id)
@@ -228,6 +239,11 @@ def reconcile_order(
         return OrderSync(unknown=True, updated=rejected)
 
     current = current_state(state, client_id)
+    revived = current == "rejected" and never_arrived(state, client_id)
+    if revived:
+        # rejected only because the broker had not listed it yet: it did
+        # arrive, so it follows the broker from where a sent order stands
+        current = "submitted"
     target = broker_target(broker_state, current)
     if current is not None and not can_transition(current, target):
         _log.warning(
@@ -251,6 +267,8 @@ def reconcile_order(
         if fill is not None:
             _insert_fill(state, fill)
         status = ledger_status(target)
+        if revived and target != "rejected":
+            state.execute("UPDATE orders SET status_reason = NULL WHERE client_id = ?", [client_id])
         if _has_state(state):
             cur = state.execute(
                 """
@@ -277,7 +295,27 @@ def reconcile_order(
                 [status, broker_state.broker_order_id, _iso(now), client_id, status,
                  broker_state.broker_order_id],
             )  # fmt: skip
-    return OrderSync(updated=cur.rowcount > 0, fill_inserted=fill is not None)
+    return OrderSync(updated=revived or cur.rowcount > 0, fill_inserted=fill is not None)
+
+
+def never_arrived(state: SqliteState, client_id: str) -> bool:
+    """The order was marked rejected only because the broker never saw it."""
+    rows = state.sql("SELECT status_reason FROM orders WHERE client_id = ?", [client_id])
+    return bool(rows) and rows[0]["status_reason"] == NOT_FOUND_REASON
+
+
+def revive_never_arrived(state: SqliteState, client_id: str, now: datetime) -> bool:
+    """Put an order rejected as never arrived back to ``submitted``: it was
+    sent after all (a reconcile ran while the send was in flight)."""
+    state_set = ", state = 'submitted'" if _has_state(state) else ""
+    cur = state.execute(
+        f"UPDATE orders SET status = 'pending', status_reason = NULL, updated_at = ?{state_set}"
+        " WHERE client_id = ? AND status = 'rejected' AND status_reason = ?",
+        [_iso(now), client_id, NOT_FOUND_REASON],
+    )
+    if cur.rowcount:
+        _log.warning("reconcile.order_arrived_late", client_id=client_id)
+    return cur.rowcount > 0
 
 
 def broker_target(broker_state: BrokerOrderState, current: OrderState | None) -> OrderState:
@@ -301,7 +339,11 @@ def _has_state(state: SqliteState) -> bool:
 
 def _reject_never_received(state: SqliteState, client_id: str, now: datetime) -> bool:
     # pending, submitted, accepted and unknown may become rejected: the
-    # broker never had it. A pending cancel is left for the next check.
+    # broker never had it. A pending cancel is left for the next check, and
+    # so is a row written a moment ago or one whose portfolio has a send in
+    # flight elsewhere: the broker may not list that order yet.
+    if _maybe_in_flight(state, client_id, now):
+        return False
     with_state = _has_state(state)
     state_set = ", state = 'rejected'" if with_state else ""
     not_cancelling = "COALESCE(state, 'pending') <> 'pending_cancel'" if with_state else "1 = 1"
@@ -320,6 +362,28 @@ def _reject_never_received(state: SqliteState, client_id: str, now: datetime) ->
     if cur.rowcount:
         _log.warning("reconcile.order_never_received", client_id=client_id)
     return cur.rowcount > 0
+
+
+def _maybe_in_flight(state: SqliteState, client_id: str, now: datetime) -> bool:
+    from stonks.production.send_lock import sending_elsewhere
+
+    cols = ledger_columns(state, "orders")
+    pick = "updated_at, portfolio_id" if "portfolio_id" in cols else "updated_at"
+    rows = state.sql(f"SELECT {pick} FROM orders WHERE client_id = ?", [client_id])
+    if not rows:
+        return False
+    row = rows[0]
+    try:
+        written = datetime.fromisoformat(str(row["updated_at"]))
+    except ValueError:
+        written = None
+    if written is not None:
+        if written.tzinfo is None:
+            written = written.replace(tzinfo=UTC)
+        if now - written < NEVER_ARRIVED_GRACE:
+            return True
+    portfolio_id = row["portfolio_id"] if "portfolio_id" in cols else None
+    return sending_elsewhere(state, portfolio_id)
 
 
 def _booked(state: SqliteState, client_id: str) -> tuple[float, float]:
@@ -451,20 +515,32 @@ def _reconcile_by_executions(
         clock=FixedClock(now),
     )
     if isinstance(broker, OrderStateSource):
+        # nothing is rejected as never received before the official record
+        # (past executions) was asked: a timed-out submit may have filled
+        # while Stonks was off (REQ-EXEC-DOWN-5)
         synced = _reconcile_by_order_state(
-            broker, state, now, portfolio_id, book_fill=False, client_ids=open_ids
+            broker,
+            state,
+            now,
+            portfolio_id,
+            book_fill=False,
+            client_ids=open_ids,
+            reject_unknown=False,
         )
         past, oldest = _book_past_executions(
             broker, state, now, portfolio_id, synced.unknown_orders
         )
-        still_open = set(_open_client_ids(state, portfolio_id)) if past.fills_inserted else None
+        still_open = set(_open_client_ids(state, portfolio_id))
+        unknown = tuple(c for c in synced.unknown_orders if c in still_open)
+        rejected = sum(_reject_never_received(state, c, now) for c in unknown)
         return ReconcileSummary(
             orders_checked=synced.orders_checked,
-            orders_updated=synced.orders_updated + booking.orders_updated + past.orders_updated,
+            orders_updated=synced.orders_updated
+            + booking.orders_updated
+            + past.orders_updated
+            + rejected,
             fills_inserted=booking.fills_inserted + past.fills_inserted,
-            unknown_orders=tuple(
-                c for c in synced.unknown_orders if still_open is None or c in still_open
-            ),
+            unknown_orders=unknown,
             failed_orders=synced.failed_orders,
             orphan_fills=booking.orphan_executions,
             oldest_fill=oldest,
