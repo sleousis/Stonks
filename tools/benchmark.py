@@ -18,6 +18,7 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark preview [--positions 100]
     uv run python -m tools.benchmark rules [--count 10]
     uv run python -m tools.benchmark tick-full
+    uv run python -m tools.benchmark tick-reads [--strategies 20 --count 100]
     uv run python -m tools.benchmark reads [--clients 20 --seconds 30]
     uv run python -m tools.benchmark actions [--samples 40 --broker-seconds 0.25]
 
@@ -58,6 +59,9 @@ Sections:
   (REQ-QUAL-PERF-5).
 - ``reads``: read latency with 20 signed-in people at once
   (REQ-QUAL-PERF-1, ``tools/bench_api.py``).
+- ``tick-reads``: the signal phase of 20 Momentum strategies over 100
+  tickers, with seconds and lake reads per ticker per tick (at most one bar
+  and one corporate-action read each, performance plan rows 1 and 10).
 - ``actions``: kill switch, ticket approval and order preview over HTTP
   (REQ-QUAL-PERF-2, ``tools/bench_api.py``).
 
@@ -330,6 +334,69 @@ def bench_tick(
 def bench_tick_full(ticks: int = 2) -> dict[str, Any]:
     """The largest install the tick must serve (REQ-QUAL-PERF-5)."""
     return bench_tick_once(20, 50, n_tickers=500, ticks=ticks)
+
+
+def bench_tick_reads(
+    n_strategies: int = 20, n_tickers: int = 100, *, ticks: int = 3
+) -> dict[str, Any]:
+    """The signal phase of ``n_strategies`` Momentum strategies over
+    ``n_tickers``, with a read counter on the lake (performance plan rows
+    1, 10 and 30). Budget: at most one bar read and one corporate-action
+    read per ticker per tick, as a hard count."""
+    from stonks.production.ranker import Ranker
+    from stonks.store.lake import DuckDBLake
+    from stonks.strategies.examples.momentum import Momentum
+
+    class _Registry:
+        def __init__(self, ids: Sequence[str]) -> None:
+            self.ids = list(ids)
+
+        def list_all(self, status: str | None = None) -> list[Any]:
+            return [type("H", (), {"id": sid, "class_path": "bench"})() for sid in self.ids]
+
+        def load(self, sid: str) -> Any:
+            i = self.ids.index(sid)
+            return Momentum({"lookback_days": 40 + 5 * i, "skip_days": 5, "allocation": 0.5})
+
+    with workdir() as root:
+        universe = tickers(n_tickers)
+        seed_lake(root / "lake.duckdb", universe, 320)
+        lake = DuckDBLake(root / "lake.duckdb", read_only=True)
+        counts = {"bars": 0, "actions": 0}
+        get_bars, get_actions = lake.get_bars, lake.get_corporate_actions
+
+        def counting_bars(*a: Any, **k: Any) -> Any:
+            counts["bars"] += 1
+            return get_bars(*a, **k)
+
+        def counting_actions(*a: Any, **k: Any) -> Any:
+            counts["actions"] += 1
+            return get_actions(*a, **k)
+
+        lake.get_bars = counting_bars  # type: ignore[method-assign]
+        lake.get_corporate_actions = counting_actions  # type: ignore[method-assign]
+        registry = _Registry([f"mom_{i:02d}" for i in range(n_strategies)])
+        days = [d.date() for d in pd.bdate_range(end=date(2026, 9, 25), periods=ticks + 1)]
+        durations, reads = [], []
+        try:
+            for i, day in enumerate(days):
+                counts.update(bars=0, actions=0)
+                started = time.perf_counter()
+                Ranker(registry=registry, lake=lake, universe=universe).score(day)  # type: ignore[arg-type]
+                if i:  # the first is a warm-up: imports, DuckDB caches
+                    durations.append(time.perf_counter() - started)
+                    reads.append(dict(counts))
+        finally:
+            lake.close()
+    worst = max(reads, key=lambda r: r["bars"] + r["actions"])
+    return {
+        "strategies": n_strategies,
+        "tickers": n_tickers,
+        "signal_seconds": round(statistics.median(durations), 3),
+        "bar_reads_per_ticker": round(worst["bars"] / n_tickers, 2),
+        "action_reads_per_ticker": round(worst["actions"] / n_tickers, 2),
+        "within_budget": worst["bars"] <= n_tickers and worst["actions"] <= n_tickers,
+    }
 
 
 # ---- lab ------------------------------------------------------------------------------
@@ -1502,6 +1569,7 @@ SECTIONS = (
     "preview",
     "rules",
     "tick-full",
+    "tick-reads",
     "reads",
     "actions",
 )
@@ -1539,7 +1607,8 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="ingest: tickers (5000); bars: tickers (50); registry: strategies (10000); "
-        "imports: rows (20000); books: fills (5000); rules: tickers (10)",
+        "imports: rows (20000); books: fills (5000); rules: tickers (10); "
+        "tick-reads: tickers (100)",
     )
     return parser
 
@@ -1589,6 +1658,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["rules"] = bench_rules(args.count or 10)
     if "tick-full" in wanted:
         report["tick_full"] = bench_tick_full()
+    if "tick-reads" in wanted:
+        report["tick_reads"] = bench_tick_reads(
+            _ints(args.strategies)[-1], args.count or 100, ticks=args.ticks
+        )
     if "reads" in wanted:
         from tools.bench_api import bench_reads
 

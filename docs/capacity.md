@@ -24,6 +24,7 @@ uv run python -m tools.benchmark registry --count 10000 --versions 100
 uv run python -m tools.benchmark preview --positions 100 # manual order preview, paper and at a fake broker
 uv run python -m tools.benchmark rules                # one backtest of two Studio templates
 uv run python -m tools.benchmark tick-full            # 20 strategies, 50 portfolios, 500 tickers
+uv run python -m tools.benchmark tick-reads           # signal phase of 20 strategies on 100 tickers, with a read counter
 uv run python -m tools.benchmark reads --clients 20   # reads by 20 signed-in people
 uv run python -m tools.benchmark books                # every books page's read with 5,000 fills, against 2 s (warns only)
 uv run python -m tools.benchmark actions              # kill switch, ticket approval, order preview
@@ -64,6 +65,17 @@ The state DB grows by 2 to 4 KB per strategy per tick, plus about 2 KB per extra
 | 5 | 20 | 1.33 |
 
 About 0.1 s per strategy on 30 tickers, and about 0.04 s per extra portfolio. Strategy time grows with the universe, so a 500-ticker universe costs roughly 1.5 to 2 s per strategy (estimate, linear). The tick runs once a day, so it is never the limit.
+
+### Signal phase reads
+
+Every strategy of a tick reads bars through the tick's one point-in-time session, so a ticker's history and its corporate actions are read once per tick, however many strategies score it (performance plan row 1). The tick scores in its own process by default (`[production] scoring_workers = 1`, row 10).
+
+| Case | Before | After | Budget |
+|------|--------|-------|--------|
+| `tick-reads`: 20 Momentum strategies, 100 tickers, median of 3 signal phases | 13.5 s, 20 bar and 20 corporate-action reads per ticker | 0.76 s, 1 and 1 | At most 1 bar read and 1 corporate-action read per ticker per tick, a hard count (`tests/unit/test_ranker_pit.py`) |
+| Same signal phase through a 4-process pool | 6.8 s | Off by default | Serial 0.68 s |
+
+Measured on the home PC on 2026-12-21 with seeded random-walk bars (320 days).
 
 ### Lab
 

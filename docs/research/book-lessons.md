@@ -361,7 +361,7 @@ These apply to every package below. They are how the principles P43-P48 turn int
   - `BacktestConfig.construction: str | None = None`. `None` keeps today's per-strategy `decide`. Any other value runs `build_orders`, building a `RiskContext` from the engine's own curve and history.
 - **Seam:** `portfolio/pipeline.py`, the single place construction happens. `PostTickHook` has its own registry.
 - **Owns:** `production/tick.py`, `production/ranker.py`, `production/shadow.py`, `production/hooks.py` (new), `portfolio/pipeline.py` (new), `backtest/engine.py`, `store/migrations_sqlite/008_position_attribution.sql`.
-- **Parallel:** ranker scoring fans out per strategy (and per ticker chunk when the universe exceeds 500) through `run_tasks` on a read-only snapshot. `[production] scoring_workers` defaults to auto.
+- **Parallel:** ranker scoring fans out per strategy (and per ticker chunk when the universe exceeds 500) through `run_tasks` on a read-only snapshot. `[production] scoring_workers` defaults to 1 (serial), since the pool measured slower than the shared bar cache.
 - **Tests:**
   - two active strategies both receive capital;
   - `single_winner` matches the pre-change golden tick;
