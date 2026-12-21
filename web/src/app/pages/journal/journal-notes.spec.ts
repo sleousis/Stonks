@@ -25,6 +25,10 @@ function note(over: Partial<SubjectNoteView> = {}): SubjectNoteView {
   };
 }
 
+function page(items: SubjectNoteView[]) {
+  return { items, total: items.length, limit: 500, offset: 0 };
+}
+
 const PLAYBOOK = note({
   id: 'jnote_0000000000000002',
   subject_kind: 'playbook',
@@ -88,7 +92,7 @@ describe('JournalNotes', () => {
 
   it('shows each note with its data time, its sources and the way back to the chat', async () => {
     const fixture = setup();
-    (await nextRequest(http, '/api/journal/notes')).flush([note(), PLAYBOOK]);
+    (await nextRequest(http, '/api/journal/notes')).flush(page([note(), PLAYBOOK]));
     await settle(fixture);
     const items = el.querySelectorAll('.jn-list > li');
     expect(items.length).toBe(2);
@@ -102,7 +106,7 @@ describe('JournalNotes', () => {
 
   it('filters by ticker or playbook', async () => {
     const fixture = setup();
-    (await nextRequest(http, '/api/journal/notes')).flush([note(), PLAYBOOK]);
+    (await nextRequest(http, '/api/journal/notes')).flush(page([note(), PLAYBOOK]));
     await settle(fixture);
     const select = el.querySelector<HTMLSelectElement>('#jn-subject')!;
     select.value = 'playbook:pbk_1';
@@ -114,7 +118,7 @@ describe('JournalNotes', () => {
 
   it('asks once more before a note is deleted', async () => {
     const fixture = setup();
-    (await nextRequest(http, '/api/journal/notes')).flush([note()]);
+    (await nextRequest(http, '/api/journal/notes')).flush(page([note()]));
     await settle(fixture);
     button('Delete')!.click();
     fixture.detectChanges();
@@ -127,14 +131,14 @@ describe('JournalNotes', () => {
     const del = await nextRequest(http, '/api/journal/notes/jnote_0000000000000001', 'DELETE');
     del.flush(null, { status: 204, statusText: 'No Content' });
     await settle(fixture);
-    (await nextRequest(http, '/api/journal/notes')).flush([]);
+    (await nextRequest(http, '/api/journal/notes')).flush(page([]));
     await settle(fixture);
     expect(el.textContent).toContain('No notes yet');
   });
 
   it('a viewer reads notes without Delete', async () => {
     const fixture = setup(false);
-    (await nextRequest(http, '/api/journal/notes')).flush([note()]);
+    (await nextRequest(http, '/api/journal/notes')).flush(page([note()]));
     await settle(fixture);
     expect(button('Delete')).toBeUndefined();
   });

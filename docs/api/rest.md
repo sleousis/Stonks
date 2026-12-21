@@ -495,7 +495,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | DELETE | `/api/journal/images/{image_id}` | Delete Journal Image | `portfolio.manage` |  |  |
 | GET | `/api/journal/labels` | List Journal Labels | sign-in |  | [JournalLabelsView](#journallabelsview) |
 | GET | `/api/journal/mistakes` | List Costly Mistakes | sign-in |  | [MistakeFlagsView](#mistakeflagsview) |
-| GET | `/api/journal/notes` | List Journal Notes | sign-in |  | list[[SubjectNoteView](#subjectnoteview)] |
+| GET | `/api/journal/notes` | List Journal Notes | sign-in |  | [Page_SubjectNoteView_](#page_subjectnoteview_) |
 | DELETE | `/api/journal/notes/{note_id}` | Delete Journal Note | `portfolio.manage` |  |  |
 | GET | `/api/journal/orphaned-reviews` | List Orphaned Journal Reviews | sign-in |  | [Page_OrphanedReviewView_](#page_orphanedreviewview_) |
 | GET | `/api/journal/playbooks` | List Playbooks | sign-in |  | [Page_PlaybookView_](#page_playbookview_) |
@@ -7835,6 +7835,15 @@ What is down now that a signed-in person should know about.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[StrategySummary](#strategysummary)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_SubjectNoteView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[SubjectNoteView](#subjectnoteview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |

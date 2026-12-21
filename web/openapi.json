@@ -33485,6 +33485,37 @@
         "title": "Page[StrategySummary]",
         "type": "object"
       },
+      "Page_SubjectNoteView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SubjectNoteView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[SubjectNoteView]",
+        "type": "object"
+      },
       "Page_SubscriptionView_": {
         "properties": {
           "items": {
@@ -89693,6 +89724,36 @@
               ],
               "title": "Playbook Id"
             }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -89700,11 +89761,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/SubjectNoteView"
-                  },
-                  "title": "Response Listjournalnotes",
-                  "type": "array"
+                  "$ref": "#/components/schemas/Page_SubjectNoteView_"
                 }
               }
             },

@@ -8,11 +8,7 @@ import { COPY } from './copy';
 import { MessageActions } from './message-actions';
 import { ReadAloud } from './read-aloud';
 
-function mount(
-  inputs: Record<string, unknown> = {},
-  reader?: Partial<ReadAloud>,
-  online = true,
-) {
+function mount(inputs: Record<string, unknown> = {}, reader?: Partial<ReadAloud>, online = true) {
   const said: string[] = [];
   TestBed.configureTestingModule({
     providers: [
@@ -213,7 +209,11 @@ describe('MessageActions', () => {
   });
 
   it('CHAT-PHONE-17: offline the answer is read-only; Copy works, feedback and More actions wait', () => {
-    const { f, el } = mount({ otherModels: [{ id: 'qwen', label: 'Qwen' }], journalId: 1 }, undefined, false);
+    const { f, el } = mount(
+      { otherModels: [{ id: 'qwen', label: 'Qwen' }], journalId: 1 },
+      undefined,
+      false,
+    );
     expect(button(el, 'Copy').disabled).toBe(false);
     expect(button(el, 'Copy as Markdown').disabled).toBe(false);
     expect((el.querySelector('[aria-label="Good answer"]') as HTMLButtonElement).disabled).toBe(

@@ -1169,9 +1169,16 @@ class JournalService:
     # ---- notes on a ticker or a playbook (CHAT-MSG-10) --------------------------
 
     def notes(
-        self, who: Who, *, ticker: str | None = None, playbook_id: str | None = None
-    ) -> list[SubjectNoteView]:
-        """Your notes, newest first; on one ticker or one playbook when given."""
+        self,
+        who: Who,
+        *,
+        ticker: str | None = None,
+        playbook_id: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> Page[SubjectNoteView]:
+        """One page of your notes, newest first; on one ticker or one
+        playbook when given."""
         owner = _owner(_scope(who))
         kind: NoteSubject | None = None
         subject: str | None = None
@@ -1180,9 +1187,16 @@ class JournalService:
         elif playbook_id is not None:
             kind, subject = "playbook", playbook_id
         with self._context.state() as state:
-            found = list_subject_notes(state, owner, kind, subject)
+            found, total = list_subject_notes(
+                state, owner, kind, subject, limit=limit, offset=offset
+            )
             names = {p.id: p.name for p in list_playbooks(state, owner, include_archived=True)}
-        return [SubjectNoteView.of(n, self._subject_name(n, names)) for n in found]
+        return Page[SubjectNoteView](
+            items=[SubjectNoteView.of(n, self._subject_name(n, names)) for n in found],
+            total=total,
+            limit=limit,
+            offset=offset,
+        )
 
     def add_note(
         self,

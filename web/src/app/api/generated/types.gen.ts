@@ -18415,6 +18415,28 @@ export type PageStrategySummary = {
 };
 
 /**
+ * Page[SubjectNoteView]
+ */
+export type PageSubjectNoteView = {
+    /**
+     * Items
+     */
+    items: Array<SubjectNoteView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[SubscriptionView]
  */
 export type PageSubscriptionView = {
@@ -47727,6 +47749,16 @@ export type ListJournalNotesData = {
          * Playbook Id
          */
         playbook_id?: string | null;
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
     };
     url: '/api/journal/notes';
 };
@@ -47758,11 +47790,9 @@ export type ListJournalNotesError = ListJournalNotesErrors[keyof ListJournalNote
 
 export type ListJournalNotesResponses = {
     /**
-     * Response Listjournalnotes
-     *
      * Successful Response
      */
-    200: Array<SubjectNoteView>;
+    200: PageSubjectNoteView;
 };
 
 export type ListJournalNotesResponse = ListJournalNotesResponses[keyof ListJournalNotesResponses];

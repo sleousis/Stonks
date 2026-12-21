@@ -385,16 +385,23 @@ def update_playbook(
     return journal.update_playbook(principal, playbook_id, body)
 
 
-@router.get("/notes", response_model=list[SubjectNoteView], operation_id="listJournalNotes")
+@router.get("/notes", response_model=Page[SubjectNoteView], operation_id="listJournalNotes")
 def list_journal_notes(
     journal: JournalDep,
     principal: PrincipalDep,
+    page: PageDep,
     ticker: Annotated[str | None, Query(max_length=64)] = None,
     playbook_id: Annotated[str | None, Query(max_length=64)] = None,
-) -> list[SubjectNoteView]:
+) -> Page[SubjectNoteView]:
     """Your notes on tickers and playbooks, newest first, such as answers
     saved from the assistant. Give a ticker or a playbook for its notes only."""
-    return journal.notes(principal, ticker=ticker, playbook_id=playbook_id)
+    return journal.notes(
+        principal,
+        ticker=ticker,
+        playbook_id=playbook_id,
+        limit=page.limit,
+        offset=page.offset,
+    )
 
 
 @router.delete(

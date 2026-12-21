@@ -1228,6 +1228,15 @@ cli = { limited = "day notes are a person's own writing, done in the console" }
 mcp = { limited = "day notes are a person's own writing, done in the console" }
 
 [[capability]]
+id = "journal.subject_notes"
+domain = "journal"
+title = "Notes on a ticker or a playbook, such as answers saved from the assistant"
+routes = ["GET /api/journal/notes", "DELETE /api/journal/notes/{note_id}"]
+console = ["listJournalNotes", "deleteJournalNote"]
+cli = { limited = "notes are saved from the assistant chat and read in the console" }
+mcp = { limited = "notes are saved from the assistant chat and read in the console" }
+
+[[capability]]
 id = "journal.screenshots"
 domain = "journal"
 title = "Chart screenshots kept with a trade review"
@@ -2683,6 +2692,7 @@ routes = [
   "POST /api/assistant/messages/{message_id}/regenerate",
   "POST /api/assistant/messages/{message_id}/branch-to-new",
   "PUT /api/assistant/messages/{message_id}/feedback",
+  "POST /api/assistant/messages/{message_id}/journal",
   "GET /api/assistant/tool-results/{tool_call_id}",
   "POST /api/assistant/turns/{turn_id}/stop",
   "POST /api/assistant/turns/{turn_id}/retry",
@@ -2736,6 +2746,7 @@ console = [
   "regenerateAssistantAnswer",
   "branchAssistantConversation",
   "setAssistantFeedback",
+  "saveAssistantAnswerToJournal",
   "getAssistantToolResult",
   "stopAssistantTurn",
   "retryAssistantTurn",
