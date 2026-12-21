@@ -3299,8 +3299,10 @@ export type CashFlowView = {
     reverses_id?: number | null;
     /**
      * Source
+     *
+     * manual: typed by a person. broker: from the broker sync. plan: made by a regular investing plan on its date.
      */
-    source: 'manual' | 'broker';
+    source: 'manual' | 'broker' | 'plan';
 };
 
 /**
