@@ -25,7 +25,8 @@ every test gets a copy:
   artifacts) that a builder made once in this process.
 
 Any DB that already has a table, an in-memory lake, a read-only lake, and
-any test that points ``MIGRATIONS_DIR`` elsewhere run the real migrations.
+any test that points ``MIGRATIONS_DIR`` or ``migration_files`` elsewhere run
+the real migrations.
 ``tests/conftest.py`` installs both switches for every test except the
 modules that test the migrations themselves and tests marked
 ``real_migrations``.
@@ -62,6 +63,8 @@ REAL_STATE_MIGRATE = SqliteState.migrate
 REAL_LAKE_MIGRATE = DuckDBLake.migrate
 _REAL_STATE_MIGRATIONS_DIR = state_mod.MIGRATIONS_DIR
 _REAL_LAKE_MIGRATIONS_DIR = lake_mod.MIGRATIONS_DIR
+_REAL_LAKE_MIGRATION_FILES = lake_mod.migration_files
+_REAL_STATE_MIGRATION_FILES = state_mod.migration_files
 _LOCK = threading.RLock()
 _root: Path | None = None
 _built: dict[str, tuple[Path, Any]] = {}
@@ -178,7 +181,11 @@ def _is_empty(con: sqlite3.Connection) -> bool:
 def fast_state_migrate(self: SqliteState) -> None:
     """``SqliteState.migrate`` that copies the migrated template into a
     brand-new DB and runs the real migrations everywhere else."""
-    if state_mod.MIGRATIONS_DIR != _REAL_STATE_MIGRATIONS_DIR or not _is_empty(self.con):
+    if (
+        state_mod.MIGRATIONS_DIR != _REAL_STATE_MIGRATIONS_DIR
+        or state_mod.migration_files is not _REAL_STATE_MIGRATION_FILES
+        or not _is_empty(self.con)
+    ):
         REAL_STATE_MIGRATE(self)
         return
     source = sqlite3.connect(_state_template().as_uri() + "?mode=ro", uri=True)
@@ -206,6 +213,7 @@ def fast_lake_migrate(self: DuckDBLake) -> None:
     path = self._path
     if (
         lake_mod.MIGRATIONS_DIR != _REAL_LAKE_MIGRATIONS_DIR
+        or lake_mod.migration_files is not _REAL_LAKE_MIGRATION_FILES
         or self.read_only
         or str(path) == ":memory:"
         or not _lake_is_empty(self)

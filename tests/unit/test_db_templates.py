@@ -191,6 +191,15 @@ def test_other_lake_migrations_run_for_real(tmp_path, monkeypatch):
         assert "only_one" in lake.tables() and "bars" not in lake.tables()
 
 
+def test_a_test_that_picks_the_lake_migrations_runs_them_for_real(tmp_path, monkeypatch):
+    files = lake_mod.migration_files(lake_mod.MIGRATIONS_DIR)
+    monkeypatch.setattr(lake_mod, "migration_files", lambda folder: files[:3])
+    with DuckDBLake(tmp_path / "lake.duckdb") as lake:
+        fast_lake_migrate(lake)
+        versions = lake.con.execute("SELECT count(*) FROM schema_migrations").fetchone()
+        assert versions == (3,)
+
+
 def test_copy_migrated_lake_gives_a_migrated_file(tmp_path):
     copy_migrated_lake(tmp_path / "copy" / "lake.duckdb")
     with DuckDBLake(tmp_path / "copy" / "lake.duckdb") as lake:
