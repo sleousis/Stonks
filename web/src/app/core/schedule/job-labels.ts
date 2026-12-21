@@ -15,6 +15,7 @@ export const JOB_LABELS: Readonly<Record<string, string>> = {
   connections_sync: msg('Broker sync'),
   algo_slices: msg('Order slicing'),
   lab_verify: msg('Recheck lab results'),
+  ideas_recheck: msg('Recheck built-in ideas'),
   briefings: msg('Briefing'),
   screen_alerts: msg('Screen alerts'),
   price_check: msg('Price check'),

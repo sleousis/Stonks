@@ -519,6 +519,22 @@ def api_lab_verify(ctx: RunContext) -> JobOutcome:
     return verify_outcome(result, job_id)
 
 
+@API_ACTIONS.register("ideas_recheck")
+def api_ideas_recheck(ctx: RunContext) -> JobOutcome:
+    """The server holds the lake, so it checks (``POST /api/ideas/recheck``)."""
+    from stonks.scheduling.jobs import recheck_body, recheck_outcome
+
+    job_id, status, error, result = _run_job(
+        _executor(ctx),
+        "/api/ideas/recheck",
+        recheck_body(ctx),
+        "/api/ideas/recheck/jobs/{job_id}/result",
+    )
+    if status != "succeeded" or result is None:
+        return JobOutcome("failed", {"job_id": job_id, "error": error})
+    return recheck_outcome(result, job_id)
+
+
 @API_ACTIONS.register("connections_sync")
 def api_connections_sync(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import connections_sync_action

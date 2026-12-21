@@ -668,6 +668,23 @@ def lab_verify_action(ctx: RunContext) -> JobOutcome:
     return verify_outcome(result.model_dump(mode="json"))
 
 
+@register_action("ideas_recheck")
+def ideas_recheck_action(ctx: RunContext) -> JobOutcome:
+    """Check the due built-in ideas in this process (REQ-LEAD-IDEA-3)."""
+    from stonks.app.context import AppContext
+    from stonks.app.ideas_recheck import IdeasRecheckService, RecheckRequest
+    from stonks.scheduling.jobs import recheck_body, recheck_outcome
+
+    context = AppContext(ctx.settings)
+    try:
+        result = IdeasRecheckService(context).recheck(
+            RecheckRequest.model_validate(recheck_body(ctx))
+        )
+    finally:
+        context.close()
+    return recheck_outcome(result.model_dump(mode="json"))
+
+
 @register_action("connections_sync")
 def connections_sync_action(ctx: RunContext) -> JobOutcome:
     """Sync every broker connection whose next sync is due."""

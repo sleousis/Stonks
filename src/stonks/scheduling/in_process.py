@@ -466,6 +466,20 @@ def in_process_lab_verify(ctx: RunContext) -> JobOutcome:
     return verify_outcome(result, job_id)
 
 
+@IN_PROCESS_ACTIONS.register("ideas_recheck")
+def in_process_ideas_recheck(ctx: RunContext) -> JobOutcome:
+    """Check the due built-in ideas on the server's JobRunner (REQ-LEAD-IDEA-3)."""
+    from stonks.app.ideas_recheck import RECHECK_JOB, RecheckRequest, RecheckResultView
+    from stonks.scheduling.jobs import recheck_body, recheck_outcome
+
+    ex = _executor(ctx)
+    job = ex.services.ideas_recheck.submit(RecheckRequest.model_validate(recheck_body(ctx)))
+    status, error, result, job_id = ex.run_job(job, RECHECK_JOB, RecheckResultView)
+    if status != "succeeded" or result is None:
+        return JobOutcome("failed", {"job_id": job_id, "error": error})
+    return recheck_outcome(result, job_id)
+
+
 @IN_PROCESS_ACTIONS.register("connections_sync")
 def in_process_connections_sync(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import connections_sync_action

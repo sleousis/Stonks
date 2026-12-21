@@ -10481,6 +10481,48 @@ export type IbkrTieredFees = {
 };
 
 /**
+ * IdeaCheckView
+ */
+export type IdeaCheckView = {
+    /**
+     * Changes
+     */
+    changes: Array<string>;
+    /**
+     * Checked At
+     */
+    checked_at: string;
+    /**
+     * Error
+     */
+    error: string | null;
+    /**
+     * Idea Id
+     */
+    idea_id: string;
+    /**
+     * Moved
+     */
+    moved: boolean;
+    /**
+     * State
+     */
+    state: 'no_result' | 'held_up' | 'did_not_hold_up';
+    /**
+     * Tolerance
+     */
+    tolerance: number;
+    /**
+     * Window End
+     */
+    window_end: string | null;
+    /**
+     * Window Start
+     */
+    window_start: string | null;
+};
+
+/**
  * ImageUpload
  *
  * A chart screenshot for a trade review: a PNG or JPEG image of
@@ -23045,6 +23087,66 @@ export type RebalancePlanView = {
      * Traded value over the book's value.
      */
     turnover: number;
+};
+
+/**
+ * RecheckRequest
+ */
+export type RecheckRequest = {
+    /**
+     * Alert
+     */
+    alert?: boolean;
+    /**
+     * Every Days
+     */
+    every_days?: number;
+    /**
+     * Ids
+     */
+    ids?: Array<string>;
+    /**
+     * Limit
+     */
+    limit?: number;
+    /**
+     * Tolerance
+     */
+    tolerance?: number | null;
+};
+
+/**
+ * RecheckResultView
+ */
+export type RecheckResultView = {
+    /**
+     * Alerted
+     */
+    alerted?: boolean;
+    /**
+     * Checked
+     */
+    checked: Array<string>;
+    /**
+     * Failed
+     */
+    failed: Array<string>;
+    /**
+     * Left For Next Run
+     */
+    left_for_next_run?: number;
+    /**
+     * Moved
+     */
+    moved: Array<string>;
+    /**
+     * No Result
+     */
+    no_result?: number;
+    /**
+     * Not Due
+     */
+    not_due?: number;
 };
 
 /**
@@ -45887,6 +45989,139 @@ export type RunHealthChecksResponses = {
 };
 
 export type RunHealthChecksResponse = RunHealthChecksResponses[keyof RunHealthChecksResponses];
+
+export type ListIdeaChecksData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/ideas/checks';
+};
+
+export type ListIdeaChecksErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListIdeaChecksError = ListIdeaChecksErrors[keyof ListIdeaChecksErrors];
+
+export type ListIdeaChecksResponses = {
+    /**
+     * Response Listideachecks
+     *
+     * Successful Response
+     */
+    200: Array<IdeaCheckView>;
+};
+
+export type ListIdeaChecksResponse = ListIdeaChecksResponses[keyof ListIdeaChecksResponses];
+
+export type StartIdeasRecheckData = {
+    /**
+     * Body
+     */
+    body?: RecheckRequest | null;
+    path?: never;
+    query?: never;
+    url: '/api/ideas/recheck';
+};
+
+export type StartIdeasRecheckErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartIdeasRecheckError = StartIdeasRecheckErrors[keyof StartIdeasRecheckErrors];
+
+export type StartIdeasRecheckResponses = {
+    /**
+     * Successful Response
+     */
+    202: Job;
+};
+
+export type StartIdeasRecheckResponse = StartIdeasRecheckResponses[keyof StartIdeasRecheckResponses];
+
+export type GetIdeasRecheckResultData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/ideas/recheck/jobs/{job_id}/result';
+};
+
+export type GetIdeasRecheckResultErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetIdeasRecheckResultError = GetIdeasRecheckResultErrors[keyof GetIdeasRecheckResultErrors];
+
+export type GetIdeasRecheckResultResponses = {
+    /**
+     * Successful Response
+     */
+    200: RecheckResultView;
+};
+
+export type GetIdeasRecheckResultResponse = GetIdeasRecheckResultResponses[keyof GetIdeasRecheckResultResponses];
 
 export type ListBackfillFailedUnitsData = {
     body?: never;

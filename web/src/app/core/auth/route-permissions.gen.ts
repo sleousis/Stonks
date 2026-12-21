@@ -301,6 +301,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/halts/strategy-stops/{stop_id}/resume': 'killswitch.user',
   'POST /api/health/price-check/run': 'operations.run',
   'POST /api/health/run': 'operations.run',
+  'POST /api/ideas/recheck': 'lab.run',
   'POST /api/ingest/backfill/pause': 'operations.run',
   'POST /api/ingest/backfill/resume': 'operations.run',
   'POST /api/ingest/backfill/retry': 'operations.run',

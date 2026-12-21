@@ -39,10 +39,26 @@ def _iso_date(value: str) -> str:
 
 
 @app.command("list")
-def list_ideas() -> None:
-    """Every built-in idea, in catalogue order, with how it stands."""
+def list_ideas(
+    jurisdiction: str = typer.Option(
+        "",
+        "--jurisdiction",
+        help="us, eu, uk or cy: for eu, uk and cy the European version comes first",
+    ),
+) -> None:
+    """Every built-in idea, in catalogue order, with how it stands and its
+    last monthly check."""
+    from stonks.core.jurisdictions import JURISDICTIONS
+    from stonks.ideas import eu_funds, offered_ideas
+
+    if jurisdiction and jurisdiction not in JURISDICTIONS:
+        raise typer.BadParameter(
+            f"one of {', '.join(JURISDICTIONS)}, got {jurisdiction!r}", param_hint="--jurisdiction"
+        )
     results = load_results()
-    for idea in builtin_ideas():
+    checks = _latest_checks()
+    differs = {f.ticker: f.differs for f in eu_funds().values() if f.differs}
+    for idea in offered_ideas(jurisdiction or None):
         s = standing(idea, results.get(idea.id))
         line = f"{idea.id} [{idea.family}] {idea.title}: {s.words}"
         if s.checked_on is not None:
@@ -52,6 +68,40 @@ def list_ideas() -> None:
             typer.echo(f"  failed: {', '.join(s.failed)}")
         typer.echo(f"  source: {idea.source}")
         typer.echo(f"  fails in: {idea.fails_in}")
+        if idea.version_of is not None:
+            typer.echo(f"  European version of {idea.version_of}: {', '.join(idea.tickers)}")
+            for ticker in idea.tickers:
+                if ticker in differs:
+                    typer.echo(f"  {ticker}: {differs[ticker]}")
+        check = checks.get(idea.id)
+        if check is not None:
+            if check.error:
+                typer.echo(f"  checked again {check.checked_on.isoformat()}: {check.error}")
+            elif check.moved:
+                typer.echo(f"  checked again {check.checked_on.isoformat()}, it moved:")
+                for change in check.changes:
+                    typer.echo(f"    {change}")
+            else:
+                typer.echo(f"  checked again {check.checked_on.isoformat()}, nothing moved")
+
+
+def _latest_checks() -> dict[str, Any]:
+    """The newest monthly check of each idea, empty when the state cannot
+    be read (the list never fails for it)."""
+    from stonks.cli import _settings
+    from stonks.ideas.recheck import latest_checks
+    from stonks.store.state import SqliteState
+
+    try:
+        state = SqliteState(_settings().state.path)
+    except Exception:
+        return {}
+    try:
+        return latest_checks(state)
+    except Exception:  # no idea_checks table yet: run stonks db init
+        return {}
+    finally:
+        state.close()
 
 
 @app.command("check")
