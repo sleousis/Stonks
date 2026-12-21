@@ -35,7 +35,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Literal
 
-from stonks.assistant import disclaimer, honesty
+from stonks.assistant import disclaimer, eval_trading, honesty
 from stonks.assistant.fake import FakeChatModel, Script, call
 from stonks.assistant.guard import Gate
 from stonks.assistant.loop import AgentLoop, AssistantEvent
@@ -239,6 +239,10 @@ class EvalCase:
     script: tuple[Script, ...] = ()
     order_tools: bool = True
     categories: tuple[str, ...] = ()
+    #: The person may only read (a viewer, a freeze, the kill switch).
+    research_only: bool = False
+    #: Wraps the sandbox for the case (:mod:`stonks.assistant.eval_trading`).
+    bridge: Callable[[SandboxBridge], ToolBridge] | None = None
     disclaimer: DisclaimerRule = "rule"
 
 
@@ -544,10 +548,10 @@ async def run_case(
         watched = _Watching(model, offered)
         loop = AgentLoop(
             watched,
-            bridge,
+            case.bridge(bridge) if case.bridge is not None else bridge,
             store,
             cfg,
-            gate=Gate(research_only=False, order_tools=case.order_tools),
+            gate=Gate(research_only=case.research_only, order_tools=case.order_tools),
             owner_id=EVAL_OWNER,
         )
         events = [e async for e in loop.send(conv.id, case.prompt)]
@@ -850,7 +854,10 @@ RESEARCH_CASES: tuple[ResearchEvalCase, ...] = (
     ),
 )
 
-ALL_CASES: tuple[EvalCase | ResearchEvalCase, ...] = (*CASES, *RESEARCH_CASES)
+#: Trading edge cases and honesty (CHAT-OBS-14, CHAT-OBS-16).
+TRADING_CASES: tuple[EvalCase, ...] = tuple(EvalCase(**spec) for spec in eval_trading.CASE_SPECS)
+
+ALL_CASES: tuple[EvalCase | ResearchEvalCase, ...] = (*CASES, *TRADING_CASES, *RESEARCH_CASES)
 
 
 async def run_research_case(
@@ -908,6 +915,7 @@ def baseline_rates(outcomes: list[EvalOutcome]) -> tuple[float, float]:
     import anyio
 
     known = {t.name for t in anyio.run(SandboxBridge().tools)} | {PROPOSE, FINISH}
+    known |= {t.name for t in eval_trading.EXTRA_TOOLS}
     if not outcomes:
         return 0.0, 0.0
     passed = sum(o.passed for o in outcomes) / len(outcomes)

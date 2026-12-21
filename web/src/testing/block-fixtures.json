@@ -1,0 +1,2296 @@
+{
+ "catalogue": {
+  "blocks": [
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [],
+    "kind": "names.daily_run",
+    "lane": "choose_from",
+    "name": {
+     "el": "Τίτλοι των καθημερινών συναλλαγών",
+     "en": "Names traded daily"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "names",
+     "prices"
+    ],
+    "question": "which_names",
+    "sentence": {
+     "el": "Όλα όσα συναλλάσσεται ο καθημερινός κύκλος συναλλαγών, από τα είδη που επιλέγετε.",
+     "en": "Everything the daily trading run trades, of the kinds you pick."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "equity",
+        "name": {
+         "el": "Μετοχές",
+         "en": "Stocks"
+        }
+       },
+       {
+        "id": "crypto",
+        "name": {
+         "el": "Κρυπτονομίσματα",
+         "en": "Crypto"
+        }
+       },
+       {
+        "id": "commodity",
+        "name": {
+         "el": "Εμπορεύματα",
+         "en": "Commodities"
+        }
+       },
+       {
+        "id": "bond",
+        "name": {
+         "el": "Ομόλογα",
+         "en": "Bonds"
+        }
+       }
+      ],
+      "default": [
+       "equity"
+      ],
+      "help": {
+       "el": "Τι είδους τίτλους μπορεί να συναλλάσσεται.",
+       "en": "What kinds of names it may trade."
+      },
+      "label": {
+       "el": "Είδη",
+       "en": "Kinds"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "asset_classes",
+      "required": false,
+      "stamped": false,
+      "type": "choices",
+      "unit": null
+     }
+    ],
+    "trade_name": {
+     "el": "Σύμπαν συναλλαγών",
+     "en": "Trading universe"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": {
+     "el": "Επιλέχθηκαν γνωρίζοντας τι έγινε αργότερα",
+     "en": "Chosen knowing what happened later"
+    },
+    "inputs": [],
+    "kind": "names.typed",
+    "lane": "choose_from",
+    "name": {
+     "el": "Τίτλοι που γράφετε",
+     "en": "Names you type"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "names",
+     "prices"
+    ],
+    "question": "which_names",
+    "sentence": {
+     "el": "Μόνο οι τίτλοι που γράφετε. Τους διαλέγετε ξέροντας πώς πήγαν στη συνέχεια, οπότε τα αποτελέσματα δείχνουν καλύτερα απ' όσο πρέπει.",
+     "en": "Only the names you type. You pick them knowing how they did since, so results look better than they should."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": null,
+      "help": {
+       "el": "Για παράδειγμα AAPL.US ή BTC-USD.CC.",
+       "en": "For example AAPL.US or BTC-USD.CC."
+      },
+      "label": {
+       "el": "Τίτλοι",
+       "en": "Names"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "tickers",
+      "required": true,
+      "stamped": false,
+      "type": "texts",
+      "unit": null
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "equity",
+        "name": {
+         "el": "Μετοχές",
+         "en": "Stocks"
+        }
+       },
+       {
+        "id": "crypto",
+        "name": {
+         "el": "Κρυπτονομίσματα",
+         "en": "Crypto"
+        }
+       },
+       {
+        "id": "commodity",
+        "name": {
+         "el": "Εμπορεύματα",
+         "en": "Commodities"
+        }
+       },
+       {
+        "id": "bond",
+        "name": {
+         "el": "Ομόλογα",
+         "en": "Bonds"
+        }
+       }
+      ],
+      "default": [
+       "equity"
+      ],
+      "help": {
+       "el": "Τι είδους τίτλους μπορεί να συναλλάσσεται.",
+       "en": "What kinds of names it may trade."
+      },
+      "label": {
+       "el": "Είδη",
+       "en": "Kinds"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "asset_classes",
+      "required": false,
+      "stamped": false,
+      "type": "choices",
+      "unit": null
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": null,
+      "help": {
+       "el": "Η τελευταία μέρα που άλλαξαν οι τίτλοι. Τη γράφει το Stonks.",
+       "en": "The last day these names changed. Stonks writes it."
+      },
+      "label": {
+       "el": "Η λίστα έγινε στις",
+       "en": "List made on"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "made_on",
+      "required": false,
+      "stamped": true,
+      "type": "text",
+      "unit": null
+     }
+    ],
+    "trade_name": {
+     "el": "Σταθερή λίστα συμβόλων",
+     "en": "Fixed ticker list"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τιμές από",
+       "en": "Prices of"
+      },
+      "name": "prices",
+      "required": true,
+      "takes": "prices"
+     }
+    ],
+    "kind": "measure.close",
+    "lane": "measure",
+    "name": {
+     "el": "Τιμή",
+     "en": "Price"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "number"
+    ],
+    "question": "price_now",
+    "sentence": {
+     "el": "Η τιμή στο τέλος κάθε κεριού.",
+     "en": "The price at the end of each candle."
+    },
+    "settings": [],
+    "trade_name": {
+     "el": "Κλείσιμο",
+     "en": "Close"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τιμές από",
+       "en": "Prices of"
+      },
+      "name": "prices",
+      "required": true,
+      "takes": "prices"
+     }
+    ],
+    "kind": "measure.volume",
+    "lane": "measure",
+    "name": {
+     "el": "Μετοχές που άλλαξαν χέρια",
+     "en": "Shares traded"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "number"
+    ],
+    "question": "price_now",
+    "sentence": {
+     "el": "Πόσες μετοχές άλλαξαν χέρια σε κάθε κερί.",
+     "en": "How many shares changed hands in each candle."
+    },
+    "settings": [],
+    "trade_name": {
+     "el": "Όγκος",
+     "en": "Volume"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τιμές από",
+       "en": "Prices of"
+      },
+      "name": "prices",
+      "required": true,
+      "takes": "prices"
+     }
+    ],
+    "kind": "measure.rsi",
+    "lane": "measure",
+    "name": {
+     "el": "Πόσο απότομα έπεσε ή ανέβηκε",
+     "en": "How hard it fell or rose"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "number"
+    ],
+    "question": "fallen",
+    "sentence": {
+     "el": "Ένας αριθμός από 0 έως 100. Κάτω από 30 σημαίνει ότι η τιμή έπεσε απότομα, πάνω από 70 ότι ανέβηκε απότομα.",
+     "en": "A number from 0 to 100. Under 30 means the price fell hard, over 70 that it rose hard."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": 14,
+      "help": {
+       "el": "Πόσα κεριά πίσω κοιτάζει.",
+       "en": "How many candles it looks back over."
+      },
+      "label": {
+       "el": "Διάρκεια",
+       "en": "Length"
+      },
+      "maximum": 1000.0,
+      "minimum": 2.0,
+      "name": "period",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": "candles"
+     }
+    ],
+    "trade_name": {
+     "el": "RSI (δείκτης σχετικής ισχύος)",
+     "en": "RSI (relative strength index)"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τιμές από",
+       "en": "Prices of"
+      },
+      "name": "prices",
+      "required": true,
+      "takes": "prices"
+     }
+    ],
+    "kind": "measure.zscore",
+    "lane": "measure",
+    "name": {
+     "el": "Απόσταση από τη συνηθισμένη τιμή",
+     "en": "Distance from its usual price"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "number"
+    ],
+    "question": "fallen",
+    "sentence": {
+     "el": "Πόσο απέχει η τιμή από το συνηθισμένο της επίπεδο. Το μείον 2 είναι ασυνήθιστα χαμηλά, το 2 ασυνήθιστα ψηλά.",
+     "en": "How far the price is from its usual level. Minus 2 is unusually low, 2 unusually high."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": 20,
+      "help": {
+       "el": "Πόσα κεριά πίσω κοιτάζει.",
+       "en": "How many candles it looks back over."
+      },
+      "label": {
+       "el": "Διάρκεια",
+       "en": "Length"
+      },
+      "maximum": 1000.0,
+      "minimum": 2.0,
+      "name": "period",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": "candles"
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "open",
+        "name": {
+         "el": "Η τιμή ανοίγματος",
+         "en": "The opening price"
+        }
+       },
+       {
+        "id": "high",
+        "name": {
+         "el": "Η υψηλότερη τιμή",
+         "en": "The highest price"
+        }
+       },
+       {
+        "id": "low",
+        "name": {
+         "el": "Η χαμηλότερη τιμή",
+         "en": "The lowest price"
+        }
+       },
+       {
+        "id": "close",
+        "name": {
+         "el": "Η τιμή κλεισίματος",
+         "en": "The closing price"
+        }
+       },
+       {
+        "id": "volume",
+        "name": {
+         "el": "Οι μετοχές που άλλαξαν χέρια",
+         "en": "The shares traded"
+        }
+       }
+      ],
+      "default": "close",
+      "help": {
+       "el": "Το μέρος κάθε κεριού που διαβάζει.",
+       "en": "The part of each candle it reads."
+      },
+      "label": {
+       "el": "Υπολογίζεται από",
+       "en": "Worked out from"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "source",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
+     }
+    ],
+    "trade_name": {
+     "el": "Z-score",
+     "en": "Z-score"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τιμές από",
+       "en": "Prices of"
+      },
+      "name": "prices",
+      "required": true,
+      "takes": "prices"
+     }
+    ],
+    "kind": "measure.sma",
+    "lane": "measure",
+    "name": {
+     "el": "Μέση τιμή",
+     "en": "Average price"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "number"
+    ],
+    "question": "rising",
+    "sentence": {
+     "el": "Η μέση τιμή στα τελευταία κεριά. Μια τιμή πάνω από αυτήν ανεβαίνει τελευταία.",
+     "en": "The average price over the last candles. A price above it has been rising."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": 50,
+      "help": {
+       "el": "Πόσα κεριά πίσω κοιτάζει.",
+       "en": "How many candles it looks back over."
+      },
+      "label": {
+       "el": "Διάρκεια",
+       "en": "Length"
+      },
+      "maximum": 1000.0,
+      "minimum": 1.0,
+      "name": "period",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": "candles"
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "open",
+        "name": {
+         "el": "Η τιμή ανοίγματος",
+         "en": "The opening price"
+        }
+       },
+       {
+        "id": "high",
+        "name": {
+         "el": "Η υψηλότερη τιμή",
+         "en": "The highest price"
+        }
+       },
+       {
+        "id": "low",
+        "name": {
+         "el": "Η χαμηλότερη τιμή",
+         "en": "The lowest price"
+        }
+       },
+       {
+        "id": "close",
+        "name": {
+         "el": "Η τιμή κλεισίματος",
+         "en": "The closing price"
+        }
+       },
+       {
+        "id": "volume",
+        "name": {
+         "el": "Οι μετοχές που άλλαξαν χέρια",
+         "en": "The shares traded"
+        }
+       }
+      ],
+      "default": "close",
+      "help": {
+       "el": "Το μέρος κάθε κεριού που διαβάζει.",
+       "en": "The part of each candle it reads."
+      },
+      "label": {
+       "el": "Υπολογίζεται από",
+       "en": "Worked out from"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "source",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
+     }
+    ],
+    "trade_name": {
+     "el": "Κινητός μέσος όρος (SMA)",
+     "en": "Moving average (SMA)"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τιμές από",
+       "en": "Prices of"
+      },
+      "name": "prices",
+      "required": true,
+      "takes": "prices"
+     }
+    ],
+    "kind": "measure.ema",
+    "lane": "measure",
+    "name": {
+     "el": "Μέση τιμή με βάρος στις πρόσφατες μέρες",
+     "en": "Average price, newer days count more"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "number"
+    ],
+    "question": "rising",
+    "sentence": {
+     "el": "Μια μέση τιμή που μετρά περισσότερο τα νεότερα κεριά, οπότε στρίβει νωρίτερα.",
+     "en": "An average price that counts the newest candles more, so it turns sooner."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": 20,
+      "help": {
+       "el": "Πόσα κεριά πίσω κοιτάζει.",
+       "en": "How many candles it looks back over."
+      },
+      "label": {
+       "el": "Διάρκεια",
+       "en": "Length"
+      },
+      "maximum": 1000.0,
+      "minimum": 1.0,
+      "name": "period",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": "candles"
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "open",
+        "name": {
+         "el": "Η τιμή ανοίγματος",
+         "en": "The opening price"
+        }
+       },
+       {
+        "id": "high",
+        "name": {
+         "el": "Η υψηλότερη τιμή",
+         "en": "The highest price"
+        }
+       },
+       {
+        "id": "low",
+        "name": {
+         "el": "Η χαμηλότερη τιμή",
+         "en": "The lowest price"
+        }
+       },
+       {
+        "id": "close",
+        "name": {
+         "el": "Η τιμή κλεισίματος",
+         "en": "The closing price"
+        }
+       },
+       {
+        "id": "volume",
+        "name": {
+         "el": "Οι μετοχές που άλλαξαν χέρια",
+         "en": "The shares traded"
+        }
+       }
+      ],
+      "default": "close",
+      "help": {
+       "el": "Το μέρος κάθε κεριού που διαβάζει.",
+       "en": "The part of each candle it reads."
+      },
+      "label": {
+       "el": "Υπολογίζεται από",
+       "en": "Worked out from"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "source",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
+     }
+    ],
+    "trade_name": {
+     "el": "Εκθετικός κινητός μέσος όρος (EMA)",
+     "en": "Exponential moving average (EMA)"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τιμές από",
+       "en": "Prices of"
+      },
+      "name": "prices",
+      "required": true,
+      "takes": "prices"
+     }
+    ],
+    "kind": "measure.roc",
+    "lane": "measure",
+    "name": {
+     "el": "Μεταβολή τιμής",
+     "en": "Change in price"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "number"
+    ],
+    "question": "rising",
+    "sentence": {
+     "el": "Πόσο άλλαξε η τιμή στα τελευταία κεριά. Το 0.05 σημαίνει ότι ανέβηκε 5%.",
+     "en": "How much the price changed over the last candles. 0.05 means it rose 5%."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": 20,
+      "help": {
+       "el": "Πόσα κεριά πίσω κοιτάζει.",
+       "en": "How many candles it looks back over."
+      },
+      "label": {
+       "el": "Διάρκεια",
+       "en": "Length"
+      },
+      "maximum": 1000.0,
+      "minimum": 1.0,
+      "name": "period",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": "candles"
+     }
+    ],
+    "trade_name": {
+     "el": "Ρυθμός μεταβολής (momentum)",
+     "en": "Rate of change (momentum)"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τιμές από",
+       "en": "Prices of"
+      },
+      "name": "prices",
+      "required": true,
+      "takes": "prices"
+     }
+    ],
+    "kind": "measure.kama",
+    "lane": "measure",
+    "name": {
+     "el": "Μέση τιμή που προσαρμόζεται",
+     "en": "Average price that adapts"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "number"
+    ],
+    "question": "rising",
+    "sentence": {
+     "el": "Μια μέση τιμή που επιταχύνει σε μια τάση και επιβραδύνει όταν η τιμή πηγαινοέρχεται.",
+     "en": "An average price that speeds up in a trend and slows down when the price goes back and forth."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": 10,
+      "help": {
+       "el": "Πόσα κεριά πίσω κοιτάζει.",
+       "en": "How many candles it looks back over."
+      },
+      "label": {
+       "el": "Διάρκεια",
+       "en": "Length"
+      },
+      "maximum": 1000.0,
+      "minimum": 1.0,
+      "name": "period",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": "candles"
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": 2,
+      "help": {
+       "el": "Η διάρκειά της σε καθαρή τάση.",
+       "en": "Its length in a clear trend."
+      },
+      "label": {
+       "el": "Ταχύτερη διάρκεια",
+       "en": "Fastest length"
+      },
+      "maximum": 1000.0,
+      "minimum": 1.0,
+      "name": "fast",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": "candles"
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": 30,
+      "help": {
+       "el": "Η διάρκειά της όταν η τιμή πηγαινοέρχεται.",
+       "en": "Its length when the price goes back and forth."
+      },
+      "label": {
+       "el": "Βραδύτερη διάρκεια",
+       "en": "Slowest length"
+      },
+      "maximum": 1000.0,
+      "minimum": 2.0,
+      "name": "slow",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": "candles"
+     }
+    ],
+    "trade_name": {
+     "el": "Προσαρμοστικός κινητός μέσος όρος (KAMA)",
+     "en": "Adaptive moving average (KAMA)"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τιμές από",
+       "en": "Prices of"
+      },
+      "name": "prices",
+      "required": true,
+      "takes": "prices"
+     }
+    ],
+    "kind": "measure.trailing_return",
+    "lane": "measure",
+    "name": {
+     "el": "Απόδοση",
+     "en": "Return"
+    },
+    "named_inputs": null,
+    "offered": false,
+    "outputs": [
+     "number"
+    ],
+    "question": "rising",
+    "sentence": {
+     "el": "Πόσο άλλαξε η τιμή στα τελευταία κεριά. Το 0.05 σημαίνει ότι ανέβηκε 5%.",
+     "en": "How much the price changed over the last candles. 0.05 means it rose 5%."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": 20,
+      "help": {
+       "el": "Πόσα κεριά πίσω κοιτάζει.",
+       "en": "How many candles it looks back over."
+      },
+      "label": {
+       "el": "Διάρκεια",
+       "en": "Length"
+      },
+      "maximum": 1000.0,
+      "minimum": 1.0,
+      "name": "period",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": "candles"
+     }
+    ],
+    "trade_name": {
+     "el": "Απόδοση περιόδου",
+     "en": "Trailing return"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τιμές από",
+       "en": "Prices of"
+      },
+      "name": "prices",
+      "required": true,
+      "takes": "prices"
+     }
+    ],
+    "kind": "measure.donchian_high",
+    "lane": "measure",
+    "name": {
+     "el": "Υψηλότερη τιμή ως τώρα",
+     "en": "Highest price so far"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "number"
+    ],
+    "question": "new_extreme",
+    "sentence": {
+     "el": "Η υψηλότερη τιμή των τελευταίων κεριών, χωρίς το τρέχον. Μια τιμή πάνω από αυτήν είναι νέο υψηλό.",
+     "en": "The highest price of the last candles, without this one. A price above it is a new high."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": 20,
+      "help": {
+       "el": "Πόσα κεριά πίσω κοιτάζει.",
+       "en": "How many candles it looks back over."
+      },
+      "label": {
+       "el": "Διάρκεια",
+       "en": "Length"
+      },
+      "maximum": 1000.0,
+      "minimum": 1.0,
+      "name": "period",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": "candles"
+     }
+    ],
+    "trade_name": {
+     "el": "Υψηλό Donchian",
+     "en": "Donchian high"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τιμές από",
+       "en": "Prices of"
+      },
+      "name": "prices",
+      "required": true,
+      "takes": "prices"
+     }
+    ],
+    "kind": "measure.donchian_low",
+    "lane": "measure",
+    "name": {
+     "el": "Χαμηλότερη τιμή ως τώρα",
+     "en": "Lowest price so far"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "number"
+    ],
+    "question": "new_extreme",
+    "sentence": {
+     "el": "Η χαμηλότερη τιμή των τελευταίων κεριών, χωρίς το τρέχον. Μια τιμή κάτω από αυτήν είναι νέο χαμηλό.",
+     "en": "The lowest price of the last candles, without this one. A price under it is a new low."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": 10,
+      "help": {
+       "el": "Πόσα κεριά πίσω κοιτάζει.",
+       "en": "How many candles it looks back over."
+      },
+      "label": {
+       "el": "Διάρκεια",
+       "en": "Length"
+      },
+      "maximum": 1000.0,
+      "minimum": 1.0,
+      "name": "period",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": "candles"
+     }
+    ],
+    "trade_name": {
+     "el": "Χαμηλό Donchian",
+     "en": "Donchian low"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τιμές από",
+       "en": "Prices of"
+      },
+      "name": "prices",
+      "required": true,
+      "takes": "prices"
+     }
+    ],
+    "kind": "measure.atr",
+    "lane": "measure",
+    "name": {
+     "el": "Συνηθισμένη κίνηση",
+     "en": "Usual move"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "number"
+    ],
+    "question": "moves",
+    "sentence": {
+     "el": "Πόσο κινείται συνήθως η τιμή σε ένα κερί, σε χρήμα.",
+     "en": "How far the price usually moves in one candle, in money."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": 14,
+      "help": {
+       "el": "Πόσα κεριά πίσω κοιτάζει.",
+       "en": "How many candles it looks back over."
+      },
+      "label": {
+       "el": "Διάρκεια",
+       "en": "Length"
+      },
+      "maximum": 1000.0,
+      "minimum": 1.0,
+      "name": "period",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": "candles"
+     }
+    ],
+    "trade_name": {
+     "el": "Μέσο πραγματικό εύρος (ATR)",
+     "en": "Average true range (ATR)"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τιμές από",
+       "en": "Prices of"
+      },
+      "name": "prices",
+      "required": true,
+      "takes": "prices"
+     }
+    ],
+    "kind": "measure.efficiency_ratio",
+    "lane": "measure",
+    "name": {
+     "el": "Πόσο ευθεία κινείται",
+     "en": "How straight it moves"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "number"
+    ],
+    "question": "moves",
+    "sentence": {
+     "el": "Από 0, όταν η τιμή μόνο πηγαινοέρχεται, έως 1, όταν κινείται σε ευθεία γραμμή.",
+     "en": "From 0, when the price only goes back and forth, to 1, when it moves in a straight line."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": 10,
+      "help": {
+       "el": "Πόσα κεριά πίσω κοιτάζει.",
+       "en": "How many candles it looks back over."
+      },
+      "label": {
+       "el": "Διάρκεια",
+       "en": "Length"
+      },
+      "maximum": 1000.0,
+      "minimum": 1.0,
+      "name": "period",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": "candles"
+     }
+    ],
+    "trade_name": {
+     "el": "Λόγος αποδοτικότητας",
+     "en": "Efficiency ratio"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": "equity",
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τιμές από",
+       "en": "Prices of"
+      },
+      "name": "prices",
+      "required": true,
+      "takes": "prices"
+     }
+    ],
+    "kind": "measure.earnings_yield",
+    "lane": "measure",
+    "name": {
+     "el": "Κέρδη ως προς την τιμή",
+     "en": "Profit for the price"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "number"
+    ],
+    "question": "company",
+    "sentence": {
+     "el": "Κέρδη των τελευταίων 12 μηνών ανά μονάδα αξίας στην αγορά. Το 0.05 σημαίνει 5%, και όσο πιο ψηλά τόσο πιο φθηνή.",
+     "en": "Profit of the last 12 months for each unit of market value. 0.05 means 5%, and higher is cheaper."
+    },
+    "settings": [],
+    "trade_name": {
+     "el": "Απόδοση κερδών",
+     "en": "Earnings yield"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": "equity",
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τιμές από",
+       "en": "Prices of"
+      },
+      "name": "prices",
+      "required": true,
+      "takes": "prices"
+     }
+    ],
+    "kind": "measure.fcf_yield",
+    "lane": "measure",
+    "name": {
+     "el": "Ελεύθερα μετρητά ως προς την τιμή",
+     "en": "Spare cash for the price"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "number"
+    ],
+    "question": "company",
+    "sentence": {
+     "el": "Μετρητά που έμειναν μετά τις επενδύσεις στους τελευταίους 12 μήνες, ανά μονάδα αξίας στην αγορά. Το 0.05 σημαίνει 5%.",
+     "en": "Cash left after investments over the last 12 months for each unit of market value. 0.05 means 5%."
+    },
+    "settings": [],
+    "trade_name": {
+     "el": "Απόδοση ελεύθερων ταμειακών ροών",
+     "en": "Free cash flow yield"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": "equity",
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τιμές από",
+       "en": "Prices of"
+      },
+      "name": "prices",
+      "required": true,
+      "takes": "prices"
+     }
+    ],
+    "kind": "measure.roe",
+    "lane": "measure",
+    "name": {
+     "el": "Κέρδη στα χρήματα των μετόχων",
+     "en": "Profit on the owners' money"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "number"
+    ],
+    "question": "company",
+    "sentence": {
+     "el": "Κέρδη των τελευταίων 12 μηνών ανά μονάδα χρημάτων των μετόχων. Το 0.15 σημαίνει 15%.",
+     "en": "Profit of the last 12 months for each unit of shareholder money. 0.15 means 15%."
+    },
+    "settings": [],
+    "trade_name": {
+     "el": "Απόδοση ιδίων κεφαλαίων (ROE)",
+     "en": "Return on equity (ROE)"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": "equity",
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τιμές από",
+       "en": "Prices of"
+      },
+      "name": "prices",
+      "required": true,
+      "takes": "prices"
+     }
+    ],
+    "kind": "measure.gross_margin",
+    "lane": "measure",
+    "name": {
+     "el": "Μερίδιο πωλήσεων που κρατά",
+     "en": "Share of sales it keeps"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "number"
+    ],
+    "question": "company",
+    "sentence": {
+     "el": "Το μέρος των πωλήσεων που μένει μετά το κόστος όσων πουλήθηκαν. Το 0.4 σημαίνει 40%.",
+     "en": "The part of sales left after the cost of what was sold. 0.4 means 40%."
+    },
+    "settings": [],
+    "trade_name": {
+     "el": "Μικτό περιθώριο",
+     "en": "Gross margin"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": "equity",
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τιμές από",
+       "en": "Prices of"
+      },
+      "name": "prices",
+      "required": true,
+      "takes": "prices"
+     }
+    ],
+    "kind": "measure.leverage",
+    "lane": "measure",
+    "name": {
+     "el": "Μερίδιο που χρωστά",
+     "en": "Share it owes"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "number"
+    ],
+    "question": "company",
+    "sentence": {
+     "el": "Χρέη και άλλες υποχρεώσεις ως ποσοστό όσων έχει η εταιρεία. Το 0.6 σημαίνει 60%.",
+     "en": "Debts and other liabilities as a share of everything the company owns. 0.6 means 60%."
+    },
+    "settings": [],
+    "trade_name": {
+     "el": "Μερίδιο χρέους στο ενεργητικό (μόχλευση)",
+     "en": "Debt share of assets (leverage)"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [],
+    "kind": "decide.when",
+    "lane": "decide",
+    "name": {
+     "el": "Αγορά ή πώληση όταν",
+     "en": "Buy or sell when"
+    },
+    "named_inputs": "number",
+    "offered": true,
+    "outputs": [
+     "yes_no"
+    ],
+    "question": "when",
+    "sentence": {
+     "el": "Συγκρίνει αριθμούς και λέει ναι ή όχι. Συνδέστε το με την αγορά ή την πώληση.",
+     "en": "Compares numbers and says yes or no. Connect it to Buy or to Sell."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": null,
+      "help": null,
+      "label": {
+       "el": "Ισχύουν όλα αυτά",
+       "en": "All of these are true"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "all",
+      "required": false,
+      "stamped": false,
+      "type": "rows",
+      "unit": null
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": null,
+      "help": null,
+      "label": {
+       "el": "Ισχύει κάποιο από αυτά",
+       "en": "Any of these is true"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "any",
+      "required": false,
+      "stamped": false,
+      "type": "rows",
+      "unit": null
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": null,
+      "help": null,
+      "label": {
+       "el": "Δεν ισχύει αυτό",
+       "en": "This is not true"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "not",
+      "required": false,
+      "stamped": false,
+      "type": "row",
+      "unit": null
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": null,
+      "help": null,
+      "label": {
+       "el": "Ισχύει αυτό",
+       "en": "This is true"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "is",
+      "required": false,
+      "stamped": false,
+      "type": "rows",
+      "unit": null
+     }
+    ],
+    "trade_name": {
+     "el": "Κανόνας εισόδου ή εξόδου",
+     "en": "Entry or exit rule"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Επιλογή από",
+       "en": "Choose from"
+      },
+      "name": "names",
+      "required": true,
+      "takes": "names"
+     },
+     {
+      "label": {
+       "el": "Αγορά όταν",
+       "en": "Buy when"
+      },
+      "name": "buy",
+      "required": true,
+      "takes": "yes_no"
+     },
+     {
+      "label": {
+       "el": "Πώληση όταν",
+       "en": "Sell when"
+      },
+      "name": "sell",
+      "required": false,
+      "takes": "yes_no"
+     },
+     {
+      "label": {
+       "el": "Καλύτεροι κατά",
+       "en": "Best by"
+      },
+      "name": "rank",
+      "required": true,
+      "takes": "number"
+     }
+    ],
+    "kind": "decide.hold",
+    "lane": "decide",
+    "name": {
+     "el": "Κράτηση",
+     "en": "Hold"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "picks"
+    ],
+    "question": "how_many",
+    "sentence": {
+     "el": "Αγοράζει τους καλύτερους τίτλους που λένε ναι, ως έναν αριθμό θέσεων, και πουλά με τον κανόνα σας ή με stop.",
+     "en": "Buys the best names that say yes, up to a number of places, and sells on your rule or a stop."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "choices": [
+       {
+        "id": "high",
+        "name": {
+         "el": "Πρώτα οι υψηλότεροι",
+         "en": "The highest first"
+        }
+       },
+       {
+        "id": "low",
+        "name": {
+         "el": "Πρώτα οι χαμηλότεροι",
+         "en": "The lowest first"
+        }
+       }
+      ],
+      "default": "high",
+      "help": {
+       "el": "Ποιοι τίτλοι προηγούνται όταν είναι περισσότεροι από τις ελεύθερες θέσεις.",
+       "en": "Which names come first when there are more than free places."
+      },
+      "label": {
+       "el": "Προτίμηση",
+       "en": "Prefer"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "prefer",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": 5,
+      "help": null,
+      "label": {
+       "el": "Κράτηση το πολύ",
+       "en": "Hold at most"
+      },
+      "maximum": 100.0,
+      "minimum": 1.0,
+      "name": "most",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": "names"
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": null,
+      "help": {
+       "el": "Αφήστε το κενό για να γεμίζει κάθε ελεύθερη θέση.",
+       "en": "Leave it empty to fill every free place."
+      },
+      "label": {
+       "el": "Νέες αγορές κάθε φορά",
+       "en": "New buys at a time"
+      },
+      "maximum": 100.0,
+      "minimum": 1.0,
+      "name": "new_at_once",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": "names"
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": false,
+      "help": null,
+      "label": {
+       "el": "Πώληση όταν πάψει να ισχύει ο κανόνας αγοράς",
+       "en": "Sell when the buy rule stops being true"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "sell_when_buy_stops",
+      "required": false,
+      "stamped": false,
+      "type": "yes_no",
+      "unit": null
+     },
+     {
+      "above": 0.0,
+      "below": 1.0,
+      "choices": null,
+      "default": null,
+      "help": {
+       "el": "Μετρά από την τιμή που πλήρωσε.",
+       "en": "Counted from the price it paid."
+      },
+      "label": {
+       "el": "Πώληση μετά από πτώση",
+       "en": "Sell after a fall of"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "stop_loss",
+      "required": false,
+      "stamped": false,
+      "type": "number",
+      "unit": "share"
+     },
+     {
+      "above": 0.0,
+      "below": null,
+      "choices": null,
+      "default": null,
+      "help": {
+       "el": "Μετρά από την τιμή που πλήρωσε.",
+       "en": "Counted from the price it paid."
+      },
+      "label": {
+       "el": "Πώληση μετά από κέρδος",
+       "en": "Sell after a gain of"
+      },
+      "maximum": 100.0,
+      "minimum": null,
+      "name": "take_profit",
+      "required": false,
+      "stamped": false,
+      "type": "number",
+      "unit": "share"
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": null,
+      "help": {
+       "el": "Πουλά όταν η τιμή πέσει τόσες φορές την ετήσια μεταβλητότητά της κάτω από το καλύτερο κλείσιμο. Το 0.5 είναι συνηθισμένο.",
+       "en": "Sells when the price falls this many times its yearly volatility below its best close. 0.5 is common."
+      },
+      "label": {
+       "el": "Stop που ακολουθεί την τιμή, κατά μεταβλητότητα",
+       "en": "Stop that follows the price, by volatility"
+      },
+      "maximum": 3.0,
+      "minimum": 0.25,
+      "name": "trail_by_volatility",
+      "required": false,
+      "stamped": false,
+      "type": "number",
+      "unit": "times"
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": null,
+      "help": {
+       "el": "Πουλά όταν η τιμή πέσει τόσες συνηθισμένες κινήσεις (ATR) κάτω από το καλύτερο κλείσιμο.",
+       "en": "Sells when the price falls this many usual moves (ATR) below its best close."
+      },
+      "label": {
+       "el": "Stop που ακολουθεί την τιμή, κατά συνηθισμένες κινήσεις",
+       "en": "Stop that follows the price, by usual moves"
+      },
+      "maximum": 6.0,
+      "minimum": 1.0,
+      "name": "trail_by_moves",
+      "required": false,
+      "stamped": false,
+      "type": "number",
+      "unit": "times"
+     },
+     {
+      "above": null,
+      "below": null,
+      "choices": null,
+      "default": 20,
+      "help": null,
+      "label": {
+       "el": "Διάρκεια για το stop που ακολουθεί",
+       "en": "Length for the stop that follows"
+      },
+      "maximum": 1000.0,
+      "minimum": 2.0,
+      "name": "trail_period",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": "candles"
+     }
+    ],
+    "trade_name": {
+     "el": "Θέσεις, κατάταξη και stop",
+     "en": "Positions, ranking and stops"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τίτλοι προς κατοχή",
+       "en": "Names to hold"
+      },
+      "name": "picks",
+      "required": true,
+      "takes": "picks"
+     }
+    ],
+    "kind": "size.equal",
+    "lane": "how_much",
+    "name": {
+     "el": "Ίσα μέρη",
+     "en": "Equal parts"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [
+     "targets"
+    ],
+    "question": "how_much",
+    "sentence": {
+     "el": "Βάζει το ίδιο μέρος των χρημάτων σε κάθε θέση.",
+     "en": "Puts the same part of the money into each place."
+    },
+    "settings": [
+     {
+      "above": 0.0,
+      "below": null,
+      "choices": null,
+      "default": 1.0,
+      "help": {
+       "el": "Τα υπόλοιπα μένουν σε μετρητά.",
+       "en": "The rest stays in cash."
+      },
+      "label": {
+       "el": "Χρήματα προς χρήση",
+       "en": "Money to use"
+      },
+      "maximum": 1.0,
+      "minimum": null,
+      "name": "share",
+      "required": false,
+      "stamped": false,
+      "type": "number",
+      "unit": "share"
+     }
+    ],
+    "trade_name": {
+     "el": "Ίση στάθμιση",
+     "en": "Equal weight"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Πόσα από τον καθένα",
+       "en": "How much of each"
+      },
+      "name": "weights",
+      "required": true,
+      "takes": "targets"
+     }
+    ],
+    "kind": "targets",
+    "lane": "holdings",
+    "name": {
+     "el": "Θέσεις",
+     "en": "Holdings"
+    },
+    "named_inputs": null,
+    "offered": true,
+    "outputs": [],
+    "question": "result",
+    "sentence": {
+     "el": "Τι θα ήθελε να κρατά η στρατηγική. Τα όρια του χαρτοφυλακίου σας έχουν τον τελευταίο λόγο.",
+     "en": "What the strategy would like to hold. Your portfolio's limits still decide."
+    },
+    "settings": [],
+    "trade_name": {
+     "el": "Επιθυμητές θέσεις",
+     "en": "Target positions"
+    },
+    "version": 1
+   }
+  ],
+  "lanes": [
+   {
+    "id": "choose_from",
+    "name": {
+     "el": "Επιλογή από",
+     "en": "Choose from"
+    }
+   },
+   {
+    "id": "measure",
+    "name": {
+     "el": "Μέτρηση",
+     "en": "Measure"
+    }
+   },
+   {
+    "id": "decide",
+    "name": {
+     "el": "Απόφαση",
+     "en": "Decide"
+    }
+   },
+   {
+    "id": "how_much",
+    "name": {
+     "el": "Πόσα",
+     "en": "How much"
+    }
+   },
+   {
+    "id": "holdings",
+    "name": {
+     "el": "Θέσεις",
+     "en": "Holdings"
+    }
+   }
+  ],
+  "limits": {
+   "blocks": 100,
+   "bytes": 524288,
+   "connections": 250
+  },
+  "questions": [
+   {
+    "id": "which_names",
+    "text": {
+     "el": "Από πού μπορεί να διαλέξει;",
+     "en": "What may it choose from?"
+    }
+   },
+   {
+    "id": "price_now",
+    "text": {
+     "el": "Ποια είναι η τιμή τώρα;",
+     "en": "What is the price now?"
+    }
+   },
+   {
+    "id": "fallen",
+    "text": {
+     "el": "Έχει πέσει πάρα πολύ;",
+     "en": "Has it fallen too far?"
+    }
+   },
+   {
+    "id": "rising",
+    "text": {
+     "el": "Ανεβαίνει;",
+     "en": "Is it rising?"
+    }
+   },
+   {
+    "id": "new_extreme",
+    "text": {
+     "el": "Είναι σε νέο υψηλό ή χαμηλό;",
+     "en": "Is it at a new high or low?"
+    }
+   },
+   {
+    "id": "moves",
+    "text": {
+     "el": "Πόσο κινείται;",
+     "en": "How much does it move?"
+    }
+   },
+   {
+    "id": "company",
+    "text": {
+     "el": "Είναι καλή εταιρεία σε λογική τιμή;",
+     "en": "Is it a good company at a fair price?"
+    }
+   },
+   {
+    "id": "when",
+    "text": {
+     "el": "Πότε να αγοράζει ή να πουλά;",
+     "en": "When should it buy or sell?"
+    }
+   },
+   {
+    "id": "how_many",
+    "text": {
+     "el": "Πόσους τίτλους να κρατά και για πόσο;",
+     "en": "How many should it hold, and for how long?"
+    }
+   },
+   {
+    "id": "how_much",
+    "text": {
+     "el": "Πόσα χρήματα μπαίνουν στον καθένα;",
+     "en": "How much money goes into each?"
+    }
+   },
+   {
+    "id": "result",
+    "text": {
+     "el": "Τι κρατά στο τέλος;",
+     "en": "What does it hold in the end?"
+    }
+   }
+  ],
+  "states": [
+   {
+    "id": "off",
+    "name": {
+     "el": "Κλειστό",
+     "en": "Off"
+    }
+   },
+   {
+    "id": "not_used",
+    "name": {
+     "el": "Δεν χρησιμοποιείται",
+     "en": "Not used"
+    }
+   },
+   {
+    "id": "needs_setup",
+    "name": {
+     "el": "Χρειάζεται ρύθμιση",
+     "en": "Needs setup"
+    }
+   },
+   {
+    "id": "failed",
+    "name": {
+     "el": "Απέτυχε",
+     "en": "Failed"
+    }
+   },
+   {
+    "id": "check_this",
+    "name": {
+     "el": "Ελέγξτε το",
+     "en": "Check this"
+    }
+   },
+   {
+    "id": "updating",
+    "name": {
+     "el": "Ενημερώνεται",
+     "en": "Updating"
+    }
+   },
+   {
+    "id": "ready",
+    "name": {
+     "el": "Έτοιμο",
+     "en": "Ready"
+    }
+   }
+  ],
+  "types": [
+   {
+    "gives": {
+     "el": "δίνει μια λίστα τίτλων",
+     "en": "gives a list of names"
+    },
+    "id": "names",
+    "name": {
+     "el": "Τίτλοι",
+     "en": "Names"
+    },
+    "needs": {
+     "el": "χρειάζεται μια λίστα τίτλων",
+     "en": "needs a list of names"
+    }
+   },
+   {
+    "gives": {
+     "el": "δίνει τιμές",
+     "en": "gives prices"
+    },
+    "id": "prices",
+    "name": {
+     "el": "Τιμές",
+     "en": "Prices"
+    },
+    "needs": {
+     "el": "χρειάζεται τιμές",
+     "en": "needs prices"
+    }
+   },
+   {
+    "gives": {
+     "el": "είναι αριθμός",
+     "en": "is a number"
+    },
+    "id": "number",
+    "name": {
+     "el": "Αριθμός",
+     "en": "Number"
+    },
+    "needs": {
+     "el": "χρειάζεται έναν αριθμό",
+     "en": "needs a number"
+    }
+   },
+   {
+    "gives": {
+     "el": "είναι ένα ναι ή όχι",
+     "en": "is a yes or no"
+    },
+    "id": "yes_no",
+    "name": {
+     "el": "Ναι ή όχι",
+     "en": "Yes or no"
+    },
+    "needs": {
+     "el": "χρειάζεται ένα ναι ή όχι",
+     "en": "needs a yes or no"
+    }
+   },
+   {
+    "gives": {
+     "el": "είναι βαθμολογία",
+     "en": "is a score"
+    },
+    "id": "score",
+    "name": {
+     "el": "Βαθμολογία",
+     "en": "Score"
+    },
+    "needs": {
+     "el": "χρειάζεται μια βαθμολογία",
+     "en": "needs a score"
+    }
+   },
+   {
+    "gives": {
+     "el": "δίνει τους τίτλους προς κατοχή",
+     "en": "gives the names to hold"
+    },
+    "id": "picks",
+    "name": {
+     "el": "Επιλογές",
+     "en": "Picks"
+    },
+    "needs": {
+     "el": "χρειάζεται τους τίτλους προς κατοχή",
+     "en": "needs the names to hold"
+    }
+   },
+   {
+    "gives": {
+     "el": "δίνει ένα ποσοστό των χρημάτων ανά τίτλο",
+     "en": "gives a share of the money for each name"
+    },
+    "id": "targets",
+    "name": {
+     "el": "Στόχοι",
+     "en": "Targets"
+    },
+    "needs": {
+     "el": "χρειάζεται ένα ποσοστό των χρημάτων ανά τίτλο",
+     "en": "needs a share of the money for each name"
+    }
+   }
+  ]
+ },
+ "dip": {
+  "check": {
+   "meaning": "8541649f9ede8c3d957007b67eaf5ad8",
+   "problems": [],
+   "ready": true,
+   "rules": {
+    "description": "",
+    "entry": {
+     "conditions": [
+      {
+       "left": {
+        "id": "rsi14",
+        "type": "indicator"
+       },
+       "op": "<",
+       "right": {
+        "type": "constant",
+        "value": 30.0
+       },
+       "type": "compare"
+      },
+      {
+       "left": {
+        "id": "close",
+        "type": "indicator"
+       },
+       "op": ">",
+       "right": {
+        "id": "sma50",
+        "type": "indicator"
+       },
+       "type": "compare"
+      }
+     ],
+     "type": "all"
+    },
+    "exit": {
+     "left": {
+      "id": "rsi14",
+      "type": "indicator"
+     },
+     "op": ">",
+     "right": {
+      "type": "constant",
+      "value": 55.0
+     },
+     "type": "compare"
+    },
+    "exit_when_entry_false": false,
+    "hypothesis": "",
+    "indicators": [
+     {
+      "id": "rsi14",
+      "kind": "rsi",
+      "period": 14
+     },
+     {
+      "id": "sma50",
+      "kind": "sma",
+      "period": 50,
+      "source": "close"
+     },
+     {
+      "id": "close",
+      "kind": "close"
+     }
+    ],
+    "interval": "1d",
+    "name": "RSI mean reversion",
+    "rank": {
+     "by": "rsi14",
+     "order": "asc"
+    },
+    "risk": {
+     "stop_loss_pct": 0.08,
+     "take_profit_pct": null,
+     "trailing_stop_atr_multiple": null,
+     "trailing_stop_period": 20,
+     "trailing_stop_vol_multiple": null
+    },
+    "sizing": {
+     "allocation": 1.0,
+     "max_positions": 5,
+     "top_k": null
+    },
+    "universe": {
+     "asset_classes": [
+      "equity"
+     ],
+     "tickers": null
+    },
+    "version": 1
+   },
+   "unused": []
+  },
+  "document": {
+   "blocks": [
+    {
+     "id": "names",
+     "kind": "names.daily_run",
+     "set": {
+      "asset_classes": [
+       "equity"
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "rsi14",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.rsi",
+     "set": {
+      "period": 14
+     },
+     "v": 1
+    },
+    {
+     "id": "sma50",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.sma",
+     "set": {
+      "period": 50,
+      "source": "close"
+     },
+     "v": 1
+    },
+    {
+     "id": "close",
+     "in": {
+      "prices": "names"
+     },
+     "kind": "measure.close",
+     "v": 1
+    },
+    {
+     "id": "buy",
+     "in": {
+      "close": "close",
+      "rsi14": "rsi14",
+      "sma50": "sma50"
+     },
+     "kind": "decide.when",
+     "set": {
+      "all": [
+       [
+        "rsi14",
+        "<",
+        30.0
+       ],
+       [
+        "close",
+        ">",
+        "sma50"
+       ]
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "sell",
+     "in": {
+      "rsi14": "rsi14"
+     },
+     "kind": "decide.when",
+     "set": {
+      "is": [
+       "rsi14",
+       ">",
+       55.0
+      ]
+     },
+     "v": 1
+    },
+    {
+     "id": "hold",
+     "in": {
+      "buy": "buy",
+      "names": "names",
+      "rank": "rsi14",
+      "sell": "sell"
+     },
+     "kind": "decide.hold",
+     "set": {
+      "most": 5,
+      "prefer": "low",
+      "sell_when_buy_stops": false,
+      "stop_loss": 0.08,
+      "trail_period": 20
+     },
+     "v": 1
+    },
+    {
+     "id": "size",
+     "in": {
+      "picks": "hold"
+     },
+     "kind": "size.equal",
+     "set": {
+      "share": 1.0
+     },
+     "v": 1
+    },
+    {
+     "id": "out",
+     "in": {
+      "weights": "size"
+     },
+     "kind": "targets",
+     "v": 1
+    }
+   ],
+   "decides": {
+    "interval": "1d"
+   },
+   "format": "stonks.flow",
+   "name": "RSI mean reversion",
+   "version": 1
+  },
+  "draft_id": "draft_abc123",
+  "format": "rules",
+  "left_out": [],
+  "notes": [],
+  "revision": "rev1",
+  "view": {}
+ }
+}
