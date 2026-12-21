@@ -333,7 +333,10 @@ class AssistantConfig(BaseModel):
     reasoning_budget: int = Field(default=4096, ge=0, le=32768)
     #: Context window sent on every native call (CHAT-MEM-1: 32k floor).
     num_ctx: int = Field(default=32768, ge=2048, le=1_048_576)
-    keep_alive: str = Field(default="30m", max_length=16)
+    #: How long Ollama keeps the model loaded after a request. Sent on every
+    #: Ollama request (native and OpenAI API). Owner decision 2026-12-21:
+    #: an idle model frees its memory after 15 minutes.
+    keep_alive: str = Field(default="15m", max_length=16)
     #: Deprecated alias of ``turn_deadline_seconds``.
     timeout_seconds: float | None = Field(default=None, gt=0, le=3600)
     #: The three timeouts of every model call (CHAT-FAIL-15).

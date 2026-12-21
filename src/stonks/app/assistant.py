@@ -358,15 +358,23 @@ def _action_view(a: PendingAction) -> PendingActionView:
     )
 
 
-def default_model(config: AssistantConfig) -> ChatModel:
+def default_model(
+    config: AssistantConfig, *, provider: Literal["ollama", "openai"] | None = None
+) -> ChatModel:
     """The OpenAI-compatible endpoint (legacy turns, briefings, research)
     for the configured model, with its thinking switch. A native Ollama
-    root URL gets its ``/v1`` added."""
+    root URL gets its ``/v1`` added.
+
+    ``provider`` is the server kind when the caller has probed it. Unless
+    it is OpenAI, every request carries ``keep_alive``, so Ollama unloads
+    an idle model after it (performance plan row 25). Other servers
+    ignore the field."""
     assert config.base_url is not None
     url = config.base_url.rstrip("/")
     if config.provider != "openai" and not url.endswith("/v1"):
         url += "/v1"
     spec = config.default_spec
+    kind = provider or config.provider
     return OpenAICompatibleModel(
         url,
         spec.model,
@@ -374,6 +382,7 @@ def default_model(config: AssistantConfig) -> ChatModel:
         timeout=config.deadline_seconds,
         thinking=config.thinking_on,
         supports_thinking=spec.supports_thinking,
+        keep_alive=None if kind == "openai" else config.keep_alive,
     )
 
 

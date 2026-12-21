@@ -974,7 +974,7 @@ Limits, all under `[assistant]`:
 | Setting | Default | Effect |
 |---|---|---|
 | `num_ctx` | 32768 | Context sent on every native call. Below 32k the status warns. |
-| `keep_alive` | 30m | How long Ollama keeps the model loaded. The chat warms it on open. |
+| `keep_alive` | 15m | How long Ollama keeps the model loaded after a request. Sent on every Ollama request, native and OpenAI API, so an idle model frees its memory after 15 minutes. The chat warms it on open. |
 | `connect_timeout_seconds` | 3 | To reach the server. |
 | `first_byte_timeout_seconds` | 90 | To the first token (a cold load counts). |
 | `idle_timeout_seconds` | 30 | Between tokens. |
@@ -1068,6 +1068,23 @@ Gemma stays the shipped default: it is faster, needs little RAM and scored highe
 Tool calls work in the OpenAI format, streamed and whole, with thinking on and off. Strata maps `reasoning_effort` `"none"` to no thinking and `"medium"` to its `high` level. The status shows Thinking for `qwen4` from its catalog entry, since Stonks does not probe an OpenAI endpoint.
 
 Watch the RAM. Strata keeps about 13 GB of RAM for the experts that do not fit the card. Next to the WSL stack (18 GB) that leaves Windows with little, so stop one before a heavy job. Ollama can stay installed as the fallback: set the base URL back to `http://127.0.0.1:11434/v1` and the model to `gemma`.
+
+#### Free the memory when the assistant is idle
+
+Ollama unloads an idle model by itself: Stonks sends `keep_alive` (15 minutes) on every request, and the Compose model server sets `OLLAMA_KEEP_ALIVE=15m` and `OLLAMA_MAX_LOADED_MODELS=1`. For a native Ollama on Windows, set the same two as user environment variables and restart Ollama.
+
+Strata ignores `keep_alive` and by default never unloads. Give it the same 15 minutes with its own idle unload, which stops the engine and gives back its RAM (about 13 GB) and graphics memory. The next request loads it again, which takes a while, like a cold Ollama load. Either:
+
+- put the setting in `%APPDATA%\Strata\run-defaults.json`, which every launch reads:
+
+  ```json
+  { "idle_unload_s": 900, "lazy_load": true }
+  ```
+
+  `lazy_load` also starts the server unloaded, so a sign-in start does not take the memory before the first chat;
+- or add it to the saved preset once: `strata launch --preset Stonks --set idle-unload=900 --no-tui --yes`.
+
+While unloaded, Strata still answers `/health` and lists the model as `unloaded` in `/v1/models`, so a watchdog that checks `/health` does not restart it. Read from Strata's own help (`TERMINAL_LAUNCH.md`, `serve/server.py --idle-unload`, engine 0.1.84). Not yet tried on the owner's PC: Strata is stopped there on the owner's request.
 
 ### Model switching
 
