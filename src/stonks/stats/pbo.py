@@ -17,7 +17,6 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.stats import rankdata
 
 
 @dataclass(frozen=True)
@@ -45,6 +44,8 @@ def cscv(
     wins it and ranks last. A split where no trial has a usable Sharpe in
     one half has no winner (or no ranking) and is skipped, so it counts
     neither as overfit nor as not. With no usable split every rate is NaN."""
+    from scipy.stats import rankdata  # here, not at import: scipy is slow to load
+
     x = np.asarray(m, dtype=float)
     if x.ndim != 2:
         raise ValueError(f"m must be a 2-D T x N matrix, got shape {x.shape}")
