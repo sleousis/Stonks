@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
 
+from stonks.ingest.data_dependencies import DataUpdate
 from stonks.lab.universe import resolve
 from stonks.screener.data import ScreenData
 from stonks.screener.spec import ScreenSpec
@@ -72,6 +73,9 @@ class ScreenResult(BaseModel):
     fx_missing: list[str] = []
     #: Served from the short result cache (same spec and date).
     cached: bool = False
+    #: REQ-DATA-LOSS-7: when the fundamentals and index membership the
+    #: screen reads last updated (empty when it reads neither).
+    data_updates: list[DataUpdate] = []
 
 
 def candidates(lake: DuckDBLake, spec: ScreenSpec, as_of: date) -> list[str]:

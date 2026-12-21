@@ -342,3 +342,8 @@
     width: 40px;
   }
 }
+
+// REQ-DATA-LOSS-7: when the company figures it reads last updated
+.data-updates {
+  margin-block: var(--space-3);
+}

@@ -3159,6 +3159,17 @@ One scheduled job that fills the lake, and its last success.
 | `error_detail` | string \| null | no |  |
 | `id` | "eodhd" \| "yahoo" \| "defillama" | yes |  |
 
+### DataUpdate
+
+When one kind of data a strategy, screen or universe reads last arrived, and whether it is past its set age.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `kind` | "index_membership" \| "fundamentals" \| "calendars" | yes |  |
+| `last_update_at` | date-time \| null | no |  |
+| `max_age_days` | integer | yes |  |
+| `stale` | boolean | no |  |
+
 ### DayChangeView
 
 A book's headline value and change on its latest day. ``/api/pnl`` and ``/api/insights`` both carry it from :func:`stonks.production.pnl.day_change`, so every page shows the same number: format ``change_pct`` with one formatter everywhere.
@@ -10290,6 +10301,7 @@ Turn an alert on for one of your saved screens, or change it.
 | `base_currency` | string \| null | no |  |
 | `cached` | boolean | no |  |
 | `candidates` | integer | yes |  |
+| `data_updates` | list[[DataUpdate](#dataupdate)] | no |  |
 | `fx_missing` | list[string] | no |  |
 | `matched` | integer | yes |  |
 | `metrics` | list[string] | yes |  |
@@ -11145,6 +11157,7 @@ A position at a broker, as of the last sync.
 | `can_manage` | boolean | no |  |
 | `class_path` | string | yes |  |
 | `created_at` | string | yes |  |
+| `data_updates` | list[[DataUpdate](#dataupdate)] | no |  |
 | `draft_id` | string \| null | no |  |
 | `id` | string | yes |  |
 | `in_words` | string | no |  |
@@ -12611,6 +12624,7 @@ One thing that uses a universe, in a refused delete (409 ``universe_in_use``).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `created_at` | date-time \| null | no |  |
+| `data_updates` | list[[DataUpdate](#dataupdate)] | no |  |
 | `description` | string \| null | no |  |
 | `id` | string | yes |  |
 | `kind` | "list" \| "exchange" \| "rule" \| "index" | yes |  |

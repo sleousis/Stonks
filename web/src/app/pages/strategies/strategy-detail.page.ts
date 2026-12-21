@@ -12,6 +12,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 
 import { msg, t } from '../../core/i18n/translate';
+import { DataUpdates } from '../../shared/ui/data-updates';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type {
   GoLiveReport,
@@ -322,6 +323,7 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     GuardedSection,
+    DataUpdates,
     TranslatePipe,
     HelpTip,
     ModeStamp,

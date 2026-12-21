@@ -57,6 +57,7 @@ import {
   toSpec,
 } from './screen-form';
 import { msg, t } from '../../core/i18n/translate';
+import { DataUpdates } from '../../shared/ui/data-updates';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 const ORDER: SegmentOption<'desc' | 'asc'>[] = [
@@ -82,6 +83,7 @@ interface OpenScreen {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     GuardedSection,
+    DataUpdates,
     TranslatePipe,
     RouterLink,
     PageHeader,

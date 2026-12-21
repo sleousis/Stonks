@@ -9709,6 +9709,47 @@
         "title": "DataSourceInfo",
         "type": "object"
       },
+      "DataUpdate": {
+        "description": "When one kind of data a strategy, screen or universe reads last\narrived, and whether it is past its set age.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "index_membership",
+              "fundamentals",
+              "calendars"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_update_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Update At"
+          },
+          "max_age_days": {
+            "title": "Max Age Days",
+            "type": "integer"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "max_age_days"
+        ],
+        "title": "DataUpdate",
+        "type": "object"
+      },
       "DayChangeView": {
         "description": "A book's headline value and change on its latest day. ``/api/pnl``\nand ``/api/insights`` both carry it from\n:func:`stonks.production.pnl.day_change`, so every page shows the same\nnumber: format ``change_pct`` with one formatter everywhere.",
         "properties": {
@@ -46047,6 +46088,14 @@
             "title": "Candidates",
             "type": "integer"
           },
+          "data_updates": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DataUpdate"
+            },
+            "title": "Data Updates",
+            "type": "array"
+          },
           "fx_missing": {
             "default": [],
             "items": {
@@ -50210,6 +50259,13 @@
           "created_at": {
             "title": "Created At",
             "type": "string"
+          },
+          "data_updates": {
+            "items": {
+              "$ref": "#/components/schemas/DataUpdate"
+            },
+            "title": "Data Updates",
+            "type": "array"
           },
           "draft_id": {
             "anyOf": [
@@ -57952,6 +58008,13 @@
               }
             ],
             "title": "Created At"
+          },
+          "data_updates": {
+            "items": {
+              "$ref": "#/components/schemas/DataUpdate"
+            },
+            "title": "Data Updates",
+            "type": "array"
           },
           "description": {
             "anyOf": [

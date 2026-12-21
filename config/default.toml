@@ -280,6 +280,17 @@ enabled = true
 sessions = 10
 calendar = "XNYS"
 
+[production.data_age]
+# REQ-DATA-LOSS-7: when index membership, fundamentals or calendars have not
+# updated for this many days, a strategy that reads them opens nothing new
+# (its exits go on), and its page, the screens and universes that use them
+# show the date in warning colours. A kind with no recorded update is never
+# held. Off: dates are still shown.
+enabled = true
+index_membership_days = 45
+fundamentals_days = 120
+calendars_days = 14
+
 [production.intraday_pnl]
 # Live marks and intraday P&L of the engine's books (roadmap 21.3.3): one
 # intraday_snapshots row per portfolio and strategy sleeve every

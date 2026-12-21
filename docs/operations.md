@@ -751,6 +751,14 @@ An admin records two things about each data plan under System, Settings, Data pl
 - **The day the plan ends** (`[ensure.plan_ends] eodhd = 2027-03-31`). The `data_plan_reminders` job tells every admin 30, 7 and 1 days before. A day missed while the PC was off still sends the reminder it falls under. Blank means the plan does not end.
 - **The licence class**, `personal` or `commercial` (`[ensure.licences]`, shipped as `personal`). The owner's personal EODHD plan serves the family install only (decision S4). The Settings page warns an admin, in the sign-up and data plan groups, while sign-up is not Closed, a source is recorded as personal and someone signed in from a public internet address in the last 30 days. Sign-ins over Tailscale or the home network never count. Behind a proxy that hides the real address, the warning cannot see outside visitors.
 
+### Data that stops updating
+
+Index membership, company figures and calendars go stale in silence when a plan ends or a job stops (REQ-DATA-LOSS-7). Stonks reads when each last arrived from the `ingest_runs` ledger (a run that ended `ok` or `partial`) and, for index membership, the newest imported index list (`ingest/data_dependencies.py`).
+
+- A strategy's page, a screen's results and a universe's page show the date of each kind they read. A strategy reads the kinds of its declared tables (`data_tables`) and index membership when the tick trades an index universe. A screen or rule universe reads fundamentals when it uses a fundamental metric. An index universe reads index membership.
+- Past the age set in `[production.data_age]` (shipped 45 days for index membership, 120 for fundamentals, 14 for calendars), the date turns into a warning, and the daily tick opens nothing new for a strategy that reads that kind. Its exits go on. The tick summary lists the held strategies under `data_stale`, and each held decision names the gate `data_stale`.
+- A kind with no recorded update (data loaded by hand, a fresh install) shows no date and is never held. `enabled = false` keeps the dates and stops the hold. The intraday engine (off by default) does not read these ages.
+
 ### The data behind each order
 
 Every order the tick decides names the data it used in `decision_context.data` (REQ-DATA-GOV-5, P42): the session of the daily bar its price came from, the source and ingest run that last wrote that series (`bar_series_writes`), and the day's second-source price check (`price_checks` id and this ticker's result). A busy lake or state leaves those fields empty and never stops the tick.

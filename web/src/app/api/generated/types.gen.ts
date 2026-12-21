@@ -5240,6 +5240,31 @@ export type DataSourceInfo = {
 };
 
 /**
+ * DataUpdate
+ *
+ * When one kind of data a strategy, screen or universe reads last
+ * arrived, and whether it is past its set age.
+ */
+export type DataUpdate = {
+    /**
+     * Kind
+     */
+    kind: 'index_membership' | 'fundamentals' | 'calendars';
+    /**
+     * Last Update At
+     */
+    last_update_at?: string | null;
+    /**
+     * Max Age Days
+     */
+    max_age_days: number;
+    /**
+     * Stale
+     */
+    stale?: boolean;
+};
+
+/**
  * DayChangeView
  *
  * A book's headline value and change on its latest day. ``/api/pnl``
@@ -25198,6 +25223,10 @@ export type ScreenResult = {
      */
     candidates: number;
     /**
+     * Data Updates
+     */
+    data_updates?: Array<DataUpdate>;
+    /**
      * Fx Missing
      */
     fx_missing?: Array<string>;
@@ -27440,6 +27469,10 @@ export type StrategyDetail = {
      * Created At
      */
     created_at: string;
+    /**
+     * Data Updates
+     */
+    data_updates?: Array<DataUpdate>;
     /**
      * Draft Id
      */
@@ -31773,6 +31806,10 @@ export type UniverseView = {
      * Created At
      */
     created_at?: string | null;
+    /**
+     * Data Updates
+     */
+    data_updates?: Array<DataUpdate>;
     /**
      * Description
      */

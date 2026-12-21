@@ -437,6 +437,7 @@
             }}
           </p>
         }
+        <app-data-updates class="data-updates" subject="screen" [updates]="r.data_updates ?? []" />
       }
       @if (job(); as j) {
         <app-job-progress [label]="'Screen' | t" [handle]="j" [result]="jobRead">

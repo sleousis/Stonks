@@ -38,6 +38,7 @@ import { sourceLabel } from '../data/data-labels';
 import { UniverseEditor } from './universe-editor';
 import { KIND_LABEL, isStale } from './universe-form';
 import { msg, t } from '../../core/i18n/translate';
+import { DataUpdates } from '../../shared/ui/data-updates';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 type EnsureSource = '' | NonNullable<EnsureDataRequest['source']>;
@@ -72,6 +73,7 @@ interface MemberRow {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     GuardedSection,
+    DataUpdates,
     TranslatePipe,
     PageHeader,
     JobProgress,

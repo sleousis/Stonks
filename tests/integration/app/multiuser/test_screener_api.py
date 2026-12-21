@@ -57,6 +57,58 @@ def test_run_a_screen(client, people, market):
     assert ghost.status_code == 404
 
 
+def test_a_screen_on_company_figures_says_when_they_last_updated(client, people, market, settings):
+    """REQ-DATA-LOSS-7: a screen on a fundamental metric names the date of
+    the last fundamentals update, a price-only screen names none."""
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.con.execute(
+            "INSERT INTO ingest_runs (source, kind, started_at, finished_at, status)"
+            " VALUES ('eodhd', 'fundamentals', '2020-01-02 08:00:00', '2020-01-02 08:00:00', 'ok')"
+        )
+    vic = people["vic"]["headers"]
+    figures = {"spec": {"columns": ["pe_ratio"]}, "as_of": AS_OF}
+    res = client.post("/api/screener/run", json=figures, headers=vic)
+    assert res.status_code == 200, res.text
+    assert res.json()["data_updates"] == [
+        {
+            "kind": "fundamentals",
+            "last_update_at": "2020-01-02T08:00:00Z",
+            "max_age_days": 120,
+            "stale": True,
+        }
+    ]
+    prices = {"spec": {"columns": ["return_12m"]}, "as_of": AS_OF}
+    assert client.post("/api/screener/run", json=prices, headers=vic).json()["data_updates"] == []
+
+
+def test_a_universe_on_company_figures_says_when_they_last_updated(
+    client, people, market, settings
+):
+    """REQ-DATA-LOSS-7: the universe page names the fundamentals date of a
+    rule universe on company figures, never of one on prices only."""
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.con.execute(
+            "INSERT INTO ingest_runs (source, kind, started_at, finished_at, status)"
+            " VALUES ('eodhd', 'fundamentals', ?, ?, 'ok')",
+            [datetime.now(UTC).replace(tzinfo=None)] * 2,
+        )
+    alice = people["alice"]["headers"]
+    for uid, metric in (("cheap", "pe_ratio"), ("moving", "return_3m")):
+        res = client.post(
+            "/api/screener/universes",
+            json={
+                "universe_id": uid,
+                "spec": {"filters": [{"metric": metric, "max": 50}]},
+                "refresh": False,
+            },
+            headers=alice,
+        )
+        assert res.status_code == 201, res.text
+    [update] = client.get("/api/universes/cheap", headers=alice).json()["data_updates"]
+    assert update["kind"] == "fundamentals" and update["stale"] is False
+    assert client.get("/api/universes/moving", headers=alice).json()["data_updates"] == []
+
+
 def test_saved_screens_stay_with_their_owner(client, people, market):
     alice, bob, vic = (people[n]["headers"] for n in ("alice", "bob", "vic"))
     spec = {"sort_by": "price", "limit": 1}

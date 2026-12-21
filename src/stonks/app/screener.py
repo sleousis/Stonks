@@ -41,6 +41,13 @@ from stonks.auth.principal import Principal
 from stonks.core.progress import step
 from stonks.core.text import one_line
 from stonks.core.timebox import TimeLimitExceeded, time_limit
+from stonks.ingest.data_dependencies import (
+    KINDS,
+    DataKind,
+    describe,
+    index_universe_ids,
+    kinds_for_metrics,
+)
 from stonks.logging import get_logger
 from stonks.screener import (
     ScreenResult,
@@ -369,14 +376,30 @@ class ScreenerService:
         hit = self._cache.get(spec, as_of)
         if hit is not None:
             _log.info("screener.cache_hit", as_of=as_of.isoformat())
-            return hit.model_copy(update={"cached": True})
-        return self._runs.run(
+            return self._with_data_updates(spec, hit.model_copy(update={"cached": True}))
+        result = self._runs.run(
             # a job never shares the answer of a request that gave up early
             (cache_key(spec, as_of), too_slow),
             lambda: self._measure(spec, as_of, progress, too_slow=too_slow, job=job),
             what="this screen",
             poll=job.check_cancelled if job is not None else None,
         )
+        return self._with_data_updates(spec, result)
+
+    def _with_data_updates(self, spec: ScreenSpec, result: ScreenResult) -> ScreenResult:
+        """REQ-DATA-LOSS-7: name when the fundamentals and index membership
+        it reads last updated. A busy lake leaves them out, never the result."""
+        try:
+            with self._ctx.lake() as lake:
+                kinds: set[DataKind] = set(kinds_for_metrics(result.metrics))
+                if spec.universe_id is not None and spec.universe_id in index_universe_ids(lake):
+                    kinds.add("index_membership")
+                ordered: list[DataKind] = [k for k in KINDS if k in kinds]
+                updates = describe(lake, ordered, self._ctx.settings.production.data_age)
+        except Exception as exc:
+            _log.warning("screener.data_updates_unreadable", error=str(exc))
+            return result
+        return result.model_copy(update={"data_updates": updates}) if updates else result
 
     def _measure(
         self,

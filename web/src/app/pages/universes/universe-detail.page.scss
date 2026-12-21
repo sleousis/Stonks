@@ -216,3 +216,8 @@ details.advanced:not([open]) > summary {
   gap: var(--space-2);
   min-height: 44px;
 }
+
+// REQ-DATA-LOSS-7: when the index list or company figures last updated
+.data-updates {
+  margin: var(--space-4) 0 0;
+}
