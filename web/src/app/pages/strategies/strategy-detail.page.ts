@@ -89,6 +89,7 @@ import { StageBar } from './stage-bar';
 import {
   changeActor,
   formatParam,
+  knownLimits,
   strategyDisplayName,
   strategyKindName,
   testedOver,
@@ -716,6 +717,11 @@ export class StrategyDetailPage {
       history: m.required_history_bars,
     };
   });
+
+  /** What it is not built for, from its card, premortem and approval check (REQ-STRAT-INV-5). */
+  protected readonly limits = computed(() =>
+    knownLimits(this.detail(), this.goliveReport()?.checklist),
+  );
 
   /** The lab run that put it here (REQ-STRAT-INV-4). */
   protected readonly provenance = computed(() => this.detail()?.provenance ?? null);

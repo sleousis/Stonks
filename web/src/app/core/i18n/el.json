@@ -9977,5 +9977,11 @@
   "The backtest went through at least one past market crisis, where the price history reaches one.": "Η ιστορική δοκιμή πέρασε από τουλάχιστον μία παλιά κρίση της αγοράς, όπου το ιστορικό τιμών φτάνει ως εκεί.",
   "Run the full robustness tests in Lab. They replay past market crises.": "Τρέξτε όλους τους ελέγχους αντοχής στο εργαστήριο. Ξαναπαίζουν παλιές κρίσεις της αγοράς.",
   "Test it again in Lab with a realistic fee for borrowing shares.": "Δοκιμάστε τη ξανά στο εργαστήριο με ρεαλιστική αμοιβή δανεισμού μετοχών.",
-  "its own part of the shared portfolio": "το δικό της μέρος στο κοινό χαρτοφυλάκιο"
+  "its own part of the shared portfolio": "το δικό της μέρος στο κοινό χαρτοφυλάκιο",
+  "Known limits": "Γνωστά όρια",
+  "Trades only": "Συναλλάσσεται μόνο σε",
+  "Holds for": "Κρατά θέσεις για",
+  "Where it can fail": "Πού μπορεί να αποτύχει",
+  "Needs at least": "Χρειάζεται τουλάχιστον",
+  "No limits recorded": "Δεν έχουν καταγραφεί όρια"
 }

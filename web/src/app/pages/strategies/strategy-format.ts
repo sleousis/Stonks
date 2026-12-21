@@ -1,9 +1,10 @@
 import type { StatusChangeView, StrategyProvenance, StrategyStatus } from '../../api/models';
-import { formatInstantUtc } from '../../core/format/format';
+import { formatInstantUtc, formatMoney } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { STATUS_WORDS } from '../../shared/governance-labels';
 import { periodWords } from '../../shared/strategy-figures';
 import type { VerdictLevel } from '../../shared/strategy-verdict';
+import { assetClassWords } from '../lab/lab-requests';
 
 export { shortClassName, strategyDisplayName, strategyKindName } from '../../shared/strategy-names';
 
@@ -61,4 +62,61 @@ export function utcTime(value: string): string {
 export function testedOver(p: StrategyProvenance | null | undefined): string {
   const period = periodWords(p?.tested_from, p?.tested_to);
   return period ? `${t('Backtest')}, ${period}` : t('Backtest, on past prices');
+}
+
+/** One line of a strategy's Known limits list. */
+export interface KnownLimit {
+  label: string;
+  text: string;
+  /** A measured figure, set in the mono face (the Mono Figure Rule). */
+  figure: boolean;
+}
+
+/** The parts of a strategy card the Known limits list reads. */
+export interface LimitsCard {
+  applicable_asset_classes: readonly string[];
+  metadata: { label_horizon_bars: number };
+  provenance?: { premortem?: string | null } | null;
+}
+
+/** The parts of the approval checklist the Known limits list reads. */
+export interface LimitsChecklist {
+  premortem?: string | null;
+  min_capital?: number | null;
+  currency?: string | null;
+}
+
+/**
+ * What a strategy is not built for (REQ-STRAT-INV-5, SR 11-7 model
+ * limitations): the asset classes it trades, how long it holds, where its
+ * author said it fails, and the smallest book it needs. A line is left out
+ * when nothing is recorded, so an empty list means No limits recorded.
+ */
+export function knownLimits(
+  card: LimitsCard | null | undefined,
+  checklist: LimitsChecklist | null | undefined,
+): KnownLimit[] {
+  const rows: KnownLimit[] = [];
+  const classes = card?.applicable_asset_classes ?? [];
+  if (classes.length)
+    rows.push({ label: t('Trades only'), text: assetClassWords(classes), figure: false });
+  const horizon = card?.metadata.label_horizon_bars ?? 0;
+  if (horizon > 0) {
+    rows.push({
+      label: t('Holds for'),
+      text: horizon === 1 ? t('1 period') : t('{n} periods', { n: horizon }),
+      figure: true,
+    });
+  }
+  const premortem = card?.provenance?.premortem?.trim() || checklist?.premortem?.trim() || '';
+  if (premortem) rows.push({ label: t('Where it can fail'), text: premortem, figure: false });
+  const capital = checklist?.min_capital;
+  if (typeof capital === 'number' && Number.isFinite(capital) && capital > 0) {
+    rows.push({
+      label: t('Needs at least'),
+      text: formatMoney(capital, { currency: checklist?.currency ?? null }),
+      figure: true,
+    });
+  }
+  return rows;
 }
