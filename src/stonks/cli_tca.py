@@ -6,7 +6,6 @@ sees their own portfolios."""
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
@@ -263,11 +262,17 @@ def edit_note(
 
 @app.command("note-history")
 def note_history(
-    note_id: int = typer.Argument(..., help="the note id"), user: str | None = _USER
+    note_id: int = typer.Argument(..., help="the note id"),
+    as_json: bool = JSON_FLAG,
+    user: str | None = _USER,
 ) -> None:
     """Every saved text of a note, newest first."""
     context, service = _service()
-    for v in _call(lambda: service.note_history(_who(context, user), note_id)):
+    versions = _call(lambda: service.note_history(_who(context, user), note_id))
+    if as_json:
+        print_json(versions)
+        return
+    for v in versions:
         console.print(f"version {v.version} by {v.saved_by} ({v.saved_at}): {v.note}", markup=False)
 
 
@@ -276,7 +281,7 @@ def quality(
     month: str | None = typer.Option(
         None, "--month", help="the month, like 2026-03; default: the last finished one"
     ),
-    as_json: bool = typer.Option(False, "--json", help="print JSON"),
+    as_json: bool = JSON_FLAG,
     portfolio: str | None = _PORTFOLIO,
     user: str | None = _USER,
 ) -> None:
@@ -288,7 +293,7 @@ def quality(
     last_month = datetime.now(UTC).date().replace(day=1) - timedelta(days=1)
     view = _call(lambda: service.quality(pf, month or f"{last_month:%Y-%m}"))
     if as_json:
-        typer.echo(view.model_dump_json())
+        print_json(view)
         return
     money = "real money" if view.series == "live" else "paper"
     if not view.groups:
