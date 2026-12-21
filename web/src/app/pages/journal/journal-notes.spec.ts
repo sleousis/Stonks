@@ -1,6 +1,6 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
-import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { type ComponentFixture, DeferBlockState, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
@@ -96,6 +96,11 @@ describe('JournalNotes', () => {
     await settle(fixture);
     const items = el.querySelectorAll('.jn-list > li');
     expect(items.length).toBe(2);
+    // Plain text first, then the markdown once its lazy chunk is in.
+    expect(items[0].querySelector('.jn-plain')?.textContent).toContain('190');
+    for (const block of await fixture.getDeferBlocks()) {
+      await block.render(DeferBlockState.Complete);
+    }
     expect(items[0].querySelector('strong')?.textContent).toBe('190');
     expect(items[0].textContent).toContain('Data as of');
     expect(items[0].textContent).toContain('AAPL.US close');
