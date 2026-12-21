@@ -72,6 +72,7 @@ IngestKind = Literal[
     "filings",
     "insiders",
     "holdings",
+    "facts",
     "aggregate",
     "all_intervals",
     "statement_audit",
