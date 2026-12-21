@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from stonks.app.errors import AppError
-from stonks.app.serialize import UtcDatetime
+from stonks.app.serialize import UtcDatetime, UtcText
 
 
 class Camel(BaseModel):
@@ -671,7 +671,7 @@ class CreatedObjectView(Camel):
     conversation_id: str
     conversation_title: str
     tool_call_id: str
-    created_at: str
+    created_at: UtcText
 
 
 class ToolUndoView(Camel):
