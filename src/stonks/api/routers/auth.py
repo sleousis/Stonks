@@ -333,8 +333,11 @@ class UserView(BaseModel):
     #: No sign-in and no token use for 90 days (``[auth] dormant_days``).
     dormant: bool = False
     #: Where a self-service account signed up from, in words (``Tailscale``,
-    #: ``Home network``, ``Internet``). There is no geo-IP database.
+    #: ``Home network``, ``Internet``).
     signup_place: str | None = None
+    #: The ISO 3166-1 alpha-2 country of the sign-up IP, when the server has
+    #: a geo-IP file (``[accounts] geoip_country_file``) that covers it.
+    signup_country: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
 
 
 class UserCreateRequest(_Secret):
@@ -388,6 +391,7 @@ def _user_view(info: UserAuthInfo) -> UserView:
         last_token_used_at=info.last_token_used_at,
         dormant=info.dormant,
         signup_place=info.signup_place,
+        signup_country=info.signup_country,
     )
 
 

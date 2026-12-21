@@ -48,6 +48,35 @@ def test_needs_rehash_when_parameters_change():
     assert not FAST.needs_rehash(stored)
 
 
+def test_the_server_hashes_with_the_auth_settings_costs():
+    """REQ-ACCT-OPS-3: ``[auth] password_*`` set the argon2id cost, and a
+    hash made with the library's lighter defaults is rehashed at sign-in."""
+    from stonks.auth.settings import AuthSettings
+    from stonks.config import load_settings
+
+    shipped = load_settings().auth
+    assert (
+        shipped.password_time_cost,
+        shipped.password_memory_kib,
+        shipped.password_parallelism,
+    ) == (24, 65536, 4)
+    cheap = AuthSettings(password_time_cost=2, password_memory_kib=8192, password_parallelism=1)
+    hasher = PasswordHasher.from_settings(cheap)
+    stored = hasher.hash("correct horse battery")
+    assert "$m=8192,t=2,p=1$" in stored
+    assert hasher.verify(stored, "correct horse battery")
+    assert PasswordHasher.from_settings(
+        cheap.model_copy(update={"password_time_cost": 3})
+    ).needs_rehash(stored)
+
+
+def test_a_hasher_costs_nothing_until_it_verifies_a_missing_password():
+    hasher = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+    assert hasher._dummy_hash is None
+    assert not hasher.verify(None, "correct horse battery")
+    assert hasher._dummy_hash is not None
+
+
 # ---- TOTP ------------------------------------------------------------------
 
 NOW = datetime(2026, 9, 26, 12, 0, 0, tzinfo=UTC)

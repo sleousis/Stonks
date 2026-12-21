@@ -10128,5 +10128,17 @@
   "Pick a block to change it, or add one with a lane’s Add button.": "Διαλέξτε ένα μπλοκ για να το αλλάξετε ή προσθέστε ένα με το κουμπί Προσθήκη μιας στήλης.",
   "Map size": "Μέγεθος χάρτη",
   "Map of your strategy": "Χάρτης της στρατηγικής σας",
-  "Your strategy, lane by lane": "Η στρατηγική σας, στήλη στήλη"
+  "Your strategy, lane by lane": "Η στρατηγική σας, στήλη στήλη",
+  "Profitable companies priced low against their earnings and book value.": "Κερδοφόρες εταιρείες με χαμηλή τιμή σε σχέση με τα κέρδη και τη λογιστική τους αξία.",
+  "Momentum": "Ορμή",
+  "The strongest risers of the last six months that still trade near their highs.": "Όσες ανέβηκαν περισσότερο τους τελευταίους έξι μήνες και διαπραγματεύονται ακόμη κοντά στα υψηλά τους.",
+  "High return on equity, healthy margins and modest debt.": "Υψηλή απόδοση ιδίων κεφαλαίων, υγιή περιθώρια και μέτριο χρέος.",
+  "New 52-week highs": "Νέα υψηλά 52 εβδομάδων",
+  "Closing at or within 1% of the highest close of the past year.": "Κλείσιμο στο υψηλότερο κλείσιμο του τελευταίου έτους ή έως 1% κάτω από αυτό.",
+  "Dividend income": "Εισόδημα από μερίσματα",
+  "Steady payers with a yield between 3% and 12% that still earn a profit.": "Σταθερές πληρώτριες μερισμάτων με απόδοση από 3% έως 12% που παραμένουν κερδοφόρες.",
+  "Start from one of these, or build your own below. Save it and it waits here for next time.": "Ξεκινήστε από ένα από αυτά ή φτιάξτε το δικό σας παρακάτω. Αποθηκεύστε το και θα σας περιμένει εδώ την επόμενη φορά.",
+  "Preset screens": "Έτοιμα φίλτρα",
+  "Or start from": "Ή ξεκινήστε από",
+  "Opened the {name} preset. Run it, change it, or save it as your own.": "Άνοιξε το έτοιμο φίλτρο {name}. Εκτελέστε το, αλλάξτε το ή αποθηκεύστε το ως δικό σας."
 }

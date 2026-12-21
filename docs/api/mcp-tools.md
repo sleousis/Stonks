@@ -163,6 +163,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`list_screen_alert_events`](#list_screen_alert_events) | read | no |
 | [`list_screen_alerts`](#list_screen_alerts) | read | no |
 | [`list_screen_metrics`](#list_screen_metrics) | read | no |
+| [`list_screen_presets`](#list_screen_presets) | read | no |
 | [`list_screens`](#list_screens) | read | no |
 | [`list_shadow_decisions`](#list_shadow_decisions) | read | no |
 | [`list_shadow_pnl`](#list_shadow_pnl) | read | no |
@@ -1818,6 +1819,16 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 Every metric a screen may filter or sort on: id, group (price or
 fundamental), unit and what it measures.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+No inputs.
+
+### `list_screen_presets`
+
+Named starting screens (value, momentum, quality, new 52-week
+highs, dividend income): id, name, what each looks for and its spec,
+ready for run_screen or create_screen.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 

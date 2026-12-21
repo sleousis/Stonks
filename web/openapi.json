@@ -46022,6 +46022,34 @@
         "title": "ScreenLink",
         "type": "object"
       },
+      "ScreenPresetView": {
+        "description": "A named starting screen (REQ-UNIV-SCR-21): open it, change it, save it.",
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/ScreenSpec"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "spec"
+        ],
+        "title": "ScreenPresetView",
+        "type": "object"
+      },
       "ScreenResult": {
         "properties": {
           "as_of": {
@@ -58448,6 +58476,18 @@
           },
           "role": {
             "$ref": "#/components/schemas/Role"
+          },
+          "signup_country": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signup Country"
           },
           "signup_place": {
             "anyOf": [
@@ -108561,6 +108601,87 @@
           }
         ],
         "summary": "List Metrics",
+        "tags": [
+          "screener"
+        ]
+      }
+    },
+    "/api/screener/presets": {
+      "get": {
+        "description": "Named starting screens (value, momentum, quality, new 52-week highs,\ndividend income). Each spec opens as an editable screen.",
+        "operationId": "listScreenPresets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ScreenPresetView"
+                  },
+                  "title": "Response Listscreenpresets",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Presets",
         "tags": [
           "screener"
         ]

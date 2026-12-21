@@ -32,7 +32,11 @@ from stonks.store.state import SqliteState
 
 
 def _hasher() -> PasswordHasher:
-    return PasswordHasher()
+    """The server's own costs (``[auth] password_*``), so a password set
+    here is not rehashed at the first sign-in."""
+    from stonks.config import load_settings
+
+    return PasswordHasher.from_settings(load_settings().auth)
 
 
 def _state_path(arg: str | None) -> Path:

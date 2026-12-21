@@ -198,9 +198,13 @@ def test_the_registry_section_reads_the_right_rows(tmp_path):
         "versions",
         "version",
         "version_history",
+        "artifact",
         "candidates",
     }
     assert out["seconds"] == max(out["reads"].values())
+    # A folder per strategy and one per version, each loaded against its hash.
+    assert out["artifact_folders"] == 30 * 5
+    assert len(list((tmp_path / "artifacts" / "bench_00007" / "versions").iterdir())) == 4
 
 
 def test_the_preview_section_times_a_paper_and_a_broker_book(tmp_path):
@@ -227,6 +231,8 @@ def test_the_parser_knows_the_throughput_sections():
         "registry",
         "imports",
         "books",
+        "books-large",
+        "password",
         "preview",
         "tick-full",
         "reads",
@@ -271,6 +277,35 @@ def test_the_books_section_warns_over_budget_and_never_fails(monkeypatch, capsys
     monkeypatch.setattr(benchmark, "BOOKS_READ_BUDGET", 0.0)
     assert benchmark.main(["books", "--count", "200"]) == 0
     assert "warning: insights took" in capsys.readouterr().err
+
+
+def test_the_large_books_section_times_the_journal_tax_and_behaviour_reads(tmp_path):
+    """REQ-BOOKS-PERF-3. The full 50,000 fills are timed by hand (docs/capacity.md),
+    here the section runs small: the second journal read comes from the ledger
+    cache, so one ledger is built for the whole run."""
+    out = benchmark.bench_books(
+        300, keep=tmp_path, budget=benchmark.BOOKS_LARGE_BUDGET, only=benchmark.BOOKS_LARGE_READS
+    )
+    assert list(out["seconds"]) == list(benchmark.BOOKS_LARGE_READS)
+    assert out["budget_seconds"] == 5.0 and out["over_budget"] == []
+    assert out["ledgers_built"] == 1
+    assert out["trades_closed"] > 0
+    assert benchmark.BOOKS_LARGE_FILLS == 50_000
+
+
+def test_the_password_section_times_one_hash_at_the_shipped_costs(monkeypatch):
+    """REQ-ACCT-OPS-3: floor 0.2 s, cap 0.5 s, outside warns."""
+    from stonks.config import load_settings
+
+    cheap = load_settings()
+    cheap.auth = cheap.auth.model_copy(
+        update={"password_time_cost": 1, "password_memory_kib": 8192, "password_parallelism": 1}
+    )
+    monkeypatch.setattr("stonks.config.load_settings", lambda: cheap)
+    out = benchmark.bench_password(samples=2)
+    assert (out["time_cost"], out["memory_kib"], out["parallelism"]) == (1, 8192, 1)
+    assert (out["floor_seconds"], out["cap_seconds"]) == (0.2, 0.5)
+    assert out["seconds"] < 0.2 and "under the 0.2 s floor" in out["over_budget"][0]
 
 
 # ---- the load target (REQ-OPS-PERF-11) and memory (REQ-QUAL-PERF-9) -----------------------

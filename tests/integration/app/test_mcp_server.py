@@ -216,6 +216,7 @@ READ_TOOLS = {
     "get_earnings_warnings",
     "list_event_alert_kinds",
     "list_screen_metrics",
+    "list_screen_presets",
     "run_screen",
     "list_screens",
     "get_screen",

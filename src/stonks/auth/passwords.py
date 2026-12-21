@@ -11,10 +11,13 @@ password uses :class:`PasswordPolicy`.
 from __future__ import annotations
 
 import unicodedata
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from argon2 import PasswordHasher as _Argon2
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+
+if TYPE_CHECKING:
+    from stonks.auth.settings import AuthSettings
 
 MIN_LENGTH = 12
 MAX_LENGTH = 256
@@ -99,9 +102,25 @@ class PasswordHasher:
             if v is not None
         }
         self._impl = _Argon2(**overrides)
-        # Verified when the account has no password, so a missing account
-        # costs the same time as a wrong password.
-        self._dummy = self._impl.hash("dummy password for timing")
+        self._dummy_hash: str | None = None
+
+    @classmethod
+    def from_settings(cls, settings: AuthSettings) -> PasswordHasher:
+        """The hasher of ``[auth]``'s ``password_*`` costs (REQ-ACCT-OPS-3)."""
+        return cls(
+            time_cost=settings.password_time_cost,
+            memory_cost=settings.password_memory_kib,
+            parallelism=settings.password_parallelism,
+        )
+
+    @property
+    def _dummy(self) -> str:
+        """Verified when the account has no password, so a missing account
+        costs the same time as a wrong password. Made on first use, so
+        building a hasher costs nothing."""
+        if self._dummy_hash is None:
+            self._dummy_hash = self._impl.hash("dummy password for timing")
+        return self._dummy_hash
 
     def hash(self, password: str) -> str:
         check_policy(password)

@@ -253,12 +253,14 @@ The API docs at `/docs` and `/redoc` get a looser policy, since they load Swagge
 
 | Secret | Stored as |
 |---|---|
-| Password | argon2id hash |
+| Password | argon2id hash, at the `[auth] password_*` costs (below) |
 | TOTP secret | sealed with `STONKS_SECRET_KEYS` (AES-GCM) |
 | Session id, CSRF token, API token, recovery codes | SHA-256 |
 | Passkey | only its public key and signature counter (the private key never leaves the device) |
 
 Without `STONKS_SECRET_KEYS` nobody can set up the second factor, so nobody can sign in with a password.
+
+The password hash cost is set in `[auth]`: `password_time_cost = 24`, `password_memory_kib = 65536` (64 MiB) and `password_parallelism = 4`. One hash takes 0.2 to 0.5 s on the reference PC, slow enough to make guessing costly and fast enough that sign-in never stalls (REQ-ACCT-OPS-3). The argon2 library's own defaults took about 0.06 s. A stored hash with other costs is rehashed at the person's next sign-in. `uv run python -m tools.benchmark password` times one hash on this machine and warns outside that range.
 
 ## Rotating the master key
 

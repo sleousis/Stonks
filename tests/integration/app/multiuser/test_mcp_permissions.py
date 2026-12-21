@@ -600,6 +600,7 @@ CASES: dict[str, Case] = {
     ),
     "list_event_alert_kinds": _c("GET", "/api/calendars/alert-kinds"),
     "list_screen_metrics": _c("GET", "/api/screener/metrics"),
+    "list_screen_presets": _c("GET", "/api/screener/presets"),
     "run_screen": _c("POST", "/api/screener/run", lambda i: {"screen_id": i["screen"]}),
     "list_screens": _c("GET", "/api/screener/screens"),
     "get_screen": _c(

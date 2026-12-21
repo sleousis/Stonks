@@ -376,3 +376,18 @@ def test_the_saved_screens_cap_is_a_plain_409(client, people, market, monkeypatc
     over = client.post("/api/screener/screens", json={"name": "B", "spec": {}}, headers=alice)
     assert over.status_code == 409
     assert "at most 1 saved screens" in over.json()["detail"]
+
+
+def test_preset_screens_are_listed_and_run(client, people, market):
+    """REQ-UNIV-SCR-21: named presets open as specs the run route takes."""
+    vic = people["vic"]["headers"]
+    res = client.get("/api/screener/presets", headers=vic)
+    assert res.status_code == 200, res.text
+    presets = {p["id"]: p for p in res.json()}
+    assert {"value", "momentum", "quality", "new_highs"} <= set(presets)
+    for p in presets.values():
+        assert p["name"] and p["description"]
+        ran = client.post(
+            "/api/screener/run", json={"spec": p["spec"], "as_of": AS_OF}, headers=vic
+        )
+        assert ran.status_code == 200, (p["id"], ran.text)

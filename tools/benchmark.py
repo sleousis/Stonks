@@ -15,6 +15,8 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark registry [--count 10000 --versions 100]
     uv run python -m tools.benchmark imports [--count 20000]
     uv run python -m tools.benchmark books [--count 5000]
+    uv run python -m tools.benchmark books-large [--count 50000]
+    uv run python -m tools.benchmark password
     uv run python -m tools.benchmark preview [--positions 100]
     uv run python -m tools.benchmark rules [--count 10]
     uv run python -m tools.benchmark tick-full
@@ -43,13 +45,19 @@ Sections:
 - ``tickets``: p50 and p95 seconds to approve a batch of tickets, broker
   time excluded (REQ-EXEC-TKT-17).
 - ``registry``: read times and row checks of the registry with N strategies
-  and M model versions each (REQ-STRAT-LIM-10).
+  and M model versions each, every version with its own artifact folder,
+  checked against its stored hash when loaded (REQ-STRAT-LIM-10).
 - ``imports``: seconds to preview and to commit one CSV statement of N rows,
   and to undo it, against a 10 s and a 30 s budget (REQ-BOOKS-IMP-17). Over
   budget prints a warning and still exits 0.
 - ``books``: seconds of every read behind the journal, insights, tax and
   trade cost pages for one portfolio with N fills, against a 2 s budget
   (REQ-BOOKS-X-4). Over budget prints a warning and still exits 0.
+- ``books-large``: the journal, tax and behaviour reads of one portfolio
+  with 50,000 fills against a 5 s budget, and a second journal read that
+  the ledger cache answers (REQ-BOOKS-PERF-3). Over budget warns, exit 0.
+- ``password``: seconds of one password hash at the ``[auth]`` costs,
+  against the 0.2 s floor and 0.5 s cap (REQ-ACCT-OPS-3). Outside warns.
 - ``preview``: p50 and p95 seconds of a manual order preview, on a paper
   book and at a fake broker with a simulated what-if (REQ-EXEC-MAN-19).
 - ``rules``: seconds of one backtest of each rule template over N tickers and
@@ -1116,10 +1124,33 @@ def seed_books(settings: Any, fills: int, *, end: date) -> None:
         state.con.commit()
 
 
-def bench_books(fills: int = 5000, *, keep: Path | None = None) -> dict[str, Any]:
+#: REQ-BOOKS-PERF-3: a journal, tax or behaviour read of a 50,000-fill book.
+BOOKS_LARGE_FILLS = 50_000
+BOOKS_LARGE_BUDGET = 5.0
+BOOKS_LARGE_READS = (
+    "journal_trades",
+    "journal_trades_cached",
+    "journal_calendar",
+    "journal_results",
+    "journal_mistakes",
+    "behaviour",
+    "tax_year",
+    "dividend_year",
+)
+
+
+def bench_books(
+    fills: int = 5000,
+    *,
+    keep: Path | None = None,
+    budget: float | None = None,
+    only: Sequence[str] | None = None,
+) -> dict[str, Any]:
     """Seconds of each read the books pages make, through the services the
-    API calls (REQ-BOOKS-X-4). The journal's first read pairs every fill and
-    is timed cold; the ones after it read the same pairs from memory."""
+    API calls (REQ-BOOKS-X-4), or only the reads named in ``only``. The
+    journal's first read pairs every fill and is timed cold; the second
+    (``journal_trades_cached``) is answered by the ledger cache, and the
+    ones after it read the same pairs from memory."""
     from stonks.accounts import DEFAULT_PORTFOLIO_ID as PF
     from stonks.app.books_history import BooksHistoryService
     from stonks.app.context import AppContext
@@ -1130,7 +1161,9 @@ def bench_books(fills: int = 5000, *, keep: Path | None = None) -> dict[str, Any
     from stonks.app.portfolio import PortfolioService
     from stonks.app.tax import TaxService
     from stonks.app.tca import TcaService
+    from stonks.journal.ledger_cache import LEDGERS
 
+    budget = BOOKS_READ_BUDGET if budget is None else budget
     end = datetime.now(UTC).date()
     names = tickers(BOOKS_TICKERS)
     with workdir(keep) as root:
@@ -1140,8 +1173,10 @@ def bench_books(fills: int = 5000, *, keep: Path | None = None) -> dict[str, Any
         ctx = AppContext(settings)
         insights = InsightsService(ctx, PortfolioService(ctx))
         journal, tax, tca = JournalService(ctx), TaxService(ctx), TcaService(ctx)
+        LEDGERS.clear()
         reads: dict[str, Any] = {
             "journal_trades": lambda: journal.trades(PF),
+            "journal_trades_cached": lambda: journal.trades(PF),
             "journal_calendar": lambda: journal.calendar(PF),
             "journal_results": lambda: journal.breakdown(PF, by="plan"),
             "journal_mistakes": lambda: journal.mistake_flags(PF),
@@ -1158,36 +1193,113 @@ def bench_books(fills: int = 5000, *, keep: Path | None = None) -> dict[str, Any
             "trade_journal": lambda: tca.journal(PF),
             "books_history": lambda: BooksHistoryService(ctx).list(PF, limit=50, offset=0),
         }
+        if only is not None:
+            reads = {name: reads[name] for name in only}
         seconds: dict[str, float] = {}
         results: dict[str, Any] = {}
+        builds = LEDGERS.builds
         for name, read in reads.items():
             started = time.perf_counter()
             results[name] = read()
             seconds[name] = round(time.perf_counter() - started, 3)
-        closed = results["behaviour"].trades
+        ledgers_built = LEDGERS.builds - builds
     over = [
-        f"{name} took {took:g} s, over {BOOKS_READ_BUDGET:g} s"
+        f"{name} took {took:g} s, over {budget:g} s"
         for name, took in seconds.items()
-        if took > BOOKS_READ_BUDGET
+        if took > budget
     ]
-    return {
+    out: dict[str, Any] = {
         "fills": fills,
-        "orders_costed": results["trade_costs"].groups[0].orders,
-        "trades_closed": closed,
+        "budget_seconds": budget,
         "seconds": seconds,
+        "ledgers_built": ledgers_built,
         "over_budget": over,
+    }
+    if "trade_costs" in results:
+        out["orders_costed"] = results["trade_costs"].groups[0].orders
+    if "behaviour" in results:
+        out["trades_closed"] = results["behaviour"].trades
+    return out
+
+
+def bench_books_large(fills: int = BOOKS_LARGE_FILLS) -> dict[str, Any]:
+    """REQ-BOOKS-PERF-3: the journal, tax and behaviour reads of one book of
+    ``fills`` fills against a 5 s budget."""
+    return bench_books(fills, budget=BOOKS_LARGE_BUDGET, only=BOOKS_LARGE_READS)
+
+
+# ---- password hash --------------------------------------------------------------------
+
+#: REQ-ACCT-OPS-3: one argon2 hash, costly enough and never a stall.
+PASSWORD_FLOOR = 0.2
+PASSWORD_CAP = 0.5
+
+
+def bench_password(samples: int = 5) -> dict[str, Any]:
+    """Median seconds of one password hash at the shipped ``[auth]`` costs,
+    with a warning outside 0.2 to 0.5 s."""
+    from stonks.auth.passwords import PasswordHasher
+    from stonks.config import load_settings
+
+    auth = load_settings().auth
+    hasher = PasswordHasher.from_settings(auth)
+    times = []
+    for i in range(samples):
+        started = time.perf_counter()
+        hasher.hash(f"correct horse battery {i}")
+        times.append(time.perf_counter() - started)
+    median = statistics.median(times)
+    outside = []
+    if median < PASSWORD_FLOOR:
+        outside.append(f"one hash took {median:.3f} s, under the {PASSWORD_FLOOR:g} s floor")
+    if median > PASSWORD_CAP:
+        outside.append(f"one hash took {median:.3f} s, over the {PASSWORD_CAP:g} s cap")
+    return {
+        "time_cost": auth.password_time_cost,
+        "memory_kib": auth.password_memory_kib,
+        "parallelism": auth.password_parallelism,
+        "seconds": round(median, 3),
+        "floor_seconds": PASSWORD_FLOOR,
+        "cap_seconds": PASSWORD_CAP,
+        "over_budget": outside,
     }
 
 
 # ---- registry scale -------------------------------------------------------------------
 
 
-def seed_registry(state: Any, n_strategies: int, versions: int) -> None:
+#: The fitted state each seeded model version keeps in its artifact folder:
+#: the momentum parameters :meth:`BaseStrategy.load` reads back.
+BENCH_MODEL = b'{"lookback_days": 60}\n'
+
+
+def seed_artifacts(artifacts: Path, sids: Sequence[str], versions: int) -> str | None:
+    """A bundle folder per strategy and one per model version under it
+    (``<id>/versions/v<n>``), each with the same small fitted state, so the
+    folder tree has the shape and the file count of a real store. Returns
+    the bundle hash every version stores."""
+    for sid in sids:
+        for v in range(1, versions + 1):
+            folder = artifacts / sid / "versions" / f"v{v}"
+            folder.mkdir(parents=True)
+            (folder / "params.json").write_bytes(BENCH_MODEL)
+    if not sids or not versions:
+        return None
+    from stonks.registry.integrity import bundle_sha256
+
+    return bundle_sha256(artifacts / sids[0] / "versions" / "v1")
+
+
+def seed_registry(
+    state: Any, n_strategies: int, versions: int, *, artifacts: Path | None = None
+) -> None:
     """``n_strategies`` registered strategies with ``versions`` model versions
     each (the last one live), one event per version and two status changes
-    per strategy, written in bulk."""
+    per strategy, written in bulk. With ``artifacts``, every version gets
+    its artifact folder and its stored hash."""
     stamp = "2026-09-25T12:00:00+00:00"
     sids = [f"bench_{i:05d}" for i in range(n_strategies)]
+    sha = seed_artifacts(artifacts, sids, versions) if artifacts is not None else None
     statuses = ("active", "shadow", "retired")
     with state.transaction():
         state.con.executemany(
@@ -1221,7 +1333,8 @@ def seed_registry(state: Any, n_strategies: int, versions: int) -> None:
         for sid in sids:
             state.con.executemany(
                 "INSERT INTO model_versions (strategy_id, version, artifact_path, status,"
-                " created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 'bench', ?, ?)",
+                " created_by, created_at, updated_at, artifact_sha256)"
+                " VALUES (?, ?, ?, ?, 'bench', ?, ?, ?)",
                 [
                     (
                         sid,
@@ -1230,6 +1343,7 @@ def seed_registry(state: Any, n_strategies: int, versions: int) -> None:
                         "live" if v == versions else "archived",
                         stamp,
                         stamp,
+                        sha,
                     )
                     for v in order
                 ],
@@ -1265,10 +1379,11 @@ def bench_registry(
 
     with workdir(keep) as root, SqliteState(root / "state.sqlite") as state:
         state.migrate()
+        artifacts = root / "artifacts"
         started = time.perf_counter()
-        seed_registry(state, n_strategies, versions)
+        seed_registry(state, n_strategies, versions, artifacts=artifacts)
         seed_seconds = time.perf_counter() - started
-        registry = StrategyRegistry(state, root / "artifacts")
+        registry = StrategyRegistry(state, artifacts)
         model = ModelVersionRegistry.on(registry)
         everything = timed("list_all", registry.list_all)
         assert len(everything) == n_strategies
@@ -1286,10 +1401,16 @@ def bench_registry(
             assert one.version == max(1, versions // 2)
             events = timed("version_history", lambda s=sid: model.history(s))
             assert len(events) == versions
+            # The live version's folder, checked against its stored hash.
+            loaded = timed("artifact", lambda s=sid: model.load(s, versions))
+            assert loaded.params["lookback_days"] == 60
         timed("candidates", model.candidates)
+        folders = sum(1 for _ in os.scandir(artifacts))
+        assert folders == n_strategies
     return {
         "strategies": n_strategies,
         "versions": versions,
+        "artifact_folders": folders * (versions + 1),
         "seed_seconds": round(seed_seconds, 1),
         "reads": {k: round(v, 4) for k, v in reads.items()},
         "seconds": round(max(reads.values()), 4),
@@ -1499,6 +1620,8 @@ SECTIONS = (
     "registry",
     "imports",
     "books",
+    "books-large",
+    "password",
     "preview",
     "rules",
     "tick-full",
@@ -1539,7 +1662,8 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="ingest: tickers (5000); bars: tickers (50); registry: strategies (10000); "
-        "imports: rows (20000); books: fills (5000); rules: tickers (10)",
+        "imports: rows (20000); books: fills (5000); books-large: fills (50000); "
+        "rules: tickers (10)",
     )
     return parser
 
@@ -1582,6 +1706,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     if "books" in wanted:
         report["books"] = bench_books(args.count or 5000)
         for warning in report["books"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
+    if "books-large" in wanted:
+        report["books_large"] = bench_books_large(args.count or BOOKS_LARGE_FILLS)
+        for warning in report["books_large"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
+    if "password" in wanted:
+        report["password"] = bench_password()
+        for warning in report["password"]["over_budget"]:
             print(f"warning: {warning}", file=sys.stderr)
     if "preview" in wanted:
         report["preview"] = bench_preview(args.positions)

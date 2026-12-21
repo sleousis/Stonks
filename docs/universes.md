@@ -290,6 +290,20 @@ alert_seconds = 30      # one alert's screen is cut off after this
 alert_run_seconds = 120 # the whole alert run
 ```
 
+### Preset screens
+
+The Screener offers a few named screens to start from: Value, Momentum, Quality, New 52-week highs and Dividend income (`src/stonks/screener/presets.py`). Each keeps to stocks (no funds or ETFs) that trade at least 1 million a day. Opening one fills the form as a new screen named after it. Run it as it is, change it, or save it as your own. Someone with no saved screen sees them first, with a line on what each looks for. Once screens are saved, the presets sit in a quieter row under them (REQ-UNIV-SCR-21).
+
+| Preset | Keeps | Sorted by |
+|---|---|---|
+| Value | P/E 0 to 15, P/B 0 to 3 | P/E, lowest first |
+| Momentum | 6-month return at least 10%, within 10% of the 52-week high, price at least 5 | 6-month return |
+| Quality | return on equity at least 15%, net margin at least 10%, debt to equity at most 1 | return on equity |
+| New 52-week highs | within 1% of the highest close of the past year | 3-month return |
+| Dividend income | dividend yield 3% to 12%, a positive P/E | dividend yield |
+
+A new preset is one more entry in `presets.py`, and a line of console words with its Greek in `web/src/app/pages/screener/screen-presets.ts`.
+
 ### Saved screens and universes
 
 Saved screens belong to one person, like watchlists. Another person's screen is a 404. A person keeps at most 100.
@@ -305,14 +319,15 @@ Both queue the universe refresh, so members appear when the job ends. The saved 
 
 ```bash
 uv run stonks screener metrics
+uv run stonks screener presets [--json]
 uv run stonks screener run --spec '{"sectors": ["Technology"], "sort_by": "return_12m", "limit": 20}' [--as-of YYYY-MM-DD]
 uv run stonks screener save NAME --spec JSON | list | delete ID
 uv run stonks screener run --screen ID
 uv run stonks screener universe ID (--spec JSON | --screen ID) [--mode rule|snapshot] [--start ... --end ...] [--rebalance monthly]
 ```
 
-- API: `GET /api/screener/metrics`, `POST /api/screener/run`, `POST /api/screener/size`, `POST /api/screener/jobs` with `GET /api/screener/jobs/{id}/result`, `/api/screener/screens` (list, create, get, update, delete) and `POST /api/screener/universes`.
-- MCP: `list_screen_metrics`, `run_screen`, `list_screens`, `get_screen`, `create_screen`, `update_screen`, and the guarded `save_screen_as_universe` and `delete_screen`, which need `confirm=true`.
+- API: `GET /api/screener/metrics`, `GET /api/screener/presets`, `POST /api/screener/run`, `POST /api/screener/size`, `POST /api/screener/jobs` with `GET /api/screener/jobs/{id}/result`, `/api/screener/screens` (list, create, get, update, delete) and `POST /api/screener/universes`.
+- MCP: `list_screen_metrics`, `list_screen_presets`, `run_screen`, `list_screens`, `get_screen`, `create_screen`, `update_screen`, and the guarded `save_screen_as_universe` and `delete_screen`, which need `confirm=true`.
 
 Running a screen, as a job too, needs `data.read`. Saving one needs `portfolio.manage`. Saving it as a universe needs `lab.run`.
 
