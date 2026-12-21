@@ -170,7 +170,7 @@ READS: frozenset[str] = frozenset({
     "journal playbooks", "journal labels", "options chain", "options strategies",
     "options backtest", "options covered-calls", "options stress", "options surface",
     "factors list", "factors show", "factors check", "factors values", "factors tearsheet",
-    "factors dataset", "calendars show", "calendars news", "calendars earnings-check",
+    "factors dataset", "audit filed-facts", "calendars show", "calendars news", "calendars earnings-check",
     "screener metrics", "screener run", "screener list", "screener alerts",
     "screener alert-events", "golive check", "orders preview", "orders list", "tickets list",
     "tickets show", "algos list", "algos show", "algos parents", "plan preview",
