@@ -86,4 +86,18 @@ describe('sendView', () => {
     expect(v.reason).toBe(COPY['C-QUEUE-full']);
     expect(sendView(c({ running: true, text: '', queueFull: true })).mode).toBe('stop');
   });
+
+  it('CHAT-PHONE-17, CHAT-CONV-24: offline, a failed status check does not block Send; the message waits instead', () => {
+    const v = sendView(c({ online: false, block: { reason: 'model_offline', until: T + 5000 } }));
+    expect(v.disabled).toBe(false);
+    expect(v.reason).toBeNull();
+    expect(v.note).toBe(COPY['C-SEND-4']);
+  });
+
+  it('CHAT-PHONE-17: offline, a known block such as the daily cap still holds', () => {
+    const v = sendView(
+      c({ online: false, block: { reason: 'daily_cap', until: Date.UTC(2026, 11, 5, 23, 0) } }),
+    );
+    expect(v.disabled).toBe(true);
+  });
 });
