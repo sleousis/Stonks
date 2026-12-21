@@ -112,7 +112,7 @@ from stonks.portfolio import returns as portfolio_returns
 from stonks.portfolio.explain import TickerDecision
 from stonks.portfolio.explain import explain as explain_decisions
 from stonks.portfolio.explain import mark as mark_decisions
-from stonks.portfolio.lots import LotRule, LotSettings, broker_lot_profile
+from stonks.portfolio.lots import LotRule, LotSettings, book_lot_rule, broker_lot_profile
 from stonks.portfolio.pipeline import (
     PORTFOLIO_STRATEGY,
     BookInput,
@@ -418,6 +418,16 @@ class TickSettings:
         return FillCosts(
             slippage_bps=self.slippage_bps, fee_per_trade=self.fee_per_trade, model=self.costs
         )
+
+
+def _book_lots(settings: TickSettings, broker: object) -> LotRule:
+    """The lot rule of a book. A book at a real broker also takes the
+    broker's answer per instrument, asked for the tickers it orders only,
+    whole shares where the broker gives none (REQ-LEAD-BUY-7)."""
+    rule = settings.lot_rule(external=broker is not None)
+    if broker is None:
+        return rule
+    return book_lot_rule(rule, broker)
 
 
 @dataclass(frozen=True)
@@ -1689,7 +1699,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         costs=settings.fill_costs,
         risk_context=risk_context,
         allow_short=book.spec.allow_short,
-        lots=settings.lot_rule(external=external),
+        lots=_book_lots(settings, broker if external else None),
         currency=book_currency,
     )
     candidates = None if book.legacy else set(strategy_ids)
