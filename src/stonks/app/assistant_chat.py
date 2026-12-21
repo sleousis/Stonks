@@ -39,6 +39,7 @@ from stonks.app.assistant_chat_journal import ChatJournalMixin
 from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
 from stonks.app.assistant_chat_update import ChatUpdateMixin
 from stonks.app.assistant_refs import gone_refs, mark_gone
+from stonks.app.assistant_safety import across_users, chat_halts
 from stonks.app.assistant_starters import build_starters
 from stonks.app.assistant_views import (
     AssistantResumeRequest,
@@ -562,6 +563,11 @@ class AssistantChatService(
         cfg = self.config
         with self._ctx.state() as state:
             gate = guard.gate_for(state, principal.user_id, cfg.envelope)
+            try:
+                halts = chat_halts(state, principal.user_id, datetime.now(UTC).date())
+            except Exception as exc:  # the status still answers; the gate already fails closed
+                _log.warning("assistant_chat.halts_failed", error=type(exc).__name__)
+                halts = []
         if gate.frozen_until:
             mode = "frozen"
         elif gate.research_only or not gate.order_tools:
@@ -685,6 +691,7 @@ class AssistantChatService(
             ),
             capabilities=caps,
             envelope=envelope,
+            halts=halts,
             limits=LimitsView(
                 max_file_bytes=att.max_file_bytes,
                 max_files=att.max_files,
@@ -763,6 +770,8 @@ class AssistantChatService(
         cats = catalog.categories()
         category_of = {t: c for c, (_a, tools) in cats.items() for t in tools}
         offered = catalog.offered(stored, order_tools=order_tools)
+        # a viewer is shown only what the role can run: reads (CHAT-SAFE-8)
+        viewer = self._current_principal(principal).role.value == "viewer"
         views = [
             ToolView(
                 name=i.name,
@@ -778,7 +787,7 @@ class AssistantChatService(
                 external=catalog.is_external(i.name),
             )
             for i in infos
-            if i.name not in catalog.NEVER
+            if i.name not in catalog.NEVER and (i.read_only or not viewer)
         ]
         return ToolCatalogView(
             catalog_version=version,
@@ -787,7 +796,9 @@ class AssistantChatService(
                 for c, (about, tools) in sorted(cats.items())
             ],
             tools=sorted(views, key=lambda v: v.name),
-            research_writes=[
+            research_writes=[]
+            if viewer
+            else [
                 ToolRefView(tool=t, label=catalog.label(t)) for t in sorted(catalog.RESEARCH_WRITES)
             ],
         )
@@ -1776,9 +1787,26 @@ class AssistantChatService(
             )
         )
 
+        #: The principal as stored now, and the turn once built (CHAT-SAFE-10).
+        who: list[Principal] = [principal]
+        built: list[ChatTurn] = []
+
         async def session_check() -> None:
             if not self.store.user_active(principal.user_id):
                 raise SessionRevoked()
+            now = self._current_principal(principal)
+            if now.role != who[0].role:  # a role change applies at the next tool call
+                who[0] = now
+                bridge.use_principal(now)
+                if now.role.value == "viewer" and built:
+                    built[0].input.research_only = True
+                _log.info("assistant.role_changed", user_id=principal.user_id, role=now.role.value)
+
+        user_text = ""
+        if plan.user_message_id is not None:
+            row = self.store.message(plan.user_message_id)
+            user_text = row.content if row is not None else ""
+        write_intent = catalog.write_intent(user_text)
 
         pinned: str | None = None
         pin_note = ""
@@ -1811,13 +1839,18 @@ class AssistantChatService(
         attachments = self.attachments
 
         def offered(infos: dict[str, Any], state: TurnState) -> dict[str, Any]:
-            return catalog.turn_offer(
+            out = catalog.turn_offer(
                 infos,
                 names=catalog.offered(conv_now().tool_categories, order_tools=gate.order_tools),
                 research_only=gate.research_only or conv.research_only,
                 allowed=allowed,
-                external_seen=state.external_seen,
+                # CHAT-SAFE-5: outside text locks writes unless the person's
+                # own message asked for a change
+                external_seen=state.external_seen and not write_intent,
             )
+            if who[0].role.value == "viewer":  # CHAT-SAFE-10, CHAT-SAFE-25
+                out = {n: i for n, i in out.items() if i.read_only}
+            return out
 
         def conv_now() -> Any:
             return self.store.conversation(plan.conversation_id) or conv
@@ -1825,6 +1858,12 @@ class AssistantChatService(
         limiter = guard.write_limiter(
             principal.user_id, cfg.envelope, clock=lambda: datetime.now(UTC)
         )
+
+        def cross_user(_tool: str, arguments: dict[str, Any]) -> tuple[bool, str | None]:
+            """An admin's call on another person's portfolio (CHAT-SAFE-9)."""
+            if who[0].role.value != "admin":
+                return False, None  # the REST routes refuse anyone else's book
+            return across_users(self._ctx, who[0].user_id, arguments, user_text)
 
         def write_check(tool_call_id: str, tool: str) -> str | None:
             """The envelope's write rate (a burst freezes the assistant)."""
@@ -1889,6 +1928,7 @@ class AssistantChatService(
                 research_only=conv.research_only or conv.mode == "research",
                 allowed_tools=self.store.allowed_tools(conv.id),
                 portfolio_id=pinned,
+                write_intent=write_intent,
                 resume=plan.extra.get("resume"),
                 continue_text=plan.extra.get("continue_text"),
                 notes=(*plan.extra.get("notes", ()), *self._standing_notes(plan)),
@@ -1911,8 +1951,10 @@ class AssistantChatService(
             images_for=images_for,
             suggest=suggest,
             write_check=write_check,
+            cross_user=cross_user,
             confirm_details=confirm_details,
         )
+        built.append(turn)
         return turn, bridge.aclose
 
     def _standing_notes(self, plan: TurnPlan) -> tuple[str, ...]:

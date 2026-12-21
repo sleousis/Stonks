@@ -55,6 +55,7 @@ def setup(app, client, people, settings):
 
 def _drafted(app, client, alice, model, text="Buy five UP", key="c-00000101") -> str:
     model.turns = [
+        Script(calls=(call("search_instruments", {"q": "UP"}),)),  # a resolver ticker (CHAT-SAFE-4)
         Script(
             calls=(call("draft_order", {"ticker": "UP.US", "side": "buy", "quantity": 5}, id="d1"),)
         ),
