@@ -183,6 +183,8 @@ Two known limits of the data:
 
 One S&P 500 backtest with the playbook defaults should take at most 1.5 times the classic time. `tests/unit/test_investments_swing_speed.py` is a coarse guard on the golden lake (at most 2 times).
 
+`uv run python -m tools.benchmark swing` times both on a 500 name synthetic universe and warns past 1.5 times. Before a release, run it on the release before the extension too, on the same machine, and pass that classic time as `--classic-baseline SECONDS`: the classic time may drift at most 5% above it.
+
 ## Parameters
 
 Every parameter, its playbook default and its classic value. "same" means the classic value equals the default. Eight are tuned by the lab, as before the extension; the rest keep their values unless set by hand, so a search stays small enough for the deflated Sharpe to correct.

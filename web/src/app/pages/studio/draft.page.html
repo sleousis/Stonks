@@ -315,6 +315,19 @@
                 @for (e of run.errors; track $index) {
                   <p class="error">{{ e }}</p>
                 }
+                @if (run.required_history_bars) {
+                  <span class="smoke-line">
+                    {{
+                      run.required_history_bars === 1
+                        ? ('These steps need 1 period of history before they act.' | t)
+                        : ('These steps need {n} periods of history before they act.'
+                          | t: { n: run.required_history_bars })
+                    }}
+                  </span>
+                }
+                @for (w of run.warnings; track $index) {
+                  <p class="warning">{{ w }}</p>
+                }
               } @else {
                 <span>{{ 'Fix the steps above, then check again.' | t }}</span>
               }

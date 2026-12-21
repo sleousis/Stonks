@@ -1268,6 +1268,14 @@ def _smoke_sample(
                 picks.append((float(r), ticker))
         if errors:
             break
+    needed = _required_history(strategy)
+    warnings: list[str] = []
+    if needed > _SAMPLE_BARS:  # REQ-STRAT-CAT-16: say why the check gives no signals
+        warnings.append(
+            f"The sample data has {_SAMPLE_BARS} bars, and these rules need {needed} before "
+            "they can act, so this check gives no signals. Check them on tickers with more "
+            "history."
+        )
     if not errors:
         prices = {t: float(f["close"].iloc[-1]) for t, f in frames.items()}
         try:
@@ -1287,7 +1295,8 @@ def _smoke_sample(
         evaluations=evaluations,
         signals=signals,
         errors=errors,
-        required_history_bars=_required_history(strategy),
+        required_history_bars=needed,
+        warnings=warnings,
     )
     return check, detail
 
