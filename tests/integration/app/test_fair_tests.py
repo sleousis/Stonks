@@ -338,7 +338,9 @@ def test_a_stopped_lab_run_that_scored_a_trial_keeps_its_look(services, studio, 
     def broken(*args, **kwargs):
         raise RuntimeError("stopped in the tests")
 
-    monkeypatch.setattr("stonks.lab.survival.deflated_sharpe.DeflatedSharpeTest.run", broken)
+    # a crashing survival test only fails that test (REQ-LAB-RUN-9), so the
+    # whole suite stops here, after the trials were scored
+    monkeypatch.setattr("stonks.lab.survival.base.SurvivalSuite.run", broken)
     job = studio.submit_lab_run(draft.id, DraftLabRunRequest(**WINDOW, **LAB))
     assert services.jobs.wait(job.id, timeout=120).status == "failed"
     assert studio.checks(draft.id).n_checks == 1
