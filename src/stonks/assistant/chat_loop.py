@@ -246,6 +246,8 @@ class TurnState:
     usage: dict[str, Any] | None = None
     #: The prompt tokens of the last model call (context use).
     last_prompt_tokens: int = 0
+    #: Answers the claim check flagged in this run (CHAT-OBS-16).
+    claims_flagged: int = 0
     #: Read calls of the turn and the as_of each used (CHAT-GRND-9).
     pit: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     #: The grounding check's turn columns (admin metrics), once it ran.
@@ -302,6 +304,7 @@ class ChatTurn:
         session_check: SessionCheck | None = None,
         offered: Callable[[dict[str, ToolInfo], TurnState], dict[str, ToolInfo]] | None = None,
         system_extra: str = "",
+        system_tail: str = "",
         clock: Callable[[], float] = time.monotonic,
         context_tokens: int | None = None,
         vision: bool = False,
@@ -332,6 +335,8 @@ class ChatTurn:
         self._session_check = session_check
         self._offered_fn = offered
         self._system_extra = system_extra
+        #: Per-turn values (time, pinned book) after the stable prefix (CHAT-PERF-13).
+        self._system_tail = system_tail
         self._clock = clock
         self._deadline: float | None = None
         self._calls_seen: dict[str, int] = {}
@@ -823,6 +828,7 @@ class ChatTurn:
         claim = honesty.unbacked_claim(s.text, ok, writes)
         if claim is None:
             return False
+        s.claims_flagged += 1
         _log.info(
             "assistant.unbacked_claim",
             turn_id=self.input.turn_id,
@@ -1800,6 +1806,10 @@ class ChatTurn:
             else:
                 path = path[: ids.index(first)] + path[ids.index(last) + 1 :]
                 system += SUMMARY_LATER_NOTE + text
+        if self._system_tail.strip():
+            # last: the bytes before it stay the same from turn to turn, so the
+            # model server reuses its prompt cache (CHAT-PERF-13)
+            system = system.rstrip("\n") + "\n" + self._system_tail.strip() + "\n"
         turns = _turns(
             _history(
                 path,
@@ -1813,7 +1823,7 @@ class ChatTurn:
             notes.append(ChatMessage("assistant", self.input.continue_text))
             notes.append(ChatMessage("user", "Continue exactly where you stopped."))
         fixed = estimate_tokens(system) + tools_tokens(specs)
-        reserve = self._cfg.max_tokens + (self._cfg.reasoning_budget if self.input.thinking else 0)
+        reserve = self._cfg.reserve_tokens(self.input.thinking)
         history, dropped = fit_history(
             fixed, turns, context_tokens=self._context_tokens, reserve_tokens=reserve
         )

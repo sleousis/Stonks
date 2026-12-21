@@ -1,0 +1,10 @@
+kind = "new"
+audience = "admins"
+
+[title]
+en = "Test a factor in groups, after costs"
+el = "Δοκιμάστε έναν παράγοντα σε ομάδες, μετά τα κόστη"
+
+[body]
+en = "From the command line, a rank test sorts the names into 5, 10 or 20 groups by a factor and shows each group's yearly return after trading costs. It also shows how each group did against holding every name equally and against a benchmark, for the whole period and for each half."
+el = "Από τη γραμμή εντολών, μια δοκιμή κατάταξης χωρίζει τις μετοχές σε 5, 10 ή 20 ομάδες με βάση έναν παράγοντα και δείχνει την ετήσια απόδοση κάθε ομάδας μετά τα κόστη συναλλαγών. Δείχνει επίσης πώς τα πήγε κάθε ομάδα σε σχέση με ίσα μερίδια σε όλες τις μετοχές και με έναν δείκτη αναφοράς, για όλη την περίοδο και για κάθε μισό."
