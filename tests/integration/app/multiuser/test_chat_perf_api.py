@@ -1,0 +1,165 @@
+"""Performance and local model rows over the API (CHAT-PERF-7, CHAT-PERF-8,
+CHAT-PERF-13). Scripted model and a fake Ollama server only."""
+
+from __future__ import annotations
+
+import time
+from datetime import UTC, datetime
+
+import anyio
+import pytest
+import structlog
+from structlog.testing import capture_logs
+
+from stonks.app import assistant_chat, assistant_chat_more
+from stonks.assistant.fake import FakeChatModel, Script
+from tests.integration.app.multiuser.test_assistant_chat_api import _chat, _send, _wait
+from tests.integration.app.multiuser.test_assistant_chat_extras import SKILL_MD
+from tests.unit.assistant.chat_support import FakeBridge
+
+API = "/api/assistant"
+
+
+@pytest.fixture
+def model(app, tmp_path) -> FakeChatModel:
+    services = app.state.services
+    services.context.settings.assistant.base_url = "http://model.local/v1"
+    services.context.settings.assistant.attachments.dir = tmp_path / "attachments"
+    fake = FakeChatModel()
+    services.assistant.model_factory = lambda cfg: fake
+    services.assistant.bridge_factory = lambda app, principal: FakeBridge()
+    return fake
+
+
+@pytest.fixture
+def ollama(app):
+    from tests.fakes.ollama_server import FakeOllama
+
+    services = app.state.services
+    services.context.settings.assistant.base_url = "http://ollama.lan:11434"
+    services.context.settings.assistant.model = "qwen"
+    fake = FakeOllama()
+    services.assistant_chat.transport = fake.transport()
+    services.assistant.bridge_factory = lambda app, principal: FakeBridge()
+    return fake
+
+
+# ---- CHAT-PERF-7: the Ollama version at startup -----------------------------------------
+
+
+def _check(app, monkeypatch):
+    chat = app.state.services.assistant_chat
+    with capture_logs() as logs:
+        monkeypatch.setattr(assistant_chat, "_log", structlog.get_logger(assistant_chat.__name__))
+        version = anyio.run(chat.check_server_version)
+    return version, [entry for entry in logs if entry["event"] == "assistant.ollama_version_old"]
+
+
+def test_startup_warns_when_ollama_is_older_than_the_minimum(app, ollama, monkeypatch):
+    ollama.version = "0.20.6"
+    version, warned = _check(app, monkeypatch)
+    assert version == "0.20.6"
+    assert len(warned) == 1 and warned[0]["log_level"] == "warning"
+    assert warned[0]["minimum"] == "0.32.1" and "Update Ollama" in warned[0]["detail"]
+
+
+def test_startup_is_quiet_on_a_current_ollama_and_never_raises(app, ollama, monkeypatch):
+    ollama.version = "0.40.21"
+    assert _check(app, monkeypatch) == ("0.40.21", [])
+    ollama.down = True
+    version, warned = _check(app, monkeypatch)
+    assert version is None and warned == []
+
+
+def test_the_version_check_runs_beside_the_start_and_never_holds_it(app, ollama):
+    """serve() yields at once while the read waits on a slow server."""
+    chat = app.state.services.assistant_chat
+    started: list[float] = []
+
+    async def slow_version() -> str | None:
+        await anyio.sleep(30)
+        return None
+
+    async def go():
+        chat.check_server_version = slow_version  # pyright: ignore[reportAttributeAccessIssue]
+        t0 = time.monotonic()
+        async with chat.serve():
+            started.append(time.monotonic() - t0)
+
+    anyio.run(go)
+    assert started and started[0] < 5
+
+
+# ---- CHAT-PERF-8: side work never loads a second model ----------------------------------
+
+
+def test_a_chats_title_is_written_by_the_chats_own_model(app, client, people, model):
+    """A chat on Qwen gets its title from Qwen, not the default Gemma: the
+    title never makes the server swap models behind the slot."""
+    alice = people["alice"]["headers"]
+    served: list[str] = []
+
+    def factory(cfg):
+        served.append(cfg.model_name)
+        return model
+
+    app.state.services.assistant.model_factory = factory
+    model.turns = [Script(text="Here is your cash."), Script(text="Cash overview")]
+    cid = _chat(client, alice, model="qwen")
+    tid = _send(client, alice, cid, "how much cash do I have", "c-00000001").json()["turn"]["id"]
+    _wait(app, tid)
+    end = time.monotonic() + 5
+    while time.monotonic() < end:
+        conv = client.get(f"{API}/conversations/{cid}", headers=alice).json()
+        if conv["titleSource"] == "auto":
+            break
+        time.sleep(0.05)
+    assert conv["title"] == "Cash overview"
+    assert served == ["qwen3.5:9b-q4_K_M", "qwen3.5:9b-q4_K_M"]
+
+
+def test_side_work_uses_the_model_the_slot_holds(app):
+    chat = app.state.services.assistant_chat
+
+    class Slot:
+        def snapshot(self):
+            return {"loaded": "qwen3.5:9b-q4_K_M"}
+
+    chat._managing_slot = lambda cfg: Slot()  # pyright: ignore[reportAttributeAccessIssue]
+    app.state.services.context.settings.assistant.base_url = "http://ollama.lan:11434"
+    assert chat.side_config(None).model_name == "qwen3.5:9b-q4_K_M"
+
+
+# ---- CHAT-PERF-13: a stable prompt prefix -----------------------------------------------
+
+
+def test_two_turns_share_the_prompt_prefix_and_the_time_comes_last(
+    app, client, people, model, monkeypatch
+):
+    alice = people["alice"]["headers"]
+    skill = client.post(f"{API}/skills/import", json={"text": SKILL_MD}, headers=alice).json()
+    cid = _chat(client, alice)
+    client.patch(f"{API}/conversations/{cid}", json={"skillId": skill["id"]}, headers=alice)
+    clock = [datetime(2026, 12, 16, 9, 30, tzinfo=UTC), datetime(2026, 12, 16, 9, 47, tzinfo=UTC)]
+
+    class Moving(datetime):
+        @classmethod
+        def now(cls, tz=None):  # pyright: ignore[reportIncompatibleMethodOverride]
+            # the first turn reads 09:30, every later read 09:47
+            return (clock.pop(0) if len(clock) > 1 else clock[0]).astimezone(tz)
+
+    monkeypatch.setattr(assistant_chat_more, "datetime", Moving)
+    model.turns = [Script(text="One."), Script(text="Two.")]
+    first = _send(client, alice, cid, "cash?", "c-00000001").json()["turn"]["id"]
+    _wait(app, first)
+    second = _send(client, alice, cid, "and now?", "c-00000002").json()["turn"]["id"]
+    _wait(app, second)
+    (one, tools_one, _), (two, tools_two, _) = model.requests[0], model.requests[-1]
+    a, b = one[0].content, two[0].content
+    assert "09:30" in a and "09:47" in b
+    shared = len(a[: a.index("Today is")])
+    # the system prompt, the skill body and every stable line come first
+    assert a[:shared] == b[:shared]
+    assert a.index('<skill trust="user" name="cash-check"') < a.index("Today is")
+    assert a.rstrip().endswith(".")  # the per-turn line is the last one
+    assert tools_one == tools_two

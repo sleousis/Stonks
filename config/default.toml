@@ -501,6 +501,9 @@ embargo_bars = 0
 # result. `--no-preflight` / `--strict` and the API fields override these.
 preflight = true
 strict_preflight = false           # true: every warning is an error
+# A run warns when its strategy class was already scored this many times on
+# the same validation window, which has then become in-sample (P7). 0 = off.
+window_reuse_limit = 10
 
 [lab.walk_forward]
 # Defaults for `stonks lab run --walk-forward` (CLI flags override).
@@ -1132,7 +1135,7 @@ temperature = 0.2                 # used when no profile names the model
 vision = "auto"                   # auto | true | false (same for tools, thinking)
 tools = "auto"
 thinking = "auto"
-min_ollama_version = "0.12.6"
+min_ollama_version = "0.32.1"    # Qwen3.5 and Gemma 4 tool-call fixes
 queue_cap = 10
 max_streams_per_user = 8
 deleted_retention_days = 7        # Recently deleted
