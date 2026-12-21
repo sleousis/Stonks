@@ -26,7 +26,7 @@ class RecordedFlow:
     day: date
     kind: str  # deposit | withdrawal
     amount: float  # positive
-    source: str  # manual | broker
+    source: str  # manual | broker | plan (made by a plan, REQ-LEAD-CASH-2)
     note: str | None = None
     id: int | None = None
     #: The currency the amount is in (the account currency when unknown).
@@ -48,6 +48,20 @@ class RecordedFlow:
         return self.amount if self.kind == "deposit" else -self.amount
 
 
+#: ``created_by`` of a flow a plan made: ``plan:<plan id>``.
+PLAN_ACTOR_PREFIX = "plan:"
+
+
+def plan_actor(plan_id: str) -> str:
+    """The ``created_by`` of the deposits plan ``plan_id`` makes."""
+    return f"{PLAN_ACTOR_PREFIX}{plan_id}"
+
+
+def flow_source(created_by: str | None) -> str:
+    """``plan`` for a flow a plan made, else ``manual``."""
+    return "plan" if (created_by or "").startswith(PLAN_ACTOR_PREFIX) else "manual"
+
+
 def _has_table(state: SqliteState, name: str) -> bool:
     return bool(state.sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [name]))
 
@@ -65,7 +79,8 @@ def recorded_flows(state: SqliteState, portfolio_id: str) -> list[RecordedFlow]:
     if _has_table(state, "portfolio_cash_flows"):
         for r in state.sql(
             "SELECT c.id, c.flow_date, c.kind, c.amount, c.note, c.original_amount,"
-            " c.original_currency, c.fx_rate, c.reverses_id, r.id AS reversed_by"
+            " c.original_currency, c.fx_rate, c.reverses_id, r.id AS reversed_by,"
+            " c.created_by"
             " FROM portfolio_cash_flows c"
             " LEFT JOIN portfolio_cash_flows r ON r.reverses_id = c.id"
             " WHERE c.portfolio_id = ? ORDER BY c.flow_date, c.id",
@@ -76,7 +91,7 @@ def recorded_flows(state: SqliteState, portfolio_id: str) -> list[RecordedFlow]:
                     day=date.fromisoformat(r["flow_date"]),
                     kind=r["kind"],
                     amount=float(r["amount"]),
-                    source="manual",
+                    source=flow_source(r["created_by"]),
                     note=r["note"],
                     id=int(r["id"]),
                     currency=base,
