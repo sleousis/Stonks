@@ -412,7 +412,12 @@ export class CashFlowsPage {
     {
       key: 'source',
       label: msg('From'),
-      value: (f) => (f.source === 'broker' ? t('Broker sync') : t('Recorded here')),
+      value: (f) =>
+        f.source === 'broker'
+          ? t('Broker sync')
+          : f.source === 'plan'
+            ? t('Your regular plan')
+            : t('Recorded here'),
     },
     {
       key: 'correct',
@@ -433,10 +438,10 @@ export class CashFlowsPage {
   protected readonly flowKey = (f: CashFlowView) =>
     f.id != null ? `r${f.id}` : `b${f.flow_date}${f.kind}${f.amount}`;
 
-  /** A recorded flow not corrected yet; a broker's come from the sync. */
+  /** A recorded flow (typed or made by a plan) not corrected yet; a broker's come from the sync. */
   protected readonly canReverse = (f: CashFlowView) =>
     f.id != null &&
-    f.source === 'manual' &&
+    f.source !== 'broker' &&
     f.reverses_id == null &&
     f.reversed_by == null &&
     !this.isBroker() &&
