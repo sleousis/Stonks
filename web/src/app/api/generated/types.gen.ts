@@ -12553,6 +12553,10 @@ export type LabRunView = {
      */
     run_id?: string;
     /**
+     * Search Note
+     */
+    search_note?: string | null;
+    /**
      * Start
      */
     start?: string | null;
@@ -28657,6 +28661,10 @@ export type SweepResultView = {
  */
 export type SweepRowView = {
     /**
+     * Adjusted Score
+     */
+    adjusted_score?: number | null;
+    /**
      * Best Params
      */
     best_params?: {
@@ -28679,6 +28687,14 @@ export type SweepRowView = {
      */
     n_trials_class?: number;
     /**
+     * Rank
+     */
+    rank?: number | null;
+    /**
+     * Raw Rank
+     */
+    raw_rank?: number | null;
+    /**
      * Run Id
      */
     run_id?: string;
@@ -28698,6 +28714,12 @@ export type SweepRowView = {
      * Ticker
      */
     ticker: string | null;
+    /**
+     * Validation
+     */
+    validation?: {
+        [key: string]: number;
+    };
     /**
      * Verdict
      */
