@@ -165,7 +165,11 @@ describe('PlatformPage', () => {
 
   it('keeps the log level in the address, so Back and a shared link return to it (REQ-UX-NAV-12)', async () => {
     await load(view());
-    (await nextRequest(http, '/api/platform/logs')).flush({ file: 'app', level: 'error', lines: [] });
+    (await nextRequest(http, '/api/platform/logs')).flush({
+      file: 'app',
+      level: 'error',
+      lines: [],
+    });
     await tick(5);
     fixture.detectChanges();
     Array.from(el.querySelectorAll<HTMLButtonElement>('[role=radio]'))
