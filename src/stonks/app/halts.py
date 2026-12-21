@@ -685,7 +685,9 @@ class HaltService:
                 out.append(self._stop_view(state, stop))
             return out
 
-    def _stop_strategy_parents(self, state: SqliteState, portfolio_id: str, strategy_id: str) -> None:
+    def _stop_strategy_parents(
+        self, state: SqliteState, portfolio_id: str, strategy_id: str
+    ) -> None:
         """Stop the strategy's sliced parents in the portfolio at once, so
         no further opening slice goes out. Never raises: the stop stands,
         and the ``algo_slices`` job stops them on its next pass anyway."""
