@@ -381,6 +381,7 @@ const EN = {
 
   // Feedback
   'C-FB-1': msg('What was wrong? (optional)'),
+  'C-OFF-READ': msg('Offline. This works again when the connection returns.'),
   'C-FB-1-share': msg('Share this chat for review'),
 
   // Announcements (status region, CHAT-A11Y-5)
