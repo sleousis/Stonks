@@ -17,7 +17,10 @@ working parent:
    are skipped, its working children cancelled, and it ends ``cancelled``
    with the reason ``stopped by halt`` and what it filled
    (REQ-EXEC-ALGO-10). The kill switch stops them the same way the moment
-   it is engaged (:func:`stop_parents`);
+   it is engaged (:func:`stop_parents`). A strategy stopped in the
+   portfolio (REQ-PORT-HALT-23) stops its parents that open or grow, and a
+   paused follow, which places nothing, stops every parent of its strategy
+   (:func:`stop_strategy_parents` does the first when the stop is made);
 3. sends each planned slice whose time has come, unless the book stopped
    (a paused portfolio or a disabled owner holds the slice);
 4. skips the planned slices still unsent at the window end;
@@ -70,6 +73,10 @@ SliceStatus = Literal["planned", "sent", "skipped"]
 
 #: How a parent a halt stopped starts its ``state_reason``.
 HALT_STOP_REASON = "stopped by halt"
+#: How a parent a strategy stop stopped starts its ``state_reason``.
+STRATEGY_STOP_REASON = "stopped by strategy stop"
+#: How a parent of a paused follow starts its ``state_reason``.
+PAUSED_FOLLOW_REASON = "stopped: follow paused"
 
 
 def parents_recorded(state: SqliteState) -> bool:
@@ -421,10 +428,12 @@ def _work_portfolio(
     now = clock.now()
     _reconcile_children(state, broker, portfolio_id, parents, now)
     running, stop_all, stop_buys = _halted(state, portfolio_id, clock)
+    stopped, paused = _strategy_stops(state, portfolio_id)
     sent = failed = held = skipped = 0
     for cid in parents:
         parent = parent_order(state, cid)
         why = stop_all or (None if _reduces(parent) else stop_buys)
+        why = why or _strategy_reason(parent, stopped, paused)
         if why is not None:
             held += _stop(state, broker, cid, why, clock)
             continue
@@ -500,6 +509,32 @@ def _halted(
     )
 
 
+def _strategy_stops(state: SqliteState, portfolio_id: str) -> tuple[set[str], set[str]]:
+    """(the strategies stopped in ``portfolio_id``, the strategies whose
+    follow there is paused)."""
+    from stonks.production.strategy_stops import stopped_strategies
+
+    paused = state.sql(
+        "SELECT strategy_id FROM subscriptions WHERE portfolio_id = ?"
+        " AND paused_reason IS NOT NULL",
+        [portfolio_id],
+    )
+    return stopped_strategies(state, [portfolio_id]), {str(r["strategy_id"]) for r in paused}
+
+
+def _strategy_reason(parent: Order, stopped: set[str], paused: set[str]) -> str | None:
+    """Why a strategy stop or a paused follow stops ``parent``, or ``None``.
+    A stop keeps exits going, a paused follow places nothing."""
+    sid = parent.strategy_id
+    if sid is None:
+        return None
+    if sid in paused:
+        return f"{PAUSED_FOLLOW_REASON}: {sid}"
+    if sid in stopped and not _reduces(parent):
+        return f"{STRATEGY_STOP_REASON}: {sid}"
+    return None
+
+
 def _halt_words(halts: Sequence[Any]) -> str | None:
     if not halts:
         return None
@@ -508,13 +543,14 @@ def _halt_words(halts: Sequence[Any]) -> str | None:
 
 def _stop(state: SqliteState, broker: object | None, client_id: str, why: str,
           clock: Clock) -> int:  # fmt: skip
-    """Stop one parent for a halt. Returns how many planned slices it had."""
+    """Stop one parent for a halt, a strategy stop or a paused follow.
+    Returns how many planned slices it had."""
     planned = state.sql(
         "SELECT COUNT(*) FROM algo_slices WHERE parent_client_id = ? AND status = 'planned'",
         [client_id],
     )[0][0]
     cancel_parent(state, broker, client_id, reason=why, clock=clock)
-    _log.warning("algo_slices.stopped_by_halt", client_id=client_id, reason=why)
+    _log.warning("algo_slices.parent_stopped", client_id=client_id, reason=why)
     return int(planned)
 
 
@@ -553,6 +589,37 @@ def stop_parents(
         if buys_only and _reduces(parent_order(state, cid)):
             continue
         _stop(state, broker, cid, words, clock)
+        out.append(cid)
+    return out
+
+
+def stop_strategy_parents(
+    state: SqliteState,
+    broker: object | None,
+    portfolio_id: str,
+    strategy_id: str,
+    *,
+    clock: Clock = SYSTEM_CLOCK,
+) -> list[str]:
+    """Stop the working parents of ``strategy_id`` in ``portfolio_id`` that
+    open or grow a position, now (REQ-PORT-HALT-23): its exits go on. With
+    no ``broker`` their planned slices are still skipped, and the worker
+    reconciles their children on its next pass. Returns the parents stopped."""
+    if not parents_recorded(state):
+        return []
+    marks = ",".join("?" for _ in OPEN_PARENT_STATES)
+    rows = state.sql(
+        f"SELECT client_id FROM algo_parents WHERE portfolio_id = ? AND state IN ({marks})"
+        " ORDER BY created_at, client_id",
+        [portfolio_id, *OPEN_PARENT_STATES],
+    )
+    out: list[str] = []
+    for row in rows:
+        cid = row["client_id"]
+        why = _strategy_reason(parent_order(state, cid), {strategy_id}, set())
+        if why is None:
+            continue
+        _stop(state, broker, cid, why, clock)
         out.append(cid)
     return out
 
@@ -658,6 +725,8 @@ def _portfolio_of(state: SqliteState, client_id: str) -> str:
 
 __all__ = [
     "HALT_STOP_REASON",
+    "PAUSED_FOLLOW_REASON",
+    "STRATEGY_STOP_REASON",
     "ParentView",
     "SliceRun",
     "cancel_parent",
@@ -672,5 +741,6 @@ __all__ = [
     "settle_parent",
     "start_parent",
     "stop_parents",
+    "stop_strategy_parents",
     "work_parents",
 ]

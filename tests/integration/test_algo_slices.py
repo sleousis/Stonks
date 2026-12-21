@@ -250,3 +250,75 @@ def test_work_parents_reports_a_broker_it_cannot_open(world):
 def test_nothing_to_work_is_a_no_op(world):
     assert work_parents(world.state, _open_broker(world),
                         clock=FakeClock(datetime(2026, 3, 18, tzinfo=UTC))).portfolios == ()  # fmt: skip
+
+
+# ---- a strategy stop or a paused follow (PORT5) ------------------------------------
+
+
+def _stop_bh_up(world, strategy_id: str = "bh_up"):
+    from stonks.production.strategy_stops import stop_strategy
+
+    stop_strategy(world.state, portfolio_id=world.live, strategy_id=strategy_id,
+                  user_id=world.bob.user_id, actor="user:bob", reason="done")  # fmt: skip
+
+
+def test_a_strategy_stop_stops_its_opening_parent(world):
+    """REQ-PORT-HALT-23: a strategy stopped in the portfolio sends no more
+    opening slices, and its parent ends with what it filled."""
+    ticket = _ticket_with(world, "vwap", {"end_minutes": 60, "slices": 3})
+    _submit(world, IN_WINDOW)
+    assert _work(world, OPEN + timedelta(minutes=1)).sent == 1
+    _stop_bh_up(world)
+    run = _work(world, OPEN + timedelta(minutes=30))
+    assert (run.sent, run.portfolios[0].held) == (0, 2)
+    parent = get_parent(world.state, ticket.client_id)
+    assert parent.state == "cancelled"
+    assert parent.state_reason is not None
+    assert parent.state_reason.startswith("stopped by strategy stop")
+    assert [s["status"] for s in parent.slices] == ["sent", "skipped", "skipped"]
+    assert list(world.book.orders) == [f"{ticket.client_id}.s01"]
+
+
+def test_a_stop_of_another_strategy_leaves_the_parent(world):
+    _ticket_with(world, "twap", {"end_minutes": 60, "slices": 2})
+    _submit(world, IN_WINDOW)
+    _stop_bh_up(world, "bh_down")
+    assert _work(world, OPEN + timedelta(minutes=1)).sent == 1
+
+
+def test_a_strategy_stop_keeps_an_exiting_parent(world):
+    """A strategy stop keeps its exits: a parent that closes goes on."""
+    from dataclasses import replace
+
+    from stonks.production.algo_slices import parent_order
+    from stonks.production.tickets import order_to_json
+
+    ticket = _ticket_with(world, "twap", {"end_minutes": 60, "slices": 2})
+    _submit(world, IN_WINDOW)
+    exit_ = replace(parent_order(world.state, ticket.client_id), side="sell",
+                    position_effect="close")  # fmt: skip
+    world.state.execute(
+        "UPDATE algo_parents SET side = 'sell', order_json = ? WHERE client_id = ?",
+        [order_to_json(exit_), ticket.client_id],
+    )
+    _stop_bh_up(world)
+    _work(world, OPEN + timedelta(minutes=1))
+    parent = get_parent(world.state, ticket.client_id)
+    assert parent.state_reason is None
+    assert parent.slices[0]["status"] == "sent"
+
+
+def test_a_paused_follow_stops_its_parent(world):
+    """A paused follow places nothing: its parent stops, exits included."""
+    ticket = _ticket_with(world, "twap", {"end_minutes": 60, "slices": 2})
+    _submit(world, IN_WINDOW)
+    world.state.execute(
+        "UPDATE subscriptions SET paused_reason = 'broker_error' WHERE id = ?", [world.bob_auto]
+    )
+    run = _work(world, OPEN + timedelta(minutes=1))
+    assert (run.sent, run.portfolios[0].held) == (0, 2)
+    parent = get_parent(world.state, ticket.client_id)
+    assert parent.state == "cancelled"
+    assert parent.state_reason is not None
+    assert parent.state_reason.startswith("stopped: follow paused")
+    assert world.book.orders == {}
