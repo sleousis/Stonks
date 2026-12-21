@@ -15,7 +15,7 @@ from stonks.production.live.broker_month import month_label, month_marks
 from stonks.production.live.settings import LiveSettings, ReconcileSettings
 from tests.fakes.ib_gateway import FakeIbGateway
 from tests.integration.test_live_checks import CID, PF, TUE, ib_broker
-from tests.integration.test_live_checks_cash import buy_tuesday, eod
+from tests.integration.test_live_checks_cash import TUE_EOD, buy_tuesday, eod
 
 # TUE is 2026-09-29: the first end-of-day check of October looks at September.
 OCT_EOD = datetime(2026, 10, 1, 20, 30, tzinfo=TUE.tzinfo)
@@ -58,6 +58,15 @@ def ours(exec_id, *, qty=10.0, price=200.0, commission=1.0):
     )
 
 
+def bought(state, gw, **kw):
+    """Stonks bought AAPL on Tuesday 29 September and that day's end-of-day
+    check booked the fill. Returns the broker and the execution id."""
+    broker = ib_broker(state, gw, now=TUE_EOD)
+    exec_id = buy_tuesday(state, gw, broker, **kw)
+    eod(state, broker, TUE_EOD, settings=SETTINGS)
+    return broker, exec_id
+
+
 def record_deposit(state, day="2026-09-02", amount=5000.0):
     state.execute(
         "INSERT INTO portfolio_cash_flows (portfolio_id, flow_date, kind, amount, created_at,"
@@ -67,8 +76,7 @@ def record_deposit(state, day="2026-09-02", amount=5000.0):
 
 
 def test_a_month_that_matches_is_marked_checked(state, gw):
-    broker = ib_broker(state, gw, now=OCT_EOD)
-    exec_id = buy_tuesday(state, gw, broker)
+    broker, exec_id = bought(state, gw)
     record_deposit(state)
     deposit = StatementCash(kind="deposit", amount=5000.0, date=date(2026, 9, 2))
 
@@ -90,8 +98,7 @@ def test_a_month_that_matches_is_marked_checked(state, gw):
 
 
 def test_a_month_that_differs_says_how_many_items_and_never_halts(state, gw):
-    broker = ib_broker(state, gw, now=OCT_EOD)
-    exec_id = buy_tuesday(state, gw, broker, commission=1.0)
+    broker, exec_id = bought(state, gw, commission=1.0)
     record_deposit(state)
 
     result = eod(
@@ -109,8 +116,7 @@ def test_a_month_that_differs_says_how_many_items_and_never_halts(state, gw):
 
 
 def test_a_month_is_stored_again_only_when_its_result_changes(state, gw):
-    broker = ib_broker(state, gw, now=OCT_EOD)
-    exec_id = buy_tuesday(state, gw, broker)
+    broker, exec_id = bought(state, gw)
     short = september(ours(exec_id), end=date(2026, 9, 20))
     full = september(ours(exec_id))
 
@@ -132,8 +138,7 @@ def test_a_month_is_stored_again_only_when_its_result_changes(state, gw):
 
 
 def test_the_marks_cannot_be_changed_or_deleted(state, gw):
-    broker = ib_broker(state, gw, now=OCT_EOD)
-    exec_id = buy_tuesday(state, gw, broker)
+    broker, exec_id = bought(state, gw)
     eod(state, broker, OCT_EOD, settings=SETTINGS, statements=lambda: [september(ours(exec_id))])
     with pytest.raises(sqlite3.IntegrityError, match="append-only"):
         state.execute("UPDATE broker_month_checks SET status = 'checked'")
@@ -142,8 +147,7 @@ def test_the_marks_cannot_be_changed_or_deleted(state, gw):
 
 
 def test_a_failing_month_check_never_fails_the_end_of_day_check(state, gw, monkeypatch):
-    broker = ib_broker(state, gw, now=OCT_EOD)
-    exec_id = buy_tuesday(state, gw, broker)
+    broker, exec_id = bought(state, gw)
 
     def broken(*args, **kwargs):
         raise RuntimeError("disk full")
@@ -158,8 +162,7 @@ def test_a_failing_month_check_never_fails_the_end_of_day_check(state, gw, monke
 
 
 def test_the_month_check_can_be_turned_off(state, gw):
-    broker = ib_broker(state, gw, now=OCT_EOD)
-    exec_id = buy_tuesday(state, gw, broker)
+    broker, exec_id = bought(state, gw)
     off = LiveSettings(
         reconcile=ReconcileSettings(
             compare_cash=False, compare_statement=False, monthly_check=False
@@ -179,8 +182,7 @@ def test_the_month_check_can_be_turned_off(state, gw):
 def test_the_cli_lists_the_marks(state, gw, monkeypatch):
     from stonks import cli_reconcile
 
-    broker = ib_broker(state, gw, now=OCT_EOD)
-    exec_id = buy_tuesday(state, gw, broker)
+    broker, exec_id = bought(state, gw)
     eod(state, broker, OCT_EOD, settings=SETTINGS, statements=lambda: [september(ours(exec_id))])
 
     class Kept:
@@ -194,9 +196,10 @@ def test_the_cli_lists_the_marks(state, gw, monkeypatch):
 
     monkeypatch.setattr(cli_reconcile, "_state", lambda: (None, Kept()))
 
-    out = CliRunner().invoke(cli_reconcile.app, ["months", "--portfolio", PF])
+    wide = {"COLUMNS": "200"}  # the table on one line per month
+    out = CliRunner().invoke(cli_reconcile.app, ["months", "--portfolio", PF], env=wide)
     assert out.exit_code == 0, out.output
-    assert "2026-09" in out.output and "Checked against the broker" in out.output
+    assert "2026-09" in out.output and "Checked against the broker" in out.output, out.output
 
     out = CliRunner().invoke(cli_reconcile.app, ["months", "--portfolio", PF, "--json"])
     assert out.exit_code == 0, out.output
