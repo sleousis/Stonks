@@ -234,7 +234,7 @@ def test_the_swing_section_times_classic_and_playbook(tmp_path):
 def test_the_swing_section_without_a_baseline_judges_the_ratio_only(tmp_path):
     out = benchmark.bench_swing(3, repeats=1, keep=tmp_path)
     assert out["classic_drift"] is None
-    assert all("classic" not in w or "baseline" not in w for w in out["over_budget"])
+    assert not any("baseline" in w for w in out["over_budget"])
 
 
 def test_the_parser_knows_the_throughput_sections():
