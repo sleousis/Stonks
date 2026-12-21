@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from stonks.backtest.costs import AssetClassCosts, CostModelSettings
 from stonks.backtest.engine import BacktestConfig, Backtester
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.core.protocols import Strategy
@@ -93,7 +94,17 @@ def test_forecast_uses_the_fitted_weights_and_fdm(lake):
 
 
 def test_dearer_instrument_drops_the_fast_rules(lake):
+    # Crypto 6 times dearer than equities. The real first-tier taker fee
+    # (80 bps, REQ-LEAD-COIN-1) drops every rule on this calm synthetic path.
     s = ForecastBlend({})
+    s.bind_costs(
+        CostModelSettings(
+            asset_classes={
+                "equity": AssetClassCosts(half_spread_bps=2.0, fee_bps=0.5),
+                "crypto": AssetClassCosts(half_spread_bps=5.0, fee_bps=10.0),
+            }
+        )
+    )
     s.forecast("UP.US", LAST, lake)
     s.forecast("COIN.CC", LAST, lake)
     fits = s.forecast_weight_fits()

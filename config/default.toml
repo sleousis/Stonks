@@ -414,7 +414,13 @@ fee_bps = 0.5
 
 [backtest.costs.asset_classes.crypto]
 half_spread_bps = 5.0
-fee_bps = 10.0
+# The highest first-tier taker fee among the planned crypto routes (Kraken
+# spot, 0.80%), so a low guess never makes a losing idea look good
+# (REQ-LEAD-COIN-1). To charge one route's maker, taker and minimum fees
+# instead, set fee_bps = 0.0 and commission = "crypto_exchange", and name the
+# route under [backtest.costs.commissions.crypto] (kraken, bitvavo_eur,
+# bitvavo_usdc or ibkr_crypto, from src/stonks/backtest/crypto_fees/).
+fee_bps = 80.0
 
 [backtest.costs.asset_classes.commodity]
 half_spread_bps = 3.0
@@ -436,6 +442,9 @@ fee_bps = 1.0
 # max_fraction = 0.01
 # exchange_per_share = 0.003   # taking liquidity, Reg NMS cap
 # clearing_per_share = 0.0002  # NSCC and DTC
+# [backtest.costs.commissions.crypto]
+# exchange = "kraken"      # unset: the highest planned first-tier taker fee
+# liquidity = "taker"      # or "maker" for resting limit orders
 # [backtest.costs.commissions.us_regulatory]
 # sec_rate_per_million = 27.80  # SEC Section 31 fee rate advisory
 # taf_per_share = 0.000166      # FINRA By-Laws Schedule A

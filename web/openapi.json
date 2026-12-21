@@ -7140,6 +7140,12 @@
             "title": "Commission Multiplier",
             "type": "number"
           },
+          "crypto": {
+            "$ref": "#/components/schemas/CryptoExchangeChoice",
+            "default": {
+              "liquidity": "taker"
+            }
+          },
           "ibkr_fixed": {
             "$ref": "#/components/schemas/IbkrFixedFees",
             "default": {
@@ -8875,6 +8881,9 @@
             "$ref": "#/components/schemas/CommissionSettings",
             "default": {
               "commission_multiplier": 1.0,
+              "crypto": {
+                "liquidity": "taker"
+              },
               "ibkr_fixed": {
                 "max_fraction": 0.01,
                 "minimum": 1.0,
@@ -9264,6 +9273,34 @@
           "income"
         ],
         "title": "CoveredCallsView",
+        "type": "object"
+      },
+      "CryptoExchangeChoice": {
+        "additionalProperties": false,
+        "description": "``[backtest.costs.commissions.crypto]``: the crypto route whose fees\nthe ``crypto_exchange`` schedule charges (REQ-LEAD-COIN-1).\n\n``exchange`` names a route in :mod:`stonks.backtest.crypto_fees`.\n``None`` charges the highest first-tier taker fee among the planned\nroutes. ``liquidity`` says whether fills take liquidity (market orders,\nthe simulator's fills) or add it (resting limit orders).",
+        "properties": {
+          "exchange": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange"
+          },
+          "liquidity": {
+            "default": "taker",
+            "enum": [
+              "taker",
+              "maker"
+            ],
+            "title": "Liquidity",
+            "type": "string"
+          }
+        },
+        "title": "CryptoExchangeChoice",
         "type": "object"
       },
       "CursorPage_AuditEntryView_": {
