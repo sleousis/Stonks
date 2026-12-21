@@ -821,14 +821,14 @@ class EngineProcess:
         router = self._routers[decision.book_id]
         orders = []
         owners: dict[str, str] = {}
-        attempt = getattr(router, "flatten_attempt", None)
+        attempt: Callable[[Order], Order | None] | None = getattr(router, "flatten_attempt", None)
         for gated in self._gate_halts(decision):
-            order = gated
-            if gated.strategy_id == FLATTEN_STRATEGY_ID and callable(attempt):
+            order: Order | None = gated
+            if gated.strategy_id == FLATTEN_STRATEGY_ID and attempt is not None:
                 # an unfilled or refused flatten is re-priced and sent again
                 order = attempt(gated)
-                if order is None:
-                    continue
+            if order is None:
+                continue
             self._owner[order.client_id] = order.strategy_id
             if order.strategy_id is not None and order.strategy_id not in self._registered:
                 # orders.strategy_id references the registry: a catalog
