@@ -1,7 +1,8 @@
 # The assistant chat
 
 The assistant is a chat in the console that answers from your own Stonks
-data. It runs on a model server you host (Ollama by default), reads
+data. It runs on a model server you host (Ollama by default, or
+[Strata](operations.md#strata) for mixture of experts models), reads
 through the same tools as the MCP server, and acts as you. It never places
 an order: at most it suggests one, and you approve it in Approvals.
 

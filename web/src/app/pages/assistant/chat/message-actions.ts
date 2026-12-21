@@ -1,7 +1,16 @@
-import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 
 import { plainText } from '../../../shared/markdown/marked-renderer';
 import { copyText } from '../../../shared/ui/copy-button';
+import { ConnectivityService } from '../../../core/pwa/connectivity.service';
 import { ANNOUNCER } from '../contracts';
 import { COPY } from './copy';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
@@ -19,6 +28,8 @@ export interface FeedbackChoice {
  * Actions under a finished answer (CHAT-MSG-8, CHAT-MSG-9, CHAT-FB-1): Copy,
  * Copy as Markdown, feedback, and More (answer again, copy to a new chat).
  * Always reachable by keyboard; on touch a long press on the answer opens More.
+ * Offline the answer is read-only: Copy works, the rest waits for the
+ * connection and says so (CHAT-PHONE-17).
  */
 @Component({
   imports: [TranslatePipe],
@@ -37,6 +48,7 @@ export interface FeedbackChoice {
         class="act icon"
         [attr.aria-label]="'Good answer' | t"
         [attr.aria-pressed]="rating() === 'up'"
+        [disabled]="offline()"
         (click)="rate('up')"
       >
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -54,6 +66,7 @@ export interface FeedbackChoice {
         class="act icon"
         [attr.aria-label]="'Bad answer' | t"
         [attr.aria-pressed]="rating() === 'down'"
+        [disabled]="offline()"
         (click)="rate('down')"
       >
         <svg
@@ -79,13 +92,16 @@ export interface FeedbackChoice {
     @if (more()) {
       <div class="menu" role="group" [attr.aria-label]="'More actions' | t">
         @if (canRegenerate()) {
-          <button type="button" class="act" (click)="pick('regenerate')">
+          <button type="button" class="act" [disabled]="offline()" (click)="pick('regenerate')">
             {{ 'Answer again' | t }}
           </button>
         }
-        <button type="button" class="act" (click)="pick('branch')">
+        <button type="button" class="act" [disabled]="offline()" (click)="pick('branch')">
           {{ 'Copy to a new chat' | t }}
         </button>
+        @if (offline()) {
+          <p class="off">{{ offlineText }}</p>
+        }
       </div>
     }
     @if (asking()) {
@@ -144,7 +160,17 @@ export interface FeedbackChoice {
       width: 28px;
       padding: 0;
     }
-    .act:hover,
+    .act:disabled {
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+    .off {
+      flex-basis: 100%;
+      margin: 0;
+      color: var(--muted);
+      font-size: var(--text-xs);
+    }
+    .act:hover:not(:disabled),
     .act[aria-pressed='true'] {
       background: var(--hover);
       color: var(--ink);
@@ -191,6 +217,9 @@ export class MessageActions {
   readonly feedback = output<FeedbackChoice>();
 
   private readonly announcer = inject(ANNOUNCER);
+  private readonly net = inject(ConnectivityService, { optional: true });
+  protected readonly offline = computed(() => !(this.net?.online() ?? true));
+  protected readonly offlineText = COPY['C-OFF-READ'];
   protected readonly fbLabel = COPY['C-FB-1'];
   protected readonly shareLabel = COPY['C-FB-1-share'];
   protected readonly noteId = `fb-${Math.random().toString(36).slice(2, 8)}`;
