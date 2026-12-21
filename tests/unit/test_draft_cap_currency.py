@@ -48,8 +48,7 @@ def test_a_usd_draft_is_checked_against_eur_caps_at_a_dated_rate(state, lake, ow
     row = state.sql("SELECT * FROM order_drafts WHERE id = ?", [draft.id])[0]
     assert draft.notional == pytest.approx(1000.0)  # 10 x 100 USD
     assert row["instrument_currency"] == "USD" and row["cap_currency"] == "EUR"
-    assert row["fx_rate"] == pytest.approx(0.8) and row["fx_rate_date"] == "2026-04-01"
-    assert row["converted_notional"] == pytest.approx(800.0)
+    assert row["cap_notional"] == pytest.approx(800.0)
 
 
 def test_the_cap_refusal_names_the_currency_and_the_converted_amount(
@@ -85,7 +84,7 @@ def test_a_draft_in_the_cap_currency_needs_no_rate(state, lake, owner, portfolio
     env = Envelope(max_order_notional=5000.0, cap_currency="EUR")
     draft, _ = create_draft(state, lake, _req(owner, portfolio_id), env, now=NOW)
     row = state.sql("SELECT * FROM order_drafts WHERE id = ?", [draft.id])[0]
-    assert row["fx_rate"] is None and row["converted_notional"] == pytest.approx(1000.0)
+    assert row["cap_notional"] == pytest.approx(1000.0)
     assert row["cap_currency"] == "EUR"
 
 
@@ -93,4 +92,4 @@ def test_without_caps_nothing_is_converted(state, lake, owner, portfolio_id):
     _quote_in(lake, "UP.US", "USD")
     draft, _ = create_draft(state, lake, _req(owner, portfolio_id), Envelope(), now=NOW)
     row = state.sql("SELECT * FROM order_drafts WHERE id = ?", [draft.id])[0]
-    assert row["cap_currency"] is None and row["converted_notional"] is None
+    assert row["cap_currency"] is None and row["cap_notional"] is None

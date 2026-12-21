@@ -32,6 +32,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
+from stonks.fx.rates import load_fx_rates
+from stonks.fx.units import instrument_currencies
 from stonks.logging import get_logger
 from stonks.production.prices import load_prices
 from stonks.store.lake import DuckDBLake
@@ -184,9 +186,9 @@ def create_draft(
     state.execute(
         "INSERT INTO order_drafts (id, owner_id, portfolio_id, source, conversation_id,"
         " retry_key, ticker, side, quantity, order_type, limit_price, reason, reference_price,"
-        " notional, status, created_at, expires_at, instrument_currency, cap_currency, fx_rate,"
-        " fx_rate_date, converted_notional)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)",
+        " notional, status, created_at, expires_at, instrument_currency, cap_currency,"
+        " cap_notional)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)",
         [
             draft_id,
             request.owner_id,
@@ -205,9 +207,7 @@ def create_draft(
             _iso(now),
             _iso(now + envelope.ttl),
             capped.currency if capped is not None else None,
-            envelope.cap_currency if capped is not None else None,
-            capped.rate if capped is not None else None,
-            capped.rate_day if capped is not None else None,
+            envelope.cap_currency.upper() if capped is not None and envelope.cap_currency else None,
             capped.amount if capped is not None else None,
         ],
     )
@@ -227,10 +227,6 @@ class _Capped:
 
     currency: str
     amount: float
-    #: Cap currency units per unit of ``currency``; None when they are one.
-    rate: float | None
-    #: The day of the stored rate used (ISO), None when no rate was needed.
-    rate_day: str | None
 
 
 def _in_cap_currency(
@@ -243,15 +239,12 @@ def _in_cap_currency(
     cap = envelope.cap_currency
     if cap is None or (envelope.max_order_notional is None and envelope.max_day_notional is None):
         return None
-    from stonks.fx.rates import load_fx_rates
-    from stonks.fx.units import instrument_currencies
-
     currency = instrument_currencies(lake, [ticker]).get(ticker)
     if currency is None:
         return None
     cap = cap.upper()
     if currency == cap:
-        return _Capped(currency, notional, None, None)
+        return _Capped(currency, notional)
     rates = load_fx_rates(lake, [currency, cap], end=now.date())
     rate = rates.rate(currency, cap, now.date())
     day = rates.rate_day(currency, cap, now.date())
@@ -260,12 +253,38 @@ def _in_cap_currency(
             f"no FX rate from {currency} to {cap} is stored, so the {cap} caps cannot be "
             "checked: load FX rates first"
         )
-    return _Capped(currency, notional * rate, rate, day.isoformat())
+    return _Capped(currency, notional * rate)
+
+
+def record_currencies(
+    state: SqliteState, lake: Any, draft: Draft, *, cap_currency: str | None = None
+) -> None:
+    """Store the instrument's currency, the portfolio's base currency and,
+    when they differ, the notional converted at the latest stored FX rate
+    with that rate's date (CHAT-GENUI-24). An unknown currency or a missing
+    rate leaves the conversion empty; the draft itself stands."""
+    rows = state.sql("SELECT base_currency FROM portfolios WHERE id = ?", [draft.portfolio_id])
+    base = (rows[0]["base_currency"] or "").upper() if rows else ""
+    instrument = instrument_currencies(lake, [draft.ticker]).get(draft.ticker) or base
+    rate = rate_day = converted = None
+    if instrument and base and instrument != base:
+        day = datetime.fromisoformat(draft.created_at).date()
+        fx = load_fx_rates(lake, [instrument, base], end=day)
+        rate = fx.rate(instrument, base, day)
+        found = fx.rate_day(instrument, base, day)
+        if rate is not None:
+            converted = float(draft.notional) * rate
+            rate_day = found.isoformat() if found else None
+    state.execute(
+        "UPDATE order_drafts SET instrument_currency = ?, base_currency = ?, cap_currency = ?,"
+        " fx_rate = ?, fx_rate_date = ?, converted_notional = ? WHERE id = ?",
+        [instrument or None, base or None, cap_currency, rate, rate_day, converted, draft.id],
+    )
 
 
 def _day_notional(state: SqliteState, owner_id: str, source: str, now: datetime) -> float:
     rows = state.sql(
-        "SELECT COALESCE(SUM(COALESCE(converted_notional, notional)), 0) AS n"
+        "SELECT COALESCE(SUM(COALESCE(cap_notional, notional)), 0) AS n"
         " FROM order_drafts WHERE owner_id = ?"
         " AND source = ? AND substr(created_at, 1, 10) = ? AND status IN ('pending', 'placed')",
         [owner_id, source, now.date().isoformat()],
@@ -372,6 +391,35 @@ def claim_draft(
     if not cur.rowcount:
         raise DraftRefused(f"draft {draft_id} is {draft.status}, not pending")
     return get_draft(state, owner_id, draft_id)
+
+
+def withdraw_for_conversation(
+    state: SqliteState,
+    owner_id: str,
+    conversation_id: str,
+    *,
+    actor: str,
+    note: str,
+    now: datetime | None = None,
+) -> list[str]:
+    """Withdraw the open drafts one chat made, when its owner deletes the
+    chat and chooses to discard them too (CHAT-GENUI-22). Placed, rejected
+    and expired drafts keep their status. Returns the withdrawn ids."""
+    now = now or datetime.now(UTC)
+    rows = state.sql(
+        "SELECT id FROM order_drafts WHERE owner_id = ? AND conversation_id = ?"
+        " AND status IN ('pending', 'needs_recheck')",
+        [owner_id, conversation_id],
+    )
+    ids = [str(r["id"]) for r in rows]
+    if ids:
+        state.execute(
+            "UPDATE order_drafts SET status = 'withdrawn', decided_at = ?, decided_by = ?,"
+            " decision_note = ? WHERE status IN ('pending', 'needs_recheck')"
+            f" AND id IN ({','.join('?' for _ in ids)})",
+            [_iso(now), actor, note, *ids],
+        )
+    return ids
 
 
 def mark_placed(state: SqliteState, draft_id: str, client_id: str) -> None:

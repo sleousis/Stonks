@@ -179,6 +179,8 @@ def test_a_refused_write_never_reaches_the_tool(tmp_path):
 
     h = harness(tmp_path, model, write_check=refuse)
     cid = h.conversation(categories=["alerts"])
+    # the person said "don't ask again": an alert otherwise waits (CHAT-GENUI-15)
+    h.store.allow_tool(cid, "create_price_alert")
 
     async def go():
         async with h.runtime.serve():
@@ -205,6 +207,8 @@ def test_a_failing_write_check_fails_closed(tmp_path):
 
     h = harness(tmp_path, model, write_check=broken)
     cid = h.conversation(categories=["alerts"])
+    # the person said "don't ask again": an alert otherwise waits (CHAT-GENUI-15)
+    h.store.allow_tool(cid, "create_price_alert")
 
     async def go():
         async with h.runtime.serve():

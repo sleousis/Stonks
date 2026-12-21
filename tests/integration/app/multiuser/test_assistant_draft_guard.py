@@ -171,8 +171,8 @@ def test_the_app_checks_the_caps_in_their_currency(app, people, settings, drafts
     made = drafts.create(_assistant(alice), OrderDraftCreate(**_body(pid)))
     with SqliteState(settings.state.path) as state:
         row = state.sql("SELECT * FROM order_drafts WHERE id = ?", [made.id])[0]
-    assert row["cap_currency"] == "EUR" and row["fx_rate_date"] == "2026-04-01"
-    assert row["converted_notional"] == pytest.approx(made.notional * 0.8)
+    assert row["cap_currency"] == "EUR"
+    assert row["cap_notional"] == pytest.approx(made.notional * 0.8)
     env.max_order_notional = 700.0
     with pytest.raises(ConflictError, match="EUR"):
         drafts.create(_assistant(alice), OrderDraftCreate(**_body(pid, retry_key="r2")))
