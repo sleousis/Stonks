@@ -8,11 +8,11 @@ import {
 } from '@angular/core';
 
 import { LiveService } from '../../api/live.service';
-import type { LiveRecordView, RecordPointView } from '../../api/models';
+import type { LiveRecordView, RecordEventView, RecordPointView } from '../../api/models';
 import { formatPercent } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
-import type { ChartSeries } from '../../shared/chart/chart-engine';
+import type { ChartMark, ChartSeries } from '../../shared/chart/chart-engine';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { DayPipe } from '../../shared/format.pipes';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
@@ -45,11 +45,46 @@ function points(view: readonly RecordPointView[], line: Line): { time: string; v
   return out;
 }
 
+/** The lines an event mark may sit on, first choice first. */
+const MARK_HOSTS = ['live', 'replay', 'model'] as const;
+
+/**
+ * Each event as a numbered mark on the chart (REQ-LEAD-GAP-6), numbered as
+ * the list below it. An event between sessions (a weekend deposit) sits on
+ * the next session, one after the last on the last. It goes on the person's
+ * own line, or the replay or the test book where that line has no value
+ * that session. The events of one session share one mark.
+ */
+export function eventMarks(
+  view: readonly RecordPointView[],
+  events: readonly RecordEventView[],
+): Map<string, ChartMark[]> {
+  const out = new Map<string, ChartMark[]>();
+  if (view.length === 0) return out;
+  const byKey = new Map<string, ChartMark>();
+  events.forEach((e, i) => {
+    const point = view.find((p) => p.day >= e.day) ?? view[view.length - 1];
+    const host = MARK_HOSTS.find((line) => typeof point[line] === 'number');
+    if (!host) return;
+    const key = `${host}|${point.day}`;
+    const mark = byKey.get(key);
+    if (mark) {
+      mark.text = `${mark.text}, ${i + 1}`;
+      return;
+    }
+    const added = { time: point.day, text: String(i + 1) };
+    byKey.set(key, added);
+    out.set(host, [...(out.get(host) ?? []), added]);
+  });
+  return out;
+}
+
 /**
  * The lines of the record chart, all from the same start: the person's own
  * real result (brass: real money), the replayed test, the test book and the
  * test's range. Each is told apart by colour, line style and its label in
- * the legend, never by colour alone (REQ-LEAD-GAP-2).
+ * the legend, never by colour alone (REQ-LEAD-GAP-2). Each event is a
+ * numbered mark on it.
  */
 export function recordSeries(view: LiveRecordView): ChartSeries[] {
   const lines: ChartSeries[] = [
@@ -97,7 +132,10 @@ export function recordSeries(view: LiveRecordView): ChartSeries[] {
       points: points(view.points, 'test_low'),
     },
   ];
-  return lines.filter((s) => s.points.length > 0);
+  const marks = eventMarks(view.points, view.events);
+  return lines
+    .filter((s) => s.points.length > 0)
+    .map((s) => (marks.has(s.id) ? { ...s, marks: marks.get(s.id) } : s));
 }
 
 /**

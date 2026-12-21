@@ -110,6 +110,11 @@
             <ol class="event-list">
               @for (e of v.events; track $index) {
                 <li [attr.data-kind]="e.kind">
+                  <span
+                    class="num mark"
+                    [attr.aria-label]="'Mark {n} on the chart' | t: { n: $index + 1 }"
+                    >{{ $index + 1 }}</span
+                  >
                   <span class="num when">{{ e.day | day }}</span>
                   <span class="what">
                     <strong>{{ e.title | t }}</strong>

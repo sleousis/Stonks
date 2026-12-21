@@ -8,7 +8,7 @@ import { provideApi } from '../../api/provide-api';
 import type { ChartSeries } from '../../shared/chart/chart-engine';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { nextRequest, tick } from '../../../testing/http';
-import { LiveRecordCard, phraseTone, recordSeries } from './live-record-card';
+import { LiveRecordCard, eventMarks, phraseTone, recordSeries } from './live-record-card';
 
 /** The chart, stubbed: its own spec covers drawing. */
 @Component({ selector: 'app-time-series-chart', template: 'chart' })
@@ -82,6 +82,40 @@ describe('record helpers', () => {
     expect(new Set(series.map((s) => s.label)).size).toBe(series.length);
   });
 
+  it('marks each event on the chart, numbered as the list below it', () => {
+    const live = recordSeries(RECORD).find((s) => s.id === 'live')!;
+    // the live line has no value on 2026-12-16, so its halt sits on the replay line
+    expect(live.marks).toEqual([{ time: '2026-12-15', text: '1' }]);
+    const replay = recordSeries(RECORD).find((s) => s.id === 'replay')!;
+    expect(replay.marks).toEqual([{ time: '2026-12-16', text: '2' }]);
+    expect(recordSeries(RECORD).find((s) => s.id === 'model')!.marks ?? []).toEqual([]);
+  });
+
+  it('puts an event between sessions on the next session, and one day of events on one mark', () => {
+    const points = [
+      { day: '2026-12-14', live: 1, model: 1, replay: 1 },
+      { day: '2026-12-15', live: 1.01, model: 1.01, replay: 1.01 },
+    ];
+    const events = [
+      { day: '2026-12-13', kind: 'deposit' as const, title: 'Deposit', reason: 'weekend' },
+      { day: '2026-12-15', kind: 'halt' as const, title: 'Halt', reason: 'a' },
+      { day: '2026-12-15', kind: 'manual_order' as const, title: 'Order', reason: 'b' },
+      { day: '2026-12-20', kind: 'limit' as const, title: 'Limit', reason: 'after the last' },
+    ];
+    expect(eventMarks(points, events)).toEqual(
+      new Map([
+        [
+          'live',
+          [
+            { time: '2026-12-14', text: '1' },
+            { time: '2026-12-15', text: '2, 3, 4' },
+          ],
+        ],
+      ]),
+    );
+    expect(eventMarks([], events)).toEqual(new Map());
+  });
+
   it('gives each phrase its tone', () => {
     expect(phraseTone('on_track')).toBe('positive');
     expect(phraseTone('below_test')).toBe('warn');
@@ -134,6 +168,8 @@ describe('LiveRecordCard', () => {
     const events = [...el.querySelectorAll('.event-list > li')];
     expect(events.map((li) => li.getAttribute('data-kind'))).toEqual(['amount', 'halt']);
     expect(events[1].textContent).toContain('news day');
+    // the number links each row to its mark on the chart
+    expect(events.map((li) => li.querySelector('.mark')!.textContent!.trim())).toEqual(['1', '2']);
   });
 
   it('says how far past the need a proven result is', async () => {
