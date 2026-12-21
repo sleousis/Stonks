@@ -2022,6 +2022,117 @@ def audit_filed_facts_cmd(
 
 _SAMPLE_JSON_OPT = typer.Option(None, "--json", help="write the result as JSON")
 
+_REVIEW_OUT_OPT = typer.Option(..., "--out", help="the review sheet to write (CSV)")
+_REVIEW_SHEET_ARG = typer.Argument(..., help="the filled review sheet (CSV)")
+filing_review_app = typer.Typer(
+    help="A person checks stored as-filed figures against the filings (REQ-LEAD-HIST-16)",
+    no_args_is_help=True,
+)
+audit_app.add_typer(filing_review_app, name="filing-review")
+
+
+@filing_review_app.command("draw")
+def audit_filing_review_draw_cmd(
+    out: Path = _REVIEW_OUT_OPT,
+    filings: int = typer.Option(30, "--filings", min=1, help="filings drawn"),
+    corrected: int = typer.Option(10, "--corrected", min=0, help="of them later corrected"),
+    figures: int = typer.Option(5, "--figures", min=1, help="figures per filing"),
+    seed: int | None = typer.Option(None, "--seed", help="repeat a draw"),
+    lake_path: Path | None = _LAKE_COPY_OPT,
+) -> None:
+    """Draw filings at random from the stored as-filed figures, some of them
+    later corrected, with a few figures each and a link to the filing. A
+    person reads each figure from the filing into document_value, then runs
+    `stonks audit filing-review score`. Reads the lake only."""
+    import random
+
+    from stonks.production.filing_review import draw_filings
+    from stonks.store.lake import DuckDBLake
+
+    settings = _settings()
+    lake = DuckDBLake(lake_path or settings.lake.path, read_only=True)
+    try:
+        versions = lake.get_filed_facts()
+    finally:
+        lake.close()
+    try:
+        sheet = draw_filings(
+            versions, filings=filings, corrected=corrected, figures=figures, rng=random.Random(seed)
+        )
+    except ValueError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    sheet.to_csv(out, index=False)
+    console.print(
+        f"wrote {len(sheet)} figures of {sheet['accession_number'].nunique()} filings to {out}."
+        " Fill in document_value from each filing, then score the sheet."
+    )
+
+
+@filing_review_app.command("score")
+def audit_filing_review_score_cmd(
+    sheet_path: Path = _REVIEW_SHEET_ARG,
+    required: int = typer.Option(150, "--required", min=1, help="figures that must be read"),
+    allowed_misses: int = typer.Option(2, "--allowed-misses", min=0, help="misses allowed"),
+    tickers: str | None = typer.Option(
+        None, "--tickers", help="companies for the vendor share, default every company filed"
+    ),
+    lake_path: Path | None = _LAKE_COPY_OPT,
+    json_path: Path | None = _SAMPLE_JSON_OPT,
+) -> None:
+    """Tally a filled review sheet against the filings (148 of 150 must
+    match by default) and report what share of as-filed values the data
+    vendor now reports otherwise. Exits 1 while the review fails or is not
+    finished. Reads the lake only."""
+    import json
+
+    import pandas as pd
+
+    from stonks.production.filing_review import (
+        score_review,
+        vendor_difference,
+        vendor_statement_values,
+    )
+    from stonks.store.lake import DuckDBLake
+
+    score = score_review(pd.read_csv(sheet_path), required=required, allowed_misses=allowed_misses)
+    settings = _settings()
+    lake = DuckDBLake(lake_path or settings.lake.path, read_only=True)
+    try:
+        names = _parse_tickers(tickers) if tickers else None
+        versions = lake.get_filed_facts(names)
+        covered = sorted({str(t) for t in versions["ticker"]})
+        vendor = vendor_difference(versions, vendor_statement_values(lake, covered))
+    finally:
+        lake.close()
+    if json_path is not None:
+        payload = {"review": score.to_dict(), "vendor": vendor.to_dict()}
+        json_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    colour = "green" if score.passed else "red"
+    state = "passes" if score.passed else ("fails" if score.complete else "is not finished")
+    console.print(
+        f"review [{colour}]{state}[/{colour}]: {score.matched} of {score.checked} read figures"
+        f" match, {required} must be read and at most {allowed_misses} may differ"
+    )
+    for miss in score.misses[:20]:
+        console.print(
+            f"  {miss['ticker']} {miss['line_item']} {miss['period_end']}"
+            f" ({miss['accession_number']}): stored {miss['stored']:.6g},"
+            f" filing {miss['document']:.6g}"
+        )
+    if vendor.share is None:
+        console.print("vendor: no as-filed value is also in the vendor's statements")
+    else:
+        console.print(
+            f"vendor: {vendor.differ} of {vendor.compared} as-filed values"
+            f" ({vendor.share:.1%}, {vendor.companies} companies) differ from the vendor's"
+            " current figures. That share is what storing figures as filed adds."
+        )
+        if vendor.share < 0.01:
+            console.print("vendor: the share is small, so figures as filed change little here")
+    if not score.passed:
+        raise typer.Exit(code=1)
+
 
 @audit_app.command("sample-check")
 def audit_sample_check_cmd(

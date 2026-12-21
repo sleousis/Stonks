@@ -75,6 +75,17 @@ uv run stonks audit filed-facts --data-set 2026q3.zip --misses-csv misses.csv
 
 It reads the lake only, so point `--lake` at a backup copy while the app runs. For each stored figure whose filing is in the data set, it looks for the same element, unit, period end and length. A figure matches within 0.5%. The command exits 1 below 99% and lists the misses.
 
+### Review against the filings
+
+The load check compares stored figures with data sets built from the same filings, so it proves the loading and not the data. The filing review asks a person (REQ-LEAD-HIST-16):
+
+```bash
+uv run stonks audit filing-review draw --out review.csv [--filings 30 --corrected 10 --figures 5 --seed 7]
+uv run stonks audit filing-review score review.csv [--required 150 --allowed-misses 2 --json review.json]
+```
+
+`draw` picks filings at random, 10 of them later corrected, with five figures each as that filing reported them and a link to the filing on EDGAR. A person opens each filing and types the figure they read into `document_value`. `score` tallies the sheet: at least 148 of 150 figures must match within 0.5%, and it exits 1 while the review fails or is not finished. It also reports what share of the first filed values the data vendor's statements now report otherwise (more than 0.1% apart). That share is what storing figures as filed adds over a source that fills values back. If it is small, it says so.
+
 ### Sample check against a second source
 
 ```bash

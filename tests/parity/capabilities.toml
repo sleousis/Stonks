@@ -241,6 +241,15 @@ cli = "stonks audit sample-check"
 mcp = { limited = "an operator check of stored history: the monthly job alerts the admins and the shell shows each miss" }
 
 [[capability]]
+id = "filed_facts.review"
+domain = "data"
+title = "A person checks stored as-filed figures against the filings, and the share the vendor reports otherwise (REQ-LEAD-HIST-16)"
+routes = []
+console = { limited = "an operator review sheet a person fills in from the filings" }
+cli = ["stonks audit filing-review draw", "stonks audit filing-review score"]
+mcp = { limited = "an operator review sheet a person fills in from the filings" }
+
+[[capability]]
 id = "history.sample_check_run"
 domain = "data"
 title = "Run the monthly sample check of stored history now and store both match rates"
