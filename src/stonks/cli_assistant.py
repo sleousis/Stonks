@@ -38,7 +38,7 @@ def evaluate(
     shared: bool = typer.Option(
         True,
         "--shared/--no-shared",
-        help="also run the answers an admin promoted from shared reviews",
+        help="also run the answers an admin added from shared reviews",
     ),
 ) -> None:
     """Run the eval set: reading a portfolio, resolving a ticker before a
