@@ -42,6 +42,7 @@ NOT_A_LIST = {
     "factors dataset": "writes a data file",
     "tax pack": "writes a ZIP",
     "backup check-restore": "a check with an exit code",
+    "audit filed-facts": "a check with an exit code",
     "backup offsite keygen": "prints one key",
 }
 

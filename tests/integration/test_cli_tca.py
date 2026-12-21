@@ -3,6 +3,8 @@ the benchmark refresh."""
 
 from __future__ import annotations
 
+import json
+
 import pandas as pd
 import pytest
 from typer.testing import CliRunner
@@ -143,7 +145,8 @@ def test_quality_by_order_type(runner, workdir):
     assert shown.exit_code == 0, shown.output
     assert "execution quality" in shown.output
     as_json = runner.invoke(app, ["tca", "quality", "--month", row["month"], "--json"])
-    assert '"key":"market"' in as_json.output
+    assert as_json.exit_code == 0, as_json.output
+    assert [g["key"] for g in json.loads(as_json.output)["groups"]] == ["market"]
     empty = runner.invoke(app, ["tca", "quality", "--month", "2020-01"])
     assert "no paper orders to measure in 2020-01" in empty.output
     wrong = runner.invoke(app, ["tca", "quality", "--month", "2020"])
