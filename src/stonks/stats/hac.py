@@ -7,7 +7,6 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.stats import norm
 
 
 def default_lags(t: int) -> int:
@@ -58,4 +57,6 @@ def hac_mean_test(x: np.ndarray, lags: int | None = None) -> MeanTest:
     mean = float(v.mean())
     flat = 0.0 if mean == 0 else math.copysign(math.inf, mean)
     t = mean / se if se > 0 else flat
+    from scipy.stats import norm  # here, not at import: scipy is slow to load
+
     return MeanTest(n=int(v.size), mean=mean, se=se, t_stat=t, p_below=float(norm.cdf(t)))
