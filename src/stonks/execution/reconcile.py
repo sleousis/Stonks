@@ -340,8 +340,8 @@ def _has_state(state: SqliteState) -> bool:
 def _reject_never_received(state: SqliteState, client_id: str, now: datetime) -> bool:
     # pending, submitted, accepted and unknown may become rejected: the
     # broker never had it. A pending cancel is left for the next check, and
-    # so is a row written a moment ago or one whose portfolio has a send in
-    # flight elsewhere: the broker may not list that order yet.
+    # so is a pending row written a moment ago or one whose portfolio has a
+    # send in flight elsewhere: the broker may not list that order yet.
     if _maybe_in_flight(state, client_id, now):
         return False
     with_state = _has_state(state)
@@ -368,11 +368,16 @@ def _maybe_in_flight(state: SqliteState, client_id: str, now: datetime) -> bool:
     from stonks.production.send_lock import sending_elsewhere
 
     cols = ledger_columns(state, "orders")
-    pick = "updated_at, portfolio_id" if "portfolio_id" in cols else "updated_at"
-    rows = state.sql(f"SELECT {pick} FROM orders WHERE client_id = ?", [client_id])
+    pick = ["updated_at"]
+    pick += [c for c in ("portfolio_id", "state") if c in cols]
+    rows = state.sql(f"SELECT {', '.join(pick)} FROM orders WHERE client_id = ?", [client_id])
     if not rows:
         return False
     row = rows[0]
+    if "state" in cols and row["state"] not in (None, "pending"):
+        # only a row written before its send may still be on its way: a
+        # submit that timed out (unknown) has ended
+        return False
     try:
         written = datetime.fromisoformat(str(row["updated_at"]))
     except ValueError:

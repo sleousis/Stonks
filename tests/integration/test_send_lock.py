@@ -5,9 +5,9 @@ all, and the downtime recovery that asks the official record first."""
 from __future__ import annotations
 
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
-
-import pytest
 
 from stonks.execution.brokers.base import Execution
 from stonks.execution.reconcile import (
@@ -32,21 +32,43 @@ def _pending(state, client_id, *, updated_at=LONG_AGO):
     )
 
 
+@contextmanager
+def held_elsewhere(path, portfolio_id: str = PF) -> Iterator[None]:
+    """Another thread (another pass, or the kill switch) holds the lock."""
+    taken, done = threading.Event(), threading.Event()
+
+    def hold() -> None:
+        db = SqliteState(path)
+        try:
+            with locks.send_lock(db, portfolio_id) as ok:
+                assert ok
+                taken.set()
+                done.wait(10)
+        finally:
+            db.close()
+
+    t = threading.Thread(target=hold)
+    t.start()
+    assert taken.wait(5)
+    try:
+        yield
+    finally:
+        done.set()
+        t.join()
+
+
 # ---- the lock ----------------------------------------------------------------------
 
 
 def test_a_second_taker_waits_then_gives_up(state, tmp_path):
-    with locks.send_lock(state, PF) as first:
-        assert first
-        other = SqliteState(tmp_path / "state.sqlite")
-        try:
-            with locks.send_lock(other, PF, wait=0.2) as second:
-                assert not second
-            assert locks.sending_elsewhere(other, PF)
-        finally:
-            other.close()
-        assert not locks.sending_elsewhere(state, PF)  # our own lease
+    with held_elsewhere(tmp_path / "state.sqlite"):
+        with locks.send_lock(state, PF, wait=0.2) as second:
+            assert not second
+        assert locks.sending_elsewhere(state, PF)
     assert not locks.sending_elsewhere(state, PF)
+    with locks.send_lock(state, PF) as mine:
+        assert mine
+        assert not locks.sending_elsewhere(state, PF)  # our own lease
 
 
 def test_the_lock_is_reentrant_and_per_portfolio(state):
@@ -99,13 +121,9 @@ def test_a_fresh_pending_row_is_not_rejected_within_the_grace(state):
 
 def test_a_pending_row_is_not_rejected_while_another_holder_sends(state, tmp_path):
     _pending(state, "inflight")
-    other = SqliteState(tmp_path / "state.sqlite")
-    try:
-        with locks.send_lock(other, PF):
-            reconcile_orders(FakeStateBroker(), state)
-            assert order_row(state, "inflight")["status"] == "pending"
-    finally:
-        other.close()
+    with held_elsewhere(tmp_path / "state.sqlite"):
+        reconcile_orders(FakeStateBroker(), state)
+        assert order_row(state, "inflight")["status"] == "pending"
     reconcile_orders(FakeStateBroker(), state)
     assert order_row(state, "inflight")["status"] == "rejected"
 
@@ -129,9 +147,9 @@ def test_a_real_rejection_never_comes_back(state):
     )
     broker = FakeStateBroker()
     broker.set("refused", "pending", 0.0, None)
-    with pytest.raises(ValueError):
-        reconcile_order(broker, state, "refused", reject_unknown=False)
-    assert order_row(state, "refused")["status"] == "rejected"
+    reconcile_order(broker, state, "refused", reject_unknown=False)
+    row = order_row(state, "refused")
+    assert (row["status"], row["status_reason"]) == ("rejected", "no margin")
 
 
 # ---- downtime recovery asks the official record first (finding 172) ----------------

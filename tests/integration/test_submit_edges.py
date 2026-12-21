@@ -232,17 +232,12 @@ def test_a_kill_switch_pressed_during_the_pass_holds_what_is_still_to_go(world):
     assert ticket(world).status == "approved" and world.book.orders == {}
 
 
-def test_a_second_pass_for_the_same_portfolio_sends_nothing(world, tmp_path):
-    from stonks.production.send_lock import send_lock
+def test_a_second_pass_for_the_same_portfolio_sends_nothing(world):
     from stonks.production.submit import BUSY_REASON
-    from stonks.store.state import SqliteState
+    from tests.integration.test_send_lock import held_elsewhere
 
-    other = SqliteState(world.state.path)
-    try:
-        with send_lock(other, world.live):
-            result = submit(world)
-    finally:
-        other.close()
+    with held_elsewhere(world.state.path, world.live):
+        result = submit(world)
     [pf] = result.portfolios
     assert (pf.status, pf.sent, pf.reason) == ("skipped", 0, BUSY_REASON)
     assert ticket(world).status == "approved" and world.book.orders == {}
