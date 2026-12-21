@@ -33,6 +33,7 @@ from typing import Any, Literal
 
 from tools.benchmark_gate import calibrate, machine_key
 
+REPO = Path(__file__).resolve().parents[1]
 DEFAULT_BASELINE = Path(__file__).with_name("release_bench_baseline.json")
 #: More than this many times the baseline warns (20 % worse).
 LIMIT = 1.2
@@ -129,7 +130,7 @@ def compare(
 
 def run_benchmark(out: Path) -> None:
     """``python -m tools.benchmark all --out OUT`` in this checkout."""
-    subprocess.run([*COMMAND, str(out)], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([*COMMAND, str(out)], check=True, cwd=REPO, stdout=subprocess.DEVNULL)
 
 
 def _load(path: Path) -> dict[str, Any]:

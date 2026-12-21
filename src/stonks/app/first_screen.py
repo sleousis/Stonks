@@ -54,6 +54,8 @@ _READS: tuple[str, ...] = (
     "/api/jobs?status=queued&limit=50",
     "/api/jobs?status=running&limit=50",
     "/api/deploys/version",
+    # the footer's data provider (REQ-QUAL-COMP-4)
+    "/api/sources",
     "/api/market/breadth",
     "/api/status/outages",
     "/api/whats-new/unseen",

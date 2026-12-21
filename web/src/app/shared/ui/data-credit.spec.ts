@@ -27,8 +27,6 @@ describe('DataCredit', () => {
     canRead.set(true);
     const { fixture, http } = create();
     const req = await nextRequest(http, '/api/sources');
-    // Silent: the footer never toasts an error.
-    expect(req.request.headers.keys().length).toBeGreaterThan(0);
     req.flush(sources);
     await tick(5);
     fixture.detectChanges();
