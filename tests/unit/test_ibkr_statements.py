@@ -52,7 +52,7 @@ def test_a_flex_statement_maps_to_a_broker_statement():
         currency="USD",
         symbol="AAPL",
     )
-    assert (deposit.kind, deposit.amount, deposit.symbol) == ("other", 5000.0, None)
+    assert (deposit.kind, deposit.amount, deposit.symbol) == ("deposit", 5000.0, None)
 
 
 def test_a_trade_without_proceeds_uses_quantity_times_price():

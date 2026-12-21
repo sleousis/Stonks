@@ -93,7 +93,7 @@ uv run stonks halts list [--all]
 uv run stonks halts kill --scope global|user|portfolio [--portfolio ID] [--buys-only] --reason "..."
 uv run stonks halts resume ID --reason "..."   # asks you to type RESUME TRADING when it covers real money
 uv run stonks halts clear ID --reason "..."    # circuit-breaker or operational halt
-uv run stonks reconcile list [--portfolio ID] | show ID | run --portfolio ID [--kind adhoc|sod|submit|eod]   # broker vs ledger drift
+uv run stonks reconcile list [--portfolio ID] | show ID | run --portfolio ID [--kind adhoc|sod|submit|eod] | months --portfolio ID   # broker vs ledger drift, months checked against the statement
 uv run stonks halts drill [--json-out F --portfolio ID --no-record]   # kill switch dry run: scratch state, simulated broker, run recorded for the stage gates
 uv run stonks live soak-report --portfolio ID [--days 20 --strict]   # paper soak summary
 uv run stonks live reconcile --portfolio ID    # sync open orders with the broker now (read only)
