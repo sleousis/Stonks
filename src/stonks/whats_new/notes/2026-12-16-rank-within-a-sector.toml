@@ -1,0 +1,10 @@
+kind = "new"
+link = "/lab"
+
+[title]
+en = "Compare a stock with its own sector"
+el = "Συγκρίνετε μια μετοχή με τον κλάδο της"
+
+[body]
+en = "A factor formula can now rank each stock against its own sector or against stocks of a similar size, not only against the whole list. A group with fewer than 10 stocks uses the whole list instead. You can also leave out the stocks that fail a condition."
+el = "Ένας τύπος παράγοντα μπορεί πλέον να κατατάσσει κάθε μετοχή μέσα στον κλάδο της ή ανάμεσα σε μετοχές παρόμοιου μεγέθους, όχι μόνο σε όλη τη λίστα. Μια ομάδα με λιγότερες από 10 μετοχές χρησιμοποιεί όλη τη λίστα. Μπορείτε επίσης να αφήσετε έξω τις μετοχές που δεν περνούν μια συνθήκη."
