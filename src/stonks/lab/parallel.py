@@ -109,12 +109,13 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.core.cancel import checkpoint as job_checkpoint
 from stonks.core.progress import WorkerMessage, WorkerReporter, current, step, tracking
 from stonks.core.protocols import Strategy
 from stonks.lab.lake_copy import copy_universe_lake
+from stonks.lab.parallel_settings import MAX_AUTO_WORKERS as MAX_AUTO_WORKERS
+from stonks.lab.parallel_settings import ParallelSettings as ParallelSettings
 from stonks.lab.scratch_lake import ScratchLake
 from stonks.logging import get_logger
 from stonks.store.bars import ParquetBarStore, bars_relation
@@ -125,10 +126,6 @@ _log = get_logger("stonks.lab.parallel")
 
 MAX_WORKERS_ENV = "STONKS_LAB_MAX_WORKERS"
 
-#: Cap on ``ParallelSettings(max_workers=0)``: past this, process start-up
-#: and snapshot opening cost more than the extra workers bring.
-MAX_AUTO_WORKERS = 32
-
 #: Thread-count variables pinned in workers (unless already set).
 _THREAD_ENV = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS")
 
@@ -138,43 +135,6 @@ _WORKER_STATE: Any = None
 _IN_WORKER = False
 #: The running lab run's worker cap (``None`` outside a capped run).
 _RUN_MAX_WORKERS: ContextVar[int | None] = ContextVar("stonks_lab_run_max_workers", default=None)
-
-
-class ParallelSettings(BaseModel):
-    """How lab work spreads over processes (``[lab.parallel]``)."""
-
-    model_config = ConfigDict(frozen=True)
-
-    #: Worker processes; 0 means every core (:func:`default_max_workers`,
-    #: capped at :data:`MAX_AUTO_WORKERS`), 1 runs in-process.
-    max_workers: int = Field(default=0, ge=0)
-    #: BLAS/OpenMP threads per worker.
-    blas_threads: int = Field(default=1, ge=1)
-    #: Peak memory of one worker in GB. Above 0 the pool starts at most the
-    #: workers that fit in the machine's memory less ``memory_reserve_gb``
-    #: (at least one); 0 (the default) turns the memory cap off.
-    worker_memory_gb: float = Field(default=0.0, ge=0.0)
-    #: Memory kept for the app, the OS and the parent process, in GB.
-    memory_reserve_gb: float = Field(default=8.0, ge=0.0)
-
-    def resolved_workers(self) -> int:
-        if self.max_workers == 0:
-            workers = min(MAX_AUTO_WORKERS, resolve_max_workers(None))
-        else:
-            workers = self.max_workers
-        cap = self.memory_cap()
-        return workers if cap is None else min(workers, cap)
-
-    def memory_cap(self) -> int | None:
-        """The workers that fit in memory (at least 1), or ``None`` when the
-        cap is off or the machine's memory is unknown."""
-        if self.worker_memory_gb <= 0:
-            return None
-        total = physical_memory_bytes()
-        if total is None:
-            return None
-        free_gb = total / 1024**3 - self.memory_reserve_gb
-        return max(1, int(free_gb // self.worker_memory_gb))
 
 
 class ProcessBudget:

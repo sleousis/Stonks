@@ -156,6 +156,20 @@ Measured on the same PC, best of several runs.
 - **Slow rules.** The risk step times every rule. A rule over 0.1 s for one book logs `risk.rule_slow` with its name and seconds, and a step over 1 s logs `risk.step_slow` with its slowest rule.
 - **Not yet measured.** The full 5,000-ticker ingest and the 10,000 by 100 registry on the owner PC. Run the commands above to fill them in.
 
+### Start-up
+
+`python -m tools.benchmark startup` imports `stonks.config`, `stonks.cli` and `stonks.api.app` in a fresh interpreter, three times each, and keeps the best time with warm bytecode. It also reports the process memory after the import and which of scipy, the Alpaca SDK, the MCP SDK and optuna got loaded. Over budget prints a warning and still exits 0. Measured on the home PC on 2026-12-21 while other work ran on it (performance plan rows 4 and 15).
+
+| Import | Before | After | Budget |
+|--------|--------|-------|--------|
+| `stonks.config` | 1.68 s, 185 MB, loads scipy and Alpaca | 0.60 to 0.75 s, 119 MB, none of them | under 0.5 s |
+| `stonks.cli` | 1.56 s, 197 MB, loads scipy and Alpaca | 0.77 to 0.92 s, 137 MB, none of them | none |
+| `stonks.api.app` | 5.3 s, 316 MB, loads all four | 3.1 to 4.8 s, 292 MB, scipy only | under 250 MB |
+
+- `tests/unit/test_import_diet.py` fails when `stonks.config` or the CLI loads scipy, Alpaca, MCP or optuna again.
+- pandas still loads with `stonks.config`, through the risk rule settings, the store and the feature helpers. That is most of what is left above the 0.5 s budget.
+- Without bytecode the API import took 8.8 to 12.5 s against 3.5 to 4.0 s warm. The deployer and the installer now run `uv sync --compile-bytecode`, so the first start after a deploy is warm.
+
 ### Large ticks and API latency on the home PC
 
 Measured on the owner's home PC on 2026-12-14 with `python -m tools.benchmark reads`, `actions` and `tick-full`, one run each, while tests and other work ran on it. A quiet PC is faster.

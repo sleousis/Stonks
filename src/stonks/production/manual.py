@@ -70,7 +70,7 @@ from stonks.execution.orders import classify_all
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES, reconcile_order, reconcile_orders
 from stonks.fx import load_fx_rates
 from stonks.logging import get_logger
-from stonks.portfolio.lots import LotRule
+from stonks.portfolio.lots import LotRule, book_lot_rule
 from stonks.production.fat_finger import (
     FatFingerSettings,
     LargeOrder,
@@ -344,7 +344,16 @@ def place_manual_order(
     price = priced.prices.get(order.ticker)
     if price is None or order.ticker not in priced.fresh or price <= 0:
         raise _no_price(order.ticker, priced.last_dates.get(order.ticker), tick)
-    _check_lots(order, tick.lot_rule(external=external), _asset_classes(lake, [order.ticker]))
+    lots = tick.lot_rule(external=external)
+    if external:
+        lots = book_lot_rule(lots, book.broker, [order.ticker])
+    _check_lots(
+        order,
+        lots,
+        _asset_classes(lake, [order.ticker]),
+        float(price),
+        held=float(portfolio.positions.get(order.ticker, 0.0)),
+    )
     _check_trigger(order, float(price))
 
     plan = _check_plan(order, book, portfolio, float(price))
@@ -623,17 +632,38 @@ def _no_price(ticker: str, last: date | None, tick: TickSettings) -> ManualOrder
     )
 
 
-def _check_lots(order: ManualOrder, rule: LotRule, asset_classes: Mapping[str, str]) -> None:
+def _check_lots(
+    order: ManualOrder,
+    rule: LotRule,
+    asset_classes: Mapping[str, str],
+    price: float,
+    *,
+    held: float = 0.0,
+) -> None:
     """A broker that trades whole shares takes whole lots only, the same
-    rule the tick sizes its orders with (REQ-EXEC-MAN-15)."""
-    lot = rule.lot(order.ticker, asset_classes.get(order.ticker))
-    if lot is None:
+    rule the tick sizes its orders with (REQ-EXEC-MAN-15). A broker that
+    answers per instrument also sets the step and the smallest order
+    (REQ-LEAD-BUY-7). Selling a whole long position is always allowed, so
+    a fraction already held can be sold."""
+    if order.side == "sell" and held > 0 and abs(order.quantity - held) <= 1e-9 * max(1.0, held):
         return
-    lots = order.quantity / lot
-    if abs(lots - round(lots)) > 1e-9:
-        unit = "whole shares" if lot == 1.0 else f"whole lots of {lot:g}"
+    asset_class = asset_classes.get(order.ticker)
+    spec = rule.spec(order.ticker, asset_class)
+    if spec.step is not None:
+        steps = order.quantity / spec.step
+        if abs(steps - round(steps)) > 1e-9:
+            if not spec.fractional:
+                unit = "whole shares" if spec.step == 1.0 else f"whole lots of {spec.step:g}"
+                raise ManualOrderRefused(
+                    f"{order.ticker} trades in {unit} here: enter a whole number",
+                    field="quantity",
+                )
+            raise ManualOrderRefused(
+                f"{order.ticker} trades in steps of {spec.step:g} here", field="quantity"
+            )
+    if rule.quantity(order.ticker, asset_class, order.quantity, price) <= 0:
         raise ManualOrderRefused(
-            f"{order.ticker} trades in {unit} here: enter a whole number", field="quantity"
+            f"{order.ticker} is below the smallest order this broker takes", field="quantity"
         )
 
 
