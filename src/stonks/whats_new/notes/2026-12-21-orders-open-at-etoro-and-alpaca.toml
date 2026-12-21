@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/orders"
+
+[title]
+en = "Approved buys go out at eToro and Alpaca"
+el = "Οι εγκεκριμένες αγορές φεύγουν στο eToro και στο Alpaca"
+
+[body]
+en = "These brokers give no prices before the open, so approved buys used to wait until they expired. Stonks now checks the overnight move against the last stored price, and the stage check says so."
+el = "Αυτοί οι μεσίτες δεν δίνουν τιμές πριν το άνοιγμα, οπότε οι εγκεκριμένες αγορές περίμεναν μέχρι να λήξουν. Το Stonks ελέγχει πλέον τη μεταβολή της νύχτας με την τελευταία αποθηκευμένη τιμή, και ο έλεγχος σταδίου το αναφέρει."

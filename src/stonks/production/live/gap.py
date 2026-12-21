@@ -8,7 +8,11 @@ when the price moved beyond the band since the decision:
 
 - the limit is ``price_band.max_gap_pct``, else ``price_band.band_pct``.
   With the band off the check is off;
-- an opening order with no quote is held (its move is unknown);
+- an opening order with no broker quote is measured against the freshest
+  lake bar of its ticker (eToro and Alpaca give no pre-open quotes). Each
+  run that does so leaves an audit row, and the stage gate warns that the
+  check there is weaker than a live quote. With no bar either, it is held
+  (its move is unknown);
 - an order with no decision price is not measured (the band at the tick
   already collared it);
 - a closing order is never held (P28);
@@ -20,13 +24,35 @@ A delayed quote counts: before the open it is the best view there is.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import AbstractContextManager
+from datetime import UTC, datetime
+from typing import Any
 
 from stonks.core.types import Order
 from stonks.execution.brokers.base import Quote
+from stonks.logging import get_logger
 from stonks.production.rules.price_band import PriceBandSettings
 
-__all__ = ["gap_limit", "is_opening", "preopen_holds"]
+__all__ = [
+    "PREOPEN_FROM_LAKE_ACTION",
+    "LakeQuotes",
+    "gap_limit",
+    "is_opening",
+    "lake_bar_quotes",
+    "lake_quote_reader",
+    "preopen_holds",
+]
+
+_log = get_logger("stonks.production.live.gap")
+
+#: The audit action of a submit run that measured a gap against lake bars
+#: because the broker gave no quote. The stage gate report reads them.
+PREOPEN_FROM_LAKE_ACTION = "submit.preopen_from_lake"
+
+#: The freshest lake bar at or before a time of each ticker asked for, as
+#: a delayed quote.
+LakeQuotes = Callable[[Sequence[str], datetime], Mapping[str, Quote]]
 
 
 def gap_limit(band: PriceBandSettings | None) -> float | None:
@@ -66,3 +92,57 @@ def preopen_holds(
         if gap > limit:
             holds[order.client_id] = f"price moved {gap:.2%} since the decision (limit {limit:.2%})"
     return holds
+
+
+def lake_bar_quotes(lake: Any, tickers: Sequence[str], until: datetime) -> dict[str, Quote]:
+    """The freshest stored bar of each ticker at or before ``until``, of any
+    interval, as a delayed quote at its close. A ticker with no bar is left
+    out."""
+    from stonks.store.bars import bars_relation
+
+    wanted = sorted({t for t in tickers if t})
+    if not wanted:
+        return {}
+    df = lake.sql(
+        f"""
+        SELECT ticker, max(timestamp) AS at, arg_max(close, timestamp) AS close
+          FROM {bars_relation(lake, wanted)}
+         WHERE ticker = ANY(?) AND close > 0 AND timestamp <= ?
+         GROUP BY ticker
+        """,
+        [wanted, _naive_utc(until)],
+    )
+    out: dict[str, Quote] = {}
+    for r in df.to_dict("records"):
+        at = r["at"]
+        when = at.to_pydatetime() if hasattr(at, "to_pydatetime") else at
+        if isinstance(when, datetime) and when.tzinfo is None:
+            when = when.replace(tzinfo=UTC)
+        ticker = str(r["ticker"])
+        out[ticker] = Quote(
+            ticker=ticker, last=float(r["close"]), bid=None, ask=None, as_of=when, delayed=True
+        )
+    return out
+
+
+def lake_quote_reader(open_lake: Callable[[], AbstractContextManager[Any]]) -> LakeQuotes:
+    """:func:`lake_bar_quotes` over a lake opened only when asked. Never
+    raises: a lake that cannot be read gives no quotes, so the orders wait
+    as they would with no quote at all."""
+
+    def read(tickers: Sequence[str], until: datetime) -> Mapping[str, Quote]:
+        if not tickers:
+            return {}
+        try:
+            with open_lake() as lake:
+                return lake_bar_quotes(lake, tickers, until)
+        except Exception as exc:
+            _log.warning("gap.lake_quotes_failed", error=str(exc))
+            return {}
+
+    return read
+
+
+def _naive_utc(when: datetime) -> datetime:
+    """Bar timestamps are stored as naive UTC."""
+    return when.astimezone(UTC).replace(tzinfo=None) if when.tzinfo is not None else when
