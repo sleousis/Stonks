@@ -145,10 +145,10 @@ def test_a_solo_owner_gets_signals_on_telegram_with_no_broker(browse, stack, vie
     # 1. A Studio draft from a template, tested on price data, put on trial.
     v.go("/studio")
     page.get_by_role("button", name="New draft").click()
-    page.get_by_role("radio", name=re.compile(r"^SMA trend following")).check()
+    page.get_by_role("radio", name=re.compile(r"^Ride the trend")).check()
     # The template fills a default name: wait for it, so ours replaces it
     # instead of racing it.
-    expect(page.locator("#new-name")).to_have_value(re.compile(r"^SMA trend following"))
+    expect(page.locator("#new-name")).to_have_value(re.compile(r"^Ride the trend"))
     page.locator("#new-name").fill(name)
     expect(page.locator("#new-name")).to_have_value(name)
     page.get_by_role("button", name="Create draft").click()
