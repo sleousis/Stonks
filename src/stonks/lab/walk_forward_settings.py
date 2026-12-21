@@ -60,11 +60,11 @@ class WalkForwardConfig(BaseModel):
     def folds_for(self, dataset: Any, strategy: Any = None) -> list[WalkForwardFold]:
         """The folds this config lays over ``dataset``'s full window, with
         the embargo ``strategy`` needs on ``dataset``."""
+        from stonks.lab.dataset import scoring_window
         from stonks.lab.survival.walk_forward import (
             _embargo_days,
             _embargo_sessions,
             _window_sessions,
-            scoring_window,
             session_walk_forward_folds,
             walk_forward_folds,
         )
