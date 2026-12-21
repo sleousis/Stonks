@@ -207,7 +207,7 @@ class ReleaseBuilder:
             self.mirror.archive(sha, dest)
             env = _clean_env()
             synced = self.shell.run(
-                [self.uv, "sync", "--frozen", "--no-dev"],
+                [self.uv, "sync", "--frozen", "--no-dev", "--compile-bytecode"],
                 cwd=dest,
                 env=env,
                 timeout=1800,
