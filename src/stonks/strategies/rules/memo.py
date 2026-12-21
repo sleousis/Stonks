@@ -119,7 +119,9 @@ class IndicatorMemo:
         root = cache.unclamped
         out: list[PriceValues | _Missing | None] = []
         todo: list[int] = []
-        price, volume = (float(f[0]) for f in cache.factors_at(ticker, interval, [anchor]))
+        price, volume = (
+            float(f[0]) for f in cache.factors_at(ticker, interval, np.array([anchor]))
+        )
         for end in ends:
             if end < self._window:
                 out.append(MISSING)
