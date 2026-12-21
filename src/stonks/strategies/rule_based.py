@@ -72,7 +72,7 @@ from stonks.strategies.rules.interpreter import (
     window_size,
 )
 from stonks.strategies.rules.spec import RuleSpec, validate_spec
-from stonks.strategies.rules.templates import SMA_TREND_FOLLOWING
+from stonks.strategies.rules.templates import RIDE_THE_TREND
 
 RULE_STRATEGY_CLASS_PATH = "stonks.strategies.rule_based:RuleStrategy"
 
@@ -109,7 +109,7 @@ class RuleStrategy(BaseStrategy):
     # reads it off the instance).
     applicable_asset_classes: ClassVar[tuple[AssetClass, ...]] = _ALL_ASSET_CLASSES
     #: Spec used when ``params`` has none; :meth:`bind` overrides it.
-    default_spec: ClassVar[Mapping[str, Any]] = SMA_TREND_FOLLOWING.spec
+    default_spec: ClassVar[Mapping[str, Any]] = RIDE_THE_TREND.spec
 
     @classmethod
     def parameter_spec(cls) -> ParamSpace:

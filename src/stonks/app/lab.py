@@ -19,6 +19,7 @@ from datetime import date, datetime
 from types import SimpleNamespace
 from typing import Annotated, Any, Literal, Self
 
+import numpy as np
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchema, model_validator
 
 from stonks.app.catalog import class_path_of
@@ -104,12 +105,13 @@ from stonks.lab.survival.registry import (
 )
 from stonks.lab.survival.walk_forward import WalkForwardConfig
 from stonks.lab.trial_memory import RunParking
-from stonks.lab.trials import TrialLedger
+from stonks.lab.trials import TrialLedger, starter
 from stonks.lab.tuning import registry as tuner_registry
-from stonks.lab.tuning.base import fixed_params_of
+from stonks.lab.tuning.base import fix_params, fixed_params_of
 from stonks.lab.universe_data import prepare_dataset
 from stonks.logging import get_logger
 from stonks.registry.store import StrategyRegistry
+from stonks.stats.sharpe import ReturnMoments, return_moments
 from stonks.strategies._wrapping import runs_user_code
 from stonks.strategies.base import strategy_data_tickers
 from stonks.strategies.costs import bind_costs
@@ -848,6 +850,9 @@ class LabRunView(BaseModel):
     ensure_job_id: str | None = None
     #: The parameter heatmap around the tuned set (``heatmap`` option).
     heatmap: HeatmapView | None = None
+    #: What the tuner did with a search larger than the budget, in plain
+    #: words (a grid it sampled, REQ-LAB-TUNE-10), else ``None``.
+    search_note: str | None = None
     #: How this result counts, as on a backtest's result.
     checks: TestCheck | None = None
     #: A rule strategy's summary, as on a backtest's result, over the
@@ -871,6 +876,10 @@ class LabExecution:
     validation: tuple[date, date] | None = None
     #: The whole window.
     window: tuple[date, date] | None = None
+    #: The validation returns' per-bar Sharpe, skew, kurtosis and
+    #: autocorrelation, for a sweep's deflated ranking (REQ-LAB-SWEEP-4).
+    #: ``None`` when they could not be read.
+    validation_moments: ReturnMoments | None = None
     #: A rule strategy's summary over the validation window.
     summary: FlowResultView | None = None
 
@@ -910,6 +919,7 @@ class LabExecution:
             benchmark=benchmark,
             preflight=PreflightView.of(result.preflight) if result.preflight else None,
             heatmap=HeatmapView.of(result.heatmap) if result.heatmap is not None else None,
+            search_note=result.search_note,
             checks=self.check,
             summary=self.summary,
         )
@@ -939,6 +949,43 @@ def pinned_params(cls: type[Strategy], ref: StrategyRef) -> dict[str, Any] | Non
     return dict(ref.params)
 
 
+def check_search_size(
+    cls: type[Strategy], request: LabRunOptions, pinned: Mapping[str, Any] | None
+) -> None:
+    """``ValidationError`` when the request's tuner refuses its search at
+    the request's budget (a grid larger than the budget with ``oversize =
+    "refuse"``, REQ-LAB-TUNE-10), so it fails before it is queued."""
+    refusal = getattr(build_tuner(request), "refusal", None)
+    if not callable(refusal):
+        return
+    try:
+        space = fix_params(cls.parameter_spec(), dict(pinned or {}))
+    except ValueError:  # the run reports a bad pin in its own words
+        return
+    reason = refusal(space, request.budget)
+    if reason:
+        raise ValidationError(f"tuner {request.tuner}: {reason}")
+
+
+def job_started_by(state: Any, job_id: str) -> str | None:
+    """Who started job ``job_id`` (REQ-LAB-LEDG-10): its owner, else the lab
+    worker that runs it, else the scheduler (a job nobody owns). ``None``
+    when the job is not in this state store."""
+    try:
+        rows = state.sql("SELECT owner_id, worker_id FROM jobs WHERE id = ?", [job_id])
+    except Exception as exc:  # the record must never stop a run
+        _log.warning("lab.started_by.unknown", job_id=job_id, error=str(exc))
+        return None
+    if not rows:
+        return None
+    owner, worker = rows[0]["owner_id"], rows[0]["worker_id"]
+    if owner:
+        return starter("user", str(owner))
+    if worker:
+        return starter("worker", str(worker))
+    return starter("scheduler")
+
+
 def lab_costs(settings: Any, option: CostModelOption | None) -> CostModelSettings:
     """The request's cost model, else the configured ``[backtest.costs]``."""
     return _cost_settings(option) if option is not None else settings.backtest.costs
@@ -961,13 +1008,16 @@ def execute_lab_run(
     job_id: str | None = None,
     keep: bool = False,
     sender: Sender | None = None,
+    started_by: str | None = None,
 ) -> LabExecution:
     """Count the run, then :func:`_execute_lab_run` (all arguments are there).
 
     Every route that runs a rule strategy through the lab comes here, so this
     is where its window stops at the practice end and its look is counted
     (:mod:`stonks.app.fair_tests`). ``sender`` defaults to the owner of
-    ``progress``'s job, else to the shell. Without a ``state`` there is
+    ``progress``'s job, else to the shell. ``started_by`` names who or what
+    started it on the ledger row (REQ-LAB-LEDG-10): by default the owner of
+    ``progress``'s job (:func:`job_started_by`). Without a ``state`` there is
     nobody to count for."""
 
     def run(request: LabRunRequest, watch: Watch) -> LabExecution:
@@ -988,6 +1038,7 @@ def execute_lab_run(
             keep=keep,
             watch=watch,
             flow=flow,
+            started_by=started_by,
         )
 
     flow: Flow | None = None
@@ -1028,6 +1079,7 @@ def _execute_lab_run(
     keep: bool,
     watch: Watch,
     flow: Flow | None,
+    started_by: str | None,
 ) -> LabExecution:
     """Tune ``cls`` on ``lake`` and run the survival suite; the one lab-run
     code path (see the module doc).
@@ -1057,6 +1109,7 @@ def _execute_lab_run(
     summary of the result."""
     interval = _parse_interval(request.interval)
     check_heatmap_axes(cls, request.heatmap, set(fixed_params or {}))
+    check_search_size(cls, request, fixed_params)
     workers = parallel or settings.lab.parallel
     tuner = build_tuner(request, workers)
     objective: Objective = lab_objectives()[request.objective]()
@@ -1072,6 +1125,9 @@ def _execute_lab_run(
         objective = _CancellableObjective(objective, progress)
         tests = [_CancellableTest(t, progress) for t in tests]
     ledger = TrialLedger(state, settings.registry.artifacts_dir) if state is not None else None
+    run_job = job_id if job_id is not None else getattr(progress, "job_id", None)
+    if started_by is None and state is not None and isinstance(run_job, str):
+        started_by = job_started_by(state, run_job)
     runner = LabRunner(
         tuner=tuner,
         objective=objective,
@@ -1089,8 +1145,9 @@ def _execute_lab_run(
         shortfall=shortfall,
         heatmap=request.heatmap,
         parallel=workers,
-        job_id=job_id if job_id is not None else getattr(progress, "job_id", None),
+        job_id=run_job,
         parking=_run_parking(progress),
+        started_by=started_by,
         lineage=watch.evidence,
     )
     stages = current()
@@ -1116,6 +1173,7 @@ def _execute_lab_run(
         dataset = with_strategy_references(prepare_dataset(dataset)[0], cls, fixed_params)
         validation = _validation_report(result, dataset)
         benchmark = getattr(validation, "benchmark", None)
+        moments = _validation_moments(validation)
     if state is not None:
         _keep_outcome(
             state, result, validation, dataset, judged=flow is None or report_judged(validation)
@@ -1176,7 +1234,17 @@ def _execute_lab_run(
         fitted_sha256=fitted,
         validation=_window_or_none(scoring_window(dataset, result.strategy)),
         window=dataset.full_window,
+        validation_moments=moments,
     )
+
+
+def _validation_moments(report: BacktestReport) -> ReturnMoments | None:
+    """The moments of ``report``'s per-bar returns, or ``None``."""
+    try:
+        return return_moments(np.asarray(report.returns, dtype=float))
+    except Exception as exc:  # a ranking input, never a reason to fail the run
+        _log.warning("lab.validation_moments.failed", error=str(exc))
+        return None
 
 
 def _window_or_none(window: tuple[date, date]) -> tuple[date, date] | None:
@@ -1891,6 +1959,7 @@ class LabService:
         cls = self._strategies.strategy_class(request.strategy)
         pinned = self._lab_params(cls, request.strategy)
         check_heatmap_axes(cls, request.heatmap, set(pinned or {}))
+        check_search_size(cls, request, pinned)
         request, asked = self.cut_to_practice(cls, pinned, request, owner_id=owner_id)
         self.check_request_limits(request, owner_id=owner_id)
         self.check_window(request)
@@ -2065,6 +2134,7 @@ class LabService:
         fixed_params: Mapping[str, Any] | None = None,
         shortfall: EnsureShortfall | None = None,
         keep: bool = False,
+        started_by: str | None = None,
     ) -> LabRunView:
         """Run :func:`execute_lab_run` for ``cls`` (``request.strategy`` is
         not resolved here) on this context's lake and state. ``family`` and
@@ -2093,6 +2163,7 @@ class LabService:
                     family=family,
                     shortfall=shortfall,
                     keep=keep,
+                    started_by=started_by,
                 )
         return execution.view()
 
@@ -2190,6 +2261,8 @@ class LabService:
                 "whole_rows": job.whole_units,
                 "on_plan": planned,
             }
+            with self._ctx.state() as state:
+                parts["started_by"] = job_started_by(state, job.job_id)
         with self._ctx.lake() as lake:
             interrupt = job.interrupting(lake.interrupt) if job is not None else nullcontext()
             try:

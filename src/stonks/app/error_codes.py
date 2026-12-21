@@ -177,6 +177,15 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Make another person an admin first."),
     _E("live_portfolio", 409, "A portfolio still trades real money.",
        "Move each portfolio named in blockers off a live stage first.", refusal=True),
+    # ---- studio ---------------------------------------------------------------------
+    _E("flow_refused", 422, "The strategy's blocks do not fit together, so nothing was saved.",
+       "Read the problems in errors. Each names the block, the field and one fix."),
+    _E("flow_unfinished", 422, "The strategy is not finished, so it cannot be tested yet.",
+       "Read the problems in errors, finish those blocks and test again."),
+    _E("draft_changed", 409, "The strategy draft was changed somewhere else.",
+       "Open the draft again and repeat the change."),
+    _E("draft_is_blocks", 409, "The draft has blocks that version 1 rules cannot hold.",
+       "Change the draft as blocks."),
     # ---- trading and live books -------------------------------------------------
     _E("order_refused", 409, "The order was refused by a halt, a risk rule or the live stage.",
        "Read the detail and the halt or risk_adjustments fields, then change the order.",
