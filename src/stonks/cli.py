@@ -2066,9 +2066,9 @@ def audit_filed_facts_cmd(
     )
     if misses_csv is not None:
         result.misses.to_csv(misses_csv, index=False)
-    colour = "green" if result.passed else "red"
+    status, colour = ("passed", "green") if result.passed else ("failed", "red")
     console.print(
-        f"filed figures: [{colour}]{result.matched} of {result.compared}[/{colour}]"
+        f"filed figures: [{colour}]{status}[/{colour}], {result.matched} of {result.compared}"
         f" within {tolerance:.1%} ({result.match_rate:.2%}, needs {min_match_rate:.0%})"
     )
     for miss in result.misses.head(20).to_dict("records"):
