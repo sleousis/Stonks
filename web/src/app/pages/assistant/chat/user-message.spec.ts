@@ -141,4 +141,23 @@ describe('UserMessage', () => {
     f.detectChanges();
     expect(el.querySelector('app-edit-in-place')).not.toBeNull();
   });
+
+  it('CHAT-LIST-11: a chip to something deleted or archived reads "No longer exists"', () => {
+    const f = TestBed.createComponent(UserMessage);
+    f.componentRef.setInput('message', {
+      ...newMessage({ key: 'c:2', role: 'user', id: 8, text: 'look', clientMessageId: 'c2' }),
+      contextRefs: [
+        { kind: 'portfolio', id: 'p1', label: 'Growth' },
+        { kind: 'strategy', id: 's-old', label: 's-old', gone: true },
+      ],
+    });
+    f.detectChanges();
+    const chips = [...(f.nativeElement as HTMLElement).querySelectorAll('.ref')];
+    expect(chips.map((c) => c.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Growth',
+      `s-old, ${COPY['C-TOOL-14']}`,
+    ]);
+    expect(chips[1].classList.contains('gone')).toBe(true);
+    expect(COPY['C-TOOL-14']).toBe('No longer exists');
+  });
 });
