@@ -605,6 +605,23 @@ deployer_stale_minutes = 3         # Deploys view: the deployer looks down
 health_deployer_minutes = 15       # health warns: the deployer is silent
 health_waiting_hours = 24          # health warns: deferred or skipped this long
 
+[records.timestamps]
+# Outside timestamps of sealed records (REQ-LEAD-SEAL-4). Off for every
+# record until its owner runs `stonks record timestamps RECORD --on`. Then
+# the hourly record_timestamps job sends only the SHA-256 hash of the
+# newest public entry to the calendars below, never the trading run. A
+# failed try waits retry_minutes, and the newest entry is overdue when it
+# has no stamp after due_hours.
+service = "opentimestamps"
+calendars = [
+    "https://a.pool.opentimestamps.org",
+    "https://b.pool.opentimestamps.org",
+    "https://a.pool.eternitywall.com",
+]
+timeout_seconds = 10.0
+retry_minutes = 60
+due_hours = 24
+
 [screener]
 # Screens at scale (roadmap 20.11, docs/universes.md#screener). A screen whose
 # rule keeps more than max_candidates fails with a message on how to narrow it.

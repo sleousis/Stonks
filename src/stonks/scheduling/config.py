@@ -86,7 +86,7 @@ class JobConfig(BaseModel):
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
     #: ``pnl_agreement``, ``ingest_funds``, ``slo_report``,
-    #: ``notification_digest``).
+    #: ``notification_digest``, ``record_timestamps``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -271,6 +271,16 @@ def default_jobs() -> list[JobConfig]:
             name="connections_sync",
             action="connections_sync",
             trigger=IntervalTriggerConfig(every_minutes=60),
+        ),
+        # REQ-LEAD-SEAL-4: the newest sealed entry of each record whose owner
+        # turned outside timestamps on gets a timestamp from a service
+        # Stonks does not control. Its own job, never the trading run, so a
+        # slow service holds nothing back. Skips while no record has it on.
+        JobConfig(
+            name="record_timestamps",
+            action="record_timestamps",
+            trigger=IntervalTriggerConfig(every_minutes=60),
+            catch_up="none",
         ),
         JobConfig(
             name="broker_health",

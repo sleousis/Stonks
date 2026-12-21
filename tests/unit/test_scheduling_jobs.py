@@ -62,6 +62,7 @@ def test_default_jobs_build():
         "live_submit_last_check",
         "live_submit_europe",
         "live_submit_europe_last_check",
+        "record_timestamps",
         "live_stops",
         "stop_watch",
         "options_live",

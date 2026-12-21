@@ -1,5 +1,6 @@
 -- two-way: new tables, the old version ignores them.
--- Declared and sealed records (REQ-LEAD-SEAL-1 to -5, -8).
+-- Declared and sealed records (REQ-LEAD-SEAL-1 to -5, -8) and their outside
+-- timestamps (REQ-LEAD-SEAL-4).
 --
 -- records: what a trader declared before the first session of a portfolio's
 -- record (strategy versions, rules, comparison index, start date). A record
@@ -14,6 +15,13 @@
 -- record_public: the matching public entry (return in percent, date, stage,
 -- counts, the private hash and the hash of the public entry before it). It
 -- stays on this PC until its owner publishes it.
+--
+-- record_timestamp_switches: the owner's switch for outside timestamps of a
+-- record (REQ-LEAD-SEAL-4), one row per change. The newest row wins.
+--
+-- record_timestamps: one row per try to get an outside timestamp for the
+-- newest public entry. Only the public hash was sent. ok = 1 holds the
+-- service's receipt, ok = 0 its error.
 --
 -- The triggers refuse any change or delete, and a session entry dated on or
 -- before the declaration day. The owner of the file can drop a trigger, so
@@ -103,4 +111,54 @@ CREATE TRIGGER IF NOT EXISTS record_public_no_delete
 BEFORE DELETE ON record_public
 BEGIN
     SELECT RAISE(ABORT, 'record_public is append-only');
+END;
+
+CREATE TABLE IF NOT EXISTS record_timestamp_switches (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    record_id   TEXT NOT NULL REFERENCES records(id),
+    enabled     INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+    actor       TEXT NOT NULL CHECK (length(trim(actor)) > 0),
+    created_at  TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_record_timestamp_switches
+    ON record_timestamp_switches (record_id, id);
+
+CREATE TABLE IF NOT EXISTS record_timestamps (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    record_id    TEXT NOT NULL REFERENCES records(id),
+    seq          INTEGER NOT NULL,
+    public_hash  TEXT NOT NULL,
+    service      TEXT NOT NULL,
+    ok           INTEGER NOT NULL CHECK (ok IN (0, 1)),
+    receipt      TEXT,                             -- base64, when ok
+    error        TEXT,                             -- a plain sentence, when not ok
+    attempted_at TEXT NOT NULL,
+    CHECK ((ok = 1) = (receipt IS NOT NULL))
+);
+
+CREATE INDEX IF NOT EXISTS idx_record_timestamps ON record_timestamps (record_id, seq, id);
+
+CREATE TRIGGER IF NOT EXISTS record_timestamp_switches_no_update
+BEFORE UPDATE ON record_timestamp_switches
+BEGIN
+    SELECT RAISE(ABORT, 'record_timestamp_switches is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS record_timestamp_switches_no_delete
+BEFORE DELETE ON record_timestamp_switches
+BEGIN
+    SELECT RAISE(ABORT, 'record_timestamp_switches is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS record_timestamps_no_update
+BEFORE UPDATE ON record_timestamps
+BEGIN
+    SELECT RAISE(ABORT, 'record_timestamps is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS record_timestamps_no_delete
+BEFORE DELETE ON record_timestamps
+BEGIN
+    SELECT RAISE(ABORT, 'record_timestamps is append-only');
 END;

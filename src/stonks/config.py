@@ -65,6 +65,7 @@ from stonks.production.price_check_settings import PriceCheckSettings
 from stonks.production.quit_rule import QuitRuleSettings
 from stonks.production.rules.settings import RuleSettings
 from stonks.quotas.settings import QuotaSettings
+from stonks.records.settings import RecordsSettings
 from stonks.retention.settings import RetentionSettings
 from stonks.sandbox.settings import SandboxSettings
 from stonks.scheduling.config import SchedulerConfig
@@ -1004,6 +1005,8 @@ class Settings(BaseSettings):
     streaming: StreamingSettings = Field(default_factory=StreamingSettings)
     # ``[screener]``: candidate cap, job threshold and result cache (roadmap 20.11).
     screener: ScreenerSettings = Field(default_factory=ScreenerSettings)
+    # ``[records]``: outside timestamps of sealed records (REQ-LEAD-SEAL-4).
+    records: RecordsSettings = Field(default_factory=RecordsSettings)
     # ``[calendar_push]``: write calendar events to Google Calendar
     # (REQ-UNIV-CAL-24). The client secret is env only.
     calendar_push: CalendarPushSettings = Field(default_factory=CalendarPushSettings)

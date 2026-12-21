@@ -209,6 +209,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `offsite_backup`: the newest backup, encrypted, to the `[backup.offsite]` bucket (see [Backups off the machine](#backups-off-the-machine)); skips while it is off | 05:45 UTC daily | 240 min |
 | `restore_drill`: restore the newest copy from the bucket, or the newest local backup while off-machine backup is off, into a scratch folder, timed against the RTO. It runs when the last drill is 30 days old | Sunday 06:30 UTC | none |
 | `connections_sync`: broker connections whose sync is due | every hour | none |
+| `record_timestamps`: an outside timestamp for the newest sealed entry of each record whose owner turned them on (see Declared and sealed records); skips while none has | every hour | none |
 | `broker_health`: probes each IB Gateway (see Live trading) | every 5 minutes | none |
 | `ibkr_reauth_reminder`: push to approve the weekly IBKR login | Sunday 18:00 New York | none |
 | `live_sod_check`: reconcile each live portfolio with its broker (see Live trading) | open - 60 min | none |
@@ -1431,9 +1432,13 @@ uv run stonks record declare --portfolio ID --name "..." --benchmark SPY.US --st
 uv run stonks record list | show ID [--public] | seal ID [--through D]
 uv run stonks record correct ID --session D --reason "..."
 uv run stonks record verify ID [--json]   # exit code 1 names the first session that differs
+uv run stonks record timestamps ID [--on|--off] [--json]   # outside timestamps: switch and status
+uv run stonks record stamp   # send the due outside timestamps now
 ```
 
-`verify` works out both layers of every entry again from the ledger and names the first session that was changed, removed, added or reordered. It cannot catch a chain the PC's owner rebuilt in full from an edited ledger: that needs outside timestamps, which are not built yet.
+`verify` works out both layers of every entry again from the ledger and names the first session that was changed, removed, added or reordered. It cannot catch a chain the PC's owner rebuilt in full from an edited ledger. Outside timestamps close that gap.
+
+**Outside timestamps** are off for every record until its owner turns them on with `stonks record timestamps ID --on`. Then the hourly `record_timestamps` job sends the SHA-256 hash of the record's newest public entry to a timestamp service Stonks does not control (`[records.timestamps]`, by default the public OpenTimestamps calendars) and keeps its receipt in `record_timestamps`. Only those 32 bytes leave the PC. The public entry holds a salted hash of the private one, so nothing about the money can be guessed from it. The job runs apart from the trading run, so a slow or failing service never delays a trade. A failed try is retried after `retry_minutes` (60) and shown by `stonks record timestamps ID`, which also says when the newest entry has had no stamp for `due_hours` (24). Every switch change and every try is kept for good.
 
 ### Going live in the console
 

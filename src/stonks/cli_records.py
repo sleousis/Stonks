@@ -4,7 +4,8 @@
 The trading run seals every declared record itself after each session.
 ``seal`` catches up by hand, ``correct`` seals a correction with a written
 reason, and ``verify`` works out every sealed entry again from the ledger.
-Exit code 1 when ``verify`` finds a problem."""
+``timestamps`` turns outside timestamps on or off and shows them, ``stamp``
+sends the due ones now. Exit code 1 when ``verify`` finds a problem."""
 
 from __future__ import annotations
 
@@ -30,6 +31,11 @@ def _state() -> Iterator[Any]:
     context = cli_common.shell_context()
     with context.state() as state:
         yield state
+
+
+def _timestamp_settings() -> Any:
+    """``[records.timestamps]`` of the shell's settings."""
+    return cli_common.shell_context(migrate_state=False).settings.records.timestamps
 
 
 def _day(text: str | None) -> date:
@@ -192,3 +198,64 @@ def verify(
             console.print(f"  {p.session} {p.kind}: {p.detail}", markup=False)
     if not result.ok:
         raise typer.Exit(code=1)
+
+
+@app.command("timestamps")
+def timestamps(
+    record_id: str = typer.Argument(..., help="the record id"),
+    on: bool | None = typer.Option(
+        None, "--on/--off", help="turn outside timestamps on or off (omit to show where they stand)"
+    ),
+    as_json: bool = typer.Option(False, "--json", help="print the status as JSON"),
+) -> None:
+    """Outside timestamps of a record: only the hash of its newest public
+    entry is sent, by the hourly record_timestamps job."""
+    from stonks.records.timestamps import set_outside_timestamps, timestamp_status
+
+    settings = _timestamp_settings()
+    with _state() as state:
+        if on is not None:
+            cli_common.call(
+                lambda: set_outside_timestamps(
+                    state, record_id, on=on, actor=cli_common.shell_actor_name()
+                )
+            )
+        status = cli_common.call(lambda: timestamp_status(state, record_id, settings=settings))
+    if as_json:
+        typer.echo(json.dumps(status, sort_keys=True))
+        return
+    if not status["on"]:
+        console.print(f"{record_id}: outside timestamps are off")
+        return
+    stamped = status["stamped_seq"]
+    console.print(
+        f"{record_id}: outside timestamps are on ({settings.service}),"
+        f" newest entry {status['newest_seq']},"
+        f" newest stamped {'none yet' if stamped is None else stamped}"
+    )
+    if status["last_error"]:
+        console.print(
+            f"  last try {status['last_try_at']} failed: {status['last_error']}",
+            style="yellow",
+            markup=False,
+        )
+    if status["overdue"]:
+        console.print(
+            f"  the newest entry has had no stamp for over {settings.due_hours} hours", style="red"
+        )
+
+
+@app.command("stamp")
+def stamp() -> None:
+    """Send the due outside timestamps now (what the hourly job does)."""
+    from stonks.records.timestamps import run_record_timestamps
+
+    settings = _timestamp_settings()
+    with _state() as state:
+        out = cli_common.call(lambda: run_record_timestamps(state, settings))
+    if out.get("skipped"):
+        console.print(out["reason"])
+        return
+    console.print(f"stamped {out['stamped']}, failed {len(out['failed'])}")
+    for record_id in out["failed"]:
+        console.print(f"  {record_id}: see `stonks record timestamps {record_id}`", markup=False)

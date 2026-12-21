@@ -410,6 +410,15 @@ def api_price_alerts(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", {k: view.get(k) for k in keys})
 
 
+@API_ACTIONS.register("record_timestamps")
+def api_record_timestamps(ctx: RunContext) -> JobOutcome:
+    """Outside timestamps of sealed records (REQ-LEAD-SEAL-4). State only,
+    so it runs here like in every backend."""
+    from stonks.scheduling.local import record_timestamps_outcome
+
+    return record_timestamps_outcome(ctx.settings)
+
+
 @API_ACTIONS.register("account_cleanup")
 def api_account_cleanup(ctx: RunContext) -> JobOutcome:
     """Open sign-up housekeeping. State only (SQLite takes several writers),

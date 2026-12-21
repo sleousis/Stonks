@@ -385,6 +385,23 @@ def health_action(ctx: RunContext) -> JobOutcome:
     return health_outcome(ctx, report)
 
 
+def record_timestamps_outcome(settings: Any) -> JobOutcome:
+    """One pass of the outside timestamps on the state file of
+    ``settings``, shared by every backend. A failed stamp is shown on the
+    record and retried, so the job itself still succeeds."""
+    from stonks.records.timestamps import run_record_timestamps
+    from stonks.store.state import SqliteState
+
+    state = SqliteState(settings.state.path)
+    try:
+        out = run_record_timestamps(state, settings.records.timestamps)
+    finally:
+        state.close()
+    if out.get("skipped"):
+        return JobOutcome("skipped", {"reason": out["reason"]})
+    return JobOutcome("succeeded", out)
+
+
 def health_outcome(ctx: RunContext, report: Any) -> JobOutcome:
     """``succeeded`` or ``failed``. The health alert goes out only when the
     failing checks changed, once a day while they stay, and once more when
@@ -512,6 +529,13 @@ def price_alerts_action(ctx: RunContext) -> JobOutcome:
     finally:
         state.close()
     return JobOutcome("succeeded", out.as_dict())
+
+
+@register_action("record_timestamps")
+def record_timestamps_action(ctx: RunContext) -> JobOutcome:
+    """Outside timestamps of the newest sealed entry of each record whose
+    owner turned them on (REQ-LEAD-SEAL-4, state only)."""
+    return record_timestamps_outcome(ctx.settings)
 
 
 @register_action("account_cleanup")
