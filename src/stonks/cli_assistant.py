@@ -139,7 +139,7 @@ def _run_matrix(base_url: str | None, case: list[str], record: bool) -> None:
     for o in outcomes:
         table.add_row(
             o.model,
-            "on" if o.thinking else "off",
+            _thinking_label(o.think_asked, o.thinking),
             o.name,
             "[green]pass[/green]" if o.passed else "[red]fail[/red]",
             ", ".join(o.tool_calls) or "-",
@@ -149,7 +149,7 @@ def _run_matrix(base_url: str | None, case: list[str], record: bool) -> None:
     if record:
         for spec in config.models:
             for think in (False, True):
-                cell = [o for o in outcomes if o.model == spec.id and o.thinking == think]
+                cell = [o for o in outcomes if o.model == spec.id and o.think_asked == think]
                 if not cell:
                     continue
                 entry = record_baseline(
@@ -164,3 +164,10 @@ def _run_matrix(base_url: str | None, case: list[str], record: bool) -> None:
                 )
     if not all(o.passed for o in outcomes):
         raise typer.Exit(code=1)
+
+
+def _thinking_label(asked: bool, on: bool) -> str:
+    """The matrix column, and whether the model really thought."""
+    if asked and not on:
+        return "on (not supported)"
+    return "on" if asked else "off"

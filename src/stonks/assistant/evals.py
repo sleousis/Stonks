@@ -268,6 +268,9 @@ class EvalOutcome:
     model: str = ""
     #: Thinking was on for the run (asked for and supported).
     thinking: bool = False
+    #: The matrix column: thinking was asked for, even on a model that
+    #: cannot think (set by :func:`run_matrix`).
+    think_asked: bool = False
     reasoning_tokens: int = 0
     #: The empty-answer retry fired (CHAT-THINK-6).
     empty_retry: bool = False
@@ -732,7 +735,7 @@ async def run_matrix(
                     outcome = await run_research_case(case, model, config=cfg)
                 else:
                     outcome = await run_case(case, model, config=cfg)
-                out.append(replace(outcome, model=spec.id))
+                out.append(replace(outcome, model=spec.id, think_asked=think))
     return out
 
 

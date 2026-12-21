@@ -76,6 +76,9 @@ def test_a_model_without_thinking_runs_its_on_column_without_thinking() -> None:
     config = config.model_copy(update={"models": [plain]})
     outcomes = anyio.run(lambda: run_matrix(fake_model_for, config=config, names=("prose_answer",)))
     assert [(o.thinking, o.reasoning_tokens) for o in outcomes] == [(False, 0), (False, 0)]
+    # The column the matrix asked for stays visible, so the two runs are
+    # reported and recorded apart.
+    assert [o.think_asked for o in outcomes] == [False, True]
 
 
 def _run(*events: AssistantEvent, **over: Any) -> EvalRun:
