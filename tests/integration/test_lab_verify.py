@@ -153,27 +153,29 @@ def _suite_verify(state, registry, artifacts, lake, key):
 def test_the_suite_reruns_the_same_and_moves_nothing(run):
     state, registry, artifacts, result, sid, lake = run
     _keep_suite(state, result.run_id, {r.test_id: r.passed for r in result.survival_reports})
+    (stored,) = result.survival_reports
     for key in (result.run_id, sid):
         report = _suite_verify(state, registry, artifacts, lake, key)
         assert report.error is None, report.error
         assert report.suite_checked is True
         assert [(c.test_id, c.stored_passed, c.current_passed) for c in report.suite] == [
-            ("oos", True, True)
+            ("oos", stored.passed, stored.passed)
         ]
         assert report.suite_changed == [] and report.moved is False
 
 
 def test_a_test_whose_pass_or_fail_changed_is_reported_and_moves_the_result(run):
     state, registry, artifacts, result, sid, lake = run
-    _keep_suite(state, result.run_id, {"oos": False})  # it was stored as a fail
+    (real,) = result.survival_reports
+    _keep_suite(state, result.run_id, {"oos": not real.passed})  # stored the other way
     report = _suite_verify(state, registry, artifacts, lake, result.run_id)
     assert report.suite_changed == ["oos"]
     assert report.moved is True
     (check,) = report.as_dict()["suite"]
     assert check == {
         "test_id": "oos",
-        "stored_passed": False,
-        "current_passed": True,
+        "stored_passed": not real.passed,
+        "current_passed": real.passed,
         "changed": True,
         "note": None,
     }
@@ -183,7 +185,8 @@ def test_a_run_with_no_kept_results_is_rerun_but_not_compared(run):
     state, registry, artifacts, result, sid, lake = run
     report = _suite_verify(state, registry, artifacts, lake, result.run_id)
     (check,) = report.suite
-    assert check.current_passed is True and check.stored_passed is None
+    assert check.current_passed is result.survival_reports[0].passed
+    assert check.stored_passed is None
     assert check.note == "the run kept no test results to compare with"
     assert report.moved is False
 

@@ -417,7 +417,9 @@ def rerun_suite(
     for i, spec in enumerate(specs):
         test_id = str(spec["id"])
         try:
-            test = build_survival_test(test_id, _with_seed(test_id, spec.get("options"), seeds))
+            test: Any = build_survival_test(
+                test_id, _with_seed(test_id, spec.get("options"), seeds)
+            )
         except ValueError as exc:
             _log.warning("lab.verify.test_not_rebuilt", test=test_id, error=str(exc))
             notes[i] = "it could not be rebuilt from the stored recipe"

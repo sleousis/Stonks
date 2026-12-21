@@ -242,7 +242,8 @@ describe('LabRunFormView', () => {
     el.querySelector<HTMLInputElement>(`input[value="${MOMENTUM.class_path}"]`)!.click();
     fixture.detectChanges();
     expect(el.querySelector('.free-params')).toBeNull(); // three tuned: within the limit
-    el.querySelector<HTMLInputElement>('input[value="x.many:Many"]')!.click();
+    // the picker lists a few strategies first: pick it as a search would
+    fixture.componentInstance['patch']({ classPath: 'x.many:Many' });
     fixture.detectChanges();
     const note = el.querySelector('.free-params');
     expect(note?.getAttribute('role')).toBe('note');
