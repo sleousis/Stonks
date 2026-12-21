@@ -93,6 +93,10 @@ def asked_for_trade(text: str) -> bool:
     plain = _plain(text)
     plain = re.sub(r"\bin\s+order\s+to\b", " ", plain)
     plain = re.sub(r"\b(?:open|working|past|filled|pending|my)\s+orders\b", " ", plain)
+    # Greek, accents removed: "my orders", "open orders", "pending orders"
+    plain = re.sub(
+        r"(?:ανοιχτ\w*|εκκρεμ\w*|εκτελεσμεν\w*|παλι\w*)\s+εντολ\w*|εντολ\w*\s+μου", " ", plain
+    )
     return bool(_ASK.search(plain))
 
 

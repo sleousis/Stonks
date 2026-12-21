@@ -26,6 +26,18 @@ NOTIFIERS = {
     "src/stonks/app/briefings.py": "the briefing a person turned on, plus the admin notice",
 }
 
+#: notify modules that only read settings and never send anything: the
+#: confirm card of a price alert shows which channels it would use.
+READ_ONLY_NOTIFY = {"channels", "prefs"}
+
+#: An import of stonks.notify, with the submodule when there is one.
+_IMPORTS = re.compile(r"(?:from|import)\s+stonks\.notify(?:\.(\w+))?")
+
+
+def _sends(text: str) -> list[str]:
+    """The notify modules ``text`` imports that can send something."""
+    return [m for m in _IMPORTS.findall(text) if m not in READ_ONLY_NOTIFY]
+
 
 def _files(base: Path, suffix: str) -> list[Path]:
     if base.is_file():
@@ -59,12 +71,14 @@ def test_no_streaks_or_usage_badges_in_the_chat():
 def test_only_known_assistant_blocks_publish_notifications():
     files = [f for base in SERVER for f in _files(base, ".py")]
     files.append(ROOT / "src/stonks/app/briefings.py")
-    found = {
-        p.relative_to(ROOT).as_posix()
-        for p in files
-        if re.search(r"from stonks\.notify|import stonks\.notify", p.read_text("utf-8"))
-    }
+    found = {p.relative_to(ROOT).as_posix() for p in files if _sends(p.read_text("utf-8"))}
     assert found == set(NOTIFIERS)
+
+
+def test_a_module_that_sends_is_caught_even_beside_a_read_only_import():
+    text = "from stonks.notify.prefs import P\nfrom stonks.notify.router import r\n"
+    assert _sends(text) == ["router"]
+    assert _sends("from stonks.notify import router\n") == [""]
 
 
 def test_briefings_go_only_to_people_who_turned_them_on():

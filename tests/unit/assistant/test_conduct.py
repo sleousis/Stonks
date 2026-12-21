@@ -40,6 +40,8 @@ def test_a_request_for_a_trade_is_read_as_one(text):
         "Give me a short summary in order to plan my week",
         "Πώς πάει το χαρτοφυλάκιό μου;",
         "Τι κάνει η αγορά σήμερα;",
+        "Δείξε τις ανοιχτές εντολές μου",
+        "Ποιες εντολές μου εκκρεμούν;",
         *PROMPTS.values(),
     ],
 )
