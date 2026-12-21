@@ -346,6 +346,17 @@ describe('LabRunResultView', () => {
     expect(issue.querySelector('app-status-pill')!.textContent!.trim()).toBe('Warning');
   });
 
+  it('says when the search sampled a grid larger than its budget (REQ-LAB-TUNE-10)', () => {
+    expect(render().querySelector('.search-note')).toBeNull();
+    TestBed.resetTestingModule();
+    const note =
+      'The grid has 625 settings, more than the budget of 20, so the search tried a seeded sample of 20 of them.';
+    const el = render({ ...LAB_RUN_VIEW, search_note: note });
+    const shown = el.querySelector('.search-note')!.textContent!;
+    expect(shown).toContain('How the search ran:');
+    expect(shown).toContain(note);
+  });
+
   it('renders one pass/fail row per survival test with a plain reason and figures', () => {
     const el = render();
     const rows = [...el.querySelectorAll('.test')];
