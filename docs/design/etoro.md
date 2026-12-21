@@ -102,6 +102,7 @@ SnapTrade lists eToro for the US and Europe, read only, through eToro's own sign
   - takes market orders only
   - opens long positions only, with leverage 1 and settlement `real`
   - refuses an instrument that trades only as a CFD, a fractional quantity where only whole units are allowed, and a size above eToro's maximum per order
+  - tells the book how each instrument trades (fractions or whole units, and eToro's minimum position), so orders are sized in the fractions eToro accepts. An instrument with no answer is sized in whole shares (REQ-LEAD-BUY-7)
   - turns a sell into closes of the oldest matching real positions, and refuses a sell of more than it holds, so it never opens a short
   - reports order states by client id, cancels working orders for the kill switch, and lists working orders for reconciliation.
 - A **real** account also needs `[connections.etoro] allow_real_money = true`. Even then, opening orders wait for the Real money stages.
