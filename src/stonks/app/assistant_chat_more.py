@@ -373,31 +373,32 @@ class ChatExtrasMixin:
         *,
         portfolio_id: str | None = None,
         memory: bool = True,
-    ) -> tuple[str, Skill | None]:
-        """The system prompt's per-turn part, after the stable prefix
-        (CHAT-PERF-13): date, zone and market sessions (CHAT-MEM-9), the
-        pinned portfolio (CHAT-MEM-10), saved memories as untrusted data
-        (CHAT-MEM-12), then the person's instructions and the chat's skill,
-        each marked as the person's words (CHAT-MEM-11)."""
+    ) -> tuple[str, str, Skill | None]:
+        """The system prompt's per-chat and per-turn parts. The first holds
+        the person's instructions and the chat's skill, each marked as the
+        person's words (CHAT-MEM-11). The second goes after everything
+        stable, so two turns share the prompt prefix (CHAT-PERF-13): date,
+        zone and market sessions (CHAT-MEM-9), the pinned portfolio
+        (CHAT-MEM-10) and saved memories as untrusted data (CHAT-MEM-12)."""
         prefs = self._prefs_view(owner_id)
         cfg = self._ctx.settings.assistant
         portfolio = self._pinned_portfolio(owner_id, portfolio_id) if portfolio_id else None
         memories = [m.text for m in self.store.memories(owner_id)] if memory else []
-        text = turn_context_mod.build(
+        tail = turn_context_mod.build(
             now=datetime.now(UTC),
             time_zone=prefs.time_zone,
             exchanges=cfg.context_exchanges,
             portfolio=portfolio,
             memories=memories,
         )
-        lines = [text]
+        lines: list[str] = []
         if prefs.instructions.strip():
             body = prefs.instructions.replace("</instructions", "&lt;/instructions")
             lines.append(f'<instructions trust="user">\n{body}\n</instructions>')
         skill = self.skill_store.get(owner_id, skill_id) if skill_id else None
         if skill is not None:
             lines.append(skills_mod.prompt_block(skill))
-        return "\n".join(lines), skill
+        return "\n".join(lines), tail, skill
 
     def instructions_version(self, owner_id: str) -> int | None:
         """The version of the instructions a turn runs with; None when empty."""
@@ -492,7 +493,7 @@ class ChatExtrasMixin:
             text = "\n".join(
                 f"{m.role}: {m.content[:500]}" for m in path if m.role in ("user", "assistant")
             )
-            model = await self._model(False)
+            model = await self._model(False, self.side_config(conv))
             parts: list[str] = []
             scheduler = self.runtime.scheduler
 

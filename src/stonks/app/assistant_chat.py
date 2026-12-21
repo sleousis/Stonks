@@ -16,6 +16,7 @@ import asyncio
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -34,6 +35,7 @@ from stonks.app.assistant_chat_build import (
 )
 from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
 from stonks.app.assistant_chat_update import ChatUpdateMixin
+from stonks.app.assistant_refs import gone_refs, mark_gone
 from stonks.app.assistant_starters import build_starters
 from stonks.app.assistant_views import (
     AssistantResumeRequest,
@@ -207,6 +209,8 @@ def _not_found(conversation_id: str) -> ChatError:
 #: How long ``POST /warm`` waits for the load before it answers; the load
 #: itself goes on in the background.
 WARM_WAIT_SECONDS = 1.0
+#: The startup read of the model server's version gives up after this.
+STARTUP_VERSION_WAIT_SECONDS = 10.0
 
 
 def _now_ms() -> int:
@@ -281,11 +285,61 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
 
     @asynccontextmanager
     async def serve(self) -> AsyncIterator[AssistantChatService]:
-        """Run the turn runtime for the app's lifetime (the API lifespan)."""
-        async with self.runtime.serve(), self.accept_continues():
+        """Run the turn runtime for the app's lifetime (the API lifespan),
+        and check the model server's version beside it (CHAT-PERF-7): the
+        check never holds the start."""
+        async with self.runtime.serve(), self.accept_continues(), anyio.create_task_group() as tg:
+            tg.start_soon(self.check_server_version)
             if self.config.enabled:
                 self.runtime.spawn(self._startup_context_check, "context_check")
-            yield self
+            try:
+                yield self
+            finally:
+                tg.cancel_scope.cancel()
+
+    async def check_server_version(self) -> str | None:
+        """Read the Ollama version once at startup and log a warning when it
+        is below ``min_ollama_version`` (CHAT-PERF-7). Returns the version
+        read, or None (no Ollama, no answer, or an OpenAI endpoint). Bounded
+        by ``STARTUP_VERSION_WAIT_SECONDS`` and never raises."""
+        cfg = self.config
+        if not cfg.enabled or self._custom_model_factory():
+            return None
+        version: str | None = None
+        try:
+            with anyio.move_on_after(STARTUP_VERSION_WAIT_SECONDS):
+                if await self._provider() == "ollama":
+                    version = await self._probe().version()
+        except Exception as exc:  # a startup check never stops the app
+            _log.warning("assistant.version_check_failed", error=type(exc).__name__)
+            return None
+        if version and version_tuple(version) < version_tuple(cfg.min_ollama_version):
+            _log.warning(
+                "assistant.ollama_version_old",
+                version=version,
+                minimum=cfg.min_ollama_version,
+                detail=f"Update Ollama to {cfg.min_ollama_version} or later: older "
+                "servers parse tool calls of Qwen3.5 and Gemma 4 badly",
+            )
+        return version
+
+    def side_config(self, conv: ConversationRow | None) -> AssistantConfig:
+        """The config for side work on a chat (its title, a summary): the
+        model the slot holds now when it is in the catalog, else the chat's
+        own model, never the default beside it. A side job never makes the
+        server load a second model or switch away (CHAT-PERF-8)."""
+        cfg = self.config_for(conv)
+        slot = self._managing_slot(cfg)
+        if slot is None:
+            return cfg
+        try:
+            loaded = slot.snapshot().get("loaded")
+        except Exception:  # never fail side work over the slot's state
+            return cfg
+        spec = self.config.find(loaded) if isinstance(loaded, str) and loaded else None
+        if spec is None or spec.model == cfg.model_name:
+            return cfg
+        return self.config.for_turn(spec.id)
 
     async def check_context(self) -> int | None:
         """CHAT-MEM-1: the model's real loaded context; the window when it is
@@ -682,7 +736,10 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
     def _view(self, conv: ConversationRow) -> ConversationView:
         running = self.store.running_in(conv.id) is not None
         waiting = bool(self.store.open_interrupts(conv.id))
-        view = conversation_view(conv, running=running, waiting_card=waiting)
+        pending = self.store.pending_drafts(conv.id)  # the list marks it (CHAT-LIST-8)
+        view = conversation_view(
+            conv, running=running, waiting_card=waiting, pending_orders=pending
+        )
         if conv.portfolio_id:
             view = view.model_copy(
                 update={"portfolio": self._portfolio_ref(conv.owner_id, conv.portfolio_id)}
@@ -793,9 +850,16 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         base = self._view(conv)
         # running turn, its phase and lastSeq come from one read (CHAT-STREAM)
         fields = {**base.model_dump(by_alias=False), "last_seq": snap.last_seq}
+        # a chip whose thing was deleted or archived since reads "No longer exists"
+        gone = gone_refs(
+            self._ctx.state,
+            self._ctx.lake,
+            conv.owner_id,
+            ((str(r.get("kind", "")), str(r.get("id", ""))) for m in page for r in m.context_refs),
+        )
         return ConversationDetailView(
             **fields,
-            messages=[self._message_with_files(m, conv.owner_id) for m in page],
+            messages=[self._message_with_files(m, conv.owner_id, gone) for m in page],
             has_more=start > 0,
             versions=versions(all_messages, set(ids), wrote),
             active_leaf_id=conv.active_leaf_id,
@@ -913,7 +977,11 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         except Exception as exc:  # a closed log never fails the re-check
             _log.warning("assistant_chat.recheck_event_failed", error=str(exc))
 
-    def _message_with_files(self, m: MessageRow, owner_id: str) -> MessageView:
+    def _message_with_files(
+        self, m: MessageRow, owner_id: str, gone: set[tuple[str, str]] | None = None
+    ) -> MessageView:
+        if gone and m.context_refs:
+            m = replace(m, context_refs=mark_gone(m.context_refs, gone))
         view = message_view(m)
         if m.attachments:
             from stonks.app.assistant_chat_more import attachment_view
@@ -1584,13 +1652,13 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                     f"\nThis chat is pinned to the portfolio {pin.name} ({pin.id}, {pin.stamp})."
                     " Tools that take a portfolio id use it unless the person names another."
                 )
-        system_extra, skill = self.turn_context(
+        system_extra, system_tail, skill = self.turn_context(
             principal.user_id,
             conv.skill_id,
             portfolio_id=pinned,
             memory=not conv.memory_off,
         )
-        system_extra += pin_note
+        system_tail += pin_note
         context_tokens = effective_context(
             cfg.num_ctx, info.loaded_context if info is not None else None
         )
@@ -1699,6 +1767,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             offered=offered,
             system_extra=system_extra,
             context_tokens=context_tokens,
+            system_tail=system_tail,
             vision=vision,
             images_for=images_for,
             suggest=suggest,
@@ -2292,7 +2361,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             from stonks.assistant import summaries
 
             try:
-                model = await self._model(False)
+                conv = self.store.conversation(conversation_id)
+                model = await self._model(False, self.side_config(conv))
                 result = await summaries.summarize(
                     self.store,
                     model,
