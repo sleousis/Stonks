@@ -441,6 +441,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/health/ready` | Readiness probe (state migrated, lake present) | none |  | [ProbeView](#probeview) |
 | GET | `/api/health/report` | Health Report | sign-in |  | [HealthReportView](#healthreportview) |
 | POST | `/api/health/run` | Run Health Checks | `operations.run` | [HealthRunRequest](#healthrunrequest) | [HealthReportView](#healthreportview) |
+| GET | `/api/health/sample-check` | Latest Sample Check | sign-in |  | [SampleCheckView](#samplecheckview) \| null |
+| POST | `/api/health/sample-check/run` | Run Sample Check | `operations.run` | [SampleCheckRunBody](#samplecheckrunbody) | [SampleCheckRunView](#samplecheckrunview) |
 
 ## ingest endpoints
 
@@ -10224,6 +10226,47 @@ A starting point, titled by its idea (REQ-FLOW-START-2).
 | `startedAt` | date-time | yes |  |
 | `status` | object \| null | no | The run's last stonks.status value (the true phase). |
 | `usage` | object \| null | no | The run's last stonks.usage value. |
+
+### SampleCheckRunBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `force` | boolean | no |  |
+
+### SampleCheckRunView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `check` | [SampleCheckView](#samplecheckview) \| null | no |  |
+| `ran` | boolean | yes |  |
+| `reason` | string \| null | no |  |
+
+### SampleCheckView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `alert` | boolean | yes |  |
+| `id` | integer | yes |  |
+| `prices` | [SampleHalfView](#samplehalfview) | yes |  |
+| `ran_at` | date-time | yes |  |
+| `seed` | integer \| null | no |  |
+| `source` | string | yes |  |
+| `statements` | [SampleHalfView](#samplehalfview) | yes |  |
+
+### SampleHalfView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `alert` | boolean | yes |  |
+| `compared` | integer | yes |  |
+| `kind` | string | yes |  |
+| `match_rate` | number \| null | no |  |
+| `matched` | integer | yes |  |
+| `min_match_rate` | number | yes |  |
+| `misses` | list[object] | no |  |
+| `passed` | boolean | yes |  |
+| `sampled` | integer | yes |  |
+| `unknown` | integer | yes |  |
 
 ### SavedFlow
 

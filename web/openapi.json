@@ -45647,6 +45647,167 @@
         "title": "RunningTurnView",
         "type": "object"
       },
+      "SampleCheckRunBody": {
+        "properties": {
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          }
+        },
+        "title": "SampleCheckRunBody",
+        "type": "object"
+      },
+      "SampleCheckRunView": {
+        "properties": {
+          "check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SampleCheckView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ran": {
+            "title": "Ran",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "ran"
+        ],
+        "title": "SampleCheckRunView",
+        "type": "object"
+      },
+      "SampleCheckView": {
+        "properties": {
+          "alert": {
+            "title": "Alert",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "prices": {
+            "$ref": "#/components/schemas/SampleHalfView"
+          },
+          "ran_at": {
+            "format": "date-time",
+            "title": "Ran At",
+            "type": "string"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "statements": {
+            "$ref": "#/components/schemas/SampleHalfView"
+          }
+        },
+        "required": [
+          "id",
+          "ran_at",
+          "source",
+          "alert",
+          "prices",
+          "statements"
+        ],
+        "title": "SampleCheckView",
+        "type": "object"
+      },
+      "SampleHalfView": {
+        "properties": {
+          "alert": {
+            "title": "Alert",
+            "type": "boolean"
+          },
+          "compared": {
+            "title": "Compared",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "match_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Rate"
+          },
+          "matched": {
+            "title": "Matched",
+            "type": "integer"
+          },
+          "min_match_rate": {
+            "title": "Min Match Rate",
+            "type": "number"
+          },
+          "misses": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Misses",
+            "type": "array"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "sampled": {
+            "title": "Sampled",
+            "type": "integer"
+          },
+          "unknown": {
+            "title": "Unknown",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "sampled",
+          "compared",
+          "matched",
+          "unknown",
+          "min_match_rate",
+          "passed",
+          "alert"
+        ],
+        "title": "SampleHalfView",
+        "type": "object"
+      },
       "SavedFlow": {
         "properties": {
           "check": {
@@ -86578,6 +86739,179 @@
           }
         ],
         "summary": "Run Health Checks",
+        "tags": [
+          "health"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
+    "/api/health/sample-check": {
+      "get": {
+        "description": "The newest monthly sample check of stored history (REQ-LEAD-HIST-13):\nthe match rate of stored prices, splits and dividends against a second\nprice source and of stored statement values against the SEC's figures\nas filed, each with its gate and misses. Null before the first run.",
+        "operationId": "getSampleCheck",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SampleCheckView"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Getsamplecheck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Latest Sample Check",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/api/health/sample-check/run": {
+      "post": {
+        "description": "The scheduled sample check job: draw and compare a sample when the\nlast run is a month old (or now with ``force``) and store both match\nrates. Skips while ``[production.sample_check] enabled = false``.",
+        "operationId": "runSampleCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SampleCheckRunBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SampleCheckRunView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Run Sample Check",
         "tags": [
           "health"
         ],

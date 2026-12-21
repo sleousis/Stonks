@@ -55,9 +55,9 @@ class _Second(SecondSource):
         return out
 
 
-@pytest.fixture
-def lake(tmp_path):
-    db = DuckDBLake(tmp_path / "lake.duckdb")
+def fill_lake(db: DuckDBLake) -> dict[str, pd.DataFrame]:
+    """Two tickers of bars, a split, a dividend, SEC facts and three stored
+    statement values, one of them 3% off the SEC's figure."""
     db.migrate()
     frames = {t: _bars(t, i) for i, t in enumerate(("AAPL.US", "MSFT.US"))}
     for f in frames.values():
@@ -103,6 +103,13 @@ def lake(tmp_path):
               "total_assets": 359241000000.0}]
         )
     )  # fmt: skip
+    return frames
+
+
+@pytest.fixture
+def lake(tmp_path):
+    db = DuckDBLake(tmp_path / "lake.duckdb")
+    frames = fill_lake(db)
     yield db, frames
     db.close()
 

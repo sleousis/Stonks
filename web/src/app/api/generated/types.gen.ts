@@ -24961,6 +24961,107 @@ export type RunningTurnView = {
 };
 
 /**
+ * SampleCheckRunBody
+ */
+export type SampleCheckRunBody = {
+    /**
+     * Force
+     */
+    force?: boolean;
+};
+
+/**
+ * SampleCheckRunView
+ */
+export type SampleCheckRunView = {
+    check?: SampleCheckView | null;
+    /**
+     * Ran
+     */
+    ran: boolean;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+};
+
+/**
+ * SampleCheckView
+ */
+export type SampleCheckView = {
+    /**
+     * Alert
+     */
+    alert: boolean;
+    /**
+     * Id
+     */
+    id: number;
+    prices: SampleHalfView;
+    /**
+     * Ran At
+     */
+    ran_at: string;
+    /**
+     * Seed
+     */
+    seed?: number | null;
+    /**
+     * Source
+     */
+    source: string;
+    statements: SampleHalfView;
+};
+
+/**
+ * SampleHalfView
+ */
+export type SampleHalfView = {
+    /**
+     * Alert
+     */
+    alert: boolean;
+    /**
+     * Compared
+     */
+    compared: number;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Match Rate
+     */
+    match_rate?: number | null;
+    /**
+     * Matched
+     */
+    matched: number;
+    /**
+     * Min Match Rate
+     */
+    min_match_rate: number;
+    /**
+     * Misses
+     */
+    misses?: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * Passed
+     */
+    passed: boolean;
+    /**
+     * Sampled
+     */
+    sampled: number;
+    /**
+     * Unknown
+     */
+    unknown: number;
+};
+
+/**
  * SavedFlow
  */
 export type SavedFlow = {
@@ -46397,6 +46498,90 @@ export type RunHealthChecksResponses = {
 };
 
 export type RunHealthChecksResponse = RunHealthChecksResponses[keyof RunHealthChecksResponses];
+
+export type GetSampleCheckData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/health/sample-check';
+};
+
+export type GetSampleCheckErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetSampleCheckError = GetSampleCheckErrors[keyof GetSampleCheckErrors];
+
+export type GetSampleCheckResponses = {
+    /**
+     * Response Getsamplecheck
+     *
+     * Successful Response
+     */
+    200: SampleCheckView | null;
+};
+
+export type GetSampleCheckResponse = GetSampleCheckResponses[keyof GetSampleCheckResponses];
+
+export type RunSampleCheckData = {
+    body: SampleCheckRunBody;
+    path?: never;
+    query?: never;
+    url: '/api/health/sample-check/run';
+};
+
+export type RunSampleCheckErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RunSampleCheckError = RunSampleCheckErrors[keyof RunSampleCheckErrors];
+
+export type RunSampleCheckResponses = {
+    /**
+     * Successful Response
+     */
+    200: SampleCheckRunView;
+};
+
+export type RunSampleCheckResponse = RunSampleCheckResponses[keyof RunSampleCheckResponses];
 
 export type ListBackfillFailedUnitsData = {
     body?: never;

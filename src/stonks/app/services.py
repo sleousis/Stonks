@@ -63,6 +63,7 @@ from stonks.app.price_checks import PriceCheckService
 from stonks.app.ranking import RankingService
 from stonks.app.real_money import RealMoneyService
 from stonks.app.retirement_choices import RetirementChoiceService
+from stonks.app.sample_checks import SampleCheckService
 from stonks.app.schedule import ScheduleService
 from stonks.app.screen_alerts import ScreenAlertService
 from stonks.app.screener import ScreenerService
@@ -310,6 +311,7 @@ class Services:
     lab_workers: LabWorkerService
     operations: OperationsService
     price_checks: PriceCheckService
+    sample_checks: SampleCheckService
     brokers: BrokerService
     studio: StudioService
     alerts: AlertService
@@ -498,6 +500,7 @@ class Services:
                 context, degraded=degraded.blocks, deploy_check=deploys.health_check
             ),
             price_checks=PriceCheckService(context),
+            sample_checks=SampleCheckService(context),
             brokers=BrokerService(
                 context, connector=broker_connector, secrets=lambda: _configured_secrets(context)
             ),

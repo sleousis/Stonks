@@ -86,7 +86,20 @@ It draws a random sample of stored history and compares it with a second source:
 - **Prices**: daily bars, split days and dividend ex-days. For each point it compares the one-day adjusted return into that day with the second price source (`[production.price_check] source`, Yahoo by default, or `--source`). Returns, not levels, so sources that adjust from different bases still agree, while a missed split or dividend shows up. 99% must match within 0.5 points.
 - **Statements**: stored statement values against the SEC figure for the same company, line item, period end (within a week) and period length, the latest version of each. 97% must match within 0.5%. A value only signed the other way matches, as sources sign costs differently.
 
-A point or value the second source cannot check is counted apart and never judged. It reads the lake only and exits 1 when a half is under its rate. The monthly job, a stored rate and the admin alert are not built yet (REQ-LEAD-HIST-13).
+A point or value the second source cannot check is counted apart and never judged. It reads the lake only and exits 1 when a half is under its rate.
+
+The `sample_check` scheduler job runs the same check once a month (REQ-LEAD-HIST-13). It fires each Sunday and runs when the last run is `every_days` old. Every run is a `sample_checks` row with both match rates, and a half under its gate alerts the admins. `GET /api/health/sample-check` reads the newest run and `POST /api/health/sample-check/run` (admins, `force` to run now) starts one. It is off by default because it asks the second source over the network:
+
+```toml
+[production.sample_check]
+enabled = true
+source = "yahoo"           # default: [production.price_check] source
+every_days = 28
+prices = 300
+statements = 300
+min_price_rate = 0.99
+min_statement_rate = 0.97
+```
 
 ## In the backfill
 

@@ -17,6 +17,8 @@ The actions call the same services as the CLI:
 - ``report``: the static HTML report written to ``out``;
 - ``backup``: ``run_configured_backup`` (``[backup]`` target and retention);
 - ``offsite_backup``: the newest backup, encrypted, to ``[backup.offsite]``;
+- ``sample_check``: the monthly sampled check of stored history against a
+  second source, both match rates stored, an alert under the gates;
 - ``restore_drill``: the monthly restore drill from that bucket, else from
   the newest local backup.
 - ``price_alerts``: every person's price alert rules checked against the
@@ -614,6 +616,64 @@ def price_check_outcome(ctx: RunContext, view: dict[str, Any]) -> JobOutcome:
             level="error" if status == "systematic" else "warning",
             title=f"price check: {status}",
             message=f"{check.get('detail')}. Held: {', '.join(check.get('held', [])[:10])}",
+            fields=detail,
+        )
+    )
+    return JobOutcome("succeeded", detail, alerted=True)
+
+
+@register_action("sample_check")
+def sample_check_action(ctx: RunContext) -> JobOutcome:
+    """The monthly sampled check of stored history (REQ-LEAD-HIST-13).
+    Fires weekly, runs once the last run is ``every_days`` old, and skips
+    while ``[production.sample_check] enabled = false``."""
+    from stonks.app.sample_checks import run_configured_sample_check
+    from stonks.store.lake import DuckDBLake
+    from stonks.store.state import SqliteState
+
+    if not ctx.settings.production.sample_check.enabled:
+        return JobOutcome("skipped", {"reason": "disabled"})
+    state = SqliteState(ctx.settings.state.path)
+    try:
+        with DuckDBLake(ctx.settings.lake.path, read_only=True) as lake:
+            view, reason = run_configured_sample_check(ctx.settings, state, lake, now=ctx.now)
+    finally:
+        state.close()
+    run = {"ran": view is not None, "reason": reason}
+    return sample_check_outcome(
+        ctx, {**run, "check": view.model_dump(mode="json") if view else None}
+    )
+
+
+def sample_check_outcome(ctx: RunContext, view: dict[str, Any]) -> JobOutcome:
+    """A ``SampleCheckRunView`` as JSON onto the run's outcome: skipped, or
+    succeeded with both match rates, the admins alerted when a half is
+    under its gate."""
+    from stonks.notify import Notification
+
+    if not view.get("ran"):
+        return JobOutcome("skipped", {"reason": view.get("reason")})
+    check = view.get("check") or {}
+    prices, statements = check.get("prices") or {}, check.get("statements") or {}
+    detail = {
+        "id": check.get("id"),
+        "source": check.get("source"),
+        "price_match_rate": prices.get("match_rate"),
+        "statement_match_rate": statements.get("match_rate"),
+    }
+    if not check.get("alert"):
+        return JobOutcome("succeeded", detail)
+    low = [
+        f"{half['kind']} {half['matched']} of {half['compared']} match"
+        f" (needs {half['min_match_rate']:.0%})"
+        for half in (prices, statements)
+        if half.get("alert")
+    ]
+    ctx.notifier.notify(
+        Notification(
+            level="warning",
+            title="history sample check: under the gate",
+            message=f"Stored history differs from a second source: {'; '.join(low)}.",
             fields=detail,
         )
     )

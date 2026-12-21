@@ -133,3 +133,50 @@ def test_a_point_the_second_source_cannot_price_is_unknown():
     second = {"A.US": [SecondBar(date(2026, 3, 5), 102.0, 102.0)], "B.US": RuntimeError("down")}
     half = compare_price_points(points, _vendor(), second)
     assert (half.sampled, half.compared, half.unknown) == (2, 0, 2)
+
+
+# ---- stored runs and the monthly due check ---------------------------------------------
+
+
+def _check(price_matched: int, statement_matched: int):
+    from stonks.production.sample_check import SampleCheck
+
+    return SampleCheck(
+        "yahoo",
+        SampleHalf("prices", 300, 200, price_matched, 0.99),
+        SampleHalf("statements", 300, 100, statement_matched, 0.97),
+    )
+
+
+def test_a_run_is_stored_with_both_match_rates_and_read_back(tmp_path):
+    from datetime import UTC, datetime
+
+    from stonks.production.sample_check import latest_sample_check, record_sample_check
+    from stonks.store.state import SqliteState
+
+    with SqliteState(tmp_path / "s.sqlite") as state:
+        state.migrate()
+        assert latest_sample_check(state) is None
+        at = datetime(2026, 12, 6, 8, 0, tzinfo=UTC)
+        run_id = record_sample_check(state, _check(199, 90), ran_at=at, seed=7)
+        row = latest_sample_check(state)
+    assert row is not None and row["id"] == run_id
+    assert row["source"] == "yahoo" and row["seed"] == 7
+    assert row["price_match_rate"] == 199 / 200 and row["statement_match_rate"] == 0.9
+    assert row["alert"] is True
+    assert row["check"]["statements"]["alert"] is True
+
+
+def test_the_job_is_due_once_the_last_run_is_older_than_the_period(tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    from stonks.production.sample_check import record_sample_check, sample_check_due
+    from stonks.store.state import SqliteState
+
+    at = datetime(2026, 12, 6, 8, 0, tzinfo=UTC)
+    with SqliteState(tmp_path / "s.sqlite") as state:
+        state.migrate()
+        assert sample_check_due(state, now=at, every_days=28)
+        record_sample_check(state, _check(200, 100), ran_at=at, seed=1)
+        assert not sample_check_due(state, now=at + timedelta(days=27), every_days=28)
+        assert sample_check_due(state, now=at + timedelta(days=28), every_days=28)

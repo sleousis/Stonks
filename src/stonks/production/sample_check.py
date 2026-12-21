@@ -25,10 +25,11 @@ alerts.
 
 from __future__ import annotations
 
+import json
 import random
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
 import pandas as pd
@@ -42,7 +43,10 @@ __all__ = [
     "SampleHalf",
     "compare_price_points",
     "compare_statement_values",
+    "latest_sample_check",
+    "record_sample_check",
     "run_sample_check",
+    "sample_check_due",
     "sample_price_points",
     "sample_statement_values",
 ]
@@ -419,3 +423,65 @@ def run_sample_check(
         min_match_rate=min_statement_rate,
     )
     return SampleCheck(second.name, prices, statements)
+
+
+# ---- storing and reading -----------------------------------------------------------------
+
+#: The state table of stored runs (state migration 127).
+TABLE = "sample_checks"
+
+
+def _has_table(state: Any) -> bool:
+    rows = state.sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [TABLE])
+    return bool(rows)
+
+
+def record_sample_check(
+    state: Any, check: SampleCheck, *, ran_at: datetime, seed: int | None = None
+) -> int:
+    """Store one run with the match rate of each half. Returns its id."""
+    cur = state.execute(
+        f"INSERT INTO {TABLE} (ran_at, source, seed, price_compared, price_match_rate,"
+        " price_min_rate, statement_compared, statement_match_rate, statement_min_rate,"
+        " alert, check_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            ran_at.isoformat(timespec="seconds"),
+            check.source,
+            seed,
+            check.prices.compared,
+            check.prices.match_rate,
+            check.prices.min_match_rate,
+            check.statements.compared,
+            check.statements.match_rate,
+            check.statements.min_match_rate,
+            int(check.alert),
+            json.dumps(check.to_dict(), default=str),
+        ],
+    )
+    return int(cur.lastrowid or 0)
+
+
+def _decode(row: Any) -> dict[str, Any]:
+    out = dict(row)
+    out["alert"] = bool(out["alert"])
+    out["check"] = json.loads(out.pop("check_json") or "{}")
+    return out
+
+
+def latest_sample_check(state: Any) -> dict[str, Any] | None:
+    """The newest stored run, decoded, or ``None`` before the first."""
+    if not _has_table(state):
+        return None
+    rows = state.sql(f"SELECT * FROM {TABLE} ORDER BY id DESC LIMIT 1")
+    return _decode(rows[0]) if rows else None
+
+
+def sample_check_due(state: Any, *, now: datetime, every_days: int) -> bool:
+    """True when no run is stored or the newest is ``every_days`` old. The
+    job fires weekly and runs only when due, so a missed week never skips a
+    month."""
+    last = latest_sample_check(state)
+    if last is None:
+        return True
+    ran_at = datetime.fromisoformat(str(last["ran_at"]))
+    return now - ran_at >= timedelta(days=every_days)
