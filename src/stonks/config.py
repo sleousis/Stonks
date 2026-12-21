@@ -23,7 +23,7 @@ from stonks.app.deploy_settings import DeploySettings
 from stonks.assistant.settings import AssistantConfig
 from stonks.backtest.costs import CostModelSettings
 from stonks.backtest.delisting import DelistingSettings
-from stonks.backtest.fills import ExecutionSettings
+from stonks.backtest.fill_settings import ExecutionSettings
 from stonks.breadth.settings import BreadthSettings
 from stonks.calendars.push.settings import CalendarPushSettings
 from stonks.core.types import AssetClass
@@ -41,9 +41,9 @@ from stonks.ingest.quality_config import (
 )
 from stonks.lab.governance import LabFairnessSettings, LabLimitSettings, LockboxSettings
 from stonks.lab.offload.settings import LabOffloadSettings
-from stonks.lab.parallel import ParallelSettings
-from stonks.lab.survival.walk_forward import WalkForwardConfig
+from stonks.lab.parallel_settings import ParallelSettings
 from stonks.lab.verify_settings import LabVerifySettings
+from stonks.lab.walk_forward_settings import WalkForwardConfig
 from stonks.lifecycle.settings import ModelLifecycleSettings
 from stonks.mcp.remote.settings import McpRemoteSettings
 from stonks.ops.config import BackupConfig, CrashWatchConfig, WakeConfig
