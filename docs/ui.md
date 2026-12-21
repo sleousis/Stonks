@@ -1961,7 +1961,7 @@ about the same thing.
 | Retire, Retired (a strategy) | status `retired`, `.../retire` | `registry retire` | `retire_strategy` |
 | Strategies | `/api/strategies` | `stonks registry` | `*_strategy`, `list_strategies` |
 | Follow a strategy | `POST /api/subscriptions` | none | `subscribe` |
-| Trade costs | `/api/tca` | `stonks tca` | `get_tca_summary`, `list_trade_journal`, `get_order_tca` |
+| Trade costs | `/api/tca` | `stonks tca` | `get_tca_summary`, `get_execution_quality`, `list_trade_journal`, `get_order_tca` |
 | Journal | `/api/journal` | `stonks journal` | `list_round_trips`, `get_round_trip`, `get_pnl_calendar`, `get_journal_breakdown`, `list_playbooks` |
 | Stop trading (the kill switch), "Stop new buys only" | `POST /api/halts/kill`, `buys_only` | `halts kill --buys-only` | `engage_kill_switch` (`buys_only`) |
 | Update data, Data updates | `/api/ingest/*`, `ingest_runs` | `stonks ingest` | `run_ingest` |

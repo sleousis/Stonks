@@ -265,6 +265,7 @@ def test_deletion_erases_reviews_playbooks_imports_and_flow_notes(db, tmp_path):
             uid, actor="user:usr_owner", by="admin", reason="asked by email"
         )
         for table in (
+            "journal_note_versions",
             "journal_notes",
             "journal_day_notes",
             "journal_review_images",
