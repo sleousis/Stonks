@@ -45,6 +45,7 @@ __all__ = [
     "SessionEnd",
     "WindowsConsoleControl",
     "install_session_end",
+    "uninstall_all",
 ]
 
 _log = get_logger("stonks.app.session_end")
@@ -68,6 +69,11 @@ class ConsoleControl(Protocol):
     def install(self, handler: Callable[[int], bool]) -> bool:
         """Register ``handler``; ``False`` when there is nothing to listen on."""
         ...
+
+
+#: Every installed control, kept alive: Windows calls the handler it holds
+#: for the life of the process, and a collected one would be freed memory.
+_INSTALLED: list[ConsoleControl] = []
 
 
 class _Controller(Protocol):
@@ -168,6 +174,14 @@ class WindowsConsoleControl:
         self._keep = routine(_call)
         return bool(ctypes.windll.kernel32.SetConsoleCtrlHandler(self._keep, True))
 
+    def uninstall(self) -> None:
+        if sys.platform != "win32" or self._keep is None:
+            return
+        import ctypes
+
+        ctypes.windll.kernel32.SetConsoleCtrlHandler(self._keep, False)
+        self._keep = None
+
 
 def install_session_end(
     controller: _Controller,
@@ -187,5 +201,16 @@ def install_session_end(
         return None
     if not installed:
         return None
+    _INSTALLED.append(control)
     _log.info("session_end.installed")
     return end
+
+
+def uninstall_all() -> None:
+    """Stop listening and let the handlers go (tests, a second app in one
+    process)."""
+    while _INSTALLED:
+        control = _INSTALLED.pop()
+        uninstall = getattr(control, "uninstall", None)
+        if uninstall is not None:
+            uninstall()

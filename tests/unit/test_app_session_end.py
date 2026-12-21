@@ -132,3 +132,26 @@ def test_install_uses_the_console_control_seam_and_is_off_elsewhere():
     end = install_session_end(_Controller(), _settings(), control=_Control())
     assert end is not None and installed == [end.handle]
     assert install_session_end(_Controller(), _settings(), control=_NoConsole()) is None
+
+
+def test_the_installed_handler_outlives_the_caller():
+    """Windows keeps calling the handler, so the control that holds it must
+    stay alive after ``stonks serve`` drops what install returned."""
+    import gc
+    import weakref
+
+    from stonks.app import session_end
+
+    class _Control:
+        def install(self, handler: Any) -> bool:
+            return True
+
+    control = _Control()
+    ref = weakref.ref(control)
+    install_session_end(_Controller(), _settings(), control=control)
+    del control
+    gc.collect()
+    assert ref() is not None
+    session_end.uninstall_all()
+    gc.collect()
+    assert ref() is None
