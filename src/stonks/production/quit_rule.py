@@ -31,15 +31,16 @@ import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
-import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 
-from stonks.frames import column, index_dates
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
+
+if TYPE_CHECKING:  # pragma: no cover
+    import pandas as pd
 
 __all__ = [
     "AttributionRow",
@@ -63,7 +64,7 @@ MAX_BARS = 1_000
 #: ``(portfolio_id, as_of, ticker, quantity, weight_share)``.
 AttributionRow = tuple[str, date, str, float, float]
 #: ``(tickers, as_of, bars) -> {ticker: frame with a "close" column}``.
-CloseLoader = Callable[[Sequence[str], date, int], Mapping[str, pd.DataFrame]]
+CloseLoader = Callable[[Sequence[str], date, int], Mapping[str, "pd.DataFrame"]]
 
 
 class QuitRuleSettings(BaseModel):
@@ -135,6 +136,8 @@ def attributed_drawdown(
     as a fraction of its mean attributed exposure. 0 without holdings."""
     if not rows:
         return 0.0
+    from stonks.frames import index_dates  # pandas, so not at import
+
     # per portfolio: its attribution dates, and the holdings on each
     books: dict[str, dict[date, list[tuple[str, float]]]] = {}
     for pid, day, ticker, qty, share in rows:
@@ -253,6 +256,8 @@ def evaluate_quit_rule(
         tickers = sorted({r[2] for r in rows})
         bars = min(max((as_of - promoted).days + 5, 5), MAX_BARS)
         frames = closes(tickers, as_of, bars)
+        from stonks.frames import column  # pandas, so not at import
+
         series = {t: column(f, "close") for t, f in frames.items() if "close" in f}
         dd = attributed_drawdown(rows, series, since=promoted, as_of=as_of)
         checks.append(
