@@ -326,6 +326,8 @@ def test_an_engine_book_takes_the_portfolio_owner_and_follow_limits(settings, tm
             " WHERE id = ?",
             [PF],
         )
+    # the follow shares the portfolio with the daily run: the book owns its tickers
+    settings.engine.books[0].tickers = list(TICKERS)
     engine = _build(settings, tmp_path)
     spec = engine.books[0].spec
     assert spec.risk is not None
