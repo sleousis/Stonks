@@ -18,6 +18,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.core.progress import counted, step
+from stonks.lab.trials import TrialLedger
 from stonks.lab.verify import VerifyReport, resolve_target, verify
 from stonks.logging import get_logger
 
@@ -36,6 +37,24 @@ class VerifyRequest(BaseModel):
     tolerance: float | None = Field(default=None, ge=0.0)
     #: Raise an operator alert when a result moved (the weekly job does).
     alert: bool = False
+    #: Also rerun each result's whole survival suite from its manifest and
+    #: list the tests whose pass or fail changed (REQ-LAB-REPRO-8). Slow:
+    #: it runs every robustness test again.
+    suite: bool = False
+
+
+class SuiteCheckView(BaseModel):
+    """One robustness test of a suite rerun (REQ-LAB-REPRO-8)."""
+
+    test_id: str
+    #: Pass or fail as the run stored it, null when it kept no result.
+    stored_passed: bool | None
+    #: Pass or fail on the rerun, null when the test could not run again.
+    current_passed: bool | None
+    #: True when the two differ.
+    changed: bool
+    #: Why it could not be compared, in plain words.
+    note: str | None = None
 
 
 class VerifyReportView(BaseModel):
@@ -62,6 +81,13 @@ class VerifyReportView(BaseModel):
     restored_since_run: str | None = None
     #: The backup the lake had last been restored from when the run read it.
     run_on_restored_lake: str | None = None
+    #: The suite was rerun (``suite`` on the request).
+    suite_checked: bool = False
+    #: Each rerun test: stored and current pass or fail, and a note when it
+    #: could not be compared. Empty when the suite was not rerun.
+    suite: list[SuiteCheckView] = Field(default_factory=list)
+    #: The tests whose pass or fail changed; any makes the result moved.
+    suite_changed: list[str] = Field(default_factory=list)
     error: str | None
 
 
@@ -129,6 +155,8 @@ class LabVerifyService:
                                 settings=settings,
                                 tolerance=tolerance,
                                 objectives=self._objectives,
+                                suite=request.suite,
+                                ledger=TrialLedger(state, artifacts),
                             )
                         )
                     verifying.advance()

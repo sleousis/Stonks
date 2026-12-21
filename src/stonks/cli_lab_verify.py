@@ -33,6 +33,10 @@ def _num(value: float | None) -> str:
     return "-" if value is None else f"{value:.4f}"
 
 
+def _pass(value: bool | None) -> str:
+    return "-" if value is None else "pass" if value else "fail"
+
+
 def register(app: typer.Typer) -> None:
     """Add ``verify`` to the ``lab`` group."""
 
@@ -46,6 +50,9 @@ def register(app: typer.Typer) -> None:
             None, "--tolerance", min=0.0, help="allowed score drift (\\[lab.verify] tolerance)"
         ),
         alert: bool = typer.Option(False, "--alert", help="raise an operator alert on a move"),
+        suite: bool = typer.Option(
+            False, "--suite", help="also rerun every robustness test and report flips (slow)"
+        ),
         as_json: bool = typer.Option(False, "--json", help="print the result as JSON"),
     ) -> None:
         """Rerun lab results from their stored manifests and report drift."""
@@ -55,7 +62,9 @@ def register(app: typer.Typer) -> None:
         console = Console()
         try:
             result = _service().verify(
-                VerifyRequest(targets=list(targets or []), tolerance=tolerance, alert=alert)
+                VerifyRequest(
+                    targets=list(targets or []), tolerance=tolerance, alert=alert, suite=suite
+                )
             )
         except AppError as exc:
             console.print(f"[red]{exc}[/red]")
@@ -86,6 +95,14 @@ def register(app: typer.Typer) -> None:
                     console.print(f"  data restored from {r.restored_since_run} since the run")
                 if r.run_on_restored_lake:
                     console.print(f"  the run read data restored from {r.run_on_restored_lake}")
+                for c in r.suite:
+                    if c.changed:
+                        was, now = _pass(c.stored_passed), _pass(c.current_passed)
+                        console.print(f"  [red]{c.test_id}: {was} -> {now}[/red]")
+                    elif c.note:
+                        console.print(f"  {c.test_id}: not compared, {c.note}")
+                if r.suite_checked and r.suite and not r.suite_changed:
+                    console.print(f"  every robustness test came out the same ({len(r.suite)})")
                 if r.error:
                     console.print(f"  [yellow]{r.error}[/yellow]")
             console.print(f"{result.checked} checked, {len(result.moved)} moved")

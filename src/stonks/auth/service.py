@@ -2134,7 +2134,9 @@ class AuthService:
         transaction: sessions, API tokens (MCP included), email links, the
         Telegram link and push devices (REQ-QUAL-OPEN-22, REQ-NOTIF-SEC-3).
         Queued deliveries are cancelled by the worker at send time
-        (REQ-NOTIF-DELIV-11). Re-enabling restores none of them."""
+        (REQ-NOTIF-DELIV-11). Queued lab jobs are cancelled and running ones
+        finish (REQ-LAB-ROLE-11). Re-enabling restores none of them."""
+        from stonks.lab.owner_jobs import cancel_queued_lab_jobs
         from stonks.notify.webpush import revoke_user_devices
 
         self._revoke_all(state, user_id)
@@ -2142,6 +2144,7 @@ class AuthService:
         self._revoke_tokens(state, user_id)
         self._drop_telegram(state, user_id, actor=actor, reason="user_disabled")
         revoke_user_devices(state, user_id, reason="user_disabled", actor=actor, now=self._now())
+        cancel_queued_lab_jobs(state, user_id, actor=actor)
 
     def _revoke_tokens(self, state: SqliteState, user_id: str) -> None:
         state.execute(

@@ -18,7 +18,14 @@ the same answer on today's data? It takes the stored manifest of a lab run
    trial ran with (``lab_trials.seed``), and compares with the stored
    score.
 
-The result has *moved* when the score changed by more than ``tolerance``.
+With ``suite`` it also (4.) reruns the whole survival suite from the
+manifest's recipe (each test with its options and seed, the re-tuning tests
+with the run's tuner, objective and budget) on the chosen settings, and
+lists each test whose pass or fail changed against the stored results
+(REQ-LAB-REPRO-8, P46).
+
+The result has *moved* when the score changed by more than ``tolerance``,
+or when a rerun test flipped between pass and fail.
 A changed fingerprint alone is reported, not judged: a restated bar that
 does not change the score is harmless. The weekly ``lab_verify`` job runs
 this for every active strategy and alerts on the ones that moved.
@@ -27,6 +34,7 @@ this for every active strategy and alerts on the ones that moved.
 from __future__ import annotations
 
 import importlib
+import json
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -48,7 +56,7 @@ from stonks.store.restore_marks import restore_of
 
 _log = get_logger("stonks.lab.verify")
 
-__all__ = ["VerifyReport", "VerifyTarget", "resolve_target", "verify"]
+__all__ = ["SuiteCheck", "VerifyReport", "VerifyTarget", "resolve_target", "verify"]
 
 
 @dataclass(frozen=True)
@@ -68,6 +76,39 @@ class VerifyTarget:
     #: The seed the chosen trial's RNGs ran with (``lab_trials.seed``),
     #: ``None`` for a trial stored before seeds were kept.
     trial_seed: int | None = None
+    #: ``test id -> passed`` as the run stored its suite, ``None`` when it
+    #: kept no results (an older run, or one that did not finish).
+    stored_suite: dict[str, bool] | None = None
+
+
+@dataclass(frozen=True)
+class SuiteCheck:
+    """One survival test of a suite rerun (REQ-LAB-REPRO-8)."""
+
+    test_id: str
+    #: As the run stored it, ``None`` when it stored no result for the test.
+    stored_passed: bool | None
+    #: On the rerun, ``None`` when the test could not run again.
+    current_passed: bool | None
+    #: Why it could not be compared, in plain words.
+    note: str | None = None
+
+    @property
+    def changed(self) -> bool:
+        return (
+            self.stored_passed is not None
+            and self.current_passed is not None
+            and self.stored_passed != self.current_passed
+        )
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "test_id": self.test_id,
+            "stored_passed": self.stored_passed,
+            "current_passed": self.current_passed,
+            "changed": self.changed,
+            "note": self.note,
+        }
 
 
 @dataclass(frozen=True)
@@ -93,7 +134,16 @@ class VerifyReport:
     restored_since_run: str | None = None
     #: The backup the lake had last been restored from when the run read it.
     run_on_restored_lake: str | None = None
+    #: Each test of the suite rerun, empty when the suite was not rerun.
+    suite: list[SuiteCheck] = field(default_factory=list)
+    #: The suite was asked to rerun (``verify(..., suite=True)``).
+    suite_checked: bool = False
     error: str | None = None
+
+    @property
+    def suite_changed(self) -> list[str]:
+        """The tests whose pass or fail changed on the rerun."""
+        return [c.test_id for c in self.suite if c.changed]
 
     @property
     def score_delta(self) -> float | None:
@@ -105,8 +155,11 @@ class VerifyReport:
 
     @property
     def moved(self) -> bool:
-        """The score changed beyond the tolerance, or it could not be
-        reproduced at all while the stored run had one."""
+        """The score changed beyond the tolerance, it could not be
+        reproduced at all while the stored run had one, or a rerun survival
+        test flipped between pass and fail."""
+        if self.suite_changed:
+            return True
         delta = self.score_delta
         if delta is not None:
             return abs(delta) > self.tolerance
@@ -132,6 +185,9 @@ class VerifyReport:
             "code_changed": self.code_changed,
             "restored_since_run": self.restored_since_run,
             "run_on_restored_lake": self.run_on_restored_lake,
+            "suite_checked": self.suite_checked,
+            "suite": [c.as_dict() for c in self.suite],
+            "suite_changed": self.suite_changed,
             "error": self.error,
         }
 
@@ -169,7 +225,27 @@ def resolve_target(state: Any, registry: Any, artifacts_dir: Path, target: str) 
         seed=seed,
         trial_index=index,
         trial_seed=trial_seed,
+        stored_suite=_stored_suite(state, str(run_id)) if run_id else None,
     )
+
+
+def _stored_suite(state: Any, run_id: str) -> dict[str, bool] | None:
+    """``test id -> passed`` from the results the run kept
+    (``lab_run_results``), ``None`` when it kept none. The first report of
+    a test id wins, like the run's own list."""
+    try:
+        rows = state.sql("SELECT result_json FROM lab_run_results WHERE run_id = ?", [run_id])
+        reports = json.loads(rows[0]["result_json"]).get("survival_reports") if rows else None
+    except Exception as exc:  # unreadable results are no results, never a crash
+        _log.warning("lab.verify.stored_suite_unreadable", run_id=run_id, error=str(exc))
+        return None
+    if not isinstance(reports, list):
+        return None
+    out: dict[str, bool] = {}
+    for r in reports:
+        if isinstance(r, dict) and isinstance(r.get("test_id"), str):
+            out.setdefault(r["test_id"], bool(r.get("passed")))
+    return out
 
 
 def _run_target(ledger: TrialLedger, run: Mapping[str, Any], target: str) -> VerifyTarget:
@@ -189,6 +265,7 @@ def _run_target(ledger: TrialLedger, run: Mapping[str, Any], target: str) -> Ver
         seed=run.get("seed"),
         trial_index=best.trial_index if best is not None else None,
         trial_seed=best.seed if best is not None else None,
+        stored_suite=_stored_suite(ledger.state, target),
     )
 
 
@@ -211,9 +288,13 @@ def verify(
     settings: Any,
     tolerance: float,
     objectives: Mapping[str, Callable[[], Any]] | None = None,
+    suite: bool = False,
+    ledger: TrialLedger | None = None,
 ) -> VerifyReport:
-    """Rerun ``target`` on ``lake`` and compare. Never raises: a step that
-    fails leaves its fields ``None`` and writes ``error``."""
+    """Rerun ``target`` on ``lake`` and compare. With ``suite`` also rerun
+    its survival suite (the run's trials come from ``ledger``, for the tests
+    that judge the search). Never raises: a step that fails leaves its
+    fields ``None`` and writes ``error``."""
     manifest = target.manifest
     errors: list[str] = []
     data_changed: bool | None = None
@@ -248,6 +329,15 @@ def verify(
         except Exception as exc:
             _log.warning("lab.verify.rescore_failed", target=target.target, error=str(exc))
             errors.append("it could not be scored again")
+    checks: list[SuiteCheck] = []
+    if suite:
+        try:
+            checks = rerun_suite(
+                target, lake=lake, settings=settings, objectives=objectives, ledger=ledger
+            )
+        except Exception as exc:
+            _log.warning("lab.verify.suite_failed", target=target.target, error=str(exc))
+            errors.append("its robustness tests could not run again")
     report = VerifyReport(
         target=target.target,
         kind=target.kind,
@@ -265,6 +355,8 @@ def verify(
         code_changed=code_changed,
         restored_since_run=_restored_since(manifest, lake),
         run_on_restored_lake=ran_on.get("backup_id") if isinstance(ran_on, dict) else None,
+        suite=checks,
+        suite_checked=suite,
         error="; ".join(errors) or None,
     )
     _log.info(
@@ -275,8 +367,175 @@ def verify(
         data_changed=data_changed,
         changed_tickers=len(changed),
         restated_tickers=len(restated),
+        suite_changed=report.suite_changed,
     )
     return report
+
+
+def rerun_suite(
+    target: VerifyTarget,
+    *,
+    lake: Any,
+    settings: Any,
+    objectives: Mapping[str, Callable[[], Any]] | None = None,
+    ledger: TrialLedger | None = None,
+) -> list[SuiteCheck]:
+    """Rerun the run's survival suite from its manifest on the chosen
+    settings and compare each test's pass or fail with the stored one
+    (REQ-LAB-REPRO-8). Each test is rebuilt from the recipe with its options
+    and seed. A test that re-tunes gets the run's tuner, objective, budget
+    and pinned params, and a test that judges the search gets the run's
+    trials with the class's trial count as it stood then. A test that
+    cannot be rebuilt is listed with a note, never dropped. Raises
+    ``ValueError`` when the manifest has no suite to rerun."""
+    from stonks.lab.objectives import objective_factories
+    from stonks.lab.runner import suite_dataset, with_strategy_references
+    from stonks.lab.survival.base import SurvivalSuite
+    from stonks.lab.survival.registry import build_survival_test
+    from stonks.lab.tuning.base import fitted_strategy
+    from stonks.lab.universe_data import prepare_dataset
+
+    manifest = target.manifest
+    recipe = manifest.get("recipe") or {}
+    specs = [s for s in recipe.get("suite") or [] if isinstance(s, dict) and s.get("id")]
+    if not specs:
+        raise ValueError("the manifest names no robustness tests to rerun")
+    catalog = dict(objectives or objective_factories())
+    make = catalog.get(str(target.objective or (recipe.get("objective") or {}).get("name")))
+    objective = make() if make is not None else None
+    module_name, cls_name = target.class_path.split(":", 1)
+    cls = getattr(importlib.import_module(module_name), cls_name)
+    fixed = dict(recipe.get("fixed_params") or {})
+    dataset = _dataset(manifest, lake, settings)
+    dataset = with_strategy_references(prepare_dataset(dataset)[0], cls, fixed)
+    strategy = fitted_strategy(cls, dict(target.params), dataset)
+    setup = _tuning_setup(recipe, objective, fixed)
+    seeds = (manifest.get("seeds") or {}).get("tests") or {}
+
+    built: list[Any] = []
+    notes: dict[int, str] = {}
+    for i, spec in enumerate(specs):
+        test_id = str(spec["id"])
+        try:
+            test = build_survival_test(test_id, _with_seed(test_id, spec.get("options"), seeds))
+        except ValueError as exc:
+            _log.warning("lab.verify.test_not_rebuilt", test=test_id, error=str(exc))
+            notes[i] = "it could not be rebuilt from the stored recipe"
+            continue
+        if callable(getattr(test, "bind_tuning", None)):
+            if setup is None:
+                notes[i] = "the run's search could not be rebuilt to re-tune it"
+                continue
+            test.bind_tuning(setup)
+        if callable(getattr(test, "bind_run", None)):
+            if setup is None:
+                notes[i] = "the run's search could not be rebuilt to judge it"
+                continue
+            context = _run_context(target, ledger, setup)
+            if context is None:
+                notes[i] = "the run's trials are not in the ledger"
+                continue
+            test.bind_run(context)
+        built.append((i, test))
+    reports = SurvivalSuite([t for _, t in built]).run(strategy, suite_dataset(dataset, strategy))
+    current = {i: r.passed for (i, _), r in zip(built, reports, strict=True)}
+    stored = target.stored_suite or {}
+    checks = []
+    for i, spec in enumerate(specs):
+        test_id = str(spec["id"])
+        before = stored.get(test_id)
+        note = notes.get(i)
+        if note is None and target.stored_suite is None:
+            note = "the run kept no test results to compare with"
+        elif note is None and before is None:
+            note = "the run kept no result for this test"
+        checks.append(SuiteCheck(test_id, before, current.get(i), note))
+    return checks
+
+
+def _with_seed(test_id: str, options: Any, seeds: Mapping[str, Any]) -> dict[str, Any]:
+    """The test's stored options its options model accepts (the recipe
+    also keeps a test's own state, such as a bound run), with the seed it
+    ran with when it takes one (the recipe keeps seeds apart)."""
+    import inspect
+
+    from stonks.lab.survival.registry import options_model, survival_test_classes
+
+    out = dict(options) if isinstance(options, dict) else {}
+    try:
+        fields = options_model(test_id).model_fields
+        cls = survival_test_classes()[test_id]
+    except Exception:  # an unknown test: the build reports it
+        return out
+    seed = seeds.get(test_id)
+    seeded = {"seed": seed} if seed is not None and "seed" in fields else {}
+    if out and not set(out) & set(fields) and "config" in inspect.signature(cls).parameters:
+        # the recipe kept the test's config model (walk-forward's folds)
+        return {"config": out, **seeded}
+    return {**{k: v for k, v in out.items() if k in fields}, **seeded}
+
+
+def _tuning_setup(recipe: Mapping[str, Any], objective: Any, fixed: Mapping[str, Any]) -> Any:
+    """The run's :class:`TuningSetup` from the recipe: its tuner (by class,
+    with the options its model accepts and its seed), objective, budget and
+    pinned params. ``None`` when any of them cannot be rebuilt."""
+    from stonks.lab.survival.base import TuningSetup
+    from stonks.lab.tuning.registry import build_tuner, options_model, tuner_classes
+
+    spec = recipe.get("tuner") or {}
+    budget = recipe.get("budget")
+    if objective is None or not isinstance(budget, int) or budget < 1:
+        return None
+    name = next(
+        (
+            n
+            for n, c in tuner_classes().items()
+            if f"{c.__module__}:{c.__name__}" == spec.get("class")
+        ),
+        None,
+    )
+    if name is None:
+        return None
+    try:
+        fields = options_model(name).model_fields
+        options = {k: v for k, v in dict(spec.get("options") or {}).items() if k in fields}
+        seed = spec.get("seed")
+        tuner = build_tuner(name, options, seed=int(seed) if isinstance(seed, int) else 0)
+    except Exception as exc:
+        _log.warning("lab.verify.tuner_not_rebuilt", tuner=name, error=str(exc))
+        return None
+    return TuningSetup(tuner=tuner, objective=objective, budget=budget, fixed_params=dict(fixed))
+
+
+def _run_context(target: VerifyTarget, ledger: TrialLedger | None, setup: Any) -> Any:
+    """The :class:`LabRunContext` the run's suite saw: its trials and
+    matrix from the ledger, and the trials of the class (and family) of
+    every run started up to it, its own included, so later runs do not count
+    against it. ``None`` without the run in the ledger."""
+    from stonks.lab.trials import LabRunContext
+
+    if ledger is None or not target.run_id:
+        return None
+    run = ledger.run(target.run_id)
+    if run is None:
+        return None
+    trials = ledger.trials(target.run_id)
+    family = run.get("family")
+    until = str(run.get("started_at"))
+    n_class = ledger.n_trials_until(target.class_path, until)
+    n_family = ledger.n_trials_family_until(str(family), until) if family else 0
+    return LabRunContext(
+        setup=setup,
+        run_id=target.run_id,
+        ledger=ledger,
+        trials=trials,
+        trial_matrix=ledger.trial_matrix(target.run_id),
+        n_trials_run=len(trials),
+        n_trials_class=n_class,
+        n_trials_family=n_family,
+        n_trials_searched=max(n_class, n_family),
+        family=family,
+    )
 
 
 def _restored_since(manifest: Mapping[str, Any], lake: Any) -> str | None:

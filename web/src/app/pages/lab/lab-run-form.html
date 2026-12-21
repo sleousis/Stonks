@@ -6,6 +6,14 @@
     [error]="errors()['strategy'] ?? null"
     (valueChange)="patch({ classPath: $event })"
   />
+  @if (manyFreeParams()) {
+    <p class="callout free-params" data-tone="warn" role="note">
+      {{
+        'This strategy tunes {n} settings, more than {limit}. Each extra setting makes it easier to fit chance in past prices, so trust a good result less.'
+          | t: { n: tunableCount(), limit: freeParamsLimit }
+      }}
+    </p>
+  }
 
   <fieldset class="group">
     <legend>{{ 'Data' | t }}</legend>

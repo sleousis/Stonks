@@ -77,6 +77,18 @@ def test_lab_run_records_ledger_and_hypothesis(services, settings):
     # a second run of the class adds to the class count (P2)
     again = services.lab.run_lab(_request())
     assert again.n_trials_class == 6
+    # REQ-LAB-SURV-15: the raw validation Sharpe sits beside its haircut
+    # for the class's tries, on the result and in the stored outcome
+    if again.validation_sharpe is not None and again.validation_sharpe > 0:
+        assert again.haircut_sharpe is not None
+        assert 0.0 <= again.haircut_sharpe <= again.validation_sharpe
+    with services.context.state() as state:
+        (kept,) = state.sql(
+            "SELECT result_json FROM lab_run_results WHERE run_id = ?", [again.run_id]
+        )
+    stored = json.loads(kept["result_json"])
+    assert stored["haircut_sharpe"] == again.haircut_sharpe
+    assert stored["validation_sharpe"] == again.validation_sharpe
 
 
 def test_registered_artifact_carries_lab_provenance(services, settings):

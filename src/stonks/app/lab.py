@@ -40,7 +40,7 @@ from stonks.app.heatmap import HeatmapView, check_heatmap_axes
 from stonks.app.jobs import Job, JobContext, JobParked, JobRunner
 from stonks.app.lab_fairness import fairness_for
 from stonks.app.lab_lockbox import LabLockbox, LockboxOpening
-from stonks.app.lab_outcome import outcome_of, price_currency, save_outcome
+from stonks.app.lab_outcome import haircut_of, outcome_of, price_currency, save_outcome
 from stonks.app.lab_register import (
     LAB_ACTOR,
     keep_fitted,
@@ -858,6 +858,11 @@ class LabRunView(BaseModel):
     #: A rule strategy's summary, as on a backtest's result, over the
     #: validation window.
     summary: FlowResultView | None = None
+    #: The best settings' Sharpe over the validation window, and the same
+    #: after a multiple-testing haircut for ``n_trials_class`` tries
+    #: (REQ-LAB-SURV-15). Null when there is no Sharpe to judge.
+    validation_sharpe: FiniteFloat = None
+    haircut_sharpe: FiniteFloat = None
 
 
 @dataclass(frozen=True)
@@ -882,6 +887,10 @@ class LabExecution:
     validation_moments: ReturnMoments | None = None
     #: A rule strategy's summary over the validation window.
     summary: FlowResultView | None = None
+    #: The validation Sharpe and its haircut for the trial count
+    #: (REQ-LAB-SURV-15); ``None`` when not judged.
+    validation_sharpe: float | None = None
+    haircut_sharpe: float | None = None
 
     def view(self) -> LabRunView:
         result = self.result
@@ -922,6 +931,8 @@ class LabExecution:
             search_note=result.search_note,
             checks=self.check,
             summary=self.summary,
+            validation_sharpe=finite(self.validation_sharpe),
+            haircut_sharpe=finite(self.haircut_sharpe),
         )
 
 
@@ -1170,10 +1181,9 @@ def _execute_lab_run(
         validation = _validation_report(result, dataset)
         benchmark = getattr(validation, "benchmark", None)
         moments = _validation_moments(validation)
+    judged = flow is None or report_judged(validation)
     if state is not None:
-        _keep_outcome(
-            state, result, validation, dataset, judged=flow is None or report_judged(validation)
-        )
+        _keep_outcome(state, result, validation, dataset, judged=judged)
     check = watch.show(
         report=validation,
         # the backtest's fingerprint: the two are one look at one set
@@ -1231,6 +1241,8 @@ def _execute_lab_run(
         validation=_window_or_none(scoring_window(dataset, result.strategy)),
         window=dataset.full_window,
         validation_moments=moments,
+        validation_sharpe=finite(validation.sharpe) if judged else None,
+        haircut_sharpe=haircut_of(validation, result.n_trials_class) if judged else None,
     )
 
 
@@ -1432,11 +1444,15 @@ def _keep_outcome(
     trades to judge keeps no yearly or ratio figure (REQ-FLOW-HONEST-10)."""
     try:
         currency = price_currency(dataset.lake, dataset.universe)
-        outcome = outcome_of(result.survival_reports, validation, currency)
+        outcome = outcome_of(
+            result.survival_reports, validation, currency, n_trials=result.n_trials_class
+        )
         if not judged:
             outcome = outcome.model_copy(
                 update={
                     "validation_sharpe": None,
+                    "haircut_sharpe": None,
+                    "haircut_trials": None,
                     "benchmark": unjudged_benchmark(outcome.benchmark),
                 }
             )

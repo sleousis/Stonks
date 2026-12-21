@@ -12188,6 +12188,18 @@ export type LabRunOutcome = {
      */
     equity?: Array<EquityPoint>;
     /**
+     * Haircut Sharpe
+     *
+     * The validation Sharpe after a multiple-testing haircut for every setting tried of the strategy (Harvey and Liu, Bonferroni). Null when there is no Sharpe.
+     */
+    haircut_sharpe?: number | null;
+    /**
+     * Haircut Trials
+     *
+     * The settings tried that the haircut allowed for.
+     */
+    haircut_trials?: number | null;
+    /**
      * Survival Reports
      *
      * Each robustness test's result and figures.
@@ -12508,6 +12520,10 @@ export type LabRunView = {
      * Fitted Sha256
      */
     fitted_sha256?: string | null;
+    /**
+     * Haircut Sharpe
+     */
+    haircut_sharpe?: number | null;
     heatmap?: HeatmapView | null;
     /**
      * N Trials Class
@@ -12551,6 +12567,10 @@ export type LabRunView = {
      * Validation End
      */
     validation_end?: string | null;
+    /**
+     * Validation Sharpe
+     */
+    validation_sharpe?: number | null;
     /**
      * Validation Start
      */
@@ -12961,6 +12981,18 @@ export type LedgerRunDetail = {
      */
     started_at: string;
     /**
+     * Started By
+     *
+     * Who or what started the run (user:<id>, cli, scheduler, assistant:<session> or worker:<id>), for admins only: null for everyone else and for older runs.
+     */
+    started_by?: string | null;
+    /**
+     * Started By Name
+     *
+     * The name and email of the person who started the run, for admins only: null for everyone else and when no person started it.
+     */
+    started_by_name?: string | null;
+    /**
      * Strategy Class
      */
     strategy_class: string;
@@ -13098,6 +13130,18 @@ export type LedgerRunView = {
      * Started At
      */
     started_at: string;
+    /**
+     * Started By
+     *
+     * Who or what started the run (user:<id>, cli, scheduler, assistant:<session> or worker:<id>), for admins only: null for everyone else and for older runs.
+     */
+    started_by?: string | null;
+    /**
+     * Started By Name
+     *
+     * The name and email of the person who started the run, for admins only: null for everyone else and when no person started it.
+     */
+    started_by_name?: string | null;
     /**
      * Strategy Class
      */
@@ -28256,6 +28300,34 @@ export type SuggestedOrderStatusView = {
 };
 
 /**
+ * SuiteCheckView
+ *
+ * One robustness test of a suite rerun (REQ-LAB-REPRO-8).
+ */
+export type SuiteCheckView = {
+    /**
+     * Changed
+     */
+    changed: boolean;
+    /**
+     * Current Passed
+     */
+    current_passed: boolean | null;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Stored Passed
+     */
+    stored_passed: boolean | null;
+    /**
+     * Test Id
+     */
+    test_id: string;
+};
+
+/**
  * SummarizeRequest
  *
  * Rewind's summaries; no body summarises the oldest half.
@@ -32173,6 +32245,18 @@ export type VerifyReportView = {
      */
     stored_score: number | null;
     /**
+     * Suite
+     */
+    suite?: Array<SuiteCheckView>;
+    /**
+     * Suite Changed
+     */
+    suite_changed?: Array<string>;
+    /**
+     * Suite Checked
+     */
+    suite_checked?: boolean;
+    /**
      * Target
      */
     target: string;
@@ -32190,6 +32274,10 @@ export type VerifyRequest = {
      * Alert
      */
     alert?: boolean;
+    /**
+     * Suite
+     */
+    suite?: boolean;
     /**
      * Targets
      */

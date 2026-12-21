@@ -5623,6 +5623,8 @@ The results of one lab run: the best settings over the validation window, which 
 | `benchmark_equity` | list[[EquityPoint](#equitypoint)] | no | The benchmark on the same dates. |
 | `currency` | string \| null | no | The unit of both curves: the currency the run's tickers are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known. |
 | `equity` | list[[EquityPoint](#equitypoint)] | no | Equity of the best settings over the validation window, thinned. |
+| `haircut_sharpe` | number \| null | no | The validation Sharpe after a multiple-testing haircut for every setting tried of the strategy (Harvey and Liu, Bonferroni). Null when there is no Sharpe. |
+| `haircut_trials` | integer \| null | no | The settings tried that the haircut allowed for. |
 | `survival_reports` | list[[SurvivalReportView](#survivalreportview)] | no | Each robustness test's result and figures. |
 | `validation_max_drawdown` | number \| null | no |  |
 | `validation_return` | number \| null | no | Total return of the best settings over the validation window. |
@@ -5710,6 +5712,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `end` | date \| null | no |  |
 | `ensure_job_id` | string \| null | no |  |
 | `fitted_sha256` | string \| null | no |  |
+| `haircut_sharpe` | number \| null | no |  |
 | `heatmap` | [HeatmapView](#heatmapview) \| null | no |  |
 | `n_trials_class` | integer | no |  |
 | `n_trials_family` | integer | no |  |
@@ -5723,6 +5726,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `summary` | [FlowResultView](#flowresultview) \| null | no |  |
 | `survival_reports` | list[[SurvivalReportView](#survivalreportview)] | yes |  |
 | `validation_end` | date \| null | no |  |
+| `validation_sharpe` | number \| null | no |  |
 | `validation_start` | date \| null | no |  |
 | `verdict` | "pass" \| "fail" | yes |  |
 
@@ -5854,6 +5858,8 @@ Counts of one trading run over every book, for admins only.
 | `seed` | integer \| null | yes |  |
 | `start` | string \| null | no |  |
 | `started_at` | date-time | yes |  |
+| `started_by` | string \| null | no | Who or what started the run (user:<id>, cli, scheduler, assistant:<session> or worker:<id>), for admins only: null for everyone else and for older runs. |
+| `started_by_name` | string \| null | no | The name and email of the person who started the run, for admins only: null for everyone else and when no person started it. |
 | `strategy_class` | string | yes |  |
 | `tickers` | integer | no | Tickers in the dataset. |
 | `trials` | list[[LedgerTrialView](#ledgertrialview)] | yes |  |
@@ -5888,6 +5894,8 @@ One recorded lab run: what was tested, why, and how it came out.
 | `seed` | integer \| null | yes |  |
 | `start` | string \| null | no |  |
 | `started_at` | date-time | yes |  |
+| `started_by` | string \| null | no | Who or what started the run (user:<id>, cli, scheduler, assistant:<session> or worker:<id>), for admins only: null for everyone else and for older runs. |
+| `started_by_name` | string \| null | no | The name and email of the person who started the run, for admins only: null for everyone else and when no person started it. |
 | `strategy_class` | string | yes |  |
 | `tickers` | integer | no | Tickers in the dataset. |
 | `trials_errored` | integer | yes | Trials that ended with no score (same as n_failed). |
@@ -11434,6 +11442,18 @@ A suggested order's card status now (CHAT-GENUI-19): the draft's, or once approv
 | `draftId` | string | yes |  |
 | `status` | "pending" \| "needs_recheck" \| "approved" \| "rejected" \| "expired" \| "withdrawn" \| "voided" \| "submitted" \| "working" \| "filled" \| "cancelled" | yes |  |
 
+### SuiteCheckView
+
+One robustness test of a suite rerun (REQ-LAB-REPRO-8).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `changed` | boolean | yes |  |
+| `current_passed` | boolean \| null | yes |  |
+| `note` | string \| null | no |  |
+| `stored_passed` | boolean \| null | yes |  |
+| `test_id` | string | yes |  |
+
 ### SummarizeRequest
 
 Rewind's summaries; no body summarises the oldest half.
@@ -12759,6 +12779,9 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 | `run_on_restored_lake` | string \| null | no |  |
 | `score_delta` | number \| null | yes |  |
 | `stored_score` | number \| null | yes |  |
+| `suite` | list[[SuiteCheckView](#suitecheckview)] | no |  |
+| `suite_changed` | list[string] | no |  |
+| `suite_checked` | boolean | no |  |
 | `target` | string | yes |  |
 | `tolerance` | number | yes |  |
 
@@ -12767,6 +12790,7 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `alert` | boolean | no |  |
+| `suite` | boolean | no |  |
 | `targets` | list[string] | no |  |
 | `tolerance` | number \| null | no |  |
 
