@@ -891,6 +891,10 @@ class LabSettings(BaseModel):
     #: Treat every preflight warning as an error (``--strict``, request
     #: ``strict_preflight``).
     strict_preflight: bool = False
+    #: Runs of one strategy class on one validation window before a run
+    #: warns that the window has become in-sample (REQ-LAB-DATA-13, P7).
+    #: 0 turns the warning off.
+    window_reuse_limit: int = Field(default=10, ge=0)
     #: ``[lab.offload]``: run heavy lab jobs in a separate worker process
     #: (roadmap 14.9). Env: ``STONKS_LAB_EXECUTOR``.
     offload: LabOffloadSettings = LabOffloadSettings()
