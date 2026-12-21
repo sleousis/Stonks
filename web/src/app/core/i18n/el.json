@@ -10254,5 +10254,7 @@
   "Counts from the last 30 days. Chat text is never shown here. An answer reaches you only when its owner shares it for review.": "Μετρήσεις των τελευταίων 30 ημερών. Το κείμενο των συνομιλιών δεν εμφανίζεται ποτέ εδώ. Μια απάντηση φτάνει σε εσάς μόνο όταν ο κάτοχός της τη μοιραστεί για έλεγχο.",
   "Your other chat": "Η άλλη συνομιλία σας",
   "Copied from another chat.": "Αντιγράφηκε από άλλη συνομιλία.",
-  "Open the original": "Άνοιγμα της αρχικής"
+  "Open the original": "Άνοιγμα της αρχικής",
+  "Assistant chats deleted since the backup was taken: {count}. They were deleted again.": "Συζητήσεις βοηθού που διαγράφηκαν μετά τη λήψη του αντιγράφου ασφαλείας: {count}. Διαγράφηκαν ξανά.",
+  "Assistant chats deleted since the backup was taken: {count}. They were kept, as asked.": "Συζητήσεις βοηθού που διαγράφηκαν μετά τη λήψη του αντιγράφου ασφαλείας: {count}. Κρατήθηκαν, όπως ζητήθηκε."
 }

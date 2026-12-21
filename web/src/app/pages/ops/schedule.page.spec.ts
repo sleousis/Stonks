@@ -633,6 +633,44 @@ describe('SchedulePage', () => {
       expect(success).toHaveBeenCalledWith('Restored the backup into a new folder.');
     });
 
+    it('says how many assistant chats deleted after the backup were deleted again (CHAT-PRIV-11)', async () => {
+      el.querySelector<HTMLButtonElement>('button[aria-label^="Restore the backup from"]')!.click();
+      (await nextRequest(http, `/api/backups/${BACKUP.id}/restore`, 'POST')).flush(
+        backupJob({ id: 'job_r', kind: 'backup_restore', status: 'queued' }),
+      );
+      (await nextRequest(http, '/api/backups/restores/job_r/result')).flush({
+        backup_id: BACKUP.id,
+        data_dir: '/data/restores/r1',
+        next_steps: [],
+        lake_migrations_applied: [],
+        state_migrations_applied: [],
+        purged_chats_back: 3,
+        purged_chats_kept: false,
+      });
+      await settle();
+      const line = el.querySelector('.outcome [data-purged-chats]')!;
+      expect(line.textContent).toContain(
+        'Assistant chats deleted since the backup was taken: 3. They were deleted again.',
+      );
+    });
+
+    it('says nothing about chats when no deleted chat came back', async () => {
+      el.querySelector<HTMLButtonElement>('button[aria-label^="Restore the backup from"]')!.click();
+      (await nextRequest(http, `/api/backups/${BACKUP.id}/restore`, 'POST')).flush(
+        backupJob({ id: 'job_r', kind: 'backup_restore', status: 'queued' }),
+      );
+      (await nextRequest(http, '/api/backups/restores/job_r/result')).flush({
+        backup_id: BACKUP.id,
+        data_dir: '/data/restores/r1',
+        next_steps: [],
+        lake_migrations_applied: [],
+        state_migrations_applied: [],
+      });
+      await settle();
+      expect(el.querySelector('.outcome')).not.toBeNull();
+      expect(el.querySelector('.outcome [data-purged-chats]')).toBeNull();
+    });
+
     it('does nothing when the step-up is cancelled', async () => {
       stepUp.mockResolvedValue(false);
       el.querySelector<HTMLButtonElement>('button[aria-label^="Restore the backup from"]')!.click();
