@@ -268,6 +268,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Attach a clearer scan or a text copy."),
     _E("ocr_failed", 422, "Reading the text from a scanned page failed.",
        "Try again, or attach a text copy."),
+    _E("bad_encoding", 422, "The file is not UTF-8 text.",
+       "Save it again as UTF-8 and attach it."),
 )  # fmt: skip
 
 

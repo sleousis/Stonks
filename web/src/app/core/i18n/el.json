@@ -10128,5 +10128,6 @@
   "Pick a block to change it, or add one with a lane’s Add button.": "Διαλέξτε ένα μπλοκ για να το αλλάξετε ή προσθέστε ένα με το κουμπί Προσθήκη μιας στήλης.",
   "Map size": "Μέγεθος χάρτη",
   "Map of your strategy": "Χάρτης της στρατηγικής σας",
-  "Your strategy, lane by lane": "Η στρατηγική σας, στήλη στήλη"
+  "Your strategy, lane by lane": "Η στρατηγική σας, στήλη στήλη",
+  "This file is not saved as UTF-8 text. Save it again as UTF-8 (in Excel, CSV UTF-8) and attach it.": "Αυτό το αρχείο δεν είναι αποθηκευμένο ως κείμενο UTF-8. Αποθηκεύστε το ξανά ως UTF-8 (στο Excel, CSV UTF-8) και επισυνάψτε το."
 }

@@ -23,8 +23,13 @@ an order: at most it suggests one, and you approve it in Approvals.
 - Read files you attach: text, CSV, Markdown, JSON, PDF and images, up to
   50 MB a file. A PDF is read as text; a scanned PDF is read with OCR when
   Tesseract is installed, and otherwise the chat says it could not read it.
-  Images help only when the model can see them; the chat says so when it
-  cannot. There is no daily limit: the model runs on your own machine.
+  A CSV reaches the model as a short table: the row and column counts, the
+  header and the first 200 rows of up to 50 columns, with a note when more
+  was left out (`max_csv_rows`, `max_csv_columns` under
+  `[assistant.attachments]`). A text file that is not UTF-8 is refused with
+  a plain reason, never guessed. Images help only when the model can see
+  them; the chat says so when it cannot. There is no daily limit: the model
+  runs on your own machine.
 
 ## How a turn runs
 
