@@ -270,15 +270,16 @@ RECHECK_PREFIX = "recheck:"
 
 
 def _adjustment_check(adjustment: dict[str, Any]) -> dict[str, Any]:
-    """A risk rule's change to the order as a check line. One that clipped or
-    dropped it fails. One that kept the whole quantity (a price collar
-    setting a limit) passes and says what it changed."""
+    """A risk rule's line on the card. A rule that clipped or dropped the
+    order fails. A note that kept the size (the price band setting a limit,
+    REQ-PORT-PRE-9) is shown and passes."""
     rule = str(adjustment.get("rule") or "risk_rule")
     reason = str(adjustment.get("reason") or rule)
-    before = adjustment.get("original_quantity")
-    after = adjustment.get("adjusted_quantity")
-    kept = before is not None and after is not None and float(after) >= float(before) > 0
-    return {"name": rule, "ok": kept, "reason": reason}
+    asked, kept = adjustment.get("original_quantity"), adjustment.get("adjusted_quantity")
+    keeps_size = (
+        isinstance(asked, int | float) and isinstance(kept, int | float) and 0 < asked <= kept
+    )
+    return {"name": rule, "ok": keeps_size, "reason": reason}
 
 
 class OrderDraftService:
@@ -528,7 +529,7 @@ class OrderDraftService:
             checks.append({"name": "halt", "ok": False, "reason": result.halt})
         if result.status == "rejected":
             checks.append({"name": "pre_trade", "ok": False, "reason": result.reason or "refused"})
-        if all(c["ok"] for c in checks):
+        if all(c["ok"] for c in checks):  # notes only: every rule passed
             checks.append({"name": "risk_rules", "ok": True})
         return {"passed": all(c["ok"] for c in checks), "checks": checks}
 

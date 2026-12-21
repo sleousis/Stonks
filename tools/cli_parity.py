@@ -148,7 +148,7 @@ SHELL_ONLY: dict[str, str] = {
     "live reconcile": "The app does it by itself before it sends orders.",
     "reconcile settle-stop": "A rare repair from the drift runbook. A person types what they read at the broker.",
     "factors bench": "It only counts its trials in the ledger. The app has no bench job yet.",
-    "factors ranktest": "It only counts its trial in the ledger, with no app job yet.",
+    "factors ranktest": "It only counts its test in the ledger. The app has no rank test job yet.",
     "assistant eval": "It is a developer check. `--record` writes a file of the source code.",
     "serve": "It is the app.",
     "mcp": "It is a client of the app.",
