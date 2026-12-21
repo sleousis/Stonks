@@ -178,7 +178,7 @@ READS: frozenset[str] = frozenset({
     "tax lots", "tax pack", "tax files", "cash-flows list", "imports preview", "imports presets",
     "imports list", "imports mappings", "live soak-report", "live journal", "live preview",
     "live stage show", "live stage report", "live stage path", "settings list", "starter list",
-    "ops status", "retention show", "data quarantine list", "audit filed-facts",
+    "ops status", "retention show", "data quarantine list",
 })  # fmt: skip
 
 
