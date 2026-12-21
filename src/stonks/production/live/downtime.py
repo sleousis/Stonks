@@ -16,7 +16,7 @@ instance and is not seen here (the outside check, REQ-OPS-HLT-10, is what
 notices a sleeping PC).
 
 **The hold** is one ``downtime_holds`` row per portfolio and time off
-(state migration 125), written by the ``downtime_hold`` trade gate on the
+(state migration 126), written by the ``downtime_hold`` trade gate on the
 first run after the restart, with what changed meanwhile: fills booked
 since the PC went off (stop fills among them) and protective stops that
 ended. The owner confirms it once (:func:`confirm_hold`), which is
@@ -120,7 +120,7 @@ def _table(state: SqliteState, name: str) -> bool:
 
 
 def recorded(state: SqliteState) -> bool:
-    """The state DB carries the table (migration 125)."""
+    """The state DB carries the table (migration 126)."""
     return _table(state, TABLE)
 
 
