@@ -505,6 +505,9 @@ strict_preflight = false           # true: every warning is an error
 # minutes tells the person who started it when it ends, on the channels they
 # chose (web push, Telegram). 0 turns the notice off.
 finish_notice_minutes = 2
+# A run warns when its strategy class was already scored this many times on
+# the same validation window, which has then become in-sample (P7). 0 = off.
+window_reuse_limit = 10
 
 [lab.walk_forward]
 # Defaults for `stonks lab run --walk-forward` (CLI flags override).
