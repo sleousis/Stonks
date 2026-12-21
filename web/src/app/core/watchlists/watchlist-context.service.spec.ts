@@ -57,6 +57,39 @@ describe('WatchlistContextService', () => {
     expect(ctx.keeps('ANY.US')).toBe(true);
   });
 
+  it('Watch adds a ticker to the picked list, and a second tap takes it off (NAV-10)', async () => {
+    const ctx = TestBed.inject(WatchlistContextService);
+    const loading = ctx.load();
+    (await nextRequest(http, '/api/watchlists')).flush(page([TECH]));
+    await loading;
+    expect(ctx.watching('msft.us')).toBe(false);
+
+    const adding = ctx.toggleWatch('msft.us');
+    const put = await nextRequest(http, '/api/watchlists/wl_1', 'PATCH');
+    expect(put.request.body).toEqual({ tickers: ['AAPL.US', 'MSFT.US'] });
+    put.flush({ ...TECH, tickers: ['AAPL.US', 'MSFT.US'] });
+    expect(await adding).toEqual({ added: true, list: 'Tech' });
+    expect(ctx.watching('MSFT.US')).toBe(true);
+
+    const removing = ctx.toggleWatch('MSFT.US');
+    const off = await nextRequest(http, '/api/watchlists/wl_1', 'PATCH');
+    expect(off.request.body).toEqual({ tickers: ['AAPL.US'] });
+    off.flush(TECH);
+    expect(await removing).toEqual({ added: false, list: 'Tech' });
+    expect(ctx.watching('MSFT.US')).toBe(false);
+  });
+
+  it('the first Watch tap starts a list when there is none', async () => {
+    const ctx = TestBed.inject(WatchlistContextService);
+    const adding = ctx.toggleWatch('AAPL.US');
+    (await nextRequest(http, '/api/watchlists')).flush(page([]));
+    const made = await nextRequest(http, '/api/watchlists', 'POST');
+    expect(made.request.body).toEqual({ name: 'Watchlist', tickers: ['AAPL.US'] });
+    made.flush({ ...TECH, id: 'wl_2', name: 'Watchlist' });
+    expect(await adding).toEqual({ added: true, list: 'Watchlist' });
+    expect(ctx.watching('AAPL.US')).toBe(true);
+  });
+
   it('reads the ticker from a signal title', () => {
     expect(signalTicker('aapl.us: entry signal')).toBe('AAPL.US');
     expect(signalTicker('Trading run finished')).toBeNull();
