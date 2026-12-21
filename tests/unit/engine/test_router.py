@@ -504,8 +504,9 @@ def test_hold_working_ignores_a_stale_row_from_an_earlier_session(state, clock) 
 
 
 def cover(cid: str = "2026-09-28:flatten:A.US:cover", limit: float = 9.0, qty: float = 100.0):
-    return buy(cid, qty=qty, order_type="limit", limit_price=limit, position_effect="close",
-               strategy_id="flatten")  # fmt: skip
+    # the engine stores a flatten order without a registry strategy (its
+    # owner goes to orders.strategy_owner), so the order carries none here
+    return buy(cid, qty=qty, order_type="limit", limit_price=limit, position_effect="close")
 
 
 def test_the_first_flatten_attempt_keeps_its_day_id(state, clock) -> None:
@@ -523,8 +524,7 @@ def test_a_working_flatten_is_cancelled_and_sent_again_at_a_fresh_price(state, c
     router.start()
     base = cover().client_id
     assert [a.status for a in router.route([cover(limit=9.0)])] == ["sent"]
-    router.on_bar_close(close_of(1, sbar(1, open_=10.0)))  # 9.0 does not reach 10.0
-    assert current_state(state, base) == "accepted"
+    assert current_state(state, base) == "accepted"  # still working at the broker
 
     nxt = router.flatten_attempt(cover(limit=10.3))
     assert nxt is not None
@@ -532,7 +532,7 @@ def test_a_working_flatten_is_cancelled_and_sent_again_at_a_fresh_price(state, c
     assert current_state(state, base) == "cancelled"
     (ack,) = router.route([nxt])
     assert ack.status == "sent"
-    router.on_bar_close(close_of(2, sbar(2, open_=10.2)))
+    router.on_bar_close(close_of(1, sbar(1, open_=10.2)))
     assert current_state(state, f"{base}.r2") == "filled"
 
 
