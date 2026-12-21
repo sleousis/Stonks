@@ -3651,7 +3651,7 @@ A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A rule draft's sp
 | `seed` | integer | no |  |
 | `start` | date | yes |  |
 | `strict_preflight` | boolean \| null | no |  |
-| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "mc_trades" \| "mcpt" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
+| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "lookahead" \| "mc_trades" \| "mcpt" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
 | `test_options` | dict[str, object] \| null | no |  |
 | `train_ratio` | number | no |  |
 | `tuner` | "grid" \| "optuna" \| "prescreen" \| "random" | no |  |
@@ -5165,7 +5165,7 @@ A bar run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what
 | `indicators` | list[string] | no |  |
 | `interval` | string \| null | no |  |
 | `intraday_since` | date \| null | no |  |
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "aggregate" \| "all_intervals" \| "statement_audit" | yes |  |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "statement_audit" | yes |  |
 | `markets` | list[string] | no |  |
 | `pairs` | list[string] | no |  |
 | `reason` | string \| null | no | Why, kept in the audit log. Required when a person asks, 422 without it. |
@@ -5672,7 +5672,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `start` | date | yes |  |
 | `strategy` | [StrategyRef](#strategyref) | yes |  |
 | `strict_preflight` | boolean \| null | no |  |
-| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "mc_trades" \| "mcpt" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
+| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "lookahead" \| "mc_trades" \| "mcpt" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
 | `test_options` | dict[str, object] \| null | no |  |
 | `train_ratio` | number | no |  |
 | `tuner` | "grid" \| "optuna" \| "prescreen" \| "random" | no |  |
@@ -5718,6 +5718,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `registered_strategy_id` | string \| null | yes |  |
 | `robustness` | "survived" \| "did_not_survive" | no |  |
 | `run_id` | string | no |  |
+| `search_note` | string \| null | no |  |
 | `start` | date \| null | no |  |
 | `summary` | [FlowResultView](#flowresultview) \| null | no |  |
 | `survival_reports` | list[[SurvivalReportView](#survivalreportview)] | yes |  |
@@ -11530,7 +11531,7 @@ A sweep over a basket: ``universe`` (tickers) or ``universe_id`` (every member d
 | `start` | date | yes |  |
 | `strategies` | list[string] \| null | no |  |
 | `strict_preflight` | boolean \| null | no |  |
-| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "mc_trades" \| "mcpt" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
+| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "lookahead" \| "mc_trades" \| "mcpt" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
 | `test_options` | dict[str, object] \| null | no |  |
 | `train_ratio` | number | no |  |
 | `tuner` | "grid" \| "optuna" \| "prescreen" \| "random" | no |  |
@@ -11558,15 +11559,19 @@ A sweep over a basket: ``universe`` (tickers) or ``universe_id`` (every member d
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `adjusted_score` | number \| null | no |  |
 | `best_params` | object | no |  |
 | `best_score` | number \| null | no |  |
 | `error` | string \| null | no |  |
 | `n_trials` | integer | no |  |
 | `n_trials_class` | integer | no |  |
+| `rank` | integer \| null | no |  |
+| `raw_rank` | integer \| null | no |  |
 | `run_id` | string | no |  |
 | `strategy` | string | yes |  |
 | `survival` | dict[str, object] | no |  |
 | `ticker` | string \| null | yes |  |
+| `validation` | dict[str, number] | no |  |
 | `verdict` | "pass" \| "fail" \| "error" \| "cancelled" | yes |  |
 
 ### SwitchRequest
