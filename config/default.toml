@@ -501,6 +501,9 @@ embargo_bars = 0
 # result. `--no-preflight` / `--strict` and the API fields override these.
 preflight = true
 strict_preflight = false           # true: every warning is an error
+# A run warns when its strategy class was already scored this many times on
+# the same validation window, which has then become in-sample (P7). 0 = off.
+window_reuse_limit = 10
 
 [lab.walk_forward]
 # Defaults for `stonks lab run --walk-forward` (CLI flags override).
