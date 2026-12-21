@@ -86,7 +86,7 @@ class JobConfig(BaseModel):
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
     #: ``pnl_agreement``, ``ingest_funds``, ``slo_report``,
-    #: ``notification_digest``).
+    #: ``notification_digest``, ``speed_check``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -155,6 +155,8 @@ def default_jobs() -> list[JobConfig]:
     the kill switch could not send while the gateway was down, and skips
     while none is pending. ``backfill_topup`` (03:30 UTC, off by default) tops
     up the backfilled lake through the API's lake writer.
+    ``speed_check`` (Sunday 07:00 UTC, off by default) times bar reads on a
+    read-only snapshot of the full lake and records them.
     ``options_chain_snapshot`` (close plus 70 minutes, off by default)
     stores the end-of-day option chains of every held and watched
     underlying.
@@ -546,6 +548,18 @@ def default_jobs() -> list[JobConfig]:
             action="backfill_topup",
             trigger=DailyTriggerConfig(at=time(3, 30)),
             params={"phases": ["daily_topup"], "max_calls": 20_000},
+            enabled=False,
+        ),
+        # REQ-OPS-PERF-13: bar reads timed on a read-only snapshot of the full
+        # lake, recorded next to it (docs/capacity.md "Weekly speed check").
+        # Off until an admin turns it on under Schedule (owner decision of
+        # 2026-12-21): the snapshot copies the small tables of the lake.
+        JobConfig(
+            name="speed_check",
+            action="speed_check",
+            trigger=DailyTriggerConfig(at=time(7, 0), weekdays=[6]),
+            params={"tickers": 50},
+            catch_up="none",
             enabled=False,
         ),
         # End-of-day option chains of every held and watched underlying,

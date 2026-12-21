@@ -30,7 +30,7 @@ from stonks.ops.disk import DiskSpace
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from stonks.strategies._wrapping import TRUSTED_INNER_PREFIXES
-from tests.fixtures.db_templates import copy_migrated_lake, fast_state_migrate
+from tests.fixtures.db_templates import copy_migrated_lake, fast_lake_migrate, fast_state_migrate
 
 # Test modules define stub inner strategies for the wrappers; the app only
 # trusts the catalog and registered user strategies (REQ-STRAT-CAT-7).
@@ -81,17 +81,21 @@ def state(tmp_path: Path) -> Iterator[SqliteState]:
 
 
 #: Test modules that check the migrations themselves run them for real on
-#: every DB; everything else copies a migrated template into a new state DB
-#: (tests/fixtures/db_templates.py).
+#: every DB; everything else copies a migrated template into a new lake or
+#: state DB (tests/fixtures/db_templates.py, performance plan row 6). A test
+#: elsewhere that must migrate from empty is marked ``real_migrations``.
 _REAL_MIGRATION_MODULES = ("migration", "state_roundtrip", "state_transactions", "db_templates")
 
 
 @pytest.fixture(autouse=True)
-def _fast_state_migrations(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+def _fast_migrations(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     name = request.node.path.name if request.node.path else ""
     if any(part in name for part in _REAL_MIGRATION_MODULES):
         return
+    if request.node.get_closest_marker("real_migrations") is not None:
+        return
     monkeypatch.setattr(SqliteState, "migrate", fast_state_migrate)
+    monkeypatch.setattr(DuckDBLake, "migrate", fast_lake_migrate)
 
 
 # Test-run switches, not app settings: they must survive the isolation.

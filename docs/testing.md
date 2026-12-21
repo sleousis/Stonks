@@ -16,6 +16,12 @@ uv run pytest -n auto -m "not slow"   # a quicker loop: skips the tests marked s
 
 Tests that take several seconds carry `@pytest.mark.slow`. They still run by default and in CI.
 
+## Migrated templates
+
+A new lake or state DB in a test is not migrated from empty. `tests/fixtures/db_templates.py` migrates once per set of migration files into a template folder under the system temp folder (`stonks-test-templates/<kind>-<hash>`), and each test gets a copy. The hash covers the migration files, the store code that runs them and the DuckDB and SQLite versions, so a branch with new migrations builds its own template, and every worker and later run reuses it. Measured on 2026-12-21: a new lake takes 0.07 s instead of 0.28 s, a new state DB 0.04 s instead of 0.66 s, and a sample of 131 lake-heavy tests ran in 39.5 s instead of 52.3 s on 2 workers.
+
+The migration tests themselves (modules named `*migration*`, `state_roundtrip`, `state_transactions`, `db_templates`) migrate for real. Mark any other test `real_migrations` when it must migrate from empty.
+
 ## Breaking one part on purpose
 
 `tests/faults/` runs the app with one part broken. `tests/faults/harness.py` holds the faults, so every stall or crash fix can reuse them. A test asks for the `faults` fixture and breaks a part for the length of a `with` block.

@@ -19,6 +19,8 @@ The actions call the same services as the CLI:
 - ``offsite_backup``: the newest backup, encrypted, to ``[backup.offsite]``;
 - ``restore_drill``: the monthly restore drill from that bucket, else from
   the newest local backup.
+- ``speed_check``: the weekly read timings on the newest read-only lake
+  snapshot (REQ-OPS-PERF-13), skipped while there is none.
 - ``price_alerts``: every person's price alert rules checked against the
   latest closes (roadmap 20.2);
 - ``screen_alerts``: every due saved-screen alert run on the day's data,
@@ -492,6 +494,41 @@ def restore_drill_action(ctx: RunContext) -> JobOutcome:
         "problems": result.problems[:5],
     }
     return JobOutcome("succeeded" if result.ok else "failed", detail)
+
+
+def speed_check_outcome(ctx: RunContext, open_lake: Any = None) -> JobOutcome:
+    """The weekly speed check on a read-only snapshot of the lake
+    (REQ-OPS-PERF-13). ``open_lake`` is the app's own lake, which makes the
+    snapshot fresh; without it the check reads the lab worker's newest
+    snapshot and skips when there is none from the last week. It never
+    opens the live lake itself."""
+    from stonks.ops.speed_check import (
+        DEFAULT_MAX_AGE_MINUTES,
+        DEFAULT_TICKERS,
+        NoSnapshotError,
+        run_speed_check,
+    )
+
+    params = ctx.params
+    try:
+        result = run_speed_check(
+            ctx.settings,
+            open_lake=open_lake,
+            tickers=int(params.get("tickers", DEFAULT_TICKERS)),
+            max_age_minutes=float(params.get("snapshot_max_age_minutes", DEFAULT_MAX_AGE_MINUTES)),
+            now=ctx.now,
+        )
+    except NoSnapshotError:
+        return JobOutcome("skipped", {"reason": "no_snapshot"})
+    detail = result.as_dict()
+    detail.pop("sample")
+    return JobOutcome("succeeded", detail)
+
+
+@register_action("speed_check")
+def speed_check_action(ctx: RunContext) -> JobOutcome:
+    """Reads the newest lab snapshot only: no server here to make one."""
+    return speed_check_outcome(ctx)
 
 
 @register_action("price_alerts")
