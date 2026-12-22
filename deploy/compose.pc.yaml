@@ -86,10 +86,12 @@ services:
     ports:
       - "127.0.0.1:11434:11434"
     environment:
-      # 10 GB of VRAM: one model at a time, unloaded soon after use so a
-      # GPU forecaster can run.
+      # 10 GB of VRAM: one model at a time, unloaded after 15 idle minutes
+      # so its memory goes back to the PC and a GPU forecaster can run
+      # (owner decision 2026-12-21). The assistant sends the same
+      # keep_alive on every request ([assistant] keep_alive).
       OLLAMA_MAX_LOADED_MODELS: "1"
-      OLLAMA_KEEP_ALIVE: ${STONKS_OLLAMA_KEEP_ALIVE:-10m}
+      OLLAMA_KEEP_ALIVE: ${STONKS_OLLAMA_KEEP_ALIVE:-15m}
 
   restic:
     environment:

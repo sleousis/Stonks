@@ -18,6 +18,7 @@ import { formatMoney } from '../../core/format/format';
 import { DataTable, TableCell } from '../../shared/ui/data-table/data-table';
 import { DetailGroups, RowDetail } from '../../shared/ui/data-table/row-detail';
 import { PORTFOLIO_COLUMNS, portfolioDetail } from './portfolio-columns';
+import { PortfolioLimitsSheet } from './portfolio-limits-sheet';
 import { ShareSheet } from './share-sheet';
 import { TradingScopeSheet } from './trading-scope-sheet';
 import { ToastService } from '../../core/notify/toast.service';
@@ -41,7 +42,7 @@ const STATUS_ACTIONS: Record<
     label: msg('Pause {name}'),
     title: msg('Pause {name}?'),
     message: msg(
-      'It places no orders until you resume it. Holdings stay and are still valued. Strategies that trade it for you stop and wait for you.',
+      'It places no new orders until you resume it. Holdings stay and are still valued, and orders already at a broker stay open until you cancel them. Strategies that trade it for you stop and wait for you.',
     ),
     done: msg('Paused {name}. It places no orders until you resume it.'),
   },
@@ -75,8 +76,8 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
 /**
  * Portfolio > Portfolios: your portfolios with their PAPER or LIVE stamp and
  * headline figures (value, day, return, cash, holdings, strategies followed),
- * Rename, pause, resume or archive, what it may trade, who may read its
- * approvals and the real-money settings in each row's detail, and a form that
+ * Rename, pause, resume or archive, what it may trade, its own limits, who
+ * may read its approvals and the real-money settings in each row's detail, and a form that
  * opens a new paper portfolio. The list is the portfolio context's
  * (the same one the picker shows), read again after each change.
  */
@@ -95,6 +96,7 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
     Sheet,
     ShareSheet,
     TradingScopeSheet,
+    PortfolioLimitsSheet,
     EmptyState,
     ErrorState,
     LoadingState,
@@ -213,6 +215,15 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
                 <button
                   type="button"
                   class="btn btn-ghost btn-compact"
+                  [disabled]="!canManage() || p.status === 'archived'"
+                  [attr.aria-label]="'Limits of {name}' | t: { name: p.name }"
+                  (click)="limitsSheet.open(p)"
+                >
+                  {{ 'Limits' | t }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-compact"
                   [disabled]="!canManage()"
                   [attr.aria-label]="'Share approvals of {name}' | t: { name: p.name }"
                   (click)="shareSheet.open(p)"
@@ -296,6 +307,7 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
     </section>
 
     <app-trading-scope-sheet #scopeSheet />
+    <app-portfolio-limits-sheet #limitsSheet />
     <app-share-sheet #shareSheet />
     <app-sheet
       [open]="!!renaming()"

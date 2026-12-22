@@ -4,10 +4,12 @@ import { SILENT_HEADERS } from '../core/http/interceptors';
 import { allItems, unwrap } from './api-call';
 import {
   createPortfolio,
+  getPortfolioRiskLimits,
   getPortfolioTradingScope,
   listPortfolioShares,
   listPortfolios,
   renamePortfolio,
+  setPortfolioRiskLimits,
   setPortfolioStatus,
   setPortfolioTradingScope,
   sharePortfolio,
@@ -15,6 +17,7 @@ import {
 } from './generated/sdk.gen';
 import type {
   PortfolioCreate,
+  PortfolioLimitsView,
   PortfolioShareView,
   PortfolioStatusUpdate,
   PortfolioSummaryView,
@@ -67,6 +70,20 @@ export class PortfoliosService {
 
   setScope(id: string, body: TradingScopeUpdate): Promise<TradingScopeView> {
     return unwrap(setPortfolioTradingScope({ path: { portfolio_id: id }, body }));
+  }
+
+  /** A portfolio's own risk limits, next to what it follows. Silent, like `scope`. */
+  limits(id: string): Promise<PortfolioLimitsView> {
+    return unwrap(getPortfolioRiskLimits({ path: { portfolio_id: id }, headers: SILENT_HEADERS }));
+  }
+
+  /** Replace a portfolio's own limits. They only ever tighten (REQ-ACCT-PF-6). */
+  setLimits(
+    id: string,
+    limits: Record<string, unknown>,
+    reason: string,
+  ): Promise<PortfolioLimitsView> {
+    return unwrap(setPortfolioRiskLimits({ path: { portfolio_id: id }, body: { limits, reason } }));
   }
 
   /** The people who may read a portfolio's order tickets. Silent, like `scope`. */

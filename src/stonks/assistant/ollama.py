@@ -94,7 +94,7 @@ class OllamaChatModel(ChatModel):
         model: str,
         *,
         num_ctx: int = 32768,
-        keep_alive: str = "30m",
+        keep_alive: str = "15m",
         connect_timeout: float = 3.0,
         options: dict[str, Any] | None = None,
         transport: httpx2.AsyncBaseTransport | None = None,

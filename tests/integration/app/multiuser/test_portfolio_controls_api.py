@@ -113,6 +113,50 @@ def test_pf5_an_archived_portfolio_is_read_only(client, settings, people):
     assert renamed.status_code == 200, renamed.text
 
 
+def test_pf5_an_archived_portfolio_takes_no_deposit_and_no_correction(client, settings, people):
+    alice = people["alice"]
+    pid = _portfolio(settings, alice)
+    url = f"/api/portfolios/{pid}/cash-flows"
+    deposit = {"kind": "deposit", "amount": 100, "flow_date": "2026-03-02"}
+    made = client.post(url, json=deposit, headers=alice["headers"])
+    assert made.status_code == 201, made.text
+    assert _status(client, alice, pid, "archived").status_code == 200
+    refused = client.post(url, json=deposit, headers=alice["headers"])
+    assert refused.status_code == 409, refused.text
+    assert "archived" in refused.json()["detail"]
+    undo = client.post(f"{url}/{made.json()['id']}/reverse", json={}, headers=alice["headers"])
+    assert undo.status_code == 409, undo.text
+    # its history still reads
+    assert client.get(url, headers=alice["headers"]).json()["total"] == 1
+
+
+def test_pf5_an_archived_portfolio_takes_no_statement(client, settings, people):
+    alice = people["alice"]
+    body = {
+        "content": "Date,Action,Amount,Currency\n2026-01-02,DEPOSIT,10000,USD\n",
+        "mapping": {
+            "date": "Date",
+            "type": "Action",
+            "amount": "Amount",
+            "currency": "Currency",
+            "types": {"DEPOSIT": "deposit"},
+        },
+        "filename": "jan.csv",
+    }
+    url = "/api/statement-imports"
+    made = client.post(url, json={**body, "new_portfolio": "Old"}, headers=alice["headers"])
+    assert made.status_code == 201, made.text
+    pid = made.json()["portfolio_id"]
+    assert _status(client, alice, pid, "archived").status_code == 200
+    later = body | {"content": body["content"].replace("2026-01-02", "2026-02-02")}
+    for path in (f"{url}/preview", url):
+        refused = client.post(path, json={**later, "portfolio_id": pid}, headers=alice["headers"])
+        assert refused.status_code == 409, refused.text
+        assert "archived" in refused.json()["detail"]
+    undo = client.post(f"{url}/{made.json()['id']}/undo", headers=alice["headers"])
+    assert undo.status_code == 409, undo.text
+
+
 def test_pf5_pausing_a_broker_portfolio_pauses_its_live_follows(client, settings, people):
     alice = people["alice"]
     pid = _portfolio(settings, alice, kind="broker")

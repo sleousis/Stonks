@@ -8,6 +8,7 @@ Example::
     min_days_between_fits = 5     # a newer fit than this is kept, not redone
     fit_timeout_seconds = 1800    # a fit past this is stopped and recorded as failed
     max_missing_share = 0.0       # share of tickers with no bars a fit may still run on
+    max_trial_days = 90           # a candidate whose test book never fills is refit after this
 
     [lifecycle.swap]
     min_days = 20                 # candidate model book days before a swap
@@ -77,4 +78,9 @@ class ModelLifecycleSettings(BaseModel):
     #: version with the preflight message. Tickers left out within the share
     #: are listed in the version's ``meta.json``.
     max_missing_share: float = Field(default=0.0, ge=0.0, lt=1.0)
+    #: A candidate stays on trial until its test book has ``swap.min_days``
+    #: days, and a scheduled fit leaves it alone until then. A trial whose
+    #: book never fills (the tick did not run) ends after this many calendar
+    #: days, so retraining never stops for good (P49).
+    max_trial_days: int = Field(default=90, ge=1)
     swap: SwapPolicy = Field(default_factory=SwapPolicy)
