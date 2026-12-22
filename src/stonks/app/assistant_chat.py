@@ -456,7 +456,7 @@ class AssistantChatService(
             )
         from stonks.app.assistant import default_model
 
-        return default_model(cfg)
+        return default_model(cfg, provider="openai")
 
     async def _model_info(self, model: str | None = None) -> ModelInfo | None:
         """The model server's state for a model (the default when None),
