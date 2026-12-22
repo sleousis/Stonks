@@ -212,15 +212,16 @@ describe('ChatListStore', () => {
 
   it('CHAT-LIST-3: Recently deleted opened before the delete is saved still shows the chat', async () => {
     const gone = new Set<string>();
-    let save = () => {};
+    const saves: (() => void)[] = [];
+    const save = () => saves.splice(0).forEach((run) => run());
     api['delete'].mockImplementation(
       (id: string) =>
-        new Promise<void>((done) => {
-          save = () => {
+        new Promise<void>((done) =>
+          saves.push(() => {
             gone.add(id);
             done();
-          };
-        }),
+          }),
+        ),
     );
     await store.load();
     // The server answers with what it has when it is asked.
