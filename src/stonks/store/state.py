@@ -17,7 +17,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from stonks.logging import get_logger
 from stonks.store.migration_files import migration_files
@@ -37,6 +37,20 @@ BUSY_TIMEOUT_SECONDS = 10.0
 SLOW_QUERY_SECONDS = 1.0
 #: How many slow queries the process keeps for the health report.
 SLOW_QUERY_KEEP = 100
+
+#: A ``transaction()`` that holds the write lock longer than this is logged
+#: with its thread and first statement (performance plan row 2): the slow
+#: query log names only the waiter, this names the holder.
+LOCK_HOLD_WARN_SECONDS = 0.5
+
+#: How hard a connection syncs its commits. ``"full"`` (the default) syncs
+#: the WAL inside every commit. ``"normal"`` syncs at checkpoints only: in
+#: WAL mode a power cut can lose the last few commits, an app crash never
+#: does. Only background connections (job progress and heartbeats,
+#: notifications, backfill units, scheduler runs, session touches) use
+#: ``"normal"``. Tick, order and ledger connections keep ``"full"``.
+Durability = Literal["full", "normal"]
+_SYNCHRONOUS: dict[Durability, str] = {"full": "FULL", "normal": "NORMAL"}
 
 
 @dataclass(frozen=True)
@@ -98,9 +112,21 @@ def _is_locked(exc: sqlite3.OperationalError) -> bool:
 class _LockLoggingConnection(sqlite3.Connection):
     """A connection whose lock timeouts say which statement waited: the
     wait is logged with the statement and thread, and raised as
-    :class:`StateLockTimeout`."""
+    :class:`StateLockTimeout`. While :meth:`SqliteState.transaction` holds
+    the write lock it also keeps the first statement run inside it, so a
+    long hold can name what it was doing."""
+
+    #: True between ``BEGIN IMMEDIATE`` and its end in ``transaction()``.
+    _holding: bool = False
+    #: The first statement run while holding, or ``None``.
+    _first_statement: str | None = None
+
+    def _note(self, sql: str) -> None:
+        if self._holding and self._first_statement is None:
+            self._first_statement = sql
 
     def execute(self, sql: str, parameters: Any = (), /) -> sqlite3.Cursor:  # type: ignore[override]
+        self._note(sql)
         started = time.perf_counter()
         try:
             return super().execute(sql, parameters)
@@ -112,6 +138,7 @@ class _LockLoggingConnection(sqlite3.Connection):
             raise _lock_timeout(exc, sql, started) from exc
 
     def executemany(self, sql: str, parameters: Any, /) -> sqlite3.Cursor:  # type: ignore[override]
+        self._note(sql)
         started = time.perf_counter()
         try:
             return super().executemany(sql, parameters)
@@ -136,7 +163,10 @@ def _lock_timeout(exc: sqlite3.OperationalError, sql: str, started: float) -> St
 
 
 class SqliteState:
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path, *, durability: Durability = "full"):
+        """``durability`` sets how hard commits sync (see :data:`Durability`).
+        Keep the default unless every write on this connection is
+        background bookkeeping that may be lost on a power cut."""
         self._path = Path(path)
         self._path.parent.mkdir(parents=True, exist_ok=True)
         self._con: sqlite3.Connection | None = sqlite3.connect(
@@ -149,6 +179,7 @@ class SqliteState:
         self._con.row_factory = sqlite3.Row
         self._con.execute("PRAGMA journal_mode=WAL")
         self._con.execute("PRAGMA foreign_keys=ON")
+        self._con.execute(f"PRAGMA synchronous={_SYNCHRONOUS[durability]}")
 
     def __enter__(self) -> SqliteState:
         return self
@@ -342,6 +373,23 @@ class SqliteState:
         return rows
 
     @contextmanager
+    def background_writes(self) -> Iterator[None]:
+        """Run background bookkeeping writes (a session touch) with
+        ``synchronous=NORMAL`` on a connection that is otherwise ``FULL``,
+        then put the old level back. Inside an open transaction the level
+        cannot change, so the writes keep the transaction's level."""
+        if self.con.in_transaction:
+            yield
+            return
+        before = int(self.con.execute("PRAGMA synchronous").fetchone()[0])
+        self.con.execute("PRAGMA synchronous=NORMAL")
+        try:
+            yield
+        finally:
+            if not self.con.in_transaction:
+                self.con.execute(f"PRAGMA synchronous={before}")
+
+    @contextmanager
     def transaction(self) -> Iterator[None]:
         """Group writes into one atomic unit: COMMIT on clean exit,
         ROLLBACK + re-raise on exception.
@@ -358,19 +406,61 @@ class SqliteState:
         once with ``database is locked`` instead of waiting. Taking the lock
         first makes a concurrent writer wait (``busy_timeout``) instead.
         Any exit by exception, ``KeyboardInterrupt`` included, rolls back.
+
+        A hold longer than ``LOCK_HOLD_WARN_SECONDS`` (from the lock taken
+        to the COMMIT or ROLLBACK done) is logged as ``state.lock_held``
+        with the thread and the first statement, so the holder behind
+        another connection's ``state.slow_query`` has a name.
         """
         if self.con.in_transaction:
             yield
             return
-        self.con.execute("BEGIN IMMEDIATE")
+        con = self.con
+        con.execute("BEGIN IMMEDIATE")
+        held_from = time.perf_counter()
+        tracked = con if isinstance(con, _LockLoggingConnection) else None
+        if tracked is not None:
+            tracked._holding = True
+            tracked._first_statement = None
+
+        def release() -> str | None:
+            # the first statement, read before COMMIT or ROLLBACK runs
+            if tracked is None:
+                return None
+            first = tracked._first_statement
+            tracked._holding = False
+            tracked._first_statement = None
+            return first
+
         try:
             yield
         except BaseException:
-            if self.con.in_transaction:
-                self.con.execute("ROLLBACK")
+            first = release()
+            try:
+                if con.in_transaction:
+                    con.execute("ROLLBACK")
+            finally:
+                _warn_if_held(held_from, first, "rollback")
             raise
-        else:
-            self.con.execute("COMMIT")
+        first = release()
+        try:
+            con.execute("COMMIT")
+        finally:
+            _warn_if_held(held_from, first, "commit")
+
+
+def _warn_if_held(held_from: float, first: str | None, outcome: str) -> None:
+    """Log a write lock held past ``LOCK_HOLD_WARN_SECONDS``: its thread and
+    first statement name the holder that other connections waited on."""
+    seconds = time.perf_counter() - held_from
+    if seconds >= LOCK_HOLD_WARN_SECONDS:
+        _log.warning(
+            "state.lock_held",
+            seconds=round(seconds, 3),
+            thread=threading.current_thread().name,
+            first_statement=" ".join(first.split())[:200] if first else None,
+            outcome=outcome,
+        )
 
 
 def _warn_if_slow(query: str, started: float) -> None:

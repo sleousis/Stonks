@@ -196,12 +196,7 @@
                       <p class="problem callout" data-tone="loss" role="note">
                         <strong>{{ 'Last problem:' | t }}</strong> {{ s.last_error | t }}
                       </p>
-                      @if (s.last_error_detail) {
-                        <details class="raw-error">
-                          <summary>{{ 'Details for admins' | t }}</summary>
-                          <code>{{ s.last_error_detail }}</code>
-                        </details>
-                      }
+                      <app-admin-detail [text]="s.last_error_detail" />
                     }
                   } @else {
                     <p class="muted">

@@ -69,6 +69,7 @@ describe('Journal text safety', () => {
         },
       ]),
     );
+    (await nextRequest(controller, '/api/journal/trades')).flush({ ...page([]), total: 3 });
     await settle(fixture);
     const list = el.querySelector('.playbooks')!;
     expect(list.querySelector('.pb-chip')?.textContent).toContain(PAYLOAD);

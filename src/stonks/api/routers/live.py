@@ -26,10 +26,12 @@ from stonks.app.live import (
     LiveRulesView,
     LiveService,
     LiveStageView,
+    LiveStopsView,
     MarginView,
     RealMoneyPathView,
     StageDemoteBody,
     StagePromoteBody,
+    StopChoiceBody,
 )
 from stonks.app.options_live import OptionsApprovalUpdate, OptionsLiveService, OptionsLiveView
 from stonks.auth import Permission
@@ -217,6 +219,40 @@ def get_live_path(
     drill and the allocation. Each item has its state and the one action
     that clears it. Checked now, read only."""
     return _service(services).path(principal, portfolio_id)
+
+
+@router.get(
+    "/{portfolio_id}/live/stops",
+    response_model=LiveStopsView,
+    operation_id="getLiveStops",
+    dependencies=needs(Permission.READ),
+)
+def get_live_stops(
+    portfolio_id: PortfolioId, services: ServicesDep, principal: PrincipalDep
+) -> LiveStopsView:
+    """Whether protective stops are on, what the owner accepted, and each
+    real-money position with no confirmed working stop at the broker: its
+    share of the portfolio's value and why. Read from the ledger and the
+    latest snapshot. Empty for a paper portfolio."""
+    return _service(services).stops(principal, portfolio_id)
+
+
+@router.put(
+    "/{portfolio_id}/live/stops",
+    response_model=LiveStopsView,
+    operation_id="chooseLiveStops",
+    dependencies=needs(Permission.LIVE_MANAGE),
+)
+def choose_live_stops(
+    portfolio_id: PortfolioId,
+    body: StopChoiceBody,
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> LiveStopsView:
+    """Turn protective stops on for this portfolio, or accept in writing
+    that its positions have none while Stonks is off. Moving up to real
+    money needs one of the two. Needs a fresh second factor."""
+    return _service(services).choose_stops(principal, portfolio_id, body)
 
 
 @router.post(

@@ -84,6 +84,7 @@ export const TICK_FILLS_LIMIT = 200;
 
     @if (tick.error(); as err) {
       <app-error-state
+        item
         [title]="'Could not load this trading run' | t"
         [error]="err"
         (retry)="tick.reload()"

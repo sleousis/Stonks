@@ -124,9 +124,15 @@ READ_TOOLS = {
     "list_studio_templates",
     "get_rule_schema",
     "validate_rule_spec",
+    "get_flow_schema",
+    "get_block_catalogue",
+    "check_flow",
+    "get_draft_flow",
+    "get_strategy_flow",
     "list_drafts",
     "get_draft",
     "list_draft_backtests",
+    "get_draft_checks",
     "list_connections",
     "get_connection_accounts",
     "list_halts",
@@ -264,6 +270,7 @@ JOB_TOOLS = {
 # Overwrite a draft's fields; no confirm (a draft is never traded).
 EDIT_TOOLS = {
     "update_draft",
+    "edit_draft_flow",
     "edit_journal_note",
     "cancel_job",
     "update_watchlist",
@@ -679,9 +686,10 @@ async def test_lab_options_need_their_test(mcp):
 
 @pytest.mark.anyio
 async def test_ingest_job(mcp):
-    job = await call(
-        mcp, "run_ingest", {"kind": "prices", "source": "eodhd", "tickers": ["NEW.US"]}
-    )
+    args = {"kind": "prices", "source": "eodhd", "tickers": ["NEW.US"]}
+    # A person says why they load data (REQ-QUAL-LIFT-2).
+    assert "say why" in await call_error(mcp, "run_ingest", args)
+    job = await call(mcp, "run_ingest", {**args, "reason": "new listing"})
     done = await call(mcp, "wait_for_job", {"job_id": job["id"], "poll_seconds": 0.05})
     assert done["job"]["status"] == "succeeded", done["job"]["error"]
     assert done["result"]["kind"] == "prices" and done["result"]["tickers_ok"] == 1

@@ -22,6 +22,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ModeStamp } from './mode-stamp';
 import { Sheet } from './sheet';
+import { PermissionNote } from './permission-note';
 
 type KillScope = KillSwitchRequest['scope'];
 
@@ -57,7 +58,7 @@ export const DEFAULT_KILL_REASON = msg('Stopped by me.');
 @Component({
   selector: 'app-kill-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, ModeStamp, TranslatePipe],
+  imports: [PermissionNote, Sheet, ModeStamp, TranslatePipe],
   template: `
     <app-sheet
       [open]="open()"
@@ -134,6 +135,8 @@ export const DEFAULT_KILL_REASON = msg('Stopped by me.');
                   />
                   <span>{{ 'Every portfolio, for every trader' | t }}</span>
                 </label>
+              } @else {
+                <app-permission-note permission="killswitch.global" [action]="everyone" />
               }
             </fieldset>
           }
@@ -295,6 +298,7 @@ export class KillSheet {
   private readonly drafts = inject(OrderDraftsService);
   private readonly answerMs = inject(KILL_ANSWER_MS);
 
+  protected readonly everyone = msg('Every portfolio, for every trader');
   protected readonly canGlobal = computed(() => this.session.can('killswitch.global'));
   /**
    * The scope choice, only when it changes something: an admin, or a trader

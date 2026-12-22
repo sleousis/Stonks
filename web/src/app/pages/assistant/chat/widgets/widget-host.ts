@@ -1,5 +1,12 @@
 import { NgComponentOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Injector,
+  computed,
+  inject,
+  input,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import type { Widget } from '../../../../api/assistant-events';
@@ -11,6 +18,7 @@ import { dayMonth } from '../message-time';
 import { widgetEntry } from './widget-registry';
 import { t } from '../../../../core/i18n/translate';
 import { personZone, wordsLocale } from '../../../../core/format/format';
+import { PortfolioContextService } from '../../../../core/portfolio/portfolio-context.service';
 
 /** Caption words: as-of, model forecast or backtest labels (CHAT-GENUI-2, CHAT-GRND labels). */
 export function widgetCaption(w: Widget, timeZone: string): string[] {
@@ -54,7 +62,9 @@ export function widgetCaption(w: Widget, timeZone: string): string[] {
         <app-markdown class="fallback" [markdown]="fallback()" />
       }
       @if (openLink(); as l) {
-        <a class="open" [routerLink]="l.path" [queryParams]="l.query">{{ openWord }}</a>
+        <a class="open" [routerLink]="l.path" [queryParams]="l.query" (click)="pickBook()">{{
+          openWord
+        }}</a>
       }
     </figure>
   `,
@@ -114,4 +124,16 @@ export class WidgetHost {
     const o = this.widget().openInStonks;
     return o && isAppPath(o.path) ? { path: o.path, query: o.query ?? {} } : null;
   });
+  private readonly injector = inject(Injector);
+
+  /**
+   * The page shows the portfolio picked in the console, not one in its URL:
+   * the widget's book is picked first, so the page has the same parameters
+   * as the result (CHAT-GENUI-6).
+   */
+  protected pickBook(): void {
+    const id = this.widget().openInStonks?.portfolio;
+    // Read on click only: the chat needs no portfolio list until then.
+    if (id) this.injector.get(PortfolioContextService, null)?.select(id);
+  }
 }

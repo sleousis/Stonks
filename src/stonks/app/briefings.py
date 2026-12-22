@@ -182,7 +182,9 @@ class BriefingService:
     async def _brief(self, app: Any, user: Any, kind: BriefingKind, day: date) -> str | None:
         """Write the briefing. The id of its conversation, or ``None`` when
         the model gave no answer."""
-        cfg = self._assistant.config
+        # the loaded model when the settings allow it: no switch (CHAT-MODEL-28)
+        base = self._assistant.config
+        cfg = self._assistant.scheduled_config(base, use_loaded=base.briefings.use_loaded_model)
         # read scope only and a research-only gate: no write can happen
         principal = Principal.create(
             user_id=user.id,

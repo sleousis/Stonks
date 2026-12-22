@@ -292,6 +292,19 @@ _INSIDER_NATURAL_KEY_SQL = """md5(concat_ws(chr(31),
 ))"""
 
 
+# NULL-safe natural key for filed_fact_versions (period_start is NULL for
+# a figure at one instant). MUST stay identical to the comment in
+# migrations_duckdb/033_filed_fact_versions.sql.
+_FILED_FACT_NATURAL_KEY_SQL = """md5(concat_ws(chr(31),
+    COALESCE('v' || issuer_cik, 'n'),
+    COALESCE('v' || concept, 'n'),
+    COALESCE('v' || unit, 'n'),
+    COALESCE('v' || CAST(CAST(period_start AS DATE) AS VARCHAR), 'n'),
+    COALESCE('v' || CAST(CAST(period_end AS DATE) AS VARCHAR), 'n'),
+    COALESCE('v' || accession_number, 'n')
+))"""
+
+
 def _last_per_key(df: pd.DataFrame, keys: tuple[str, ...]) -> pd.DataFrame:
     """Drop rows whose ``keys`` repeat within the batch, keeping the last.
 
@@ -2616,6 +2629,79 @@ class DuckDBLake:
             params,
         ).fetchdf()
         return _dates_to_python(df, ("report_period", "filing_date"))
+
+    _FILED_FACT_COLS = (
+        "ticker",
+        "issuer_cik",
+        "line_item",
+        "concept",
+        "unit",
+        "period_start",
+        "period_end",
+        "fiscal_year",
+        "fiscal_period",
+        "form",
+        "accession_number",
+        "filing_date",
+        "known_at",
+        "known_at_basis",
+        "value",
+        "source",
+    )
+    _FILED_FACT_KEY = (
+        "issuer_cik",
+        "concept",
+        "unit",
+        "period_start",
+        "period_end",
+        "accession_number",
+    )
+
+    def upsert_filed_facts(self, df: pd.DataFrame) -> int:
+        """Store versions of filed statement figures (migration 033), keyed
+        by the figure and the filing that reported it. A re-run of the same
+        filings stores nothing twice. Versions are never deleted."""
+        if df.empty:
+            return 0
+        frame = df.copy()
+        for col in self._FILED_FACT_COLS:
+            if col not in frame.columns:
+                frame[col] = None
+        return self._upsert(
+            frame,
+            table="filed_fact_versions",
+            cols=self._FILED_FACT_COLS,
+            pk=self._FILED_FACT_KEY,
+            natural_key_sql=_FILED_FACT_NATURAL_KEY_SQL,
+        )
+
+    def get_filed_facts(
+        self, tickers: Sequence[str] | None = None, *, line_items: Sequence[str] | None = None
+    ) -> pd.DataFrame:
+        """Stored versions of filed statement figures, oldest known first.
+        ``version`` counts the versions of one figure from 1, the value as
+        first filed. Read it through a
+        :class:`~stonks.store.pit.PointInTimeLake` to see only the versions
+        known at a decision, and :func:`stonks.store.filed_facts.as_filed_values`
+        for the latest known value of each figure."""
+        clauses: list[str] = []
+        params: list[Any] = []
+        if tickers is not None:
+            clauses.append("ticker = ANY(?)")
+            params.append(list(tickers))
+        if line_items is not None:
+            clauses.append("line_item = ANY(?)")
+            params.append(list(line_items))
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        figure = "issuer_cik, concept, unit, period_start, period_end"
+        df = self.con.execute(
+            f"SELECT {', '.join(self._FILED_FACT_COLS)}, CAST(row_number() OVER ("
+            f"PARTITION BY {figure} ORDER BY known_at, accession_number) AS INTEGER) AS version"
+            f" FROM filed_fact_versions{where}"
+            " ORDER BY known_at, accession_number, concept, period_end",
+            params,
+        ).fetchdf()
+        return _dates_to_python(df, ("period_start", "period_end", "filing_date"))
 
     def tickers_by_cusip(self, cusips: Sequence[str]) -> dict[str, str]:
         """``cusip -> instrument id`` for the CUSIPs the lake knows. Where a

@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
+import { moneyHidden } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { nextRequest, tick } from '../../../testing/http';
 import { JournalTradePage } from './journal-trade.page';
@@ -278,10 +279,45 @@ describe('JournalTradePage', () => {
     expect((window as unknown as { __xss?: number }).__xss).toBeUndefined();
   });
 
+  it('offers labels to pick from, and keeps Save in a bar of its own (REQ-BOOKS-PERF-2)', async () => {
+    create(true);
+    await load(detail({ tags: [] }));
+    const pill = (name: string) =>
+      [...el.querySelectorAll<HTMLButtonElement>('app-label-picks button')].find(
+        (b) => b.textContent?.trim() === name,
+      )!;
+    pill('earnings').click();
+    // No mistakes used yet: a few common ones to start from.
+    pill('late entry').click();
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLInputElement>('#tags')!.value).toBe('earnings');
+    expect(el.querySelector<HTMLInputElement>('#mistakes')!.value).toBe('late entry');
+    const save = el.querySelector('.save-bar button[type=submit]')!;
+    expect(save.textContent).toContain('Save review');
+    // Pressing it keeps the field's focus, or the bar moves away before the tap lands.
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    save.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+  });
+
+  it('masks amounts in a review while money is hidden (REQ-BOOKS-X-10)', async () => {
+    moneyHidden.set(true);
+    try {
+      create(false);
+      await load(detail({ review: 'lost $1,250.00 on a 2R idea' }));
+      expect(el.textContent).not.toContain('1,250');
+      expect(el.textContent).toContain('on a 2R idea');
+    } finally {
+      moneyHidden.set(false);
+    }
+  });
+
   it('reads only without portfolio.manage', async () => {
     create(false);
-    await load();
+    await load(detail({ review: 'held to plan' }));
     expect(el.querySelector('form.review')).toBeNull();
+    expect(el.querySelector('.review-panel')!.textContent).toContain('held to plan');
+    expect(el.querySelector('.review-panel')!.textContent).toContain('Followed the plan');
     expect(el.querySelector('app-permission-note')).not.toBeNull();
   });
 
