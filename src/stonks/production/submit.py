@@ -11,10 +11,12 @@ For each portfolio with tickets due:
    :attr:`~stonks.production.live.checks.CheckResult.may_submit` (the broker
    answered, nothing material drifted, no order is still ``unknown``).
 3. The halts in force now: a halt of new orders holds every ticket, a halt
-   of buys holds the tickets that open or grow a position. A held ticket
-   stays approved until the deadline. An option ticket that only closes
-   (a whole closing combo) goes out under any halt (ADV9): a short option
-   left open can be assigned.
+   of buys holds the tickets that open or grow a position. So does a
+   strategy that stopped after the tick (paused, retired, stopped in the
+   portfolio): its opening tickets are held, its exits still go out. A
+   held ticket stays approved until the deadline. An option ticket that
+   only closes (a whole closing combo) goes out under any halt (ADV9): a
+   short option left open can be assigned.
 4. The pre-open gap check (roadmap 19.14, ``production/live/gap.py``): an
    opening ticket whose latest pre-open quote moved beyond the portfolio's
    ``price_band`` since the decision is held, and the owner is alerted.
@@ -286,8 +288,9 @@ def _submit_with(
             # out: a short option left open can be assigned (P40)
             sendable.append(ticket)
             continue
+        # a stopped strategy's exits still go out (P28): only its opens wait
         stopped = ticket.strategy_id is not None and ticket.strategy_id not in running
-        if stop_all or stopped or (stop_buys and not _reduces(ticket)):
+        if stop_all or ((stopped or stop_buys) and not _reduces(ticket)):
             held += 1
             continue
         sendable.append(ticket)
@@ -436,15 +439,18 @@ def _book_running(state: SqliteState, portfolio_id: str) -> bool:
 
 def _running_strategies(state: SqliteState, portfolio_id: str) -> set[str]:
     """Strategies with a running live subscription on ``portfolio_id``:
-    enabled, approve or auto, not paused, on an active strategy. A ticket
-    of any other strategy (paused or retired after the tick) is held."""
+    enabled, approve or auto, not paused, on an active strategy, and not
+    stopped in the portfolio. An opening ticket of any other strategy
+    (paused, retired or stopped after the tick) is held, its exits go out."""
+    from stonks.production.strategy_stops import stopped_strategies
+
     rows = state.sql(
         "SELECT s.strategy_id FROM subscriptions s JOIN strategies st ON st.id = s.strategy_id"
         " WHERE s.portfolio_id = ? AND s.enabled = 1 AND s.mode IN ('approve', 'auto')"
         " AND s.paused_reason IS NULL AND st.status = 'active'",
         [portfolio_id],
     )
-    return {r["strategy_id"] for r in rows}
+    return {r["strategy_id"] for r in rows} - stopped_strategies(state, [portfolio_id])
 
 
 def _reduces(ticket: Ticket) -> bool:
