@@ -13,7 +13,9 @@ import { LabLockboxState } from './lockbox-state.service';
  * in a grid wraps it in `@if (lockbox.reaches(end))` so no empty cell stays.
  *
  * `capped`: the form already ends its lab run the day before the lockbox
- * (the Studio's shared window), so the note only says so.
+ * (the Studio's shared window), so the note only says so. `practiceEnd`:
+ * the last day every test of this strategy reads, backtests too, which may
+ * be earlier (REQ-FLOW-HONEST-7).
  */
 @Component({
   selector: 'app-lockbox-note',
@@ -29,7 +31,7 @@ import { LabLockboxState } from './lockbox-state.service';
             {{ fixLabel() }}
           </button>
         }
-        @if (state.isAdmin()) {
+        @if (state.isAdmin() && state.reaches(end())) {
           <div class="field">
             <label [for]="p + '-lockbox-reason'">
               {{ 'Open the lockbox' | t }}
@@ -97,11 +99,16 @@ export class LockboxNote {
   /** An admin's reason to open the lockbox, as typed. */
   readonly reason = input('');
   readonly capped = input(false);
+  readonly practiceEnd = input<string | null>(null);
   /** The day before the lockbox, clicked from "End on <date>". */
   readonly fix = output<string>();
   readonly reasonChange = output<string>();
 
-  protected readonly shown = computed(() => this.state.reaches(this.end()));
+  protected readonly shown = computed(() => this.state.reaches(this.end()) || this.pastPractice());
+  private readonly pastPractice = computed(() => {
+    const last = this.practiceEnd();
+    return !!last && this.end() > last;
+  });
   protected readonly opened = computed(() => this.state.isAdmin() && !!this.reason().trim());
   protected readonly held = computed(() => !this.capped() && !this.opened());
   private readonly safeEnd = computed(() => this.state.safeEnd() ?? '');
@@ -118,6 +125,11 @@ export class LockboxNote {
           months,
           start,
         },
+      );
+    if (this.capped() && this.practiceEnd())
+      return t(
+        'Tests of this strategy end on {date}, the end of its practice window. Later months are kept back for the final check.',
+        { date: this.practiceEnd()! },
       );
     if (this.capped())
       return t(

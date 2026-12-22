@@ -263,6 +263,8 @@ def test_stage_starts_in_sim_paper_and_promotion_needs_a_step_up(app, client, se
     view = ok.json()
     assert view["stage"] == "gateway_readonly"
     [change] = view["history"]
+    assert change["actor"].startswith("user:")
+    assert change["actor_name"] and "usr_" not in change["actor_name"]
     assert change["direction"] == "promote" and change["gate_report"]["passed"] is True
     skip = {"to_stage": "live_scale", "reason": "x", "confirm": "live_scale"}
     assert client.post(url, json=skip, headers=alice).status_code == 409
@@ -538,4 +540,4 @@ def test_real_money_positions_without_a_stop_show_their_share(client, settings, 
     rows = {r["ticker"]: r for r in view["unprotected"]}
     assert (rows["UP.US"]["holder"], rows["UP.US"]["reason"]) == ("strategy", "stops_off")
     assert (rows["DOWN.US"]["holder"], rows["DOWN.US"]["reason"]) == ("outside", "outside")
-    assert all(0 < r["equity_share"] < 1 for r in rows.values())
+    assert all(0 < r["share_of_portfolio"] < 1 for r in rows.values())

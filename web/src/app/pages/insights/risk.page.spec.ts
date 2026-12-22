@@ -8,6 +8,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
+import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { tick } from '../../../testing/http';
@@ -42,7 +43,10 @@ describe('RiskPage', () => {
   const selected = signal<string | null>('pf_2');
   const seen: string[] = [];
 
+  const canManage = signal(true);
+
   beforeEach(() => {
+    canManage.set(true);
     live = LIVE;
     insights = INSIGHTS;
     mine = {};
@@ -56,6 +60,10 @@ describe('RiskPage', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         provideFakeChart(chart),
+        {
+          provide: SessionService,
+          useValue: { can: () => canManage(), whyNot: () => null, csrfToken: () => null },
+        },
         {
           provide: PortfolioContextService,
           useValue: {
@@ -266,6 +274,13 @@ describe('RiskPage', () => {
     expect(violationText(9, 3, 0.01)).toBe(
       '9 days were worse than expected (about 1 in 20 is normal). That is more often than chance explains.',
     );
+  });
+
+  it('offers a viewer no link to change limits (REQ-BOOKS-ROLE-2)', async () => {
+    canManage.set(false);
+    await flushAll();
+    expect(el.textContent).toContain('You have set none of your own.');
+    expect(el.querySelector('a[href^="/going-live"]')).toBeNull();
   });
 
   it('dates old readings and retries one failed panel (REQ-BOOKS-ST-3, REQ-BOOKS-X-5)', async () => {

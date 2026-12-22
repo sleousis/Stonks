@@ -33,6 +33,7 @@ import {
   levelText,
   targetText,
 } from './price-alert-text';
+import { PermissionNote } from '../../shared/ui/permission-note';
 
 /**
  * Your price alerts: make one on a ticker or a watchlist, switch it on or
@@ -43,6 +44,7 @@ import {
   selector: 'app-price-alerts-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    PermissionNote,
     PageHeader,
     NotificationsTabs,
     PriceAlertEditor,
@@ -100,6 +102,7 @@ import {
             "
           />
         } @else {
+          <app-permission-note permission="notifications.manage" [action]="changeAction" />
           <app-data-table
             [caption]="'Your price alerts' | t"
             [rows]="alerts.value()"
@@ -259,6 +262,7 @@ export class PriceAlertsPage {
   protected readonly editing = signal<PriceAlertView | null>(null);
   protected readonly busy = signal<string | null>(null);
   protected readonly version = signal(0);
+  protected readonly changeAction = msg('Change or delete an alert');
   protected readonly canManage = computed(() => this.session.can('notifications.manage'));
 
   protected readonly key = (a: PriceAlertView) => a.id;
@@ -340,7 +344,7 @@ export class PriceAlertsPage {
           { label: t('Watches'), text: this.target(a) },
           { label: t('Fires when'), text: this.condition(a) },
           { label: t('Checked'), text: checkTimeText(a) },
-          { label: t('Made'), text: formatDate(a.created_at), figure: true },
+          { label: t('Created'), text: formatDate(a.created_at), figure: true },
           { label: t('Times fired'), text: formatNumber(a.times_fired ?? 0), figure: true },
           {
             label: t('Last fired'),

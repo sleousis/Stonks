@@ -287,17 +287,18 @@ export class IngestPanel {
     const request = buildIngestRequest(value);
     const found = INGEST_KINDS.find((k) => k.value === request.kind)?.label;
     const kindLabel = found ? t(found) : request.kind;
-    const ok = await this.confirm.confirm({
+    const reason = await this.confirm.confirmWithReason({
       title: t('Update {what}?', { what: kindLabel.toLowerCase() }),
       message: describeIngest(request),
       confirmLabel: t('Update data'),
+      reason: { hint: t('Kept in the audit log.') },
     });
-    if (!ok) return;
+    if (reason === null) return;
 
     this.starting.set(true);
     this.resultRead.reset();
     try {
-      const started = await this.ingestApi.start(request);
+      const started = await this.ingestApi.start({ ...request, reason });
       const handle = this.jobs.track(started.id, this.destroyRef);
       this.job.set(handle);
       this.starting.set(false);

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "The assistant answers in your language"
+el = "Ο βοηθός απαντά στη γλώσσα σας"
+
+[body]
+en = "The assistant now answers in the language you write in. A screen reader reads an answer in another language with the right voice. With high contrast turned on in Windows, the PAPER and LIVE stamps, the Stop button and failed checks on a suggested order are still easy to tell apart."
+el = "Ο βοηθός απαντά πλέον στη γλώσσα στην οποία γράφετε. Ένας αναγνώστης οθόνης διαβάζει μια απάντηση σε άλλη γλώσσα με τη σωστή φωνή. Με την υψηλή αντίθεση ενεργή στα Windows, οι σφραγίδες PAPER και LIVE, το κουμπί Διακοπή και οι έλεγχοι που απέτυχαν σε μια προτεινόμενη εντολή ξεχωρίζουν ακόμη εύκολα."

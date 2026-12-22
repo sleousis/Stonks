@@ -81,16 +81,22 @@ export function scatterPanels(
     const high = settingText(bounds[1], c.param);
     const bestTrial = ran.find((t) => t.trial_index === best);
     const label = c.label || settingLabel(c.name);
-    const values = { setting: label.toLowerCase(), n: dots.length, many: t(many) };
+    const values = {
+      setting: label.toLowerCase(),
+      n: dots.length,
+      many: t(many),
+      lo: scoreText(lo),
+      hi: scoreText(hi),
+    };
     panels.push({
       name: c.name,
       title: t('{setting}, searched {low} to {high}', { setting: label, low, high }),
       summary: bestTrial
-        ? t('Score against {setting}, {n} {many}, best at {best}.', {
+        ? t('Score against {setting}, {n} {many} from {lo} to {hi}, best at {best}.', {
             ...values,
             best: settingText(bestTrial.params[c.name], c.param),
           })
-        : t('Score against {setting}, {n} {many}.', values),
+        : t('Score against {setting}, {n} {many} from {lo} to {hi}.', values),
       low,
       high,
       // the best dot last, so it draws on top

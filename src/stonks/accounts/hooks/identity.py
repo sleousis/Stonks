@@ -39,6 +39,7 @@ class IdentityHook(AccountDataHook):
         ("onboarding_steps", "user_id"),
         ("onboarding_status", "user_id"),
         ("whats_new_seen", "user_id"),
+        ("access_requests", "user_id"),
         ("demo_portfolios", "user_id"),
     )
     kept: ClassVar[tuple[tuple[str, str], ...]] = (

@@ -218,11 +218,38 @@ def test_a_portable_claim_skips_jobs_that_name_a_registered_strategy(path, queue
         "lab_run", {"strategy": {"class_path": "m:C", "strategy_id": None}}, executor="worker"
     )
     sweep = store.create("lab_sweep", {"strategies": ["momentum"]}, executor="worker")
+    # a rule strategy's earlier checks are on the server (REQ-FLOW-HONEST-14)
+    inner = {"inner_class_path": "stonks.strategies.rule_based:RuleStrategy"}
+    rules = store.create(
+        "lab_run", {"strategy": {"class_path": "m:Wrap", "params": inner}}, executor="worker"
+    )
     kinds = ["lab_run", "lab_sweep"]
     assert queue.claim_next("remote", kinds, portable_only=True) == catalog.id
     assert queue.claim_next("remote", kinds, portable_only=True) == sweep.id
     assert queue.claim_next("remote", kinds, portable_only=True) is None
     assert queue.claim_next("local", kinds) == registered.id
+    assert queue.claim_next("local", kinds) == rules.id
+
+
+def test_a_portable_claim_skips_a_studio_lab_run_of_rules(path, queue):
+    """A Studio rule draft's lab run names no class path, only its spec. Its
+    earlier checks are on the server too, so a remote worker leaves it, and
+    a code draft's lab run stays portable (REQ-FLOW-HONEST-14)."""
+    store = JobStore(path)
+    rule = store.create(
+        "studio_lab_run",
+        {"draft_id": "d1", "kind": "rule", "spec": {"name": "x"}, "request": {}},
+        executor="worker",
+    )
+    code = store.create(
+        "studio_lab_run",
+        {"draft_id": "d2", "kind": "code", "module": "m", "path": "p.py", "request": {}},
+        executor="worker",
+    )
+    kinds = ["studio_lab_run"]
+    assert queue.claim_next("remote", kinds, portable_only=True) == code.id
+    assert queue.claim_next("remote", kinds, portable_only=True) is None
+    assert queue.claim_next("local", kinds) == rule.id
 
 
 def test_release_puts_a_running_job_back_unless_a_cancel_was_asked(path, queue):

@@ -47,6 +47,7 @@ from stonks.accounts import NotFound, owned_portfolio, tighter_of
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID, Portfolio
 from stonks.accounts.rules import AccountProfile, registered_account_rules
 from stonks.accounts.rules.profiles import ProfileError, get_profile, set_profile
+from stonks.app.actors import actor_names
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
@@ -321,6 +322,8 @@ class StageChangeView(BaseModel):
     to_stage: LiveStage
     direction: Literal["promote", "demote"]
     actor: str
+    #: The person's name when the actor is one.
+    actor_name: str | None = None
     reason: str
     #: The gate report the promotion passed (``None`` for a demotion).
     gate_report: dict[str, Any] | None
@@ -405,7 +408,7 @@ class UnprotectedPositionView(BaseModel):
     holder: Holder
     quantity: float = Field(description="The holder's whole position. A short is negative.")
     covered: float = Field(description="How much of it a confirmed stop covers.")
-    equity_share: float | None = Field(
+    share_of_portfolio: float | None = Field(
         description="The value with no stop over the portfolio's value (0.05 = 5%); null when "
         "there is no price or no exchange rate."
     )
@@ -1254,7 +1257,7 @@ def _unprotected_views(
             holder=p.holder,
             quantity=p.quantity,
             covered=p.covered,
-            equity_share=share_per_unit[p.ticker] * p.uncovered
+            share_of_portfolio=share_per_unit[p.ticker] * p.uncovered
             if p.ticker in share_per_unit
             else None,
             reason=p.reason,
@@ -1263,7 +1266,7 @@ def _unprotected_views(
         )
         for p in found
     ]
-    return sorted(views, key=lambda v: (-(v.equity_share or 0.0), v.ticker, v.holder))
+    return sorted(views, key=lambda v: (-(v.share_of_portfolio or 0.0), v.ticker, v.holder))
 
 
 def _kept_preview(report: dict[str, Any] | None) -> PromotionPreviewView | None:
@@ -1280,6 +1283,8 @@ def _kept_preview(report: dict[str, Any] | None) -> PromotionPreviewView | None:
 
 def _stage_view(state: SqliteState, portfolio_id: str, days: int) -> LiveStageView:
     stage = get_stage(state, portfolio_id)
+    changes = stage_history(state, portfolio_id, limit=50)
+    names = actor_names(state, (c.actor for c in changes))
     return LiveStageView(
         portfolio_id=portfolio_id,
         stage=stage,
@@ -1292,12 +1297,13 @@ def _stage_view(state: SqliteState, portfolio_id: str, days: int) -> LiveStageVi
                 to_stage=c.to_stage,
                 direction=c.direction,
                 actor=c.actor,
+                actor_name=names.get(c.actor),
                 reason=c.reason,
                 gate_report=c.gate_report,
                 preview=_kept_preview(c.gate_report),
                 created_at=datetime.fromisoformat(c.created_at),
             )
-            for c in stage_history(state, portfolio_id, limit=50)
+            for c in changes
         ],
         days=[
             GateDayView.model_validate(g.as_dict())
