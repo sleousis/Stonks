@@ -187,9 +187,9 @@ def prepare_bars(
     bars: fields in fully adjusted units, ``pf``, ``vf``, ``member`` and
     ``grp_sector``. ``actions`` is a
     :class:`~stonks.core.corporate_actions.CorporateActions` (or ``None``
-    for the ``adj_close`` fallback). ``sectors`` is a days by tickers frame
-    of the sector known on each day (:func:`sector_labels`); without it
-    every sector is empty."""
+    for the ``adj_close`` fallback). ``sectors`` is a stamps by tickers frame
+    of the sector known at each bar (:func:`sector_labels`), matched on the
+    exact stamp; without it every sector is empty."""
     if bars.empty:
         out = pd.DataFrame(columns=["ticker", "timestamp", *_FIELDS, "volume", "pf", "vf"])
         out["member"] = pd.Series(dtype=bool)
@@ -219,28 +219,36 @@ def prepare_bars(
 
 
 def _sector_column(rows: pd.DataFrame, sectors: pd.DataFrame | None) -> pd.Series:
-    """Each row's sector on its day from a days by tickers frame."""
+    """Each row's sector at its own bar from a stamps by tickers frame. Rows
+    match on their exact stamp, so an intraday bar never takes a label its
+    day learned later (P12)."""
     empty = pd.Series([None] * len(rows), index=rows.index, dtype=object)
     if sectors is None or sectors.empty:
         return empty
     long = sectors.copy()
-    long.index = pd.DatetimeIndex(pd.to_datetime(long.index)).normalize()
+    long.index = pd.DatetimeIndex(pd.to_datetime(long.index)).as_unit("ns")
     long = long.loc[~long.index.duplicated(keep="last")]
     stacked = long.stack(future_stack=True)
     keys = pd.MultiIndex.from_arrays(
-        [pd.to_datetime(rows["timestamp"]).dt.normalize(), rows["ticker"].astype(str)]
+        [
+            pd.DatetimeIndex(pd.to_datetime(rows["timestamp"])).as_unit("ns"),
+            rows["ticker"].astype(str),
+        ]
     )
     picked = stacked.reindex(keys).to_numpy(dtype=object)
     out = [v if isinstance(v, str) and v else None for v in picked]
     return pd.Series(out, index=rows.index, dtype=object)
 
 
-def _sectors_for(node: Node, lake: Any, tickers: Sequence[str], raw: pd.DataFrame) -> Any:
-    """The sector labels a formula needs, on each day of ``raw``."""
+def _sectors_for(
+    node: Node, lake: Any, tickers: Sequence[str], raw: pd.DataFrame, interval: Interval
+) -> Any:
+    """The sector labels a formula needs, at each bar of ``raw``: the label
+    known at that bar's close (``interval`` long, P12)."""
     if "sector" not in groups_of(node) or raw.empty:
         return None
-    days = pd.DatetimeIndex(sorted(pd.to_datetime(raw["timestamp"]).dt.normalize().unique()))
-    return sector_labels(lake, tickers, days)
+    stamps = pd.DatetimeIndex(sorted(pd.to_datetime(raw["timestamp"]).unique()))
+    return sector_labels(lake, tickers, stamps, decision_interval=interval)
 
 
 # ---- evaluating -----------------------------------------------------------------------
@@ -329,7 +337,7 @@ def panel_from_lake(node: Node, lake: Any, request: PanelRequest) -> pd.DataFram
     hi = day_end(request.end)
     raw = read_bars(lake, request.universe, request.interval, lo, hi)
     actions = LakeCorporateActions(lake).load(list(request.universe))
-    sectors = _sectors_for(node, lake, request.universe, raw)
+    sectors = _sectors_for(node, lake, request.universe, raw, request.interval)
     prepared = prepare_bars(raw, actions, request.membership, sectors)
     _log.debug(
         "factor.panel", expression=str(node), tickers=len(request.universe), rows=len(prepared)
@@ -378,7 +386,7 @@ def latest_values(
     if raw.empty:
         return {}
     actions = LakeCorporateActions(lake).load(list(tickers))
-    sectors = _sectors_for(node, lake, tickers, raw)
+    sectors = _sectors_for(node, lake, tickers, raw, interval)
     long = evaluate_long(node, prepare_bars(raw, actions, sectors=sectors))
     if long.empty:
         return {}
