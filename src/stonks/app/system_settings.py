@@ -99,7 +99,7 @@ _CHOICES: dict[str, list[str]] = {
     "production.risk.rules.circuit_breaker.cooldown": ["rest_of_month", "none"],
     "notify.min_level": ["info", "warning", "error"],
     "assistant.thinking_default": ["off", "on"],
-    "ensure.licences.eodhd": ["personal", "commercial"],
+    "sources.eodhd.licence": ["personal", "commercial"],
 }
 
 
@@ -159,7 +159,11 @@ class SystemSettingsService:
     def _licence_warning(self, effective: Any) -> list[str]:
         """REQ-DATA-GOV-4 (Owner S4): a personal data plan serves the family
         install only. Never fails the page."""
-        from stonks.ingest.data_plan import licence_warning, reachable_from_internet
+        from stonks.ingest.data_plan import (
+            licence_warning,
+            plan_licences,
+            reachable_from_internet,
+        )
 
         try:
             with self._ctx.state() as state:
@@ -168,7 +172,7 @@ class SystemSettingsService:
             _log.warning("system_settings.reach_unknown", error=str(exc))
             return []
         return licence_warning(
-            effective.accounts.signup.mode, effective.ensure.licences, reachable=reachable
+            effective.accounts.signup.mode, plan_licences(effective), reachable=reachable
         )
 
     def _universe_ids(self) -> list[str]:

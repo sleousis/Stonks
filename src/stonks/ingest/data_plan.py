@@ -7,7 +7,7 @@
   while the PC was off still sends the mark it is in.
 - :func:`licence_warning`: the sources the Settings page warns an admin about while
   sign-up is not closed, a source is recorded as a personal licence
-  (``[ensure] licences``) and the install is reachable from the internet
+  (``[sources.<id>] licence``, REQ-DATA-SRC-11) and the install is reachable from the internet
   (:func:`reachable_from_internet`). A personal plan serves the family
   install only (Owner S4).
 """
@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
+from stonks.core.progress import counted
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 
@@ -86,14 +87,14 @@ def send_plan_reminders(
         title = (
             f"Your {name} data plan ends {when}"
             if when
-            else f"Your {name} data plan ends in {r.mark} days"
+            else f"Your {name} data plan ends in {r.days_left} days"
         )
         event = Event(
             category="system",
             level="warning" if r.mark > 1 else "error",
             title=title,
             body=(
-                f"The {name} plan ends on {r.ends.isoformat()} ({r.days_left} days left). "
+                f"The {name} plan ends on {r.ends.isoformat()} ({counted(r.days_left, 'day')} left). "
                 "Renew it, or plan which data Stonks keeps after it ends. Prices and fundamentals "
                 f"from {name} stop updating when it ends."
             ),
@@ -129,6 +130,15 @@ def reachable_from_internet(
         _log.warning("data_plan.sessions_unreadable", error=str(exc))
         return False
     return any(describe_place(r["ip"]) == "Internet" for r in rows)
+
+
+def plan_licences(settings: Any) -> dict[str, str | None]:
+    """The licence class of every source with a data plan (``[ensure.plans]``),
+    as ``[sources.<id>] licence`` records it: the one place a licence is kept."""
+    return {
+        source: getattr(getattr(settings.sources, source, None), "licence", None)
+        for source in settings.ensure.plans
+    }
 
 
 def licence_warning(

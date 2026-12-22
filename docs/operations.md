@@ -750,7 +750,7 @@ min_systematic_tickers = 3
 An admin records two things about each data plan under System, Settings, Data plan (REQ-DATA-LOSS-5, REQ-DATA-GOV-4):
 
 - **The day the plan ends** (`[ensure.plan_ends] eodhd = 2027-03-31`). The `data_plan_reminders` job tells every admin 30, 7 and 1 days before. A day missed while the PC was off still sends the reminder it falls under. Blank means the plan does not end.
-- **The licence class**, `personal` or `commercial` (`[ensure.licences]`, shipped as `personal`). The owner's personal EODHD plan serves the family install only (decision S4). The Settings page warns an admin, in the sign-up and data plan groups, while sign-up is not Closed, a source is recorded as personal and someone signed in from a public internet address in the last 30 days. Sign-ins over Tailscale or the home network never count. Behind a proxy that hides the real address, the warning cannot see outside visitors.
+- **The licence class**, `personal` or `commercial` (`[sources.eodhd] licence`, shipped as `personal`, the same record the data sources list shows). The owner's personal EODHD plan serves the family install only (decision S4). The Settings page warns an admin, in the sign-up and data plan groups, while sign-up is not Closed, a source with a data plan is recorded as personal and someone signed in from a public internet address in the last 30 days. Sign-ins over Tailscale or the home network never count. Behind a proxy that hides the real address, the warning cannot see outside visitors.
 
 ### Data that stops updating
 

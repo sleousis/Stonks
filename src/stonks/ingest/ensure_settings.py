@@ -7,13 +7,9 @@ without an import cycle. ``stonks.ingest.ensure`` re-exports it.
 from __future__ import annotations
 
 from datetime import date
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
-
-#: The licence class of a data plan (REQ-DATA-GOV-4). EODHD calls any use
-#: that is not personal commercial.
-Licence = Literal["personal", "commercial"]
 
 
 class EodhdCallCosts(BaseModel):
@@ -97,9 +93,6 @@ class EnsureSettings(BaseModel):
     #: not recorded. The ``data_plan_reminders`` job tells the admins 30, 7
     #: and 1 days before. Editable in the console (Settings, Data plan).
     plan_ends: dict[str, date | None] = Field(default_factory=lambda: {"eodhd": None})
-    #: The licence class of each source's plan (REQ-DATA-GOV-4, Owner S4):
-    #: the owner's personal EODHD plan serves the family install only.
-    licences: dict[str, Licence | None] = Field(default_factory=lambda: {"eodhd": "personal"})
     #: Days of daily history each data plan serves, by source id and plan
     #: (``0``: no limit). EODHD's free tier serves one year (REQ-DATA-PERF-4).
     history_days: dict[str, dict[str, int]] = Field(

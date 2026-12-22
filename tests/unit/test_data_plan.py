@@ -16,6 +16,7 @@ from stonks.config import DEFAULT_CONFIG_PATH, Settings, load_settings
 from stonks.config_overrides import apply_override, find_setting
 from stonks.ingest.data_plan import (
     licence_warning,
+    plan_licences,
     plan_reminders,
     reachable_from_internet,
     send_plan_reminders,
@@ -43,7 +44,7 @@ def state(tmp_path):
 
 def test_the_shipped_defaults_record_no_end_and_a_personal_licence(base):
     assert base.ensure.plan_ends == {"eodhd": None}
-    assert base.ensure.licences == {"eodhd": "personal"}
+    assert plan_licences(base) == {"eodhd": "personal"}
 
 
 def test_an_admin_records_the_end_date_in_the_console(base):
@@ -56,12 +57,13 @@ def test_an_admin_records_the_end_date_in_the_console(base):
 
 
 def test_the_licence_is_a_console_setting_with_two_choices(base):
-    entry = find_setting(base, "ensure.licences.eodhd")
+    entry = find_setting(base, "sources.eodhd.licence")
     assert entry is not None and entry.group == "data"
-    out = apply_override(base, "ensure.licences.eodhd", "commercial")
-    assert out.ensure.licences["eodhd"] == "commercial"
+    out = apply_override(base, "sources.eodhd.licence", "commercial")
+    assert out.sources.eodhd.licence == "commercial"
+    assert plan_licences(out) == {"eodhd": "commercial"}
     with pytest.raises(ValueError):
-        apply_override(base, "ensure.licences.eodhd", "family")
+        apply_override(base, "sources.eodhd.licence", "family")
 
 
 # ---- reminders ------------------------------------------------------------------------
@@ -95,6 +97,20 @@ def test_each_mark_reminds_the_admins_once(state):
     assert first.audience.kind == "admins"
     assert "30 days" in first.title
     assert "2027-03-31" in first.body
+
+
+def test_a_reminder_after_a_missed_day_names_the_days_really_left(state):
+    """The PC was off at 30 and at 7 days: each late reminder still says the truth."""
+    sent: list = []
+    for left in (25, 5, 1, 0):
+        send_plan_reminders(state, {"eodhd": END}, END - timedelta(days=left), publish=sent.append)
+    assert [e.title for e in sent] == [
+        "Your EODHD data plan ends in 25 days",
+        "Your EODHD data plan ends in 5 days",
+        "Your EODHD data plan ends tomorrow",
+        "Your EODHD data plan ends today",
+    ]
+    assert "(1 day left)" in sent[2].body
 
 
 def test_a_failed_send_never_raises(state):

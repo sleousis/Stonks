@@ -209,7 +209,10 @@ def test_settings_warn_on_open_signup_with_a_personal_data_plan(app, client, set
     assert client.put(f"{URL}/accounts.signup.mode", json=body, headers=ada).status_code == 200
     assert client.get(URL, headers=ada).json()["licence_warning"] == ["EODHD"]
     items = {s["key"]: s for s in client.get(URL, headers=ada).json()["items"]}
-    assert items["ensure.licences.eodhd"]["choices"] == ["personal", "commercial"]
+    assert items["sources.eodhd.licence"]["choices"] == ["personal", "commercial"]
     body = {"value": "commercial", "reason": "bought the commercial plan"}
-    assert client.put(f"{URL}/ensure.licences.eodhd", json=body, headers=ada).status_code == 200
+    assert client.put(f"{URL}/sources.eodhd.licence", json=body, headers=ada).status_code == 200
     assert client.get(URL, headers=ada).json()["licence_warning"] == []
+    # one record: the data sources list says the same
+    sources = {s["id"]: s for s in client.get("/api/sources", headers=ada).json()}
+    assert sources["eodhd"]["licence"] == "commercial"

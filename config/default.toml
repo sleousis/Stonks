@@ -752,12 +752,6 @@ reserve_fraction = 0.1             # part of the daily limit kept back
 # All-in-one set "all_in_one" in your own config or STONKS_EODHD_PLAN.
 eodhd = "free"
 
-[ensure.licences]
-# Licence class of each source's plan: personal or commercial (REQ-DATA-GOV-4).
-# The owner's personal EODHD plan serves the family install only (Owner S4).
-# Settings warns an admin who keeps sign-up open to people outside it.
-eodhd = "personal"
-
 # [ensure.plan_ends]
 # The day each paid plan ends (YYYY-MM-DD). Admins get a reminder 30, 7 and
 # 1 days before (the data_plan_reminders job). Usually set in Settings.
@@ -821,8 +815,10 @@ kill_confirm_minutes = 2.0
 
 # licence says what a source's terms allow: "personal" serves only the people
 # of this install, "commercial" also others. It is a record for the admins, who
-# see it under System settings. It changes nothing by itself. Check the
-# vendor's terms before you change one.
+# see it under System settings. It blocks nothing, and Settings warns an admin
+# who keeps sign-up open to the internet while a source with a data plan is
+# personal (REQ-DATA-GOV-4). Check the vendor's terms before you change one.
+# EODHD's can also be set in Settings, under Data plan.
 [sources.eodhd]
 base_url = "https://eodhd.com/api"
 licence = "personal"

@@ -525,7 +525,7 @@ _DATA: tuple[EditableSetting, ...] = (
         "before. Leave it blank when the plan does not end.",
     ),
     EditableSetting(
-        "ensure.licences.eodhd",
+        "sources.eodhd.licence",
         "data",
         "EODHD licence",
         "A personal plan serves your family only. A commercial plan may serve other people. "

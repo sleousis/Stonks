@@ -157,7 +157,7 @@ export const CHOICE_LABELS: Readonly<Record<string, Readonly<Record<string, stri
     closed: msg('Closed: only admins add people'),
   },
   'accounts.signup.default_role': { viewer: msg('Viewer'), trader: msg('Trader') },
-  'ensure.licences.eodhd': {
+  'sources.eodhd.licence': {
     personal: msg('Personal: your family only'),
     commercial: msg('Commercial: may serve other people'),
   },

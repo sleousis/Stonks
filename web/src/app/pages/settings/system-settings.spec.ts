@@ -610,7 +610,7 @@ describe('SystemSettings', () => {
 
     it('warns in sign-up and the data plan about a personal plan (REQ-DATA-GOV-4)', async () => {
       const LICENCE = item({
-        key: 'ensure.licences.eodhd',
+        key: 'sources.eodhd.licence',
         group: 'data' as SystemSettingView['group'],
         label: 'EODHD licence',
         value: 'personal',
@@ -640,7 +640,7 @@ describe('SystemSettings', () => {
       expect(warnings[0].textContent).toContain('your EODHD plan is a personal plan');
       const titles = [...el.querySelectorAll('.group-title')].map((t) => t.textContent?.trim());
       expect(titles).toContain('Data plan');
-      const options = [...input('ensure.licences.eodhd').querySelectorAll('option')].map((o) =>
+      const options = [...input('sources.eodhd.licence').querySelectorAll('option')].map((o) =>
         o.textContent?.trim(),
       );
       expect(options).toEqual(['Personal: your family only', 'Commercial: may serve other people']);
