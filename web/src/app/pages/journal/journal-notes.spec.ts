@@ -1,13 +1,13 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
-import { type ComponentFixture, DeferBlockState, TestBed } from '@angular/core/testing';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
 import type { SubjectNoteView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { nextRequest, tick } from '../../../testing/http';
-import { JournalNotes, noteSubjects } from './journal-notes';
+import { JournalNotes, notePlainText, noteSubjects } from './journal-notes';
 
 function note(over: Partial<SubjectNoteView> = {}): SubjectNoteView {
   return {
@@ -42,6 +42,25 @@ const PLAYBOOK = note({
 });
 
 /** Notes saved from the assistant, in the journal (CHAT-MSG-10). */
+describe('notePlainText', () => {
+  it('keeps the words and drops the markdown marks', () => {
+    const md = [
+      '## Apple',
+      '',
+      'AAPL.US closed at **190**, see [the chart](https://x.example/c).',
+      '- up `2%` on _volume_',
+      '```python',
+      'print(1)',
+      '```',
+    ].join('\n');
+    expect(notePlainText(md)).toBe(
+      ['Apple', '', 'AAPL.US closed at 190, see the chart.', '• up 2% on volume', 'print(1)'].join(
+        '\n',
+      ),
+    );
+  });
+});
+
 describe('JournalNotes', () => {
   let http: HttpTestingController;
   let el: HTMLElement;
@@ -96,12 +115,9 @@ describe('JournalNotes', () => {
     await settle(fixture);
     const items = el.querySelectorAll('.jn-list > li');
     expect(items.length).toBe(2);
-    // Plain text first, then the markdown once its lazy chunk is in.
-    expect(items[0].querySelector('.jn-plain')?.textContent).toContain('190');
-    for (const block of await fixture.getDeferBlocks()) {
-      await block.render(DeferBlockState.Complete);
-    }
-    expect(items[0].querySelector('strong')?.textContent).toBe('190');
+    // Plain words: the chat's markdown bundle stays with the chat (CHAT-PERF-11).
+    expect(items[0].querySelector('.jn-body')?.textContent).toContain('closed at 190');
+    expect(items[0].querySelector('.jn-body')?.textContent).not.toContain('**');
     expect(items[0].textContent).toContain('Data as of');
     expect(items[0].textContent).toContain('AAPL.US close');
     expect(items[0].querySelector('a')?.getAttribute('href')).toBe('/assistant/conv_1?m=7');

@@ -16,7 +16,6 @@ import { errorMessage } from '../../core/http/api-error';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
-import { MarkdownView } from '../../shared/markdown/markdown-view';
 import { WriteError } from '../../shared/ui/figure-notes';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -26,6 +25,32 @@ export interface NoteSubject {
   key: string;
   label: string;
   count: number;
+}
+
+const FENCE = /^\s*(`{3,}|~{3,})/;
+
+/**
+ * A saved answer as plain words. The chat's markdown bundle loads with the
+ * chat page only (CHAT-PERF-11), so the journal drops the marks and keeps
+ * the text: links keep their words, code keeps its lines, list items get a
+ * bullet. Open in chat shows the answer formatted.
+ */
+export function notePlainText(markdown: string): string {
+  const out: string[] = [];
+  for (const line of markdown.replace(/\r\n?/g, '\n').split('\n')) {
+    if (FENCE.test(line)) continue;
+    out.push(
+      line
+        .replace(/^\s{0,3}#{1,6}\s+/, '')
+        .replace(/^\s*>\s?/, '')
+        .replace(/^\s*[-*+]\s+/, '• ')
+        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/(\*\*|__)(.+?)\1/g, '$2')
+        .replace(/(^|[^\w*])[*_]([^*_\s][^*_]*?)[*_](?=[^\w*]|$)/g, '$1$2')
+        .replace(/`+([^`]*)`+/g, '$1'),
+    );
+  }
+  return out.join('\n').trim();
 }
 
 /** The subjects your notes are on, most notes first, then by name. */
@@ -51,7 +76,6 @@ export function noteSubjects(notes: readonly SubjectNoteView[]): NoteSubject[] {
   imports: [
     TranslatePipe,
     RouterLink,
-    MarkdownView,
     EmptyState,
     ErrorState,
     LoadingState,
@@ -159,13 +183,7 @@ export function noteSubjects(notes: readonly SubjectNoteView[]): NoteSubject[] {
                     }
                   }
                 </header>
-                <!-- The markdown bundle loads with the chat only (CHAT-PERF-11), so
-                     here it comes in its own chunk after the list. -->
-                @defer (on immediate) {
-                  <app-markdown class="jn-body" [markdown]="n.body" />
-                } @placeholder {
-                  <p class="jn-body jn-plain">{{ n.body }}</p>
-                }
+                <p class="jn-body jn-plain">{{ plain(n.body) }}</p>
                 <footer class="jn-foot muted">
                   @if (n.as_of) {
                     <p>
@@ -221,6 +239,8 @@ export class JournalNotes {
     const all = this.notes.value();
     return pick ? all.filter((n) => `${n.subject_kind}:${n.subject}` === pick) : all;
   });
+
+  protected readonly plain = notePlainText;
 
   protected when(iso: string): string {
     return formatDateTime(iso);
