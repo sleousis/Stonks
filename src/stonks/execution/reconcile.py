@@ -79,8 +79,8 @@ _log = get_logger("stonks.execution.reconcile")
 
 NON_TERMINAL_STATUSES = ("pending", "partially_filled")
 NOT_FOUND_REASON = "not found at the broker: the submission never arrived"
-#: How long a ``pending`` row stays out of the never-arrived rule after it
-#: was written: a broker may list an order a moment after it took it.
+#: How long an order the broker took (``submitted``) stays out of the
+#: never-arrived rule: a broker may list an order a moment after it took it.
 NEVER_ARRIVED_GRACE = timedelta(minutes=2)
 #: How far back the execution path asks for executions: brokers keep about
 #: a day (orders must settle the same session, the end-of-day check says).
@@ -340,8 +340,8 @@ def _has_state(state: SqliteState) -> bool:
 def _reject_never_received(state: SqliteState, client_id: str, now: datetime) -> bool:
     # pending, submitted, accepted and unknown may become rejected: the
     # broker never had it. A pending cancel is left for the next check, and
-    # so is a pending row written a moment ago or one whose portfolio has a
-    # send in flight elsewhere: the broker may not list that order yet.
+    # so is an order sent a moment ago or a row whose portfolio has a send
+    # in flight elsewhere: the broker may not list that order yet.
     if _maybe_in_flight(state, client_id, now):
         return False
     with_state = _has_state(state)
@@ -374,21 +374,28 @@ def _maybe_in_flight(state: SqliteState, client_id: str, now: datetime) -> bool:
     if not rows:
         return False
     row = rows[0]
-    if "state" in cols and row["state"] not in (None, "pending"):
-        # only a row written before its send may still be on its way: a
-        # submit that timed out (unknown) has ended
+    order_state = row["state"] if "state" in cols else None
+    if order_state == "submitted":
+        # the broker took it a moment ago and may not list it yet
+        return _within_grace(row["updated_at"], now)
+    if order_state not in (None, "pending"):
+        # a submit that timed out (unknown) has ended
         return False
-    try:
-        written = datetime.fromisoformat(str(row["updated_at"]))
-    except ValueError:
-        written = None
-    if written is not None:
-        if written.tzinfo is None:
-            written = written.replace(tzinfo=UTC)
-        if now - written < NEVER_ARRIVED_GRACE:
-            return True
+    # written before its send: on its way only while a send for its
+    # portfolio runs elsewhere. A pass that crashed holds no lock, so its
+    # row is called never arrived at once and a rerun may send it again.
     portfolio_id = row["portfolio_id"] if "portfolio_id" in cols else None
     return sending_elsewhere(state, portfolio_id)
+
+
+def _within_grace(updated_at: object, now: datetime) -> bool:
+    try:
+        written = datetime.fromisoformat(str(updated_at))
+    except ValueError:
+        return False
+    if written.tzinfo is None:
+        written = written.replace(tzinfo=UTC)
+    return abs(now - written) < NEVER_ARRIVED_GRACE
 
 
 def _booked(state: SqliteState, client_id: str) -> tuple[float, float]:

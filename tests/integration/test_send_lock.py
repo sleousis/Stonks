@@ -109,14 +109,24 @@ def test_a_waiter_gets_the_lock_once_the_holder_ends(state, tmp_path):
 # ---- the never-arrived rule (finding 171) ------------------------------------------
 
 
-def test_a_fresh_pending_row_is_not_rejected_within_the_grace(state):
+def test_an_order_sent_a_moment_ago_is_not_rejected_within_the_grace(state):
     now = datetime(2026, 3, 18, 14, 0, tzinfo=UTC)
     _pending(state, "fresh", updated_at=(now - timedelta(seconds=5)).isoformat())
     _pending(state, "old", updated_at=(now - NEVER_ARRIVED_GRACE * 2).isoformat())
+    state.execute("UPDATE orders SET state = 'submitted'")
     summary = reconcile_orders(FakeStateBroker(), state, now=now)
     assert set(summary.unknown_orders) == {"fresh", "old"}
     assert order_row(state, "fresh")["status"] == "pending"
     assert order_row(state, "old")["status"] == "rejected"
+
+
+def test_a_row_written_before_a_send_that_crashed_is_rejected_at_once(state):
+    # no send holds the lock: a pass that died before its send left the
+    # row, and a rerun may send it again (the tick's crash recovery)
+    now = datetime(2026, 3, 18, 14, 0, tzinfo=UTC)
+    _pending(state, "crashed", updated_at=(now - timedelta(seconds=5)).isoformat())
+    reconcile_orders(FakeStateBroker(), state, now=now)
+    assert order_row(state, "crashed")["status"] == "rejected"
 
 
 def test_a_pending_row_is_not_rejected_while_another_holder_sends(state, tmp_path):
