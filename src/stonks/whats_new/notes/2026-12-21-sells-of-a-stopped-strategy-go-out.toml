@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/orders"
+
+[title]
+en = "Sells of a stopped strategy go out"
+el = "Οι πωλήσεις μιας στρατηγικής που σταμάτησε φεύγουν"
+
+[body]
+en = "When you pause, stop or retire a strategy after the evening run, its approved sells now still go out before the open. Only its new buys wait. A halt of all new orders still holds everything."
+el = "Όταν παύετε, σταματάτε ή αποσύρετε μια στρατηγική μετά τη βραδινή εκτέλεση, οι εγκεκριμένες πωλήσεις της φεύγουν πλέον πριν το άνοιγμα. Μόνο οι νέες αγορές της περιμένουν. Μια παύση όλων των νέων εντολών σταματά ακόμα τα πάντα."
