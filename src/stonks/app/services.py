@@ -31,6 +31,7 @@ from stonks.app.degraded import DegradedService
 from stonks.app.deploys import DeployService
 from stonks.app.drain import DrainController
 from stonks.app.drain_gates import ChatStreams, OrderGate, RequestTracker
+from stonks.app.engine_host import EngineHostService
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.factors import FactorService
 from stonks.app.http_metrics import HttpMetrics
@@ -368,6 +369,8 @@ class Services:
     #: The stream inside the app (``[streaming] run_in_app``), writing
     #: through the lake-writer lane (REQ-ADV-STREAM-13).
     stream_host: StreamHostService = field(init=False)
+    #: The engine inside the app with ``[engine] run_in_app`` (REQ-ADV-STREAM-13).
+    engine_host: EngineHostService = field(init=False)
     #: HTTP requests in progress, the order gate and the streaming chat
     #: answers: what the drain waits for or closes.
     requests: RequestTracker = field(default_factory=RequestTracker)
@@ -561,6 +564,7 @@ class Services:
         services.manual_orders.order_gate = services.order_gate
         services.tickets.order_gate = services.order_gate
         services.stream_host = StreamHostService(context, runner)
+        services.engine_host = EngineHostService(context, runner)
         return services
 
     def start(self, *, need_lake: bool = False) -> None:
@@ -606,8 +610,9 @@ class Services:
             _log.warning("ingest.recover_interrupted_failed", error=str(exc))
 
     def shutdown(self, wait: bool = True) -> None:
-        # the stream writes its finished bars and the backfill its batch in
-        # flight first, both through the lane
+        # the engine and the stream write their finished bars and the
+        # backfill its batch in flight first, all through the lane
+        self.engine_host.stop_hosted()
         self.stream_host.stop_hosted()
         self.backfill.stop_hosted()
         # Jobs that never started stay queued and start after the next

@@ -138,6 +138,7 @@ class DecisionStep:
         history_bars: int = 260,
         fresh_reads: bool = False,
         intraday: Callable[[str, datetime], Any] | None = None,
+        members: Callable[[datetime], set[str] | None] | None = None,
     ) -> None:
         if not strategies:
             raise ValueError("the decision step needs at least one strategy")
@@ -167,6 +168,10 @@ class DecisionStep:
         #: event (``production.rules._intraday.IntradayContext``), set on
         #: ``RiskContext.intraday`` so the intraday rules act (21.3.2).
         self._intraday = intraday
+        #: ``members(as_of)``: the point-in-time universe members at the
+        #: decision (``None``: every universe ticker). Only members are
+        #: scored, as in the bar backtester (RS-05, P14).
+        self._members = members
         self._asset_classes = dict(asset_classes) if asset_classes is not None else None
         self._pit = PitSession(lake)
         self._marks: dict[str, float] = {}
@@ -207,9 +212,9 @@ class DecisionStep:
 
     # ---- the handler -----------------------------------------------------------------
 
-    def on_bar_close(self, event: BarClose) -> list[StepDecision]:
-        if event.interval != self.interval:
-            return []
+    def observe(self, event: BarClose) -> datetime:
+        """Take the marks of ``event``'s bars without deciding. Returns the
+        close in UTC."""
         at = event.at.astimezone(UTC)
         for bar in event.bars:
             self._marks[bar.ticker] = bar.close
@@ -218,6 +223,12 @@ class DecisionStep:
                 self._delayed.add(bar.ticker)
             else:
                 self._delayed.discard(bar.ticker)
+        return at
+
+    def on_bar_close(self, event: BarClose) -> list[StepDecision]:
+        if event.interval != self.interval:
+            return []
+        at = self.observe(event)
         as_of = (at - self.interval.to_timedelta()).replace(tzinfo=None)
         if self.fresh_reads:
             self._pit = PitSession(self.lake)
@@ -240,12 +251,14 @@ class DecisionStep:
         """Every strategy's scores above the threshold (below minus it too
         for a strategy that may short), once per bar for all books."""
         out: dict[str, dict[str, float]] = {}
+        members = self._members(as_of) if self._members is not None else None
+        tradable = [t for t in self.universe if members is None or t in members]
         for sid, strategy in self.strategies.items():
             shorts = bool(getattr(strategy, "supports_short", False))
             scores: dict[str, float] = {}
             scorer = self._scorers[sid]
             scorer.start_pass()
-            for ticker in self.universe:
+            for ticker in tradable:
                 r = scorer.estimate(ticker, as_of, view)
                 if r is None or not math.isfinite(r):
                     continue
