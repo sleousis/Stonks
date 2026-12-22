@@ -1164,6 +1164,9 @@ def bench_flow_day_step_app(
         settings = settings_for(root, universe)
         with SqliteState(settings.state.path) as state:
             state.migrate()
+        # Time the step itself: values pause while memory is short, which
+        # is its own rule (REQ-FLOW-LIVE-7) and would only time the pause.
+        settings.studio.values.min_free_memory_gb = 0.0
         services = Services.create(AppContext(settings))
         values = services.studio.values
         answers: dict[str, int] = {}
