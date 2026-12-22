@@ -176,6 +176,9 @@ class BookInput:
     #: The book's currency (``portfolios.base_currency``). With
     #: ``MarketView.fx`` every order is sized in it (REQ-PORT-CON-19).
     currency: str | None = None
+    #: Money a plan added for the book's strategies to invest. It is not held
+    #: back by the no-trade band or the smallest change (REQ-LEAD-BUY-2).
+    plan_cash: float = 0.0
 
     def strategies(self, signals: Mapping[str, Any]) -> list[str]:
         """The book's strategies that sent signals, in signal order."""
@@ -448,6 +451,7 @@ def _from_targets(
         min_trade_weight=book.construction.min_trade_weight,
         as_of=decision_date,
         allow_short=shorting,
+        plan_cash=0.0 if shorting else book.plan_cash,
     )
     owned = []
     for order in raw:

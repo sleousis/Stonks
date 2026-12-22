@@ -1454,10 +1454,17 @@ export class ChatSession {
       : Promise.resolve(false);
   }
 
-  regenerate(answer: ChatMessage, withdrawDraftIds: string[] = []): Promise<boolean> {
+  /** A new version of the answer; ``model`` runs that one version on another model (CHAT-MSG-9). */
+  regenerate(
+    answer: ChatMessage,
+    withdrawDraftIds: string[] = [],
+    model?: string,
+  ): Promise<boolean> {
     if (answer.id === null) return Promise.resolve(false);
     this._state.update((s) => ({ ...s, needsRefetch: true }));
-    return this.turnCall(() => this.api.regenerate(answer.id!, newClientId(), withdrawDraftIds));
+    return this.turnCall(() =>
+      this.api.regenerate(answer.id!, newClientId(), withdrawDraftIds, model),
+    );
   }
 
   continueTurn(answer: ChatMessage): Promise<boolean> {
