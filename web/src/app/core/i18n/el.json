@@ -10243,5 +10243,13 @@
   "Your strategy, lane by lane": "Η στρατηγική σας, στήλη στήλη",
   "Not evidence yet: this window holds {days} days of real option quotes, and a result needs {min}. Chain history is only collected from now on.": "Δεν αποτελεί ακόμη τεκμήριο: αυτό το διάστημα έχει {days} ημέρες πραγματικών τιμών δικαιωμάτων, ενώ ένα αποτέλεσμα χρειάζεται {min}. Το ιστορικό των αλυσίδων συλλέγεται μόνο από εδώ και πέρα.",
   "These quotes are from {date}, {n} trading days ago. Prices may have moved since.": "Αυτές οι τιμές είναι από {date}, πριν από {n} ημέρες συναλλαγών. Οι τιμές μπορεί να έχουν αλλάξει από τότε.",
-  "Vols and Greeks here use a flat interest rate: no recent Treasury yields are stored.": "Οι μεταβλητότητες και τα Greeks εδώ χρησιμοποιούν σταθερό επιτόκιο: δεν υπάρχουν αποθηκευμένες πρόσφατες αποδόσεις αμερικανικών κρατικών ομολόγων."
+  "Vols and Greeks here use a flat interest rate: no recent Treasury yields are stored.": "Οι μεταβλητότητες και τα Greeks εδώ χρησιμοποιούν σταθερό επιτόκιο: δεν υπάρχουν αποθηκευμένες πρόσφατες αποδόσεις αμερικανικών κρατικών ομολόγων.",
+  "Against buy and hold of {underlyings}": "Σε σύγκριση με την απλή διακράτηση: {underlyings}",
+  "The same starting cash, split evenly and held over the same days.": "Το ίδιο αρχικό κεφάλαιο, μοιρασμένο εξίσου και διακρατημένο τις ίδιες ημέρες.",
+  "Buy and hold return": "Απόδοση απλής διακράτησης",
+  "Buy and hold Sharpe": "Sharpe απλής διακράτησης",
+  "Buy and hold max drawdown": "Μέγιστη πτώση απλής διακράτησης",
+  "Return over buy and hold": "Απόδοση πάνω από την απλή διακράτηση",
+  "Buy and hold": "Απλή διακράτηση",
+  "Buy and hold of the underlyings returned {return} over the same days.": "Η απλή διακράτηση των υποκείμενων απέδωσε {return} τις ίδιες ημέρες."
 }

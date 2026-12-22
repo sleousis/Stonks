@@ -16505,6 +16505,7 @@ export type OptionsBacktestRequest = {
  * OptionsBacktestView
  */
 export type OptionsBacktestView = {
+    benchmark?: OptionsBenchmarkView | null;
     /**
      * Cagr
      */
@@ -16541,6 +16542,10 @@ export type OptionsBacktestView = {
      * Final Return
      */
     final_return?: number | null;
+    /**
+     * Lab Run Id
+     */
+    lab_run_id?: string | null;
     /**
      * Max Drawdown
      */
@@ -16584,6 +16589,10 @@ export type OptionsBacktestView = {
      */
     synthetic: boolean;
     /**
+     * Trials
+     */
+    trials?: number | null;
+    /**
      * Underlyings
      */
     underlyings: Array<string>;
@@ -16595,6 +16604,43 @@ export type OptionsBacktestView = {
      * Verdict
      */
     verdict: 'passed' | 'failed' | 'not_run';
+};
+
+/**
+ * OptionsBenchmarkView
+ *
+ * Buy and hold of the underlyings over the same days, from the same
+ * starting cash split evenly (REQ-ADV-OPTBT-11).
+ */
+export type OptionsBenchmarkView = {
+    /**
+     * Cagr
+     */
+    cagr?: number | null;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Equity
+     */
+    equity: Array<EquityPointView>;
+    /**
+     * Final Return
+     */
+    final_return?: number | null;
+    /**
+     * Max Drawdown
+     */
+    max_drawdown?: number | null;
+    /**
+     * Sharpe
+     */
+    sharpe?: number | null;
+    /**
+     * Underlyings
+     */
+    underlyings: Array<string>;
 };
 
 /**

@@ -7138,6 +7138,7 @@ An objective a lab request can name in ``objective``.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `benchmark` | [OptionsBenchmarkView](#optionsbenchmarkview) \| null | no |  |
 | `cagr` | number \| null | no |  |
 | `currency` | string \| null | no |  |
 | `days` | integer | yes |  |
@@ -7147,6 +7148,7 @@ An objective a lab request can name in ``objective``.
 | `evidence_note` | string \| null | no |  |
 | `fills` | integer | yes |  |
 | `final_return` | number \| null | no |  |
+| `lab_run_id` | string \| null | no |  |
 | `max_drawdown` | number \| null | no |  |
 | `min_real_quote_days` | integer | no |  |
 | `real_quote_days` | integer | no |  |
@@ -7157,9 +7159,24 @@ An objective a lab request can name in ``objective``.
 | `start` | date | yes |  |
 | `strategy` | string | yes |  |
 | `synthetic` | boolean | yes |  |
+| `trials` | integer \| null | no |  |
 | `underlyings` | list[string] | yes |  |
 | `validation` | list[[SurvivalReportView](#survivalreportview)] | yes |  |
 | `verdict` | "passed" \| "failed" \| "not_run" | yes |  |
+
+### OptionsBenchmarkView
+
+Buy and hold of the underlyings over the same days, from the same starting cash split evenly (REQ-ADV-OPTBT-11).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cagr` | number \| null | no |  |
+| `currency` | string \| null | no |  |
+| `equity` | list[[EquityPointView](#equitypointview)] | yes |  |
+| `final_return` | number \| null | no |  |
+| `max_drawdown` | number \| null | no |  |
+| `sharpe` | number \| null | no |  |
+| `underlyings` | list[string] | yes |  |
 
 ### OptionsLevelView
 

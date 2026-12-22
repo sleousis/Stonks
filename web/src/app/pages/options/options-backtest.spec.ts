@@ -15,7 +15,7 @@ import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { JOB_FETCH, JOB_POLL_MS } from '../../core/jobs/jobs.service';
 import { OptionsBacktest } from './options-backtest';
-import { BACKTEST, STRATEGIES, UNDERLYING, job } from './options-test-fixtures';
+import { BACKTEST, BENCHMARK, STRATEGIES, UNDERLYING, job } from './options-test-fixtures';
 
 const VIEWER: MeView = { ...TRADER, role: 'viewer', scopes: ['read'] };
 
@@ -85,6 +85,17 @@ describe('OptionsBacktest', () => {
     }
   }
 
+  async function runVerticalSpread(): Promise<void> {
+    await render(TRADER);
+    const select = el.querySelector<HTMLSelectElement>('#obt-strategy')!;
+    select.value = 'vertical_spread';
+    select.dispatchEvent(new Event('change'));
+    [...el.querySelectorAll('button')]
+      .find((b) => b.textContent!.trim() === 'Run backtest')!
+      .click();
+    await settle();
+  }
+
   it('leaves the run button off without the lab permission', async () => {
     await render(VIEWER);
     const run = [...el.querySelectorAll('button')].find(
@@ -115,18 +126,30 @@ describe('OptionsBacktest', () => {
 
   it('says a result on too few real quote days is not evidence yet', async () => {
     result = { ...result, evidence: false, real_quote_days: 12 };
-    await render(TRADER);
-    const select = el.querySelector<HTMLSelectElement>('#obt-strategy')!;
-    select.value = 'vertical_spread';
-    select.dispatchEvent(new Event('change'));
-    [...el.querySelectorAll('button')]
-      .find((b) => b.textContent!.trim() === 'Run backtest')!
-      .click();
-    await settle();
+    await runVerticalSpread();
     const note = el.querySelector('.callout[data-tone="warn"]');
     expect(note?.textContent).toContain(
       'Not evidence yet: this window holds 12 days of real option quotes, and a result needs 60.',
     );
+  });
+
+  it('shows buy and hold of the underlying beside the result', async () => {
+    result = { ...result, benchmark: BENCHMARK };
+    await runVerticalSpread();
+    const bench = el.querySelector('.bench')!;
+    expect(bench.textContent).toContain('Against buy and hold of AAPL.US');
+    expect(bench.textContent).toContain('Buy and hold return');
+    // 1.2 percent against 2.5 percent held: 1.3 points behind.
+    expect(bench.textContent).toContain('-1.3');
+    const view = fixture.componentInstance as unknown as {
+      series(r: unknown): { id: string; color: string }[];
+    };
+    const lines = view.series({ ...BACKTEST, benchmark: BENCHMARK });
+    expect(lines.map((l) => [l.id, l.color])).toEqual([
+      ['equity', 'primary'],
+      ['benchmark', 'muted'],
+    ]);
+    expect(view.series({ ...BACKTEST, benchmark: null }).map((l) => l.id)).toEqual(['equity']);
   });
 
   it('backtests the underlyings picked in the ticker field', async () => {

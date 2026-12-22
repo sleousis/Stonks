@@ -39,7 +39,6 @@ from __future__ import annotations
 
 import dataclasses
 import math
-import threading
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
@@ -72,6 +71,7 @@ from stonks.lab.preflight import (
     forecast_issues,
     run_preflight,
 )
+from stonks.lab.run_heartbeat import keep_alive
 from stonks.lab.survival.base import SurvivalSuite, TuningSetup
 from stonks.lab.survival.forecast_skill import ForecastSkillTest
 from stonks.lab.survival.plateau import PlateauOptions
@@ -96,7 +96,6 @@ from stonks.lab.tuning.base import (
 )
 from stonks.lab.universe_data import prepare_or_warn
 from stonks.logging import get_logger
-from stonks.store.state import SqliteState
 from stonks.strategies.base import strategy_data_tickers
 
 _log = get_logger("stonks.lab.runner")
@@ -574,21 +573,14 @@ class LabRunner:
 
     @contextmanager
     def _alive(self, run_id: str) -> Iterator[None]:
-        """Touch the run's ledger row every quarter lease while the block
-        runs, on a thread with its own connection, so the reaper never
-        closes a run that is still going."""
+        """Keep the run's ledger row alive while the block runs
+        (:mod:`stonks.lab.run_heartbeat`)."""
         path = getattr(getattr(self._ledger, "state", None), "_path", None)
         if self._ledger is None or not isinstance(path, Path):
             yield
             return
-        stop = threading.Event()
-        beat = _Heartbeat(path, run_id, self._lease_seconds() / 4, stop)
-        beat.start()
-        try:
+        with keep_alive(path, run_id, self._lease_seconds()):
             yield
-        finally:
-            stop.set()
-            beat.join(timeout=5)
 
     def _run(
         self,
@@ -942,18 +934,3 @@ def _winner_index(
     return scored[0].trial_index if scored else None
 
 
-class _Heartbeat(threading.Thread):
-    """Touches a lab run's ledger row every ``interval`` seconds until
-    ``stop`` is set (a daemon thread with its own SQLite connection)."""
-
-    def __init__(self, path: Path, run_id: str, interval: float, stop: threading.Event) -> None:
-        super().__init__(name=f"lab-heartbeat-{run_id}", daemon=True)
-        self._path, self._run_id, self._interval, self._halt = path, run_id, interval, stop
-
-    def run(self) -> None:
-        while not self._halt.wait(self._interval):
-            try:
-                with SqliteState(self._path) as state:
-                    TrialLedger(state, self._path.parent).touch(self._run_id)
-            except Exception as exc:  # a missed beat only risks a later reap
-                _log.warning("lab.heartbeat.failed", run_id=self._run_id, error=str(exc))
