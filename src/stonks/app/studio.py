@@ -1042,6 +1042,7 @@ class StudioService:
                         meta=meta,
                         actor=LAB_ACTOR if reason is not None else None,
                         reason=reason,
+                        created_by="studio",
                     )
                     record_author(registry, sid, owner[0]["owner_id"] if owner else None)
             except BaseException:

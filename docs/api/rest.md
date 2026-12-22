@@ -954,6 +954,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/strategies/{strategy_id}/history` | Get Strategy History | sign-in |  | [Page_StatusChangeView_](#page_statuschangeview_) |
 | GET | `/api/strategies/{strategy_id}/history/export` | A strategy's full history as a file | `audit.read` |  | binary |
 | POST | `/api/strategies/{strategy_id}/promote` | Promote | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) | [StrategyDetail](#strategydetail) |
+| POST | `/api/strategies/{strategy_id}/report` | Report Strategy | `data.read` | [StrategyReportRequest](#strategyreportrequest) | [StrategyReportView](#strategyreportview) |
 | POST | `/api/strategies/{strategy_id}/retire` | Retire | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) | [StrategyDetail](#strategydetail) |
 | POST | `/api/strategies/{strategy_id}/review` | Mark Reviewed | `strategy.promote` | [ReviewRequest](#reviewrequest) \| null | [StrategyDetail](#strategydetail) |
 | POST | `/api/strategies/{strategy_id}/shadow` | Shadow | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) | [StrategyDetail](#strategydetail) |
@@ -4800,6 +4801,7 @@ Limits a paper-trading period must meet before ``stonks golive check`` passes (`
 | `checklist` | [PromotionChecklistView](#promotionchecklistview) | no |  |
 | `checks` | list[[GoLiveCheckView](#golivecheckview)] | yes |  |
 | `costs` | [CostComparisonView](#costcomparisonview) \| null | no |  |
+| `open_halts` | list[[OpenHaltView](#openhaltview)] | no |  |
 | `passed` | boolean | yes |  |
 | `policy` | [GoLivePolicy](#golivepolicy) | yes |  |
 | `real_money_books` | integer | no |  |
@@ -6940,6 +6942,15 @@ A holding no ticker maps to (a synced account's fund Stonks does not know), coun
 | `notification_ids` | list[integer] | yes |  |
 | `sent` | boolean | yes |  |
 
+### NotifiedView
+
+Who a status change told (REQ-STRAT-STATE-9): the owners of the follows it paused and of the portfolios asked what to do with its positions. Counted, not named: who follows a strategy is each person's own business.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `people` | integer | no | How many people were told. |
+| `you` | boolean | no | The caller is one of them. |
+
 ### ObjectiveInfo
 
 An objective a lab request can name in ``objective``.
@@ -6973,6 +6984,18 @@ An objective a lab request can name in ``objective``.
 | `dismissed` | boolean | yes |  |
 | `show` | boolean | yes |  |
 | `steps` | list[[OnboardingStepView](#onboardingstepview)] | yes |  |
+
+### OpenHaltView
+
+A halt in force that an approval leaves in place (REQ-STRAT-XA-4).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `halt` | "buys" \| "all" | yes |  |
+| `kind` | string | yes |  |
+| `portfolio_name` | string \| null | no |  |
+| `scope` | "global" \| "portfolio" | yes |  |
+| `tripped_at` | string | yes |  |
 
 ### OperationalHaltSettings
 
@@ -9933,11 +9956,12 @@ One return with everything needed to read it (GIPS, REQ-BOOKS-PNL-10).
 
 ### ReviewRequest
 
-Body of ``POST /api/strategies/{id}/review``.
+Body of ``POST /api/strategies/{id}/review``. ``notes`` is the reason. ``watch`` and ``retire`` need one (REQ-STRAT-MON-5).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `notes` | string | no |  |
+| `outcome` | "passed" \| "watch" \| "retire" | no | passed: it trades like its lab result. watch: keep it and look again soon. retire: stop it, which retires the strategy too. |
 
 ### ReviewVersionView
 
@@ -11171,6 +11195,7 @@ One audited status change or intervention (BL-24).
 | `actor_name` | string \| null | no |  |
 | `automatic` | boolean | no |  |
 | `created_at` | string | yes |  |
+| `from_label` | string \| null | no |  |
 | `from_status` | string \| null | yes |  |
 | `golive_passed` | boolean \| null | yes |  |
 | `golive_report` | object \| null | yes |  |
@@ -11178,6 +11203,7 @@ One audited status change or intervention (BL-24).
 | `kind` | string | yes |  |
 | `override` | boolean | yes |  |
 | `reason` | string | yes |  |
+| `to_label` | string \| null | no |  |
 | `to_status` | string \| null | yes |  |
 
 ### StatusComponentView
@@ -11282,7 +11308,9 @@ A position at a broker, as of the last sync.
 | `author` | string \| null | no |  |
 | `can_manage` | boolean | no |  |
 | `class_path` | string | yes |  |
+| `code_identity` | object \| null | no | The code it was registered with (REQ-STRAT-REG-17): kind package with git_sha and source_hash, or kind user_code with code_sha256. Null when not recorded. |
 | `created_at` | string | yes |  |
+| `created_by` | string \| null | no | Who made it (REQ-STRAT-REG-16): a user id, or lab, studio, starter or system when no person is on record. Null for a strategy registered before it was kept. |
 | `draft_id` | string \| null | no |  |
 | `id` | string | yes |  |
 | `in_words` | string | no |  |
@@ -11290,6 +11318,7 @@ A position at a broker, as of the last sync.
 | `metadata` | [StrategyMetadataView](#strategymetadataview) | yes |  |
 | `n_trials` | integer | no |  |
 | `name` | string | no |  |
+| `notified` | [NotifiedView](#notifiedview) \| null | no |  |
 | `params` | object | yes |  |
 | `provenance` | [StrategyProvenance](#strategyprovenance) | no |  |
 | `quit_rule` | [QuitRuleView](#quitruleview) | yes |  |
@@ -11298,6 +11327,7 @@ A position at a broker, as of the last sync.
 | `starter` | [StarterLabelView](#starterlabelview) \| null | no | Set for a starter strategy: its plain title and summary. |
 | `status` | "active" \| "shadow" \| "retired" | yes |  |
 | `status_history` | list[[StatusChangeView](#statuschangeview)] | yes |  |
+| `status_label` | string | no | The status in the console's words: On trial, Approved or Retired. |
 | `survival_reports` | list[[SurvivalReportView](#survivalreportview)] | yes |  |
 | `updated_at` | string | yes |  |
 
@@ -11365,6 +11395,22 @@ Which strategy to run: a registered id, or a catalog class + params.
 | `params` | object | no |  |
 | `strategy_id` | string \| null | no |  |
 
+### StrategyReportRequest
+
+Body of ``POST /api/strategies/{id}/report`` (REQ-STRAT-SEC-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string | yes | What is wrong with it, in your words. |
+
+### StrategyReportView
+
+The answer to a report: the admins were told.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reported` | boolean | no |  |
+
 ### StrategyReviewView
 
 The periodic review of an approved strategy (REQ-STRAT-MON-4).
@@ -11374,6 +11420,7 @@ The periodic review of an approved strategy (REQ-STRAT-MON-4).
 | `approved_at` | date \| null | no |  |
 | `due` | boolean | no |  |
 | `every_days` | integer \| null | no |  |
+| `last_outcome` | "passed" \| "watch" \| "retire" \| null | no |  |
 | `last_reviewed_at` | date \| null | no |  |
 | `last_reviewed_by` | string \| null | no |  |
 | `next_review_on` | date \| null | no |  |
@@ -11421,7 +11468,9 @@ How many registered strategies are in each lifecycle status.
 |-------|------|----------|-------------|
 | `applicable_asset_classes` | list[string] | yes |  |
 | `class_path` | string | yes |  |
+| `code_identity` | object \| null | no | The code it was registered with (REQ-STRAT-REG-17): kind package with git_sha and source_hash, or kind user_code with code_sha256. Null when not recorded. |
 | `created_at` | string | yes |  |
+| `created_by` | string \| null | no | Who made it (REQ-STRAT-REG-16): a user id, or lab, studio, starter or system when no person is on record. Null for a strategy registered before it was kept. |
 | `draft_id` | string \| null | no |  |
 | `id` | string | yes |  |
 | `in_words` | string | no |  |
@@ -11433,6 +11482,7 @@ How many registered strategies are in each lifecycle status.
 | `review` | [StrategyReviewView](#strategyreviewview) | no | The periodic review: next date and whether it is due (approved only). |
 | `starter` | [StarterLabelView](#starterlabelview) \| null | no | Set for a starter strategy: its plain title and summary. |
 | `status` | "active" \| "shadow" \| "retired" | yes |  |
+| `status_label` | string | no | The status in the console's words: On trial, Approved or Retired. |
 | `updated_at` | string | yes |  |
 
 ### StreamHealthView

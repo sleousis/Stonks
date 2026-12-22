@@ -142,6 +142,22 @@ export function moneyLine(broker: BrokerInfo | null, realMoneyBooks = 0): string
       );
 }
 
+/**
+ * One sentence on halts in force that the approval meets (REQ-STRAT-XA-4):
+ * approving never restarts trading. Empty when nothing is stopped.
+ */
+export function haltLine(report: GoLiveReport | null): string {
+  const halts = report?.open_halts ?? [];
+  if (!halts.length) return '';
+  if (halts.some((h) => h.scope === 'global'))
+    return t('Trading is stopped on every portfolio. Approving does not restart it.');
+  return halts.length === 1
+    ? t('Trading is stopped on a portfolio that follows it. Approving does not restart it.')
+    : t('Trading is stopped on {count} portfolios that follow it. Approving does not restart it.', {
+        count: halts.length,
+      });
+}
+
 export interface PromotionSteps<T> {
   /** Strategy id. */
   id: string;
@@ -220,7 +236,8 @@ export async function promoteThroughGate<T>(steps: PromotionSteps<T>): Promise<T
   }
   const realMoney = ticket?.live === true;
   const money = moneyLine(broker, realBooks(report));
-  const message = ticket ? `${steps.message} ${money}` : steps.message;
+  const halted = haltLine(report);
+  const message = [steps.message, ticket ? money : '', halted].filter(Boolean).join(' ');
 
   let refusal: string | null = null;
   if (!steps.overrideFirst) {
@@ -262,6 +279,7 @@ export async function promoteThroughGate<T>(steps: PromotionSteps<T>): Promise<T
       t('Approving anyway lets people follow it without the evidence the check asks for.') +
       ' ' +
       (ticket ? `${money} ` : '') +
+      (halted ? `${halted} ` : '') +
       t('The override and your reason are recorded.'),
     confirmLabel: t('Override and approve'),
     // Red only when real money moves (B2): a paper override is a quiet choice.

@@ -35,7 +35,12 @@ from stonks.app.strategy_access import (
     require_manager,
 )
 from stonks.app.strategy_figures import StrategyProvenance, load_provenance
-from stonks.app.strategy_names import draft_refs, strategy_authors, strategy_display_name
+from stonks.app.strategy_names import (
+    draft_refs,
+    status_label,
+    strategy_authors,
+    strategy_display_name,
+)
 from stonks.app.strategy_trials import strategy_trials
 from stonks.auth.principal import Principal
 from stonks.core.protocols import Strategy
@@ -43,13 +48,14 @@ from stonks.ingest.redact import format_exception
 from stonks.logging import get_logger
 from stonks.production.golive import evaluate_golive
 from stonks.registry.materiality import MaterialityTier
-from stonks.registry.reviews import ReviewState, record_review, review_states
+from stonks.registry.reviews import ReviewOutcome, ReviewState, record_review, review_states
 from stonks.registry.store import (
     ArtifactChangedError,
     GovernanceError,
     PromotionRefused,
     StatusChange,
     StrategyHandle,
+    log_intervention,
 )
 from stonks.strategies.base import AlphaFamily, Premise, StrategyMetadata, strategy_metadata
 
@@ -137,6 +143,9 @@ class StatusChangeView(BaseModel):
     kind: str
     from_status: str | None
     to_status: str | None
+    #: The words people read for the two statuses (REQ-STRAT-UI-9).
+    from_label: str | None = None
+    to_label: str | None = None
     actor: str
     #: The person's display name; null for the system or a deleted account.
     actor_name: str | None = None
@@ -187,6 +196,8 @@ class StrategyReviewView(BaseModel):
     tier: MaterialityTier = "research"
     #: Days between reviews at this tier (``[registry] review_every_days*``).
     every_days: int | None = None
+    #: What the last review found (REQ-STRAT-MON-5): passed, watch or retire.
+    last_outcome: ReviewOutcome | None = None
 
     @classmethod
     def of(cls, state: ReviewState) -> StrategyReviewView:
@@ -198,15 +209,40 @@ class StrategyReviewView(BaseModel):
             due=state.due,
             tier=state.tier,
             every_days=state.every_days,
+            last_outcome=state.last_outcome,  # type: ignore[arg-type]
         )
 
 
 class ReviewRequest(BaseModel):
-    """Body of ``POST /api/strategies/{id}/review``."""
+    """Body of ``POST /api/strategies/{id}/review``. ``notes`` is the
+    reason. ``watch`` and ``retire`` need one (REQ-STRAT-MON-5)."""
 
     model_config = ConfigDict(extra="forbid")
 
     notes: str = Field(default="", max_length=2_000)
+    outcome: ReviewOutcome = Field(
+        default="passed",
+        description=(
+            "passed: it trades like its lab result. watch: keep it and look again soon. "
+            "retire: stop it, which retires the strategy too."
+        ),
+    )
+
+
+class StrategyReportRequest(BaseModel):
+    """Body of ``POST /api/strategies/{id}/report`` (REQ-STRAT-SEC-10)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(
+        min_length=1, max_length=1_000, description="What is wrong with it, in your words."
+    )
+
+
+class StrategyReportView(BaseModel):
+    """The answer to a report: the admins were told."""
+
+    reported: bool = True
 
 
 class StrategySummary(BaseModel):
@@ -226,6 +262,10 @@ class StrategySummary(BaseModel):
     retrainable: bool = False
     class_path: str
     status: StrategyStatus
+    status_label: str = Field(
+        default="",
+        description="The status in the console's words: On trial, Approved or Retired.",
+    )
     params: dict[str, Any]
     applicable_asset_classes: list[str]
     metadata: StrategyMetadataView
@@ -237,6 +277,20 @@ class StrategySummary(BaseModel):
     review: StrategyReviewView = Field(
         default_factory=StrategyReviewView,
         description="The periodic review: next date and whether it is due (approved only).",
+    )
+    created_by: str | None = Field(
+        default=None,
+        description=(
+            "Who made it (REQ-STRAT-REG-16): a user id, or lab, studio, starter or system "
+            "when no person is on record. Null for a strategy registered before it was kept."
+        ),
+    )
+    code_identity: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "The code it was registered with (REQ-STRAT-REG-17): kind package with git_sha "
+            "and source_hash, or kind user_code with code_sha256. Null when not recorded."
+        ),
     )
 
 
@@ -257,6 +311,16 @@ class QuitRuleView(BaseModel):
     auto_demote: bool
 
 
+class NotifiedView(BaseModel):
+    """Who a status change told (REQ-STRAT-STATE-9): the owners of the
+    follows it paused and of the portfolios asked what to do with its
+    positions. Counted, not named: who follows a strategy is each person's
+    own business."""
+
+    people: int = Field(default=0, description="How many people were told.")
+    you: bool = Field(default=False, description="The caller is one of them.")
+
+
 class StrategyDetail(StrategySummary):
     #: Who made the strategy, named in the follow dialog (REQ-QUAL-COMP-6),
     #: or null when nobody is on record.
@@ -272,6 +336,8 @@ class StrategyDetail(StrategySummary):
     #: The caller may demote, retire, review or swap it: its author or an
     #: admin (the API checks again).
     can_manage: bool = False
+    #: Set on the answer to a status change only (REQ-STRAT-STATE-9).
+    notified: NotifiedView | None = None
 
 
 class StrategyStatusCounts(BaseModel):
@@ -293,14 +359,22 @@ class StrategyService:
         self.on_active: list[Callable[[str], None]] = []
 
     def list(
-        self, *, status: str | None = None, q: str | None = None, limit: int, offset: int
+        self,
+        *,
+        status: str | None = None,
+        q: str | None = None,
+        created_by: str | None = None,
+        limit: int,
+        offset: int,
     ) -> Page[StrategySummary]:
         """``q`` keeps strategies whose id or class path contains it
-        (case-insensitive)."""
+        (case-insensitive). ``created_by`` keeps those one person or source
+        made (REQ-STRAT-REG-16)."""
         if status is not None and status not in _STATUSES:
             raise ValidationError(f"status must be one of {list(_STATUSES)}, got {status!r}")
+        creator = (created_by or "").strip() or None
         with self._ctx.registry() as registry:
-            handles = registry.list_all(status=status)
+            handles = registry.list_all(status=status, created_by=creator)
         needle = (q or "").strip().lower()
         if needle:
             handles = [
@@ -378,8 +452,15 @@ class StrategyService:
         then needs the strategy's author or an admin."""
         if principal is not None and status != "active":
             self.require_manager(principal, strategy_id)
+        told: list[str] = []
         change = change_status(
-            self._ctx, strategy_id, status, actor=actor, reason=reason, override=override
+            self._ctx,
+            strategy_id,
+            status,
+            actor=actor,
+            reason=reason,
+            override=override,
+            notified=told,
         )
         if change is not None and status == "active":
             for hook in self.on_active:
@@ -389,7 +470,11 @@ class StrategyService:
                     _log.warning(
                         "strategy.on_active_failed", strategy_id=strategy_id, error=str(exc)
                     )
-        return self.get(strategy_id, principal)
+        detail = self.get(strategy_id, principal)
+        people = set(told)
+        me = principal.user_id if principal is not None else None
+        detail.notified = NotifiedView(people=len(people), you=me is not None and me in people)
+        return detail
 
     def require_manager(self, principal: Principal, strategy_id: str) -> None:
         """404 for an unknown strategy, 403 for anyone but its author and
@@ -427,11 +512,20 @@ class StrategyService:
         *,
         actor: str,
         notes: str = "",
+        outcome: ReviewOutcome = "passed",
         principal: Principal | None = None,
     ) -> StrategyDetail:
         """Record the periodic review of an approved strategy by its author
         or an admin (REQ-STRAT-MON-4): the next review is due after
-        its tier's number of days. Only an approved strategy is reviewed."""
+        its tier's number of days. Only an approved strategy is reviewed.
+
+        The ``outcome`` (REQ-STRAT-MON-5) is logged with the review and as a
+        ``review`` intervention. ``watch`` and ``retire`` need a reason in
+        ``notes``. ``retire`` then retires the strategy through the one
+        status writer, with the same reason."""
+        text = notes.strip()
+        if outcome != "passed" and not text:
+            raise ValidationError(f"a review that ends in {outcome!r} needs a reason")
         if principal is not None:
             self.require_manager(principal, strategy_id)
         with self._ctx.state() as state:
@@ -441,11 +535,77 @@ class StrategyService:
             if rows[0]["status"] != "active":
                 raise ConflictError("only an approved strategy has a periodic review")
             with state.transaction():
-                record_review(state, strategy_id, actor=actor, notes=notes)
-                AuditLog(state).record(
-                    actor, "strategy.reviewed", "strategy", strategy_id, details={"notes": notes}
+                record_review(state, strategy_id, actor=actor, notes=notes, outcome=outcome)
+                log_intervention(
+                    state,
+                    "review",
+                    actor=actor,
+                    reason=_review_reason(outcome, text),
+                    strategy_id=strategy_id,
                 )
+                AuditLog(state).record(
+                    actor,
+                    "strategy.reviewed",
+                    "strategy",
+                    strategy_id,
+                    details={"notes": notes, "outcome": outcome},
+                )
+        if outcome == "retire":
+            change_status(
+                self._ctx,
+                strategy_id,
+                "retired",
+                actor=actor,
+                reason=_review_reason(outcome, text),
+            )
         return self.get(strategy_id, principal)
+
+    def report(self, strategy_id: str, *, principal: Principal, reason: str) -> StrategyReportView:
+        """Tell the admins that someone finds a registered strategy wrong or
+        abusive (REQ-STRAT-SEC-10). Anyone signed in may: the shared registry
+        has no listing approval (Owner S9). Logged to the audit trail. The
+        admins get one alert per person and strategy a day."""
+        from stonks.core.text import capped
+        from stonks.notify.events import Audience, Event
+        from stonks.notify.router import configured_router
+
+        text = capped(reason, 1_000)
+        if not text:
+            raise ValidationError("say what is wrong with it")
+        with self._ctx.state() as state:
+            if not state.sql("SELECT 1 FROM strategies WHERE id = ?", [strategy_id]):
+                raise NotFoundError(f"no strategy with id {strategy_id!r}")
+            name = strategy_display_name(
+                strategy_id,
+                draft_name=(draft_refs(state, [strategy_id]).get(strategy_id) or ("", ""))[1],
+            )
+            AuditLog(state).record(
+                principal.actor,
+                "strategy.reported",
+                "strategy",
+                strategy_id,
+                details={"reason": text},
+            )
+            day = datetime.now(UTC).date().isoformat()
+            event = Event(
+                category="system",
+                level="warning",
+                title="A strategy was reported",
+                body=(
+                    f"Someone reported the strategy {capped(name, 100)}: {capped(text, 300)} "
+                    "Open it to read it, and retire it if it should not be shared."
+                ),
+                audience=Audience.admins(),
+                dedupe_key=f"strategy_report:{strategy_id}:{principal.user_id}:{day}",
+                deep_link=f"/strategies/{strategy_id}",
+                strategy_id=strategy_id,
+            )
+            try:
+                configured_router(state).publish(event)
+            except Exception as exc:
+                _log.error("strategy.report_alert_failed", strategy_id=strategy_id, error=str(exc))
+        _log.info("strategy.reported", strategy_id=strategy_id, actor=principal.actor)
+        return StrategyReportView()
 
     def _reviews(self, state: Any, ids: list[str]) -> dict[str, StrategyReviewView]:
         today = datetime.now(UTC).date()
@@ -553,6 +713,7 @@ class StrategyService:
             retrainable=retrainable,
             class_path=h.class_path,
             status=h.status,  # type: ignore[arg-type]
+            status_label=status_label(h.status) or "",
             params=to_jsonable(h.params),
             applicable_asset_classes=list(meta.applicable_asset_classes),
             metadata=StrategyMetadataView(
@@ -568,6 +729,8 @@ class StrategyService:
             if starter is not None
             else None,
             review=review or StrategyReviewView(),
+            created_by=h.created_by,
+            code_identity=h.code_identity,
         )
 
 
@@ -579,6 +742,7 @@ def change_status(
     actor: str,
     reason: str | None = None,
     override: bool = False,
+    notified: list[str] | None = None,
 ) -> StatusChange | None:
     """The service-level status change every transport uses.
 
@@ -592,8 +756,10 @@ def change_status(
     other people still follow must go back on trial first. Demotions need a
     reason. Maps registry errors onto service errors: unknown id ->
     ``NotFoundError``, refused promotion -> ``ConflictError``, a broken
-    rule (missing actor / reason) -> ``ValidationError``.
+    rule (missing actor / reason) -> ``ValidationError``. ``notified``, when
+    given, gets the user id of each person the change told (REQ-STRAT-STATE-9).
     """
+    told: list[str] = notified if notified is not None else []
     if status not in _STATUSES:
         raise ValidationError(f"status must be one of {list(_STATUSES)}, got {status!r}")
     with ctx.state() as state:
@@ -615,6 +781,7 @@ def change_status(
                 current = _status_of(state, strategy_id)
                 if status == "active" and current == "retired":
                     refuse_restarting_others(state, strategy_id, approver)
+                running = [] if status == "active" else _live_follows(state, strategy_id)
                 change = registry.set_status(
                     strategy_id,
                     status,
@@ -625,8 +792,12 @@ def change_status(
                 )
                 if change is not None:
                     _audit_status(state, change)
+                    # the registry paused these with the change and told their
+                    # owners (production.auto_pause)
+                    told.extend(_subscription_owners(state, running))
                 if change is not None and status == "active":
-                    hold_live_follows(state, strategy_id, str(current))
+                    paused = hold_live_follows(state, strategy_id, str(current))
+                    told.extend(_subscription_owners(state, paused))
                     # the default book follows what its owner approves, in
                     # paper at every broker (REQ-STRAT-GATE-18)
                     ensure_default_subscription(state, strategy_id, approved_by=approver)
@@ -643,6 +814,7 @@ def change_status(
             from stonks.accounts.retirement import ask_retirement_choices
 
             asked = ask_retirement_choices(state, strategy_id)
+            told.extend(choice.owner_id for choice in asked)
             if asked:
                 _log.info("strategy.retirement_asked", strategy_id=strategy_id, asked=len(asked))
         if change is not None and status == "active":
@@ -660,6 +832,29 @@ def change_status(
             golive_passed=change.golive_passed,
         )
     return change
+
+
+def _live_follows(state: Any, strategy_id: str) -> list[str]:
+    """The approve and auto follows of ``strategy_id`` that are running now:
+    the ones a step back or a retirement pauses."""
+    rows = state.sql(
+        "SELECT id FROM subscriptions WHERE strategy_id = ? AND mode IN ('approve', 'auto')"
+        " AND paused_reason IS NULL AND portfolio_id IS NOT NULL",
+        [strategy_id],
+    )
+    return [str(r["id"]) for r in rows]
+
+
+def _subscription_owners(state: Any, subscription_ids: list[str]) -> list[str]:
+    if not subscription_ids:
+        return []
+    marks = ",".join("?" * len(subscription_ids))
+    rows = state.sql(
+        f"SELECT p.owner_id AS owner FROM subscriptions s JOIN portfolios p"
+        f" ON p.id = s.portfolio_id WHERE s.id IN ({marks})",
+        subscription_ids,
+    )
+    return [str(r["owner"]) for r in rows if r["owner"]]
 
 
 def _status_of(state: Any, strategy_id: str) -> str | None:
@@ -713,6 +908,12 @@ def _finite_or_none(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def _review_reason(outcome: str, text: str) -> str:
+    """The logged reason of a periodic review (REQ-STRAT-MON-5)."""
+    head = f"Periodic review: {outcome}"
+    return f"{head}. {text}" if text else head
+
+
 def _promotion_warnings(meta: StrategyMetadata | StrategyMetadataView) -> list[str]:
     warnings = []
     if not meta.hypothesis.strip():
@@ -733,6 +934,8 @@ def _change_view(c: StatusChange, names: dict[str, str]) -> StatusChangeView:
         kind=c.kind,
         from_status=c.from_status,
         to_status=c.to_status,
+        from_label=status_label(c.from_status),
+        to_label=status_label(c.to_status),
         actor=c.actor,
         actor_name=names.get(c.actor),
         automatic=_is_automatic(c.actor),

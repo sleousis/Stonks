@@ -304,7 +304,8 @@ VIEWER_WRITES = {
 }
 
 #: Unsafe methods that only need ``data.read``: their own chats, feed,
-#: checklist, demo and read notes, and calculations that store nothing for anyone else.
+#: checklist, demo and read notes, calculations that store nothing for anyone else,
+#: and a report of a shared strategy to the admins (REQ-STRAT-SEC-10).
 VIEWER_READ_POSTS = (
     "/api/assistant/",
     "/api/calendars/feed",
@@ -320,6 +321,7 @@ VIEWER_READ_POSTS = (
     "/api/screener/jobs",
     "/api/screener/run",
     "/api/screener/size",
+    "/api/strategies/{strategy_id}/report",
     "/api/whats-new/seen",
 )
 
