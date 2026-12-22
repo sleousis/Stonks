@@ -39,8 +39,10 @@ from tests.integration.app.test_scheduling_backends import BASE, _ctx, bridge
 from tests.integration.test_backfill_runner import Clock, FakeVendor
 
 #: Thursday: the top-up covers Friday the 9th (the day the history was
-#: fetched) to Wednesday the 14th, four weekdays.
+#: fetched) to Wednesday the 14th: four weekdays for US, and the weekend
+#: too for CC.
 FIRE = date(2026, 10, 15)
+UNITS = 4 + 6
 
 
 @pytest.fixture
@@ -146,9 +148,9 @@ def test_run_topup_stores_the_recent_days(paid, vendor):
     assert isinstance(view, BackfillTopupView)
     assert view.stopped == "finished"
     assert view.phases == ["daily_topup"]
-    # one bulk call per exchange and weekday (US and CC, 9th to 14th), plus
-    # the 8th once per exchange as the adjustment overlap
-    assert view.units_done == 8 and view.units_failed == 0
+    # one bulk call per exchange and day it trades (9th to 14th), plus the
+    # 8th once per exchange as the adjustment overlap
+    assert view.units_done == UNITS and view.units_failed == 0
     assert vendor.requests.count("/eod-bulk-last-day/US") == 5
     assert _aaa_days(paid) == 3
 
@@ -204,7 +206,7 @@ def test_in_process_backend_runs_on_the_lake_writer_lane(paid, vendor):
     finally:
         svc.shutdown()
     assert out.status == "succeeded", out.detail
-    assert out.detail["units_done"] == 8
+    assert out.detail["units_done"] == UNITS
     assert _aaa_days(paid) == 3
 
 
@@ -222,7 +224,7 @@ def test_api_backend_runs_through_the_api(paid, vendor, monkeypatch):
         finally:
             ex.close()
     assert out.status == "succeeded", out.detail
-    assert out.detail["units_done"] == 8
+    assert out.detail["units_done"] == UNITS
     assert _aaa_days(paid) == 3
 
 
@@ -252,7 +254,7 @@ def test_local_backend_runs_in_this_process(paid, vendor, monkeypatch):
     ctx, _ = _ctx(paid, ex, "backfill_topup", FIRE, phases=["daily_topup"])
     out = ex.execute(ctx)
     assert out.status == "succeeded", out.detail
-    assert out.detail["units_done"] == 8
+    assert out.detail["units_done"] == UNITS
     assert _aaa_days(paid) == 3
 
 
@@ -278,8 +280,8 @@ def test_a_topup_parks_after_its_batch_and_goes_on_after_the_restart(paid, vendo
     assert wait_until(lambda: svc.drain.status().state == "drained", 30)
     cursor = svc.runner.store.resume_of(job.id)
     # a day stopped in the middle of its write keeps its own cursor
-    assert cursor["units_done"] < 8
-    assert cursor["units_done"] + cursor["units_left"] == 8
+    assert cursor["units_done"] < UNITS
+    assert cursor["units_done"] + cursor["units_left"] == UNITS
     svc.drain.exit_hook = lambda: None
     svc.drain.exit()
     svc.shutdown(wait=True)
@@ -291,7 +293,7 @@ def test_a_topup_parks_after_its_batch_and_goes_on_after_the_restart(paid, vendo
         assert wait_until(lambda: fresh.runner.store.get(job.id).is_terminal, 30)
         done = fresh.runner.store.get(job.id)
         assert done.status == "succeeded", done.error
-        assert done.result["units_done"] == 8
+        assert done.result["units_done"] == UNITS
         assert done.result["stopped"] == "finished"
     finally:
         fresh.shutdown()
