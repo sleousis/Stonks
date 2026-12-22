@@ -25,6 +25,7 @@ import { PermissionNote } from '../../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../../shared/ui/states';
 import { JobFollower } from '../job-follower';
 import { LockboxNote } from '../lockbox-note';
+import { SharedHistoryNote } from '../shared-history-note';
 import { LabLockboxState } from '../lockbox-state.service';
 import { BasketPicker } from './basket-picker';
 import {
@@ -61,6 +62,7 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
     ErrorState,
     LoadingState,
     LockboxNote,
+    SharedHistoryNote,
     TranslatePipe,
   ],
   template: `
@@ -152,6 +154,7 @@ const SUITES: readonly { id: FactorSuite; label: string }[] = [
           (reasonChange)="lockboxReason.set($event)"
         />
       }
+      <app-shared-history-note />
       <div class="field">
         <label for="fr-hypothesis">{{ 'Why it should work' | t }}</label>
         <textarea

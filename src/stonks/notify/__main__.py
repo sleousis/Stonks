@@ -9,6 +9,10 @@ python -m stonks.notify vapid-keygen
 python -m stonks.notify test --user <email-or-id> [--urgent] [--state PATH]
     Queue a test notification for one user and run one delivery pass.
 
+python -m stonks.notify mail-check
+    Read the SPF, DKIM and DMARC records of the sender's domain
+    (STONKS_SMTP_FROM). Exit code 1 when one is missing.
+
 python -m stonks.notify deliver [--state PATH]
     Run one delivery pass (the worker normally runs in the scheduler).
 """
@@ -99,6 +103,23 @@ def _deliver(args: argparse.Namespace) -> int:
     return 0
 
 
+def _mail_check() -> int:
+    from stonks.env_secrets import load_env
+    from stonks.notify.settings import SmtpSettings
+    from stonks.signup.mail_domain import check_mail_domain, sender_domain
+
+    load_env()
+    smtp = SmtpSettings()
+    domain = sender_domain(smtp.sender)
+    if not smtp.configured or domain is None:
+        print("email is not set up: set STONKS_SMTP_HOST and STONKS_SMTP_FROM", file=sys.stderr)
+        return 2
+    report = check_mail_domain(domain, selector=smtp.dkim_selector)
+    print(f"spf={report.spf} dkim={report.dkim} dmarc={report.dmarc}")
+    print(report.sentence())
+    return 0 if report.ok else 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m stonks.notify", description=__doc__.split("\n")[0]
@@ -111,7 +132,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     test.add_argument("--state", help="state DB path (default: from config)")
     deliver = sub.add_parser("deliver", help="run one delivery pass")
     deliver.add_argument("--state", help="state DB path (default: from config)")
+    sub.add_parser("mail-check", help="check the sender's SPF, DKIM and DMARC records")
     args = parser.parse_args(argv)
+    if args.command == "mail-check":
+        return _mail_check()
     if args.command == "vapid-keygen":
         return _keygen()
     if args.command == "test":

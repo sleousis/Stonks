@@ -8,6 +8,7 @@ import {
   output,
   resource,
   signal,
+  viewChild,
 } from '@angular/core';
 import { LiveService } from '../../api/live.service';
 import type { AccountProfileBody, AccountProfileView, LiveAllocationView } from '../../api/models';
@@ -40,6 +41,7 @@ import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { currencyChoices } from '../insights/currencies';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { LiveCapabilitiesCard } from './live-capabilities-card';
+import { LiveStopsCard } from './live-stops-card';
 import { LiveMarginPanel } from './live-margin-panel';
 import { LiveOptionsCard } from './live-options-card';
 import { LivePreviewPanel } from './live-preview-panel';
@@ -76,7 +78,10 @@ export function allocationErrors(d: AllocationDraft): AllocationErrors {
 
 /** What changed in the real-money settings, for the checklist above them. */
 export type SettingsChange =
-  { kind: 'stage'; stage: LiveStage } | { kind: 'allocation' } | { kind: 'profile' };
+  | { kind: 'stage'; stage: LiveStage }
+  | { kind: 'allocation' }
+  | { kind: 'profile' }
+  | { kind: 'stops' };
 
 /** A save switches the account to margin (so the risks must be acknowledged). */
 export function switchesToMargin(
@@ -152,6 +157,7 @@ export function profileText(p: {
     LiveStageCard,
     LiveMarginPanel,
     LiveCapabilitiesCard,
+    LiveStopsCard,
     LivePreviewPanel,
     LiveOptionsCard,
     TranslatePipe,
@@ -166,6 +172,7 @@ export class LiveSettings {
   private readonly toasts = inject(ToastService);
   protected readonly session = inject(SessionService);
   protected readonly ctx = inject(PortfolioContextService);
+  private readonly stageCard = viewChild(LiveStageCard);
 
   /** The portfolio, one of the caller's, at a broker. */
   readonly id = input.required<string>();
@@ -398,6 +405,13 @@ export class LiveSettings {
   protected readonly notApplying = computed(() =>
     this.rules.hasValue() ? this.rules.value().account_rules.filter((r) => !r.applies) : [],
   );
+
+  /** Stops turned on, or the risk accepted: the gate check reads it. */
+  protected onStops(): void {
+    this.stageCard()?.reloadChecks();
+    this.rules.reload();
+    this.changed.emit({ kind: 'stops' });
+  }
 
   protected onStage(stage: LiveStage): void {
     this.stage.set(stage);

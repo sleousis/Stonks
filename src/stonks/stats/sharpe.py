@@ -26,9 +26,6 @@ from dataclasses import dataclass
 from typing import Literal
 
 import numpy as np
-from scipy.stats import kurtosis as _kurtosis
-from scipy.stats import norm
-from scipy.stats import skew as _skew
 
 EULER_GAMMA = 0.5772156649015329
 
@@ -69,6 +66,8 @@ def psr(
     estimate's own variance at the observed Sharpe, so skew and kurtosis
     always count (``t`` must exceed 1). Pass ``variance`` to use another
     form, e.g. the null form ``sharpe_variance(sr0, t, ...)``."""
+    from scipy.stats import norm  # here, not at import: scipy is slow to load
+
     if variance is None:
         if t <= 1:
             raise ValueError(f"psr needs more than one bar, got t={t}")
@@ -93,6 +92,8 @@ def min_trl(
     ``1 + sharpe_variance(sr, 1, ...) * (z_{1-alpha} / (sr - sr0))^2``, the
     variance at the observed Sharpe so skew and kurtosis count. Infinite
     when ``sr <= sr0`` (no track record is long enough)."""
+    from scipy.stats import norm  # here, not at import: scipy is slow to load
+
     if sr <= sr0:
         return math.inf
     v1 = sharpe_variance(sr, 1, skew, kurt, rho)
@@ -108,6 +109,8 @@ def expected_max_sharpe(n: float, var_sr: float, mean: float = 0.0) -> float:
     approximation is meant for ``n >= 2``; below that the maximum of one
     draw is its mean, so the excess is clamped at zero and ``n <= 1``
     returns ``mean``."""
+    from scipy.stats import norm  # here, not at import: scipy is slow to load
+
     if var_sr < 0:
         raise ValueError(f"var_sr must be non-negative, got {var_sr}")
     if n <= 1:
@@ -180,6 +183,8 @@ def return_moments(returns: np.ndarray) -> ReturnMoments:
     """Per-bar Sharpe (ddof=1), skew, non-excess kurtosis and lag-1
     autocorrelation of ``returns``; NaNs are dropped. A constant series has
     Sharpe 0, skew 0, kurtosis 3 and autocorrelation 0."""
+    from scipy.stats import kurtosis, skew
+
     r = np.asarray(returns, dtype=float)
     r = r[np.isfinite(r)]
     n = int(r.size)
@@ -191,8 +196,8 @@ def return_moments(returns: np.ndarray) -> ReturnMoments:
     return ReturnMoments(
         n=n,
         sharpe=float(r.mean() / sd),
-        skew=float(_skew(r)),
-        kurt=float(_kurtosis(r, fisher=False)),
+        skew=float(skew(r)),
+        kurt=float(kurtosis(r, fisher=False)),
         rho=rho,
     )
 

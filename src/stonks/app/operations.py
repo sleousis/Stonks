@@ -30,9 +30,11 @@ from stonks.insights.models import ReturnFigure
 from stonks.insights.returns import mwr, mwr_is_annualized, net_flows, twr
 from stonks.production.halts import HEALTH_ACTOR, read_health, run_health
 from stonks.production.health import HealthCheck
+from stonks.production.live.stamp import BookStamps
 from stonks.production.pnl import PnlRow, load_corrections, load_pnl, stale_as_of
 from stonks.production.pnl_costs import cost_split
 from stonks.production.universe import EmptyUniverseError, production_tickers
+from stonks.signup.mail_domain import MAIL_DOMAIN_WATCH, MailDomainWatch, sender_domain
 from stonks.slo.service import ServiceLevelsView, board
 from stonks.store.bars import prices_relation
 from stonks.store.lake import DuckDBLake
@@ -87,6 +89,9 @@ class PnlSeries(BaseModel):
     rows: list[PnlRowView]
     #: The portfolio's base currency (real portfolios only, roadmap 20.5).
     base_currency: str | None = None
+    #: The book trades real money (LIVE); false is paper money (PAPER).
+    #: ``None`` for a shadow book, which is never money (CHAT-GENUI-7).
+    live: bool | None = None
     #: ``rows`` revalued in the base currency: cash as is, each holding at
     #: that day's close and FX rate. ``None`` for shadow books, or when a
     #: held currency has no FX rate on some day (see ``fx_missing``).
@@ -307,7 +312,14 @@ class OperationsService:
 
     def _with_warnings(self, view: HealthReportView) -> HealthReportView:
         return view.model_copy(
-            update={"checks": [*view.checks, *self.signup_checks(), *self.deploy_checks()]}
+            update={
+                "checks": [
+                    *view.checks,
+                    *self.signup_checks(),
+                    *self.mail_domain_checks(),
+                    *self.deploy_checks(),
+                ]
+            }
         )
 
     def deploy_checks(self) -> list[HealthCheckView]:
@@ -362,6 +374,26 @@ class OperationsService:
             HealthCheckView(name="signup_email", ok=False, detail="; ".join(problems), warning=True)
         ]
 
+    def mail_domain_checks(self, *, watch: MailDomainWatch | None = None) -> list[HealthCheckView]:
+        """``mail_domain`` (REQ-QUAL-OPEN-26): warns when the domain account
+        emails come from has no SPF, DKIM or DMARC record. No check while
+        email is not set up (``signup_email`` says that)."""
+        from stonks.notify.settings import SmtpSettings
+
+        smtp = SmtpSettings()
+        domain = sender_domain(smtp.sender) if smtp.configured else None
+        if domain is None:
+            return []
+        report = (watch or MAIL_DOMAIN_WATCH).latest(domain, smtp.dkim_selector)
+        if report is None:
+            detail = f"reading the mail records of {domain}"
+            return [HealthCheckView(name="mail_domain", ok=True, detail=detail)]
+        return [
+            HealthCheckView(
+                name="mail_domain", ok=report.ok, detail=report.sentence(), warning=not report.ok
+            )
+        ]
+
     def service_levels(self) -> ServiceLevelsView:
         """The written service levels and their results (REQ-OPS-OBS-9)."""
         with self._ctx.state() as state:
@@ -391,6 +423,7 @@ class OperationsService:
                 value_change=_value_change(points, flows) if not flow_missing else None,
             )
             corrections = load_corrections(state, portfolio_id, since=since)
+            live = BookStamps(state, self._ctx.settings).live(portfolio_id)
         base_rows, missing, fx_as_of = self._base_rows(snapshots, base, since)
         if flow_missing:
             missing = sorted({*missing, flow_missing})
@@ -401,6 +434,7 @@ class OperationsService:
             strategy_id=None,
             rows=[_pnl_view(r) for r in rows],
             base_currency=base,
+            live=live,
             base_rows=base_rows,
             fx_missing=missing,
             net_flows=net_flows(points, flows),

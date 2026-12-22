@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any, get_args
 
-from stonks.app.ingest import IngestKind, IngestRequest, SourceId
+from stonks.app.ingest import IngestKind, IngestStart, SourceId
 from stonks.mcp.docs import collect_reference
 
 
@@ -25,7 +25,7 @@ def test_run_ingest_lists_every_kind_the_api_accepts():
 
 
 def test_run_ingest_takes_every_request_field():
-    assert set(_schema()["properties"]) == set(IngestRequest.model_fields)
+    assert set(_schema()["properties"]) == set(IngestStart.model_fields)
 
 
 def test_run_ingest_names_the_same_sources():

@@ -24,7 +24,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
@@ -72,6 +72,11 @@ TicketStatusName = Literal[
     "failed",
 ]
 _ID = r"^tkt_[a-f0-9]{8,32}$"
+
+DecidedWith = Literal["code", "typed"]
+#: The credential of an approval's audit row, to how it was confirmed.
+_CONFIRMED_WITH: dict[str, DecidedWith] = {"session": "code", "cli": "typed"}
+_AUDIT_BATCH = 500
 
 #: What the CLI asks you to type before it approves tickets.
 APPROVE_PHRASE = "APPROVE TICKETS"
@@ -129,6 +134,12 @@ class TicketView(StrategyNamed, BookStamped, Priced):
     decided_by: str | None
     decided_at: UtcDatetime | None
     decision_reason: str | None
+    decided_with: DecidedWith | None = Field(
+        default=None,
+        description="How an approval was confirmed (REQ-UX-AUDIT-3): ``code`` with a fresh"
+        " second factor in the browser, ``typed`` with the typed phrase on the server. Null"
+        " for a rejection, an automatic decision and one made before this was recorded.",
+    )
     submitted_at: UtcDatetime | None
     status_reason: str | None
     created_at: UtcDatetime
@@ -206,6 +217,7 @@ def _view(
     costs: OrderCostEstimator | None = None,
     *,
     stamps: BookStamps,
+    confirmed: dict[str, DecidedWith] | None = None,
     shared: SharedPortfolio | None = None,
 ) -> TicketView:
     reason = dict(t.reason)
@@ -240,6 +252,8 @@ def _view(
         decided_by=t.decided_by,
         decided_at=t.decided_at,
         decision_reason=t.decision_reason,
+        # From the owner's own audit trail, so a reader they share with gets none.
+        decided_with=None if shared else (confirmed or {}).get(t.id),
         submitted_at=t.submitted_at,
         status_reason=t.status_reason,
         created_at=t.created_at,
@@ -254,6 +268,30 @@ def _view(
         exchange_time_zone=exchange_zone(t.ticker),
         **stamps.get(t.portfolio_id, t.strategy_id).fields(),
     )
+
+
+def _confirmed(state: SqliteState, tickets: Sequence[Ticket]) -> dict[str, DecidedWith]:
+    """How each approved ticket was confirmed, from the approval's
+    ``audit_log`` row: it names the credential the approval came through. A
+    browser session approves only with a fresh second factor (the policy
+    refuses it otherwise), the shell only with the typed phrase."""
+    decided = [t for t in tickets if t.decided_by and t.decided_at]
+    ids = [t.id for t in decided]
+    books = sorted({t.portfolio_id for t in decided})
+    marks = ",".join("?" * len(books))
+    out: dict[str, DecidedWith] = {}
+    for start in range(0, len(ids), _AUDIT_BATCH):
+        batch = ids[start : start + _AUDIT_BATCH]
+        for r in state.sql(
+            "SELECT target_id, credential_kind FROM audit_log WHERE action = 'ticket.approve'"
+            f" AND target_kind = 'order_ticket' AND portfolio_id IN ({marks})"
+            f" AND target_id IN ({','.join('?' * len(batch))})",
+            [*books, *batch],
+        ):
+            way = _CONFIRMED_WITH.get(r["credential_kind"] or "")
+            if way is not None:
+                out[str(r["target_id"])] = way
+    return out
 
 
 @contextmanager
@@ -305,8 +343,16 @@ class TicketService:
             tickets = list_tickets(state, portfolio_ids=ids, status=status, tick_id=tick_id)
             costs = self._costs()
             stamps = BookStamps(state, self._ctx.settings)
+            sure = _confirmed(state, tickets)
             views = [
-                _view(t, names, costs, stamps=stamps, shared=theirs.get(t.portfolio_id))
+                _view(
+                    t,
+                    names,
+                    costs,
+                    stamps=stamps,
+                    confirmed=sure,
+                    shared=theirs.get(t.portfolio_id),
+                )
                 for t in tickets
             ]
         price_views(self._ctx, views)
@@ -321,7 +367,8 @@ class TicketService:
             if ticket.portfolio_id not in names and theirs is None:
                 raise TicketNotFound(f"ticket {ticket_id!r} not found")
             stamps = BookStamps(state, self._ctx.settings)
-            view = _view(ticket, names, self._costs(), stamps=stamps, shared=theirs)
+            sure = _confirmed(state, [ticket])
+            view = _view(ticket, names, self._costs(), stamps=stamps, confirmed=sure, shared=theirs)
         price_views(self._ctx, [view])
         return view
 
@@ -393,7 +440,8 @@ class TicketService:
                 )
             costs = self._costs()
             stamps = BookStamps(state, self._ctx.settings)
-            views = [_view(t, names, costs, stamps=stamps) for t in tickets]
+            sure = _confirmed(state, tickets)
+            views = [_view(t, names, costs, stamps=stamps, confirmed=sure) for t in tickets]
         price_views(self._ctx, views)
         return TicketList(items=views)
 

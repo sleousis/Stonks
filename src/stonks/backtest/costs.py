@@ -76,7 +76,7 @@ from stonks.backtest.commissions import (
     commission_fee,
     regulatory_fee,
 )
-from stonks.backtest.fills import MarketStatsSpec
+from stonks.backtest.fill_settings import MarketStatsSpec
 from stonks.core.types import AssetClass, OrderSide
 
 if TYPE_CHECKING:
@@ -376,6 +376,15 @@ class AssetClassCostModel:
     @property
     def market_stats_spec(self) -> MarketStatsSpec | None:
         return self._spec
+
+    @property
+    def settings(self) -> CostModelSettings:
+        return self._settings
+
+    @property
+    def algo(self) -> AlgoCostAssumption | None:
+        """The execution algo's cost factors, ``None`` for plain orders."""
+        return self._algo
 
     def cost(self, trade: Trade) -> TradeCost:
         costs = self._settings.for_asset_class(trade.asset_class)

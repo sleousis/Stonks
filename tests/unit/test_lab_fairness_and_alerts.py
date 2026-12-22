@@ -187,7 +187,7 @@ def test_a_stalled_lab_job_alerts_its_owner_and_the_admins_once(state):
     assert {e.dedupe_key for e in sent} == {f"lab_stall:{jid}"}
     assert "Nothing has moved for 45 min" in sent[0].body
     assert "Tuning: trial 3 of 20" in sent[0].body
-    assert sent[0].deep_link == "/ops/jobs"
+    assert sent[0].deep_link.startswith("/ops/jobs?job=")
 
 
 def test_no_alert_while_every_lab_job_moves(state):

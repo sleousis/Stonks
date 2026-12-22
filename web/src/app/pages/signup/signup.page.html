@@ -83,55 +83,34 @@
         }
       </div>
 
-      <fieldset class="accept">
-        <legend class="visually-hidden">{{ 'Notices' | t }}</legend>
-        <div class="accept-row field">
-          <label class="check">
-            <input
-              type="checkbox"
-              formControlName="accept_terms"
-              [id]="ids.accept_terms"
-              [attr.aria-invalid]="!!error('accept_terms')"
-              [attr.aria-describedby]="error('accept_terms') ? ids.accept_terms + '-error' : null"
-            />
-            <span>{{ copy.F6 | t }}</span>
-          </label>
-          @if (error('accept_terms'); as e) {
-            <span class="error" [id]="ids.accept_terms + '-error'">{{ e }}</span>
-          }
-          <p class="reads">
-            {{ 'Read the' | t }}
-            <a class="text-link" href="/legal/terms" (click)="open('terms', $event)">{{
-              'Terms' | t
-            }}</a>
-            {{ 'and the' | t }}
-            <a class="text-link" href="/legal/privacy" (click)="open('privacy', $event)">{{
-              'Privacy notice' | t
-            }}</a>
-          </p>
+      <!-- One box for the terms and the risk, never ticked for the person (REQ-ACCT-REG-6). -->
+      <div class="accept field">
+        <label class="check">
+          <input
+            type="checkbox"
+            formControlName="accept"
+            [id]="ids.accept"
+            [attr.aria-invalid]="!!error('accept')"
+            [attr.aria-describedby]="describedBy('accept', 'su-reads')"
+          />
+          <span>{{ copy.F6 | t }}</span>
+        </label>
+        @if (error('accept'); as e) {
+          <span class="error" [id]="ids.accept + '-error'">{{ e }}</span>
+        }
+        <div id="su-reads" class="reads">
+          <span>{{ 'Read them here:' | t }}</span>
+          <a class="text-link" href="/legal/terms" (click)="open('terms', $event)">{{
+            'Terms' | t
+          }}</a>
+          <a class="text-link" href="/legal/privacy" (click)="open('privacy', $event)">{{
+            'Privacy notice' | t
+          }}</a>
+          <a class="text-link" href="/legal/risk" (click)="open('risk', $event)">{{
+            'Risk notice' | t
+          }}</a>
         </div>
-        <div class="accept-row field">
-          <label class="check">
-            <input
-              type="checkbox"
-              formControlName="accept_risk"
-              [id]="ids.accept_risk"
-              [attr.aria-invalid]="!!error('accept_risk')"
-              [attr.aria-describedby]="error('accept_risk') ? ids.accept_risk + '-error' : null"
-            />
-            <span>{{ copy.F7 | t }}</span>
-          </label>
-          @if (error('accept_risk'); as e) {
-            <span class="error" [id]="ids.accept_risk + '-error'">{{ e }}</span>
-          }
-          <p class="reads">
-            {{ 'Read the' | t }}
-            <a class="text-link" href="/legal/risk" (click)="open('risk', $event)">{{
-              'Risk notice' | t
-            }}</a>
-          </p>
-        </div>
-      </fieldset>
+      </div>
 
       <!-- The honeypot: people never see or reach it; a bot that fills it gets the
            normal answer and nothing is created (REQ-ACCT-SIGNUP-21). -->
