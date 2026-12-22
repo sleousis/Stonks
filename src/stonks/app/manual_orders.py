@@ -432,6 +432,15 @@ class ManualOrdersService:
             return run()
         return within_broker_deadline(run, timeout=self._ctx.settings.api.upstream_timeout_seconds)
 
+    def local_preview(self, who: Who, body: ManualOrderRequest) -> ManualOrderResult | None:
+        """:meth:`preview` for a book with simulated fills, or ``None`` for a
+        book at a broker, whose preview asks the broker over the network (a
+        caller that must not wait, like a chat turn, skips it)."""
+        with self._ctx.state() as state:
+            if self._at_broker(self._portfolio(state, who, body.portfolio_id)):
+                return None
+        return self._place(who, body, preview=True, confirm_live=True)
+
     def change(
         self, who: Who, client_id: str, body: ManualOrderChange, *, confirm_live: bool = False
     ) -> ManualOrderResult:

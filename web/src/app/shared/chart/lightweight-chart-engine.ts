@@ -22,8 +22,8 @@ import {
   createSeriesMarkers,
 } from 'lightweight-charts';
 
-import { formatPoint } from '../../core/format/format';
-import { axisFormatter, axisTick, flatRange, isDay } from './axis-format';
+import { formatPoint, moneyHidden } from '../../core/format/format';
+import { axisFormatter, axisTick, flatRange, isDay, priceAxisFormat } from './axis-format';
 import type {
   Candle,
   ChartEngine,
@@ -413,6 +413,7 @@ class LightweightPriceChart implements PriceChartHandle {
     const firstLoad = newCandleWindow(this.data.candles, data.candles);
     this.data = data;
     this.byTime = new Map(data.candles.map((c) => [c.time, c]));
+    this.candles.applyOptions({ priceFormat: priceAxisFormat(moneyHidden()) });
     this.candles.setData(
       sortedByTime(
         data.candles

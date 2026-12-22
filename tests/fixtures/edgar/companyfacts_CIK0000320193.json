@@ -1,0 +1,63 @@
+{
+  "cik": 320193,
+  "entityName": "Apple Inc.",
+  "facts": {
+    "dei": {
+      "EntityCommonStockSharesOutstanding": {
+        "label": "Entity Common Stock, Shares Outstanding",
+        "units": {
+          "shares": [
+            {"end": "2026-07-17", "val": 14800000000, "accn": "0000320193-26-000020", "fy": 2026, "fp": "Q3", "form": "10-Q", "filed": "2026-07-31", "frame": "CY2026Q2I"}
+          ]
+        }
+      }
+    },
+    "us-gaap": {
+      "RevenueFromContractWithCustomerExcludingAssessedTax": {
+        "label": "Revenue from Contract with Customer, Excluding Assessed Tax",
+        "units": {
+          "USD": [
+            {"start": "2024-09-29", "end": "2025-09-27", "val": 416161000000, "accn": "0000320193-25-000079", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2025-10-31", "frame": "CY2025"},
+            {"start": "2026-03-29", "end": "2026-06-27", "val": 94036000000, "accn": "0000320193-26-000020", "fy": 2026, "fp": "Q3", "form": "10-Q", "filed": "2026-07-31", "frame": "CY2026Q2"},
+            {"start": "2026-03-29", "end": "2026-06-27", "val": 94036000000, "accn": "0000320193-26-000020", "fy": 2026, "fp": "Q3", "form": "10-Q", "filed": "2026-07-31"}
+          ]
+        }
+      },
+      "NetIncomeLoss": {
+        "label": "Net Income (Loss) Attributable to Parent",
+        "units": {
+          "USD": [
+            {"start": "2025-12-28", "end": "2026-03-28", "val": 24780000000, "accn": "0000320193-26-000013", "fy": 2026, "fp": "Q2", "form": "10-Q", "filed": "2026-05-01", "frame": "CY2026Q1"},
+            {"start": "2025-12-28", "end": "2026-03-28", "val": 24680000000, "accn": "0000320193-26-000017", "fy": 2026, "fp": "Q2", "form": "10-Q/A", "filed": "2026-06-15"}
+          ]
+        }
+      },
+      "Assets": {
+        "label": "Assets",
+        "units": {
+          "USD": [
+            {"end": "2025-09-27", "val": 359241000000, "accn": "0000320193-25-000079", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2025-10-31", "frame": "CY2025Q3I"},
+            {"end": "2025-09-27", "val": 359241000000, "accn": "0000320193-26-000013", "fy": 2026, "fp": "Q2", "form": "10-Q", "filed": "2026-05-01"},
+            {"end": "2025-09-27", "val": 359241000000, "accn": "0000320193-26-000020", "fy": 2026, "fp": "Q3", "form": "10-Q", "filed": "2026-07-31"}
+          ]
+        }
+      },
+      "EarningsPerShareDiluted": {
+        "label": "Earnings Per Share, Diluted",
+        "units": {
+          "USD/shares": [
+            {"start": "2026-03-29", "end": "2026-06-27", "val": 1.57, "accn": "0000320193-26-000020", "fy": 2026, "fp": "Q3", "form": "10-Q", "filed": "2026-07-31", "frame": "CY2026Q2"}
+          ]
+        }
+      },
+      "ContractWithCustomerLiability": {
+        "label": "Contract with Customer, Liability",
+        "units": {
+          "USD": [
+            {"end": "2026-06-27", "val": 13000000000, "accn": "0000320193-26-000020", "fy": 2026, "fp": "Q3", "form": "10-Q", "filed": "2026-07-31"}
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,7 +1,8 @@
 """The model scheduler: one model call at a time (design section 6.1).
 
 A local model server serves one request at a time (``OLLAMA_NUM_PARALLEL=1``),
-so calls wait here in priority classes: chat turns first, then briefings
+so calls wait here in priority classes: chat turns on a live portfolio during
+the pre-open rush (CHAT-MKT-7), other chat turns, then briefings
 and research, then titles and summaries (CHAT-FAIL-10, CHAT-FAIL-29).
 First in, first out inside a class. A waiter hears its position every time
 it changes; a cancelled waiter (Stop) leaves the line at once.
@@ -17,8 +18,16 @@ from typing import Literal
 
 import anyio
 
-Priority = Literal["interactive", "briefing", "research", "title"]
-RANK: dict[str, int] = {"interactive": 0, "briefing": 1, "research": 1, "title": 2}
+Priority = Literal["live_rush", "interactive", "briefing", "research", "title"]
+#: ``live_rush``: a chat turn on a live portfolio during the pre-open rush
+#: goes ahead of other chat turns (CHAT-MKT-7).
+RANK: dict[str, int] = {
+    "live_rush": -1,
+    "interactive": 0,
+    "briefing": 1,
+    "research": 1,
+    "title": 2,
+}
 
 #: Called with the number of calls ahead of this one.
 PositionCallback = Callable[[int], None]
@@ -41,11 +50,29 @@ class ModelScheduler:
         self._waiting: list[_Waiter] = []
         self._order = itertools.count()
         self.running_owners: list[str] = []
+        #: Set when a person's call starts waiting (see until_interactive_waits).
+        self._interactive_seen: list[anyio.Event] = []
 
     @property
     def depth(self) -> int:
         """Calls waiting (for the queue depth metric)."""
         return len(self._waiting)
+
+    def interactive_waiting(self) -> bool:
+        """A person's call waits for the slot: a title gives way (CHAT-FAIL-29)."""
+        return any(w.rank == RANK["interactive"] for w in self._waiting)
+
+    async def until_interactive_waits(self) -> None:
+        """Return once a person's call waits for the slot (CHAT-FAIL-29)."""
+        if self.interactive_waiting():
+            return
+        seen = anyio.Event()
+        self._interactive_seen.append(seen)
+        try:
+            await seen.wait()
+        finally:
+            if seen in self._interactive_seen:
+                self._interactive_seen.remove(seen)
 
     def busy_for_other(self, owner: str) -> bool:
         """A call of another person runs or waits (warm-up must not cut in)."""
@@ -68,6 +95,9 @@ class ModelScheduler:
             self._waiting.append(waiter)
             self._waiting.sort()
             self._announce()
+            if waiter.rank == RANK["interactive"]:
+                for seen in self._interactive_seen:
+                    seen.set()
             try:
                 await waiter.event.wait()
             except BaseException:
