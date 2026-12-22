@@ -372,6 +372,8 @@ def test_a_purged_chat_shows_conversation_deleted_on_approvals(
 def _drafted(app, client, alice, model) -> tuple[str, dict[str, Any], str]:
     """A turn that drafted the order: the chat, its first message and turn."""
     model.turns = [
+        # a draft takes only a ticker a search returned (CHAT-SAFE-4)
+        Script(calls=(call("search_instruments", {"q": "UP"}),)),
         Script(
             calls=(call("draft_order", {"ticker": "UP.US", "side": "buy", "quantity": 5}, id="d1"),)
         ),
@@ -414,7 +416,8 @@ def test_chat_queue_13_a_confirmed_regenerate_withdraws_and_marks_the_version(
     alice = people["alice"]["headers"]
     cid, _, _ = _drafted(app, client, alice, model)
     detail = client.get(f"{API}/conversations/{cid}", headers=alice).json()
-    caller_id = next(m for m in detail["messages"] if m.get("toolCalls"))["id"]
+    caller = next(m for m in detail["messages"] if (m.get("meta") or {}).get("suggestedOrders"))
+    caller_id = caller["id"]
     answer = detail["messages"][-1]
     model.turns = [Script(text="On second thought, nothing to buy.")]
     resp = client.post(
