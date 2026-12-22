@@ -483,6 +483,15 @@ cli = "stonks factors values"
 mcp = "get_factor_values"
 
 [[capability]]
+id = "factors.sources"
+domain = "lab"
+title = "Where the statement values behind a factor value came from: SEC filing or vendor, with the evidence grade"
+routes = ["POST /api/factors/sources"]
+console = ["getFactorValueSources"]
+cli = "stonks factors sources"
+mcp = "get_factor_value_sources"
+
+[[capability]]
 id = "factors.tearsheet"
 domain = "lab"
 title = "Factor tear sheet: IC by horizon, sector, asset class and size, quantile returns, alpha, monthly IC"

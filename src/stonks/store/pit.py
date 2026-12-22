@@ -338,7 +338,58 @@ class PointInTimeLake:
         day = self._filed_by if as_of is None else min(_day(as_of), self._filed_by)
         if self._versioned():
             kwargs["known_by"] = min(self._reach, as_datetime(day + timedelta(days=1)))
-        return self._lake.get_statements_as_of(statement, ticker, day, **kwargs)
+        rows = self._lake.get_statements_as_of(statement, ticker, day, **kwargs)
+        return self._as_of_with_sec(statement, ticker, rows, day, **kwargs)
+
+    def _as_of_with_sec(
+        self,
+        statement: str,
+        ticker: str,
+        rows: pd.DataFrame,
+        day: date,
+        *,
+        frequency: str | None = None,
+        exclude_flagged: bool = False,
+        **_rest: Any,
+    ) -> pd.DataFrame:
+        """``rows`` of :meth:`get_statements_as_of` with the SEC's figures as
+        filed in place (REQ-LEAD-HIST-12): only figures available by ``day``
+        (filed the day before), of ``frequency`` when given, and none of a
+        period the statement audit flagged when ``exclude_flagged`` says so.
+        Newest period first, as the vendor read returns them."""
+        from stonks.store.statement_sources import overlay_sec_figures, sec_figures
+
+        facts = self._sec_facts(ticker)
+        if facts is None:
+            return rows
+        facts = pd.DataFrame(facts[pd.to_datetime(facts["filing_date"]).dt.date < day])
+        if facts.empty:
+            return rows
+        figures = sec_figures(facts, statement, rows.columns)
+        if not figures.empty and frequency is not None:
+            figures = pd.DataFrame(figures[figures["frequency"] == frequency])
+        if not figures.empty and exclude_flagged:
+            flags = self._lake.get_statement_flags(ticker, severity="error")
+            bad = {
+                (pd.Timestamp(p).date(), str(f))
+                for p, f in zip(flags["period_end"], flags["frequency"], strict=True)
+            }
+            keep = [
+                (pd.Timestamp(p).date(), str(f)) not in bad
+                for p, f in zip(figures["period_end"], figures["frequency"], strict=True)
+            ]
+            figures = pd.DataFrame(figures[keep])
+        if figures.empty:
+            return rows
+        merged, _ = overlay_sec_figures(rows, figures, ticker=ticker, with_sources=False)
+        if "available_date" in merged.columns:
+            missing = pd.Series(merged["available_date"]).isna()
+            if bool(missing.any()):
+                filed = pd.to_datetime(merged.loc[missing, "filing_date"]) + pd.Timedelta(days=1)
+                merged.loc[missing, "available_date"] = [d.date() for d in filed]
+        if "statement" in merged.columns:
+            merged["statement"] = merged["statement"].fillna(statement)
+        return merged
 
     def _statement(self, table: str, ticker: str) -> pd.DataFrame:
         """Rows filed before the decision day: a filing is used from the

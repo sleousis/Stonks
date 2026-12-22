@@ -10260,5 +10260,18 @@
   "Pick a block to change it, or add one with a lane’s Add button.": "Διαλέξτε ένα μπλοκ για να το αλλάξετε ή προσθέστε ένα με το κουμπί Προσθήκη μιας στήλης.",
   "Map size": "Μέγεθος χάρτη",
   "Map of your strategy": "Χάρτης της στρατηγικής σας",
-  "Your strategy, lane by lane": "Η στρατηγική σας, στήλη στήλη"
+  "Your strategy, lane by lane": "Η στρατηγική σας, στήλη στήλη",
+  "Statement": "Κατάσταση",
+  "SEC filing": "Κατάθεση στην SEC",
+  "Data vendor": "Πάροχος δεδομένων",
+  "Vendor": "Πάροχος",
+  "How sure": "Βεβαιότητα",
+  "Not graded": "Χωρίς βαθμό",
+  "Where the figures come from": "Από πού προέρχονται τα στοιχεία",
+  "Each figure comes from the filing the company made with the SEC where there is one, and from the data vendor where there is not.": "Κάθε στοιχείο προέρχεται από την κατάθεση της εταιρείας στην SEC όπου υπάρχει, και από τον πάροχο δεδομένων όπου δεν υπάρχει.",
+  "Loading sources": "Φόρτωση πηγών",
+  "Show sources": "Εμφάνιση πηγών",
+  "Could not load the sources": "Δεν ήταν δυνατή η φόρτωση των πηγών",
+  "No statement figures for {name} on {date}.": "Δεν υπάρχουν στοιχεία οικονομικών καταστάσεων για {name} στις {date}.",
+  "Sources for {name} on {date}": "Πηγές για {name} στις {date}"
 }

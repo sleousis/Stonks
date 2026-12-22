@@ -104,6 +104,7 @@ Anywhere a factor id is accepted, a formula works too.
 - Bars are adjusted for splits and dividends as they were known on each date.
 - With a stored universe, a ticker counts only while it was a member (from `start_date` up to the day before `end_date`). History before it joined still feeds rolling windows.
 - Fundamentals count from the day after their filing.
+- A US company's statement figures are the ones it filed with the SEC, known by the decision. The vendor's values fill only what the SEC data lacks.
 - Insider trades count from the acceptance time of the Form 4 that reported them.
 
 ## Panel cache
@@ -202,6 +203,16 @@ uv run stonks factors values low_vol_60 --universe-id sp500 --as-of 2025-01-02
 
 Names come back best first in the factor's direction.
 
+### Where a value comes from
+
+A factor on statements reads each figure from the company's SEC filing where Stonks holds one, and from the data vendor where it does not. One figure never mixes the two. Payments the SEC reports as positive figures (capital expenditure, dividends paid) are read as negative cash flows, as the lake stores them.
+
+```bash
+uv run stonks factors sources piotroski_f --ticker AAPL.US --as-of 2025-01-02
+```
+
+For the newest two periods of each frequency (`--periods`), each figure shows its source (`sec` or `vendor`), the filing's accession number for an SEC figure, the filing date and the evidence grade. On a factor's page in the console, **Where the figures come from** under the values shows the same table for one name.
+
 ## FactorStrategy
 
 The `factor` strategy holds the top slice of a universe by any factor or formula, equal weight, rebalanced on month ends.
@@ -296,6 +307,7 @@ Two more rules keep it point in time (22.10):
 | `GET /api/factors`, `GET /api/factors/{id}` | `list_factors`, `get_factor` |
 | `POST /api/factors/check` | `check_factor_expression` |
 | `POST /api/factors/values` | `get_factor_values` |
+| `POST /api/factors/sources` | `get_factor_value_sources` |
 | `POST /api/factors/values/jobs`, `GET /api/factors/values/jobs/{job_id}/result` | `get_factor_values` starts it when needed |
 | `POST /api/factors/tearsheets`, `GET /api/factors/tearsheets/{job_id}/result` | `run_factor_tearsheet` |
 

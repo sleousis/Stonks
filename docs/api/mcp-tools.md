@@ -55,6 +55,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_earnings_warnings`](#get_earnings_warnings) | read | no |
 | [`get_execution_algo_settings`](#get_execution_algo_settings) | read | no |
 | [`get_factor`](#get_factor) | read | no |
+| [`get_factor_value_sources`](#get_factor_value_sources) | read | no |
 | [`get_factor_values`](#get_factor_values) | read | no |
 | [`get_flow_schema`](#get_flow_schema) | read | no |
 | [`get_fx_rate`](#get_fx_rate) | read | no |
@@ -519,6 +520,23 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `factor_id` | string | yes |  |  |
+
+### `get_factor_value_sources`
+
+Where the statement values behind one name's factor value on
+as_of came from: per value its source (sec: the figure as filed with
+the SEC, vendor: the data vendor's value where the SEC data has
+none), the SEC filing's accession number, the filing date and the
+evidence grade. Empty sources for a factor on prices.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `factor` | string | yes |  | a library factor id (e.g. mom_12_1, ROC20, piotroski_f) or a formula such as '$close / Ref($close, 20) - 1' |
+| `ticker` | string | yes |  | instrument id, e.g. AAPL.US or BTC-USD.CC |
+| `as_of` | date | yes |  | YYYY-MM-DD |
+| `periods` | integer | no | `2` | newest periods per frequency |
 
 ### `get_factor_values`
 

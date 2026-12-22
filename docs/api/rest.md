@@ -395,6 +395,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/factors` | List Factors | sign-in |  | [FactorCatalogView](#factorcatalogview) |
 | POST | `/api/factors/check` | Check Expression | `data.read` | [ExpressionCheckRequest](#expressioncheckrequest) | [ExpressionCheckView](#expressioncheckview) |
+| POST | `/api/factors/sources` | Factor Value Sources | `data.read` | [FactorSourcesRequest](#factorsourcesrequest) | [FactorSourcesView](#factorsourcesview) |
 | POST | `/api/factors/tearsheets` | Start Tearsheet | `lab.run` | [FactorTearSheetRequest](#factortearsheetrequest) | [Job](#job) |
 | GET | `/api/factors/tearsheets/{job_id}/result` | Get Tearsheet Result | sign-in |  | [FactorTearSheetView](#factortearsheetview) |
 | POST | `/api/factors/values` | Factor Values | `data.read` | [FactorValuesRequest](#factorvaluesrequest) | [FactorValuesView](#factorvaluesview) |
@@ -4280,6 +4281,27 @@ The owner's own holdings and hand-placed orders: never drift.
 | `count` | integer | yes |  |
 | `name` | string | yes |  |
 
+### FactorSourcesRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `factor` | string | yes |  |
+| `periods` | integer | no |  |
+| `ticker` | string | yes |  |
+
+### FactorSourcesView
+
+Where the statement values behind one factor value came from (REQ-LEAD-HIST-12).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | string | yes |  |
+| `factor_id` | string | yes |  |
+| `sources` | list[[ValueSourceView](#valuesourceview)] | yes |  |
+| `statements` | list[string] | yes |  |
+| `ticker` | string | yes |  |
+
 ### FactorTearSheetRequest
 
 | Field | Type | Required | Description |
@@ -4368,6 +4390,7 @@ The owner's own holdings and hand-placed orders: never drift.
 | `lookback_bars` | integer | yes |  |
 | `provenance` | [ProvenanceView](#provenanceview) \| null | no |  |
 | `set` | string \| null | no |  |
+| `statements` | list[string] | no |  |
 
 ### FailedDeliveryView
 
@@ -12915,6 +12938,21 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 |-------|------|----------|-------------|
 | `message` | string | yes |  |
 | `path` | string | yes |  |
+
+### ValueSourceView
+
+One statement value a decision reads and where it came from.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `accession_number` | string \| null | no |  |
+| `filing_date` | date \| null | no |  |
+| `frequency` | string | yes |  |
+| `grade` | string \| null | no |  |
+| `line_item` | string | yes |  |
+| `period_end` | date | yes |  |
+| `source` | "sec" \| "vendor" | yes |  |
+| `statement` | string | yes |  |
 
 ### VapidKeyView
 

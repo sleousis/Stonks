@@ -22,8 +22,9 @@ Kept to what matches without a guess:
 - a flow (income and cash flow) of a year (300 to 400 days) for an annual
   row, of a quarter (70 to 110 days) for a quarterly row; a balance at the
   period end for either;
-- not the outflows the vendor stores with the opposite sign
-  (:data:`VENDOR_ONLY`), which the vendor keeps filling.
+- the payments the SEC reports as positive figures (:data:`OUTFLOWS`)
+  read with the sign of a cash flow, an outflow negative, as the lake
+  stores them from the vendor.
 """
 
 from __future__ import annotations
@@ -34,12 +35,12 @@ import pandas as pd
 
 from stonks.store.filed_facts import as_filed_values
 
-__all__ = ["SOURCES_COLUMNS", "VENDOR_ONLY", "overlay_sec_figures", "sec_figures"]
+__all__ = ["OUTFLOWS", "SOURCES_COLUMNS", "overlay_sec_figures", "sec_figures"]
 
-#: Line items the SEC reports as positive payments and the vendor as
-#: negative cash flows: mixing the two would flip a sign, so the vendor's
-#: value stays the only one.
-VENDOR_ONLY = frozenset({"capital_expenditures", "dividends_paid"})
+#: Line items the SEC reports as positive payments. The lake stores cash
+#: flows signed, an outflow negative (the vendor's capital expenditures),
+#: so their SEC figures are read negated.
+OUTFLOWS = frozenset({"capital_expenditures", "dividends_paid"})
 #: The provenance frame: one row per value of the merged statement.
 SOURCES_COLUMNS = (
     "period_end",
@@ -63,7 +64,7 @@ def _concept_rank() -> dict[tuple[str, str], int]:
 def _sec_line_items() -> frozenset[str]:
     from stonks.ingest.sources.sec_facts import LINE_ITEMS
 
-    return frozenset(LINE_ITEMS) - VENDOR_ONLY
+    return frozenset(LINE_ITEMS)
 
 
 def sec_figures(facts: pd.DataFrame, table: str, columns: Any) -> pd.DataFrame:
@@ -103,7 +104,9 @@ def sec_figures(facts: pd.DataFrame, table: str, columns: Any) -> pd.DataFrame:
                     "frequency": freq,
                     "line_item": fact["line_item"],
                     "concept": fact["concept"],
-                    "value": float(fact["value"]),
+                    "value": -float(fact["value"])
+                    if fact["line_item"] in OUTFLOWS
+                    else float(fact["value"]),
                     "accession_number": fact["accession_number"],
                     "filing_date": fact["filing_date"],
                 }

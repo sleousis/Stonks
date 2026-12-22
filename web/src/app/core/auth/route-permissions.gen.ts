@@ -295,6 +295,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/deploys/commands': 'deploy.manage',
   'POST /api/deploys/rollback': 'deploy.rollback',
   'POST /api/factors/check': 'data.read',
+  'POST /api/factors/sources': 'data.read',
   'POST /api/factors/tearsheets': 'lab.run',
   'POST /api/factors/values': 'data.read',
   'POST /api/factors/values/jobs': 'data.read',

@@ -8217,6 +8217,57 @@ export type FactorSetView = {
 };
 
 /**
+ * FactorSourcesRequest
+ */
+export type FactorSourcesRequest = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Factor
+     */
+    factor: string;
+    /**
+     * Periods
+     */
+    periods?: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * FactorSourcesView
+ *
+ * Where the statement values behind one factor value came from
+ * (REQ-LEAD-HIST-12).
+ */
+export type FactorSourcesView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Factor Id
+     */
+    factor_id: string;
+    /**
+     * Sources
+     */
+    sources: Array<ValueSourceView>;
+    /**
+     * Statements
+     */
+    statements: Array<string>;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * FactorTearSheetRequest
  */
 export type FactorTearSheetRequest = {
@@ -8473,6 +8524,10 @@ export type FactorView = {
      * Set
      */
     set?: string | null;
+    /**
+     * Statements
+     */
+    statements?: Array<string>;
 };
 
 /**
@@ -32571,6 +32626,46 @@ export type ValidationIssue = {
 };
 
 /**
+ * ValueSourceView
+ *
+ * One statement value a decision reads and where it came from.
+ */
+export type ValueSourceView = {
+    /**
+     * Accession Number
+     */
+    accession_number?: string | null;
+    /**
+     * Filing Date
+     */
+    filing_date?: string | null;
+    /**
+     * Frequency
+     */
+    frequency: string;
+    /**
+     * Grade
+     */
+    grade?: string | null;
+    /**
+     * Line Item
+     */
+    line_item: string;
+    /**
+     * Period End
+     */
+    period_end: string;
+    /**
+     * Source
+     */
+    source: 'sec' | 'vendor';
+    /**
+     * Statement
+     */
+    statement: string;
+};
+
+/**
  * VapidKeyView
  */
 export type VapidKeyView = {
@@ -45618,6 +45713,47 @@ export type CheckFactorExpressionResponses = {
 };
 
 export type CheckFactorExpressionResponse = CheckFactorExpressionResponses[keyof CheckFactorExpressionResponses];
+
+export type GetFactorValueSourcesData = {
+    body: FactorSourcesRequest;
+    path?: never;
+    query?: never;
+    url: '/api/factors/sources';
+};
+
+export type GetFactorValueSourcesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetFactorValueSourcesError = GetFactorValueSourcesErrors[keyof GetFactorValueSourcesErrors];
+
+export type GetFactorValueSourcesResponses = {
+    /**
+     * Successful Response
+     */
+    200: FactorSourcesView;
+};
+
+export type GetFactorValueSourcesResponse = GetFactorValueSourcesResponses[keyof GetFactorValueSourcesResponses];
 
 export type StartFactorTearsheetData = {
     body: FactorTearSheetRequest;

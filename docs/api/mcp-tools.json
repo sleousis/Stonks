@@ -2284,6 +2284,54 @@
         "open_world": false,
         "read_only": true
       },
+      "description": "Where the statement values behind one name's factor value on\nas_of came from: per value its source (sec: the figure as filed with\nthe SEC, vendor: the data vendor's value where the SEC data has\nnone), the SEC filing's accession number, the filing date and the\nevidence grade. Empty sources for a factor on prices.",
+      "input_schema": {
+        "properties": {
+          "as_of": {
+            "description": "YYYY-MM-DD",
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "factor": {
+            "description": "a library factor id (e.g. mom_12_1, ROC20, piotroski_f) or a formula such as '$close / Ref($close, 20) - 1'",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Factor",
+            "type": "string"
+          },
+          "periods": {
+            "default": 2,
+            "description": "newest periods per frequency",
+            "maximum": 12,
+            "minimum": 1,
+            "title": "Periods",
+            "type": "integer"
+          },
+          "ticker": {
+            "description": "instrument id, e.g. AAPL.US or BTC-USD.CC",
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "factor",
+          "ticker",
+          "as_of"
+        ],
+        "title": "get_factor_value_sourcesArguments",
+        "type": "object"
+      },
+      "name": "get_factor_value_sources",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
       "description": "Each universe name's factor value known at the close of as_of,\nranked best first in the factor's direction. A big universe or a slow\nformula runs as a job instead: the answer then holds ``job``, and\nwait_for_job returns the values.",
       "input_schema": {
         "properties": {

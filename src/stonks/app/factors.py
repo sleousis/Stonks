@@ -39,6 +39,7 @@ from stonks.factors.registry import (
     resolve_factors,
 )
 from stonks.factors.settings import make_panel_cache
+from stonks.factors.sources import statement_tables, value_sources
 from stonks.factors.tearsheet import FactorTearSheet, TearSheetOptions, factor_tearsheet
 from stonks.lab.rank_test import RankTestOptions, RankTestResult, rank_test
 from stonks.lab.research_trials import record_factor_tearsheet, record_rank_test
@@ -87,6 +88,9 @@ class FactorView(BaseModel):
     asset_classes: list[str]
     #: The source paper of a published factor, else ``None``.
     provenance: ProvenanceView | None = None
+    #: The statement tables it reads (``income_statement``, ``balance_sheet``,
+    #: ``cash_flow_statement``), empty for a factor on prices.
+    statements: list[str] = Field(default_factory=list)
 
 
 class FactorSetView(BaseModel):
@@ -145,6 +149,45 @@ class FactorValuesView(BaseModel):
     values: list[FactorValue]
     #: Universe names with no value on the date.
     missing: list[str]
+
+
+class FactorSourcesRequest(BaseModel):
+    #: A library factor id or a formula.
+    factor: str = Field(min_length=1, max_length=2000)
+    ticker: str = Field(min_length=1, max_length=64)
+    as_of: date
+    #: The newest periods of each frequency to list.
+    periods: int = Field(default=2, ge=1, le=12)
+
+
+class ValueSourceView(BaseModel):
+    """One statement value a decision reads and where it came from."""
+
+    statement: str
+    period_end: date
+    #: ``A`` annual or ``Q`` quarterly.
+    frequency: str
+    line_item: str
+    #: ``sec``: the figure as filed with the SEC. ``vendor``: the data
+    #: vendor's value, used where the SEC data has none.
+    source: Literal["sec", "vendor"]
+    #: The SEC filing's accession number, ``None`` for a vendor value.
+    accession_number: str | None = None
+    filing_date: date | None = None
+    #: ``as_filed``, ``seen_live``, ``loaded_later`` or ``date_assumed``.
+    grade: str | None = None
+
+
+class FactorSourcesView(BaseModel):
+    """Where the statement values behind one factor value came from
+    (REQ-LEAD-HIST-12)."""
+
+    factor_id: str
+    ticker: str
+    as_of: str
+    #: The statement tables the factor reads, empty for a factor on prices.
+    statements: list[str]
+    sources: list[ValueSourceView]
 
 
 class FactorTearSheetRequest(_UniverseMixin):
@@ -349,7 +392,9 @@ def _set_of() -> dict[str, str]:
 
 
 def factor_view(factor: Factor, set_name: str | None = None) -> FactorView:
-    return FactorView.model_validate(factor.to_dict() | {"set": set_name})
+    return FactorView.model_validate(
+        factor.to_dict() | {"set": set_name, "statements": statement_tables(factor)}
+    )
 
 
 def _resolve(text: str) -> Factor:
@@ -473,6 +518,28 @@ class FactorService:
             direction=factor.direction,
             values=[FactorValue(ticker=t, value=got[t], rank=i + 1) for i, t in enumerate(ordered)],
             missing=[t for t in tickers if t not in got],
+        )
+
+    def value_sources(self, request: FactorSourcesRequest) -> FactorSourcesView:
+        """Where the statement values behind ``request.ticker``'s factor
+        value on ``as_of`` came from: per value its source, SEC filing and
+        evidence grade (REQ-LEAD-HIST-12)."""
+        factor = _resolve(request.factor)
+        ticker = request.ticker.strip()
+        with self._ctx.lake() as lake:
+            found = value_sources(lake, factor, ticker, request.as_of, periods=request.periods)
+        rows = [
+            ValueSourceView.model_validate(
+                {k: (None if not isinstance(v, str) and pd.isna(v) else v) for k, v in r.items()}
+            )
+            for r in found.to_dict("records")
+        ]
+        return FactorSourcesView(
+            factor_id=factor.id,
+            ticker=ticker,
+            as_of=request.as_of.isoformat(),
+            statements=statement_tables(factor),
+            sources=rows,
         )
 
     def submit_values(self, request: FactorValuesRequest, *, owner_id: str | None = None) -> Job:

@@ -123,7 +123,7 @@ def test_a_quarter_never_fills_a_year(lake):
     assert row["frequency"] == "A" and row["revenue"] == 95.0
 
 
-def test_the_most_common_element_wins_and_outflows_stay_with_the_vendor():
+def test_the_most_common_element_wins_and_outflows_take_the_cash_flow_sign():
     facts = pd.DataFrame(
         [
             {
@@ -152,7 +152,16 @@ def test_the_most_common_element_wins_and_outflows_stay_with_the_vendor():
         line_item="capital_expenditures",
         concept="us-gaap:PaymentsToAcquirePropertyPlantAndEquipment",
     )
-    assert sec_figures(capex, "cash_flow_statement", ["capital_expenditures"]).empty
+    # The SEC reports a payment as a positive figure. The lake stores cash
+    # flows signed (an outflow negative, as the vendor stores capital
+    # expenditures), so the SEC figure is read with the sign of a cash flow.
+    paid = sec_figures(capex, "cash_flow_statement", ["capital_expenditures"])
+    assert list(paid["value"]) == [-2.0]
+    dividends = facts.iloc[[1]].assign(
+        line_item="dividends_paid", concept="us-gaap:PaymentsOfDividends"
+    )
+    found = sec_figures(dividends, "cash_flow_statement", ["dividends_paid"])
+    assert list(found["value"]) == [-2.0]
 
 
 def test_a_balance_reads_the_instant(lake):
@@ -234,3 +243,41 @@ def test_the_statement_history_reads_the_sec_figures_too(lake):
         "income_statement", "A.US"
     )
     assert list(early["revenue"]) == [100.0]
+
+
+def test_statements_as_of_reads_the_sec_figures_too(lake):
+    """The single-day statement read (``get_statements_as_of``) overlays the
+    SEC's figures as filed like the other reads, newest period first."""
+    _vendor(lake, revenue=95.0, net_income=10.0)
+    _fact(lake, value=100.0)
+    _fact(
+        lake,
+        value=50.0,
+        start=date(2023, 1, 1),
+        end=date(2023, 12, 31),
+        filed=date(2024, 2, 20),
+        known=datetime(2024, 2, 20, 16),
+    )
+    pit = PointInTimeLake(lake, datetime(2024, 3, 1))
+    rows = pit.get_statements_as_of("income_statement", "A.US", None)
+    assert list(rows["revenue"]) == [50.0, 100.0]  # newest period first
+    assert rows.iloc[1]["net_income"] == 10.0  # the vendor fills the rest
+    assert rows.iloc[0]["available_date"] == date(2024, 2, 21)
+    # an earlier day than the decision sees only what was filed by then
+    early = pit.get_statements_as_of("income_statement", "A.US", date(2024, 1, 2))
+    assert list(early["revenue"]) == [100.0]
+    # a frequency narrows the SEC rows too
+    assert pit.get_statements_as_of("income_statement", "A.US", None, frequency="Q").empty
+
+
+def test_statements_as_of_drops_flagged_sec_periods(lake):
+    _vendor(lake, revenue=95.0)
+    _fact(lake, value=100.0)
+    lake.con.execute(
+        "INSERT INTO statement_flags (ticker, period_end, frequency, check_id, severity,"
+        " detail, flagged_at) VALUES ('A.US', DATE '2022-12-31', 'A', 'test', 'error', 'bad',"
+        " TIMESTAMP '2024-01-01')"
+    )
+    pit = PointInTimeLake(lake, datetime(2024, 3, 1))
+    rows = pit.get_statements_as_of("income_statement", "A.US", None, exclude_flagged=True)
+    assert rows.empty

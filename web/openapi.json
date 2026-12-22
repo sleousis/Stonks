@@ -15121,6 +15121,81 @@
         "title": "FactorSetView",
         "type": "object"
       },
+      "FactorSourcesRequest": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "factor": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Factor",
+            "type": "string"
+          },
+          "periods": {
+            "default": 2,
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "Periods",
+            "type": "integer"
+          },
+          "ticker": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "factor",
+          "ticker",
+          "as_of"
+        ],
+        "title": "FactorSourcesRequest",
+        "type": "object"
+      },
+      "FactorSourcesView": {
+        "description": "Where the statement values behind one factor value came from\n(REQ-LEAD-HIST-12).",
+        "properties": {
+          "as_of": {
+            "title": "As Of",
+            "type": "string"
+          },
+          "factor_id": {
+            "title": "Factor Id",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ValueSourceView"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "statements": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Statements",
+            "type": "array"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "factor_id",
+          "ticker",
+          "as_of",
+          "statements",
+          "sources"
+        ],
+        "title": "FactorSourcesView",
+        "type": "object"
+      },
       "FactorTearSheetRequest": {
         "properties": {
           "end": {
@@ -15591,6 +15666,13 @@
               }
             ],
             "title": "Set"
+          },
+          "statements": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Statements",
+            "type": "array"
           }
         },
         "required": [
@@ -59348,6 +59430,79 @@
         "title": "ValidationIssue",
         "type": "object"
       },
+      "ValueSourceView": {
+        "description": "One statement value a decision reads and where it came from.",
+        "properties": {
+          "accession_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accession Number"
+          },
+          "filing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing Date"
+          },
+          "frequency": {
+            "title": "Frequency",
+            "type": "string"
+          },
+          "grade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade"
+          },
+          "line_item": {
+            "title": "Line Item",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "sec",
+              "vendor"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "statement": {
+            "title": "Statement",
+            "type": "string"
+          }
+        },
+        "required": [
+          "statement",
+          "period_end",
+          "frequency",
+          "line_item",
+          "source"
+        ],
+        "title": "ValueSourceView",
+        "type": "object"
+      },
       "VapidKeyView": {
         "properties": {
           "public_key": {
@@ -84867,6 +85022,94 @@
           }
         ],
         "summary": "Check Expression",
+        "tags": [
+          "factors"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/factors/sources": {
+      "post": {
+        "description": "Where the statement values behind one name's factor value on\n``as_of`` came from: for the newest ``periods`` periods of each\nstatement the factor reads, every value with its source (``sec`` for\nthe figure as filed, ``vendor`` where the SEC data has none), the SEC\nfiling's accession number and the evidence grade. Empty ``sources``\nfor a factor on prices.",
+        "operationId": "getFactorValueSources",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactorSourcesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactorSourcesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Factor Value Sources",
         "tags": [
           "factors"
         ],

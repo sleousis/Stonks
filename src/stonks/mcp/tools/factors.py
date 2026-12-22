@@ -8,7 +8,16 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
-from stonks.mcp.tools.common import JOB, READ, IsoDate, ToolContext, drop_none, iso, seg
+from stonks.mcp.tools.common import (
+    JOB,
+    READ,
+    IsoDate,
+    Ticker,
+    ToolContext,
+    drop_none,
+    iso,
+    seg,
+)
 
 FactorRef = Annotated[
     str,
@@ -75,6 +84,21 @@ def register(t: ToolContext) -> None:
             }
         )
         return await t.post_or_job("/api/factors/values", body, "/api/factors/values/jobs")
+
+    @server.tool(annotations=READ)
+    async def get_factor_value_sources(
+        factor: FactorRef,
+        ticker: Ticker,
+        as_of: IsoDate,
+        periods: Annotated[int, Field(ge=1, le=12, description="newest periods per frequency")] = 2,
+    ) -> dict[str, Any]:
+        """Where the statement values behind one name's factor value on
+        as_of came from: per value its source (sec: the figure as filed with
+        the SEC, vendor: the data vendor's value where the SEC data has
+        none), the SEC filing's accession number, the filing date and the
+        evidence grade. Empty sources for a factor on prices."""
+        body = {"factor": factor, "ticker": ticker, "as_of": iso(as_of), "periods": periods}
+        return await t.post("/api/factors/sources", body)
 
     @server.tool(annotations=JOB)
     async def run_factor_tearsheet(
