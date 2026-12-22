@@ -1,10 +1,11 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import type { OutageView } from '../api/models';
+import type { BannerView, OutageView } from '../api/models';
 import { RELOAD_PAGE } from '../core/pwa/app-update.service';
 import { type ApiState, ConnectivityService } from '../core/pwa/connectivity.service';
 import { OutagesService } from '../core/status/outages.service';
+import { UpdateBannerService } from '../core/status/update-banner.service';
 import { ShellNotices, outageText, sinceText } from './shell-notices';
 
 describe('ShellNotices', () => {
@@ -12,6 +13,8 @@ describe('ShellNotices', () => {
   const api = signal<ApiState>('ok');
   const lostAt = signal<number | null>(null);
   const outages = signal<OutageView[]>([]);
+  const banner = signal<BannerView | null>(null);
+  let announced = false;
   const reload = vi.fn();
 
   beforeEach(() => {
@@ -19,10 +22,16 @@ describe('ShellNotices', () => {
     api.set('ok');
     lostAt.set(null);
     outages.set([]);
+    banner.set(null);
+    announced = false;
     TestBed.configureTestingModule({
       providers: [
         { provide: ConnectivityService, useValue: { online, api, lostAt } },
         { provide: OutagesService, useValue: { outages } },
+        {
+          provide: UpdateBannerService,
+          useValue: { banner, recentlyAnnounced: () => announced },
+        },
         { provide: RELOAD_PAGE, useValue: reload },
       ],
     });
@@ -54,6 +63,29 @@ describe('ShellNotices', () => {
     online.set(false);
     fixture.detectChanges();
     expect(text()).toBe('');
+  });
+
+  it('says Stonks is about to update, then that it comes back on its own (REQ-OPS-CD-30)', () => {
+    const { fixture, el, text } = render();
+    banner.set({
+      text: 'x',
+      since: '2026-12-15T10:00:00Z',
+      eta_seconds: 60,
+      until: '2026-12-15T10:06:00Z',
+    });
+    announced = true;
+    fixture.detectChanges();
+    expect(el.querySelector('[data-notice="update"]')).not.toBeNull();
+    expect(text()).toBe(
+      'Stonks is updating. It goes away for about a minute and comes back on its own. Your work is kept.',
+    );
+    lostAt.set(Date.now());
+    api.set('unreachable');
+    fixture.detectChanges();
+    expect(text()).toBe(
+      'Stonks is updating. It comes back on its own in a minute or two, and this page reconnects by itself.',
+    );
+    expect(text()).not.toContain('cannot be reached');
   });
 
   it('names what is down and since when in one line each (REQ-UX-RESIL-8)', () => {

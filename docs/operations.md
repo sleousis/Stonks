@@ -48,6 +48,8 @@ flowchart LR
 - The drain shows with origin `signal`. Once drained the app leaves as a stopped process, never with the restart code 75, so Compose does not start the old image again.
 - `stonks serve --reload` (development) keeps the old behaviour.
 
+**Windows ends the session.** A Windows shutdown, restart or sign-out gives the app about 5 seconds. `stonks serve` listens for these console events (`src/stonks/app/session_end.py`). It starts a fast drain with origin `windows`: new work is held, the backfill and checkpoint and lab-type jobs park, and after at most 4.5 seconds it saves the restart manifest and leaves. Jobs still running then end as `interrupted by the PC`, not as a crash, and the next start resumes what parked. Whether the hidden app task gets these events is not yet proven on the PC (REQ-OPS-CD-61).
+
 ### Exit codes
 
 Every `stonks` command ends with one of these codes, so a script or a scheduled task can tell what happened. `ExitCode` in `src/stonks/cli_common.py` is the same table, and a test keeps the two in step.
