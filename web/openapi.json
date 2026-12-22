@@ -49077,6 +49077,11 @@
             "title": "Ok",
             "type": "boolean"
           },
+          "required_history_bars": {
+            "default": 0,
+            "title": "Required History Bars",
+            "type": "integer"
+          },
           "signals": {
             "title": "Signals",
             "type": "integer"
@@ -49086,6 +49091,13 @@
               "type": "string"
             },
             "title": "Tickers",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
             "type": "array"
           }
         },
@@ -50733,6 +50745,11 @@
             },
             "title": "Parameters",
             "type": "array"
+          },
+          "required_history_bars": {
+            "default": 0,
+            "title": "Required History Bars",
+            "type": "integer"
           },
           "source": {
             "title": "Source",

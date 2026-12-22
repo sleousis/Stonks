@@ -278,6 +278,13 @@
   font-size: var(--text-sm);
 }
 
+.warning {
+  margin: 0;
+  color: var(--warn);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
 .error {
   color: var(--down);
   font-size: var(--text-sm);

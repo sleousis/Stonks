@@ -18,6 +18,7 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark preview [--positions 100]
     uv run python -m tools.benchmark rules [--count 10]
     uv run python -m tools.benchmark permutations [--count 10 --samples 20]
+    uv run python -m tools.benchmark swing [--count 500 --classic-baseline SECONDS]
     uv run python -m tools.benchmark tick-full
     uv run python -m tools.benchmark reads [--clients 20 --seconds 30]
     uv run python -m tools.benchmark actions [--samples 40 --broker-seconds 0.25]
@@ -59,6 +60,12 @@ Sections:
 - ``permutations``: seconds per permutation sample of the lab's MCPT
   (the same scratch lake the vs_random and stress tests use), N tickers by
   500 daily bars, one process (performance plan row 3).
+- ``swing``: seconds of one ``investments_swing`` backtest over a year of
+  N names (500, an S&P 500 sized universe), classic rules and playbook
+  defaults; the playbook may take 1.5 times the classic time, and with
+  ``--classic-baseline`` (the release before the extension, same machine)
+  the classic time may drift 5% (REQ-STRAT-CAT-20). Over budget prints a
+  warning and still exits 0.
 - ``tick-full``: one tick of 20 strategies, 50 portfolios and 500 tickers
   (REQ-QUAL-PERF-5).
 - ``reads``: read latency with 20 signed-in people at once
@@ -1029,6 +1036,157 @@ def bench_permutations(
     }
 
 
+#: The playbook defaults may take this many times the classic time (REQ-STRAT-CAT-20).
+SWING_RATIO_BUDGET = 1.5
+#: The classic time may drift this far above the release before the extension.
+SWING_DRIFT_BUDGET = 0.05
+_SWING_SECTORS = ("Technology", "Healthcare", "Energy", "Industrials", "Utilities", "Financials")
+
+
+def _swing_path(rng: np.random.Generator, n: int, start: float) -> tuple[np.ndarray, np.ndarray]:
+    """Closes and volumes in regimes (trends, bases that break out on volume,
+    sell-offs, noise), so the setups trigger as they would on real names."""
+    logp, vols = np.empty(n), np.empty(n)
+    i, prev, level = 0, "", float(np.log(start))
+    while i < n:
+        kind = str(rng.choice(["up", "base", "down", "noise"], p=[0.35, 0.3, 0.15, 0.2]))
+        k = min(int(rng.integers(40, 70) if kind == "base" else rng.integers(15, 60)), n - i)
+        vols[i : i + k] = 1e6 * np.exp(rng.normal(0.0, 0.3, k))
+        if kind == "base":
+            swing = np.abs(np.sin(np.arange(k) / 3.0)) * np.linspace(0.15, 0.01, k)
+            logp[i : i + k] = level - swing + rng.normal(0.0, 0.002, k)
+        else:
+            mu, sigma = {"up": (0.003, 0.012), "down": (-0.006, 0.02), "noise": (0.0, 0.018)}[kind]
+            steps = rng.normal(mu, sigma, k)
+            if prev == "base" and kind == "up":
+                steps[0] = 0.015
+                vols[i] *= 4.0
+            logp[i : i + k] = level + np.cumsum(steps)
+        level = float(logp[i + k - 1])
+        i, prev = i + k, kind
+    return np.exp(logp), vols
+
+
+def seed_swing_lake(path: Path, names: Sequence[str], days: pd.DatetimeIndex) -> None:
+    """A migrated lake with regime bars for ``names``, the index and the VIX,
+    and a sector and security type per name (the playbook's universe gate)."""
+    from stonks.core.interval import Interval
+    from stonks.store.lake import DuckDBLake
+
+    rng = np.random.default_rng(20261206)
+    frames = []
+    for i, ticker in enumerate([*names, "SPY.US", "VIX.INDX"]):
+        closes, vols = _swing_path(rng, len(days), 20.0 + (i % 50) * 3)
+        if ticker == "VIX.INDX":
+            closes = 15.0 + 20.0 * np.abs(np.sin(np.arange(len(days)) / 40.0))
+        spread = np.abs(rng.normal(0.0, 0.008, len(days))) + 0.002
+        opens = np.concatenate([[closes[0]], closes[:-1]])
+        frames.append(
+            pd.DataFrame(
+                {
+                    "ticker": ticker,
+                    "timestamp": days,
+                    "open": opens,
+                    "high": np.maximum(closes, opens) * (1 + spread),
+                    "low": np.minimum(closes, opens) * (1 - spread),
+                    "close": closes,
+                    "adj_close": closes,
+                    "volume": np.round(vols),
+                }
+            )
+        )
+    lake = DuckDBLake(path)
+    try:
+        lake.migrate()
+        lake.upsert_bars(pd.concat(frames, ignore_index=True), Interval.DAY_1)
+        lake.insert_missing_instruments(
+            pd.DataFrame(
+                {
+                    "id": list(names),
+                    "asset_class": "equity",
+                    "sector": [_SWING_SECTORS[i % len(_SWING_SECTORS)] for i in range(len(names))],
+                    "security_type": "common_stock",
+                }
+            )
+        )
+        lake.con.execute("CHECKPOINT")
+    finally:
+        lake.close()
+
+
+def bench_swing(
+    n_tickers: int = 500,
+    *,
+    repeats: int = 2,
+    classic_baseline: float | None = None,
+    keep: Path | None = None,
+) -> dict[str, Any]:
+    """Seconds of one ``investments_swing`` backtest over a year, with the
+    classic rules and with the playbook defaults, the best of ``repeats``
+    each (REQ-STRAT-CAT-20). The playbook may take 1.5 times the classic
+    time. With ``classic_baseline`` (the classic seconds of the release
+    before the extension, measured on the same machine) the classic time may
+    drift 5% above it. Over budget prints a warning and still exits 0."""
+    from stonks.lab.backtesting import run_backtest_with_fills
+    from stonks.lab.dataset import LabDataset
+    from stonks.store.lake import DuckDBLake
+    from stonks.strategies.examples.investments_swing import InvestmentsSwing
+
+    names = tickers(n_tickers)
+    days = pd.bdate_range(end=date(2026, 9, 25), periods=TRADING_DAYS * 3)
+    window = (days[-TRADING_DAYS].date(), days[-1].date())
+    out: dict[str, Any] = {"tickers": n_tickers, "bars": TRADING_DAYS}
+    with workdir(keep) as root:
+        seed_swing_lake(root / "lake.duckdb", names, days)
+        lake = DuckDBLake(root / "lake.duckdb")
+        try:
+
+            def best(params: dict[str, Any]) -> tuple[float, int]:
+                took, fills = [], 0
+                for _ in range(repeats):
+                    started = time.perf_counter()
+                    dataset = LabDataset(lake=lake, universe=names, start=window[0], end=window[1])
+                    strategy = InvestmentsSwing(dict(params))
+                    dataset = dataset.for_strategy(strategy)
+                    strategy.fit(dataset)
+                    _, filled = run_backtest_with_fills(strategy, dataset, window)
+                    took.append(time.perf_counter() - started)
+                    fills = len(filled)
+                return min(took), fills
+
+            classic, classic_fills = best({"rule_preset": "classic"})
+            playbook, playbook_fills = best({})
+        finally:
+            lake.close()
+    ratio = playbook / classic if classic > 0 else float("inf")
+    drift = None if not classic_baseline else classic / classic_baseline - 1.0
+    over: list[str] = []
+    if ratio > SWING_RATIO_BUDGET:
+        over.append(
+            f"swing: the playbook took {ratio:.2f} times the classic time, "
+            f"over {SWING_RATIO_BUDGET} times"
+        )
+    if drift is not None and drift > SWING_DRIFT_BUDGET:
+        over.append(
+            f"swing: the classic time is {drift:.0%} over its baseline of "
+            f"{classic_baseline:.2f}s, past {SWING_DRIFT_BUDGET:.0%}"
+        )
+    out.update(
+        classic_seconds=round(classic, 3),
+        playbook_seconds=round(playbook, 3),
+        # a run with no fills times nothing worth timing
+        classic_fills=classic_fills,
+        playbook_fills=playbook_fills,
+        ratio=round(ratio, 3),
+        ratio_budget=SWING_RATIO_BUDGET,
+        classic_baseline=classic_baseline,
+        classic_drift=None if drift is None else round(drift, 4),
+        drift_budget=SWING_DRIFT_BUDGET,
+        over_budget=over,
+    )
+    return out
+
+
 def _quantile(values: Sequence[float], q: float) -> float:
     return float(np.quantile(np.asarray(values, dtype=float), q)) if values else 0.0
 
@@ -1628,6 +1786,7 @@ SECTIONS = (
     "preview",
     "rules",
     "permutations",
+    "swing",
     "tick-full",
     "reads",
     "actions",
@@ -1672,7 +1831,14 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="ingest: tickers (5000); bars: tickers (50); registry: strategies (10000); "
-        "imports: rows (20000); books: fills (5000); rules, permutations: tickers (10)",
+        "imports: rows (20000); books: fills (5000); rules, permutations: tickers (10); "
+        "swing: tickers (500)",
+    )
+    parser.add_argument(
+        "--classic-baseline",
+        type=float,
+        default=None,
+        help="swing: classic seconds of the release before the extension",
     )
     return parser
 
@@ -1722,6 +1888,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["rules"] = bench_rules(args.count or 10)
     if "permutations" in wanted:
         report["permutations"] = bench_permutations(args.count or 10, samples=args.samples)
+    if "swing" in wanted:
+        report["swing"] = bench_swing(args.count or 500, classic_baseline=args.classic_baseline)
+        for warning in report["swing"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
     if "tick-full" in wanted:
         report["tick_full"] = bench_tick_full()
     if "reads" in wanted:

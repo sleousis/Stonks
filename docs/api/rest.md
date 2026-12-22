@@ -10937,8 +10937,10 @@ A tool the skill names that a turn would not offer, and why.
 | `errors` | list[string] | yes |  |
 | `evaluations` | integer | yes |  |
 | `ok` | boolean | yes |  |
+| `required_history_bars` | integer | no |  |
 | `signals` | integer | yes |  |
 | `tickers` | list[string] | yes |  |
+| `warnings` | list[string] | no |  |
 
 ### SnapshotRef
 
@@ -11268,6 +11270,7 @@ A position at a broker, as of the last sync.
 | `is_wrapper` | boolean | no |  |
 | `name` | string | yes |  |
 | `parameters` | list[[ParameterInfo](#parameterinfo)] | yes |  |
+| `required_history_bars` | integer | no |  |
 | `source` | string | yes |  |
 | `title` | string | no |  |
 

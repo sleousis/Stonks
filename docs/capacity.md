@@ -24,6 +24,7 @@ uv run python -m tools.benchmark registry --count 10000 --versions 100
 uv run python -m tools.benchmark preview --positions 100 # manual order preview, paper and at a fake broker
 uv run python -m tools.benchmark rules                # one backtest of two Studio templates
 uv run python -m tools.benchmark permutations         # one MCPT permutation sample, 10 tickers by 500 bars
+uv run python -m tools.benchmark swing                # investments_swing, classic vs playbook (REQ-STRAT-CAT-20)
 uv run python -m tools.benchmark tick-full            # 20 strategies, 50 portfolios, 500 tickers
 uv run python -m tools.benchmark reads --clients 20   # reads by 20 signed-in people
 uv run python -m tools.benchmark books                # every books page's read with 5,000 fills, against 2 s (warns only)

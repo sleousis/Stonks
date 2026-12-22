@@ -72,7 +72,7 @@ from stonks.strategies.rules.interpreter import (
     window_size,
 )
 from stonks.strategies.rules.spec import RuleSpec, validate_spec
-from stonks.strategies.rules.templates import RIDE_THE_TREND
+from stonks.strategies.rules.templates.sma_trend_following import TEMPLATE as RIDE_THE_TREND
 
 RULE_STRATEGY_CLASS_PATH = "stonks.strategies.rule_based:RuleStrategy"
 
@@ -149,6 +149,12 @@ class RuleStrategy(BaseStrategy):
         self._ref_days: dict[str, date] = {}
         #: The last lake ``estimate_return`` read (``decide`` gets none).
         self._last_lake: weakref.ref | None = None
+
+    def param_metadata(self) -> dict[str, int]:
+        """The bars the rules need before they can act: the longest
+        indicator window (REQ-STRAT-CAT-16), so the lab preflight and the
+        Studio warn on a window with too little history."""
+        return {"required_history_bars": window_size(validate_spec(self.params["spec"]))}
 
     @classmethod
     def bind(cls, spec: Any) -> type[RuleStrategy]:

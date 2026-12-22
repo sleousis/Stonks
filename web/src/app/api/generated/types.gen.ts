@@ -26857,6 +26857,10 @@ export type SmokeCheck = {
      */
     ok: boolean;
     /**
+     * Required History Bars
+     */
+    required_history_bars?: number;
+    /**
      * Signals
      */
     signals: number;
@@ -26864,6 +26868,10 @@ export type SmokeCheck = {
      * Tickers
      */
     tickers: Array<string>;
+    /**
+     * Warnings
+     */
+    warnings?: Array<string>;
 };
 
 /**
@@ -27746,6 +27754,10 @@ export type StrategyClassInfo = {
      * Parameters
      */
     parameters: Array<ParameterInfo>;
+    /**
+     * Required History Bars
+     */
+    required_history_bars?: number;
     /**
      * Source
      */
