@@ -153,7 +153,7 @@ def _gate(state, evidence):
 def test_the_gate_stops_buys_and_never_everything(state, lake):
     assert _gate(state, None) is None and _gate(state, PriceEvidence()) is None
     stale = _gate(state, PriceEvidence(stale={"B.US": date(2026, 3, 2)}))
-    assert stale is not None and stale.halt == "buys"
+    assert stale is not None and stale.halt == "buys" and stale.gate == "price_loss"
     assert "B.US" in stale.reason and "2026-03-02" in stale.reason
     _bars(lake, "A.US", TUE)
     gone = _gate(state, PriceEvidence(vendor=_watch(lake, "A.US")))

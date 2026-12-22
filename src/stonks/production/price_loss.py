@@ -39,6 +39,7 @@ from typing import TYPE_CHECKING, Any
 import pandas as pd
 
 from stonks.core.options import is_option_id
+from stonks.core.progress import counted
 from stonks.logging import get_logger
 from stonks.production.halts import (
     Halt,
@@ -372,7 +373,7 @@ def vendor_checks(
         if _market(ticker) in watch.markets:
             by_source.setdefault(source, []).append(ticker)
     detail = "; ".join(
-        f"{source} supplies {len(names)} ticker(s): {', '.join(names[:MAX_NAMED])}"
+        f"{source} supplies {counted(len(names), 'ticker')}: {', '.join(names[:MAX_NAMED])}"
         + (f" and {len(names) - MAX_NAMED} more" if len(names) > MAX_NAMED else "")
         for source, names in sorted(by_source.items())
     )
