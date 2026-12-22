@@ -25,6 +25,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from stonks.app.serialize import UtcText
 from stonks.core.progress import counted
 from stonks.insights.track import (
     PHRASE_WORDS,
@@ -69,7 +70,7 @@ class ExpectationView(BaseModel):
     """What the tests expected at the move to real money, frozen then."""
 
     first_day: date
-    created_at: str
+    created_at: UtcText
     strategies: list[dict[str, Any]]
     settings: dict[str, Any]
     yearly_return_low: float | None

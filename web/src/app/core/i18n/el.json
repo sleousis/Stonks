@@ -10245,6 +10245,7 @@
   "The broker's own order limits": "Τα όρια εντολών του ίδιου του χρηματιστή",
   "The broker's limits per order are set at or below the limits Stonks keeps.": "Τα όρια ανά εντολή του χρηματιστή είναι ίσα ή χαμηλότερα από τα όρια που κρατά το Stonks.",
   "Real money record": "Ιστορικό με πραγματικά χρήματα",
+  "Real money record, {name}": "Ιστορικό με πραγματικά χρήματα, {name}",
   "Could not load the record": "Δεν φορτώθηκε το ιστορικό",
   "Loading the record": "Φόρτωση του ιστορικού",
   "This portfolio has not traded real money yet. Its record starts on its first day at the real money stage, and nothing a change does later shortens it.": "Αυτό το χαρτοφυλάκιο δεν έχει κάνει ακόμη συναλλαγές με πραγματικά χρήματα. Το ιστορικό του ξεκινά την πρώτη του μέρα στο στάδιο πραγματικών χρημάτων, και καμία αλλαγή αργότερα δεν το κονταίνει.",
