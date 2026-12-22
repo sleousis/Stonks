@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "The assistant frees memory when idle"
+el = "Ο βοηθός ελευθερώνει μνήμη όταν δεν χρησιμοποιείται"
+
+[body]
+en = "After 15 minutes without a chat, the assistant's model now gives its memory back to the computer, so everything else runs with more room. Your first message after a break may take a little longer while the model loads again."
+el = "Μετά από 15 λεπτά χωρίς συζήτηση, το μοντέλο του βοηθού επιστρέφει πλέον τη μνήμη του στον υπολογιστή, ώστε όλα τα άλλα να λειτουργούν πιο άνετα. Το πρώτο σας μήνυμα μετά από ένα διάλειμμα μπορεί να αργήσει λίγο, όσο το μοντέλο φορτώνει ξανά."

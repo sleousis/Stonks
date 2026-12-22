@@ -505,7 +505,7 @@ class AssistantChatService(
             )
         from stonks.app.assistant import default_model
 
-        return default_model(cfg)
+        return default_model(cfg, provider="openai")
 
     async def _model_info(self, model: str | None = None) -> ModelInfo | None:
         """The model server's state for a model (the default when None),
@@ -829,6 +829,8 @@ class AssistantChatService(
         view = conversation_view(
             conv, running=running, waiting_card=waiting, pending_orders=pending
         )
+        if conv.skill_id:  # CHAT-SKILL-12: a deleted skill shows as deleted
+            view = view.model_copy(update={"skill": self.skill_ref(conv.owner_id, conv.skill_id)})
         if conv.portfolio_id:
             view = view.model_copy(
                 update={"portfolio": self._portfolio_ref(conv.owner_id, conv.portfolio_id)}
@@ -1858,14 +1860,15 @@ class AssistantChatService(
         attachments = self.attachments
 
         def offered(infos: dict[str, Any], state: TurnState) -> dict[str, Any]:
+            # a skill narrows the tools, never widens them
             out = catalog.turn_offer(
                 infos,
                 names=catalog.offered(conv_now().tool_categories, order_tools=gate.order_tools),
                 research_only=gate.research_only or conv.research_only,
                 allowed=allowed,
-                # CHAT-SAFE-5: outside text locks writes unless the person's
-                # own message asked for a change
-                external_seen=state.external_seen and not write_intent,
+                # the loop drops writes after outside text itself, unless the
+                # person's own message asked for a change (CHAT-SAFE-5)
+                external_seen=False,
             )
             if who[0].role.value == "viewer":  # CHAT-SAFE-10, CHAT-SAFE-25
                 out = {n: i for n, i in out.items() if i.read_only}
@@ -1948,6 +1951,7 @@ class AssistantChatService(
                 allowed_tools=self.store.allowed_tools(conv.id),
                 portfolio_id=pinned,
                 write_intent=write_intent,
+                skill_steps=skill.steps if skill is not None else (),
                 resume=plan.extra.get("resume"),
                 continue_text=plan.extra.get("continue_text"),
                 notes=(*plan.extra.get("notes", ()), *self._standing_notes(plan)),
@@ -1971,6 +1975,7 @@ class AssistantChatService(
             suggest=suggest,
             write_check=write_check,
             cross_user=cross_user,
+            skill_loader=self.skill_loader(principal.user_id),
             confirm_details=confirm_details,
         )
         built.append(turn)

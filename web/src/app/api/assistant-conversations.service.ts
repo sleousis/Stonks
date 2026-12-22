@@ -30,6 +30,7 @@ export function toSummary(v: ConversationView): ChatSummary {
     archived: v.archived ?? false,
     skillId: v.skill && !v.skill.deleted ? v.skill.id : null,
     skillName: v.skill && !v.skill.deleted ? v.skill.name : null,
+    skillDeleted: !!v.skill?.deleted,
     portfolioId: v.portfolio?.id ?? null,
     portfolioName: v.portfolio?.name ?? null,
     portfolioLive: v.portfolio?.stamp === 'LIVE',

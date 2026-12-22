@@ -30,6 +30,22 @@ ROUTES = {
     "https://www.sec.gov/files/company_tickers.json": "company_tickers.json",
     "https://data.sec.gov/submissions/CIK0000320193.json": "submissions_CIK0000320193.json",
     "https://data.sec.gov/submissions/CIK0001067983.json": "submissions_CIK0001067983.json",
+    "https://data.sec.gov/submissions/CIK0000789019.json": "submissions_CIK0000789019.json",
+    "https://data.sec.gov/submissions/CIK0000789019-submissions-002.json": (
+        "CIK0000789019-submissions-002.json"
+    ),
+    "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json": (
+        "companyfacts_CIK0000320193.json"
+    ),
+    "https://www.sec.gov/Archives/edgar/data/789019/000078901926000292/form4.xml": (
+        "form4_0000789019-26-000292.xml"
+    ),
+    "https://www.sec.gov/Archives/edgar/data/789019/000119311203000005/edgar.xml": (
+        "form4_0001193112-03-000005.xml"
+    ),
+    "https://www.sec.gov/Archives/edgar/data/789019/000119311403000002/edgar.xml": (
+        "form4_0001193114-03-000002.xml"
+    ),
     "https://www.sec.gov/Archives/edgar/data/320193/000114036126037584/form4.xml": (
         "form4_0001140361-26-037584.xml"
     ),
@@ -201,7 +217,7 @@ def test_requests_are_spaced_under_the_sec_limit():
     clock = _Clock()
     source = _source(clock=clock)
     source.fetch_filings("AAPL.US")
-    source.fetch_filings("AAPL.US")
+    source.fetch_filings("BRK-B.US")
     assert clock.slept and all(s <= 0.125 + 1e-9 for s in clock.slept)
     assert len(clock.slept) >= 2  # the ticker map is read once, each request waits its turn
 
@@ -291,7 +307,7 @@ def test_every_request_carries_the_name_and_contact_and_waits_its_turn():
     session = _Stamped()
     source = _source(session, clock)
     source.fetch_filings("AAPL.US")
-    source.fetch_filings("AAPL.US")
+    source.fetch_filings("BRK-B.US")
     assert len(stamps) >= 3
     assert all(b - a >= 0.125 - 1e-9 for a, b in zip(stamps, stamps[1:], strict=False))
     assert all(h["User-Agent"] == AGENT for _, h in session.calls)
@@ -332,3 +348,103 @@ def test_the_backfill_phase_skips_with_a_message_until_the_agent_is_set():
     assert message.startswith("SEC EDGAR is not set up")
     assert "user_agent" in message and "STONKS_EDGAR_USER_AGENT" in message
     assert phase.ready(_Ctx(AGENT)) is None  # type: ignore[arg-type]
+
+
+# ---- performance plan row 8: fewer SEC requests per ticker ---------------------------
+
+
+def _submission_calls(session: _Session) -> list[str]:
+    return [url for url, _ in session.calls if "/submissions/" in url]
+
+
+def test_one_backfill_unit_reads_the_submissions_once():
+    """The backfill asks for filings, insider trades and filed facts of one
+    ticker in a row. The submissions list (and its older pages) is fetched
+    once for all three, not once per kind."""
+    session = _Session()
+    source = _source(session)
+    assert len(source.fetch_filings("AAPL.US")) == 6
+    assert len(source.fetch_insider_filings("AAPL.US")) == 1
+    assert source.fetch_filed_facts("AAPL.US")
+    assert _submission_calls(session) == ["https://data.sec.gov/submissions/CIK0000320193.json"]
+
+    session = _Session()
+    source = _source(session)
+    filings = source.fetch_filings("MSFT.US")
+    source.fetch_insider_filings("MSFT.US")
+    assert len(filings) == 9  # the recent list and the older page
+    assert _submission_calls(session) == [
+        "https://data.sec.gov/submissions/CIK0000789019.json",
+        "https://data.sec.gov/submissions/CIK0000789019-submissions-002.json",
+    ]
+
+
+def test_the_submissions_are_read_again_after_a_while():
+    """The reuse is short lived: a later run sees new filings."""
+    session = _Session()
+    clock = _Clock()
+    source = _source(session, clock)
+    source.fetch_filings("AAPL.US")
+    clock.now += 3600
+    source.fetch_filings("AAPL.US")
+    assert len(_submission_calls(session)) == 2
+
+
+def test_a_filter_on_a_reused_list_matches_a_fresh_read():
+    reused = _source()
+    reused.fetch_filings("AAPL.US")
+    window = {"since": date(2026, 4, 1), "until": date(2026, 8, 31), "forms": ["8-K"]}
+    assert reused.fetch_filings("AAPL.US", **window) == _source().fetch_filings("AAPL.US", **window)
+
+
+def test_the_reuse_holds_a_few_companies_at_most():
+    """Memory stays bounded however many tickers one source serves."""
+    from stonks.ingest.sources import edgar
+
+    session = _Session()
+    source = _source(session)
+    for ticker in ("AAPL.US", "MSFT.US", "BRK-B.US") * 2:
+        source.fetch_filings(ticker)
+    assert len(source._pages) <= edgar._PAGE_CACHE_SIZE
+
+
+def test_form4_reports_from_before_xml_are_not_requested():
+    """Form 4 was filed on paper or as HTML or text until XML became
+    mandatory on 2003-06-30. Those documents hold no XML to parse, so the
+    source no longer asks the SEC for them. An XML report filed before the
+    date is still read."""
+    session = _Session()
+    rows = _source(session).fetch_insider_filings("MSFT.US")
+    documents = [url for url, _ in session.calls if "/Archives/" in url]
+    assert documents == [
+        "https://www.sec.gov/Archives/edgar/data/789019/000119311403000002/edgar.xml",
+        "https://www.sec.gov/Archives/edgar/data/789019/000119311203000005/edgar.xml",
+        "https://www.sec.gov/Archives/edgar/data/789019/000078901926000292/form4.xml",
+    ]
+    assert [r.filing_date for r in rows] == [date(2026, 12, 15)]
+
+
+def test_a_report_after_the_xml_date_is_read_whatever_its_name():
+    """The 2003-06-30 date is the backstop: a later Form 4 is requested
+    even when its primary document is not named .xml."""
+    from stonks.ingest.filing_schemas import CorporateFilingRow
+    from stonks.ingest.sources.edgar import form4_has_xml
+
+    def filing(day: date, document: str | None) -> CorporateFilingRow:
+        url = f"https://www.sec.gov/Archives/edgar/data/1/1/{document}" if document else None
+        return CorporateFilingRow(
+            accession_number="x",
+            ticker="X.US",
+            issuer_cik="0000000001",
+            form="4",
+            filing_date=day,
+            known_at=datetime(day.year, day.month, day.day, 21),
+            url=url,
+        )
+
+    assert form4_has_xml(filing(date(2003, 5, 2), "xslF345X01/edgar.xml"))
+    assert not form4_has_xml(filing(date(2003, 5, 2), "edgar.htm"))
+    assert not form4_has_xml(filing(date(2001, 12, 26), "a2066728z4.txt"))
+    assert form4_has_xml(filing(date(2003, 6, 30), "edgar.htm"))
+    assert form4_has_xml(filing(date(2026, 1, 5), "form4"))
+    assert not form4_has_xml(filing(date(2026, 1, 5), None))

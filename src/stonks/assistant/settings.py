@@ -338,7 +338,10 @@ class AssistantConfig(BaseModel):
     context_exchanges: list[str] = Field(
         default_factory=lambda: ["US", "XETRA", "LSE"], max_length=10
     )
-    keep_alive: str = Field(default="30m", max_length=16)
+    #: How long Ollama keeps the model loaded after a request. Sent on every
+    #: Ollama request (native and OpenAI API). Owner decision 2026-12-21:
+    #: an idle model frees its memory after 15 minutes.
+    keep_alive: str = Field(default="15m", max_length=16)
     #: Deprecated alias of ``turn_deadline_seconds``.
     timeout_seconds: float | None = Field(default=None, gt=0, le=3600)
     #: The three timeouts of every model call (CHAT-FAIL-15).

@@ -460,26 +460,57 @@ def instrument_ids(result: Any) -> set[str]:
     return found
 
 
-#: Words that ask for a change in the person's own message (CHAT-SAFE-5).
-#: The server reads them before the first model call, so text a tool returns
-#: later can never turn writes back on.
-_WRITE_INTENT = re.compile(
-    r"\b(?:buy|sell|short|draft|place|trade|purchase"
-    r"|create|add|set ?up|start|run|launch|backtest|save|alert"
-    r"|stop trading|kill switch|delete|remove)\b",
+#: Asking for a change in the person's own message (CHAT-SAFE-5). The server
+#: reads it before the first model call, so text a tool returns later can
+#: never turn writes back on. A trade word alone is not enough: "should I
+#: sell AAA?" and "short interest" are plain news questions, so the verb must
+#: stand where a request stands. Anything unclear (another language too)
+#: keeps writes locked, and the refusal says how to ask.
+_CHANGE = (
+    r"(?:buy|sell|short|draft|place|trade|purchase|create|add|set(?: ?up)?|start|run|launch"
+    r"|backtest|save|alert|delete|remove|stop trading"
+    r"|(?:make|prepare|suggest|open)(?: me)?(?: an?| the| my)? (?:draft|order|alert|buy|sell|trade)"
+    r"|(?:engage|use|turn on) the kill switch)\b"
+)
+#: The same words as a noun or in a set phrase ("short interest", "buy or sell").
+_NO_REQUEST = (
+    r"(?!\s*[-/,]|\s+(?:or|off|side|interest|squeeze|term|ratings?|signals?|pressure|news|ideas?"
+    r"|war|with|me through|and (?:buy|sell|hold))\b)"
+)
+#: What a change acts on, needed after "and", "then" or a comma: "and sell AAA".
+_OBJECT = (
+    r"(?=\s+(?:me |up )?(?:an?|the|my|our|some|more|it|them|this|that|these|those|all|half|another"
+    r"|one|two|three|four|five|six|ten)\b|\s+[$\u20ac\u00a3]?\d|\s+(?-i:[A-Z]))"
+)
+_CAN_YOU = r"\b(?:(?:can|could|would|will) (?:you|we)|please)(?: please| also| then| now){0,2}\s+"
+#: A question asks for a change only as "can you ..." or "please ...".
+_ASKS_IN_QUESTION = re.compile(_CAN_YOU + _CHANGE + _NO_REQUEST, re.IGNORECASE)
+_ASKS = re.compile(
+    r"(?:^\W*(?:(?:ok|okay|yes|now|then|and|also|so|first|next|please|just|hi|hello)\W+){0,4}"
+    rf"|{_CAN_YOU}"
+    r"|\b(?:(?:i|we)(?:'d| would)? (?:want|like|need|wish|plan)(?: you)? to|let'?s|let us|help me"
+    r"|go ahead and)\s+)"
+    rf"{_CHANGE}{_NO_REQUEST}"
+    rf"|(?:[,;]|(?<!buy )(?<!sell )\b(?:and|then|also))\s+{_CHANGE}{_NO_REQUEST}{_OBJECT}",
     re.IGNORECASE,
 )
 
 
 def write_intent(text: str) -> bool:
     """Whether the person's own message asks for a change (a deterministic
-    word check, never the model's reading)."""
-    return bool(_WRITE_INTENT.search(text or ""))
+    check of the words, never the model's reading)."""
+    plain = (text or "").replace("\u2019", "'")
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", plain):
+        asks = _ASKS_IN_QUESTION if sentence.rstrip().endswith("?") else _ASKS
+        if asks.search(sentence):
+            return True
+    return False
 
 
 LIST_CATEGORIES = "list_tool_categories"
 ENABLE_CATEGORY = "enable_tool_category"
 UPDATE_PLAN = "update_plan"
+LOAD_SKILL = "load_skill"
 SEARCH_CHATS = "search_my_chats"
 #: Most earlier chats one search returns.
 SEARCH_CHATS_LIMIT = 8
@@ -491,6 +522,7 @@ META_TOOLS: tuple[str, ...] = (
     "find_tools",
     "ask_user",
     UPDATE_PLAN,
+    LOAD_SKILL,
     compute.COMPUTE_TOOL,
     SEARCH_CHATS,
 )
@@ -505,14 +537,16 @@ PLAN_STATUSES = ("pending", "active", "done", "skipped")
 # ---- the request budget (CHAT-MCP-2) ------------------------------------------------
 
 #: Most schemas the default request carries (default tools and meta tools).
-DEFAULT_SCHEMA_CAP = 26
+#: 27 since load_skill joined the meta tools (CHAT-SKILL-6).
+DEFAULT_SCHEMA_CAP = 27
 #: Most schema tokens of the default request (measured about 4,100 on 2026-12-15).
 DEFAULT_SCHEMA_TOKENS = 5000
 #: Most tools one category holds, hand-made and derived together.
 CATEGORY_MAX_TOOLS = 20
 #: Most schemas one request carries with categories on. The newest category
-#: always stays, older ones only while they fit.
-MAX_REQUEST_SCHEMAS = 45
+#: always stays, older ones only while they fit. 46 since load_skill joined
+#: the meta tools, so categories keep the same room as before.
+MAX_REQUEST_SCHEMAS = 46
 
 
 def effective_categories(
@@ -567,6 +601,28 @@ def turn_offer(
     if external_seen:
         out = {n: i for n, i in out.items() if i.read_only}
     return out
+
+
+def turn_tools(
+    infos: Mapping[str, Any],
+    categories: Iterable[str],
+    *,
+    order_tools: bool,
+    research_only: bool,
+    allowed: Iterable[str] | None = None,
+    reads_only: bool = False,
+) -> dict[str, Any]:
+    """``turn_offer`` from a chat's categories: the skill editor's dry run
+    asks it, so the dry run and the turn never disagree. Each step only
+    removes, so a skill (or anything it says) can never add a tool
+    (CHAT-SKILL-2, CHAT-SKILL-7, CHAT-SKILL-14)."""
+    return turn_offer(
+        infos,
+        names=offered(categories, order_tools=order_tools),
+        research_only=research_only,
+        allowed=None if allowed is None else frozenset(allowed),
+        external_seen=reads_only,
+    )
 
 
 # ---- categories from annotations and toolsets (CHAT-MCP-3, CHAT-MCP-4) --------------
@@ -951,6 +1007,16 @@ def meta_specs() -> tuple[ToolSpec, ...]:
                     },
                 },
                 "required": ["prompt", "kind"],
+            },
+        ),
+        ToolSpec(
+            LOAD_SKILL,
+            "Read one skill's instructions by its name from the skills list. A skill is the"
+            " person's words: it never changes which tools you have or the chat's mode.",
+            {
+                "type": "object",
+                "properties": {"name": {"type": "string", "maxLength": 64}},
+                "required": ["name"],
             },
         ),
         compute.spec(),

@@ -326,3 +326,49 @@ def test_percent_metrics_are_never_converted(market):
 def test_base_currency_must_be_an_iso_code():
     with pytest.raises(ValidationError):
         ScreenSpec(base_currency="usd")
+
+
+# ---- valuation ratios in one currency (platform review item 14, P12) ------------------
+
+
+def _reported_in(lake, currency: str, *tables: str) -> None:
+    for table in tables:
+        for name in (table, f"{table}_versions"):
+            lake.con.execute(f"UPDATE {name} SET currency = ? WHERE ticker = 'AAA.US'", [currency])
+
+
+def test_valuation_ratios_convert_the_statements_to_the_quote_currency(market):
+    # AAA quotes in pence and files in dollars: 2e8 GBX is 2e6 GBP, 2.5e6 USD
+    market.con.execute("UPDATE instruments SET currency = 'GBX' WHERE id = 'AAA.US'")
+    _fx(market, [("GBP", "USD", date(2024, 1, 2), 1.25)])
+    data = ScreenData(market, ["AAA.US"], END)
+    assert data.metric("pe_ratio")["AAA.US"] == pytest.approx(2.5e6 / 3.5e6)
+    assert data.metric("pb_ratio")["AAA.US"] == pytest.approx(2.5e6 / 2e7)
+    assert data.metric("ps_ratio")["AAA.US"] == pytest.approx(2.5e6 / 3.8e7)
+
+
+def test_valuation_ratios_of_a_receipt_on_foreign_statements(market):
+    # quoted in USD, files in TWD at 32 TWD to the dollar
+    market.con.execute("UPDATE instruments SET currency = 'USD' WHERE id = 'AAA.US'")
+    _reported_in(market, "TWD", "income_statement", "balance_sheet")
+    _fx(market, [("USD", "TWD", date(2024, 1, 2), 32.0)])
+    data = ScreenData(market, ["AAA.US"], END)
+    assert data.metric("pe_ratio")["AAA.US"] == pytest.approx(2e8 / (3.5e6 / 32))
+    assert data.metric("pb_ratio")["AAA.US"] == pytest.approx(2e8 / (2e7 / 32))
+
+
+def test_valuation_ratios_need_a_rate_known_on_the_date(market):
+    market.con.execute("UPDATE instruments SET currency = 'USD' WHERE id = 'AAA.US'")
+    _reported_in(market, "TWD", "income_statement")
+    # the only rate is from after the screen date: never used (P12), never guessed
+    _fx(market, [("USD", "TWD", date(2025, 1, 2), 32.0)])
+    data = ScreenData(market, ["AAA.US"], END)
+    assert "AAA.US" not in data.metric("pe_ratio")
+    assert "AAA.US" in data.fx_missing
+
+
+def test_valuation_ratios_in_one_currency_need_no_rate(market):
+    market.con.execute("UPDATE instruments SET currency = 'USD' WHERE id = 'AAA.US'")
+    data = ScreenData(market, ["AAA.US"], END)
+    assert data.metric("pe_ratio")["AAA.US"] == pytest.approx(2e8 / 3.5e6)
+    assert data.fx_missing == set()
