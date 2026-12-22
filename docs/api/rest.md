@@ -48,8 +48,10 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/assistant/admin/cases` | List Cases | `settings.manage` |  | list[[CaseView](#caseview)] |
+| GET | `/api/assistant/admin/cases/{case_id}` | Get Case | `settings.manage` |  | [CaseDetailView](#casedetailview) |
 | POST | `/api/assistant/admin/cases/{case_id}/promote` | Promote Case | `settings.manage` |  | [CaseView](#caseview) |
 | POST | `/api/assistant/admin/default-model` | Set Default Model | `settings.manage` | [DefaultModelSet](#defaultmodelset) |  |
+| GET | `/api/assistant/admin/eval-candidates` | Eval Candidates | `settings.manage` |  | list[[EvalCandidateView](#evalcandidateview)] |
 | GET | `/api/assistant/admin/metrics` | Admin Metrics | `settings.read` |  | [AssistantMetricsView](#assistantmetricsview) |
 | POST | `/api/assistant/admin/purge` | Purge Chats | `operations.run` |  | [PurgeResult](#purgeresult) |
 | POST | `/api/assistant/admin/remote-model/accept` | Accept Remote Model | `settings.manage` | [RemoteModelAccept](#remotemodelaccept) |  |
@@ -86,6 +88,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | DELETE | `/api/assistant/conversations/{conversation_id}/queue/{item_id}/hold` | Release Queue Item | `data.read` |  |  |
 | POST | `/api/assistant/conversations/{conversation_id}/restore` | Restore Conversation | `data.read` |  | [ConversationView](#conversationview) |
 | PUT | `/api/assistant/conversations/{conversation_id}/seen` | Mark Seen | `data.read` | [SeenSet](#seenset) |  |
+| GET | `/api/assistant/conversations/{conversation_id}/suggested-orders` | Suggested Order Statuses | `data.read` |  | list[[SuggestedOrderStatusView](#suggestedorderstatusview)] |
 | POST | `/api/assistant/conversations/{conversation_id}/summarize` | Summarize | `data.read` | [SummarizeRequest](#summarizerequest) \| null |  |
 | GET | `/api/assistant/conversations/{conversation_id}/turns` | List Turns | sign-in |  | [Page_TurnView_](#page_turnview_) |
 | GET | `/api/assistant/export` | Export All | sign-in |  | `application/zip` |
@@ -93,6 +96,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/assistant/mentions` | Search Mentions | sign-in |  | [MentionPage](#mentionpage) |
 | POST | `/api/assistant/messages/{message_id}/branch-to-new` | Branch To New | `data.read` |  | [ConversationView](#conversationview) |
 | PUT | `/api/assistant/messages/{message_id}/feedback` | Set Feedback | `data.read` | [FeedbackSet](#feedbackset) | [MessageView](#messageview) |
+| POST | `/api/assistant/messages/{message_id}/journal` | Save To Journal | `portfolio.manage` | [JournalSave](#journalsave) | [JournalSavedView](#journalsavedview) |
 | POST | `/api/assistant/messages/{message_id}/regenerate` | Regenerate | `data.read` | [RegenerateRequest](#regeneraterequest) | [TurnAccepted](#turnaccepted) |
 | GET | `/api/assistant/model` | Model Slot | sign-in |  | [ModelSlotView](#modelslotview) |
 | POST | `/api/assistant/model/admin` | Admin Model | `settings.manage` | [ModelAdminAction](#modeladminaction) | [ModelSlotView](#modelslotview) |
@@ -105,6 +109,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/assistant/model/warm` | Warm Model | `data.read` | [SwitchRequest](#switchrequest) | [SwitchView](#switchview) \| null |
 | GET | `/api/assistant/prefs` | Get Prefs | sign-in |  | [PrefsView](#prefsview) |
 | PUT | `/api/assistant/prefs` | Update Prefs | `data.read` | [PrefsUpdate](#prefsupdate) | [PrefsView](#prefsview) |
+| PUT | `/api/assistant/presence` | Set Presence | `data.read` | [PresenceSet](#presenceset) |  |
 | GET | `/api/assistant/prompt-history` | Prompt History | `data.read` |  | [Page_PromptHistoryItem_](#page_prompthistoryitem_) |
 | GET | `/api/assistant/research` | List Research | sign-in |  | [Page_ResearchSessionView_](#page_researchsessionview_) |
 | POST | `/api/assistant/research` | Start Research | `lab.run` | [ResearchStart](#researchstart) | [Job](#job) |
@@ -493,6 +498,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | DELETE | `/api/journal/images/{image_id}` | Delete Journal Image | `portfolio.manage` |  |  |
 | GET | `/api/journal/labels` | List Journal Labels | sign-in |  | [JournalLabelsView](#journallabelsview) |
 | GET | `/api/journal/mistakes` | List Costly Mistakes | sign-in |  | [MistakeFlagsView](#mistakeflagsview) |
+| GET | `/api/journal/notes` | List Journal Notes | sign-in |  | list[[SubjectNoteView](#subjectnoteview)] |
+| DELETE | `/api/journal/notes/{note_id}` | Delete Journal Note | `portfolio.manage` |  |  |
 | GET | `/api/journal/orphaned-reviews` | List Orphaned Journal Reviews | sign-in |  | [Page_OrphanedReviewView_](#page_orphanedreviewview_) |
 | GET | `/api/journal/playbooks` | List Playbooks | sign-in |  | [Page_PlaybookView_](#page_playbookview_) |
 | POST | `/api/journal/playbooks` | Create Playbook | `portfolio.manage` | [PlaybookCreate](#playbookcreate) | [PlaybookView](#playbookview) |
@@ -969,6 +976,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/studio/blocks` | Block Catalogue | sign-in |  | [BlockCatalogue](#blockcatalogue) |
 | GET | `/api/studio/capabilities` | Capabilities | sign-in |  | [StudioCapabilities](#studiocapabilities) |
 | GET | `/api/studio/drafts` | List Drafts | sign-in |  | [Page_Draft_](#page_draft_) |
 | POST | `/api/studio/drafts` | Create Draft | `lab.run` | [DraftCreate](#draftcreate) | [Draft](#draft) |
@@ -977,14 +985,23 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | DELETE | `/api/studio/drafts/{draft_id}` | Delete Draft | `lab.run` |  | [Draft](#draft) |
 | GET | `/api/studio/drafts/{draft_id}/backtests` | List Draft Backtests | `lab.run` |  | [DraftBacktests](#draftbacktests) |
 | POST | `/api/studio/drafts/{draft_id}/backtests` | Start Backtest | `lab.run` | [DraftBacktestRequest](#draftbacktestrequest) | [Job](#job) |
+| GET | `/api/studio/drafts/{draft_id}/checks` | Get Draft Checks | `lab.run` |  | [FlowChecksView](#flowchecksview) |
 | POST | `/api/studio/drafts/{draft_id}/disable` | Disable Draft | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/enable` | Enable Draft | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) | [Draft](#draft) |
+| GET | `/api/studio/drafts/{draft_id}/flow` | Get Draft Flow | sign-in |  | [DraftFlow](#draftflow) |
+| POST | `/api/studio/drafts/{draft_id}/flow/edits` | Edit Draft Flow | `lab.run` | [FlowEditRequest](#floweditrequest) | [SavedFlow](#savedflow) |
 | GET | `/api/studio/drafts/{draft_id}/jobs` | Get Draft Jobs | sign-in |  | [DraftJobs](#draftjobs) |
 | POST | `/api/studio/drafts/{draft_id}/lab-runs` | Start Lab Run | `lab.run` | [DraftLabRunRequest](#draftlabrunrequest) | [Job](#job) |
+| POST | `/api/studio/drafts/{draft_id}/practice-end` | Move Draft Practice End | `lab.run` | [PracticeEndUpdate](#practiceendupdate) | [FlowChecksView](#flowchecksview) |
 | POST | `/api/studio/drafts/{draft_id}/register` | Register Draft | `strategy.trial` |  | [Draft](#draft) |
+| GET | `/api/studio/drafts/{draft_id}/trial-check` | Get Draft Trial Check | `lab.run` |  | [TrialCheckView](#trialcheckview) |
 | POST | `/api/studio/drafts/{draft_id}/validate` | Validate Draft | `lab.run` | [ValidateRequest](#validaterequest) \| null | [DraftValidation](#draftvalidation) |
+| POST | `/api/studio/first-visit` | First Visit | `lab.run` |  | [FirstVisit](#firstvisit) |
+| POST | `/api/studio/flow/check` | Check Flow | `lab.run` | [FlowCheckRequest](#flowcheckrequest) | [FlowCheck](#flowcheck) |
+| GET | `/api/studio/flow/schema` | Flow Schema | sign-in |  | object |
 | GET | `/api/studio/schema` | Schema | sign-in |  | object |
 | POST | `/api/studio/spec/validate` | Validate Spec | `lab.run` | [SpecValidateRequest](#specvalidaterequest) | [DraftValidation](#draftvalidation) |
+| GET | `/api/studio/strategies/{strategy_id}/flow` | Strategy Flow | sign-in |  | [StrategyFlow](#strategyflow) |
 | GET | `/api/studio/templates` | Templates | sign-in |  | list[[RuleTemplateView](#ruletemplateview)] |
 
 ## subscriptions endpoints
@@ -995,6 +1012,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/subscriptions` | List Subscriptions | `data.read` |  | [Page_SubscriptionView_](#page_subscriptionview_) |
 | POST | `/api/subscriptions` | Subscribe | `paper.manage` | [SubscribeRequest](#subscriberequest) | [SubscriptionView](#subscriptionview) |
+| GET | `/api/subscriptions/notes` | Get Follow Notes | `data.read` |  | [FollowNotes](#follownotes) |
 | PATCH | `/api/subscriptions/{subscription_id}` | Update Subscription | `paper.manage` | [SubscriptionUpdate](#subscriptionupdate) | [SubscriptionView](#subscriptionview) |
 
 ## system-settings endpoints
@@ -1130,6 +1148,9 @@ it leaves a `request.refused` row in the audit log.
 | `consent_required` | 403 | You have not accepted the current terms. | Read and accept the terms, then try again. Audited. |
 | `csrf_failed` | 403 | The session check failed. | Reload the page and try again. |
 | `disk_low` | 507 | The server is low on disk, so uploads are paused. | Ask your admin to free some space. |
+| `draft_changed` | 409 | The strategy draft was changed somewhere else. | Open the draft again and repeat the change. |
+| `draft_is_blocks` | 409 | The draft has blocks that version 1 rules cannot hold. | Change the draft as blocks. |
+| `draft_moved` | 409 | The draft was changed somewhere else since you opened it. | Open the newer one, or keep yours as a copy. |
 | `draft_not_recheckable` | 409 | Only an expired draft, or one whose price moved, can be checked again. | Review the draft in Approvals. |
 | `draft_voided` | 409 | This order draft is no longer valid. | Make a new draft. |
 | `email_unavailable` | 409 | The server cannot send email now. | Ask your admin to set up email. |
@@ -1137,12 +1158,15 @@ it leaves a `request.refused` row in the audit log.
 | `empty` | 422 | The message or file is empty. | Add some content and send it again. |
 | `error` | 400 | The request failed for a reason with no code of its own. | Read the detail, fix the request and try again. |
 | `eval_gate` | 409 | The model did not pass the assistant's evaluation. | Pick a model that passed, or run the evaluation again. |
+| `flow_refused` | 422 | The strategy's blocks do not fit together, so nothing was saved. | Read the problems in errors. Each names the block, the field and one fix. |
+| `flow_unfinished` | 422 | The strategy is not finished, so it cannot be tested yet. | Read the problems in errors, finish those blocks and test again. |
 | `forbidden` | 403 | Your role cannot do this. | Ask an admin if you need it. Audited. |
 | `heavy_queue_full` | 429 | You have too many data or export jobs waiting. | Wait for one to finish, or cancel one. |
 | `idempotency_key_in_flight` | 409 | The first request with this key is still running. | Wait a moment, then send it again with the same key. |
 | `idempotency_key_required` | 400 | This write needs an Idempotency-Key header. | Send a fresh key with the request. |
 | `idempotency_key_reused` | 422 | The Idempotency-Key was used for a different request. | Send a fresh key. |
 | `instructions_conflict` | 409 | Your instructions changed since you opened them. | Reload and make your change again. |
+| `instrument_halted` | 409 | The exchange halted trading in this instrument. | Approve the draft again when trading resumes. |
 | `internal_error` | 500 | Something failed on the server. Nothing was changed. | Try again. If it keeps happening, tell your admin. |
 | `invalid` | 422 | A value in the request is not allowed. | Read the detail, change the value and try again. |
 | `invalid_credentials` | 401 | The email, password or code did not match. | Check them and try again. |
@@ -1193,6 +1217,7 @@ it leaves a `request.refused` row in the audit log.
 | `remote_model` | 409 | This does not work with a remote model. | Pick a local model. |
 | `scan_unreadable` | 422 | No text could be read from this file. | Attach a clearer scan or a text copy. |
 | `second_factor_required` | 401 | This account also needs a code to reset the password. | Enter a code from your authenticator app or a recovery code. |
+| `session_closed` | 409 | A market close passed since the draft was made. | Check the price again, then approve or make a new draft. |
 | `signup_closed` | 403 | Sign-up is closed on this server. | Ask the admin for an account. |
 | `skill_conflict` | 409 | The skill changed since you opened it. | Reload and make your change again. |
 | `skill_exists` | 409 | A skill with this name already exists. | Pick another name. |
@@ -1201,6 +1226,7 @@ it leaves a `request.refused` row in the audit log.
 | `state_busy` | 503 | The database is busy with another write. | Wait for the time in Retry-After and try again. |
 | `step_up_required` | 403 | This needs a fresh code from your authenticator app. | Confirm it is you with a code, then try again. Audited. |
 | `still_reading` | 503 | The answer is still being worked out and no earlier one is known. | Wait for the time in Retry-After and try again. |
+| `tick_running` | 409 | Today's trading run is writing the books now. | Approve the draft again when the run ends. |
 | `timeout` | 503 | The server did not finish in its time budget. It may still finish. | Reload in a moment to see whether it went through before you try again. |
 | `timezone_unknown` | 422 | The time zone is not one Stonks knows. | Pick a time zone from the list. |
 | `too_large` | 413 | The request body or file is over the size limit. | Send a smaller file or split the request. |
@@ -1213,6 +1239,7 @@ it leaves a `request.refused` row in the audit log.
 | `upstream_failed` | 502 | A broker or data vendor answered with an error. | Try again later. If it keeps happening, check the provider's status. |
 | `upstream_unavailable` | 503 | A broker or data vendor did not answer in time. | Try again in a minute. The provider field names who did not answer. |
 | `validation_failed` | 422 | The request does not match its schema. | Fix the fields listed in errors and send it again. |
+| `window_closed` | 409 | The live book's submit window is closed. | Approve the draft again after the window opens at opens_at. |
 | `wrong_password` | 422 | Your password is wrong. | Type your current password again. |
 
 ## Schemas
@@ -1305,6 +1332,16 @@ The last request for trader access.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `messageId` | integer | yes |  |
+
+### AddBlock
+
+Add a block, with its settings and connections.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `at` | integer \| null | no | Place in the list. Default: last. |
+| `block` | [NewBlock](#newblock) | yes |  |
+| `op` | "add_block" | yes |  |
 
 ### AdjustmentView
 
@@ -1572,6 +1609,7 @@ What the chat page needs to know before the first send.
 | `configured` | boolean | yes | True when a model endpoint is configured. |
 | `contextFloorOk` | boolean | no |  |
 | `contextTokens` | integer \| null | no |  |
+| `effectiveContext` | integer \| null | no | The context the loaded model really has, else the configured one. |
 | `envelope` | [EnvelopeView](#envelopeview) | yes |  |
 | `eval` | [EvalStatusView](#evalstatusview) | no |  |
 | `gpuShare` | number \| null | no | size_vram / size, 0 to 1. |
@@ -1825,6 +1863,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `benchmark_equity` | list[[EquityPoint](#equitypoint)] | no |  |
 | `cagr` | number \| null | yes |  |
 | `calmar` | number \| null | no |  |
+| `checks` | [TestCheck](#testcheck) \| null | no |  |
 | `currency` | string \| null | no |  |
 | `drawdown` | list[[EquityPoint](#equitypoint)] | no |  |
 | `end` | date | yes |  |
@@ -1844,6 +1883,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `sortino` | number \| null | no |  |
 | `start` | date | yes |  |
 | `strategy_id` | string | yes |  |
+| `summary` | [FlowResultView](#flowresultview) \| null | no |  |
 | `trade_count` | integer | no |  |
 | `trade_stats` | [TradeStatsView](#tradestatsview) \| null | no |  |
 | `trades` | list[[TradeView](#tradeview)] | no |  |
@@ -1976,6 +2016,30 @@ A backtest against its benchmark (``backtest.benchmark.BenchmarkStats``). Ratios
 | `spec` | string | yes |  |
 | `tracking_error` | number \| null | yes |  |
 | `up_capture` | number \| null | yes |  |
+
+### BlockCatalogue
+
+Everything a client needs to draw, label and check blocks.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `blocks` | list[[CatalogueBlock](#catalogueblock)] | yes | In the order of the Add list. |
+| `lanes` | list[[CatalogueLane](#cataloguelane)] | yes |  |
+| `limits` | dict[str, integer] | yes |  |
+| `questions` | list[[CatalogueQuestion](#cataloguequestion)] | yes | The groups of the Add list, in order. |
+| `states` | list[[CatalogueState](#cataloguestate)] | yes | In order: the first that applies is shown. |
+| `types` | list[[CatalogueType](#cataloguetype)] | yes |  |
+
+### BlockView
+
+Where a block sits on the map and how it looks there.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `collapsed` | boolean | no |  |
+| `colour` | string \| null | no |  |
+| `x` | number \| null | no |  |
+| `y` | number \| null | no |  |
 
 ### Blocker
 
@@ -2335,6 +2399,30 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | `provider` | "none" \| "turnstile" | yes |  |
 | `site_key` | string | yes |  |
 
+### CaseDetailView
+
+A shared answer for review: the frozen path with personal data scrubbed, the model, the prompt version and the skill (CHAT-OBS-6).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `createdAt` | date-time | yes |  |
+| `id` | string | yes |  |
+| `messageId` | integer \| null | yes |  |
+| `messages` | list[[CaseMessageView](#casemessageview)] | yes |  |
+| `model` | string \| null | no |  |
+| `promptVersion` | string \| null | no |  |
+| `skillId` | string \| null | no |  |
+| `skillVersion` | integer \| null | no |  |
+| `status` | "new" \| "stripped" \| "promoted" \| "dismissed" | yes |  |
+
+### CaseMessageView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `content` | string | yes |  |
+| `role` | string | yes |  |
+| `toolCalls` | list[string] | no | Tool names only. |
+
 ### CaseView
 
 | Field | Type | Required | Description |
@@ -2376,7 +2464,90 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 | `portfolio_id` | string | yes |  |
 | `reversed_by` | integer \| null | no | The entry that took this one back, when it was a mistake. |
 | `reverses_id` | integer \| null | no | The mistaken flow this entry takes back. |
-| `source` | "manual" \| "broker" | yes |  |
+| `source` | "manual" \| "broker" \| "plan" | yes | manual: typed by a person. broker: from the broker sync. plan: made by a regular investing plan on its date. |
+
+### CatalogueBlock
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asset_class` | string \| null | yes | The one asset class it has values for. |
+| `hindsight` | [Text](#text) \| null | yes | Show this with the block and every result. |
+| `inputs` | list[[CatalogueInput](#catalogueinput)] | yes |  |
+| `kind` | string | yes |  |
+| `lane` | "choose_from" \| "measure" \| "decide" \| "how_much" \| "holdings" | yes |  |
+| `name` | [Text](#text) | yes |  |
+| `named_inputs` | "names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets" \| null | yes | Also takes any number of inputs of this type, each under a name of its own. |
+| `offered` | boolean | yes | In the Add list. Others only open older strategies. |
+| `outputs` | list["names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets"] | yes |  |
+| `question` | string | yes | Id of the question it answers. |
+| `sentence` | [Text](#text) | yes |  |
+| `settings` | list[[CatalogueSetting](#cataloguesetting)] | yes |  |
+| `trade_name` | [Text](#text) | yes |  |
+| `version` | integer | yes |  |
+
+### CatalogueChoice
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes | The value to send. |
+| `name` | [Text](#text) | yes |  |
+
+### CatalogueInput
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `label` | [Text](#text) | yes |  |
+| `name` | string | yes |  |
+| `required` | boolean | yes |  |
+| `takes` | "names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets" | yes |  |
+
+### CatalogueLane
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | "choose_from" \| "measure" \| "decide" \| "how_much" \| "holdings" | yes |  |
+| `name` | [Text](#text) | yes |  |
+
+### CatalogueQuestion
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `text` | [Text](#text) | yes |  |
+
+### CatalogueSetting
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `above` | number \| null | yes | The value must be greater than this. |
+| `below` | number \| null | yes | The value must be less than this. |
+| `choices` | list[[CatalogueChoice](#cataloguechoice)] \| null | yes |  |
+| `default` | any | yes | What a setting that is left out means. |
+| `help` | [Text](#text) \| null | yes |  |
+| `label` | [Text](#text) | yes |  |
+| `maximum` | number \| null | yes |  |
+| `minimum` | number \| null | yes |  |
+| `name` | string | yes |  |
+| `required` | boolean | yes |  |
+| `stamped` | boolean | yes | Stonks writes it. An edit cannot. |
+| `type` | "whole" \| "number" \| "yes_no" \| "choice" \| "choices" \| "text" \| "texts" \| "rows" \| "row" | yes | `choices` is several of a list, `texts` a list of texts, `rows` a list of conditions and `row` one condition. |
+| `unit` | "candles" \| "share" \| "names" \| "times" \| null | yes |  |
+
+### CatalogueState
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | "off" \| "not_used" \| "needs_setup" \| "failed" \| "check_this" \| "updating" \| "ready" | yes |  |
+| `name` | [Text](#text) | yes |  |
+
+### CatalogueType
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `gives` | [Text](#text) | yes | Ends a sentence: "The average price is a number". |
+| `id` | "names" \| "prices" \| "number" \| "yes_no" \| "score" \| "picks" \| "targets" | yes |  |
+| `name` | [Text](#text) | yes |  |
+| `needs` | [Text](#text) | yes | Ends a sentence: "Buy needs a yes or no". |
 
 ### CategoryVolumeView
 
@@ -2583,6 +2754,17 @@ Which CSV column holds which field. Only ``date`` is required, plus either a ``t
 | `backup_keys` | [KeyPlaceRequest](#keyplacerequest) | yes |  |
 | `bucket_access` | [KeyPlaceRequest](#keyplacerequest) | yes |  |
 | `secret_keys` | [KeyPlaceRequest](#keyplacerequest) | yes |  |
+
+### Connect
+
+Connect a block (``from``) to an input of another, in place of what was there.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `from` | string | yes |  |
+| `input` | string | yes |  |
+| `op` | "connect" | yes |  |
+| `to` | string | yes |  |
 
 ### ConnectWithKeysRequest
 
@@ -3045,6 +3227,12 @@ A trading day's note: the plan before, the review after. Replaces what was there
 | `updated_at` | string | yes |  |
 | `updated_by` | string | yes |  |
 
+### Decides
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `interval` | string | no |  |
+
 ### DeclineAccessRequest
 
 | Field | Type | Required | Description |
@@ -3267,6 +3455,16 @@ How many alerts each category sent you, and which come once a day.
 | `send_time` | string | yes |  |
 | `timezone` | string | yes |  |
 
+### Disconnect
+
+Take a connection off.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `input` | string | yes |  |
+| `op` | "disconnect" | yes |  |
+| `to` | string | yes |  |
+
 ### DisconnectView
 
 | Field | Type | Required | Description |
@@ -3353,11 +3551,13 @@ The four DORA figures over the last ``window_days`` (REQ-OPS-CD-38).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `created_at` | string | yes |  |
+| `format` | "rules" \| "blocks" | no | `blocks` once a rule draft was changed as blocks (`GET /api/studio/drafts/{id}/flow`). |
 | `id` | string | yes |  |
 | `kind` | "rule" \| "code" | yes |  |
 | `name` | string | yes |  |
 | `owner_id` | string \| null | no |  |
 | `registered_strategy_id` | string \| null | yes |  |
+| `revision` | integer | no | Goes up by one with every saved change. Send it as base_revision. |
 | `source_code` | string \| null | yes |  |
 | `spec` | object | yes |  |
 | `status` | "draft" \| "registered" | yes |  |
@@ -3418,10 +3618,27 @@ A draft's finished backtests, newest first, and how often the draft was tried (P
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `copy_of` | string \| null | no | One of your rule drafts this one is a copy of. The copy counts as the same strategy: its checks and the months kept back stay together. |
+| `flow` | object \| null | no | A rule draft as a document of blocks, in place of `spec`. |
 | `kind` | "rule" \| "code" | no |  |
 | `name` | string | yes |  |
 | `source_code` | string \| null | no |  |
 | `spec` | object | no |  |
+
+### DraftFlow
+
+A draft as blocks.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `check` | [FlowCheck](#flowcheck) | yes |  |
+| `document` | [FlowDocument](#flowdocument) | yes |  |
+| `draft_id` | string | yes |  |
+| `format` | "rules" \| "blocks" | yes | `rules` until the first change, then `blocks` for good. |
+| `left_out` | list[string] | yes | Parts of an unfinished version 1 draft that no block can hold. They stay in the draft until the first change. |
+| `notes` | list[[FlowNote](#flownote)] | yes | Show these with the block and beside every result. |
+| `revision` | string | yes | Send it with the next change. |
+| `view` | dict[str, [BlockView](#blockview)] | yes | Where each block sits. Never a rule. |
 
 ### DraftJob
 
@@ -3431,6 +3648,7 @@ A draft's background job and the request it ran, so a client can show the job ag
 |-------|------|----------|-------------|
 | `job` | [Job](#job) | yes |  |
 | `request` | object | yes |  |
+| `rules_changed` | boolean | no | The draft's rules trade differently now than when this ran, so its result is not about the rules as they are. |
 
 ### DraftJobs
 
@@ -3469,7 +3687,7 @@ A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A rule draft's sp
 | `seed` | integer | no |  |
 | `start` | date | yes |  |
 | `strict_preflight` | boolean \| null | no |  |
-| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "mc_trades" \| "mcpt" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
+| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "lookahead" \| "mc_trades" \| "mcpt" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
 | `test_options` | dict[str, object] \| null | no |  |
 | `train_ratio` | number | no |  |
 | `tuner` | "grid" \| "optuna" \| "prescreen" \| "random" | no |  |
@@ -3490,6 +3708,7 @@ A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A rule draft's sp
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `base_revision` | integer \| null | no | The revision of the draft this change started from. When the draft moved on since, nothing is saved and the answer is 409 draft_moved. Without it the change is saved over whatever is there. |
 | `name` | string \| null | no |  |
 | `source_code` | string \| null | no |  |
 | `spec` | object \| null | no |  |
@@ -3891,6 +4110,19 @@ What an ensure did. ``run_id`` is the ``ingest_runs`` row (``None`` when nothing
 | `date` | date | yes |  |
 | `value` | number | yes |  |
 
+### EvalCandidateView
+
+A model with a recorded eval (CHAT-OBS-8), best passing first.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `current` | boolean | yes | The default model now. |
+| `model` | string | yes |  |
+| `passRate` | number | yes |  |
+| `passes` | boolean | yes | Scores no lower than the current default. |
+| `runAt` | string | yes |  |
+| `toolCallValidity` | number | yes |  |
+
 ### EvalStatusView
 
 | Field | Type | Required | Description |
@@ -4212,6 +4444,191 @@ A current report (8-K) a company filed (roadmap 23.13).
 | `side` | string \| null | no |  |
 | `tick_id` | string \| null | yes |  |
 | `ticker` | string | yes |  |
+
+### FirstVisit
+
+What the Studio opens: a template draft on the first visit, else nothing.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `draft_id` | string \| null | yes |  |
+
+### FlowBlock
+
+One block: what it is, its settings, and which blocks feed it.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `in` | object | no | What it reads: the name of the input and the id of the block that feeds it. |
+| `kind` | string | yes |  |
+| `set` | object | no | Settings. One that is left out has its default. |
+| `v` | integer | no | Version of the block's maths. |
+
+### FlowCheck
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `meaning` | string \| null | yes | A code of what the strategy does. Layout, order, ids and texts do not change it. |
+| `problems` | list[[FlowProblem](#flowproblem)] | yes |  |
+| `ready` | boolean | yes | It can be tested. |
+| `rules` | object \| null | yes | The version 1 rule spec it runs as, or null while it cannot be tested. |
+| `unused` | list[string] | yes | Blocks that do not reach Holdings. |
+
+### FlowCheckRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `document` | object | yes |  |
+
+### FlowChecksView
+
+How often a strategy was checked and which months are kept back.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `clean_from` | date \| null | yes | With seen_until: from this day on there are enough new months for a final check. |
+| `moves` | list[[PracticeMoveView](#practicemoveview)] | no | Every move of the practice end, oldest first. |
+| `n_checks` | integer | yes | Results of this strategy seen so far, with its copies. |
+| `n_checks_person` | integer | yes | Results its maker saw in the last 12 months, over all strategies. |
+| `practice_end` | date \| null | yes | The last day its tests may read. Null when no months are kept back. |
+| `practice_end_latest` | date \| null | yes | The latest day the practice end can move to, null when it cannot move. |
+| `seen_until` | date \| null | yes | Set when an earlier test read past the practice end: the last day it saw. |
+
+### FlowComparison
+
+What holding made over the same days. Holding is shown without trading costs, which favours it a little.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `calmar` | number \| null | yes | Null when the result has too few trades to judge. |
+| `currency` | string \| null | no | The unit of the curves: the currency the tested stocks are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known. |
+| `equity` | list[[EquityPoint](#equitypoint)] | yes |  |
+| `kind` | "names" \| "market" | yes | names: equal parts of the tested stocks, bought once. market: the benchmark. |
+| `made` | number \| null | yes |  |
+| `name` | string | yes | The benchmark's ticker, or EW for the tested stocks. |
+| `sharpe` | number \| null | yes | Null when the result has too few trades to judge. |
+| `sortino` | number \| null | yes | Null when the result has too few trades to judge. |
+| `worst_drop` | number \| null | yes |  |
+| `yearly` | number \| null | yes | Null when the result has too few trades to judge. |
+
+### FlowDocument
+
+A strategy as blocks.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `blocks` | list[[FlowBlock](#flowblock)] | no |  |
+| `decides` | [Decides](#decides) | no |  |
+| `description` | string | no |  |
+| `format` | "stonks.flow" | no |  |
+| `hypothesis` | string | no | Why it should work (P1). |
+| `name` | string | no |  |
+| `version` | 1 | no |  |
+
+### FlowEditRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `edits` | list[[AddBlock](#addblock) \| [RemoveBlock](#removeblock) \| [SetFields](#setfields) \| [Connect](#connect) \| [Disconnect](#disconnect) \| [SetText](#settext) \| [SetInterval](#setinterval) \| [SetView](#setview)] | yes |  |
+| `revision` | string | yes | The revision the edits were made on. |
+
+### FlowFix
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `edits` | list[object] | yes | Edits that do it, for one tap. Empty when a person has to decide. |
+| `text` | [Text](#text) | yes |  |
+
+### FlowLuck
+
+The Sharpe of the strategy beside the best one that ``tries`` strategies with no skill would show on as many days. The tries are taken as unrelated.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `luck_sharpe` | number | yes |  |
+| `sharpe` | number | yes |  |
+| `tries` | integer | yes |  |
+
+### FlowNext
+
+The one next step, and why.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `code` | "loosen" \| "longer" \| "costs_on" \| "prices" \| "change_one" \| "write_why" \| "new_idea" \| "lab" \| "trial" \| "follow" | yes |  |
+| `message` | string | yes |  |
+| `reason` | string | yes |  |
+
+### FlowNote
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `block` | string | yes |  |
+| `made_on` | string \| null | yes |  |
+| `text` | [Text](#text) | yes |  |
+
+### FlowProblem
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `blocks` | list[string] | yes |  |
+| `code` | string | yes |  |
+| `field` | string | yes |  |
+| `fix` | [FlowFix](#flowfix) | yes |  |
+| `message` | [Text](#text) | yes |  |
+| `weight` | "refused" \| "unfinished" \| "warning" | yes | `refused` cannot be saved, `unfinished` cannot be tested, `warning` stops nothing. |
+
+### FlowResultView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `calmar` | number \| null | yes | Null when it has too few trades to judge. |
+| `comparisons` | list[[FlowComparison](#flowcomparison)] | yes |  |
+| `currency` | string \| null | no | The unit of the curves: the currency the tested stocks are priced in, such as USD, or GBX for London prices in pence. Null when they differ or one is not known. |
+| `data_until` | date \| null | yes | The last day the result read. |
+| `equity` | list[[EquityPoint](#equitypoint)] | yes | The value over time, at most 250 points. |
+| `judged` | boolean | yes | False when it has under 30 finished trades or under a year. Yearly return, Sharpe and win rate are then null everywhere in the result. |
+| `luck` | [FlowLuck](#flowluck) \| null | yes | Null when there is nothing to judge. |
+| `made` | number \| null | yes |  |
+| `n_checks` | integer | yes | How often this strategy was checked, this time included. |
+| `n_open` | integer | yes | Trades still held on the last day. |
+| `n_trades` | integer | yes | Finished trades. |
+| `next` | [FlowNext](#flownext) | yes |  |
+| `sharpe` | number \| null | yes | Null when it has too few trades to judge. |
+| `sortino` | number \| null | yes | Null when it has too few trades to judge. |
+| `trades` | list[[FlowTrade](#flowtrade)] | yes | The newest 50 trades, newest first. |
+| `tunable_numbers` | integer | yes | How many numbers of the rules can be tuned. |
+| `verdict` | [FlowVerdict](#flowverdict) | yes |  |
+| `worst_drop` | number \| null | yes |  |
+| `yearly` | number \| null | yes | Null when it has too few trades to judge. |
+
+### FlowTrade
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `bought` | date-time | yes |  |
+| `return_pct` | number \| null | yes |  |
+| `sold` | date-time \| null | yes | Null while it is still held. |
+| `ticker` | string | yes |  |
+
+### FlowVerdict
+
+One sentence, as a code with its values (to say it in another language) and in English.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `code` | "no_trades" \| "too_few" \| "costs_off" \| "no_comparison" \| "worse_than_names" \| "worse_than_market" \| "within_luck" \| "beats_luck" | yes |  |
+| `message` | string | yes |  |
+| `params` | dict[str, string \| integer \| number] | no |  |
+
+### FollowNotes
+
+One entry per portfolio of yours where following the strategy needs a word. Empty when there is nothing to say.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `portfolios` | list[[PortfolioNotes](#portfolionotes)] | yes |  |
 
 ### ForecastFanView
 
@@ -4797,7 +5214,7 @@ A bar run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what
 | `indicators` | list[string] | no |  |
 | `interval` | string \| null | no |  |
 | `intraday_since` | date \| null | no |  |
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "aggregate" \| "all_intervals" \| "statement_audit" | yes |  |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "statement_audit" | yes |  |
 | `markets` | list[string] | no |  |
 | `pairs` | list[string] | no |  |
 | `reason` | string \| null | no | Why, kept in the audit log. Required when a person asks, 422 without it. |
@@ -5130,6 +5547,24 @@ Tags and mistakes already used in the portfolio, for suggestions.
 | `order_client_id` | string | yes |  |
 | `updated_at` | string | yes |  |
 
+### JournalSave
+
+Save an answer to the journal on one ticker or one of your playbooks (CHAT-MSG-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `playbookId` | string \| null | no |  |
+| `ticker` | string \| null | no |  |
+
+### JournalSavedView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `noteId` | string | yes |  |
+| `subject` | string | yes |  |
+| `subjectKind` | "ticker" \| "playbook" | yes |  |
+| `subjectName` | string | yes |  |
+
 ### JournalTradeDetailView
 
 A whole trade: every leg and its review.
@@ -5304,7 +5739,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `start` | date | yes |  |
 | `strategy` | [StrategyRef](#strategyref) | yes |  |
 | `strict_preflight` | boolean \| null | no |  |
-| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "mc_trades" \| "mcpt" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
+| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "lookahead" \| "mc_trades" \| "mcpt" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
 | `test_options` | dict[str, object] \| null | no |  |
 | `train_ratio` | number | no |  |
 | `tuner` | "grid" \| "optuna" \| "prescreen" \| "random" | no |  |
@@ -5337,6 +5772,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `benchmark` | [BenchmarkStatsView](#benchmarkstatsview) \| null | no |  |
 | `best_params` | object | yes |  |
 | `best_score` | number \| null | yes |  |
+| `checks` | [TestCheck](#testcheck) \| null | no |  |
 | `class_path` | string | yes |  |
 | `end` | date \| null | no |  |
 | `ensure_job_id` | string \| null | no |  |
@@ -5349,7 +5785,9 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `registered_strategy_id` | string \| null | yes |  |
 | `robustness` | "survived" \| "did_not_survive" | no |  |
 | `run_id` | string | no |  |
+| `search_note` | string \| null | no |  |
 | `start` | date \| null | no |  |
+| `summary` | [FlowResultView](#flowresultview) \| null | no |  |
 | `survival_reports` | list[[SurvivalReportView](#survivalreportview)] | yes |  |
 | `validation_end` | date \| null | no |  |
 | `validation_start` | date \| null | no |  |
@@ -6424,6 +6862,18 @@ The admin's model block (CHAT-MODEL-33).
 |-------|------|----------|-------------|
 | `max_net` | number \| null | no |  |
 | `min_net` | number \| null | no |  |
+
+### NewBlock
+
+The block to add. Without an ``id`` the server picks one.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string \| null | no |  |
+| `in` | object | no |  |
+| `kind` | string | yes |  |
+| `set` | object | no |  |
+| `v` | integer \| null | no | Default: the newest version. |
 
 ### NewsItem
 
@@ -8248,6 +8698,14 @@ A new paper portfolio of yours (simulated fills on the Stonks ledger). Broker po
 | `unknown` | list[string] | yes | Positions left out: no price, no quote, no usable vol or no FX rate. |
 | `vega` | number | yes | Gain when implied vol rises by one point. |
 
+### PortfolioNotes
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `own_exits_ignored` | boolean | yes | The portfolio picks the sizes and ignores the strategy's own stops and sizing. |
+| `portfolio_id` | string | yes |  |
+| `scores_differ` | boolean | yes | The portfolio gives the money to the best raw score, and the strategy's score is not on one scale with the other strategies there. |
+
 ### PortfolioRefView
 
 | Field | Type | Required | Description |
@@ -8389,6 +8847,20 @@ Sums over every active portfolio's latest snapshot, for admins. No tickers and n
 | `unrealized_pnl_pct` | number \| null | no | unrealized_pnl / \|cost_basis\| (0.05 = +5%). |
 | `weight` | number \| null | yes |  |
 
+### PracticeEndUpdate
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `practice_end` | date | yes | The new last day tests may read. It only moves later. |
+
+### PracticeMoveView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `from_day` | date \| null | yes |  |
+| `moved_at` | date-time | yes |  |
+| `to_day` | date | yes |  |
+
 ### PreferenceItem
 
 | Field | Type | Required | Description |
@@ -8469,6 +8941,15 @@ The BL-37 data preflight of a lab run. A run only starts with no errors, so a re
 | `retentionDays` | integer \| null | no |  |
 | `singleKeyShortcuts` | boolean | no |  |
 | `timeZone` | string | no |  |
+
+### PresenceSet
+
+One tab of the console came into sight or left it (CHAT-PHONE-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `clientId` | string | yes |  |
+| `visible` | boolean | yes |  |
 
 ### PreviewAccountView
 
@@ -9085,6 +9566,7 @@ Where one person stands on the way to real money.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `clientMessageId` | string | yes |  |
+| `model` | string \| null | no |  |
 | `withdrawDraftIds` | list[string] | no |  |
 
 ### ReleaseRef
@@ -9120,6 +9602,15 @@ A release as the console shows it: never its folder on the PC.
 |-------|------|----------|-------------|
 | `accepted` | boolean | yes |  |
 | `host` | string | yes |  |
+
+### RemoveBlock
+
+Remove a block and every connection to it.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `op` | "remove_block" | yes |  |
 
 ### RequestOutcome
 
@@ -9241,6 +9732,7 @@ A research session: what to look for, on which universe, and budgets that may on
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `confirmation` | string | yes |  |
+| `keep_purged_chats` | boolean | no |  |
 | `reason` | string | yes | Why, kept in the audit log. |
 
 ### RestoreResultView
@@ -9253,6 +9745,8 @@ A research session: what to look for, on which universe, and budgets that may on
 | `halted_portfolios` | list[string] | no |  |
 | `lake_migrations_applied` | list[integer] | yes |  |
 | `next_steps` | list[string] | yes |  |
+| `purged_chats_back` | integer | no |  |
+| `purged_chats_kept` | boolean | no |  |
 | `sessions_ended` | integer | no |  |
 | `state_migrations_applied` | list[integer] | yes |  |
 | `tokens_revoked` | integer | no |  |
@@ -9643,10 +10137,16 @@ Type: "viewer" \| "trader" \| "admin"
 
 ### RuleTemplateView
 
+A starting point, titled by its idea (REQ-FLOW-START-2).
+
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `description` | string | yes |  |
+| `fails` | [Text](#text) | yes |  |
 | `id` | string | yes |  |
+| `idea` | [Text](#text) | yes |  |
+| `name` | [Text](#text) | yes |  |
+| `other_side` | [Text](#text) | yes |  |
 | `spec` | object | yes |  |
 | `title` | string | yes |  |
 
@@ -9686,6 +10186,20 @@ Type: "viewer" \| "trader" \| "admin"
 | `startedAt` | date-time | yes |  |
 | `status` | object \| null | no | The run's last stonks.status value (the true phase). |
 | `usage` | object \| null | no | The run's last stonks.usage value. |
+
+### SavedFlow
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `check` | [FlowCheck](#flowcheck) | yes |  |
+| `document` | [FlowDocument](#flowdocument) | yes |  |
+| `draft_id` | string | yes |  |
+| `format` | "rules" \| "blocks" | yes | `rules` until the first change, then `blocks` for good. |
+| `left_out` | list[string] | yes | Parts of an unfinished version 1 draft that no block can hold. They stay in the draft until the first change. |
+| `notes` | list[[FlowNote](#flownote)] | yes | Show these with the block and beside every result. |
+| `revision` | string | yes | Send it with the next change. |
+| `undo` | list[object] | yes | Edits that take this change back. |
+| `view` | dict[str, [BlockView](#blockview)] | yes | Where each block sits. Never a rule. |
 
 ### SavedMappingRef
 
@@ -10069,6 +10583,46 @@ One self-update decision (REQ-OPS-CD-35, CD-63): after a deploy, or when the dep
 |-------|------|----------|-------------|
 | `signed_out` | integer | yes |  |
 
+### SetFields
+
+Change settings of a block. ``null`` puts a setting back to its default.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `op` | "set_fields" | yes |  |
+| `set` | object | yes |  |
+
+### SetInterval
+
+Change how often the strategy decides, such as ``1d``.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `interval` | string | yes |  |
+| `op` | "set_interval" | yes |  |
+
+### SetText
+
+Change the name, the description or the hypothesis.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `description` | string \| null | no |  |
+| `hypothesis` | string \| null | no |  |
+| `name` | string \| null | no |  |
+| `op` | "set_text" | yes |  |
+
+### SetView
+
+Move, colour or collapse a block. This never changes the strategy. ``null`` puts the block back where the layout would place it.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `op` | "set_view" | yes |  |
+| `view` | [BlockView](#blockview) \| null | yes |  |
+
 ### ShadowDecisionView
 
 | Field | Type | Required | Description |
@@ -10206,6 +10760,7 @@ Implementation shortfall of one order. Costs are positive, in bps of the filled 
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `checks` | [TestCheck](#testcheck) \| null | no |  |
 | `every_bars` | integer | yes |  |
 | `horizons` | list[[HorizonICView](#horizonicview)] | no |  |
 | `ic_estimate` | number \| null | no |  |
@@ -10706,6 +11261,17 @@ How to read the result figures of one strategy.
 | `unavailable` | boolean | no | The figures could not be worked out for this strategy. |
 | `unavailable_detail` | string \| null | no | Why they are unavailable (admins only). |
 
+### StrategyFlow
+
+A registered rule strategy as blocks, to read only.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `check` | [FlowCheck](#flowcheck) | yes |  |
+| `document` | [FlowDocument](#flowdocument) | yes |  |
+| `notes` | list[[FlowNote](#flownote)] | yes | Show these with the block and beside every result. |
+| `strategy_id` | string | yes |  |
+
 ### StrategyMetadataView
 
 The strategy's hypothesis card and capability hooks (BL-26).
@@ -10900,6 +11466,33 @@ What this server lets the Studio do.
 | `max_abs_exposure` | number \| null | no |  |
 | `styles` | list["momentum" \| "size" \| "value" \| "volatility"] | no |  |
 
+### SubjectNoteSourceView
+
+Stonks data a figure in the saved answer was checked against.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | string \| null | yes | ISO UTC time of that data, when known |
+| `key` | string | yes |  |
+| `tool` | string | yes |  |
+
+### SubjectNoteView
+
+A note on a ticker or a playbook, such as an assistant answer saved with Save to journal (CHAT-MSG-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | string \| null | yes | ISO UTC time of the newest data the note rests on |
+| `body` | string | yes | markdown, as the assistant wrote it |
+| `conversation_id` | string \| null | no |  |
+| `created_at` | string | yes |  |
+| `id` | string | yes |  |
+| `message_id` | integer \| null | no |  |
+| `sources` | list[[SubjectNoteSourceView](#subjectnotesourceview)] | yes |  |
+| `subject` | string | yes | the ticker, or the playbook id |
+| `subject_kind` | "ticker" \| "playbook" | yes |  |
+| `subject_name` | string | yes | the ticker, or the playbook's name |
+
 ### SubscribeRequest
 
 | Field | Type | Required | Description |
@@ -10939,6 +11532,15 @@ What this server lets the Studio do.
 | `updated_at` | date-time | yes |  |
 | `weight` | number | yes |  |
 
+### SuggestedOrderStatusView
+
+A suggested order's card status now (CHAT-GENUI-19): the draft's, or once approved its order's.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `draftId` | string | yes |  |
+| `status` | "pending" \| "needs_recheck" \| "approved" \| "rejected" \| "expired" \| "withdrawn" \| "voided" \| "submitted" \| "working" \| "filled" \| "cancelled" | yes |  |
+
 ### SummarizeRequest
 
 Rewind's summaries; no body summarises the oldest half.
@@ -10962,6 +11564,7 @@ Rewind's summaries; no body summarises the oldest half.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `metrics` | dict[str, number \| null] | yes |  |
+| `not_needed` | boolean | no |  |
 | `notes` | string | yes |  |
 | `options` | object | no |  |
 | `passed` | boolean | yes |  |
@@ -11035,7 +11638,7 @@ A sweep over a basket: ``universe`` (tickers) or ``universe_id`` (every member d
 | `start` | date | yes |  |
 | `strategies` | list[string] \| null | no |  |
 | `strict_preflight` | boolean \| null | no |  |
-| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "mc_trades" \| "mcpt" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
+| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "lookahead" \| "mc_trades" \| "mcpt" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
 | `test_options` | dict[str, object] \| null | no |  |
 | `train_ratio` | number | no |  |
 | `tuner` | "grid" \| "optuna" \| "prescreen" \| "random" | no |  |
@@ -11063,15 +11666,19 @@ A sweep over a basket: ``universe`` (tickers) or ``universe_id`` (every member d
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `adjusted_score` | number \| null | no |  |
 | `best_params` | object | no |  |
 | `best_score` | number \| null | no |  |
 | `error` | string \| null | no |  |
 | `n_trials` | integer | no |  |
 | `n_trials_class` | integer | no |  |
+| `rank` | integer \| null | no |  |
+| `raw_rank` | integer \| null | no |  |
 | `run_id` | string | no |  |
 | `strategy` | string | yes |  |
 | `survival` | dict[str, object] | no |  |
 | `ticker` | string \| null | yes |  |
+| `validation` | dict[str, number] | no |  |
 | `verdict` | "pass" \| "fail" \| "error" \| "cancelled" | yes |  |
 
 ### SwitchRequest
@@ -11403,6 +12010,19 @@ A group's money figures in the portfolio's base currency (roadmap 20.5), each or
 | `linked_at` | date-time \| null | no |  |
 | `username` | string \| null | no | The linked chat's @username. |
 
+### TestCheck
+
+What the count says of one result.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asked_end` | date \| null | no |  |
+| `data_changed` | boolean | no |  |
+| `n_checks` | integer | no |  |
+| `n_tries` | integer | no |  |
+| `new_check` | boolean | no |  |
+| `practice_end` | date \| null | no |  |
+
 ### TestNotificationView
 
 What a test notification queued: its feed id and one delivery per enabled channel target (a push device, the webhook, email).
@@ -11418,6 +12038,15 @@ What a test notification queued: its feed id and one delivery per enabled channe
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `deliveries` | integer | yes |  |
+
+### Text
+
+One text in both console languages.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `el` | string | yes |  |
+| `en` | string | yes |  |
 
 ### TickRequest
 
@@ -11840,6 +12469,8 @@ Whether a portfolio trades paper or live money, and through what.
 | `broker` | "simulated" \| "alpaca" \| "ibkr" \| "connection" | yes | simulated (the Stonks ledger), alpaca (the configured account, default portfolio only), ibkr (the IB Gateway that serves the default portfolio) or connection (a linked broker account, synced read-only). |
 | `detail` | string | yes |  |
 | `is_default` | boolean | no | The portfolio reads use when no portfolio_id is sent. |
+| `last_sync_at` | string \| null | no | When its broker connection last synced. Null: no connection. |
+| `last_sync_status` | "ok" \| "partial" \| "error" \| null | no | How that sync ended. Null: no connection or no sync yet. |
 | `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
 | `live_stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | no | Where the portfolio stands on the way to real money. A broker portfolio trades real money only at live_small or live_scale. |
 | `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
@@ -11864,6 +12495,17 @@ Replaces the scope. A null list is no limit.
 | `asset_classes` | list["equity" \| "crypto" \| "commodity" \| "bond"] \| null | yes | The asset classes the portfolio may open. Null is every one. |
 | `markets` | list[string] \| null | yes | The markets it may open, as the code after the dot of a ticker (US in AAPL.US). Null is every one. |
 | `portfolio_id` | string | yes |  |
+
+### TrialCheckView
+
+Which of a draft's names the daily trading run trades (REQ-FLOW-TEST-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `n_names` | integer | yes | The names the rules list, else the ones its newest test used. 0 when it has neither: it then picks from the trading run's own list. |
+| `n_traded_daily` | integer | yes | How many names the daily trading run trades. |
+| `n_untraded` | integer | yes | How many of them the daily trading run does not trade. |
+| `untraded` | list[string] | yes | Up to 5 of those. |
 
 ### TripLineView
 
@@ -11917,28 +12559,35 @@ Trace metadata of one turn: never message text or tool payloads.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `attachmentHashes` | list[string] | no | SHA-256 of each file sent with the turn. |
 | `catalogVersion` | string \| null | no |  |
 | `completionTokens` | integer \| null | no |  |
+| `edited` | boolean | no |  |
 | `errorCode` | string \| null | no |  |
 | `errorDetail` | string \| null | no | Admins only. |
 | `finishedAt` | date-time \| null | no |  |
+| `groundingOutcome` | string \| null | no | ok, flagged, timed_out or no_figures (CHAT-OBS-2). |
 | `kind` | string | yes |  |
 | `loadMs` | integer \| null | no |  |
 | `model` | string | yes |  |
 | `modelCalls` | integer | no |  |
 | `modelDigest` | string \| null | no |  |
 | `outcome` | string \| null | no |  |
+| `prefsVersion` | integer \| null | no | The version of the person's own instructions the turn used. |
 | `promptTokens` | integer \| null | no |  |
 | `promptVersion` | string | yes |  |
+| `regenerated` | boolean | no |  |
 | `skillId` | string \| null | no |  |
 | `skillVersion` | integer \| null | no |  |
 | `startedAt` | date-time | yes |  |
 | `steps` | list[[TraceStepView](#tracestepview)] | no |  |
+| `stopped` | boolean | no |  |
 | `thinking` | boolean | no |  |
 | `tokensPerSecond` | number \| null | no |  |
 | `toolMs` | integer | no |  |
 | `ttftMs` | integer \| null | no |  |
 | `turnId` | string | yes |  |
+| `unverifiedShare` | number \| null | no | Share of the answer's figures no tool returned. |
 
 ### TurnView
 
@@ -11946,17 +12595,24 @@ One recorded turn: the model, the prompt version, every tool call and result, an
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `attachment_hashes` | list[string] | no | SHA-256 of each file sent with the turn. |
+| `catalog_version` | string \| null | no | The tool catalog's version. |
 | `draft_ids` | list[string] | yes |  |
 | `empty_retry` | boolean | no | The answer was empty and was asked for again without thinking. |
 | `finished_at` | date-time \| null | yes |  |
 | `first_answer_seconds` | number \| null | no | Seconds from the turn's start to the first answer token. |
+| `grounding_outcome` | string \| null | no | ok, flagged, timed_out or no_figures. |
 | `id` | string | yes |  |
 | `model` | string | yes |  |
+| `model_digest` | string \| null | no | The model's digest (CHAT-OBS-2). |
 | `model_id` | string \| null | no | The catalog id of the model. |
+| `prefs_version` | integer \| null | no | The version of your own instructions the turn used. |
 | `prompt_version` | string | yes |  |
 | `reasoning` | string | no | The model's thinking, never the answer. |
 | `reasoning_seconds` | number | no |  |
 | `reasoning_tokens` | integer | no | Thinking chunks, about one token each. |
+| `skill_id` | string \| null | no |  |
+| `skill_version` | integer \| null | no |  |
 | `started_at` | date-time | yes |  |
 | `status` | string | yes |  |
 | `steps` | integer | yes |  |

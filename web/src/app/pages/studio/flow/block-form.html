@@ -1,0 +1,227 @@
+@if (block(); as b) {
+  <div class="form-head">
+    <div class="title-line">
+      <h2 class="form-title" id="block-form-title" tabindex="-1">{{ name() }}</h2>
+      <app-block-state [state]="state()" [label]="stateWords()" />
+      @if (closable()) {
+        <button type="button" class="btn btn-compact done" (click)="closed.emit()">
+          {{ 'Close' | t }}
+        </button>
+      }
+    </div>
+    <p class="sentence">{{ sentence() }}</p>
+    @if (kind(); as k) {
+      <p class="about">{{ say(k.sentence) }}</p>
+      @if (k.hindsight) {
+        <p class="hindsight callout" data-tone="warn">{{ say(k.hindsight) }}</p>
+      }
+    } @else {
+      <p class="about">{{ 'Stonks does not know this kind of block any more.' | t }}</p>
+    }
+  </div>
+
+  @if (problems().length) {
+    <ul class="problems" [attr.aria-label]="'To fix in this block' | t">
+      @for (p of problems(); track $index) {
+        <li class="problem" [attr.data-weight]="p.weight">
+          <p class="problem-text">{{ say(p.message) }}</p>
+          @if (p.fix.edits.length) {
+            <button type="button" class="btn btn-compact" (click)="fix(p)">
+              {{ say(p.fix.text) }}
+            </button>
+          } @else {
+            <p class="problem-fix">{{ say(p.fix.text) }}</p>
+          }
+        </li>
+      }
+    </ul>
+  }
+
+  @if (isRule()) {
+    <fieldset class="group">
+      <legend class="group-title">{{ 'Conditions' | t }}</legend>
+      <div class="field">
+        <label for="rule-form">{{ 'It says yes when' | t }}</label>
+        <select id="rule-form" class="input" (change)="setRuleForm($any($event.target).value)">
+          <option value="all" [selected]="rule().form === 'all'">
+            {{ 'All of these are true' | t }}
+          </option>
+          <option value="any" [selected]="rule().form === 'any'">
+            {{ 'Any of these is true' | t }}
+          </option>
+          <option value="not" [selected]="rule().form === 'not'">
+            {{ 'This is not true' | t }}
+          </option>
+        </select>
+      </div>
+      @if (!sides().length) {
+        <p class="hint">
+          {{ 'Add a measure first, such as Price, so a condition has a number to compare.' | t }}
+        </p>
+      }
+      <app-flow-rows
+        [parts]="rule().rows"
+        [sides]="sides()"
+        [single]="rule().form === 'not' && rule().rows.length > 0"
+        [label]="'Conditions' | t"
+        (partsChange)="setRows($event)"
+      />
+    </fieldset>
+  }
+
+  @if (inputs().length) {
+    <fieldset class="group">
+      <legend class="group-title">{{ 'Reads' | t }}</legend>
+      @for (i of inputs(); track i.input.name) {
+        <div class="field">
+          <label [for]="'in-' + i.input.name">
+            {{ say(i.input.label) }}
+            @if (!i.input.required) {
+              <span class="optional">{{ 'optional' | t }}</span>
+            }
+          </label>
+          <select
+            class="input"
+            [id]="'in-' + i.input.name"
+            (change)="connect(i.input.name, $any($event.target).value, say(i.input.label))"
+          >
+            <option value="" [selected]="!i.from">{{ 'Nothing yet' | t }}</option>
+            @for (o of i.options; track o.id) {
+              <option [value]="o.id" [selected]="i.from === o.id">{{ o.label }}</option>
+            }
+          </select>
+        </div>
+      }
+    </fieldset>
+  }
+
+  @if (settings().length) {
+    <fieldset class="group">
+      <legend class="group-title">{{ 'Settings' | t }}</legend>
+      @for (s of settings(); track s.name) {
+        @let id = 'set-' + s.name;
+        @switch (s.type) {
+          @case ('yes_no') {
+            <label class="check">
+              <input
+                type="checkbox"
+                [id]="id"
+                [checked]="current(s) === true"
+                (change)="set(s, $any($event.target).checked)"
+              />
+              <span>{{ say(s.label) }}</span>
+            </label>
+            @if (s.help) {
+              <p class="hint">{{ say(s.help) }}</p>
+            }
+          }
+          @case ('choice') {
+            <div class="field">
+              <label [for]="id">{{ say(s.label) }}</label>
+              <select class="input" [id]="id" (change)="set(s, $any($event.target).value)">
+                @for (c of s.choices ?? []; track c.id) {
+                  <option [value]="c.id" [selected]="current(s) === c.id">{{ say(c.name) }}</option>
+                }
+              </select>
+              @if (s.help) {
+                <p class="hint">{{ say(s.help) }}</p>
+              }
+            </div>
+          }
+          @case ('choices') {
+            <fieldset class="field choices">
+              <legend>{{ say(s.label) }}</legend>
+              <div class="choice-list">
+                @for (c of s.choices ?? []; track c.id) {
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      [checked]="has(s, c.id)"
+                      (change)="setChoices(s, c.id, $any($event.target).checked)"
+                    />
+                    <span>{{ say(c.name) }}</span>
+                  </label>
+                }
+              </div>
+              @if (s.help) {
+                <p class="hint">{{ say(s.help) }}</p>
+              }
+            </fieldset>
+          }
+          @case ('texts') {
+            <div class="field">
+              <label [for]="id">{{ say(s.label) }}</label>
+              <textarea
+                class="input texts"
+                rows="3"
+                autocapitalize="characters"
+                spellcheck="false"
+                [id]="id"
+                [value]="textsShown(s)"
+                (change)="setTexts(s, $any($event.target).value)"
+              ></textarea>
+              @if (s.help) {
+                <p class="hint">{{ say(s.help) }}</p>
+              }
+            </div>
+          }
+          @case ('text') {
+            <div class="field">
+              <label [for]="id">{{ say(s.label) }}</label>
+              @if (s.stamped) {
+                <p class="stamped" [id]="id">{{ words(s) }}</p>
+              } @else {
+                <input
+                  class="input"
+                  [id]="id"
+                  [value]="current(s) ?? ''"
+                  (change)="set(s, $any($event.target).value || null)"
+                />
+              }
+              @if (s.help) {
+                <p class="hint">{{ say(s.help) }}</p>
+              }
+            </div>
+          }
+          @default {
+            <div class="field">
+              <label [for]="id">{{ say(s.label) }}</label>
+              <div class="number">
+                <input
+                  class="input"
+                  type="number"
+                  inputmode="decimal"
+                  [step]="s.type === 'whole' ? 1 : 'any'"
+                  [id]="id"
+                  [attr.aria-describedby]="id + '-help'"
+                  [placeholder]="s.default === null ? ('Not set' | t) : ''"
+                  [value]="shown(s)"
+                  (change)="setNumber(s, $any($event.target).value)"
+                />
+                @if (isShare(s)) {
+                  <span class="unit" aria-hidden="true">%</span>
+                } @else if (s.unit === 'candles') {
+                  <span class="unit">{{ unit() }}</span>
+                }
+              </div>
+              <p class="hint" [id]="id + '-help'">
+                {{ s.help ? say(s.help) : '' }} {{ bounds(s) }}
+                @if (s.default === null && !s.required) {
+                  {{ 'Leave it empty to leave it out.' | t }}
+                }
+              </p>
+            </div>
+          }
+        }
+      }
+    </fieldset>
+  }
+
+  <div class="form-foot">
+    <button type="button" class="btn btn-ghost danger" (click)="remove()">
+      {{ 'Remove this block' | t }}
+    </button>
+  </div>
+} @else {
+  <p class="hint">{{ 'This block is gone. Pick another one.' | t }}</p>
+}

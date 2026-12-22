@@ -82,6 +82,11 @@ export class StatusStore implements StatusPort {
     return s.role === 'viewer' || s.envelope.mode !== 'can_suggest' || s.halts.length > 0;
   });
   readonly isAdmin = computed(() => this.status()?.isAdmin ?? false);
+  /** Writing the journal needs a trader or an admin (CHAT-MSG-10). */
+  readonly canWriteJournal = computed(() => {
+    const role = this.status()?.role;
+    return role === 'trader' || role === 'admin';
+  });
   /** A halt covers you: the chat's mode stays at Research only (spec 5.5). */
   readonly halted = computed(() => (this.status()?.halts?.length ?? 0) > 0);
   /** A model load runs on the server since then (epoch ms): the chat says so (CHAT-STREAM-6). */

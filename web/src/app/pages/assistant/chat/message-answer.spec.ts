@@ -115,6 +115,22 @@ describe('MessageAnswer', () => {
     expect(css).toMatch(/app-message-answer \.answer\s*\{[^}]*overflow-wrap:\s*anywhere/);
   });
 
+  it('CHAT-PHONE-8: a long press on a finished answer opens its actions as a sheet', () => {
+    vi.useFakeTimers();
+    const { f, el } = mount({
+      ...streaming,
+      id: 2,
+      streaming: false,
+      parts: [{ kind: 'text', messageId: 2, text: 'Done.', streaming: false }],
+    });
+    const answer = el.querySelector('.answer') as HTMLElement;
+    answer.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true }));
+    vi.advanceTimersByTime(600);
+    f.detectChanges();
+    expect(el.querySelector('app-message-actions .menu.sheet')).not.toBeNull();
+    vi.useRealTimers();
+  });
+
   it('CHAT-QUEUE-4: a stopped answer keeps its partial text with Stopped and Retry', () => {
     const { el } = mount({
       ...streaming,
