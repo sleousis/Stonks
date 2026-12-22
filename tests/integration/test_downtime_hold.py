@@ -7,11 +7,13 @@ from datetime import UTC, date, datetime
 
 import pytest
 
+from stonks.core.clock import FixedClock
 from stonks.production.hooks import GateContext
 from stonks.production.live.downtime import (
     CONFIRMED_ACTION,
     DowntimeError,
     confirm_hold,
+    describe_changes,
     hold_in_force,
     holds,
     last_time_off,
@@ -34,10 +36,20 @@ def _instance(state, iid, started, beat):
     )
 
 
-def _live(state, pid=PF):
+#: The portfolio moved to real money before the PC went off.
+LIVE_SINCE = datetime(2026, 12, 2, tzinfo=UTC)
+
+
+def _live(state, pid=PF, since=LIVE_SINCE):
     for stage in ("gateway_readonly", "broker_paper", "live_small"):
         change_stage(
-            state, pid, stage, actor="u", reason="r", gate_report={"target": stage, "passed": True}
+            state,
+            pid,
+            stage,
+            actor="u",
+            reason="r",
+            gate_report={"target": stage, "passed": True},
+            clock=FixedClock(since),
         )
 
 
@@ -167,3 +179,103 @@ def test_the_gate_is_found_by_the_registry():
     from stonks.production.hooks import registered_gates
 
     assert "downtime_hold" in {g.name for g in registered_gates()}
+
+
+# ---- a second restart, and every sender of new entries ----------------------------------
+
+
+def _gate(sent=None):
+    from stonks.production.hooks.downtime_hold import DowntimeHoldGate
+
+    return DowntimeHoldGate(publish=(sent if sent is not None else []).append)
+
+
+def test_a_quick_second_restart_does_not_hide_the_time_off(state):
+    """The PC boots, an update restarts Stonks ten minutes later, and only
+    then the daily run comes."""
+    _live(state)
+    _gap(state)
+    _instance(state, "updated", datetime(2026, 12, 15, 21, 40, tzinfo=UTC), NOW)
+    verdict = _gate().check(_ctx(state))
+    assert verdict is not None and verdict.halt == "buys"
+    [hold] = holds(state, PF)
+    assert hold.off_from == OFF and hold.off_until == BACK
+
+
+def test_a_restart_after_the_confirmation_does_not_ask_again(state):
+    _live(state)
+    _gap(state)
+    _gate().check(_ctx(state))
+    [hold] = holds(state, PF)
+    confirm_hold(state, PF, hold.id, actor="user:owner")
+    _instance(state, "updated", datetime(2026, 12, 15, 21, 40, tzinfo=UTC), NOW)
+    assert _gate().check(_ctx(state)) is None
+    assert len(holds(state, PF)) == 1
+
+
+def test_two_times_off_before_the_next_run_are_one_hold(state):
+    _live(state)
+    _gap(state)
+    # on for an hour on Tuesday, off again until Thursday: Wednesday missed too
+    state.execute(
+        "UPDATE scheduler_instances SET heartbeat_at = ? WHERE id = 'after'",
+        [datetime(2026, 12, 15, 13, 0, tzinfo=UTC).isoformat()],
+    )
+    again = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
+    _instance(state, "again", again, again)
+    assert _gate().check(_ctx(state, day=date(2026, 12, 17))) is not None
+    [hold] = holds(state, PF)
+    assert (hold.off_from, hold.off_until) == (OFF, again)
+    assert hold.sessions == 3  # Monday, Tuesday and Wednesday
+
+
+def test_time_off_before_the_book_traded_real_money_does_not_count(state):
+    _gap(state)
+    _live(state, since=datetime(2026, 12, 15, 15, 0, tzinfo=UTC))
+    assert _gate().check(_ctx(state)) is None
+    assert holds(state, PF) == []
+
+
+def test_the_notice_names_five_tickers_at_most_and_no_size_or_price():
+    """REQ-NOTIF-TRADE-7: a push service must not see the holdings."""
+    changes = [
+        {"kind": "fill", "ticker": f"T{i}.US", "side": "sell", "quantity": 41.0, "price": 95.5,
+         "protective": True}
+        for i in range(7)
+    ]  # fmt: skip
+    text = describe_changes([*changes, {"kind": "stop_ended", "ticker": "T0.US", "quantity": 41}])
+    assert sum(f"T{i}.US" in text for i in range(7)) == 5
+    assert "2 more" in text
+    assert "41" not in text and "95.5" not in text
+
+
+def test_the_intraday_engine_holds_new_entries_too(state):
+    from stonks.production.intraday_halts import event_verdict
+
+    _live(state)
+    _gap(state)
+    verdict = event_verdict(state, PF, now=NOW)
+    assert verdict.mode == "buys" and not verdict.cancel_working
+    assert "confirm" in verdict.reasons[0]
+    [hold] = holds(state, PF)
+    confirm_hold(state, PF, hold.id, actor="user:owner")
+    assert event_verdict(state, PF, now=NOW).mode is None
+
+
+def test_the_intraday_engine_holds_new_entries_when_the_time_off_cannot_be_read(state, monkeypatch):
+    from stonks.production import intraday_halts
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("the calendar did not load")
+
+    monkeypatch.setattr(intraday_halts, "real_money_hold", broken)
+    assert intraday_halts.event_verdict(state, PF, now=NOW).mode == "buys"
+
+
+def test_live_options_open_nothing_while_the_hold_is_in_force(state):
+    from stonks.options.live.run import _halt_refusal
+
+    assert _halt_refusal(state, PF, NOW.date()) is None
+    _live(state)
+    _gap(state)
+    assert "confirm" in (_halt_refusal(state, PF, NOW.date()) or "")

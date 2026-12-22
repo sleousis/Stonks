@@ -88,6 +88,7 @@ from stonks.production.fat_finger import (
 from stonks.production.financing import short_account
 from stonks.production.hooks import GateContext, run_gates
 from stonks.production.live.context import LiveContext
+from stonks.production.live.downtime import real_money_hold
 from stonks.production.live.paper_controls import paper_controls
 from stonks.production.manual_history import manual_context
 from stonks.production.manual_stops import sync_manual_stops, working_manual_stop
@@ -396,6 +397,13 @@ def place_manual_order(
         # the leg's id may carry a side token (``#short``): it names the order
         client_id = proposed.client_id
 
+    if not preview:
+        # the gates below write nothing, so time off is put on record here:
+        # its owner can then confirm it at once, not only after the daily run
+        try:
+            real_money_hold(state, book.portfolio_id)
+        except Exception as exc:  # the gate below still holds new entries
+            _log.error("manual.downtime_unread", portfolio_id=book.portfolio_id, error=str(exc))
     verdict = run_gates(
         GateContext(
             state=state,

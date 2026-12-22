@@ -14,7 +14,7 @@ account, what goes wrong in real life:
 A person does the rehearsal (restart the gateway, pull the cable, turn the
 PC off). Afterwards ``stonks live rehearsal record`` (or the API) lets
 Stonks check the outcome itself, and stores one ``live_rehearsals`` row
-(state migration 126) with each check:
+(state migration 129) with each check:
 
 - ``stage``: the portfolio trades at the broker's paper account or above
   (the time-off drill: exactly ``broker_paper``, so the positions are
@@ -37,6 +37,7 @@ from datetime import UTC, date, datetime
 from typing import Any, Literal, get_args
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
+from stonks.core.progress import counted
 from stonks.logging import get_logger
 from stonks.production.live.stages import get_stage, stage_index
 from stonks.store.state import SqliteState
@@ -123,7 +124,7 @@ class Rehearsal:
 
 
 def recorded(state: SqliteState) -> bool:
-    """The state DB carries the table (migration 126)."""
+    """The state DB carries the table (migration 129)."""
     rows = state.sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [TABLE])
     return bool(rows)
 
@@ -180,12 +181,12 @@ def _reconcile_check(
         return RehearsalCheck("reconcile", False, f"the reconcile could not run: {exc}")
     problems: list[str] = []
     if found.unresolved:
-        problems.append(f"{len(found.unresolved)} order(s) still unknown")
+        problems.append(f"{counted(len(found.unresolved), 'order')} still unknown")
     lost = [c for c in found.summary.unknown_orders if c not in found.unresolved]
     if lost:
-        problems.append(f"the broker did not know {len(lost)} open order(s) of the ledger")
+        problems.append(f"the broker did not know {counted(len(lost), 'open order')} of the ledger")
     if found.summary.failed_orders:
-        problems.append(f"{len(found.summary.failed_orders)} order(s) could not be read")
+        problems.append(f"{counted(len(found.summary.failed_orders), 'order')} could not be read")
     if halts_enabled(state):
         drift = [
             h
@@ -229,7 +230,7 @@ def _stop_checks(
         for p in unprotected_positions(state, portfolio_id, settings_for=settings_for, on=today)
         if p.holder != "outside"
     ]
-    positions = RehearsalCheck("positions", True, f"{len(held)} position(s) held")
+    positions = RehearsalCheck("positions", True, f"{counted(len(held), 'position')} held")
     if gaps:
         names = ", ".join(sorted({p.ticker for p in gaps}))
         return [
