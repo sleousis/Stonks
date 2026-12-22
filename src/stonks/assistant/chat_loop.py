@@ -214,6 +214,8 @@ class TurnState:
     ending: str | None = None
     interrupts: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     first_token_at: float | None = None
+    #: Milliseconds from the turn's start to its first token, set when it ends.
+    ttft_ms: int | None = None
     model_calls: int = 0
     prompt_tokens: int = 0
     completion_tokens: int = 0
@@ -827,6 +829,11 @@ class ChatTurn:
         writes = {t for t in ok if (i := self._all_infos.get(t)) is not None and not i.read_only}
         claim = honesty.unbacked_claim(s.text, ok, writes)
         if claim is None:
+            # CHAT-MKT-11: a fill only a booked fill in this turn's data backs
+            results = [p.get("result") for p in s.tool_payloads]
+            if honesty.unconfirmed_fill(s.text, results) is not None:
+                _log.info("assistant.unconfirmed_fill", turn_id=self.input.turn_id)
+                self._text(f"\n\n> {honesty.FILL_NOTE}")
             return False
         s.claims_flagged += 1
         _log.info(
