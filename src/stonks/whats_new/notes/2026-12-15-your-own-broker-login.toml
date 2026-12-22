@@ -1,5 +1,5 @@
 kind = "new"
-link = "/connections"
+link = "/going-live"
 
 [title]
 en = "Use your own Interactive Brokers login"

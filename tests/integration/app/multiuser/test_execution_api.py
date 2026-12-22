@@ -165,8 +165,9 @@ def test_a_broker_portfolio_is_sized_from_the_broker_account(client, settings, p
 
 def _euro_book_holding_dollars(settings, people, rate: float | None) -> str:
     """A EUR portfolio at a broker; UP.US is quoted in USD. ``rate``: USD
-    per EUR known in the lake, ``None`` for no rate at all."""
-    from datetime import date
+    per EUR known in the lake today, ``None`` for no rate at all. An old
+    rate opens nothing at a broker (REQ-EXEC-SAFE-14)."""
+    from datetime import UTC, datetime
 
     import pandas as pd
 
@@ -177,7 +178,7 @@ def _euro_book_holding_dollars(settings, people, rate: float | None) -> str:
     if rate is not None:
         lake.upsert_fx_rates(pd.DataFrame([{
             "base_currency": "EUR", "quote_currency": "USD",
-            "observation_date": date(2026, 1, 2), "rate": rate, "source": "fake",
+            "observation_date": datetime.now(UTC).date(), "rate": rate, "source": "fake",
         }]))  # fmt: skip
     lake.close()
     with SqliteState(settings.state.path) as state:
