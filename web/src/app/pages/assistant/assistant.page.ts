@@ -17,6 +17,7 @@ import { filter, map } from 'rxjs';
 
 import { AssistantConversationsService } from '../../api/assistant-conversations.service';
 import { AssistantPrefsService } from '../../api/assistant-prefs.service';
+import { AssistantChatService } from '../../api/assistant-chat.service';
 import { AssistantService } from '../../api/assistant.service';
 import { SessionService } from '../../core/auth/session.service';
 import { errorMessage } from '../../core/http/api-error';
@@ -53,6 +54,9 @@ import { EmptyChat } from './shell/empty-chat';
 import { EnvelopeSheet, haltScope } from './shell/envelope-sheet';
 import { type ChipRemoval, type ChipSheet, HeaderChips } from './shell/header-chips';
 import { KeyboardViewport } from './shell/keyboard-viewport';
+import { PresenceReporter } from './shell/presence';
+import { hasShareParams, mergeShared, sharedText } from './shell/share-target';
+import { DraftStore } from './chat/draft-store';
 import type { ChatSummary, Prefs, SearchHit, Starter } from './shell/models';
 import { NotSetUp } from './shell/not-set-up';
 import { PanelSheet } from './shell/panel-sheet';
@@ -141,10 +145,16 @@ export class AssistantPage {
   protected readonly skillMenu = inject(SkillMenuState);
   private readonly attachments = inject(AttachmentStore);
   private readonly keyboard = inject(KeyboardViewport);
+  private readonly drafts = inject(DraftStore);
   private readonly sheets = inject(SheetStack);
   private readonly api = inject(AssistantService);
   private readonly conversations = inject(AssistantConversationsService);
   private readonly prefsApi = inject(AssistantPrefsService);
+  private readonly chatApi = inject(AssistantChatService);
+  /** Says when this tab is in sight, for answer-ready notices (CHAT-PHONE-10). */
+  private readonly presence = new PresenceReporter((id, visible) =>
+    this.chatApi.setPresence(id, visible),
+  );
   private readonly session = inject(SessionService);
   private readonly portfolios = inject(PortfolioContextService);
   private readonly toasts = inject(ToastService);
@@ -259,6 +269,7 @@ export class AssistantPage {
   protected readonly remoteText = copy.remoteModel;
 
   constructor() {
+    this.takeShare();
     this.status.start();
     void this.models.start();
     void this.list.load();
@@ -305,13 +316,31 @@ export class AssistantPage {
     const el = this.host.nativeElement as HTMLElement;
     el.addEventListener('focusin', onFocus);
     queueMicrotask(() => this.keyboard.attach(el));
+    this.presence.attach();
     inject(DestroyRef).onDestroy(() => {
+      this.presence.detach();
       this.doc.removeEventListener('keydown', onKey, true);
       this.doc.removeEventListener('touchstart', onTouchStart);
       this.doc.removeEventListener('touchend', onTouchEnd);
       el.removeEventListener('focusin', onFocus);
       this.keyboard.detach();
     });
+  }
+
+  /**
+   * Text or a link shared from another app (CHAT-PHONE-12) goes into the new
+   * chat's draft under any unsent text. Nothing is sent: the person reads it
+   * and presses Send. The share params leave the URL so a reload adds nothing.
+   */
+  private takeShare(): void {
+    const params = this.tree().queryParams;
+    if (!hasShareParams(params)) return;
+    const shared = sharedText(params);
+    if (shared) {
+      const d = this.drafts.load('new');
+      this.drafts.saveNow('new', { ...d, text: mergeShared(d.text, shared) });
+    }
+    void this.router.navigate(['/assistant'], { replaceUrl: true });
   }
 
   protected fetchOpenAgain(): void {

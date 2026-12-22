@@ -344,7 +344,11 @@ class DecisionStep:
 
         kept, dropped = gate_orders(orders, portfolio.positions, state_for)
         flat = flatten_orders(
-            portfolio.positions, state_for, portfolio_id=book.portfolio_id, prices=self._marks
+            portfolio.positions,
+            state_for,
+            portfolio_id=book.portfolio_id,
+            prices=self._marks,
+            market_minutes=rules.flatten_market_minutes,
         )
         if not flat:
             return kept, dropped, []
