@@ -4,6 +4,8 @@ no test reaches a time server."""
 from __future__ import annotations
 
 import struct
+import threading
+import time
 from datetime import UTC, datetime
 
 import pytest
@@ -85,6 +87,27 @@ def test_the_default_source_is_asked_once_per_cache_window(monkeypatch):
     for at in (0.0, 10.0, 299.0, 400.0):
         assert read_clock("time.test", monotonic=lambda at=at: at).offset == 0.1
     assert asked == ["time.test", "time.test"]  # at 0 and again at 400
+
+
+def test_a_name_lookup_that_hangs_never_holds_the_health_run(monkeypatch):
+    """An offline PC can wait half a minute for the name lookup, which the
+    socket's own timeout does not cover."""
+    release = threading.Event()
+
+    def stuck(server: str) -> float:
+        release.wait(30)
+        return 0.0
+
+    monkeypatch.setattr(clock_check, "clock_offset", stuck)
+    monkeypatch.setattr(clock_check, "_cache", {})
+    monkeypatch.setattr(clock_check, "ANSWER_SECONDS", 0.05)
+    started = time.monotonic()
+    try:
+        reading = read_clock("time.test")
+    finally:
+        release.set()
+    assert time.monotonic() - started < 5
+    assert reading == ClockReading(offset=None, problem="the time server did not answer")
 
 
 def test_a_failing_source_is_a_reading_with_a_problem():

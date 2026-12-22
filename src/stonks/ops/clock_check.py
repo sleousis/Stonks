@@ -31,6 +31,7 @@ from stonks.logging import get_logger
 _log = get_logger("stonks.ops.clock_check")
 
 __all__ = [
+    "ANSWER_SECONDS",
     "CACHE_SECONDS",
     "ClockReading",
     "SntpSource",
@@ -42,6 +43,9 @@ __all__ = [
 
 #: How long one answer from the time server is reused.
 CACHE_SECONDS = 300.0
+#: The longest a health run waits for the time server. The socket has its
+#: own timeout, but a name lookup on a PC that is offline has none.
+ANSWER_SECONDS = 3.0
 #: Seconds between 1900-01-01 (NTP) and 1970-01-01 (Unix).
 _NTP_EPOCH = 2_208_988_800
 
@@ -122,7 +126,7 @@ def read_clock(
         cached = _cache.get(server)
         if cached is not None and monotonic() - cached[0] < CACHE_SECONDS:
             return cached[1]
-    reading = _ask(lambda: clock_offset(server))
+    reading = _ask_within(ANSWER_SECONDS, lambda: clock_offset(server))
     with _cache_lock:
         _cache[server] = (monotonic(), reading)
     return reading
@@ -134,6 +138,21 @@ def _ask(fn: Callable[[], float]) -> ClockReading:
     except Exception as exc:
         _log.info("clock_check.unanswered", error=f"{type(exc).__name__}: {exc}")
         return ClockReading(offset=None, problem="the time server did not answer")
+
+
+def _ask_within(seconds: float, fn: Callable[[], float]) -> ClockReading:
+    """:func:`_ask`, but no answer after ``seconds`` is no answer. The
+    question goes on alone on its daemon thread, which holds nothing."""
+    answers: list[ClockReading] = []
+    thread = threading.Thread(
+        target=lambda: answers.append(_ask(fn)), name="stonks-clock-question", daemon=True
+    )
+    thread.start()
+    thread.join(seconds)
+    if answers:
+        return answers[0]
+    _log.info("clock_check.unanswered", error=f"no answer within {seconds:g} s")
+    return ClockReading(offset=None, problem="the time server did not answer")
 
 
 def start_clock_check(server: str, max_skew_seconds: float) -> threading.Thread | None:
