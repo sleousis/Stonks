@@ -3,9 +3,10 @@ REQ-EXEC-DOWN-8): your own portfolios only, the owner confirms."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from stonks.accounts import PortfolioRepository, Scope
+from stonks.core.clock import FixedClock
 from stonks.production.live.stages import change_stage
 from stonks.store.state import SqliteState
 
@@ -18,6 +19,7 @@ def _portfolio(settings, person: dict, *stages: str) -> str:
             change_stage(
                 state, pid, stage, actor="t", reason="setup",
                 gate_report={"target": stage, "passed": True},
+                clock=FixedClock(datetime(2026, 12, 2, tzinfo=UTC)),  # before any time off
             )  # fmt: skip
     return pid
 
