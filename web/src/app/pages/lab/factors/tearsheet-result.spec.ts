@@ -51,6 +51,24 @@ describe('FactorTearsheetResult', () => {
     expect(el.textContent).toContain('mom_12_1: higher is better.');
   });
 
+  it('says where the buckets ended, and dashes the bottom one (REQ-QUAL-A11Y-4)', async () => {
+    await render({
+      ...TEARSHEET,
+      quantile_curves: {
+        dates: ['2026-01-02', '2026-01-03'],
+        series: [
+          [0, -0.02],
+          [0, 0.05],
+        ],
+        spread: [0, 0.07],
+      },
+    });
+    const text = el.querySelector('app-time-series-chart')!.textContent!;
+    expect(text).toContain('The top bucket ended the window at +5.00%, the bottom one at -2.00%.');
+    expect(text).toContain('Top minus bottom ended the window at +7.00%.');
+    expect(engine.last?.map((s) => !!s.dashed)).toEqual([true, false, false]);
+  });
+
   it('lists IC per horizon in order, with the empty mark for missing figures', async () => {
     await render(TEARSHEET);
     const rows = [...section('IC per horizon').querySelectorAll('tbody tr')].map(

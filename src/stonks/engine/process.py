@@ -87,6 +87,7 @@ from stonks.engine.session_end import (
     open_engine_orders,
 )
 from stonks.engine.sessions import (
+    FLATTEN_STRATEGY_ID,
     NO_HALTS,
     HaltTable,
     SessionRulebook,
@@ -726,6 +727,7 @@ class EngineProcess:
         """The decision's orders the halts in force let through: trip the
         order burst halt first (the rate cap dropped an opening order), then
         read the halts again and gate."""
+        from stonks.production.demotions import demoted_in_portfolio
         from stonks.production.intraday_halts import (
             event_verdict,
             gate_event_orders,
@@ -758,6 +760,8 @@ class EngineProcess:
                 self._verdicts[book.id] = verdict
         orders = list(decision.orders)
         stopped = stopped_strategies(self.state, (book.portfolio_id,))
+        # REQ-EXEC-X-11: nor does one moved back to On trial, in a paper book
+        stopped |= demoted_in_portfolio(self.state, book.portfolio_id)
         if stopped and orders:
             # PORT5: a strategy stopped in this portfolio opens nothing
             orders, dropped = gate_stopped(orders, stopped)
@@ -802,6 +806,7 @@ class EngineProcess:
                 lambda t, rb=rulebook: rb.state(at, t, asset_class=classes.get(t)),
                 portfolio_id=book.portfolio_id,
                 prices=marks,
+                market_minutes=rules.flatten_market_minutes,
             )
             if orders:
                 orders = [
@@ -816,7 +821,14 @@ class EngineProcess:
         router = self._routers[decision.book_id]
         orders = []
         owners: dict[str, str] = {}
-        for order in self._gate_halts(decision):
+        attempt: Callable[[Order], Order | None] | None = getattr(router, "flatten_attempt", None)
+        for gated in self._gate_halts(decision):
+            order: Order | None = gated
+            if gated.strategy_id == FLATTEN_STRATEGY_ID and attempt is not None:
+                # an unfilled or refused flatten is re-priced and sent again
+                order = attempt(gated)
+            if order is None:
+                continue
             self._owner[order.client_id] = order.strategy_id
             if order.strategy_id is not None and order.strategy_id not in self._registered:
                 # orders.strategy_id references the registry: a catalog
@@ -1090,6 +1102,7 @@ def build_engine(
     """An :class:`EngineProcess` from ``[engine]``. One strategy set is
     shared by every book (each book trades its own listed strategies)."""
     from stonks.engine.book_checks import (
+        book_risk,
         check_day_trading,
         check_delayed_quotes,
         check_sleeves,
@@ -1113,13 +1126,18 @@ def build_engine(
     books: list[EngineBook] = []
     for b in cfg.books:
         weights = {n: 1.0 / len(b.strategies) for n in b.strategies}
+        # ``[production.risk]`` (the caps and the intraday rules,
+        # ``[production.risk.rules.intraday_*]``, 21.3.2) tightened by the
+        # owner's, the portfolio's and each follow's limits, as the daily run
+        risk, risk_overrides = book_risk(
+            state, b.portfolio_id, b.strategies, settings.production.risk
+        )
         spec = StepBook(
             id=b.id,
             portfolio_id=b.portfolio_id,
             construction=b.construction,
-            # ``[production.risk]``: the caps and the intraday rules
-            # (``[production.risk.rules.intraday_*]``, 21.3.2)
-            risk=settings.production.risk,
+            risk=risk,
+            risk_overrides=risk_overrides,
             strategy_weights=weights,
             sessions=b.sessions,
             tickers=sleeves.get(b.portfolio_id) or (frozenset(b.tickers) if b.tickers else None),

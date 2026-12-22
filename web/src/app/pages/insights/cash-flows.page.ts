@@ -20,6 +20,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { ExportButton } from '../../shared/ui/export-button';
+import { privateText } from '../../core/privacy/amounts';
 import { WriteError } from '../../shared/ui/figure-notes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { NoBook, bookState } from '../../shared/ui/no-book';
@@ -104,6 +105,7 @@ function rateText(rate: number): string {
 
     @if (book() === 'none') {
       <app-no-book
+        importCsv
         [message]="'Deposits and withdrawals show here once you have a portfolio.' | t"
       />
     } @else {
@@ -168,6 +170,8 @@ function rateText(rate: number): string {
                     | t
                 }}
               </p>
+            } @else if (!canManage()) {
+              <app-permission-note permission="portfolio.manage" />
             } @else {
               <form class="form-grid" (submit)="$event.preventDefault(); record()" novalidate>
                 @if (insights.error(); as err) {
@@ -408,7 +412,12 @@ export class CashFlowsPage {
     {
       key: 'source',
       label: msg('From'),
-      value: (f) => (f.source === 'broker' ? t('Broker sync') : t('Recorded here')),
+      value: (f) =>
+        f.source === 'broker'
+          ? t('Broker sync')
+          : f.source === 'plan'
+            ? t('Your regular plan')
+            : t('Recorded here'),
     },
     {
       key: 'correct',
@@ -423,16 +432,16 @@ export class CashFlowsPage {
       label: msg('Note'),
       priority: 3,
       group: msg('Note'),
-      value: (f) => f.note ?? '',
+      value: (f) => privateText(f.note ?? ''),
     },
   ];
   protected readonly flowKey = (f: CashFlowView) =>
     f.id != null ? `r${f.id}` : `b${f.flow_date}${f.kind}${f.amount}`;
 
-  /** A recorded flow not corrected yet; a broker's come from the sync. */
+  /** A recorded flow (typed or made by a plan) not corrected yet; a broker's come from the sync. */
   protected readonly canReverse = (f: CashFlowView) =>
     f.id != null &&
-    f.source === 'manual' &&
+    f.source !== 'broker' &&
     f.reverses_id == null &&
     f.reversed_by == null &&
     !this.isBroker() &&

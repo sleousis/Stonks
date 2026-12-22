@@ -10,6 +10,7 @@ import { type ChatMessage, type ChatState, initialState, newMessage } from './ch
 import { COPY } from './copy';
 import { LiveClock } from './live-clock';
 import { MessageAnswer } from './message-answer';
+import { order } from './testing';
 import { activeLanguage } from '../../../core/i18n/language';
 
 function mount(m: ChatMessage, now = 0) {
@@ -90,6 +91,44 @@ describe('MessageAnswer', () => {
     }).el;
     expect(done.querySelectorAll('div.open').length).toBe(0);
     expect(done.querySelector('.answer')?.getAttribute('aria-busy')).toBe('false');
+  });
+
+  it('CHAT-A11Y-11: answer text takes its direction from its words, code blocks stay ltr, long words wrap', () => {
+    const { el } = mount({
+      ...streaming,
+      id: 2,
+      streaming: false,
+      parts: [
+        {
+          kind: 'text',
+          messageId: 2,
+          text: 'مرحبا https://example.com/' + 'a'.repeat(120) + '\n\n```\nx = 1\n```',
+          streaming: false,
+        },
+      ],
+    });
+    expect(el.querySelector('app-markdown.text')?.getAttribute('dir')).toBe('auto');
+    expect(el.querySelector('pre')?.getAttribute('dir')).toBe('ltr');
+    const css = Array.from(document.querySelectorAll('style'))
+      .map((s) => s.textContent ?? '')
+      .join('\n');
+    expect(css).toMatch(/app-message-answer \.answer\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  });
+
+  it('CHAT-PHONE-8: a long press on a finished answer opens its actions as a sheet', () => {
+    vi.useFakeTimers();
+    const { f, el } = mount({
+      ...streaming,
+      id: 2,
+      streaming: false,
+      parts: [{ kind: 'text', messageId: 2, text: 'Done.', streaming: false }],
+    });
+    const answer = el.querySelector('.answer') as HTMLElement;
+    answer.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true }));
+    vi.advanceTimersByTime(600);
+    f.detectChanges();
+    expect(el.querySelector('app-message-actions .menu.sheet')).not.toBeNull();
+    vi.useRealTimers();
   });
 
   it('CHAT-QUEUE-4: a stopped answer keeps its partial text with Stopped and Retry', () => {
@@ -259,5 +298,42 @@ describe('MessageAnswer', () => {
     expect(spy.mock.calls.length).toBe(calls);
     expect(el.querySelector('app-status-line .fig')!.textContent).toBe('5.0 s');
     spy.mockRestore();
+  });
+
+  it('CHAT-GENUI-10: Re-check price on a draft card reaches the chat as recheckOrder', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideFakeChart(),
+        { provide: ANNOUNCER, useValue: { announce: vi.fn() } },
+      ],
+    });
+    const f = TestBed.createComponent(MessageAnswer);
+    const m = newMessage({
+      key: 'r:9',
+      role: 'assistant',
+      id: 9,
+      streaming: false,
+      parts: [{ kind: 'tools', ids: ['call_o'] }],
+    });
+    const row = {
+      id: 'call_o',
+      name: 'draft_order',
+      args: '{}',
+      result: null,
+      meta: null,
+      startedAt: 0,
+      endedAt: 1,
+      widgets: [],
+      orderIds: ['drf_1'],
+    };
+    f.componentRef.setInput('message', m);
+    f.componentRef.setInput('tools', { call_o: row });
+    f.componentRef.setInput('orders', { drf_1: order({ status: 'needs_recheck' }) });
+    f.detectChanges();
+    const spy = vi.fn();
+    f.componentInstance.recheckOrder.subscribe(spy);
+    (f.nativeElement.querySelector('[data-recheck]') as HTMLButtonElement).click();
+    expect(spy).toHaveBeenCalledWith('drf_1');
   });
 });

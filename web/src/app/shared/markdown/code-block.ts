@@ -36,7 +36,9 @@ export function whenIdle(cb: () => void): () => void {
  * A fenced code block in an answer (CHAT-MSG-2, CHAT-MSG-4, CHAT-PHONE-2,
  * CHAT-A11Y-9). Plain text first; once the fence closes it is highlighted
  * when the browser is idle. Copy stays disabled until the fence closes.
- * The body scrolls sideways inside itself and is a focusable, named region.
+ * The body scrolls sideways inside itself and is a focusable, named group:
+ * not a region, since two code blocks of one language would be two landmarks
+ * with one name (axe landmark-unique).
  */
 @Component({
   selector: 'app-code-block',
@@ -58,7 +60,7 @@ export function whenIdle(cb: () => void): () => void {
     <pre
       class="body"
       tabindex="0"
-      role="region"
+      role="group"
       dir="ltr"
       [attr.aria-label]="'Code, {language}' | t: { language: label() }"
     ><code [class]="codeClass()">@if (highlighted(); as html) {<span [innerHTML]="html"></span>} @else {<span>{{ text() }}</span>}</code></pre>
@@ -139,16 +141,21 @@ export function whenIdle(cb: () => void): () => void {
   `,
 })
 export class CodeBlock {
-  readonly lang = input('');
+  /**
+   * The fence's language, as written ("python", "json"). Not named `lang`:
+   * that is the HTML attribute for a human language, and "json" there fails
+   * axe valid-lang (CHAT-A11Y-7).
+   */
+  readonly language = input('');
   readonly text = input.required<string>();
   readonly closed = input(true);
 
   private readonly announcer = inject(ANNOUNCER);
   protected readonly copied = signal(false);
   protected readonly highlighted = signal<string | null>(null);
-  protected readonly label = computed(() => this.lang().trim() || 'text');
+  protected readonly label = computed(() => this.language().trim() || 'text');
   protected readonly codeClass = computed(() =>
-    this.lang() ? `language-${this.lang().replace(/[^\w-]/g, '')}` : '',
+    this.language() ? `language-${this.language().replace(/[^\w-]/g, '')}` : '',
   );
   private timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -157,7 +164,7 @@ export class CodeBlock {
     effect(() => {
       const closed = this.closed();
       const text = this.text();
-      const lang = this.lang();
+      const lang = this.language();
       cancel?.();
       this.highlighted.set(null);
       if (!closed) return;

@@ -23,7 +23,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.options.risk import OptionRiskView, portfolio_greeks, position_greeks
-from stonks.production.rules import RiskContext, register_rule
+from stonks.production.rules import Breach, RiskContext, register_rule
 from stonks.production.rules._options import (
     OptionRiskRule,
     Unit,
@@ -68,7 +68,7 @@ class OptionGreekLimits(OptionRiskRule):
         ctx: RiskContext,
         view: OptionRiskView,
         settings: Any,
-    ) -> str | None:
+    ) -> Breach | None:
         s: OptionGreekLimitsSettings = settings
         value = equity(ctx)
         after = dict(book)
@@ -78,14 +78,18 @@ class OptionGreekLimits(OptionRiskRule):
         after_g, unknown = portfolio_greeks(after, view)
         missing = sorted(touched & set(unknown))
         if missing:
-            return f"Greeks unknown for {', '.join(missing)}"
+            return Breach(f"Greeks unknown for {', '.join(missing)}")
         for limit_name, attr in _BOOK.items():
             limit = getattr(s, limit_name)
             if limit is None:
                 continue
             new, old = abs(getattr(after_g, attr)), abs(getattr(before_g, attr))
             if new > limit * value and new > old + 1e-9:
-                return f"book {attr} {new:.2f} over {limit:.2%} of equity {value:.2f}"
+                return Breach(
+                    f"book {attr} {new:.2f} over {limit:.2%} of equity {value:.2f}",
+                    limit=limit * value,
+                    observed=new,
+                )
         for instrument in sorted(touched):
             qty_after = after.get(instrument, 0.0)
             pg = position_greeks(instrument, qty_after, view)
@@ -100,5 +104,9 @@ class OptionGreekLimits(OptionRiskRule):
                     continue
                 new_v, old_v = abs(getattr(pg, attr)), abs(getattr(old, attr))
                 if new_v > limit * value and new_v > old_v + 1e-9:
-                    return f"{instrument} {attr} {new_v:.2f} over {limit:.2%} of equity {value:.2f}"
+                    return Breach(
+                        f"{instrument} {attr} {new_v:.2f} over {limit:.2%} of equity {value:.2f}",
+                        limit=limit * value,
+                        observed=new_v,
+                    )
         return None

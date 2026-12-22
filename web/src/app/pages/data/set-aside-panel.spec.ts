@@ -1,6 +1,6 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 
 import type { QuarantinedBarView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
@@ -99,5 +99,28 @@ describe('SetAsidePanel (REQ-DATA-QUAL-11)', () => {
     await settle();
     expect(el.textContent).toContain('No prices set aside');
     expect(el.querySelector('#aside-reason')).toBeNull();
+  });
+});
+
+describe('SetAsidePanel opened from a chat link (CHAT-GRND-17)', () => {
+  it('lists the prices set aside for the ticker the link names', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        ...provideApi(),
+        provideHttpClientTesting(),
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap({ aside: 'acme.us' }) } },
+        },
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    TestBed.createComponent(SetAsidePanel).detectChanges();
+    const req = await nextRequest(http, PATH);
+    const q = new URL(req.request.urlWithParams, 'http://x').searchParams;
+    expect(q.get('ticker')).toBe('ACME.US');
+    req.flush(page([]));
+    http.verify();
   });
 });

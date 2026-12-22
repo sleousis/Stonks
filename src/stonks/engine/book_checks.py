@@ -23,16 +23,25 @@ of 2026-12-06).
 
 All raise :class:`EngineBookError` with a plain sentence. The checks read
 the state DB only.
+
+- **The same limits as the daily run** (:func:`book_risk`). An engine book
+  is sized with its portfolio's limits built the way ``load_tick_plan``
+  builds them (``BookSpec.for_portfolio``): the global caps tightened by
+  the owner's and the portfolio's, and each followed strategy's own on top.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Mapping, Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from stonks.logging import get_logger
 from stonks.production.rules._account_settings import AccountRulesSettings
 from stonks.store.state import SqliteState
+
+if TYPE_CHECKING:
+    from stonks.config import RiskPolicy
 
 _log = get_logger("stonks.engine.book_checks")
 
@@ -188,3 +197,37 @@ def engine_sleeves(engine: Any) -> dict[str, frozenset[str]]:
     if not getattr(engine, "enabled", False):
         return {}
     return {b.portfolio_id: frozenset(b.tickers) for b in engine.books if b.tickers}
+
+
+def book_risk(
+    state: SqliteState, portfolio_id: str, strategies: Iterable[str], base: RiskPolicy
+) -> tuple[RiskPolicy, dict[str, RiskPolicy]]:
+    """``(the book's risk, each strategy's risk)`` for an engine book of
+    ``portfolio_id`` trading ``strategies``: ``base`` tightened by the
+    owner's and the portfolio's limits, and a strategy the portfolio
+    follows tightened again by that follow's own. A portfolio the state DB
+    does not have keeps ``base``."""
+    from stonks.accounts.book import BookSpec
+    from stonks.accounts.models import Portfolio, Subscription
+
+    rows = state.sql(
+        "SELECT p.*, u.risk_policy_json AS owner_risk_json FROM portfolios p"
+        " LEFT JOIN users u ON u.id = p.owner_id WHERE p.id = ?",
+        [portfolio_id],
+    )
+    if not rows:
+        return base, {}
+    portfolio = Portfolio.from_row(rows[0])
+    subs = [
+        Subscription.from_row(r)
+        for r in state.sql("SELECT * FROM subscriptions WHERE portfolio_id = ?", [portfolio_id])
+    ]
+    spec = BookSpec.for_portfolio(
+        portfolio,
+        subs,
+        global_risk=base,
+        default_initial_cash=0.0,
+        owner_risk=json.loads(rows[0]["owner_risk_json"] or "{}") or None,
+    )
+    names = set(strategies)
+    return spec.risk, {k: v for k, v in spec.risk_overrides.items() if k in names}
