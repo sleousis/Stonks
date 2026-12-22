@@ -8593,6 +8593,7 @@
   "Broker link up": "Σύνδεση με τον χρηματιστή ενεργή",
   "Broker link up in submit windows": "Σύνδεση με τον χρηματιστή ενεργή στα παράθυρα αποστολής",
   "Algos tried in paper": "Αλγόριθμοι που δοκιμάστηκαν στο εικονικό",
+  "Pre-open prices from the broker": "Τιμές πριν το άνοιγμα από τον χρηματιστή",
   "Could not load the stored option chains": "Δεν ήταν δυνατή η φόρτωση των αποθηκευμένων αλυσίδων δικαιωμάτων",
   "Stored option chains": "Αποθηκευμένες αλυσίδες δικαιωμάτων",
   "Sizes are estimates before compression. A retention setting can keep only the latest days.": "Τα μεγέθη είναι εκτιμήσεις πριν από τη συμπίεση. Μια ρύθμιση διατήρησης μπορεί να κρατά μόνο τις πιο πρόσφατες ημέρες.",

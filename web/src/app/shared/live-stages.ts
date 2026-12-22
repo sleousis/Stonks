@@ -126,6 +126,7 @@ const CHECK_LABELS: Record<string, string> = {
   top_stage: msg('Top stage'),
   uptime: msg('Broker link up in submit windows'),
   algos_in_paper: msg('Algos tried in paper'),
+  preopen_quotes: msg('Pre-open prices from the broker'),
 };
 
 export function checkLabel(name: string): string {
