@@ -120,17 +120,22 @@ class AppContext:
             self._effective = None
 
     def _with_overrides(self) -> Settings:
-        from stonks.config_overrides import apply_overrides, load_override_values
+        from stonks.config_overrides import (
+            apply_overrides,
+            load_override_values,
+            with_stored_gateways,
+        )
 
         try:
             values = load_override_values(self._base.state.path)
+            base = with_stored_gateways(self._base)
         except Exception:  # a locked or broken state file never takes the app down
             _log.warning("app.context.overrides_unreadable", exc_info=True)
             return self._effective or self._base
         if not values:
             self._override_problems = {}
-            return self._base
-        effective, problems = apply_overrides(self._base, values)
+            return base
+        effective, problems = apply_overrides(base, values)
         if problems and problems != self._override_problems:
             _log.warning("app.context.overrides_skipped", keys=sorted(problems))
         self._override_problems = problems

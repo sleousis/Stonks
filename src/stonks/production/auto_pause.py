@@ -204,7 +204,12 @@ def _notify_owner(state: SqliteState, portfolio_id: str, reason: str, as_of: dat
         body=body,
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"auto_paused:{portfolio_id}:{reason.split(':', 1)[0]}:{as_of.isoformat()}",
-        deep_link="/",  # My strategies on Today, where a follow resumes
+        # its runbook section, else My strategies on Today, where a follow resumes
+        deep_link="/help/runbooks#drift"
+        if reason.startswith(BROKER_DRIFT)
+        else "/"
+        if reason.startswith(STRATEGY_NOT_ACTIVE)
+        else "/help/runbooks#broker-outage",
         portfolio_id=portfolio_id,
     )
     try:

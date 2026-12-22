@@ -10,6 +10,7 @@ import {
 import { RouterLink } from '@angular/router';
 
 import { InsightsService } from '../../api/insights.service';
+import { BrokerSyncNote } from '../../shared/ui/broker-sync-note';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { LookThroughPanel } from './look-through';
 import type {
@@ -129,6 +130,7 @@ const SHADES = [
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     GuardedSection,
+    BrokerSyncNote,
     BookStamp,
     TranslatePipe,
     RouterLink,
@@ -174,6 +176,14 @@ export class InsightsPage {
   protected readonly lookThroughFor = computed(() =>
     this.book() === 'ready' ? (this.portfolioCtx.selectedId() ?? 'default') : null,
   );
+  /** How fresh the broker figures of the shown portfolio are (REQ-EXEC-CONN-12). */
+  protected readonly brokerSync = computed(() => this.portfolioCtx.current()?.broker_sync);
+
+  protected syncedBroker(): void {
+    void this.portfolioCtx.load(true);
+    this.auto.refresh();
+  }
+
   protected readonly insights = resource({
     params: () => this.bookParams(),
     loader: () => this.insightsApi.get(),
