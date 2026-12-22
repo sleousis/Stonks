@@ -37,6 +37,7 @@ from stonks.production.live.gates import (
     GateReport,
     drill_check,
     gate_days,
+    rehearsal_checks,
 )
 from stonks.production.live.settings import StageGateSettings
 from stonks.production.live.stages import STAGES, LiveStage, stage_index
@@ -59,6 +60,7 @@ PATH_KEYS: tuple[str, ...] = (
     "stage_broker_paper",
     "broker_paper_sessions",
     "kill_switch_drill",
+    "rehearsals",
     "allocation",
     "stage_live_small",
 )
@@ -136,6 +138,7 @@ def real_money_path(
         _stage_item("broker_paper", here, report),
         _paper_sessions(state, portfolio_id, settings, here),
         _drill(drill_check(state, portfolio_id, today, settings.drill_max_age_days), past_paper),
+        _rehearsals(rehearsal_checks(state, portfolio_id, today, settings), past_paper),
         _allocation(facts.allocation_set),
         _stage_item(LIVE, here, report),
     ]
@@ -343,6 +346,30 @@ def _drill(check: GateCheck, passed_gate: bool) -> PathItem:
         "admin",
         value=check.value,
         required=check.required,
+    )
+
+
+def _rehearsals(checks: Sequence[GateCheck], passed_gate: bool) -> PathItem:
+    """The rehearsals of design section 1 and the time-off drill
+    (REQ-EXEC-STAGE-7, REQ-EXEC-DOWN-8)."""
+    from stonks.production.live.rehearsals import KIND_TITLES
+
+    title = "Rehearsals"
+    left = [c for c in checks if c.passed is not True]
+    if passed_gate or not left:
+        return PathItem(
+            "rehearsals", title, "done", "Every rehearsal passed at the broker.", None, None
+        )
+    names = ", ".join(KIND_TITLES[c.name.removeprefix("rehearsal_")] for c in left)
+    return PathItem(
+        "rehearsals",
+        title,
+        "waiting",
+        f"Still to rehearse at the broker's paper account: {names}.",
+        "Your admin rehearses each one, then records it (stonks live rehearsal record).",
+        "admin",
+        value=len(checks) - len(left),
+        required=len(checks),
     )
 
 

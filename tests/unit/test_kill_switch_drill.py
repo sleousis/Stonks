@@ -151,3 +151,32 @@ def test_report_to_dict(state):
     data = drill(state, SimulatedWorkingBroker()).to_dict()
     assert data["passed"] is True
     assert [s["name"] for s in data["steps"]] == STEPS
+
+
+def test_the_drill_measures_how_fast_the_cancels_go_out(state):
+    """REQ-EXEC-BRK-17: from the request to stop until every cancel is sent."""
+    from stonks.production.drills import engage_global_kill
+
+    clock = FakeClock()
+    broker = SimulatedWorkingBroker()
+    real = engage_global_kill(broker)
+
+    def slow_engage(s: SqliteState) -> int:
+        clock.now += 0.4  # the gateway takes its time
+        return real(s)
+
+    report = run_kill_switch_drill(
+        state, broker, engage=slow_engage, clock=clock, sleep=clock.sleep
+    )
+    assert report.passed
+    assert report.cancel_sent_seconds == pytest.approx(0.4)
+    assert report.to_dict()["cancel_sent_seconds"] == pytest.approx(0.4)
+
+
+def test_no_send_time_when_the_cancel_never_went_out(state):
+    def halt_only(s: SqliteState) -> int:
+        halt, _ = trip_halt(s, "kill", reason="drill", actor="test", scope="global", halt="all")
+        return halt.id
+
+    report = drill(state, SimulatedWorkingBroker(), engage=halt_only, cancel_timeout=1.0)
+    assert report.cancel_sent_seconds is None

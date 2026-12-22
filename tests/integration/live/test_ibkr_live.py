@@ -141,6 +141,39 @@ def test_live_order_ref_max_length_is_measured(client, broker, record_property):
     assert measured >= broker.order_settings.order_ref_max_length, results
 
 
+#: Far limit orders the cancel send measurement places and cancels.
+CANCEL_PROBES = 10
+
+
+def test_live_cancel_send_time_through_the_gateway(client, broker, record_property):
+    """REQ-EXEC-BRK-17: how long a cancel takes to go out through the
+    gateway, at the 95th percentile, against 1 s. Recorded and warned
+    about, never failed (owner decision EXEC11)."""
+    import warnings
+
+    import numpy as np
+
+    from stonks.production.drills import CANCEL_SEND_TARGET_SECONDS
+
+    times: list[float] = []
+    for _ in range(CANCEL_PROBES):
+        cid = f"live-cx-{uuid.uuid4().hex[:12]}"
+        order = Order(client_id=cid, ticker="AAPL.US", side="buy", quantity=1,
+                      order_type="limit", limit_price=1.0, time_in_force="day")  # fmt: skip
+        broker.place_order(order)
+        time.sleep(0.5)
+        start = time.perf_counter()
+        broker.cancel_order(cid)
+        times.append(time.perf_counter() - start)
+    p95 = float(np.percentile(times, 95))
+    record_property("cancel_send_seconds", times)
+    record_property("cancel_send_p95", p95)
+    get_logger("tests.ibkr_live").info("ibkr.cancel_send", p95=p95, times=times)
+    if p95 > CANCEL_SEND_TARGET_SECONDS:
+        warnings.warn(f"cancel send p95 {p95:.3f}s is over {CANCEL_SEND_TARGET_SECONDS:g}s",
+                      stacklevel=1)  # fmt: skip
+
+
 def test_live_account_reports_its_margin_type(client, broker, record_property):
     """Record which account value names the margin type (roadmap 19.13). A
     margin profile is refused unless it reads ``margin``. The tags are

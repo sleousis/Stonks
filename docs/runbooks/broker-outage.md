@@ -73,6 +73,8 @@ Use this when the console says "Can't reach Stonks" and trading must stop now. T
    | eToro | Portfolio, then Orders: cancel each pending order. |
 
    Menu names change. Look for the list of open orders. It is right when that list is empty.
+
+   An empty list also means no protective stops. If the PC stays off for more than a day, put them back by hand: see [When the PC is off for days](#when-the-pc-is-off-for-days).
 2. **Stop Stonks from sending more.** Stonks can be out of reach for you and still run. If you can reach the server, stop the app and the gateway, so nothing new goes out:
 
    ```bash
@@ -89,3 +91,43 @@ Use this when the console says "Can't reach Stonks" and trading must stop now. T
 The Stop trading sheet and the Stop and resume page both link to this part. The link opens on GitHub, so it works while Stonks is down. Keep a copy or a bookmark on your phone.
 
 Stonks never sends an order again on its own after a lost connection. A press that did not reach it changed nothing. The console asks Stonks what became of the press once it can, and says whether it went through.
+
+## When the PC is off for days
+
+Use this before a trip, a repair or a power cut that keeps the PC off for more than a day while a real-money portfolio holds positions. With protective stops on, each position Stonks opened has one good till cancelled stop at the broker. The broker keeps it working while the PC is off. These steps check that, and place a stop by hand where one is missing.
+
+A stop limits how long a loss runs. It does not protect against a gap: a price that opens far below the stop sells at the open price.
+
+### See which positions have a stop
+
+The Portfolios page lists every real-money position with no stop the broker confirmed. Look at it before the PC goes off. At the broker:
+
+- **IBKR Mobile:** open Portfolio for the positions, then Orders. A stop shows as type STP, side SELL for a long (BUY for a short), with time in force GTC.
+- **Client Portal (web):** Portfolio, then the Orders panel. Filter on working orders.
+- **Trader Workstation:** the Activity or Orders window. Working stops show in the Orders tab.
+
+Each position should have one stop whose quantity is the whole position. Each Stonks order carries an order reference: the Stonks order id, or `stk-` and a code when the id is long. That tells them apart from your own orders.
+
+### Place a stop by hand
+
+1. Open the position and choose Sell (Buy to cover a short).
+2. Order type: Stop. Quantity: the whole position.
+3. Stop price: the level you accept as the worst exit. Your choice, Stonks gives no advice on it.
+4. Time in force: GTC (good till cancelled), so it stays working on the following days.
+5. Send it and check it shows as working (Submitted, not Pending).
+
+### When the PC is back
+
+- Stonks books the fills that happened meanwhile, from the broker, before it decides anything (REQ-EXEC-DOWN-5).
+- If Stonks was off for at least one full trading session, a real-money portfolio sends its sales but holds new buys. The Portfolios page shows what changed meanwhile. Read it and press **I have read it, buy again** to let new buys go out. `stonks live downtime <portfolio>` shows the same from the shell.
+- A stop you placed by hand is your own order. Stonks does not count it as drift and does not cancel it. Cancel it at the broker once Stonks has placed its own stop again, or keep it if you prefer.
+
+### Rehearse it first
+
+Before the first real-money stage, and once a year after, turn the PC off for a full session while a broker paper portfolio holds positions with stops. When it is back, run:
+
+```bash
+uv run stonks live rehearsal record <portfolio> --kind downtime
+```
+
+It checks that every position kept its stop at the broker and that the books match. The gate to real money asks for a passing one from the last 365 days.

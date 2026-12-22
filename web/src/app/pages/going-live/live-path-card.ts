@@ -35,6 +35,7 @@ const PATH_TITLES: Record<string, string> = {
   stage_broker_paper: msg('Broker paper stage'),
   broker_paper_sessions: msg('Broker paper sessions'),
   kill_switch_drill: msg('Stop trading tested'),
+  rehearsals: msg('Rehearsals'),
   allocation: msg('Allocation'),
   stage_live_small: msg('Real money stage (small)'),
 };
