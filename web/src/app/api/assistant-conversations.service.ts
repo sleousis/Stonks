@@ -30,9 +30,11 @@ export function toSummary(v: ConversationView): ChatSummary {
     archived: v.archived ?? false,
     skillId: v.skill && !v.skill.deleted ? v.skill.id : null,
     skillName: v.skill && !v.skill.deleted ? v.skill.name : null,
+    skillDeleted: !!v.skill?.deleted,
     portfolioId: v.portfolio?.id ?? null,
     portfolioName: v.portfolio?.name ?? null,
     portfolioLive: v.portfolio?.stamp === 'LIVE',
+    portfolioGone: v.portfolio?.gone ?? false,
     running: v.running ?? false,
     pendingOrders: v.pendingOrders ?? 0,
     sharedCase: false,
@@ -145,6 +147,7 @@ export class AssistantConversationsService {
       snippet: h.snippet,
       matchStart: h.matchStart,
       matchEnd: h.matchEnd,
+      query: h.snippet.slice(h.matchStart, h.matchEnd).trim() || q.trim(),
     }));
   }
 

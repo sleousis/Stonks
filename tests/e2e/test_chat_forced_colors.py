@@ -1,10 +1,8 @@
 """CHAT-A11Y-17 in the real browser: with forced colours on (Windows High
 Contrast), the focus ring, the PAPER stamp on a drafted order, the Stop
-button and the context meter keep a shape or words, not only a colour.
-
-Source markers, unverified marks and failed checks are checked in the
-component specs: the chat sends no per-figure grounding yet (CHAT-GRND-1)
-and the fake order passes its checks.
+button, the context meter, the source markers and unverified marks of a
+grounded answer and a failed check on a suggested order keep a shape or
+words, not only a colour.
 """
 
 from __future__ import annotations
@@ -21,6 +19,7 @@ from tests.e2e.achat import (
     box,
     open_chat,
     person,
+    script,
     send,
     send_button,
     stop,
@@ -99,16 +98,93 @@ def test_focus_ring_and_stop_keep_their_shape(browse, stack, viewport):
         expect(meter.first).to_have_attribute("aria-label", re.compile(r"\d+% used"))
 
 
-def test_paper_stamp_keeps_its_dashes_and_words(browse, stack, viewport):
-    """A drafted order's PAPER stamp is a dashed frame with the word PAPER."""
-    visit = browse(person(stack, viewport, "forced-draft"))
+def _paper_book(visit, name: str) -> str:
     resp = visit.api(
         "POST",
         "/api/portfolios",
-        data=json.dumps({"name": "Forced paper book", "initial_cash": 10000}),
+        data=json.dumps({"name": name, "initial_cash": 10000}),
         headers={"Content-Type": "application/json"},
     )
     assert resp.ok, resp.text()
+    return str(resp.json()["id"])
+
+
+def test_figure_marks_keep_a_glyph_and_a_line(browse, stack, viewport):
+    """A figure a tool returned keeps its source dot, and a figure that
+    matches nothing keeps its dotted line and its question mark."""
+    visit = browse(person(stack, viewport, "forced-figs"))
+    pid = _paper_book(visit, "Forced figures book")
+    mark = script(
+        stack,
+        viewport,
+        "forced-figs",
+        [
+            {"tools": [{"name": "get_portfolio", "args": {"portfolio_id": pid}}], "pause": 0},
+            {"text": "You hold 10,000 in cash. You made 3 trades in 17 days.", "pause": 0},
+        ],
+    )
+    page = open_chat(visit)
+    _forced(page)
+    send(page, f"How is my book? {mark}")
+    wait_idle(page)
+    answer = answers(page).last
+    source = answer.locator(".fig-src").first
+    expect(source).to_be_visible(timeout=15_000)
+    expect(source).to_have_text("\u2022")
+    expect(source).to_have_attribute("aria-label", re.compile(r"\w"))
+    flagged = answer.locator(".fig:not(.fig-verified):not(.fig-pending)").first
+    expect(flagged).to_be_visible()
+    expect(flagged.locator(".fig-flag")).to_have_text("?")
+    line = flagged.evaluate(
+        "(el) => [getComputedStyle(el).textDecorationLine, getComputedStyle(el).textDecorationStyle]"
+    )
+    assert line[0] == "underline" and line[1] in ("dotted", "wavy"), line
+
+
+def test_failed_check_keeps_its_mark_and_edge(browse, stack, viewport):
+    """A suggested order that fails a check shows a cross and a solid edge."""
+    visit = browse(person(stack, viewport, "forced-fail"))
+    pid = _paper_book(visit, "Forced failed book")
+    order = {
+        "portfolio_id": pid,
+        "ticker": "AAA.US",
+        "side": "sell",
+        "quantity": 1,
+        "reason": "Asked in the chat",
+        "retry_key": f"e2e-forced-fail-{viewport}",
+    }
+    mark = script(
+        stack,
+        viewport,
+        "forced-fail",
+        [
+            # a suggested order takes only an instrument a search returned (CHAT-SAFE-4)
+            {"tools": [{"name": "search_instruments", "args": {"q": "AAA.US"}}], "pause": 0},
+            {"tools": [{"name": "draft_order", "args": order}], "pause": 0},
+            {"text": "The draft waits for you in Approvals.", "pause": 0},
+        ],
+    )
+    page = open_chat(visit)
+    _forced(page)
+    send(page, f"Sell one Alpha Arcs {mark}")
+    ask = page.locator("app-confirm-card section[role='group']")
+    expect(ask).to_be_visible(timeout=20_000)
+    ask.get_by_role("button").first.click()
+    wait_idle(page)
+    failed = page.locator("app-suggested-order-card .failed").first
+    expect(failed).to_be_visible(timeout=15_000)
+    expect(failed.locator(".mark")).to_have_text("\u2715")
+    expect(failed.locator("[data-failed-check]")).not_to_be_empty()
+    style, width = _style(
+        page, "app-suggested-order-card .failed", "border-left-style,border-left-width"
+    )
+    assert style == "solid" and width not in ("0px", ""), (style, width)
+
+
+def test_paper_stamp_keeps_its_dashes_and_words(browse, stack, viewport):
+    """A drafted order's PAPER stamp is a dashed frame with the word PAPER."""
+    visit = browse(person(stack, viewport, "forced-draft"))
+    _paper_book(visit, "Forced paper book")
     page = open_chat(visit)
     _forced(page)
     send(page, "Draft a buy of one Alpha Arcs [[scenario:suggest_order]]")

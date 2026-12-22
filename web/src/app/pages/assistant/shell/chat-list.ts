@@ -14,6 +14,7 @@ import {
 import { AssistantConversationsService } from '../../../api/assistant-conversations.service';
 import { errorMessage } from '../../../core/http/api-error';
 import { ToastService } from '../../../core/notify/toast.service';
+import { ConnectivityService } from '../../../core/pwa/connectivity.service';
 import { saveFile } from '../../../shared/ui/export-button';
 import { Sheet } from '../../../shared/ui/sheet';
 import { ChatListStore } from './chat-list-store';
@@ -235,13 +236,28 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
                             'Actions for {title}' | t: { title: c.title || ('Untitled chat' | t) }
                           "
                         >
-                          <button type="button" class="btn btn-compact" (click)="startRename(c)">
+                          <button
+                            type="button"
+                            class="btn btn-compact"
+                            [disabled]="offline()"
+                            (click)="startRename(c)"
+                          >
                             {{ 'Rename' | t }}
                           </button>
-                          <button type="button" class="btn btn-compact" (click)="pin(c)">
+                          <button
+                            type="button"
+                            class="btn btn-compact"
+                            [disabled]="offline()"
+                            (click)="pin(c)"
+                          >
                             {{ c.pinned ? ('Unpin' | t) : ('Pin' | t) }}
                           </button>
-                          <button type="button" class="btn btn-compact" (click)="archive(c)">
+                          <button
+                            type="button"
+                            class="btn btn-compact"
+                            [disabled]="offline()"
+                            (click)="archive(c)"
+                          >
                             {{ 'Archive' | t }}
                           </button>
                           <button type="button" class="btn btn-compact" (click)="export(c)">
@@ -250,10 +266,14 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
                           <button
                             type="button"
                             class="btn btn-compact btn-danger"
+                            [disabled]="offline()"
                             (click)="remove(c)"
                           >
                             {{ 'Delete' | t }}
                           </button>
+                          @if (offline()) {
+                            <p class="acts-off">{{ copyOffline }}</p>
+                          }
                         </div>
                       }
                     }
@@ -399,6 +419,10 @@ export class ChatList {
   private readonly api = inject(AssistantConversationsService);
   private readonly toasts = inject(ToastService);
   private readonly doc = inject(DOCUMENT);
+  /** Offline the list is read-only: changes wait for the connection (CHAT-PHONE-17). */
+  private readonly net = inject(ConnectivityService, { optional: true });
+  protected readonly offline = computed(() => !(this.net?.online() ?? true));
+  protected readonly copyOffline = COPY['C-OFF-READ'];
 
   readonly currentId = input<string | null>(null);
   readonly timeZone = input(personZone());

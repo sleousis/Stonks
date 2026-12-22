@@ -42,7 +42,7 @@ The `model_retrain` job runs every Saturday at 06:00 UTC on all three scheduler 
 2. fits on the last `lookback_days` up to the day before the fire date, in a process of its own. The version's `train_end` is that last day;
 3. saves the fit as a candidate. An older candidate is replaced.
 
-A strategy fitted within `min_days_between_fits` days is skipped, so a re-run does nothing. `force` refits anyway. Nothing trades yet.
+A strategy fitted within `min_days_between_fits` days is skipped, so a re-run does nothing. A strategy whose candidate is still on trial is skipped too: until the candidate's test book has `swap.min_days` days, a weekly fit would throw it away before the swap check could pass. A trial whose book never fills ends after `max_trial_days` calendar days. `force` refits anyway. Nothing trades yet.
 
 Three rules keep a retrain bounded:
 
@@ -120,6 +120,7 @@ statuses = ["active", "shadow"]
 min_days_between_fits = 5
 fit_timeout_seconds = 1800  # a fit past this is stopped and fails with "timed out"
 max_missing_share = 0.0     # share of tickers without bars a refit may go on with
+max_trial_days = 90         # a candidate whose test book never fills is refit after this
 
 [lifecycle.swap]
 min_days = 20

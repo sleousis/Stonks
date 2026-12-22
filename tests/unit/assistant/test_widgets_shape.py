@@ -17,7 +17,10 @@ def test_shapers_are_discovered_with_fallbacks_last():
 def test_bars_become_a_price_chart_with_its_caption():
     result = {
         "ticker": "AAPL.US",
-        "bars": [{"date": f"2026-01-{d:02d}", "close": 100 + d} for d in range(1, 31)],
+        "bars": [
+            {"date": f"2026-01-{d:02d}", "close": 100 + d, "adj_close": 100 + d}
+            for d in range(1, 31)
+        ],
     }
     w = widgets.shape(
         "get_bars", {"ticker": "AAPL.US", "interval": "1d"}, result, tool_call_id="c", rows=5
@@ -282,3 +285,19 @@ def test_a_partial_list_tells_the_model_it_is_partial(tmp_path):
     second = model.requests[1][0]
     tool_text = " ".join(str(m.content) for m in second if m.role == "tool")
     assert "20 of 312" in tool_text and "partial" in tool_text
+
+
+def test_backtest_and_forecast_results_carry_their_label():
+    """CHAT-GRND-11: a backtest widget says "backtest, not a promise" and a
+    forecast widget "model forecast", whatever shaper drew it."""
+    runs = [{"id": f"r{i}", "sharpe": 1.0 + i / 10} for i in range(3)]
+    for tool in ("list_draft_backtests", "list_ledger_runs", "run_options_backtest"):
+        w = widgets.shape(tool, {}, {"items": runs}, tool_call_id="c", rows=5)
+        assert w is not None and w["caption"]["label"] == "backtest", tool
+    fc = [{"date": "2027-01-04", "value": 1.2}, {"date": "2027-01-05", "value": 1.3}]
+    w = widgets.shape("get_vol_forecast", {}, {"rows": fc}, tool_call_id="c", rows=5)
+    assert w is not None and w["caption"]["label"] == "model_forecast"
+    w = widgets.shape("get_insights", {}, {"forecast": True, "rows": fc}, tool_call_id="c", rows=5)
+    assert w is not None and w["caption"]["label"] == "model_forecast"
+    plain = widgets.shape("list_fills", {}, {"items": runs}, tool_call_id="c", rows=5)
+    assert plain is not None and "caption" not in plain

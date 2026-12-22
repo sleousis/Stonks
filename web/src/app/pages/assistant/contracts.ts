@@ -72,6 +72,8 @@ export interface StatusPort {
   modelLoadingSince?: Signal<number | null>;
   /** Trading is stopped (a halt covers you): the chat stays at Research only (C-ENV-6). */
   halted?: Signal<boolean>;
+  /** You may write the journal (not a viewer): Save to journal shows (CHAT-MSG-10). */
+  canWriteJournal?: Signal<boolean>;
 }
 
 export interface SkillPort {
@@ -180,6 +182,7 @@ export const ANNOUNCER = new InjectionToken<SimpleAnnouncer>('ANNOUNCER', {
  *       [conversationId]="id | null"          // null = new chat, stored on first send
  *       [draftKey]="id ?? 'new'"
  *       [focusMessageId]="number | null"      // open at a message (search hit, Approvals link)
+ *       [focusQuery]="string | null"          // a search hit's words, marked in that message
  *       (conversationCreated)="onCreated($event: string)"
  *       (titleChanged)="...($event: string)">
  *     <ng-container stkEmptyState>...</ng-container>      // empty chat content

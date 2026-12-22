@@ -29,9 +29,74 @@ export function figureLabel(f: Figure, timeZone: string): string {
       return COPY['C-GRND-11'];
     case 'mixed_currency':
       return f.reason ?? t('Not added up: different currencies.');
+    case 'memory':
+      return COPY['C-GRND-14'];
     default:
       return COPY['C-GRND-4-name'];
   }
+}
+
+/** Figures plus dates and events from model memory, marked the same way (CHAT-GRND-10). */
+export function marksOf(g: Grounding): Figure[] {
+  return [
+    ...g.figures,
+    ...g.memoryClaims.map((m) => ({
+      text: m.text,
+      occurrence: m.occurrence,
+      status: 'memory' as const,
+    })),
+  ];
+}
+
+/** A YYYY-MM-DD day as "12 Dec" (a calendar day: no time zone shift). */
+function isoDay(day: string): string {
+  const ms = Date.parse(`${day}T12:00:00Z`);
+  return Number.isNaN(ms) ? day : dayMonth(ms, 'UTC');
+}
+
+/** "Broker data as of 15 Dec, 14:00, last sync 2 h ago." (CHAT-GRND-20). */
+function syncText(at: number, failed: boolean, timeZone: string, now: number): string {
+  const mins = Math.max(1, Math.round((now - at) / 60000));
+  const age =
+    mins < 90 ? t('{n} min ago', { n: mins }) : t('{n} h ago', { n: Math.round(mins / 60) });
+  const time = dayMonth(at, timeZone, 'en-GB', true);
+  return failed ? COPY['C-GRND-21'](time, age) : COPY['C-GRND-13'](time, age);
+}
+
+/**
+ * The lines an answer opens with: mostly unchecked numbers (CHAT-GRND-16),
+ * the past day the answer is about (CHAT-GRND-9), stale prices or an old or
+ * failed broker sync (CHAT-GRND-5, CHAT-GRND-20), and a test that starts
+ * before the model's training cutoff (CHAT-GRND-19).
+ */
+export function openingLines(g: Grounding | null, timeZone: string, now: number): string[] {
+  if (!g) return [];
+  const out: string[] = [];
+  if (g.state === 'checked' && g.mostlyUnverified) out.push(COPY['C-GRND-7']);
+  if (g.asKnownOn) out.push(COPY['C-GRND-16'](isoDay(g.asKnownOn)));
+  if (g.stale?.kind === 'prices')
+    out.push(COPY['C-GRND-6'](isoDay(g.stale.day ?? ''), g.stale.sessions ?? 1));
+  if (g.stale?.kind === 'broker_sync' && g.stale.at)
+    out.push(syncText(g.stale.at, !!g.brokerSync?.failed, timeZone, now));
+  const before = (g.cutoff ?? []).find((c) => !c.after);
+  if (before) out.push(COPY['C-GRND-19'](isoDay(before.cutoff)));
+  return out;
+}
+
+/**
+ * Plain facts under the answer: a fresh broker sync's time (CHAT-GRND-20)
+ * and a test that lies after the model's training cutoff (CHAT-GRND-19).
+ */
+export function quietLines(g: Grounding | null, timeZone: string, now: number): string[] {
+  if (!g) return [];
+  const out: string[] = [];
+  const sync = g.brokerSync;
+  if (sync && !sync.stale && g.stale?.kind !== 'broker_sync')
+    out.push(syncText(sync.at, sync.failed, timeZone, now));
+  const notes = g.cutoff ?? [];
+  if (notes.length && notes.every((c) => c.after))
+    out.push(COPY['C-GRND-12'](isoDay(notes[0].cutoff)));
+  return out;
 }
 
 /** The answer-level state of its figures (shown under the answer). */
@@ -41,8 +106,8 @@ export function groundingNote(
   now: number,
 ): string | null {
   if (g) {
+    // Mostly unchecked numbers open the answer instead (CHAT-GRND-16).
     if (g.state === 'timed_out') return COPY['C-GRND-2'];
-    if (g.mostlyUnverified) return COPY['C-GRND-7'];
     return null;
   }
   if (textEndedAt === null) return null;
@@ -52,6 +117,7 @@ export function groundingNote(
 /** Remove earlier marks so marking is idempotent across re-renders. */
 export function clearMarks(root: HTMLElement): void {
   for (const el of Array.from(root.querySelectorAll(`[${MARK_ATTR}]`))) {
+    // Buttons and the screen-reader note are added nodes: they go entirely.
     if (el.tagName === 'BUTTON' || el.getAttribute(MARK_ATTR) === 'note') {
       el.remove();
       continue;
@@ -84,11 +150,29 @@ function textNodes(root: HTMLElement): Text[] {
  * dotted underline with the reason. Built with DOM nodes, never HTML strings.
  * Returns how many figures were marked.
  */
+export interface FigureActions {
+  /** "Compute it" on a figure not from Stonks data (CHAT-GRND-15). */
+  onCompute?: (f: Figure) => void;
+  /** "See why" on a data-quality mark (CHAT-GRND-17). */
+  onLink?: (link: string) => void;
+}
+
+function actionButton(doc: Document, text: string, run: () => void): HTMLButtonElement {
+  const b = doc.createElement('button');
+  b.type = 'button';
+  b.className = 'fig-act';
+  b.setAttribute(MARK_ATTR, 'act');
+  b.textContent = text;
+  b.addEventListener('click', run);
+  return b;
+}
+
 export function markFigures(
   root: HTMLElement,
   figures: readonly Figure[],
   timeZone: string,
   onSource?: (f: Figure, button: HTMLButtonElement) => void,
+  actions: FigureActions = {},
 ): number {
   clearMarks(root);
   let marked = 0;
@@ -128,6 +212,14 @@ export function markFigures(
             b.addEventListener('click', () =>
               onSource ? onSource(f, b) : toggleNote(span, b, label),
             );
+            if (!verified) {
+              const { onCompute, onLink } = actions;
+              const link = f.link;
+              if (f.status === 'not_from_stonks' && f.computable && onCompute)
+                span.after(actionButton(doc, COPY['C-GRND-17'], () => onCompute(f)));
+              else if (f.status === 'data_quality' && link && onLink)
+                span.after(actionButton(doc, COPY['C-GRND-20'], () => onLink(link)));
+            }
           }
           marked++;
           done = true;
@@ -162,7 +254,7 @@ function toggleNote(mark: HTMLElement, button: HTMLButtonElement, label: string)
 
 /** Styles for marks drawn inside rendered markdown (global, the nodes are not in a template). */
 export const FIGURE_STYLES = `
-  .fig-unverified, .fig-not_from_stonks, .fig-data_quality, .fig-mixed_modes, .fig-mixed_currency {
+  .fig-unverified, .fig-not_from_stonks, .fig-data_quality, .fig-mixed_modes, .fig-mixed_currency, .fig-memory {
     text-decoration: underline dotted var(--warn);
     text-underline-offset: 3px;
   }
@@ -187,6 +279,19 @@ export const FIGURE_STYLES = `
     vertical-align: super;
     cursor: pointer;
   }
+  .fig-act {
+    display: inline;
+    margin: 0 0 0 var(--space-1);
+    padding: 0 var(--space-1);
+    border: var(--border-rule) solid var(--rule);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--accent);
+    font: inherit;
+    font-size: var(--text-xs);
+    line-height: 1.4;
+    cursor: pointer;
+  }
   .fig-flag {
     /* inline-block: the mark's dotted underline does not run under the glyph. */
     display: inline-block;
@@ -206,6 +311,7 @@ export const FIGURE_STYLES = `
     color: var(--muted);
     font-size: var(--text-xs);
   }
+  .fig-act:focus-visible,
   .fig-src:focus-visible,
   .fig-flag:focus-visible {
     outline: 2px solid var(--accent);
@@ -216,6 +322,11 @@ export const FIGURE_STYLES = `
     .fig-flag {
       min-width: 24px;
       height: 24px;
+    }
+    .fig-act {
+      display: inline-block;
+      min-height: 44px;
+      padding: 0 var(--space-2);
     }
   }
 `;

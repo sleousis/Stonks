@@ -292,6 +292,19 @@ _INSIDER_NATURAL_KEY_SQL = """md5(concat_ws(chr(31),
 ))"""
 
 
+# NULL-safe natural key for filed_fact_versions (period_start is NULL for
+# a figure at one instant). MUST stay identical to the comment in
+# migrations_duckdb/033_filed_fact_versions.sql.
+_FILED_FACT_NATURAL_KEY_SQL = """md5(concat_ws(chr(31),
+    COALESCE('v' || issuer_cik, 'n'),
+    COALESCE('v' || concept, 'n'),
+    COALESCE('v' || unit, 'n'),
+    COALESCE('v' || CAST(CAST(period_start AS DATE) AS VARCHAR), 'n'),
+    COALESCE('v' || CAST(CAST(period_end AS DATE) AS VARCHAR), 'n'),
+    COALESCE('v' || accession_number, 'n')
+))"""
+
+
 def _last_per_key(df: pd.DataFrame, keys: tuple[str, ...]) -> pd.DataFrame:
     """Drop rows whose ``keys`` repeat within the batch, keeping the last.
 
@@ -573,6 +586,40 @@ class DuckDBLake:
             con.interrupt()
         except duckdb.Error as exc:  # closed in the meantime
             get_logger("stonks.store.lake").debug("lake.interrupt_failed", error=str(exc))
+
+    def use_bar_store(self, store: DuckDBTableBarStore) -> None:
+        """Keep this lake's bars in ``store``, a table store over this lake
+        (the lab's ``ScratchBarStore``). In-memory lakes only: a lake file
+        records its bar store in ``lake_settings``."""
+        if str(self._path) != ":memory:":
+            raise RuntimeError("use_bar_store is for in-memory lakes only")
+        if getattr(store, "_lake", None) is not self:
+            raise ValueError("the bar store must belong to this lake")
+        self._bars = self._recorded(store)
+
+    def cursor_view(self) -> DuckDBLake:
+        """A new lake object over this lake's database, on its own cursor of
+        this lake's connection. It sees the same tables and bars, keeps its
+        own temporary objects and transaction, and is a new object, so a
+        memo keyed on the lake starts empty. Closing it closes only the
+        cursor. Only for a lake whose bars sit in its own table: the lab's
+        scratch lakes (``stonks.lab.scratch_lake``) hand one to each sample."""
+        if not isinstance(self._bars, DuckDBTableBarStore):
+            raise RuntimeError("cursor_view needs a lake whose bars sit in its own table")
+        view = object.__new__(type(self))
+        view._path = self._path
+        view.read_only = self.read_only
+        view._con = self.con.cursor()
+        try:
+            view._con.execute("SET TimeZone = 'UTC'")
+        except BaseException:
+            view._con.close()
+            raise
+        view._watch = None  # the parent's watch already counts this database
+        view._column_type_cache = {}
+        view._requested_bar_backend = None
+        view._bars = view._recorded(type(self._bars)(view))
+        return view
 
     @property
     def con(self) -> duckdb.DuckDBPyConnection:
@@ -2616,6 +2663,79 @@ class DuckDBLake:
             params,
         ).fetchdf()
         return _dates_to_python(df, ("report_period", "filing_date"))
+
+    _FILED_FACT_COLS = (
+        "ticker",
+        "issuer_cik",
+        "line_item",
+        "concept",
+        "unit",
+        "period_start",
+        "period_end",
+        "fiscal_year",
+        "fiscal_period",
+        "form",
+        "accession_number",
+        "filing_date",
+        "known_at",
+        "known_at_basis",
+        "value",
+        "source",
+    )
+    _FILED_FACT_KEY = (
+        "issuer_cik",
+        "concept",
+        "unit",
+        "period_start",
+        "period_end",
+        "accession_number",
+    )
+
+    def upsert_filed_facts(self, df: pd.DataFrame) -> int:
+        """Store versions of filed statement figures (migration 033), keyed
+        by the figure and the filing that reported it. A re-run of the same
+        filings stores nothing twice. Versions are never deleted."""
+        if df.empty:
+            return 0
+        frame = df.copy()
+        for col in self._FILED_FACT_COLS:
+            if col not in frame.columns:
+                frame[col] = None
+        return self._upsert(
+            frame,
+            table="filed_fact_versions",
+            cols=self._FILED_FACT_COLS,
+            pk=self._FILED_FACT_KEY,
+            natural_key_sql=_FILED_FACT_NATURAL_KEY_SQL,
+        )
+
+    def get_filed_facts(
+        self, tickers: Sequence[str] | None = None, *, line_items: Sequence[str] | None = None
+    ) -> pd.DataFrame:
+        """Stored versions of filed statement figures, oldest known first.
+        ``version`` counts the versions of one figure from 1, the value as
+        first filed. Read it through a
+        :class:`~stonks.store.pit.PointInTimeLake` to see only the versions
+        known at a decision, and :func:`stonks.store.filed_facts.as_filed_values`
+        for the latest known value of each figure."""
+        clauses: list[str] = []
+        params: list[Any] = []
+        if tickers is not None:
+            clauses.append("ticker = ANY(?)")
+            params.append(list(tickers))
+        if line_items is not None:
+            clauses.append("line_item = ANY(?)")
+            params.append(list(line_items))
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        figure = "issuer_cik, concept, unit, period_start, period_end"
+        df = self.con.execute(
+            f"SELECT {', '.join(self._FILED_FACT_COLS)}, CAST(row_number() OVER ("
+            f"PARTITION BY {figure} ORDER BY known_at, accession_number) AS INTEGER) AS version"
+            f" FROM filed_fact_versions{where}"
+            " ORDER BY known_at, accession_number, concept, period_end",
+            params,
+        ).fetchdf()
+        return _dates_to_python(df, ("period_start", "period_end", "filing_date"))
 
     def tickers_by_cusip(self, cusips: Sequence[str]) -> dict[str, str]:
         """``cusip -> instrument id`` for the CUSIPs the lake knows. Where a

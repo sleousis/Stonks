@@ -8,10 +8,11 @@ reads every such row and fails when:
 - a priority is not must, should, could (``goal`` marks a retired row);
 - a status does not start with existing, partial or new;
 - an ``existing`` row cites no path that exists in the repo;
-- the index table in README.md is stale.
+- README.md stores the totals this command prints.
 
-Run ``uv run python -m tools.requirements_check`` to check and print counts,
-and add ``--write-index`` to refresh the README index after changing rows.
+Run ``uv run python -m tools.requirements_check`` to check and print the totals
+per area. They are not kept in git: every PR that finished a row rewrote the
+same lines, so almost every open PR conflicted with the next one merged.
 """
 
 from __future__ import annotations
@@ -29,8 +30,11 @@ RETIRED = "goal"
 STATUSES = ("existing", "partial", "new")
 NO_STATUS = "n/a"
 
-INDEX_START = "<!-- requirements-index:start -->"
-INDEX_END = "<!-- requirements-index:end -->"
+TOTALS_HEADER = (
+    "| Area | Covers | Total | Must | Should | Could | Existing | Partial | New | No status |"
+)
+# The totals table, or a marker of the block that held it until 2026-12-22.
+STORED_TOTALS = re.compile(rf"{re.escape(TOTALS_HEADER)}|<!-- requirements-index:")
 
 # File stem -> area key used in its IDs. Unknown stems use their upper case name.
 AREAS = {
@@ -311,9 +315,9 @@ def _counts_cells(c: Counts) -> Iterable[str]:
     yield from (str(c.status[s]) for s in (*STATUSES, NO_STATUS))
 
 
-def index_table(report: Report) -> str:
+def totals_table(report: Report) -> str:
     lines = [
-        "| Area | Covers | Total | Must | Should | Could | Existing | Partial | New | No status |",
+        TOTALS_HEADER,
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for name, counts in report.counts.items():
@@ -330,51 +334,29 @@ def index_table(report: Report) -> str:
     return "\n".join(lines)
 
 
-def _readme_block(text: str) -> str | None:
-    if INDEX_START not in text or INDEX_END not in text:
-        return None
-    return text.split(INDEX_START, 1)[1].split(INDEX_END, 1)[0].strip()
-
-
 def _check_readme(folder: Path, report: Report) -> None:
     readme = folder / "README.md"
     if not readme.exists():
         return
-    block = _readme_block(readme.read_text(encoding="utf-8"))
-    if block is None:
-        report.errors.append(f"README.md has no index markers {INDEX_START} ... {INDEX_END}")
-    elif block != index_table(report):
-        report.errors.append(
-            "README index is stale: run python -m tools.requirements_check --write-index"
-        )
-
-
-def write_index(folder: Path, report: Report) -> None:
-    readme = folder / "README.md"
-    text = readme.read_text(encoding="utf-8")
-    before, rest = text.split(INDEX_START, 1)
-    after = rest.split(INDEX_END, 1)[1]
-    readme.write_text(
-        f"{before}{INDEX_START}\n{index_table(report)}\n{INDEX_END}{after}", encoding="utf-8"
-    )
+    for number, line in enumerate(readme.read_text(encoding="utf-8").splitlines(), 1):
+        if STORED_TOTALS.match(line):
+            report.errors.append(
+                f"README.md:{number} stores the generated totals, which are only printed now: "
+                "delete the table and its markers (in a merge, take main's README.md)"
+            )
+            return
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument(
-        "--write-index", action="store_true", help="refresh the index table in README.md"
-    )
-    parser.add_argument(
         "--warnings", action="store_true", help="also list cited paths that do not exist"
     )
     args = parser.parse_args(argv)
     folder = args.root / "docs" / "requirements"
     report = check(folder, args.root)
-    if args.write_index:
-        write_index(folder, report)
-        report = check(folder, args.root)
-    print(index_table(report))
+    print(totals_table(report))
     if args.warnings:
         for warning in report.warnings:
             print(f"warning: {warning}")
