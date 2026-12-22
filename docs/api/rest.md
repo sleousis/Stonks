@@ -117,6 +117,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/assistant/search` | Search Messages | sign-in |  | [SearchPage](#searchpage) |
 | GET | `/api/assistant/skills` | List Skills | sign-in |  | list[[SkillView](#skillview)] |
 | POST | `/api/assistant/skills` | Create Skill | `data.read` | [SkillWrite](#skillwrite) | [SkillView](#skillview) |
+| POST | `/api/assistant/skills/dry-run` | Dry Run Skill | `data.read` | [SkillDryRun](#skilldryrun) | [SkillDryRunView](#skilldryrunview) |
 | POST | `/api/assistant/skills/import` | Import Skill | `data.read` | [SkillImport](#skillimport) | [SkillView](#skillview) |
 | GET | `/api/assistant/skills/{skill_id}` | Get Skill | sign-in |  | [SkillView](#skillview) |
 | PUT | `/api/assistant/skills/{skill_id}` | Update Skill | `data.read` | [SkillWrite](#skillwrite) | [SkillView](#skillview) |
@@ -10813,6 +10814,26 @@ What the sign-up page needs before the person types anything.
 |-------|------|----------|-------------|
 | `count` | integer | yes |  |
 
+### SkillDryRun
+
+A skill as the editor holds it, not saved (CHAT-SKILL-14).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `allowedTools` | list[string] \| null | no |  |
+| `conversationId` | string \| null | no | Check against this chat's tools and mode. |
+
+### SkillDryRunView
+
+The tools a skill would offer in a turn now, and why the others are out.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `anyTool` | boolean | yes | True when the skill names no tools. |
+| `notOffered` | list[[SkillToolOutView](#skilltooloutview)] | no | Tools the skill names that a turn would not offer. |
+| `offered` | list[[ToolRefView](#toolrefview)] | yes |  |
+| `researchOnly` | boolean | yes |  |
+
 ### SkillImport
 
 | Field | Type | Required | Description |
@@ -10827,6 +10848,17 @@ What the sign-up page needs before the person types anything.
 | `id` | string | yes |  |
 | `name` | string | yes |  |
 
+### SkillToolOutView
+
+A tool the skill names that a turn would not offer, and why.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `category` | string \| null | no |  |
+| `label` | string | yes |  |
+| `reason` | "never" \| "order_tools_off" \| "category_off" \| "research_only" \| "not_available" \| "unknown" | yes |  |
+| `tool` | string | yes |  |
+
 ### SkillVersionView
 
 | Field | Type | Required | Description |
@@ -10840,13 +10872,16 @@ What the sign-up page needs before the person types anything.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `allowedTools` | list[string] \| null | no |  |
+| `argumentHint` | string \| null | no | What to type after the name in the / menu (CHAT-SKILL-8). |
 | `body` | string \| null | no |  |
 | `deleted` | boolean | no |  |
 | `description` | string | yes |  |
 | `id` | string | yes |  |
 | `name` | string | yes |  |
+| `owner` | string | no | stonks for a built-in, else the owner. |
 | `readOnly` | boolean | yes |  |
 | `source` | "builtin" \| "user" | yes |  |
+| `steps` | list[string] | no | Read tools code runs in order before the model writes (CHAT-SKILL-9). |
 | `updatedAt` | date-time \| null | no |  |
 | `version` | integer | yes |  |
 
