@@ -5,7 +5,7 @@ draft lab run (REQ-STRAT-STUDIO-20) and the audit rows (REQ-STRAT-AUD-1)."""
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -243,7 +243,9 @@ def test_a_copy_of_your_own_tuned_strategy_goes_on_counting_its_checks(studio, s
 
 
 @pytest.mark.lockbox
-def test_a_copy_of_somebody_elses_strategy_keeps_back_their_months(studio, svc):
+def test_a_copy_of_somebody_elses_strategy_keeps_back_their_months(studio, svc, monkeypatch):
+    """A copy a year later opens no month its author's tests keep back."""
+    monkeypatch.setattr("stonks.app.lab_lockbox._today", lambda: date(2026, 1, 15))
     with svc.context.state() as state:
         for user in ("usr_a", "usr_b"):
             state.execute(
@@ -253,18 +255,17 @@ def test_a_copy_of_somebody_elses_strategy_keeps_back_their_months(studio, svc):
             )
     source = studio.create_draft(DraftCreate(name="Trend", spec=TREND), owner_id="usr_a")
     sid = studio.register_draft(source.id).registered_strategy_id
-    with svc.context.state() as state:
-        state.execute(
-            "UPDATE flow_lineages SET practice_end = '2025-01-31' WHERE id = ?",
-            [_lineage(svc, source.id)],
-        )
+    monkeypatch.setattr("stonks.app.lab_lockbox._today", lambda: date(2027, 1, 15))
     copy = studio.draft_from_strategy(sid, owner_id="usr_b")
+    own = studio.create_draft(DraftCreate(name="Own", spec=_slower(TREND, 33)), owner_id="usr_b")
     assert _lineage(svc, copy.id) != _lineage(svc, source.id)
     with svc.context.state() as state:
-        ends = state.sql(
-            "SELECT practice_end FROM flow_lineages WHERE id = ?", [_lineage(svc, copy.id)]
-        )
-    assert ends[0][0] == "2025-01-31"
+        ends = {
+            r["id"]: r["practice_end"]
+            for r in state.sql("SELECT id, practice_end FROM flow_lineages")
+        }
+    assert ends[_lineage(svc, copy.id)] == ends[_lineage(svc, source.id)] == "2025-01-14"
+    assert ends[_lineage(svc, own.id)] == "2026-01-14"
 
 
 def test_a_code_strategy_cannot_start_a_rule_draft(studio, svc):
