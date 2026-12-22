@@ -31,6 +31,10 @@ version, and a swap goes through governance later.
 - A strategy whose newest fit ended within ``min_days_between_fits`` days
   is skipped unless ``force`` is set, so a re-run on the same day does
   nothing.
+- A candidate on trial is not replaced: until its test book has
+  ``swap.min_days`` days the strategy is skipped unless ``force`` is set,
+  so a weekly fit never throws a candidate away before the swap check can
+  pass. A trial older than ``max_trial_days`` ends anyway.
 """
 
 from __future__ import annotations
@@ -52,6 +56,7 @@ from stonks.lab.isolated import TaskFailure, run_isolated
 from stonks.lab.parallel import ParallelSettings, dataset_snapshot, planned_workers
 from stonks.lab.preflight import PreflightError, PreflightReport, run_preflight
 from stonks.lab.universe_data import prepare_dataset
+from stonks.lifecycle.check import trial_days
 from stonks.lifecycle.locks import claim_retrains
 from stonks.lifecycle.settings import ModelLifecycleSettings
 from stonks.logging import get_logger
@@ -180,7 +185,7 @@ def retrain_models(
     outcomes: list[RetrainOutcome] = []
     wanted: list[StrategyHandle] = []
     for handle, named in _targets(registry, settings, strategy_ids):
-        skip = _skip_reason(handle, versions, settings, as_of, force=force, named=named)
+        skip = _skip_reason(state, handle, versions, settings, as_of, force=force, named=named)
         if skip == "":
             continue  # not retrainable and not asked for by name
         if skip is not None:
@@ -259,6 +264,7 @@ def retrain_targets(
 
 
 def _skip_reason(
+    state: SqliteState,
     handle: StrategyHandle,
     versions: ModelVersionRegistry,
     settings: ModelLifecycleSettings,
@@ -287,6 +293,26 @@ def _skip_reason(
     # train_end is the day before the fit's as_of: count days between fits
     if ends and (as_of - max(ends)).days - 1 < settings.min_days_between_fits:
         return f"fitted up to {max(ends).isoformat()} already"
+    return _on_trial(state, versions, handle.id, settings, as_of)
+
+
+def _on_trial(
+    state: SqliteState,
+    versions: ModelVersionRegistry,
+    strategy_id: str,
+    settings: ModelLifecycleSettings,
+    as_of: date,
+) -> str | None:
+    """Why a candidate still on trial keeps this fit from replacing it."""
+    need = settings.swap.min_days
+    for candidate in versions.candidates(strategy_id):
+        # train_end is the day before the fit's as_of
+        end = candidate.train_end
+        if end is not None and (as_of - end).days - 1 >= settings.max_trial_days:
+            continue
+        days = trial_days(state, strategy_id, candidate.version)
+        if days < need:
+            return f"candidate v{candidate.version} is on trial: {days} of {need} test book days"
     return None
 
 

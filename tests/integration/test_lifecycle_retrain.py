@@ -233,3 +233,59 @@ def test_no_data_and_missing_references_fail_the_version(env):
     assert blind.status == "failed" and "[missing_reference_data]" in (blind.detail or "")
     assert "REF.US" in (blind.detail or "")
     assert ModelVersionRegistry.on(registry).get(sid, 1).status == "live"
+
+
+def test_a_candidate_on_trial_is_not_replaced_by_the_weekly_retrain(env, monkeypatch):
+    """REQ-STRAT-MODEL-7: a weekly fit must not throw away a candidate before
+    its test book has had the swap check's ``min_days``."""
+    import stonks.lifecycle.retrain as retrain_mod
+
+    lake, state, registry = env
+    sid = registry.register(MeanFit({"ticker": "UP.US"}), reports=[])
+    _run(env)
+    book_days = {"n": 5}
+    monkeypatch.setattr(retrain_mod, "trial_days", lambda _state, _sid, _version: book_days["n"])
+
+    def weekly(weeks: int):
+        return retrain_models(
+            state, lake, registry, SETTINGS, as_of=AS_OF + timedelta(days=7 * weeks),
+            universe=["UP.US"], actor="test", max_workers=1,
+        )  # fmt: skip
+
+    (outcome,) = weekly(1).outcomes
+    assert outcome.status == "skipped"
+    assert outcome.detail == "candidate v2 is on trial: 5 of 20 test book days"
+    versions = ModelVersionRegistry.on(registry)
+    assert versions.get(sid, 2).status == "candidate"
+
+    # once the trial has its days the next fit may replace it
+    book_days["n"] = 20
+    (after,) = weekly(2).outcomes
+    assert (after.status, after.version) == ("candidate", 3)
+    assert versions.get(sid, 2).status == "rejected"
+
+
+def test_a_stuck_trial_does_not_block_retraining_forever(env, monkeypatch):
+    """P49: a candidate whose book never fills is refit after max_trial_days."""
+    import stonks.lifecycle.retrain as retrain_mod
+
+    lake, state, registry = env
+    sid = registry.register(MeanFit({"ticker": "UP.US"}), reports=[])
+    _run(env)
+    monkeypatch.setattr(retrain_mod, "trial_days", lambda *_: 0)
+    short = SETTINGS.model_copy(update={"max_trial_days": 7})
+    summary = retrain_models(
+        state, lake, registry, short, as_of=AS_OF + timedelta(days=6), universe=["UP.US"],
+        actor="test", max_workers=1,
+    )  # fmt: skip
+    assert [o.status for o in summary.outcomes] == ["skipped"]
+    summary = retrain_models(
+        state, lake, registry, short, as_of=AS_OF + timedelta(days=8), universe=["UP.US"],
+        actor="test", max_workers=1,
+    )  # fmt: skip
+    assert [(o.status, o.version) for o in summary.outcomes] == [("candidate", 3)]
+    assert ModelVersionRegistry.on(registry).get(sid, 2).status == "rejected"
+
+
+def test_the_default_trial_bound_is_ninety_days():
+    assert ModelLifecycleSettings().max_trial_days == 90
