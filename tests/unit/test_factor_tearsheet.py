@@ -201,3 +201,81 @@ def test_to_dict_is_json_safe_and_renders(lake):
     assert "Monthly IC" in page
     small = factor_tearsheet(Oracle(5), lake, _request(TICKERS[:4]), TearSheetOptions())
     assert "n/a" in render_factor_page(small)
+
+
+# ---- REQ-UNIV-FAC-8, REQ-UNIV-XC-4: the sector known on each date --------------------
+
+
+def test_ic_by_sector_uses_the_sector_known_on_each_date(lake):
+    """The Tech names are relabeled Health on 2024-07-01. Dates before that
+    count them as Tech, later dates as Health, and today's label never
+    reaches back (P12)."""
+    tech = [t for i, t in enumerate(TICKERS) if i % 2]
+    rows = [(t, "Tech", "1970-01-01") for t in tech] + [(t, "Health", "2024-07-01") for t in tech]
+    lake.con.executemany(
+        "INSERT INTO instrument_sector_versions (ticker, sector, known_at) VALUES (?, ?, ?)",
+        rows,
+    )
+    try:
+        sheet = factor_tearsheet(
+            Oracle(5), lake, _request(), TearSheetOptions(horizons=(5,), every_bars=5, min_names=3)
+        )
+    finally:
+        lake.con.execute("DELETE FROM instrument_sector_versions")
+    sectors = {g.group: g for g in sheet.ic_by_group["sector"]}
+    assert set(sectors) == {"Tech", "Energy", "Health"}
+    energy, tech_ic, health = sectors["Energy"], sectors["Tech"], sectors["Health"]
+    assert 0 < tech_ic.n_dates < energy.n_dates
+    assert 0 < health.n_dates < energy.n_dates
+    assert tech_ic.n_dates + health.n_dates == energy.n_dates
+    assert health.mean_ic == pytest.approx(1.0)
+
+
+# ---- REQ-UNIV-FAC-9: the spread after the cost model's estimate ------------------------
+
+
+def _costs(half_spread_bps: float, fee_bps: float = 0.0):
+    from stonks.backtest.costs import AssetClassCosts, CostModelSettings
+
+    one = AssetClassCosts(half_spread_bps=half_spread_bps, fee_bps=fee_bps)
+    return CostModelSettings(default=one, asset_classes={"equity": one})
+
+
+def test_the_spread_after_costs_charges_both_legs_turnover(lake):
+    opts = TearSheetOptions(horizons=(5,), every_bars=5)
+    sheet = factor_tearsheet(Oracle(5), lake, _request(), opts, costs=_costs(8.0, 2.0))
+    net = sheet.spread_after_costs
+    assert net is not None
+    assert net.one_way_cost_bps == pytest.approx(10.0)
+    assert net.asset_class == "equity"  # the universe's most common class
+    assert net.period_bars == 5
+    assert 0 < net.long_turnover <= 1 and 0 < net.short_turnover <= 1
+    # each leg sells and buys the share it replaces: two one-way trades
+    expected = 2 * (net.long_turnover + net.short_turnover) * 10.0 / 10_000
+    assert net.cost_mean == pytest.approx(expected)
+    assert net.net_mean == pytest.approx(net.gross_mean - net.cost_mean)
+    assert net.gross_mean > net.net_mean > 0
+    assert net.net_annual == pytest.approx(net.net_mean * net.periods_per_year)
+    assert "Best minus worst bucket after costs" in render_factor_page(sheet)
+
+
+def test_zero_costs_leave_the_spread_and_no_cost_model_shows_none(lake):
+    opts = TearSheetOptions(horizons=(5,), every_bars=5)
+    free = factor_tearsheet(Oracle(5), lake, _request(), opts, costs=_costs(0.0))
+    assert free.spread_after_costs is not None
+    assert free.spread_after_costs.net_mean == pytest.approx(free.spread_after_costs.gross_mean)
+    assert factor_tearsheet(Oracle(5), lake, _request(), opts).spread_after_costs is None
+
+
+def test_the_book_after_costs_follows_the_factor_direction(lake):
+    """A factor where lower is better buys the bottom bucket: its book earns
+    the same gross spread as the oracle, not its negative."""
+
+    class LowIsBest(Oracle):
+        direction = -1
+
+    opts = TearSheetOptions(horizons=(5,), every_bars=5)
+    up = factor_tearsheet(Oracle(5), lake, _request(), opts, costs=_costs(5.0))
+    down = factor_tearsheet(LowIsBest(5, sign=-1), lake, _request(), opts, costs=_costs(5.0))
+    assert up.spread_after_costs is not None and down.spread_after_costs is not None
+    assert down.spread_after_costs.gross_mean == pytest.approx(up.spread_after_costs.gross_mean)

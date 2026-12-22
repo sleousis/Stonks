@@ -116,6 +116,60 @@ describe('FactorTearsheetResult', () => {
     expect(cells[2].classList).toContain('na');
   });
 
+  it('shows the long-short book after the cost of its turnover (REQ-UNIV-FAC-9)', async () => {
+    await render({
+      ...TEARSHEET,
+      spread_after_costs: {
+        period_bars: 5,
+        asset_class: 'equity',
+        one_way_cost_bps: 2.5,
+        long_turnover: 0.25,
+        short_turnover: 0.35,
+        n_periods: 150,
+        gross_mean: 0.008,
+        cost_mean: 0.0003,
+        net_mean: 0.0077,
+        net_t: 2.1,
+        periods_per_year: 50.4,
+        net_annual: 0.388,
+      },
+    });
+    const costs = section('After costs');
+    expect(costs.textContent).toContain('held 5 bars at a time');
+    const facts = [...costs.querySelectorAll('dl > div')].map((d) => d.textContent!.trim());
+    expect(facts[0]).toContain('Before costs');
+    expect(facts[0]).toContain('+0.80%');
+    expect(facts[1]).toContain('-0.03%');
+    expect(facts[2]).toContain('+0.77%');
+    expect(facts[3]).toContain('+38.80%');
+    expect(el.querySelector('.tiles')!.textContent).toContain('+38.80%');
+  });
+
+  it('leaves the cost section out when there is no estimate', async () => {
+    await render(TEARSHEET);
+    expect(() => section('After costs')).toThrow();
+  });
+
+  it('gives the bucket curves as a table, not as colour alone (REQ-UNIV-FAC-19)', async () => {
+    await render(TEARSHEET);
+    const curves = section('Cumulative return per bucket');
+    const rows = [...curves.querySelectorAll('details tbody tr')].map((r) => r.textContent!);
+    expect(rows.length).toBe(4);
+    expect(rows[0]).toContain('Q1 (lowest)');
+    expect(rows[0]).toContain('-1.50%');
+    expect(rows[0]).toContain('-2.00%');
+    expect(rows[2]).toContain('Q3 (highest)');
+    expect(rows[2]).toContain('+3.00%');
+    expect(rows[3]).toContain('Top minus bottom');
+    expect(rows[3]).toContain('+4.60%');
+    expect(section('Monthly IC').textContent).toContain('Each cell shows the IC of its month');
+  });
+
+  it('says the sectors are the ones known on each date (REQ-UNIV-FAC-8)', async () => {
+    await render(TEARSHEET);
+    expect(section('IC by group').textContent).toContain('Sectors are the ones known on each date');
+  });
+
   it('explains a sheet with too little data', async () => {
     await render({
       ...TEARSHEET,
