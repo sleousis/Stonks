@@ -17,10 +17,12 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark books [--count 5000]
     uv run python -m tools.benchmark preview [--positions 100]
     uv run python -m tools.benchmark rules [--count 10]
+    uv run python -m tools.benchmark permutations [--count 10 --samples 20]
     uv run python -m tools.benchmark tick-full
     uv run python -m tools.benchmark reads [--clients 20 --seconds 30]
     uv run python -m tools.benchmark actions [--samples 40 --broker-seconds 0.25]
     uv run python -m tools.benchmark options [--count 200]
+    uv run python -m tools.benchmark startup
 
 Sections:
 
@@ -55,6 +57,9 @@ Sections:
   book and at a fake broker with a simulated what-if (REQ-EXEC-MAN-19).
 - ``rules``: seconds of one backtest of each rule template over N tickers and
   252 daily bars, the best of three (REQ-FLOW-SPEED-1).
+- ``permutations``: seconds per permutation sample of the lab's MCPT
+  (the same scratch lake the vs_random and stress tests use), N tickers by
+  500 daily bars, one process (performance plan row 3).
 - ``tick-full``: one tick of 20 strategies, 50 portfolios and 500 tickers
   (REQ-QUAL-PERF-5).
 - ``reads``: read latency with 20 signed-in people at once
@@ -65,6 +70,10 @@ Sections:
   one expiry of N American contracts from their marks, against a 2 s
   budget (REQ-ADV-OPTPRICE-10). Over budget prints a warning and still
   exits 0 (owner decision ADV12).
+- ``startup``: seconds and resident memory of a fresh interpreter that
+  imports ``stonks.config``, ``stonks.cli`` and ``stonks.api.app``, the best
+  of three, and the heavy libraries each one loads (performance plan rows 4
+  and 15). Over budget prints a warning and still exits 0.
 
 ``tools/benchmark_gate.py`` runs most of these in CI, some of them smaller,
 and compares them with a stored baseline (REQ-OPS-PERF-7, REQ-OPS-PERF-2).
@@ -1027,6 +1036,60 @@ def bench_rules(
     return out
 
 
+def bench_permutations(
+    n_tickers: int = 10,
+    *,
+    days: int = 500,
+    samples: int = 20,
+    keep: Path | None = None,
+) -> dict[str, Any]:
+    """Seconds per MCPT permutation sample in one process: shuffle the bars,
+    swap them into the scratch lake, backtest momentum on the last year.
+    The first sample is timed apart, as it builds the worker's scratch lake."""
+    from stonks.lab.dataset import LabDataset
+    from stonks.lab.survival.permutation import BacktestScore, PermutationScorer
+    from stonks.store.lake import DuckDBLake
+    from stonks.strategies.examples.momentum import Momentum
+
+    names = tickers(n_tickers)
+    span = pd.bdate_range(end=date(2026, 9, 25), periods=days)
+    window = (span[-TRADING_DAYS].date(), span[-1].date())
+    with workdir(keep) as root:
+        seed_lake(root / "lake.duckdb", names, days)
+        lake = DuckDBLake(root / "lake.duckdb")
+        try:
+            dataset = LabDataset(
+                lake=lake, universe=names, start=span[0].date(), end=span[-1].date()
+            )
+            scorer = PermutationScorer.build(
+                Momentum({}), dataset, window, BacktestScore("sharpe", window)
+            )
+            assert scorer is not None
+            try:
+                started = time.perf_counter()
+                scorer.score_permutation(0)
+                first = time.perf_counter() - started
+                took = []
+                for seed in range(1, samples + 1):
+                    started = time.perf_counter()
+                    scorer.score_permutation(seed)
+                    took.append(time.perf_counter() - started)
+            finally:
+                close = getattr(scorer.source, "close", None)
+                if close is not None:
+                    close()
+        finally:
+            lake.close()
+    return {
+        "tickers": n_tickers,
+        "bars": days,
+        "samples": samples,
+        "first_s": round(first, 3),
+        "p50_s": round(statistics.median(took), 3),
+        "total_s": round(first + sum(took), 2),
+    }
+
+
 def _quantile(values: Sequence[float], q: float) -> float:
     return float(np.quantile(np.asarray(values, dtype=float), q)) if values else 0.0
 
@@ -1530,6 +1593,69 @@ def _mb(value: int | None) -> float | None:
     return None if value is None else round(value / MB, 1)
 
 
+# ---- startup ---------------------------------------------------------------------------
+
+#: Performance plan rows 4 and 15: start-up budgets, warm bytecode.
+STARTUP_MODULES = ("stonks.config", "stonks.cli", "stonks.api.app")
+STARTUP_SECONDS_BUDGET = {"stonks.config": 0.5}
+STARTUP_MB_BUDGET = {"stonks.api.app": 250.0}
+HEAVY_LIBRARIES = ("scipy", "alpaca", "mcp", "optuna")
+
+_STARTUP_PROBE = """
+import json, sys, time
+t = time.perf_counter()
+import {module}
+dt = time.perf_counter() - t
+heavy = sorted({{m.split('.')[0] for m in sys.modules}} & set({heavy!r}))
+print(json.dumps({{"seconds": dt, "heavy": heavy}}), flush=True)
+sys.stdin.read()
+"""
+
+
+def _startup_once(module: str) -> tuple[float, float | None, list[str]]:
+    code = _STARTUP_PROBE.format(module=module, heavy=HEAVY_LIBRARIES)
+    proc = subprocess.Popen(
+        [sys.executable, "-c", code],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    try:
+        assert proc.stdout is not None and proc.stdin is not None
+        line = proc.stdout.readline()
+        rss = rss_bytes(proc.pid)
+        proc.stdin.close()
+        proc.wait(timeout=60)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+    if not line:
+        raise RuntimeError(f"importing {module} failed")
+    data = json.loads(line)
+    return float(data["seconds"]), _mb(rss), list(data["heavy"])
+
+
+def bench_startup(modules: Sequence[str] = STARTUP_MODULES, *, repeats: int = 3) -> dict[str, Any]:
+    """Fresh-interpreter import of each module: the best time of ``repeats``
+    runs (the first run also warms the bytecode cache), its resident memory
+    and the heavy libraries it pulled in."""
+    out: dict[str, Any] = {}
+    over: list[str] = []
+    for module in modules:
+        runs = [_startup_once(module) for _ in range(max(1, repeats))]
+        seconds, mb, heavy = min(runs, key=lambda r: r[0])
+        out[module] = {"seconds": round(seconds, 3), "mb": mb, "heavy": heavy}
+        budget = STARTUP_SECONDS_BUDGET.get(module)
+        if budget is not None and seconds > budget:
+            over.append(f"{module} imports in {seconds:.2f} s, budget {budget} s")
+        mb_budget = STARTUP_MB_BUDGET.get(module)
+        if mb_budget is not None and mb is not None and mb > mb_budget:
+            over.append(f"{module} holds {mb} MB after import, budget {mb_budget} MB")
+    out["over_budget"] = over
+    return out
+
+
 # ---- entry point ----------------------------------------------------------------------
 
 
@@ -1562,10 +1688,12 @@ SECTIONS = (
     "books",
     "preview",
     "rules",
+    "permutations",
     "tick-full",
     "reads",
     "actions",
     "options",
+    "startup",
 )
 
 
@@ -1592,7 +1720,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--positions", type=int, default=100, help="risk, preview: positions")
     parser.add_argument("--batch", type=int, default=50, help="tickets: tickets per approval")
     parser.add_argument("--versions", type=int, default=100, help="registry: versions each")
-    parser.add_argument("--samples", type=int, default=40, help="actions: calls timed of each")
+    parser.add_argument(
+        "--samples",
+        type=int,
+        default=40,
+        help="actions: calls timed of each; permutations: samples (20)",
+    )
     parser.add_argument(
         "--broker-seconds", type=float, default=0.25, help="actions: time of one broker call"
     )
@@ -1601,7 +1734,8 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="ingest: tickers (5000); bars: tickers (50); registry: strategies (10000); "
-        "imports: rows (20000); books: fills (5000); rules: tickers (10); options: contracts (200)",
+        "imports: rows (20000); books: fills (5000); rules, permutations: tickers (10); "
+        "options: contracts (200)",
     )
     return parser
 
@@ -1649,6 +1783,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["preview"] = bench_preview(args.positions)
     if "rules" in wanted:
         report["rules"] = bench_rules(args.count or 10)
+    if "permutations" in wanted:
+        report["permutations"] = bench_permutations(args.count or 10, samples=args.samples)
     if "tick-full" in wanted:
         report["tick_full"] = bench_tick_full()
     if "reads" in wanted:
@@ -1669,6 +1805,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"at p95, over the {OPTION_PRICING_BUDGET} s budget",
                 file=sys.stderr,
             )
+    if "startup" in wanted:
+        report["startup"] = bench_startup()
+        for warning in report["startup"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
     text = json.dumps(report, indent=2)
     print(text)
     if args.out is not None:
