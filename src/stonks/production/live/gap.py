@@ -29,6 +29,7 @@ from contextlib import AbstractContextManager
 from datetime import UTC, datetime
 from typing import Any
 
+from stonks.core.interval import Interval
 from stonks.core.types import Order
 from stonks.execution.brokers.base import Quote
 from stonks.logging import get_logger
@@ -49,6 +50,14 @@ _log = get_logger("stonks.production.live.gap")
 #: The audit action of a submit run that measured a gap against lake bars
 #: because the broker gave no quote. The stage gate report reads them.
 PREOPEN_FROM_LAKE_ACTION = "submit.preopen_from_lake"
+
+#: The bar intervals a gap is measured from: a week's bar says nothing
+#: about last night.
+_UP_TO_A_DAY = [
+    i.code
+    for i in (*Interval.STANDARD, Interval.MIN_15, Interval.MIN_30)
+    if i.seconds <= Interval.DAY_1.seconds
+]
 
 #: The freshest lake bar at or before a time of each ticker asked for, as
 #: a delayed quote.
@@ -95,9 +104,12 @@ def preopen_holds(
 
 
 def lake_bar_quotes(lake: Any, tickers: Sequence[str], until: datetime) -> dict[str, Quote]:
-    """The freshest stored bar of each ticker at or before ``until``, of any
-    interval, as a delayed quote at its close. A ticker with no bar is left
-    out."""
+    """The freshest stored bar of each ticker at or before ``until``, daily
+    or finer, as a delayed quote at its close, in the units of the decision
+    price (pence read as pounds). A daily bar counts from the end of its
+    day, so its close wins over the same session's intraday bars. A ticker
+    with no bar is left out."""
+    from stonks.fx.units import price_scales
     from stonks.store.bars import bars_relation
 
     wanted = sorted({t for t in tickers if t})
@@ -105,13 +117,19 @@ def lake_bar_quotes(lake: Any, tickers: Sequence[str], until: datetime) -> dict[
         return {}
     df = lake.sql(
         f"""
-        SELECT ticker, max(timestamp) AS at, arg_max(close, timestamp) AS close
-          FROM {bars_relation(lake, wanted)}
-         WHERE ticker = ANY(?) AND close > 0 AND timestamp <= ?
+        SELECT ticker, arg_max(timestamp, known) AS at, arg_max(close, known) AS close
+          FROM (
+            SELECT ticker, timestamp, close,
+                   timestamp + CASE WHEN interval = '1d' THEN INTERVAL 1 DAY
+                                    ELSE INTERVAL 0 DAY END AS known
+              FROM {bars_relation(lake, wanted)}
+             WHERE ticker = ANY(?) AND interval = ANY(?) AND close > 0 AND timestamp <= ?
+          )
          GROUP BY ticker
         """,
-        [wanted, _naive_utc(until)],
+        [wanted, _UP_TO_A_DAY, _naive_utc(until)],
     )
+    scales = price_scales(lake, wanted)
     out: dict[str, Quote] = {}
     for r in df.to_dict("records"):
         at = r["at"]
@@ -119,9 +137,8 @@ def lake_bar_quotes(lake: Any, tickers: Sequence[str], until: datetime) -> dict[
         if isinstance(when, datetime) and when.tzinfo is None:
             when = when.replace(tzinfo=UTC)
         ticker = str(r["ticker"])
-        out[ticker] = Quote(
-            ticker=ticker, last=float(r["close"]), bid=None, ask=None, as_of=when, delayed=True
-        )
+        last = float(r["close"]) * scales.get(ticker, 1.0)
+        out[ticker] = Quote(ticker=ticker, last=last, bid=None, ask=None, as_of=when, delayed=True)
     return out
 
 

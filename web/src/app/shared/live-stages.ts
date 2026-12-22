@@ -1,5 +1,6 @@
 import type { GateCheckView, GateDayView } from '../api/models';
 import { msg, t } from '../core/i18n/translate';
+import type { PillTone } from './ui/status-pill';
 
 export type LiveStage =
   'sim_paper' | 'gateway_readonly' | 'broker_paper' | 'live_small' | 'live_scale';
@@ -134,14 +135,28 @@ export function checkLabel(name: string): string {
   return known ? t(known) : name.replaceAll('_', ' ');
 }
 
-export type CheckState = 'pass' | 'fail' | 'none';
+export type CheckState = 'pass' | 'fail' | 'warn' | 'none';
 
-/** Passed, failed, or not enough data yet (not blocking): the vocabulary's check words. */
-export function checkState(check: Pick<GateCheckView, 'passed'>): CheckState {
+/** Checks with no verdict that say something to know before moving up. */
+const WARNING_CHECKS: ReadonlySet<string> = new Set(['algos_in_paper', 'preopen_quotes']);
+
+/** Passed, failed, a warning, or not enough data yet (neither of the last
+ * two blocks): the vocabulary's check words. */
+export function checkState(
+  check: Pick<GateCheckView, 'passed'> & Partial<Pick<GateCheckView, 'name'>>,
+): CheckState {
   if (check.passed === true) return 'pass';
   if (check.passed === false) return 'fail';
-  return 'none';
+  return check.name && WARNING_CHECKS.has(check.name) ? 'warn' : 'none';
 }
+
+/** How each check state's pill looks. */
+export const CHECK_STATE_PILL: Record<CheckState, { status: string; tone: PillTone }> = {
+  pass: { status: 'pass', tone: 'positive' },
+  fail: { status: 'fail', tone: 'negative' },
+  warn: { status: 'warning', tone: 'warn' },
+  none: { status: 'not_yet', tone: 'neutral' },
+};
 
 export const CHECK_STATE_WORDS: Record<CheckState, string> = {
   get pass() {
@@ -149,6 +164,9 @@ export const CHECK_STATE_WORDS: Record<CheckState, string> = {
   },
   get fail() {
     return t('Failed');
+  },
+  get warn() {
+    return t('Warning');
   },
   get none() {
     return t('Not enough data yet');

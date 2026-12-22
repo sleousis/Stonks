@@ -14,6 +14,7 @@ import pytest
 import tests.integration.test_tick_modes as modes
 from stonks.accounts import PortfolioRepository, Scope
 from stonks.core.clock import FakeClock
+from stonks.core.interval import Interval
 from stonks.production.live.gap import (
     PREOPEN_FROM_LAKE_ACTION,
     lake_bar_quotes,
@@ -96,6 +97,39 @@ def test_bars_after_the_submit_time_are_never_read(world):
     [up] = quotes.values()
     assert up.delayed and up.as_of.date() == date(2026, 3, 18)
     assert up.as_of <= IN_WINDOW
+
+
+def test_a_london_share_is_measured_in_pounds_like_its_decision_price(world):
+    from stonks.production.prices import load_prices
+
+    world.lake.con.execute(
+        "INSERT INTO bars SELECT 'VOD.LSE', timestamp, interval, open * 30, high * 30,"
+        " low * 30, close * 30, adj_close * 30, volume FROM bars WHERE ticker = 'UP.US'"
+    )
+    world.lake.con.execute(
+        "INSERT INTO instruments (id, asset_class, currency) VALUES ('VOD.LSE', 'equity', 'GBX')"
+    )
+    book = load_prices(world.lake, ["VOD.LSE"], [], date(2026, 3, 18), max_staleness_days=7)
+    quote = lake_bar_quotes(world.lake, ["VOD.LSE"], IN_WINDOW)["VOD.LSE"]
+    assert quote.reference == pytest.approx(book.prices["VOD.LSE"])
+
+
+def _add_bar(world, interval: Interval, at: datetime, close: float) -> None:
+    world.lake.upsert_bars(pd.DataFrame([{
+        "ticker": "UP.US", "timestamp": at, "open": close, "high": close, "low": close,
+        "close": close, "adj_close": close, "volume": 1_000,
+    }]), interval)  # fmt: skip
+
+
+def test_a_daily_close_wins_over_the_same_days_intraday_bars(world):
+    _set_close(world, "UP.US", date(2026, 3, 17), 50.0)
+    world.lake.con.execute("DELETE FROM bars WHERE ticker = 'UP.US' AND timestamp >= '2026-03-18'")
+    _add_bar(world, Interval.MIN_1, datetime(2026, 3, 17, 15, 0), 40.0)
+    _add_bar(world, Interval.WEEK_1, datetime(2026, 3, 18), 30.0)
+    assert lake_bar_quotes(world.lake, ["UP.US"], IN_WINDOW)["UP.US"].reference == 50.0
+    # a bar of the morning itself is fresher than yesterday's close
+    _add_bar(world, Interval.MIN_1, IN_WINDOW.replace(hour=9, minute=0, tzinfo=None), 60.0)
+    assert lake_bar_quotes(world.lake, ["UP.US"], IN_WINDOW)["UP.US"].reference == 60.0
 
 
 def test_a_broker_quote_wins_over_the_lake(world):
