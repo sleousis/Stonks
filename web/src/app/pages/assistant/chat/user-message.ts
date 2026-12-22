@@ -1,6 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -13,11 +16,13 @@ import {
 import type { ChatMessage, VersionInfo } from './chat-state';
 import { COPY } from './copy';
 import { COPY as SHELL_COPY } from '../shell/copy';
-import type { AttachmentRef } from '../contracts';
+import { ANNOUNCER, type AttachmentRef } from '../contracts';
+import { copyText } from '../../../shared/ui/copy-button';
 import { MODEL_COPY } from './model-copy';
 import { EditInPlace } from './edit-in-place';
 import { MessageTime, shortTime } from './message-time';
 import { VersionNav } from './version-nav';
+import { LongPress } from './long-press';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
 import { personZone } from '../../../core/format/format';
@@ -48,14 +53,16 @@ export function localLine(m: ChatMessage): string | null {
 
 /**
  * One of your messages (CHAT-MSG-7, CHAT-QUEUE-6): text as written, time,
- * version arrows after an edit, and Edit. Clicking the message edits it in
+ * version arrows after an edit, Edit, and Copy link (CHAT-MSG-15). Clicking the message edits it in
  * place with a mouse; while a turn runs editing waits and says so beside the
- * message (C-EDIT-3, CHAT-QUEUE-15).
+ * message (C-EDIT-3, CHAT-QUEUE-15). More opens Copy and Edit as a sheet,
+ * and a long press on the message opens the same sheet (CHAT-PHONE-8,
+ * CHAT-PHONE-13).
  */
 @Component({
   selector: 'app-user-message',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, EditInPlace, MessageTime, VersionNav],
+  imports: [TranslatePipe, EditInPlace, MessageTime, VersionNav, LongPress],
   template: `
     @let m = message();
     <h3 class="visually-hidden">{{ 'You said, {time}' | t: { time: when() } }}</h3>
@@ -76,6 +83,7 @@ export function localLine(m: ChatMessage): string | null {
         [class.failed]="m.local === 'failed'"
         [class.clamped]="long() && !expanded()"
         (click)="onBubbleClick()"
+        (appLongPress)="openSheet(true)"
       >
         {{ m.text }}
         @if (m.attachmentIds.length) {
@@ -151,8 +159,45 @@ export function localLine(m: ChatMessage): string | null {
             {{ 'Edit' | t }}
           </button>
         }
+        <button
+          type="button"
+          class="ghost more"
+          [attr.aria-label]="'More actions for your message' | t"
+          [attr.aria-expanded]="more()"
+          (click)="more() ? closeSheet() : openSheet(false)"
+        >
+          {{ 'More' | t }}
+        </button>
+        @if (link(); as href) {
+          <!-- A link that opens the chat at this message (CHAT-MSG-15). -->
+          <button type="button" class="ghost" data-action="link" (click)="copyLink(href)">
+            {{ 'Copy link' | t }}
+          </button>
+        }
         <app-message-time [at]="m.createdAt" [timeZone]="timeZone()" />
       </div>
+      @if (more()) {
+        <div
+          class="menu sheet"
+          role="group"
+          [attr.aria-label]="'More actions' | t"
+          (keydown.escape)="closeSheet(); $event.stopPropagation()"
+        >
+          <button type="button" class="ghost row" (click)="copy()">
+            {{ copied() ? ('Copied' | t) : ('Copy' | t) }}
+          </button>
+          @if (m.id !== null) {
+            <button
+              type="button"
+              class="ghost row"
+              [attr.aria-disabled]="running() ? 'true' : null"
+              (click)="more.set(false); onEdit()"
+            >
+              {{ 'Edit' | t }}
+            </button>
+          }
+        </div>
+      }
       @if (blocked() && (running() || offline())) {
         <p class="blocked" role="status">{{ offline() ? offWords : waitWords }}</p>
       }
@@ -291,6 +336,33 @@ export function localLine(m: ChatMessage): string | null {
         min-width: var(--touch-min);
       }
     }
+    .menu {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: var(--space-1);
+      margin-top: var(--space-1);
+    }
+    /* On a touch screen the sheet is one column of full rows (CHAT-PHONE-8). */
+    @media (pointer: coarse) {
+      .menu.sheet {
+        flex-direction: column;
+        width: min(100%, 22rem);
+        gap: 0;
+        padding: var(--space-1) 0;
+        border: 1px solid var(--rule);
+        border-radius: var(--r-sheet);
+        background: var(--raise);
+      }
+      .menu.sheet .ghost.row {
+        width: 100%;
+        padding: 0 var(--space-4);
+        border-radius: 0;
+        color: var(--ink);
+        font-size: var(--text-sm);
+        text-align: start;
+      }
+    }
   `,
 })
 export class UserMessage {
@@ -304,6 +376,8 @@ export class UserMessage {
   readonly editText = input<string | null>(null);
   /** A later message exists: this one's images and frames are no longer sent (CHAT-ATT-12). */
   readonly earlier = input(false);
+  /** A link that opens the chat at this message (CHAT-MSG-15). */
+  readonly link = input<string | null>(null);
 
   readonly startEdit = output<void>();
   readonly cancelEdit = output<void>();
@@ -355,12 +429,50 @@ export class UserMessage {
    * touch screen a stray tap while reading must not open the keyboard: the
    * Edit button does it there, as in the Claude phone app.
    */
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private readonly announcer = inject(ANNOUNCER, { optional: true });
+  /** The Copy and Edit sheet is open (CHAT-PHONE-8, CHAT-PHONE-13). */
+  readonly more = signal(false);
+  protected readonly copied = signal(false);
+
+  openSheet(focusFirst: boolean): void {
+    this.more.set(true);
+    if (!focusFirst) return;
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLButtonElement>('.menu button')?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  protected closeSheet(): void {
+    this.more.set(false);
+    this.host.nativeElement.querySelector<HTMLButtonElement>('button.more')?.focus();
+  }
+
+  protected async copy(): Promise<void> {
+    this.more.set(false);
+    const ok = await copyText(this.message().text);
+    if (!ok) {
+      this.announcer?.announce(t('Cannot copy. Select the text instead.'));
+      return;
+    }
+    this.copied.set(true);
+    this.announcer?.announce(COPY['C-A11Y-19']);
+    setTimeout(() => this.copied.set(false), 2000);
+  }
+
   protected onBubbleClick(): void {
     const sel = typeof window !== 'undefined' ? window.getSelection() : null;
     if (sel && sel.toString().length > 0) return;
     if (this.message().id === null) return;
     if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) return;
     this.onEdit();
+  }
+
+  protected async copyLink(href: string): Promise<void> {
+    const ok = await copyText(href);
+    this.announcer?.announce(ok ? t('Link copied') : t('Cannot copy. Select the text instead.'));
   }
 
   protected onEdit(): void {

@@ -75,7 +75,7 @@ test('fails when another page pulls the markdown chunk in', () => {
     }),
   );
   assert.deepEqual(report.problems, [
-    'chunk-md.js holds the chat\'s markdown and loads with src/app/pages/today/today.page.ts',
+    "chunk-md.js holds the chat's markdown and loads with src/app/pages/today/today.page.ts",
   ]);
 });
 
@@ -91,4 +91,26 @@ test('a dynamic import of the chat from start is not a problem', () => {
     }),
   );
   assert.deepEqual(report.problems, []);
+});
+
+test("the journal's Notes view may load the markdown lazily, the journal page may not", () => {
+  const outputs = (pageImport) =>
+    stats({
+      'dist/browser/main-A.js': { entryPoint: 'src/main.ts', imports: [], inputs: {} },
+      'dist/browser/journal-J.js': {
+        entryPoint: 'src/app/pages/journal/journal.page.ts',
+        imports: [{ path: 'dist/browser/chunk-md.js', kind: pageImport }],
+        inputs: {},
+      },
+      'dist/browser/notes-N.js': {
+        entryPoint: 'src/app/pages/journal/journal-notes.ts',
+        imports: [{ path: 'dist/browser/chunk-md.js', kind: 'import-statement' }],
+        inputs: {},
+      },
+      'dist/browser/chunk-md.js': { imports: [], inputs: md(10) },
+    });
+  assert.deepEqual(chatBundleReport(outputs('dynamic-import')).problems, []);
+  assert.deepEqual(chatBundleReport(outputs('import-statement')).problems, [
+    "chunk-md.js holds the chat's markdown and loads with src/app/pages/journal/journal.page.ts",
+  ]);
 });
