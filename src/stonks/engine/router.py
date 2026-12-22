@@ -37,6 +37,14 @@ intraday broker (``engine/sim_broker.py``) and for IBKR:
   first. A ticker with a working order of the book is ``held`` until that
   order settles. The simulated broker keeps the backtest's model (a
   deferred rest carries next to new orders), so it is not held there.
+- **Flatten attempts** (:meth:`IntradayRouter.flatten_attempt`). The step
+  asks for the same flatten order on every bar of the window under the
+  day's id. The first goes out under that id. After that, a working
+  attempt is cancelled and, once the broker confirms it ended, the next
+  attempt goes out under ``<id>.rN`` at the fresh price (a market order in
+  the last minute), less what filled while it was cancelled. An attempt
+  that was refused or ended is simply followed by the next one. An attempt
+  in an unknown state waits for reconciliation.
 - **Per event** :meth:`IntradayRouter.on_bar_close` lets the simulated
   broker fill its working orders against the new bars (next-bar fills, P21),
   then reconciles the book's open orders through
@@ -64,11 +72,13 @@ from stonks.engine.order_words import RejectedOrder, ended_words, refused_words
 from stonks.engine.recovery import record_owner
 from stonks.execution.brokers.base import (
     ExecutionSource,
+    OrderCanceller,
     OrderRejectedError,
     OrderState,
     OrderStateSource,
 )
 from stonks.execution.order_state import (
+    TERMINAL,
     ReconciliationPendingError,
     current_state,
     mark_unknown,
@@ -96,6 +106,10 @@ ROUTER_PRIORITY = -10
 WORKING_WINDOW = timedelta(days=1)
 #: Times in force an intraday book may use: orders that end with the session.
 INTRADAY_TIFS: frozenset[TimeInForce] = frozenset({"day", "ioc"})
+
+#: The separator of a flatten attempt's number in its client id.
+_RETRY = ".r"
+_DUST = 1e-9
 
 RouteStatus = Literal["sent", "known", "rejected", "unknown", "held"]
 
@@ -228,6 +242,72 @@ class IntradayRouter:
             self._explain_ended(open_before)
         self.last_reconcile = summary
         return summary
+
+    def flatten_attempt(self, order: Order) -> Order | None:
+        """The attempt of the flatten ``order`` (under the day's client id)
+        to send now, or ``None`` to send nothing on this bar. Never raises."""
+        base = order.client_id
+        tries = self._attempts(base)
+        if not tries:
+            return order
+        n, last = tries[-1]
+        try:
+            extra = self._end_attempt(last)
+        except Exception as exc:
+            self._log.warning("router.flatten_cancel_failed", client_id=last, error=str(exc))
+            return None
+        if extra is None:
+            return None
+        quantity = order.quantity - extra
+        if quantity <= _DUST:
+            return None
+        self._log.info("router.flatten_retry", client_id=base, attempt=n + 1)
+        return replace(order, client_id=f"{base}{_RETRY}{n + 1}", quantity=quantity)
+
+    def _attempts(self, base: str) -> list[tuple[int, str]]:
+        """The attempts of the flatten ``base`` in the ledger, in order."""
+        prefix = f"{base}{_RETRY}"
+        rows = self.state.sql(
+            "SELECT client_id FROM orders WHERE client_id = ? OR substr(client_id, 1, ?) = ?",
+            [base, len(prefix), prefix],
+        )
+        out: list[tuple[int, str]] = []
+        for row in rows:
+            cid = str(row["client_id"])
+            if cid == base:
+                out.append((1, cid))
+            elif cid[len(prefix) :].isdigit():
+                out.append((int(cid[len(prefix) :]), cid))
+        return sorted(out)
+
+    def _end_attempt(self, client_id: str) -> float | None:
+        """End the attempt ``client_id``: the shares it filled that the
+        ledger had not booked when the step decided (so the step's position
+        did not have them), or ``None`` while it may still fill (unknown,
+        or a cancel the broker has not confirmed yet)."""
+        current = current_state(self.state, client_id)
+        if current is None or current in TERMINAL:
+            return 0.0
+        if current == "unknown" or not isinstance(self.broker, OrderCanceller):
+            return None
+        booked = self.state.sql(
+            "SELECT COALESCE(SUM(quantity), 0) AS qty FROM fills WHERE order_client_id = ?",
+            [client_id],
+        )[0]["qty"]
+        self.broker.cancel_order(client_id)
+        reconcile_order(
+            self.broker,
+            self.state,
+            client_id,
+            now=self.clock.now(),
+            reject_unknown=False,
+            book_fill=not isinstance(self.broker, ExecutionSource),
+        )
+        if current_state(self.state, client_id) not in TERMINAL:
+            return None
+        seen = self.broker.get_order_state(client_id)
+        filled = float(seen.filled_quantity) if seen is not None else 0.0
+        return max(filled - float(booked), 0.0)
 
     # ---- internals -------------------------------------------------------------------
 
