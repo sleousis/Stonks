@@ -171,6 +171,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `DELETE /api/assistant/freeze` | - |
 | `POST /api/assistant/messages/{message_id}/branch-to-new` | - |
 | `PUT /api/assistant/messages/{message_id}/feedback` | - |
+| `POST /api/assistant/messages/{message_id}/journal` | - |
 | `POST /api/assistant/messages/{message_id}/regenerate` | - |
 | `POST /api/assistant/model/admin` | - |
 | `POST /api/assistant/model/switches` | - |
@@ -178,6 +179,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/assistant/model/switches/{switch_id}/retry` | - |
 | `POST /api/assistant/model/warm` | - |
 | `PUT /api/assistant/prefs` | - |
+| `PUT /api/assistant/presence` | - |
 | `POST /api/assistant/research` | - |
 | `POST /api/assistant/skills` | - |
 | `POST /api/assistant/skills/import` | - |
@@ -277,6 +279,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/jobs/{job_id}/stream-token` | - |
 | `PUT /api/journal/days/{day}` | - |
 | `DELETE /api/journal/images/{image_id}` | - |
+| `DELETE /api/journal/notes/{note_id}` | - |
 | `POST /api/journal/playbooks` | `stonks journal playbook-add` |
 | `PATCH /api/journal/playbooks/{playbook_id}` | `stonks journal playbook-edit` |
 | `POST /api/journal/trades/{trade_id}/images` | - |
