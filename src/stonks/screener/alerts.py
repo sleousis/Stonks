@@ -10,10 +10,14 @@ category switch apply. It only notifies: nothing trades.
 - The first run of an alert stores its matches as a baseline and sends
   nothing. Every name would be "new" otherwise.
 - ``daily`` alerts run on every run of the job, ``weekly`` ones on their
-  weekday only. An alert runs at most once per day (``last_as_of``), so a
-  rerun of the job is harmless.
+  weekday. When that weekday is a market holiday, a weekly alert runs on
+  the next trading day of the same week (REQ-NOTIF-SCREEN-6). An alert runs
+  at most once per day (``last_as_of``), so a rerun of the job is harmless.
 - A screen that fails (too many candidates, a deleted universe, over its
-  time limit) records ``last_error`` and the other alerts still run.
+  time limit) records ``last_error`` and the other alerts still run. The
+  third failure in a row tells the owner once (REQ-NOTIF-SCREEN-9).
+- Alerts of a disabled person, or of a person whose role can no longer
+  manage alerts, do not run (REQ-UNIV-SALRT-9).
 - The whole run has a time budget (``run_seconds``), so it ends before the
   next scheduled job. Alerts it does not reach record why and go first in
   the next run: alerts run in the order they were last tried.
@@ -28,10 +32,12 @@ import json
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 from urllib.parse import quote
 
+from stonks.accounts import Role
+from stonks.auth.policy import Permission, role_may
 from stonks.core.cancel import checkpoint
 from stonks.core.progress import step
 from stonks.logging import get_logger
@@ -45,11 +51,15 @@ Cadence = Literal["daily", "weekly"]
 #: Runs one screen on a day and returns the tickers it matched.
 Runner = Callable[[ScreenSpec, date], Sequence[str]]
 Publish = Callable[[Event], Any]
+#: True when the market is open on that day.
+IsSession = Callable[[date], bool]
 
 #: Said in every notification (REQ-UNIV-SALRT-7, PRODUCT.md: no nudging).
 RESEARCH_ONLY = "This is a research match, not a signal to trade."
 #: ``last_error`` of an alert the run had no time left for.
 NOT_REACHED = "The alert run ran out of time before this screen. It goes first in the next run."
+#: Failed runs in a row that tell the owner, once (REQ-NOTIF-SCREEN-9).
+FAILURES_TO_TELL = 3
 
 
 @dataclass(frozen=True)
@@ -96,14 +106,31 @@ class ScreenAlertRunSummary:
         }
 
 
-def is_due(rule: ScreenAlertRule, as_of: date) -> bool:
+def is_due(rule: ScreenAlertRule, as_of: date, *, is_session: IsSession | None = None) -> bool:
     """True when the alert has not run on ``as_of`` and its cadence says
-    it runs that day."""
+    it runs that day. With ``is_session``, a weekly alert whose weekday was
+    a holiday runs on the next trading day of that week instead."""
     if rule.last_as_of is not None and rule.last_as_of >= as_of:
         return False
-    if rule.cadence == "weekly":
-        return rule.weekday == as_of.weekday()
-    return True
+    if rule.cadence != "weekly" or rule.weekday is None:
+        return True
+    if rule.weekday == as_of.weekday():
+        return True
+    if is_session is None or rule.weekday > as_of.weekday():
+        return False
+    planned = as_of - timedelta(days=as_of.weekday() - rule.weekday)
+    if rule.last_as_of is not None and rule.last_as_of >= planned:
+        return False  # it already ran in this week
+    try:
+        if not is_session(as_of):
+            return False
+        # every day from the weekday up to today was closed
+        return not any(
+            is_session(planned + timedelta(days=i)) for i in range((as_of - planned).days)
+        )
+    except Exception as exc:  # a day outside the calendar's range: the weekday rule holds
+        _log.warning("screen_alerts.calendar_failed", error=str(exc))
+        return False
 
 
 def load_alerts(state: SqliteState) -> list[ScreenAlertRule]:
@@ -112,13 +139,15 @@ def load_alerts(state: SqliteState) -> list[ScreenAlertRule]:
     never skips the same alert twice in a row."""
     rows = state.sql(
         "SELECT a.screen_id, a.owner_id, a.cadence, a.weekday, a.last_as_of, s.name,"
-        " s.spec_json FROM screen_alerts a JOIN screens s ON s.id = a.screen_id"
+        " s.spec_json, u.role FROM screen_alerts a JOIN screens s ON s.id = a.screen_id"
         " JOIN users u ON u.id = a.owner_id"
         " WHERE a.enabled = 1 AND u.status = 'active' ORDER BY a.updated_at, a.created_at,"
         " a.screen_id"
     )
     out: list[ScreenAlertRule] = []
     for r in rows:
+        if not may_alert(r["role"]):
+            continue
         try:
             spec = ScreenSpec.model_validate_json(r["spec_json"])
         except ValueError as exc:  # a metric that no longer exists
@@ -138,6 +167,15 @@ def load_alerts(state: SqliteState) -> list[ScreenAlertRule]:
     return out
 
 
+def may_alert(role: str | None) -> bool:
+    """Whether a person of ``role`` may keep alerts running
+    (``notifications.manage``, REQ-UNIV-SALRT-9)."""
+    try:
+        return role_may(Role(str(role)), Permission.NOTIFICATIONS_MANAGE)
+    except ValueError:
+        return False
+
+
 def run_screen_alerts(
     state: SqliteState,
     *,
@@ -148,19 +186,20 @@ def run_screen_alerts(
     allowed: Callable[[ScreenAlertRule], None] | None = None,
     run_seconds: float | None = None,
     monotonic: Callable[[], float] = time.monotonic,
+    is_session: IsSession | None = None,
 ) -> ScreenAlertRunSummary:
     """Run every due alert on ``as_of`` and notify about names that newly
     match. Idempotent per alert and day. ``allowed`` may refuse an alert by
     raising: its screen starts from a universe the owner can no longer read.
     No alert starts once
     ``run_seconds`` have passed (``None``: no budget), and ``run`` bounds
-    each screen."""
+    each screen. ``is_session`` moves a weekly alert off a holiday."""
     began = monotonic()
     now = now or datetime.now(UTC)
     rules = load_alerts(state)
     ran = baselines = fired = published = failed = 0
     findings: list[ScreenAlertFinding] = []
-    due = [rule for rule in rules if is_due(rule, as_of)]
+    due = [rule for rule in rules if is_due(rule, as_of, is_session=is_session)]
     with step("screens", "Running the screen alerts", total=len(due), unit="screen") as running:
         for done, rule in enumerate(due):
             running.update(done=done)
@@ -180,8 +219,11 @@ def run_screen_alerts(
             except Exception as exc:  # one broken screen must not stop the others
                 checkpoint()  # a cancel interrupts the query: that is no screen error
                 failed += 1
-                _record_error(state, rule.screen_id, str(exc) or type(exc).__name__, now)
+                error = str(exc) or type(exc).__name__
+                in_a_row = _record_error(state, rule.screen_id, error, now)
                 _log.warning("screen_alerts.run_failed", screen_id=rule.screen_id, error=str(exc))
+                if in_a_row == FAILURES_TO_TELL:
+                    _send(publish, failing_event(rule, as_of, error), rule.screen_id)
                 continue
             ran += 1
             with state.transaction():
@@ -212,9 +254,9 @@ def run_screen_alerts(
                             finding = None
                 _replace_matches(state, rule.screen_id, previous, tickers, as_of)
                 state.execute(
-                    "UPDATE screen_alerts SET last_as_of = ?, last_error = NULL, updated_at = ?"
-                    " WHERE screen_id = ?",
-                    [as_of.isoformat(), _iso(now), rule.screen_id],
+                    "UPDATE screen_alerts SET last_as_of = ?, last_error = NULL, failures = 0,"
+                    " last_run_at = ?, updated_at = ? WHERE screen_id = ?",
+                    [as_of.isoformat(), _iso(now), _iso(now), rule.screen_id],
                 )
             if finding is not None and event_id is not None:
                 fired += 1
@@ -252,6 +294,24 @@ def finding_event(finding: ScreenAlertFinding, event_id: int) -> Event:
     )
 
 
+def failing_event(rule: ScreenAlertRule, as_of: date, error: str) -> Event:
+    """The owner's one note when an alert failed ``FAILURES_TO_TELL`` runs
+    in a row, with the plain error (REQ-NOTIF-SCREEN-9)."""
+    return Event(
+        category="screen_alert",
+        title=f"The alert on {rule.name} keeps failing",
+        body=(
+            f"It failed {FAILURES_TO_TELL} runs in a row. Change the screen or remove its"
+            f" alert. The last error: {error.strip().rstrip('.')}."
+        ),
+        audience=Audience.users(rule.owner_id),
+        level="warning",
+        urgency="low",
+        dedupe_key=f"screen_failing:{rule.screen_id}:{as_of.isoformat()}",
+        deep_link=f"/screener?screen={rule.screen_id}",
+    )
+
+
 def _replace_matches(
     state: SqliteState, screen_id: str, previous: set[str], tickers: list[str], as_of: date
 ) -> None:
@@ -286,20 +346,32 @@ def _record_event(state: SqliteState, finding: ScreenAlertFinding, now: datetime
     return int(cur.lastrowid or 0) if cur.rowcount else None
 
 
-def _record_error(state: SqliteState, screen_id: str, error: str, now: datetime | None) -> None:
-    """``now=None``: the alert was not tried, so it keeps its place in line."""
+def _record_error(state: SqliteState, screen_id: str, error: str, now: datetime | None) -> int:
+    """``now=None``: the alert was not tried, so it keeps its place in line
+    and the run does not count as a failure. Returns the failures in a row."""
+    if now is None:
+        state.execute(
+            "UPDATE screen_alerts SET last_error = ? WHERE screen_id = ?", [error[:500], screen_id]
+        )
+        return 0
     state.execute(
-        "UPDATE screen_alerts SET last_error = ?, updated_at = COALESCE(?, updated_at)"
-        " WHERE screen_id = ?",
-        [error[:500], _iso(now) if now is not None else None, screen_id],
+        "UPDATE screen_alerts SET last_error = ?, updated_at = ?, last_run_at = ?,"
+        " failures = failures + 1 WHERE screen_id = ?",
+        [error[:500], _iso(now), _iso(now), screen_id],
     )
+    rows = state.sql("SELECT failures FROM screen_alerts WHERE screen_id = ?", [screen_id])
+    return int(rows[0]["failures"]) if rows else 0
 
 
 def _publish(publish: Publish, finding: ScreenAlertFinding, event_id: int) -> bool:
+    return _send(publish, finding_event(finding, event_id), finding.screen_id)
+
+
+def _send(publish: Publish, event: Event, screen_id: str) -> bool:
     try:
-        publish(finding_event(finding, event_id))
+        publish(event)
     except Exception as exc:  # alerting is a side channel
-        _log.error("screen_alerts.publish_failed", screen_id=finding.screen_id, error=str(exc))
+        _log.error("screen_alerts.publish_failed", screen_id=screen_id, error=str(exc))
         return False
     return True
 

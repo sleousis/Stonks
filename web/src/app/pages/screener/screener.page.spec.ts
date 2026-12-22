@@ -70,7 +70,7 @@ describe('ScreenerPage', () => {
     fixture.detectChanges();
   }
 
-  async function render(screens = [SAVED]) {
+  async function render(screens = [SAVED], alerts: object[] = []) {
     const fixture = TestBed.createComponent(ScreenerPage);
     fixture.detectChanges();
     (await nextRequest(http, '/api/screener/metrics')).flush(METRICS);
@@ -80,7 +80,7 @@ describe('ScreenerPage', () => {
     );
     await settle(fixture);
     // the screen alerts panel under your screens (roadmap 23.17)
-    (await nextRequest(http, '/api/screener/alerts')).flush(page([]));
+    (await nextRequest(http, '/api/screener/alerts')).flush(page(alerts));
     (await nextRequest(http, '/api/screener/alerts/events')).flush(page([]));
     await settle(fixture);
     return fixture;
@@ -391,6 +391,19 @@ describe('ScreenerPage', () => {
     (await nextRequest(http, '/api/screener/screens')).flush(page([]));
     await settle(fixture);
     expect(root.textContent).toContain('No screens yet');
+  });
+
+  it('says the alert goes too when the screen has one', async () => {
+    const alert = { screen_id: 'scr_1', cadence: 'daily', weekday: null, enabled: true };
+    const fixture = await render([SAVED], [alert]);
+    const root = el(fixture);
+    confirm.mockResolvedValueOnce(false);
+    labelled(root, 'Delete Cheap payers').click();
+    await tick();
+    expect(confirm).toHaveBeenLastCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('its alert go') }),
+    );
+    http.expectNone((r) => r.method === 'DELETE');
   });
 
   it('saves the screen as a snapshot universe, with the survivorship warning', async () => {
