@@ -61,7 +61,6 @@ from stonks.lab.survival.permutation import (
     _apply_permutation,
     _coarser_intervals,
     _history_bars,
-    _modified_lake,
 )
 from stonks.lab.tuning.base import tune_and_fit
 from stonks.logging import get_logger
@@ -149,9 +148,7 @@ def _score(run: _Run, seed: int | None) -> tuple[float, float]:
             bars = {t: b for t, (b, _) in run.history.items()}
         else:
             bars = bootstrap_noise_bars(run.history, run.train_end, block=run.block, seed=seed)
-        with _modified_lake(
-            run.source.lake, data_tickers(run.context), bars, run.interval, run.coarser
-        ) as lake:
+        with run.source.scratch().sample(bars, run.interval, run.coarser) as lake:
             dataset = dataclasses.replace(run.context, lake=lake)
             strategy, tuned = tune_and_fit(run.strategy_cls, dataset, run.setup, run.fixed)
             report = run_backtest(strategy, dataset, run.val_window)
@@ -255,15 +252,18 @@ class VsRandomTest:
                 _log.warning("vs_random.parallel.unavailable", workers=workers, reason=problem)
                 workers = 1
         _log.info("vs_random.start", k=opts.k, workers=workers, seed=opts.seed)
-        results = run_tasks(
-            _score,
-            tasks,
-            payload=state,
-            max_workers=workers,
-            label="Random strategies",
-            unit="strategy",
-            task_label=lambda i: "Your strategy" if i == 0 else f"Random strategy {i}",
-        )
+        try:
+            results = run_tasks(
+                _score,
+                tasks,
+                payload=state,
+                max_workers=workers,
+                label="Random strategies",
+                unit="strategy",
+                task_label=lambda i: "Your strategy" if i == 0 else f"Random strategy {i}",
+            )
+        finally:
+            state.source.close()  # the scratch lake of in-process runs
         return self._verdict(results, setup.objective, state)
 
     def _verdict(
