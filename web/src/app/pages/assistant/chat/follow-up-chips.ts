@@ -6,7 +6,7 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
 /**
  * The follow-up catalogue the server picks from (src/stonks/assistant/follow_ups.py).
- * Marked here so every text has its Greek (REQ-QUAL-I18N-9); a Python test keeps
+ * Marked here so every text has its Greek (REQ-QUAL-I18N-9). A Python test keeps
  * the two lists in step.
  */
 export const FOLLOW_UP_TEXTS: readonly string[] = [
@@ -48,7 +48,7 @@ export function shownChips(items: readonly FollowUp[]): FollowUp[] {
 /**
  * Follow-up chips under the newest answer (CHAT-CONV-17): up to three short
  * questions, the first a checking prompt. A tap puts the text in the
- * composer in the desk's language and never sends; the person reads it,
+ * composer in the desk's language and never sends. The person reads it,
  * changes it if they like, and sends it themselves. The server never offers
  * a chip twice in one chat and none proposes a trade.
  */
@@ -70,8 +70,20 @@ export function shownChips(items: readonly FollowUp[]): FollowUp[] {
             >
               @if (c.kind === 'check') {
                 <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <circle cx="7" cy="7" r="4.25" fill="none" stroke="currentColor" stroke-width="1.5" />
-                  <path d="M10.2 10.2 13.5 13.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                  <circle
+                    cx="7"
+                    cy="7"
+                    r="4.25"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M10.2 10.2 13.5 13.5"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                  />
                 </svg>
               }
               <span>{{ label(c) }}</span>
@@ -79,7 +91,9 @@ export function shownChips(items: readonly FollowUp[]): FollowUp[] {
           </li>
         }
       </ul>
-      <p class="visually-hidden" [id]="hintId">{{ 'A tap puts the question in the message box. Nothing is sent.' | t }}</p>
+      <p class="visually-hidden" [id]="hintId">
+        {{ 'A tap puts the question in the message box. Nothing is sent.' | t }}
+      </p>
     }
   `,
   styles: `

@@ -111,7 +111,6 @@ _NAME_HINTS: tuple[tuple[str, str], ...] = (
     ("risk", "risk"),
     ("alert", "alerts"),
     ("option", "options"),
-    ("draft", "studio"),
     ("price", "market"),
     ("quote", "market"),
     ("chart", "market"),
@@ -128,8 +127,15 @@ class FollowUp:
         return {"kind": self.kind, "text": self.text}
 
 
+#: Tools that never set a topic: a suggested order is not a subject to dig
+#: into from a chip (no chip leads toward a trade).
+_NO_TOPIC: frozenset[str] = frozenset(catalog.ORDER_TOOLS)
+
+
 def topic_of(tool: str) -> str | None:
     """The topic a tool's answer speaks to, or None."""
+    if tool in _NO_TOPIC:
+        return None
     if tool in _DEFAULT_TOPIC:
         return _DEFAULT_TOPIC[tool]
     category = catalog.category_of(tool)

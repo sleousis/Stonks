@@ -28,6 +28,13 @@ def test_topics_follow_the_tools_the_answer_used() -> None:
     assert lab[1].text in follow_ups.TOPICS["lab"]
 
 
+def test_an_order_tool_sets_no_topic() -> None:
+    """A suggested order is never a subject a chip leads into."""
+    assert follow_ups.topic_of("draft_order") is None
+    chips = build_follow_ups(tools=["draft_order"], shown=())
+    assert all(c.text in (*CHECKS, *follow_ups.GENERAL) for c in chips)
+
+
 def test_an_answer_with_no_tools_gets_general_topics() -> None:
     chips = build_follow_ups(tools=[], shown=())
     assert len(chips) == 3

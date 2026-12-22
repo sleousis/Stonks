@@ -285,3 +285,18 @@ def test_a_failed_answer_gets_no_chips(app, client, people, model):
     detail = client.get(f"{CHATS}/{cid}", headers=alice).json()
     for m in detail["messages"]:
         assert "followUps" not in (m.get("meta") or {})
+
+
+def test_a_failed_read_still_sets_the_topic(app, client, people, model, bridge):
+    """The answer speaks about the portfolio even when the read failed."""
+    alice = people["alice"]["headers"]
+    cid = _chat(client, alice)
+    model.turns = [
+        Script(calls=(call("get_portfolio", {"portfolio_id": "pf_missing"}, id="c1"),)),
+        Script(text="I could not read that portfolio."),
+    ]
+    bridge.fail_with["get_portfolio"] = "Not found"
+    resp = _send(client, alice, cid, "how is it", "c-00000020")
+    _wait(app, resp.json()["turn"]["id"])
+    chips = [c["text"] for c in _answers(client, alice, cid)[-1]["meta"]["followUps"]]
+    assert "What drove the change in this portfolio?" in chips

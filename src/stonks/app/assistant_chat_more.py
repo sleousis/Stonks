@@ -96,7 +96,7 @@ class ChatExtrasMixin:
     # ---- follow-up chips (CHAT-CONV-17) --------------------------------------------------
 
     def _follow_ups(self, conversation_id: str, state: Any) -> list[dict[str, str]]:
-        """The chips under a finished answer, from the tools it used. Any chip
+        """The chips under a finished answer, from the tools it called. Any chip
         shown earlier in this chat is left out. A failure here never harms the
         answer: it just has no chips."""
         try:
@@ -106,7 +106,10 @@ class ChatExtrasMixin:
                 for c in (m.meta.get("followUps") or [])
                 if isinstance(c, dict)
             ]
-            tools = [str(p.get("tool", "")) for p in state.tool_payloads]
+            # every tool the answer called, in order, even one that failed:
+            # the answer still speaks about that subject
+            tools = [str(t.get("tool", "")) for t in state.trace]
+            tools += [str(p.get("tool", "")) for p in state.tool_payloads]
             return [c.as_dict() for c in build_follow_ups(tools=tools, shown=shown)]
         except Exception as exc:
             _log.warning("assistant.follow_ups_failed", error=type(exc).__name__)

@@ -168,7 +168,7 @@ export function messageActionEntry(message: HTMLElement): HTMLElement | null {
               (openLink)="openLink($event)"
             />
             @if (m.key === followUpKey() && m.followUps?.length) {
-              <!-- Only under the newest finished answer; a tap fills the composer (CHAT-CONV-17). -->
+              <!-- Only under the newest finished answer. A tap fills the composer (CHAT-CONV-17). -->
               <app-follow-up-chips [items]="m.followUps ?? []" (pick)="session.suggest($event)" />
             }
           }

@@ -32,7 +32,9 @@ describe('FollowUpChips (CHAT-CONV-17)', () => {
     fixture.componentInstance.pick.subscribe((t) => (picked = t));
     el.querySelectorAll<HTMLButtonElement>('.chip')[1].click();
     expect(picked).toBe('What drove the change in this portfolio?');
-    const hint = el.querySelector(`#${el.querySelector('.chip')!.getAttribute('aria-describedby')}`);
+    const hint = el.querySelector(
+      `#${el.querySelector('.chip')!.getAttribute('aria-describedby')}`,
+    );
     expect(hint?.textContent).toContain('Nothing is sent.');
   });
 
