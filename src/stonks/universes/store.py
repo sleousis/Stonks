@@ -68,8 +68,9 @@ class UniverseStore:
     def save(self, definition: UniverseDefinition) -> UniverseDefinition:
         """Create or replace a definition. The spec is validated first;
         ``created_at`` survives a replace, the refresh fields are kept. A
-        replace forgets :meth:`rebalanced_through`, so a changed rule is
-        evaluated again from its start."""
+        changed kind or spec forgets :meth:`rebalanced_through`, so a changed
+        rule is evaluated again from its start; a new name or description
+        keeps it."""
         definition.validated()
         now = _now()
         self._lake.con.execute(
@@ -80,7 +81,11 @@ class UniverseStore:
             ON CONFLICT (id) DO UPDATE SET
                    kind = EXCLUDED.kind, name = EXCLUDED.name,
                    description = EXCLUDED.description, spec_json = EXCLUDED.spec_json,
-                   updated_at = EXCLUDED.updated_at, rebalanced_through = NULL
+                   updated_at = EXCLUDED.updated_at,
+                   rebalanced_through = CASE
+                       WHEN universe_definitions.kind = EXCLUDED.kind
+                        AND universe_definitions.spec_json = EXCLUDED.spec_json
+                       THEN universe_definitions.rebalanced_through END
             """,
             [
                 definition.id,

@@ -15,7 +15,8 @@ Only real rebalance dates are evaluated: a refresh between two of them
 changes nothing. An open-ended rule (no ``end``) keeps the members it
 stored and evaluates only the rebalance dates after the last one it
 evaluated, so a refresh only appends and never rewrites the past. A
-changed definition is evaluated again from its start.
+changed rule, or one that has matched nothing so far, is evaluated again
+from its start.
 """
 
 from __future__ import annotations
@@ -100,10 +101,7 @@ class RuleProvider(UniverseProvider):
             opened = {s.ticker: s.start_date for s in kept.spans if s.end_date is None}
             dates = [d for d in dates if d > kept.through]
             if not dates:
-                warnings = [] if kept.spans else ["the rule matched no instrument yet"]
-                return Materialized(
-                    spans=list(kept.spans), warnings=warnings, rebalanced_through=kept.through
-                )
+                return Materialized(spans=list(kept.spans), rebalanced_through=kept.through)
         for day in dates:
             try:
                 members = set(screen_tickers(ctx.lake, spec, day))
@@ -123,8 +121,9 @@ def _kept(previous: StoredMembership | None, dates: list[date]) -> StoredMembers
     """``previous`` when it can be kept as it is: evaluated through one of
     ``dates``, with every span starting and ending on a rebalance date up
     to it. Members stored before this rule existed do not pass, so they
-    are evaluated again once."""
-    if previous is None or previous.through not in dates:
+    are evaluated again once. Neither does an empty universe: it has no
+    past to keep, and its candidates' data may have arrived since."""
+    if previous is None or not previous.spans or previous.through not in dates:
         return None
     done = {d for d in dates if d <= previous.through}
     for span in previous.spans:
