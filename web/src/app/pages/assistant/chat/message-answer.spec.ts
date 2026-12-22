@@ -93,6 +93,22 @@ describe('MessageAnswer', () => {
     expect(done.querySelector('.answer')?.getAttribute('aria-busy')).toBe('false');
   });
 
+  it('CHAT-PHONE-8: a long press on a finished answer opens its actions as a sheet', () => {
+    vi.useFakeTimers();
+    const { f, el } = mount({
+      ...streaming,
+      id: 2,
+      streaming: false,
+      parts: [{ kind: 'text', messageId: 2, text: 'Done.', streaming: false }],
+    });
+    const answer = el.querySelector('.answer') as HTMLElement;
+    answer.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true }));
+    vi.advanceTimersByTime(600);
+    f.detectChanges();
+    expect(el.querySelector('app-message-actions .menu.sheet')).not.toBeNull();
+    vi.useRealTimers();
+  });
+
   it('CHAT-A11Y-11: answer text takes its direction from its words, code blocks stay ltr, long words wrap', () => {
     const { el } = mount({
       ...streaming,
