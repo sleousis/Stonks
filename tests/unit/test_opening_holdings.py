@@ -3,7 +3,6 @@ book prove was held that none of its trades explain."""
 
 from __future__ import annotations
 
-import sqlite3
 from datetime import date
 
 import pytest
@@ -221,13 +220,13 @@ def test_mapping_the_symbol_keeps_the_id(book):
 
 def test_an_undone_export_opens_nothing(book):
     _export(book, "h1", "2026-01-02", [_line(100)])
-    assert opening_holdings(book, PF, without="h1") == []
+    assert _got(book) != []
     book.execute("UPDATE statement_imports SET undone_at = '2026-06-02'")
     assert _got(book) == []
 
 
 def test_the_id_is_the_same_when_the_export_is_imported_again(book):
-    """A journal review stays on its trade, and no other trade gets its id."""
+    """No other trade gets its id."""
     _export(book, "h1", "2026-01-02", [_line(100), ("US0000000002", "B.US", 5, 10.0, "EUR")])
     before = {o.symbol: o.ledger_id for o in opening_holdings(book, PF)}
     book.execute("DELETE FROM statement_import_holdings")
@@ -245,21 +244,3 @@ def test_the_shares_are_held_from_the_end_of_the_day(book):
     [o] = opening_holdings(book, PF)
     assert o.as_of == date(2026, 1, 2)
     assert (o.opened_at.hour, o.opened_at.minute) == (23, 59)
-
-
-def test_a_review_needs_a_portfolio_with_an_export(book):
-    """Migration 127: an opening's id is in no table, so the check asks for
-    the portfolio's holdings export."""
-    review = (
-        "INSERT INTO trade_annotations (portfolio_id, trade_id, review, updated_by, updated_at)"
-        " VALUES (?, ?, 'held for years', 'user:u', '2026-06-01')"
-    )
-    with pytest.raises(sqlite3.IntegrityError, match="its trade's portfolio"):
-        book.execute(review, [PF, HOLDING_ID_BASE + 7])
-    _export(book, "h1", "2026-01-02", [_line(100)])
-    [o] = opening_holdings(book, PF)
-    book.execute(review, [PF, o.ledger_id])
-    # the other two ranges still name their row
-    for trade_id in (1, ACTIVITY_ID_BASE + 1):
-        with pytest.raises(sqlite3.IntegrityError, match="its trade's portfolio"):
-            book.execute(review, [PF, trade_id])

@@ -201,8 +201,6 @@ def opening_holdings(
     state: Any,
     portfolio_id: str,
     outside: list[OutsideTrade] | None = None,
-    *,
-    without: str | None = None,
 ) -> list[OpeningHolding]:
     """The holdings the portfolio's holdings exports (not undone) prove that
     its own fills and outside trades do not explain, by instrument then day.
@@ -213,10 +211,9 @@ def opening_holdings(
     held too: they open on the day before that sale, at its price, so the
     sale closes them on its own day. What a later export no longer lists
     left the book without an imported trade, so it leaves the openings.
-    A holding the trades explain adds nothing. ``without`` reads the books
-    as if that import was undone."""
+    A holding the trades explain adds nothing."""
     name = _instrument_names(state, portfolio_id)
-    days = _export_days(state, portfolio_id, without, name)
+    days = _export_days(state, portfolio_id, name)
     if not days:
         return []
     trades = outside if outside is not None else outside_trades(state, portfolio_id)
@@ -341,7 +338,7 @@ def _instrument_names(state: Any, portfolio_id: str) -> Callable[[str], str]:
 
 
 def _export_days(
-    state: Any, portfolio_id: str, without: str | None, name: Callable[[str], str]
+    state: Any, portfolio_id: str, name: Callable[[str], str]
 ) -> dict[date, dict[str, _Line]]:
     """What the exports of each day list, by instrument. A second file of
     one day keeps only its new lines, so its lines replace the first's
@@ -352,8 +349,6 @@ def _export_days(
         " AND undone_at IS NULL AND as_of IS NOT NULL ORDER BY as_of, created_at, id",
         [portfolio_id],
     ):
-        if export["id"] == without:
-            continue
         lines: dict[str, _Line] = {}
         for h in state.sql(
             "SELECT raw_symbol, ticker, quantity, price, market_value, currency"

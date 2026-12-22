@@ -5,7 +5,8 @@ scopes it to the caller and converts money to the portfolio's base currency.
 Reads take a portfolio the caller already resolved (``PortfolioService.resolve``
 in the API, which makes another user's portfolio a 404). A trade id is the
 id of the fill that opened it, or ``ACTIVITY_ID_BASE`` plus the id of the
-synced or imported activity that opened it (REQ-BOOKS-JRN-23). A trade of
+synced or imported activity that opened it (REQ-BOOKS-JRN-23), or from
+``HOLDING_ID_BASE`` on for shares only a holdings export explains. A trade of
 another portfolio reads as missing. A review whose trade is gone (an import
 undo) is orphaned: kept, listed by :meth:`JournalService.orphaned_reviews`
 and never shown on another trade (REQ-BOOKS-JRN-24). Playbooks belong to
@@ -33,6 +34,7 @@ from stonks.app.strategy_names import strategy_title
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.connections.outside_trades import HOLDING_ID_BASE
 from stonks.core.options import is_option_id
 from stonks.fx import day_range, stale_rate_day
 from stonks.fx.units import money_units
@@ -867,6 +869,7 @@ class JournalService:
             entries = {t.trade_id for t in build_trades(ledger, bars=None, now=self._clock())}
             if trade_id not in entries:
                 raise NotFoundError(f"trade {trade_id} not found")
+            _refuse_export_opening(trade_id)
             if len(list_review_images(state, portfolio_id, trade_id)) >= MAX_IMAGES:
                 raise ConflictError(f"a trade review holds at most {MAX_IMAGES} images")
             try:
@@ -1077,6 +1080,7 @@ class JournalService:
             ]
             if not legs:
                 raise NotFoundError(f"trade {trade_id} not found")
+            _refuse_export_opening(trade_id)
             if request.playbook_id is not None:
                 owner = self._portfolio_owner(state, portfolio_id)
                 playbook = get_playbook(state, request.playbook_id)
@@ -1524,6 +1528,16 @@ def _sorted_by(trades: Sequence[JournalTrade], sort: str, direction: str) -> lis
 def _in_base(t: JournalTrade, pnl_base: float) -> JournalTrade:
     """``t`` with its P&L in the base currency, for group results."""
     return replace(t, pnl=pnl_base)
+
+
+def _refuse_export_opening(trade_id: int) -> None:
+    """A review belongs to the row that opened its trade. Shares only a
+    holdings export explains have none until their buys are imported."""
+    if trade_id >= HOLDING_ID_BASE:
+        raise ConflictError(
+            "a review needs the trade that bought these shares: they came from a holdings"
+            " export, so import that trade first"
+        )
 
 
 def _foreign_priced(ledger: Ledger, currencies: dict[str, str]) -> set[str]:
