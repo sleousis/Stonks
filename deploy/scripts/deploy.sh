@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Deploy one image tag to this server (Phase 14.4).
 #
-#   pull -> drain -> stop -> snapshot (+ off-server backup) -> migrate -> start -> health
-#                                            \-- any failure: restore snapshot, start previous tag
+#   verify provenance -> pull -> drain -> stop -> snapshot (+ off-server backup) -> migrate -> start -> health
+#                                                \-- any failure: restore snapshot, start previous tag
 #
 # Usage (on the VM, from anywhere):
 #   deploy/scripts/deploy.sh v1.2.3
@@ -52,6 +52,11 @@ previous="$(cat .deployed-tag 2>/dev/null || true)"
 ts="$(date -u +%Y%m%dT%H%M%SZ)"
 snapshot="pre-${tag}-${ts}.tar.gz"
 image="$(env_get STONKS_IMAGE)"
+# Nothing is stopped or changed before the image's provenance checks out.
+if ! verify_provenance "$image:$tag"; then
+	notify error "deploy of $tag refused: its image could not be pulled or its build provenance did not verify; nothing was stopped (REQ-OPS-CI-12)"
+	exit 1
+fi
 # The containers run as uid 10001; make sure it owns the data folder.
 docker run --rm -v "$(dirname "$(data_path)"):/srv" "$ALPINE_IMAGE" \
 	sh -c "mkdir -p /srv/$(basename "$(data_path)") && chown 10001:10001 /srv/$(basename "$(data_path)")"
