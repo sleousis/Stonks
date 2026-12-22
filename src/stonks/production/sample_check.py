@@ -427,7 +427,7 @@ def run_sample_check(
 
 # ---- storing and reading -----------------------------------------------------------------
 
-#: The state table of stored runs (state migration 131).
+#: The state table of stored runs (state migration 132).
 TABLE = "sample_checks"
 
 
