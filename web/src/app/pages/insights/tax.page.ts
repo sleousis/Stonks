@@ -490,18 +490,20 @@ export function changePoints(change: TaxSettingsChangeView): string[] {
                     </ul>
                   </div>
                 }
-                <div class="downloads">
-                  <button
-                    type="button"
-                    class="btn"
-                    [disabled]="!canManage() || rebuilding()"
-                    [attr.aria-busy]="rebuilding()"
-                    (click)="rebuild()"
-                  >
-                    {{ 'Rebuild {year} with the newest data' | t: { year: d.year } }}
-                  </button>
-                </div>
-                <app-write-error [message]="rebuildFailed()" />
+                @if (canManage()) {
+                  <div class="downloads">
+                    <button
+                      type="button"
+                      class="btn"
+                      [disabled]="rebuilding()"
+                      [attr.aria-busy]="rebuilding()"
+                      (click)="rebuild()"
+                    >
+                      {{ 'Rebuild {year} with the newest data' | t: { year: d.year } }}
+                    </button>
+                  </div>
+                  <app-write-error [message]="rebuildFailed()" />
+                }
               </div>
             }
             @if (data.hasValue() && data.value().files.length) {

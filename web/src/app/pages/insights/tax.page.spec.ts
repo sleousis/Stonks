@@ -635,6 +635,21 @@ describe('TaxPage', () => {
     expect(el.querySelector('.fixed-year')!.textContent).not.toContain('UP.US');
   });
 
+  it('tells a viewer what a closed year uses, with no way to rebuild it (REQ-BOOKS-ROLE-2)', async () => {
+    allowed = false;
+    yearData = {
+      portfolio_id: 'pf_1',
+      year: 2025,
+      closed: true,
+      data_known_at: '2026-01-10T10:00:00Z',
+      new_actions: [],
+    };
+    await render();
+    const fixed = el.querySelector('.fixed-year')!;
+    expect(fixed.textContent).toContain('2025 is over.');
+    expect(fixed.querySelector('button')).toBeNull();
+  });
+
   it('shows crypto taxed apart (REQ-BOOKS-TAX-18)', async () => {
     year = { ...YEAR, jurisdiction: 'cy', crypto_rate: 0.08, crypto_gain: 500, crypto_tax: 40 };
     year.crypto_disposals = 1;
