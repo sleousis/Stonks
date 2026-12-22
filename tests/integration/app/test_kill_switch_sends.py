@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 
 import pytest
 
@@ -79,11 +80,40 @@ def test_a_send_that_outlasts_the_wait_is_queued_for_the_retry_job(
 
 
 def test_with_no_send_running_the_press_does_not_wait(live_halts, people, broker, settings):
-    import time
-
     _pending_order(settings, "b1")
     broker.set("b1", "pending", 0.0, None)
     started = time.monotonic()
     live_halts.engage_kill(people["owner"], KillSwitchRequest(scope="global", reason="stop"))
     assert time.monotonic() - started < 5
     assert broker.cancelled == ["b1"]
+
+
+def test_a_book_with_a_send_in_flight_never_delays_the_others(services, people, broker, settings):
+    # the first book by id has a send in flight: the second one's order is
+    # cancelled before that send ends
+    busy, idle = sorted(["pf_default", people["trader_pf"]])
+    other = CancellingBroker()
+    other.set("idle", "pending", 0.0, None)
+    _pending_order(settings, "inflight", portfolio_id=busy)
+    _pending_order(settings, "idle", portfolio_id=idle)
+    seen: list[list[str]] = []
+    started = threading.Event()
+
+    def send() -> None:
+        with SqliteState(settings.state.path) as state, locks.send_lock(state, busy):
+            started.set()
+            deadline = time.monotonic() + 10
+            while not other.cancelled and time.monotonic() < deadline:
+                time.sleep(0.02)
+            seen.append(list(other.cancelled))
+            broker.set("inflight", "pending", 0.0, None)
+
+    sender = threading.Thread(target=send)
+    sender.start()
+    assert started.wait(5)
+    HaltService(services.context, brokers={busy: broker, idle: other}.get).engage_kill(
+        people["owner"], KillSwitchRequest(scope="global", reason="stop")
+    )
+    sender.join()
+    assert seen == [["idle"]]
+    assert broker.cancelled == ["inflight"] and other.cancelled == ["idle"]

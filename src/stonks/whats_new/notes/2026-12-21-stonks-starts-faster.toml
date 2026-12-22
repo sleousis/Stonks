@@ -1,0 +1,11 @@
+kind = "better"
+link = "/health"
+audience = "admins"
+
+[title]
+en = "Stonks starts faster"
+el = "Το Stonks ξεκινά πιο γρήγορα"
+
+[body]
+en = "Stonks and its commands now start faster and use less memory. A command starts in about half the time, and the first start after an update is about 12 seconds quicker."
+el = "Το Stonks και οι εντολές του ξεκινούν πλέον πιο γρήγορα και χρησιμοποιούν λιγότερη μνήμη. Μια εντολή ξεκινά περίπου στον μισό χρόνο, και η πρώτη εκκίνηση μετά από μια ενημέρωση είναι περίπου 12 δευτερόλεπτα πιο γρήγορη."

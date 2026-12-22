@@ -1,0 +1,11 @@
+kind = "new"
+link = "/ops/settings"
+audience = "admins"
+
+[title]
+en = "A bigger assistant on a smaller graphics card"
+el = "Μεγαλύτερος βοηθός σε μικρότερη κάρτα γραφικών"
+
+[body]
+en = "The assistant can now use Strata, a free program that runs larger models on an ordinary graphics card. An admin points Stonks at it on the Settings page. The model Stonks ships with stays the default."
+el = "Ο βοηθός μπορεί πλέον να χρησιμοποιεί το Strata, ένα δωρεάν πρόγραμμα που τρέχει μεγαλύτερα μοντέλα σε μια συνηθισμένη κάρτα γραφικών. Ένας διαχειριστής το συνδέει με το Stonks από τη σελίδα Ρυθμίσεις. Το μοντέλο που έρχεται με το Stonks μένει το προεπιλεγμένο."
