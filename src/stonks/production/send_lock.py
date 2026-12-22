@@ -7,7 +7,7 @@ first sweep: it waits for a send in flight to end, then sweeps again, so an
 order that left during the press is cancelled too. Reconciliation leaves a
 ``pending`` row alone while another holder is sending for its portfolio.
 
-The lock is a lease row in ``send_locks`` (state migration 126), so it holds
+The lock is a lease row in ``send_locks`` (state migration 127), so it holds
 across processes. A lease ends at ``expires_at``: a holder that died frees it
 by itself, and the holder renews it before each send. Taking the lock never
 waits longer than asked (P49). Re-entrant inside one thread or task.
@@ -138,7 +138,7 @@ def sending_elsewhere(state: SqliteState, portfolio_id: str | None) -> bool:
             "SELECT holder FROM send_locks WHERE portfolio_id = ? AND expires_at >= ?",
             [portfolio_id, _iso(_now())],
         )
-    except Exception:  # a state store before migration 126
+    except Exception:  # a state store before migration 127
         return False
     if not rows:
         return False
