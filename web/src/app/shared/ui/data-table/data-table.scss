@@ -137,6 +137,7 @@ tbody tr:hover td {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  min-width: 24px;
   min-height: 28px;
   padding: 0;
   border: 0;
@@ -152,10 +153,12 @@ tbody tr:hover td {
   // Touch targets: phones (incl. landscape, where the table layout shows)
   // and any coarse pointer get a full 44px header button.
   @include bp.phone {
+    min-width: var(--touch-min);
     min-height: var(--touch-min);
   }
 
   @include bp.coarse {
+    min-width: var(--touch-min);
     min-height: var(--touch-min);
   }
 }
@@ -291,7 +294,7 @@ td.toggle-cell {
   // Above a stretched row link (`.row-link::after`), so Details opens the
   // detail and not the link under it.
   position: relative;
-  z-index: 1;
+  z-index: var(--z-raised);
   display: inline-grid;
   place-items: center;
   grid-auto-flow: column;
@@ -529,7 +532,7 @@ tr.skeleton td {
     td:first-child {
       position: sticky;
       left: 0;
-      z-index: 1;
+      z-index: var(--z-raised);
       padding-right: var(--space-3);
       background: var(--bg);
     }
@@ -684,6 +687,13 @@ tr.skeleton td {
         font-size: var(--text-xs);
         font-weight: var(--weight-regular);
       }
+    }
+
+    // A strategy return carries its own label line: name the column under it.
+    td.cell-figure:has(app-strategy-return) {
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0;
     }
 
     td.cell-figure.gain {

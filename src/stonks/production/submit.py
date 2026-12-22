@@ -4,7 +4,7 @@
 For each portfolio with tickets due:
 
 1. Open the broker. A broker that cannot be opened leaves the tickets as
-   they are. They expire at the deadline and the next tick decides afresh.
+   they are. They expire at the deadline and the next trading run decides afresh.
 2. The submit gate of 19.5 (:func:`~stonks.production.live.checks.submit_gate`):
    reconcile every open order by client id, compare the broker with the
    ledger and store a ``submit`` report. Nothing is sent unless
@@ -52,6 +52,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, today
 from stonks.core.options import is_option_id
+from stonks.core.progress import counted
 from stonks.core.protocols import Broker
 from stonks.core.types import Order
 from stonks.execution.brokers.base import (
@@ -60,6 +61,7 @@ from stonks.execution.brokers.base import (
     OrderStateSource,
     Quote,
     QuoteSource,
+    close_broker,
 )
 from stonks.execution.order_state import (
     TERMINAL,
@@ -225,6 +227,22 @@ def _submit_portfolio(
     except Exception as exc:
         log.warning("submit.broker_unavailable", error=str(exc))
         return PortfolioSubmit(portfolio_id, "error", reason=f"{type(exc).__name__}: {exc}")
+    try:
+        return _submit_with(state, portfolio_id, tickets, broker, clock, run, log)
+    finally:
+        # the gateway session goes back, so the recheck run can open it again
+        close_broker(broker)
+
+
+def _submit_with(
+    state: SqliteState,
+    portfolio_id: str,
+    tickets: list[Ticket],
+    broker: Broker,
+    clock: Clock,
+    run: _Run,
+    log: Any,
+) -> PortfolioSubmit:
     if not isinstance(broker, OrderStateSource):
         return PortfolioSubmit(
             portfolio_id, "error", reason="the broker cannot look orders up by client id"
@@ -330,7 +348,7 @@ def _gate_reason(gate: CheckResult) -> str:
     unknown = [i.key for i in report.items if i.kind == "unresolved_order"]
     if unknown:
         names = ", ".join(unknown[:5])
-        return f"submit check {report.id}: order(s) still unknown until reconciled: {names}"
+        return f"submit check {report.id}: orders still unknown until reconciled: {names}"
     kinds = ", ".join(sorted({i.kind for i in report.items if i.material}))
     what = f": {kinds}" if kinds else ""
     detail = f" ({report.detail})" if report.detail else ""
@@ -387,9 +405,9 @@ def _alert_gaps(
         level="warning",
         urgency="high",
         title="Orders held before the open",
-        body=f"{len(tickets)} opening order(s) held at submit: "
+        body=f"{counted(len(tickets), 'opening order')} held at submit: "
         f"{reasons[tickets[0].client_id]}. They are checked again before the open and go out "
-        "only if they pass. Otherwise they expire and the next tick decides afresh.",
+        "only if they pass. Otherwise they expire and the next trading run decides afresh.",
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"preopen_gap:{portfolio_id}:{today(clock).isoformat()}",
         deep_link="/orders/approvals",

@@ -27,6 +27,7 @@ from stonks.app.lab import (
     tuner_catalog,
 )
 from stonks.app.lab_lockbox import LockboxView
+from stonks.app.lab_partial import LabRunPartial, lab_run_partial
 from stonks.app.lab_trials import LabRunTrials, lab_run_trials
 from stonks.app.sweep import SweepRequest, SweepResultView
 from stonks.auth import Permission, require
@@ -82,8 +83,41 @@ def get_backtest_result(
 def get_lab_run_result(
     job_id: str, services: ServicesDep, principal: OptionalPrincipalDep
 ) -> LabRunView:
-    """The result of a succeeded lab-run job (409 until it has succeeded)."""
-    return services.jobs.typed_result(job_id, LAB_RUN_JOB, LabRunView, principal)
+    """The result of a succeeded lab-run job (409 until it has succeeded).
+    ``registered_strategy_id`` names the strategy it put on trial, at its end
+    or later."""
+    view = services.jobs.typed_result(job_id, LAB_RUN_JOB, LabRunView, principal)
+    return services.lab.lab_run_result(view)
+
+
+@router.post(
+    "/runs/{job_id}/register",
+    response_model=LabRunView,
+    operation_id="registerLabRun",
+    dependencies=needs(Permission.STRATEGY_TRIAL),
+)
+def register_lab_run(job_id: str, services: ServicesDep, principal: PrincipalDep) -> LabRunView:
+    """Put the strategy a finished, passing run fitted on trial, with no new
+    run. A 409 for a run that did not pass, or that kept no strategy
+    (``fitted_sha256`` is null): it had no hypothesis and premortem before it
+    started (P1). Asking again returns the same strategy."""
+    view = services.jobs.typed_result(job_id, LAB_RUN_JOB, LabRunView, principal)
+    return services.lab.register_run(job_id, services.lab.lab_run_result(view))
+
+
+@router.get(
+    "/runs/{job_id}/partial",
+    response_model=LabRunPartial,
+    operation_id="getLabRunPartial",
+    dependencies=needs(Permission.READ),
+)
+def get_lab_run_partial(
+    job_id: str, services: ServicesDep, principal: PrincipalDep
+) -> LabRunPartial:
+    """What a cancelled, timed-out or failed lab run had finished: its
+    stages, its trials and their counts, never a verdict. A 409 while it
+    runs, and once it has a result."""
+    return lab_run_partial(services.context, services.jobs.get(job_id, principal))
 
 
 @router.get(
@@ -118,8 +152,12 @@ def start_sweep(
 def get_sweep_result(
     job_id: str, services: ServicesDep, principal: OptionalPrincipalDep
 ) -> SweepResultView:
-    """The rows of a succeeded sweep job (409 until it has succeeded)."""
-    return services.jobs.typed_result(job_id, LAB_SWEEP_JOB, SweepResultView, principal)
+    """The rows of a finished sweep job (409 until it has ended). A sweep
+    that was cancelled or stopped part way keeps the rows that finished, with
+    ``stopped`` set and the rest marked ``cancelled``."""
+    return services.jobs.typed_result(
+        job_id, LAB_SWEEP_JOB, SweepResultView, principal, partial=True
+    )
 
 
 @router.get(

@@ -90,19 +90,19 @@ describe('options view helpers', () => {
   });
 
   it('describes legs, bounds and cost', () => {
-    expect(legText(PAYOFF.legs[0])).toBe('Buy 1 call 100, 2026-04-17');
-    expect(legText(PAYOFF.legs[1])).toBe('Sell 1 call 110, 2026-04-17');
-    expect(legText({ instrument: 'AAPL.US', kind: 'shares', quantity: 100, price: 100 })).toBe(
-      'Hold 100 shares of AAPL.US',
-    );
-    expect(boundText(null)).toBe('Unlimited');
-    expect(boundText(800)).toBe('$800.00');
-    expect(costText(200)).toBe('Debit $200.00');
-    expect(costText(-150)).toBe('Credit $150.00');
+    expect(legText(PAYOFF.legs[0], 'USD')).toBe('Buy 1 call $100.00, 2026-04-17');
+    expect(legText(PAYOFF.legs[1], 'USD')).toBe('Sell 1 call $110.00, 2026-04-17');
+    expect(
+      legText({ instrument: 'AAPL.US', kind: 'shares', quantity: 100, price: 100 }, 'USD'),
+    ).toBe('Hold 100 shares of AAPL.US');
+    expect(boundText(null, 'USD')).toBe('Unlimited');
+    expect(boundText(800, 'USD')).toBe('$800.00');
+    expect(costText(200, 'USD')).toBe('Debit $200.00');
+    expect(costText(-150, 'USD')).toBe('Credit $150.00');
   });
 
   it('scales the payoff so gain and loss meet on the zero line', () => {
-    const g = payoffGeometry(PAYOFF.points, 100)!;
+    const g = payoffGeometry(PAYOFF.points, 100, 'USD')!;
     expect(g.line.startsWith('M64.0,')).toBe(true);
     expect(g.line.split('L')).toHaveLength(PAYOFF.points.length);
     expect(g.gain.endsWith('Z')).toBe(true);
@@ -111,14 +111,15 @@ describe('options view helpers', () => {
     expect(g.spotX).toBeCloseTo(64 + (30 / 60) * 560, 5);
     expect(g.xTicks.length).toBeGreaterThan(2);
     expect(g.yTicks.some((t) => Math.abs(t.y - g.zeroY) < 1e-6)).toBe(true);
-    expect(payoffGeometry(PAYOFF.points, 500)!.spotX).toBeNull();
-    expect(payoffGeometry([{ spot: 1, profit: 0 }], 1)).toBeNull();
+    expect(payoffGeometry(PAYOFF.points, 500, 'USD')!.spotX).toBeNull();
+    expect(payoffGeometry([{ spot: 1, profit: 0 }], 1, 'USD')).toBeNull();
     const flat = payoffGeometry(
       [
         { spot: 1, profit: 0 },
         { spot: 2, profit: 0 },
       ],
       null,
+      'USD',
     )!;
     expect(flat.line).toContain('L');
   });

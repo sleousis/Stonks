@@ -138,9 +138,10 @@ export class SettingsPage {
           ? t('Alpaca broker on a paper account. {ready} of {total} data sources set up.', values)
           : t('Alpaca broker on a live account. {ready} of {total} data sources set up.', values);
       }
-      return b.paper
-        ? t('Simulated broker on a paper account. {ready} of {total} data sources set up.', values)
-        : t('Simulated broker on a live account. {ready} of {total} data sources set up.', values);
+      return t(
+        'Simulated broker, paper money only. {ready} of {total} data sources set up.',
+        values,
+      );
     }
     return t(SECTION_WORDS[section]);
   });
@@ -221,9 +222,15 @@ export class SettingsPage {
       facts.push(
         { label: msg('Account status'), value: account.status },
         // 'Equity' alone is the asset class in Greek, so the account's equity says so.
-        { label: msg('Account equity'), value: formatMoney(account.equity) },
-        { label: msg('Cash'), value: formatMoney(account.cash) },
-        { label: msg('Buying power'), value: formatMoney(account.buying_power) },
+        {
+          label: msg('Account equity'),
+          value: formatMoney(account.equity, { currency: account.currency }),
+        },
+        { label: msg('Cash'), value: formatMoney(account.cash, { currency: account.currency }) },
+        {
+          label: msg('Buying power'),
+          value: formatMoney(account.buying_power, { currency: account.currency }),
+        },
         {
           label: msg('Trading'),
           value: account.trading_blocked
@@ -305,7 +312,7 @@ const SOURCE_NAMES: Record<string, string> = {
 function costRow(scope: string, c: AssetClassCosts | undefined): CostRow {
   return {
     scope,
-    // Units sit in the column headers (bps, US$): the cells hold figures only.
+    // Units sit in the column headers: the cells hold figures only.
     fee: formatNumber(c?.fee_bps ?? 0),
     spread: formatNumber(c?.half_spread_bps ?? 0),
     flat: formatNumber(c?.fee_flat ?? 0, { digits: 2, fixed: true }),

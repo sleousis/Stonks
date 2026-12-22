@@ -1,0 +1,10 @@
+kind = "better"
+link = "/insights"
+
+[title]
+en = "Your figures say when something is missing"
+el = "Τα νούμερά σας λένε πότε λείπει κάτι"
+
+[body]
+en = "When a price or an exchange rate is missing or old, your portfolio, journal and tax pages now say so next to the figure, with what was left out. If something can't be saved, what you typed stays and the reason shows right by the button."
+el = "Όταν μια τιμή ή μια ισοτιμία λείπει ή είναι παλιά, οι σελίδες του χαρτοφυλακίου, του ημερολογίου και των φόρων το λένε πλέον δίπλα στο νούμερο, μαζί με ό,τι έμεινε εκτός. Αν κάτι δεν αποθηκευτεί, όσα γράψατε μένουν εκεί και ο λόγος φαίνεται δίπλα στο κουμπί."

@@ -38,7 +38,11 @@
         <h2 id="chain-title">
           {{ 'Chain' | t }}
           @if (chain.hasValue()) {
-            <span class="count">{{ '{n} strikes' | t: { n: chain.value().rows.length } }}</span>
+            <span class="count">{{
+              chain.value().rows.length === 1
+                ? ('1 strike' | t)
+                : ('{n} strikes' | t: { n: chain.value().rows.length })
+            }}</span>
           }
         </h2>
         @if (chain.hasValue() && chain.value().synthetic) {

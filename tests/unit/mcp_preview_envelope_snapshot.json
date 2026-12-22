@@ -420,14 +420,14 @@
   },
   "warnings": [
    "failed survival tests: t2",
-   "active strategies are ranked and traded by the next production tick"
+   "active strategies are ranked and traded by the next trading run"
   ],
   "next_step": "Nothing was changed. Call again with confirm=true to apply.",
   "reason": "a reason long enough to pass every check",
   "override": false
  },
  "promote_strategy:confirm": {
-  "error": "Error executing tool promote_strategy: Promoting a strategy needs a fresh second factor (step_up_required), which an MCP token can never give: do it in the web app while signed in. The preview (confirm=false) works here."
+  "error": "Error executing tool promote_strategy: Approving a strategy needs a fresh second factor (step_up_required), which an MCP token can never give: do it in the web app while signed in. The preview (confirm=false) works here."
  },
  "shadow_strategy:preview": {
   "preview": true,
@@ -705,12 +705,12 @@
   ],
   "live_trading": "unknown",
   "warnings": [
-   "refusing a non-dry-run tick: the API did not report a simulated or paper broker, so MCP cannot rule out live trading. Use dry_run=true, or the CLI/UI."
+   "refusing a real trading run: the API did not report a simulated or paper broker, so MCP cannot rule out live trading. Use dry_run=true, or the CLI/UI."
   ],
   "next_step": "Nothing was changed. Call again with confirm=true to apply."
  },
  "run_tick_real:confirm": {
-  "error": "Error executing tool run_tick: refusing a non-dry-run tick: the API did not report a simulated or paper broker, so MCP cannot rule out live trading. Use dry_run=true, or the CLI/UI."
+  "error": "Error executing tool run_tick: refusing a real trading run: the API did not report a simulated or paper broker, so MCP cannot rule out live trading. Use dry_run=true, or the CLI/UI."
  },
  "engage_kill_switch:preview": {
   "preview": true,
@@ -883,7 +883,7 @@
    ],
    "force": true
   },
-  "effect": "adds candidate versions; the live models keep trading",
+  "effect": "adds candidate versions; the models in use keep trading",
   "next_step": "Nothing was changed. Call again with confirm=true to apply."
  },
  "retrain_models:confirm": {
@@ -1462,7 +1462,7 @@
   "ticker_count": 0,
   "exchange": null,
   "warnings": [
-   "job is a exchange job, not an ingest; applying fails (404)",
+   "job is a exchange job, not a data update; applying fails (404)",
    "the job already ended (shadow); applying fails (409)"
   ],
   "next_step": "Nothing was changed. Call again with confirm=true to apply."
@@ -1940,10 +1940,68 @@
   "warnings": [
    "draft is already registered as s1; applying fails",
    "this puts a strategy on trial: it runs a test book, never traded until approved",
-   "it starts with no survival reports, so approving it will need a lab run with the promotion suite",
+   "it starts with no survival reports, so approving it will need a lab run with the `promotion` suite",
    "everyone on this install will see its name, rules and results; only the draft is private"
   ],
-  "next_step": "Nothing was changed. Call again with confirm=true to apply."
+  "next_step": "Nothing was changed. Call again with confirm=true to apply.",
+  "daily_run": {
+   "method": "GET",
+   "path": "/api/studio/drafts/d1/trial-check",
+   "sent": null,
+   "id": "s1",
+   "name": "n",
+   "kind": "exchange",
+   "status": "shadow",
+   "class_path": "pkg.Strat",
+   "params": {
+    "a": 1
+   },
+   "survival_reports": [
+    {
+     "test_id": "t1",
+     "passed": true
+    },
+    {
+     "test_id": "t2",
+     "passed": false
+    }
+   ],
+   "items": [
+    {
+     "id": "sub_1",
+     "client_id": "c1",
+     "version": 2,
+     "mode": "notify"
+    }
+   ],
+   "provider": "fakebroker",
+   "passed": false,
+   "live": true,
+   "adjustments": [
+    {
+     "rule": "max_weight"
+    }
+   ],
+   "registered_strategy_id": "s1",
+   "strategy_status": "shadow",
+   "event_alerts": [
+    {
+     "topic": "earnings",
+     "enabled": true
+    }
+   ],
+   "economic_alerts": {
+    "countries": [
+     "US"
+    ],
+    "default_countries": false,
+    "min_importance": "high",
+    "options": [
+     "US",
+     "EU"
+    ]
+   }
+  }
  },
  "register_draft:confirm": {
   "preview": false,
@@ -2037,13 +2095,13 @@
   },
   "warnings": [
    "failed survival tests: t2",
-   "active strategies are ranked and traded by the next production tick"
+   "active strategies are ranked and traded by the next trading run"
   ],
   "next_step": "Nothing was changed. Call again with confirm=true to apply.",
   "reason": "a reason long enough to pass every check"
  },
  "enable_draft:confirm": {
-  "error": "Error executing tool enable_draft: Enabling a draft (a promotion) needs a fresh second factor (step_up_required), which an MCP token can never give: do it in the web app while signed in. The preview (confirm=false) works here."
+  "error": "Error executing tool enable_draft: Enabling a draft (an approval) needs a fresh second factor (step_up_required), which an MCP token can never give: do it in the web app while signed in. The preview (confirm=false) works here."
  },
  "disable_draft:preview": {
   "preview": true,

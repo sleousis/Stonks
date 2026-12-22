@@ -23,7 +23,9 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { SessionService } from '../../core/auth/session.service';
 import { errorMessage } from '../../core/http/api-error';
 import { LanguageSwitch } from '../../core/i18n/language-switch';
+import { Disclaimer } from '../../shared/ui/disclaimer';
 import { BrandLockup } from '../../shared/ui/brand-mark';
+import { LEGAL_LINKS } from '../legal/legal-links';
 import { AccountNotReady, type NotReadyCode, isNotReady } from '../signup/account-not-ready';
 import { COPY, problemCode } from '../signup/signup-copy';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
@@ -187,6 +189,7 @@ function canAnimate(): boolean {
     AccountNotReady,
     TranslatePipe,
     LanguageSwitch,
+    Disclaimer,
   ],
   templateUrl: './landing.page.html',
   styleUrls: [
@@ -200,6 +203,8 @@ export class LandingPage {
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
   private readonly fb = inject(NonNullableFormBuilder);
+
+  protected readonly legalLinks = LEGAL_LINKS;
 
   /** `?next=/path`: where to go after sign-in. */
   readonly next = input<string>();

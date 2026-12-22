@@ -12,6 +12,7 @@ import typer
 from rich.console import Console
 
 from stonks import cli_common
+from stonks.core.progress import counted
 
 app = typer.Typer(help="Telegram bot: link a chat and run the bot", no_args_is_help=True)
 
@@ -90,7 +91,7 @@ def poll(once: bool = typer.Option(False, "--once", help="one round, then exit")
         raise typer.BadParameter("set STONKS_TELEGRAM_BOT_TOKEN first")
     if once:
         handled = bot.poll_once(timeout=0)
-        Console().print(f"handled {handled} update(s)")
+        Console().print(f"handled {counted(handled, 'update')}")
         return
     Console().print("polling Telegram, Ctrl+C to stop")
     try:

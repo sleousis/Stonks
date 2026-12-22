@@ -78,7 +78,9 @@ describe('write outcome', () => {
     });
     const err = await failure(done);
     expect(err.status).toBe(409);
-    expect(err.message).toBe('trading is stopped');
+    expect(err.message).toBe(
+      'Trading is stopped. Reload the page to see where it stands, then try again.',
+    );
   });
 
   it('says Stonks is still working on a write that still runs', async () => {

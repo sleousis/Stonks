@@ -349,6 +349,14 @@ def calendar_for_ticker(ticker: str, asset_class: str | None = None) -> MarketCa
     return calendar_for_exchange(ticker.rsplit(".", 1)[1])
 
 
+def exchange_zone(ticker: str, asset_class: str | None = None) -> str | None:
+    """The ticker's exchange time zone, or None when no calendar knows it."""
+    try:
+        return calendar_for_ticker(ticker, asset_class).time_zone
+    except (UnknownCalendarError, ValueError):
+        return None
+
+
 def trading_calendars(
     universe: Iterable[str], asset_classes: Mapping[str, str]
 ) -> tuple[list[MarketCalendar], list[str]]:

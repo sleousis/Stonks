@@ -12,6 +12,7 @@ from typing import Any
 
 from stonks.app.drain_participants._base import BaseParticipant
 from stonks.autodeploy.contract import Blocker
+from stonks.core.progress import counted
 
 TICK_JOB = "tick"
 RESTORE_JOB = "backup_restore"
@@ -37,7 +38,7 @@ class BlockersParticipant(BaseParticipant):
                 out.append(
                     Blocker(
                         kind="tick",
-                        label="A trading run (tick) is running.",
+                        label="A trading run is in progress.",
                         hard=True,
                         since=job.started_at,
                     )
@@ -76,7 +77,7 @@ class BlockersParticipant(BaseParticipant):
             out.append(
                 Blocker(
                     kind="submit_window",
-                    label=f"{int(approved[0]['n'])} approved order ticket(s) are in or near"
+                    label=f"{counted(int(approved[0]['n']), 'approved order ticket')} in or near"
                     " their submit window.",
                     hard=True,
                 )

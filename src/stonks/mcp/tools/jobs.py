@@ -71,6 +71,21 @@ RESULT_ROUTES: dict[str, str] = {
 
 Metric = Literal["sharpe", "cagr", "final_return"]
 
+
+def lean_result(result: Any) -> Any:
+    """A rule strategy's result with its summary first and without the
+    summary's curves: they are drawn, not read, and would push the verdict
+    over the result cap."""
+    summary = result.get("summary") if isinstance(result, dict) else None
+    if not isinstance(summary, dict):
+        return result
+    lean = {k: v for k, v in summary.items() if k != "equity"}
+    lean["comparisons"] = [
+        {k: v for k, v in c.items() if k != "equity"} for c in summary.get("comparisons") or []
+    ]
+    return {"summary": lean} | {k: v for k, v in result.items() if k != "summary"}
+
+
 OptionalTickers = Annotated[
     list[str] | None, Field(description="instrument ids, or give universe_id")
 ]
@@ -147,7 +162,7 @@ class McptOptions(_Options):
     retune: bool | Literal["auto"] | None = Field(
         default=None,
         description="re-tune on every permutation: (n + 1) x budget backtests; 'auto' re-tunes "
-        "only strategies with a non-trivial fit (the promotion preset's default)",
+        "only strategies with a non-trivial fit (the `promotion` preset's default)",
     )
     seed: int | None = None
 
@@ -395,10 +410,10 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=CANCEL)
     async def cancel_job(job_id: str) -> dict[str, Any]:
         """Stop one of your background jobs: a queued job never starts, a
-        running lab run stops at its next trial and a running ingest after
+        running lab run stops at its next trial and a running data update after
         the ticker in flight (both end cancelled). Other running jobs cannot
-        be interrupted (409). Ticks and ingests need an admin; for an
-        ingest, cancel_ingest previews first."""
+        be interrupted (409). Trading runs and data updates need an admin; for a
+        data update, cancel_ingest previews first."""
         return await t.post(f"/api/jobs/{seg(job_id)}/cancel")
 
     @server.tool(annotations=JOB)
@@ -477,6 +492,7 @@ def register(t: ToolContext) -> None:
             "filings",
             "insiders",
             "holdings",
+            "facts",
             "aggregate",
             "all_intervals",
             "statement_audit",
@@ -488,7 +504,7 @@ def register(t: ToolContext) -> None:
         tickers: Annotated[
             list[str] | None, Field(description="instrument ids; or use exchange")
         ] = None,
-        exchange: Annotated[str | None, Field(description="ingest a whole exchange")] = None,
+        exchange: Annotated[str | None, Field(description="update a whole exchange")] = None,
         since: IsoDate | None = None,
         until: IsoDate | None = None,
         interval: Annotated[
@@ -521,9 +537,13 @@ def register(t: ToolContext) -> None:
         intraday_since: Annotated[
             IsoDate | None, Field(description="for all_intervals: first day of intraday bars")
         ] = None,
+        reason: Annotated[
+            str | None,
+            Field(description="why, kept in the audit log; a person has to give one"),
+        ] = None,
     ) -> dict[str, Any]:
-        """Queue a market-data ingest into the lake from the configured vendor,
-        or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders`` and ``holdings`` SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. Returns
+        """Queue a market-data update into the lake from the configured vendor,
+        or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders``, ``holdings`` and ``facts`` (statement figures as filed) SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. Returns
         the job; use wait_for_job for the outcome."""
         body = drop_none(
             {
@@ -542,13 +562,14 @@ def register(t: ToolContext) -> None:
                 "filers": filers,
                 "target_interval": target_interval,
                 "intraday_since": iso(intraday_since),
+                "reason": reason,
             }
         )
         return await t.post("/api/ingest/runs", body)
 
     @server.tool(annotations=CANCEL)
     async def cancel_ingest(job_id: str, confirm: Confirm = False) -> dict[str, Any]:
-        """Cancel an ingest job: a queued one never runs, a running one stops
+        """Cancel a data update job: a queued one never runs, a running one stops
         once the ticker in flight is stored (the tickers before it stay).
         Needs an admin; the cancel is audited. Without confirm=true returns
         a preview (status, kind, ticker count) and changes nothing."""
@@ -568,13 +589,16 @@ def register(t: ToolContext) -> None:
         """Poll a job until it finishes or the timeout passes. Returns
         {"timed_out": bool, "job": {...}, "result": {...} | null}: once the job
         succeeded, "result" is its typed result (BacktestResult, LabRunView,
-        SignalICView, ingest or tick result); otherwise null and the job carries its error."""
+        SignalICView, data update or trading run result); otherwise null and the
+        job carries its error."""
         jid = seg(job_id)
         deadline = time.monotonic() + min(timeout_seconds, max_wait)
         while True:
             job = await t.get(f"/api/jobs/{jid}")
             if job.get("status") in TERMINAL_JOB_STATUSES:
-                return {"timed_out": False, "job": job, "result": await typed_result(jid, job)}
+                result = lean_result(await typed_result(jid, job))
+                job = job | {"result": lean_result(job.get("result"))}
+                return {"timed_out": False, "job": job, "result": result}
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 return {"timed_out": True, "job": job, "result": None}

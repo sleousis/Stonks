@@ -62,7 +62,7 @@ def fill_event(
     ticket_id: str | None = None,
 ) -> Event:
     """The alert for one filled order. No quantity, price or amount. The link
-    opens the order's ticket on Approvals when ``ticket_id`` is given."""
+    opens the order, or its ticket on Approvals when ``ticket_id`` is given."""
     verb = "partly filled" if partial else "filled"
     return Event(
         category="fill",
@@ -73,7 +73,9 @@ def fill_event(
         audience=Audience.owner_of(portfolio_id),
         dedupe_key=f"fill:{client_id}",
         deep_link=(
-            f"/orders/approvals?ticket={quote(ticket_id, safe='')}" if ticket_id else "/orders"
+            f"/orders/approvals?ticket={quote(ticket_id, safe='')}"
+            if ticket_id
+            else f"/orders/{quote(client_id, safe='')}"
         ),
         portfolio_id=portfolio_id,
     )

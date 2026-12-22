@@ -56,7 +56,7 @@ def test_drift_makes_a_session_dirty(state):
     drift = type("D", (), {"unexplained": lambda self, s, p, d: 2})()
     gate = compute_gate_day(state, PF, DAY, drift=drift, model=NO_MODEL)
     assert not gate.clean and gate.drift_items == 2
-    assert gate.dirty_reasons(StageGateSettings()) == ["2 unexplained drift item(s)"]
+    assert gate.dirty_reasons(StageGateSettings()) == ["2 unexplained drift items"]
 
 
 # ---- the tables ------------------------------------------------------------------
@@ -199,14 +199,14 @@ def test_a_state_db_before_the_drills_table_blocks_the_gate(state):
 def test_no_drill_blocks_the_gate_and_says_how_to_run_one(state):
     check = _live_small_checks(state, StageGateSettings())["kill_switch_drill"]
     assert check.passed is False
-    assert "no passing kill switch drill" in check.detail
+    assert "no passing Stop trading drill" in check.detail
     assert "stonks halts drill" in check.detail
 
 
 def test_a_failed_drill_does_not_count(state):
     _drill(state, age=1, passed=False)
     check = _live_small_checks(state, StageGateSettings())["kill_switch_drill"]
-    assert check.passed is False and "last kill switch drill failed" in check.detail
+    assert check.passed is False and "last Stop trading drill failed" in check.detail
 
 
 def test_a_failed_drill_after_a_pass_blocks_the_gate(state):
@@ -214,7 +214,7 @@ def test_a_failed_drill_after_a_pass_blocks_the_gate(state):
     _drill(state, age=1, passed=False)
     check = _live_small_checks(state, StageGateSettings())["kill_switch_drill"]
     assert check.passed is False
-    assert "last kill switch drill failed" in check.detail
+    assert "last Stop trading drill failed" in check.detail
     assert "stonks halts drill" in check.detail
 
 

@@ -168,7 +168,7 @@ class EngineDeadman:
             self._notifier.notify(
                 Notification(
                     level="error",
-                    title=f"live engine {s.engine_id} is silent",
+                    title=f"Intraday engine {s.engine_id} is silent",
                     message=(
                         f"No bar close for {minutes} minutes while the market is open "
                         f"(last dispatch: {last}). Check the stream and the engine process. "

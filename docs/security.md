@@ -2,6 +2,8 @@
 
 How people and scripts prove who they are, and what each one may do. Design: `docs/design/accounts-and-modes.md` sections 2, 3 and 8. Code: `src/stonks/auth/`.
 
+What an attacker could do, and which controls are missing: [threat model](threat-model.md). A lost phone, a leaked token or a break-in: [security incident runbook](runbooks/security-incident.md).
+
 ## Who can call the API
 
 ```mermaid

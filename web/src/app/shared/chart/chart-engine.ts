@@ -1,5 +1,7 @@
 import { InjectionToken } from '@angular/core';
 
+import type { ChartMove, ChartViewState } from './chart-view';
+
 /**
  * The charting seam. Pages and components describe series with these types;
  * only `lightweight-chart-engine.ts` knows the charting library. To swap the
@@ -23,7 +25,7 @@ export type ChartColor =
   'brass' | 'primary' | 'gain' | 'loss' | 'muted' | 'info' | 'warn' | 'violet' | 'ink';
 export type ChartValueFormat = 'money' | 'percent' | 'number';
 
-export interface ChartSeries {
+interface SeriesBase {
   id: string;
   label: string;
   /** `area` fills between the line and zero (drawdown, underwater curves). */
@@ -31,11 +33,17 @@ export interface ChartSeries {
   color: ChartColor;
   /** 0 = main pane; 1 = a lower pane (e.g. drawdown under equity). */
   pane?: number;
-  format?: ChartValueFormat;
   /** Dashed line; pairs with a colour so more lines stay distinct. */
   dashed?: boolean;
   points: readonly ChartPoint[];
 }
+
+/** One line. A money line names its currency (ISO 4217), or null when nobody knows it. */
+export type ChartSeries = SeriesBase &
+  (
+    | { format: 'money'; currency: string | null | undefined }
+    | { format?: Exclude<ChartValueFormat, 'money'>; currency?: undefined }
+  );
 
 /**
  * Line styles for series that are peers (several strategies on one chart),
@@ -70,6 +78,10 @@ export interface ChartHandle {
   setSeries(series: readonly ChartSeries[]): void;
   setTheme(theme: ChartTheme): void;
   onCrosshair(listener: (readout: CrosshairReadout) => void): void;
+  /** Move the view as a drag or a pinch would (WCAG 2.5.7). */
+  move(move: ChartMove): void;
+  /** Called with what can still move, at once and after each change of view. */
+  onView(listener: (state: ChartViewState | null) => void): void;
   destroy(): void;
 }
 
@@ -115,6 +127,8 @@ export interface PriceChartData {
   markers: readonly PriceMarker[];
   /** Volume bars in their own unlabeled pane under the price (F65). */
   showVolume: boolean;
+  /** What the candles are priced in (ISO 4217, `GBX` for pence); null when unknown. */
+  currency: string | null | undefined;
 }
 
 export interface PriceReadout {
@@ -130,6 +144,8 @@ export interface PriceChartHandle {
   setData(data: PriceChartData): void;
   setTheme(theme: ChartTheme): void;
   onCrosshair(listener: (readout: PriceReadout) => void): void;
+  move(move: ChartMove): void;
+  onView(listener: (state: ChartViewState | null) => void): void;
   destroy(): void;
 }
 

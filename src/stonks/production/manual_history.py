@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from stonks.accounts.timezones import owner_zone_name
 from stonks.production.rules._manual import ManualContext
 from stonks.store.state import SqliteState
 
@@ -120,6 +121,7 @@ def manual_context(
         entries_today=len(filled_today) + len(working),
         pnl_today=sum(e.pnl for e in exits if e.filled_at.date() == today),
         last_losing_exit_at=max(losing) if losing else None,
+        time_zone=owner_zone_name(state, portfolio_id),
     )
 
 

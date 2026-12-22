@@ -80,9 +80,9 @@ def register(t: ToolContext) -> None:
         expires_on: Ends = None,
     ) -> dict[str, Any]:
         """Create a price alert on a ticker or one of your watchlists. It is
-        checked on daily closes, not live prices, after the close is
-        ingested (check_minutes_after_close in the answer), and sent through your notification
-        channels (push, email, Telegram) with your quiet hours. It fires
+        checked on daily closes, not real-time prices, once the close is
+        stored (check_minutes_after_close in the answer), and sent through
+        your notification channels (push, email, Telegram) with your quiet hours. It fires
         once and turns itself off unless trigger_mode is every."""
         body = drop_none(
             {

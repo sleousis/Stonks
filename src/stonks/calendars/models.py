@@ -19,6 +19,13 @@ class EarningsEvent(BaseModel):
     period_end: date
     report_date: date
     before_after_market: ReportTiming | None = None
+    #: The market open the report comes before, or the close it comes after
+    #: (UTC). Null without a timing, or when no calendar covers the day.
+    session_edge_at: UtcDatetime | None = None
+    #: The exchange's own time zone, so the console shows its local time
+    #: next to the person's (REQ-UNIV-CAL-19). ``report_date`` is a date
+    #: there and never moves.
+    exchange_time_zone: str | None = None
     currency: str | None = None
     eps_estimate: float | None = None
     eps_actual: float | None = None

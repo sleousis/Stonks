@@ -15,6 +15,7 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PublicSheet } from '../signup/public-sheet';
 import { COPY, formMessage, problemCode, tokenFromFragment } from '../signup/signup-copy';
+import { formatDateTime } from '../../core/format/format';
 
 /** Which emailed link this page spends (route data `kind`). */
 export type LinkKind = 'mfa-recovery' | 'alert-email';
@@ -121,7 +122,7 @@ export class LinkConfirmPage implements OnInit {
     if (this.kind() === 'alert-email')
       return t('Done. Stonks alert emails come to this address now.');
     const due = this.dueAt();
-    const when = due ? new Date(due).toLocaleString() : '';
+    const when = due ? formatDateTime(due) : '';
     return t(
       'Confirmed. Two-step sign-in resets at your first sign-in after {when}. Every device on the account was told.',
       { when },

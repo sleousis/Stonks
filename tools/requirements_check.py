@@ -38,6 +38,7 @@ AREAS = {
     "univ": "UNIV",
     "lab": "LAB",
     "strat": "STRAT",
+    "flow": "FLOW",
     "port": "PORT",
     "exec": "EXEC",
     "acct": "ACCT",
@@ -48,6 +49,7 @@ AREAS = {
     "ops": "OPS",
     "api": "API",
     "quality": "QUAL",
+    "lead": "LEAD",
     "assistant-chat": "CHAT",
 }
 SKIP_FILES = {"README.md", "open-questions.md", "decisions.md"}

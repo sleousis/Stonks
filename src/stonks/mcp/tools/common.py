@@ -55,7 +55,7 @@ TICK = ToolAnnotations(
 
 def step_up_refusal(action: str) -> ToolError:
     """The error for a confirmed action whose route needs a fresh second
-    factor (promote, enable a draft, swap a model version: owner decision
+    factor (approve, enable a draft, swap a model version: owner decision
     STRAT3). An MCP token never has one, so the tool previews and then
     refuses here instead of sending a request the server would refuse."""
     return ToolError(
@@ -127,13 +127,13 @@ Reason = Annotated[
 Override = Annotated[
     bool,
     Field(
-        description="promote without a passing go-live check; needs a reason of at least "
+        description="approve without a passing approval check; needs a reason of at least "
         "20 characters"
     ),
 ]
 #: Explanations for the governed status routes' refusals.
 STATUS_HINTS: dict[int, str] = {
-    409: "Promotion refused by the go-live gate; wait for a passing paper period, or pass "
+    409: "The approval check refused it; wait for a passing paper period, or pass "
     "override=true with a reason of at least 20 characters",
     422: "The change needs a reason (and an override reason of at least 20 characters)",
 }
@@ -147,14 +147,12 @@ def status_body(reason: str | None, override: bool = False) -> dict[str, Any]:
 
 RegisterStrategy = Annotated[
     bool,
-    Field(
-        description="register the result in shadow status whatever the verdict (needs confirm=true)"
-    ),
+    Field(description="put the result on trial whatever the verdict (needs confirm=true)"),
 ]
 RegisterIfPasses = Annotated[
     bool,
     Field(
-        description="register the result in shadow only if every survival test passes "
+        description="put the result on trial only if every survival test passes "
         "(needs confirm=true)"
     ),
 ]
@@ -173,7 +171,7 @@ SurvivalPreset = Annotated[
     Literal["quick", "standard", "promotion"] | None,
     Field(
         description="named survival suite when survival_tests is omitted (default: "
-        "promotion when registering, else quick)"
+        "`promotion` when registering, else `quick`)"
     ),
 ]
 TestOptions = Annotated[

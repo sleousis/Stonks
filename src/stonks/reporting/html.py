@@ -11,6 +11,18 @@ from collections.abc import Iterable, Sequence
 from html import escape
 from typing import Any
 
+#: The not-advice line of the console's copy deck, word for word
+#: (``web/src/app/shared/ui/disclaimer-copy.ts``, REQ-QUAL-COMP-1 and -2).
+DISCLAIMER = (
+    "Not financial advice. Past results do not predict future ones, and you can lose money. "
+    "Backtest and paper results are simulated."
+)
+
+
+def disclaimer_footer() -> str:
+    """The line at the end of every report page."""
+    return f'<footer class="muted">{e(DISCLAIMER)}</footer>'
+
 
 def e(value: Any) -> str:
     return escape(str(value), quote=True)
@@ -56,7 +68,7 @@ CSS = """
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);
 font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header,main{max-width:1000px;margin:0 auto;padding:16px}
+header,main,footer{max-width:1000px;margin:0 auto;padding:16px}
 h1{margin:8px 0 0;font-size:24px}h2{font-size:18px;margin:0 0 8px}
 h2.group{margin:24px 0 8px}h3{font-size:14px;margin:16px 0 6px;color:var(--muted)}
 section{background:var(--panel);border:1px solid var(--border);border-radius:8px;
