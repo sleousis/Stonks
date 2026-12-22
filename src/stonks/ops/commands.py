@@ -92,6 +92,11 @@ def _audit(
 _REASON = typer.Option(
     None, "--reason", help="why, kept in the audit log (asked for at a terminal)"
 )
+_KEEP_PURGED_CHATS = typer.Option(
+    False,
+    "--keep-purged-chats",
+    help="bring back assistant chats purged after the backup (they are purged again otherwise)",
+)
 
 
 def _restore_reason(reason: str | None) -> str:
@@ -223,6 +228,7 @@ def restore(
     reason: str | None = _REASON,
     dest: Path | None = _DEST,
     config: Path | None = _CONFIG,
+    keep_purged_chats: bool = _KEEP_PURGED_CHATS,
 ) -> None:
     """Restore a backup into an empty data dir, then run migrations."""
     settings = _settings(config)
@@ -236,7 +242,12 @@ def restore(
     where = str(target.lake.parent)
     try:
         result = restore_backup(
-            path, target, force=force, deletions_from=Path(settings.state.path), settings=settings
+            path,
+            target,
+            force=force,
+            deletions_from=Path(settings.state.path),
+            settings=settings,
+            keep_purged_chats=keep_purged_chats,
         )
     except RestoreError as exc:
         _audit(
@@ -265,6 +276,9 @@ def restore(
     typer.echo(f"sessions ended: {secured.sessions_ended} (everyone signs in again)")
     if secured.deletions_replayed:
         typer.echo(f"account deletions replayed: {len(secured.deletions_replayed)}")
+    if secured.purged_chats_back:
+        done = "kept" if secured.purged_chats_kept else "purged again"
+        typer.echo(f"assistant chats purged after the backup: {secured.purged_chats_back} ({done})")
     typer.echo(
         f"API tokens still working: {secured.tokens_working}"
         f" ({secured.tokens_revoked} revoked again, {secured.people_told} people told)"
@@ -347,6 +361,9 @@ def restore_snapshot_cmd(
     typer.echo(f"sessions ended: {secured.sessions_ended} (everyone signs in again)")
     if secured.deletions_replayed:
         typer.echo(f"account deletions replayed: {len(secured.deletions_replayed)}")
+    if secured.purged_chats_back:
+        done = "kept" if secured.purged_chats_kept else "purged again"
+        typer.echo(f"assistant chats purged after the backup: {secured.purged_chats_back} ({done})")
     typer.echo(
         f"API tokens still working: {secured.tokens_working}"
         f" ({secured.tokens_revoked} revoked again, {secured.people_told} people told)"
