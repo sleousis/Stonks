@@ -43,9 +43,7 @@ def parse_index_history(
 ) -> IndexHistory:
     """An :class:`IndexHistory` from ``content`` (``ValueError`` when it
     is malformed or over :data:`MAX_INDEX_HISTORY_CHARS`, REQ-DATA-SEC-5).
-    With ``today``, a snapshot or change dated after it is refused: the
-    latest snapshot decides the members, so a future one would win for
-    every day until then."""
+    With ``today``, a snapshot or change dated after it is refused."""
     check_size(content, MAX_INDEX_HISTORY_CHARS, "the index history")
     if fmt == "csv":
         as_of, members, changes = _parse_csv(content)

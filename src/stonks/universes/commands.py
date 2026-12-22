@@ -218,8 +218,7 @@ def create(
 
 def _claim_for_shell(settings: Any, universe_id: str) -> None:
     """The shell's admin owns a universe the shell makes, shared with
-    everyone as shell-made universes always were. Without an owner any
-    trader could claim it."""
+    everyone as shell-made universes always were."""
     from stonks.app.universe_access import UniverseAccess
     from stonks.cli_common import shell_context, shell_principal
 

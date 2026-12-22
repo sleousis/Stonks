@@ -119,7 +119,7 @@ The lab finds these spans once per run, the preflight lists them as `reused_tick
 
 ## Owners and sharing
 
-A universe you create is yours and private: only you and admins see it. One switch on its page, Shared with everyone, lets every signed-in person read it (members, history, use in a screen); only you and admins can still change, refresh, fill, share or delete it. The universe the daily trading run trades (`[production].universe`) is readable by everyone whatever its switch. So is one that an active strategy or a switched-on subscription uses, for as long as it does. A universe with no owner (stored before owners existed) is readable by everyone and belongs to the admins: only an admin can change, share or delete it, and the first admin to flip its switch becomes its owner. A universe made with `stonks universe create` in the shell is owned by the shell's admin and shared with everyone.
+A universe you create is yours and private: only you and admins see it. One switch on its page, Shared with everyone, lets every signed-in person read it (members, history, use in a screen); only you and admins can still change, refresh, fill, share or delete it. The universe the daily trading run trades (`[production].universe`) is readable by everyone whatever its switch. So is one that an active strategy or a switched-on subscription uses, for as long as it does. A universe with no owner (stored before owners existed) is readable by everyone and belongs to the admins: only an admin can change, share or delete it, and the first admin to flip its switch becomes its owner. A universe made with `stonks universe create` in the shell is owned by the shell's admin and shared with everyone. While the app runs the same command goes through it, and the universe starts private like any other.
 
 Every change to a definition (create, edit, index import, delete, refresh started, share) writes a row to the audit log with who, when, and the old and new definition. Only a change to the universe the daily trading run trades needs a reason, and only admins make it.
 
@@ -253,7 +253,7 @@ Funds and ETFs are equities, because the asset classes are a closed set (`equity
 
 Every value is point in time (P12). Returns use adjusted closes up to the date. A last bar more than 10 days old means no price. Flows (revenue, net income) sum the last four quarters filed before the date, else the last annual statement. A statement counts from the day after its filing date, and one with no filing date counts as known 90 days after its period end. Each period uses the version Stonks knew on the date, so a later restatement never leaks back. The balance sheet is the latest one filed. The market cap is the stored one near the date, else price times shares.
 
-A ticker with no value for a metric fails that metric's filter and sorts last. A loss has no P/E. Negative equity has no P/B or ROE.
+A ticker with no value for a metric fails that metric's filter and sorts last. A loss has no P/E. Negative equity has no P/B or ROE. P/E, P/B and P/S compare like with like: the statement figures are converted from their reporting currency to the quote currency at the FX rate known on the screen date, so a London name quoted in pence that reports in dollars gets a true ratio. With no rate the ratio is left out and the ticker is named in `fx_missing`.
 
 ### Large screens
 
