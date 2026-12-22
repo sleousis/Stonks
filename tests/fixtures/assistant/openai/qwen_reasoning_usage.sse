@@ -1,0 +1,10 @@
+data: {"model":"qwen3.5:9b-q4_K_M","choices":[{"index":0,"delta":{"role":"assistant","reasoning":"Cash question."},"finish_reason":null}]}
+
+data: {"model":"qwen3.5:9b-q4_K_M","choices":[{"index":0,"delta":{"content":"You have "},"finish_reason":null}]}
+
+data: {"model":"qwen3.5:9b-q4_K_M","choices":[{"index":0,"delta":{"content":"1,000 EUR."},"finish_reason":"stop"}]}
+
+data: {"model":"qwen3.5:9b-q4_K_M","choices":[],"usage":{"prompt_tokens":812,"completion_tokens":9,"total_tokens":821}}
+
+data: [DONE]
+
