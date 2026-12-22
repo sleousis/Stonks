@@ -5,7 +5,8 @@
 // This reads them, measures the bytes marked, remend, DOMPurify, highlight.js
 // and src/app/shared/markdown add to the output, and fails the build when any
 // of them lands in the initial bundle or in a chunk another page loads. They
-// must load lazily, with the chat page only.
+// must load lazily, with the chat page or the journal's deferred Notes view
+// (saved chat answers, CHAT-MSG-10) only.
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -21,8 +22,11 @@ export const MARKDOWN_INPUTS = [
   /(^|\/)src\/app\/shared\/markdown\//,
 ];
 
-/** Lazy entries that belong to the chat page. */
-const CHAT_ENTRY = /(^|\/)src\/app\/pages\/assistant\//;
+/**
+ * Lazy entries that may load the markdown: the chat page, and the journal's
+ * Notes view, which shows saved chat answers and loads with `@defer`.
+ */
+const CHAT_ENTRY = /(^|\/)src\/app\/pages\/(assistant\/|journal\/journal-notes\.ts$)/;
 
 const isMarkdown = (input) => MARKDOWN_INPUTS.some((re) => re.test(input.replace(/\\/g, '/')));
 
