@@ -353,6 +353,28 @@ describe('assistant suggestions in Approvals', () => {
     });
     expect(draftRefusalText(new Error('x'))).toBeNull();
   });
+
+  it('CHAT-MKT-3, 4, 5, 9 and 10: the market refusals say what happened and what comes next', () => {
+    const refused = (code: string, problem: Record<string, unknown> = {}) =>
+      draftRefusalText(new ApiError(409, 'Refused', code, [], code, null, problem));
+    expect(refused('session_closed')).toEqual({
+      text: 'A market close passed since this was suggested. Check the price again.',
+      recheck: true,
+    });
+    expect(refused('draft_voided', { voided_reason: 'ex_dividend' })).toEqual({
+      text: 'Voided: an ex-dividend date since this was suggested.',
+      recheck: false,
+    });
+    expect(refused('instrument_halted')?.text).toBe(
+      'Trading in this instrument is halted. Approve it when trading resumes.',
+    );
+    expect(refused('tick_running')?.text).toBe(
+      "Waiting for today's trading run to finish. Approve it when the run ends.",
+    );
+    const window = refused('window_closed', { opens_at: '2026-04-06T13:10:00+00:00' });
+    expect(window?.recheck).toBe(false);
+    expect(window?.text).toContain('The submit window opens');
+  });
 });
 
 describe('suggested order words', () => {
