@@ -384,6 +384,16 @@ class PasswordResetRequest(_Secret):
     new_password: str = Field(min_length=1, max_length=1024)
 
 
+def _shown_once(response: Response) -> None:
+    """The answer holds a one-time secret: no browser and no kept
+    ``Idempotency-Key`` answer may store it (:mod:`stonks.api.idempotency`)."""
+    response.headers["Cache-Control"] = "no-store"
+
+
+#: Added to the dependencies of a route whose answer shows a secret once.
+SHOWN_ONCE = Depends(_shown_once)
+
+
 def _token_view(info: ApiTokenInfo) -> TokenView:
     return TokenView(
         id=info.id,
@@ -1120,7 +1130,7 @@ def cancel_mfa_recovery(request: Request, principal: PrincipalDep, signup: Signu
     "/recovery-codes",
     response_model=RecoveryCodesView,
     operation_id="regenerateRecoveryCodes",
-    dependencies=needs(Permission.RECOVERY_CODES),
+    dependencies=[*needs(Permission.RECOVERY_CODES), SHOWN_ONCE],
 )
 def regenerate_recovery_codes(
     request: Request, principal: PrincipalDep, auth: AuthDep
@@ -1213,7 +1223,7 @@ def list_tokens(principal: PrincipalDep, auth: AuthDep, page: PageDep) -> Page[T
     status_code=201,
     response_model=TokenCreatedView,
     operation_id="createApiToken",
-    dependencies=needs(Permission.TOKENS_MANAGE),
+    dependencies=[*needs(Permission.TOKENS_MANAGE), SHOWN_ONCE],
 )
 def create_token(
     body: TokenCreateRequest, request: Request, principal: PrincipalDep, auth: AuthDep
@@ -1567,7 +1577,7 @@ def _invite_view(invite: Invite) -> InviteView:
     status_code=201,
     response_model=InviteView,
     operation_id="inviteUser",
-    dependencies=needs(Permission.USERS_MANAGE),
+    dependencies=[*needs(Permission.USERS_MANAGE), SHOWN_ONCE],
 )
 def invite_user(
     body: InviteRequest, request: Request, principal: PrincipalDep, signup: SignupDep
@@ -1590,7 +1600,7 @@ def invite_user(
     "/users/{user_id}/invite",
     response_model=InviteView,
     operation_id="reinviteUser",
-    dependencies=needs(Permission.USERS_MANAGE),
+    dependencies=[*needs(Permission.USERS_MANAGE), SHOWN_ONCE],
 )
 def reinvite_user(
     user_id: str, request: Request, principal: PrincipalDep, signup: SignupDep

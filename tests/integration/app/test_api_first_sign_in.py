@@ -114,3 +114,46 @@ def test_end_other_access_and_sessions_ask_for_a_fresh_code(app, settings):  # n
             c.delete(f"/api/auth/sessions/{mine['id']}"),
         ):
             assert r.status_code == 403 and r.json()["code"] == "step_up_required"
+
+
+def _kept_answers(settings) -> str:
+    """Every answer kept for a repeated Idempotency-Key, as one text."""
+    with SqliteState(settings.state.path) as state:
+        rows = state.sql("SELECT body FROM idempotency_keys WHERE body IS NOT NULL")
+    return b" ".join(bytes(r["body"]) for r in rows).decode()
+
+
+def test_a_one_time_secret_is_never_kept_for_a_repeat(app, settings, auth, admin):  # noqa: F811
+    """The console sends a key with every POST. The answer of an invite, a
+    new token or new recovery codes is shown once, so only the fact that the
+    request ran is kept, and a repeat does not run it again."""
+    app.state.signup = signup_service(settings.state.path, auth, FakeMailer(works=False))
+    person = {"email": "ida@example.com", "display_name": "Ida", "role": "trader"}
+
+    def post(path, key, body=None):
+        return admin.post(path, json=body, headers={"Idempotency-Key": key})
+
+    made = post("/api/auth/users/invite", "invite-1", person)
+    assert made.status_code == 201, made.text
+    link = made.json()["link"]
+    again = post(f"/api/auth/users/{made.json()['user']['id']}/invite", "invite-2")
+    token = post("/api/auth/tokens", "token-1", {"name": "t", "scopes": ["read"]})
+    codes = post("/api/auth/recovery-codes", "codes-1")
+    for r in (made, again, token, codes):
+        assert r.is_success, r.text
+        assert r.headers["Cache-Control"] == "no-store"
+
+    kept = _kept_answers(settings)
+    for secret in (link, again.json()["link"], token.json()["token"]):
+        assert secret.split("#t=")[-1] not in kept
+    assert not any(code in kept for code in codes.json()["recovery_codes"])
+
+    repeat = post("/api/auth/tokens", "token-1", {"name": "t", "scopes": ["read"]})
+    assert repeat.status_code == 409 and repeat.json()["code"] == "conflict"
+    assert len(admin.get("/api/auth/tokens").json()["items"]) == 1
+    outcome = admin.get("/api/requests/token-1").json()
+    assert (outcome["state"], outcome["status"], outcome["body"]) == ("done", 201, None)
+    # A refusal holds no secret: it is kept and answered as before.
+    refused = post("/api/auth/users/invite", "invite-3", person)
+    assert refused.status_code == 409
+    assert post("/api/auth/users/invite", "invite-3", person).json() == refused.json()

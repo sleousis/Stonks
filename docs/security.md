@@ -197,7 +197,7 @@ A personal token never places, changes or cancels a real-money order: those need
 
 **Body size.** A request body over 10 MB answers `413 too_large` (`[api] max_body_bytes`). Uploads (a multipart body, a statement CSV, a ticker list, an index history) may be 50 MB (`max_upload_bytes`).
 
-**Idempotency keys.** A `POST` may carry an `Idempotency-Key` header. A repeat with the same key and body within 24 hours gets the first answer back with `Idempotent-Replayed: true` and acts only once. The same key with another body is `422 idempotency_key_reused`; a repeat while the first still runs is `409 idempotency_key_in_flight`. Keys belong to one person. The console sends a key with every `POST`, and the server refuses a console `POST` without one (`400 idempotency_key_required`, sign-in routes excepted). Scripts with a token may leave it out.
+**Idempotency keys.** A `POST` may carry an `Idempotency-Key` header. A repeat with the same key and body within 24 hours gets the first answer back with `Idempotent-Replayed: true` and acts only once. An answer that shows a secret once (a new API token, recovery codes, an invite link) is never stored, so its repeat answers `409 conflict` and does nothing. The same key with another body is `422 idempotency_key_reused`; a repeat while the first still runs is `409 idempotency_key_in_flight`. Keys belong to one person. The console sends a key with every `POST`, and the server refuses a console `POST` without one (`400 idempotency_key_required`, sign-in routes excepted). Scripts with a token may leave it out.
 
 **Broker and vendor calls.** A broker or vendor call made inside a request gives up after 10 seconds (`[api] upstream_timeout_seconds`) and answers `503 upstream_unavailable` with the `provider`, never a key.
 
