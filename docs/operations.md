@@ -606,6 +606,7 @@ A backup is older than the data it replaces, so a restore makes the restored sta
 - **Sessions end.** Every browser session in the restored state is revoked, also one still waiting for the second factor. A session revoked after the backup cannot come back, and everyone signs in again (REQ-ACCT-OPS-8).
 - **Deletions are replayed.** Each `account.deleted` row in the state the restore replaces is applied again, so a person who deleted their account after the backup stays deleted (REQ-QUAL-PRIV-4). A restore with `--force` reads the data it moves aside. A restore into another folder (`--data-dir`, the console's staged restore) reads the live state DB.
 - **Revoked API tokens stay revoked.** Token hashes and the audit log come back as they were backed up. A token revoked after the backup is revoked again, read from the same replaced state. Each active person gets one notice in the restored app that names the tokens that still work and those made after the backup, which are gone (REQ-API-OPS-10). It goes out when Stonks starts on the restored data. A restore drill sends nothing.
+- **Purged chats stay purged.** Each assistant chat purged after the backup (its tombstone in `assistant_purges` of the replaced state) is purged again in the restored state, with its messages and file rows. To bring them back, pass `--keep-purged-chats` to `stonks backup restore`, or `keep_purged_chats: true` to the API. The restore report (`purged_chats_back`, and the CLI line) says how many the backup held either way (CHAT-PRIV-11).
 - **The lake is marked.** The restored lake gets one `lake_restores` row: the backup, when it was taken and when it was restored. Every lab run and tick after it records that mark, and `stonks lab verify` names the restore next to a score that moved (REQ-DATA-GOV-7).
 - **Books at a broker stop.** Every portfolio at `broker_paper` or above, and the default book when the system broker is live, gets a `broker_drift` halt that stops buys and sells (REQ-OPS-BAK-18). Only an admin can clear it, with a reason, and only after a reconcile since the restore came back `clean` or `warn` and no ticket from before the restore still waits to be sent. Run `uv run stonks reconcile run --portfolio <id>`, reject old tickets, then clear the halt.
 - **The lake is not rewritten.** `known_at` and every `_versions` row come back exactly as backed up, so point-in-time reads match (REQ-OPS-BAK-19).
@@ -962,8 +963,8 @@ Telegram needs no broker. [without-a-broker.md](without-a-broker.md) walks throu
 
 The console has a chat that talks to your own model server and acts through the MCP tools as the signed-in person. It is off until you point it at a server.
 
-1. Run a model server. Ollama is the default and is used natively (`/api/chat`). vLLM or a llama.cpp server work through the OpenAI API. Pick a model that supports tools; the default is `qwen3.5:9b-q4_K_M`.
-2. Point Stonks at it: `STONKS_ASSISTANT_BASE_URL=http://127.0.0.1:11434` in `.env`, or `[assistant] base_url` and `model` in your local config. `provider = "auto"` uses native Ollama when `/api/version` answers.
+1. Run a model server. Ollama is the default and is used natively (`/api/chat`). [Strata](#strata), vLLM or a llama.cpp server work through the OpenAI API. Pick a model that supports tools; the default is `gemma4:12b-it-q4_K_M`.
+2. Point Stonks at it: `STONKS_ASSISTANT_BASE_URL=http://127.0.0.1:11434` in `.env`, or `[assistant] base_url` and `model` in your local config. `provider = "auto"` uses native Ollama when `/api/version` answers, and the OpenAI API when it does not and the URL ends in `/v1`.
 3. If the server needs a key, put it in `.env` as `STONKS_ASSISTANT_API_KEY`. Never in TOML. Local servers usually need none.
 4. Restart `stonks serve`. `GET /api/assistant/status` shows whether the model is reachable and loaded, its GPU share, and any warning with the fix (admins only).
 
@@ -978,6 +979,7 @@ Limits, all under `[assistant]`:
 | `connect_timeout_seconds` | 3 | To reach the server. |
 | `first_byte_timeout_seconds` | 90 | To the first token (a cold load counts). |
 | `idle_timeout_seconds` | 30 | Between tokens. |
+| `slow_mode_idle_factor` | 3 | The idle timeout is this many times longer while the chat's model runs partly or wholly on the processor (slow mode). |
 | `turn_deadline_seconds` | 300 | One whole turn. |
 | `tool_timeout_seconds` | 30 | One tool call. |
 | `max_steps` | 8 | Model calls per turn. |
@@ -992,14 +994,15 @@ A model host outside loopback or the LAN, or a model name ending in `-cloud`, re
 
 ### Models and thinking
 
-Stonks knows two local models. Gemma 4 12B (`gemma`) is the default, by the owner's decision of 2026-12-06, and each person can switch a chat to Qwen3.5 9B at any time. Thinking is off by default. A chat keeps its own thinking choice across a reload and another device.
+Stonks knows three local models. Gemma 4 12B (`gemma`) is the default, by the owner's decision of 2026-12-06, and each person can switch a chat to Qwen3.5 9B at any time. Qwen4 35B-A3B (`qwen4`) is a mixture of experts model that Strata serves, not Ollama: it answers only when `base_url` points at Strata. Thinking is off by default. A chat keeps its own thinking choice across a reload and another device.
 
-| Id | Model | Ollama name | Thinking | Images | Training cutoff |
-|----|-------|-------------|----------|--------|-----------------|
-| `gemma` | Gemma 4 12B | `gemma4:12b-it-q4_K_M` | yes | yes | 2025-01-31 |
-| `qwen` | Qwen3.5 9B | `qwen3.5:9b-q4_K_M` | yes | yes | none stated |
+| Id | Model | Served name | Server | Thinking | Images | Training cutoff |
+|----|-------|-------------|--------|----------|--------|-----------------|
+| `gemma` | Gemma 4 12B | `gemma4:12b-it-q4_K_M` | Ollama | yes | yes | 2025-01-31 |
+| `qwen` | Qwen3.5 9B | `qwen3.5:9b-q4_K_M` | Ollama | yes | yes | none stated |
+| `qwen4` | Qwen4 35B-A3B | `qwen4-35b-a3b-compact` | Strata | yes | off | none stated |
 
-The list lives in `[[assistant.models]]` in `config/default.toml`. `model` takes an id or an Ollama name. The research loop runs only on a model with a cutoff, so it is off for Qwen unless `research.model_cutoff` is set.
+The list lives in `[[assistant.models]]` in `config/default.toml`. `model` takes an id or a served name. One server answers the chat, so a model the server does not serve fails with "not installed". The research loop runs only on a model with a cutoff, so it is off for Qwen unless `research.model_cutoff` is set.
 
 | Setting | Env | Console | Default | Effect |
 |---------|-----|---------|---------|--------|
@@ -1022,6 +1025,50 @@ The thinking comes back apart from the answer (`reasoning` from Ollama, `reasoni
 - Past the reasoning budget or `think_timeout_seconds`, the reasoning stops and the same turn asks for the answer without thinking. The chat says "Thinking stopped at the 60 s limit".
 - **Answer now** (`POST /api/assistant/conversations/{id}/answer-now`) does the same at once.
 - An empty answer is asked for once more without thinking. If that is empty too, the chat says "The model gave no answer" with Retry. There is never an empty bubble.
+
+### Strata
+
+[Strata](https://github.com/Niko1221/Strata) (MIT) is a local model server built for mixture of experts models. The experts that fit stay on the graphics card, the rest run from RAM and the drive. That lets a 10 GB card run Qwen4 35B-A3B, a 35B model with 3B active per token. Stonks talks to it through the OpenAI API, like vLLM.
+
+```mermaid
+flowchart LR
+    S[Stonks assistant] -->|/v1/chat/completions| T[Strata 127.0.0.1:8091]
+    T --> G[RTX card: hot experts]
+    T --> R[RAM and SSD: the other experts]
+```
+
+Set it up on Windows without admin rights:
+
+1. Download `install.ps1` and `SHA256SUMS.txt` from the [latest release](https://github.com/Niko1221/Strata/releases/latest), check the hash, read the script, then run it with `pwsh -File install.ps1`. It installs the Strata Terminal under `%LOCALAPPDATA%\Strata`.
+2. Start the model on loopback, with no picture reader (it saves 0.9 GB of RAM):
+
+   ```powershell
+   strata launch --family qwen4-35b-a3b --model Compact --context 32k --vision off `
+     --access local --port 8091 --no-api-key --save-preset Stonks --yes --no-tui
+   ```
+
+   The first start downloads the engine (0.5 GB) and the model (about 28 GB on disk) and prepares it once.
+3. Keep it running: a hidden per-user scheduled task can run `strata launch --preset Stonks --no-tui --yes` at sign-in. `strata launch --stop --preset Stonks` stops it.
+4. Point Stonks at it in `.env`: `STONKS_ASSISTANT_BASE_URL=http://127.0.0.1:8091/v1` and `STONKS_ASSISTANT_MODEL=qwen4`.
+
+Pick the pack by graphics memory: Compact for a 10 to 16 GB card, Balanced for 24 GB, Ultra for 32 GB. Port 8080 is Strata's default; use another port when it is taken.
+
+Measured on 2026-12-18 on an RTX 3080 10 GB with 31 GB RAM (Strata 0.2.34, engine 0.1.84, CUDA 13), against Gemma 4 12B on Ollama 0.40.21 on the same card:
+
+| | Qwen4 35B-A3B Compact on Strata | Gemma 4 12B on Ollama |
+|---|---|---|
+| Reading a 2,200 token prompt | about 730 tokens/s | about 1,280 tokens/s |
+| Writing | 62 to 84 tokens/s | 120 to 128 tokens/s |
+| Graphics memory | about 7.7 GB | about 8.7 GB |
+| RAM | about 13 GB | under 1 GB |
+| Eval (`stonks assistant eval`), thinking off | 9 of 11 | 10 of 11 |
+| Eval, thinking on | 11 of 11 | 10 of 11 |
+
+Gemma stays the shipped default: it is faster, needs little RAM and scored higher with thinking off, the default. Qwen4 did best with thinking on. Each eval ran once.
+
+Tool calls work in the OpenAI format, streamed and whole, with thinking on and off. Strata maps `reasoning_effort` `"none"` to no thinking and `"medium"` to its `high` level. The status shows Thinking for `qwen4` from its catalog entry, since Stonks does not probe an OpenAI endpoint.
+
+Watch the RAM. Strata keeps about 13 GB of RAM for the experts that do not fit the card. Next to the WSL stack (18 GB) that leaves Windows with little, so stop one before a heavy job. Ollama can stay installed as the fallback: set the base URL back to `http://127.0.0.1:11434/v1` and the model to `gemma`.
 
 ### Model switching
 
@@ -1057,6 +1104,7 @@ Each step has a time limit under `[assistant.slot]`: probe 3 s, unload 15 s, loa
 | Model not installed | "Qwen3.5 9B is not installed on the server" | The current model stays. Admins see `ollama pull ...`. |
 | Load rejected | "Qwen3.5 9B could not load. The model file may be damaged" | No new try for 10 minutes. The default model loads once. |
 | Not enough free RAM | "Not enough free memory on the server to load Qwen3.5 9B" | Checked before unloading: free RAM must exceed the model size plus 2 GB. Local servers only. |
+| Model bigger than the GPU memory free after the unload | "Qwen3.5 9B does not fit in the free GPU memory, so part of it runs on the processor and answers more slowly" | The load goes on. The GPU memory free after the unload is the free memory `nvidia-smi` reports plus what the unloaded model held. No NVIDIA card or no reading skips this part. Local servers only. |
 | Out of memory | "The server ran out of memory while loading Qwen3.5 9B" | Unloads everything, waits 10 s, loads the default once. |
 | 3 failed loads in 10 minutes | "Model switching is paused after repeated failures" | Pauses switching for 10 minutes. |
 | Model on the processor | "Qwen3.5 9B is running partly on the processor" | Health shows it. No GPU at all opens an admin alert. |
@@ -1146,6 +1194,14 @@ it reaches the feed, push, email and Telegram as your alert settings say.
 - The briefing names each of your portfolios with its PAPER or LIVE stamp.
 - When the model does not answer, nobody gets a briefing and admins get one
   alert that day.
+- A briefing writes with the model that is loaded when it is one of the
+  assistant's models, so it starts no model switch. Set
+  `[assistant.briefings] use_loaded_model = false` to always use the default
+  model. An admin lock to the default model wins. The research loop always
+  uses the model its session chose, because its evidence depends on that
+  model's training cutoff. Briefing and research calls never start a switch
+  while a person waits, and a switch they start shows in chats as "Loading
+  Gemma 4 12B for a scheduled task".
 
 ### Why did or didn't we trade
 
@@ -1238,6 +1294,7 @@ At a broker, the preview also carries the broker's own answers (`broker` in the 
 - Manual orders keep that rule on purpose, while strategy orders in paper books fill at the next open. Principle P21 asks a strategy to fill live the way its backtest filled, so its paper record can be compared with its backtest and feed go-live. A manual order has no backtest to match. The person sees the price on the ticket and places the order at it. Manual holdings stay out of every strategy's decisions, attribution and go-live evidence, so this rule never touches a strategy's record.
 - A book that trades real money needs a fresh second factor in the web app, so MCP and API tokens can only preview there. The CLI asks you to type `PLACE LIVE ORDER`.
 - A change cancels the working order and places a new one (`<id>.r1`, `<id>.r2`, ...) through every check again. Only a working manual order can change. Cancel works on any working order of your portfolio.
+- A change first books the fills the broker reports, so the new order is for what is left and never more. When the broker takes a few seconds to confirm the cancel, the change waits up to 5 seconds. If the cancel is still not confirmed, nothing new is sent yet: send the same change again once the old order shows cancelled and it is placed then.
 - Each order is recorded with `origin = manual`, no strategy, who placed it and why, and an `audit_log` row. An order is refused while a tick runs.
 - The tick never trades a manual holding. Strategies decide and size without it, and the snapshot keeps it.
 
@@ -1441,7 +1498,7 @@ fallback_pct = 0.10   # distance as a share of the entry when there is no ATR
 
 ### Intraday risk
 
-These risk rules act only on intraday books, on each event of the intraday engine (roadmap 21.3.2). Engine books use `[production.risk]`, so the rules below apply to them once set. A daily book never sees them. They never drop or shrink a closing order. All are off by default:
+These risk rules act only on intraday books, on each event of the intraday engine (roadmap 21.3.2). Engine books use `[production.risk]`, tightened by the owner's, the portfolio's and each follow's limits as in the daily run, so the rules below apply to them once set. A daily book never sees them. They never drop or shrink a closing order. All are off by default:
 
 | Rule | Setting under `[production.risk.rules.*]` | Effect |
 |------|-------------------------------------------|--------|
@@ -1630,7 +1687,9 @@ The owner's lab decisions of 2026-12-06 (LAB1 to LAB8, STRAT5). The numbers are 
 | Hypothesis | A run that registers a strategy and every sweep need a hypothesis of at least 20 characters and a premortem, or the request is refused with a 422. | none (P1) |
 | Request limits | At most 1,000 tickers and 30 years of daily bars (2 years intraday) per run or backtest, and 50 strategies and 500 tickers per sweep. Refused in words before any job starts. | `[lab.limits]` |
 | Fairness cap | Each person runs at most 2 lab jobs at once; a third waits, still queued. With 12 waiting or running, the next is refused (429 `lab_queue_full`). Admins are exempt. | `[lab.fairness]` |
-| Lockbox | The last 12 months before today are kept back from lab runs and sweeps (P7). A window that reaches into them is refused. An admin opens it with `open_lockbox_reason` (`--open-lockbox` in the CLI); `lab_lockbox_openings` keeps the class, who, why and the job. `GET /api/lab/lockbox` lists the openings. Assistant research sessions are lab runs too and never open it. Backtests are not lab runs. | `[lab.lockbox] months` |
+| Lockbox | The last 12 months before today are kept back from lab runs and sweeps (P7). A window that reaches into them is refused. An admin opens it with `open_lockbox_reason` (`--open-lockbox` in the CLI); `lab_lockbox_openings` keeps the class, who, why and the job. `GET /api/lab/lockbox` lists the openings. Assistant research sessions are lab runs too and never open it. Backtests of other strategies are not lab runs. | `[lab.lockbox] months` |
+| Practice end | Every test of a rule strategy (backtest, lab run, sweep, signal study, tear sheet, on every surface) stops at its practice end, the day before the lockbox when the strategy was made. A longer window is cut, and the result says so. Only its maker moves the day, forward and never past the day before today's lockbox. `stonks lab verify` and the trading run are not cut. State tables `flow_lineages`, `flow_looks` and `flow_practice_moves` | `[lab.lockbox] months`, 0 turns both off |
+| Checks | Each new result of a rule strategy is one look, counted for its maker over copies, new names and deleted drafts. The deflated Sharpe of a strategy with one setting uses that count. A remote lab worker never takes a rule strategy, because the count is on the server | none |
 | Stalled run | No hard wall-time limit. A lab job whose progress has not moved for 30 minutes alerts its owner and the admins once (`lab_stalls`). Nothing stops it. | `[production.health] stalled_lab_job_minutes` |
 | Trials | A signal IC run is a trial of its strategy class, and a factor tear sheet a trial in the factor bench's family (P2). | none |
 | Periodic review | An approved strategy is due for review some days after its approval or last review: 90 when a portfolio follows it with real money (approve or auto), 180 when it is followed on paper or for alerts only, 365 when nobody follows it. "Review due" shows on its page and in the To review queue, and the admins get one alert per due date (`strategy_reviews`). Mark it reviewed on its Review tab (`POST /api/strategies/{id}/review`, its author or an admin). Trading goes on. | `[registry] review_every_days`, `review_every_days_paper`, `review_every_days_research` |

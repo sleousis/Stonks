@@ -114,7 +114,7 @@ from stonks.portfolio import returns as portfolio_returns
 from stonks.portfolio.explain import TickerDecision
 from stonks.portfolio.explain import explain as explain_decisions
 from stonks.portfolio.explain import mark as mark_decisions
-from stonks.portfolio.lots import LotRule, LotSettings, broker_lot_profile
+from stonks.portfolio.lots import LotRule, LotSettings, book_lot_rule, broker_lot_profile
 from stonks.portfolio.pipeline import (
     PORTFOLIO_STRATEGY,
     BookInput,
@@ -420,6 +420,16 @@ class TickSettings:
         return FillCosts(
             slippage_bps=self.slippage_bps, fee_per_trade=self.fee_per_trade, model=self.costs
         )
+
+
+def _book_lots(settings: TickSettings, broker: object) -> LotRule:
+    """The lot rule of a book. A book at a real broker also takes the
+    broker's answer per instrument, asked for the tickers it orders only,
+    whole shares where the broker gives none (REQ-LEAD-BUY-7)."""
+    rule = settings.lot_rule(external=broker is not None)
+    if broker is None:
+        return rule
+    return book_lot_rule(rule, broker)
 
 
 @dataclass(frozen=True)
@@ -1698,7 +1708,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         costs=settings.fill_costs,
         risk_context=risk_context,
         allow_short=book.spec.allow_short,
-        lots=settings.lot_rule(external=external),
+        lots=_book_lots(settings, broker if external else None),
         currency=book_currency,
     )
     candidates = None if book.legacy else set(strategy_ids)
@@ -2627,7 +2637,7 @@ def load_tick_plan(
         )
     ]
     stopped = stopped_follows(state)
-    global_construction = _construction_mapping(settings.construction)
+    global_construction = settings.construction.as_mapping()
     books: list[TickBook] = []
 
     def add(
@@ -2951,14 +2961,7 @@ def _book_construction(run: _TickRun, book: TickBook) -> dict[str, Any] | None:
         )
     except Exception:
         return None
-    return _construction_mapping(construction)
-
-
-def _construction_mapping(construction: ConstructionSettings) -> dict[str, Any]:
-    """The flat mapping :func:`stonks.accounts.book.merge_construction` merges."""
-    flat = construction.model_dump(exclude={"params"})
-    flat.update(construction.params)
-    return {k: v for k, v in flat.items() if v is not None}
+    return construction.as_mapping()
 
 
 def _notify_signals(run: _TickRun) -> list[NotifySignal]:
