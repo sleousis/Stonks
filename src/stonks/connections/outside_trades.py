@@ -26,6 +26,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from stonks.connections.activity_match import CSV_PROVIDER, matched_import_ids
+from stonks.fx.units import major_unit
 
 #: Added to a ``broker_activities`` id where it shares an id space with fills.
 ACTIVITY_ID_BASE = 1_000_000_000_000
@@ -43,6 +44,8 @@ class OutsideTrade:
     ticker: str | None
     side: Literal["buy", "sell"]
     quantity: float
+    #: Price and fee are in ``currency``, always a major unit: a row priced
+    #: in pence is in pounds here, like Stonks' own fills.
     price: float
     fee: float
     currency: str | None
@@ -98,6 +101,7 @@ def outside_trades(state: Any, portfolio_id: str) -> list[OutsideTrade]:
         if own[key] > 0:
             own[key] -= 1
             continue
+        currency, factor = major_unit(r["currency"])
         out.append(
             OutsideTrade(
                 activity_id=activity_id,
@@ -106,9 +110,9 @@ def outside_trades(state: Any, portfolio_id: str) -> list[OutsideTrade]:
                 ticker=r["ticker"],
                 side=side,
                 quantity=abs(qty),
-                price=float(r["price"]),
-                fee=abs(float(r["fee"] or 0.0)),
-                currency=str(r["currency"]).upper() if r["currency"] else None,
+                price=float(r["price"]) * factor,
+                fee=abs(float(r["fee"] or 0.0)) * factor,
+                currency=currency,
                 traded_at=_traded_at(r["trade_date"]),
             )
         )

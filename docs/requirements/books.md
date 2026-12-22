@@ -147,7 +147,7 @@ Bar for every item: never crash, never stall, never guess a number (a missing ra
 | REQ-BOOKS-FX-7 | FX rates are stored in vendor-neutral columns (base, quote, day, rate, source) so a second FX source can fill the same table. | must | existing: `src/store/migrations_duckdb/019_fx_rates.sql` | CLAUDE.md vendor-agnostic rule |
 | REQ-BOOKS-FX-8 | A stored rate that changes after a vendor revision keeps its earlier value for past reads, so a past tax file or P&L never shifts silently. | should | new: `fx_rates` (DuckDB 019) has no `_versions` twin | P12 |
 | REQ-BOOKS-FX-9 | A rate older than 5 business days at the day of use is shown with its date and marked stale on the figure it converts. | should | new | never-guess bar |
-| REQ-BOOKS-FX-10 | Tax files, the tax preview, the journal and TCA show a London stock's money in pounds and value it at closes turned from pence into pounds, as production trades it. | must | existing: `money_units` in `src/fx/units.py` (one read of each instrument's major-unit currency and price scale); `tu/test_fx_money_units.py`; `ti/test_pence_books.py` | platform review 2026-12 (26, 27) |
+| REQ-BOOKS-FX-10 | Tax files, the tax preview, the journal and TCA show a London stock's money in pounds and value it at closes turned from pence into pounds, as production trades it. An imported trade priced in pence joins them in pounds. | must | existing: `money_units` in `src/fx/units.py` (one read of each instrument's major-unit currency and price scale), `major_unit` for imported rows; `tu/test_fx_money_units.py`; `ti/test_pence_books.py` | platform review 2026-12 (26, 27) |
 
 ## 7. Insights and behaviour (INS)
 

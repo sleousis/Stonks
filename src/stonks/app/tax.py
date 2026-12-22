@@ -28,7 +28,7 @@ from stonks.connections.activity_match import matched_import_ids
 from stonks.connections.outside_trades import ACTIVITY_ID_BASE
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.fx import FxRates, RatesUsed, load_fx_rates
-from stonks.fx.units import money_units
+from stonks.fx.units import major_unit, money_units
 from stonks.options.live.events import settled_fills
 from stonks.store.bars import prices_relation
 from stonks.store.state import SqliteState
@@ -957,8 +957,9 @@ def _imported(state: SqliteState, portfolio_id: str, kind: str) -> list[Any]:
 
 def _imported_fills(rows: list[Any]) -> list[TaxFill]:
     """Imported trades as lot fills. Price and fee are in the activity's
-    currency (a DEGIRO trade's account currency), the instrument is its
-    ticker, or its ISIN when no ticker maps."""
+    currency (a DEGIRO trade's account currency) in its major unit, so a row
+    in pence meets closes in pounds. The instrument is its ticker, or its
+    ISIN when no ticker maps."""
     out: list[TaxFill] = []
     for r in rows:
         qty = float(r["quantity"] or 0.0)
@@ -966,16 +967,17 @@ def _imported_fills(rows: list[Any]) -> list[TaxFill]:
         if abs(qty) <= _EPS or r["price"] is None or not symbol:
             continue
         day = date.fromisoformat(str(r["trade_date"])[:10])
+        currency, factor = major_unit(r["currency"])
         out.append(
             TaxFill(
                 id=_IMPORTED_ID_BASE + int(r["id"]),
                 ticker=str(symbol),
                 side="buy" if qty > 0 else "sell",
                 quantity=abs(qty),
-                price=float(r["price"]),
-                fee=abs(float(r["fee"] or 0.0)),
+                price=float(r["price"]) * factor,
+                fee=abs(float(r["fee"] or 0.0)) * factor,
                 filled_at=datetime(day.year, day.month, day.day, tzinfo=UTC),
-                currency=r["currency"],
+                currency=currency,
             )
         )
     return out

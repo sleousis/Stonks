@@ -9,7 +9,7 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from stonks.fx.units import MoneyUnits, money_units
+from stonks.fx.units import MoneyUnits, major_unit, money_units
 
 
 class _Lake:
@@ -83,3 +83,19 @@ def test_no_lake_or_no_tickers_reads_nothing() -> None:
     lake = _Lake({})
     assert money_units(lake, []).scales == {}
     assert lake.calls == []
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        ("GBX", ("GBP", 0.01)),
+        ("GBp", ("GBP", 0.01)),
+        ("gbp", ("GBP", 1.0)),
+        (" EUR ", ("EUR", 1.0)),
+        ("ZAC", ("ZAR", 0.01)),
+        ("", (None, 1.0)),
+        (None, (None, 1.0)),
+    ],
+)
+def test_major_unit_names_the_iso_code_and_the_factor(code, expected) -> None:
+    assert major_unit(code) == expected
