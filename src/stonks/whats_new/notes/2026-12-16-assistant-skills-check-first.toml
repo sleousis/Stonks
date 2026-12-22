@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "Skills in the assistant do more for you"
+el = "Οι δεξιότητες του βοηθού κάνουν περισσότερα για εσάς"
+
+[body]
+en = "Before you save a skill, Check tools shows which tools it would use in this chat. The portfolio review skill now reads your portfolio, profit and loss and any trading stop first, as a checklist. If you delete a skill a chat uses, the chat keeps working and says so."
+el = "Πριν αποθηκεύσετε μια δεξιότητα, ο Έλεγχος εργαλείων δείχνει ποια εργαλεία θα χρησιμοποιούσε εδώ. Ο έλεγχος χαρτοφυλακίου διαβάζει πρώτα το χαρτοφυλάκιο, τα κέρδη και τις ζημιές και αν σταμάτησαν οι συναλλαγές, ως λίστα ελέγχου. Αν διαγράψετε μια δεξιότητα που χρησιμοποιεί μια συνομιλία, εκείνη συνεχίζει και σας το λέει."
