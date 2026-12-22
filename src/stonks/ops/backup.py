@@ -89,6 +89,7 @@ from stonks.core.progress import step as progress_step
 from stonks.logging import get_logger
 from stonks.ops import disk
 from stonks.ops.config import BackupRetention
+from stonks.ops.one_at_a_time import OperationBusyError, exclusive
 from stonks.store.bars import ParquetBarStore
 from stonks.store.bars_mirror import BarFile, MirrorResult, mirror_partitions
 from stonks.store.duck import connect_memory
@@ -137,6 +138,11 @@ _log = get_logger("stonks.ops.backup")
 
 class BackupError(RuntimeError):
     """A backup could not be taken, stored or found."""
+
+
+class BackupBusyError(BackupError, OperationBusyError):
+    """Another backup or restore runs in the backups folder
+    (REQ-OPS-BAK-22). ``running`` names it."""
 
 
 @dataclass(frozen=True)
@@ -296,6 +302,7 @@ def create_backup(
     now: datetime | None = None,
     cancel: Cancel | None = None,
     spare: Path | None = None,
+    backup_id: str | None = None,
 ) -> Path:
     """Snapshot ``paths`` into a new folder under ``dest_root`` and return
     it. Pass the process's open ``lake`` when it holds the lake for
@@ -311,21 +318,24 @@ def create_backup(
     if not dest_root.exists():
         dest_root.mkdir(parents=True)
         _owner_only(dest_root, 0o700)
-    backup_id = _new_id(dest_root, now)
+    backup_id = backup_id or _new_id(dest_root, now)
     staging = dest_root / f"{backup_id}{PARTIAL_SUFFIX}"
     staging.mkdir(mode=0o700)
     _owner_only(staging, 0o700)
     log = _log.bind(backup_id=backup_id)
     check = cancel or _no_cancel
+    copied_at: dict[str, str | None] = {"state": None, "lake": None}
     try:
         state = None
         if paths.state.exists():
             with progress_step("state", "Copying the state DB"):
+                copied_at["state"] = _clock_now().isoformat()
                 state = _backup_state(paths.state, staging / STATE_FILE)
         check()
         lake_facts = None
         if lake is not None or paths.lake.exists():
             with progress_step("lake", "Copying the lake"):
+                copied_at["lake"] = _clock_now().isoformat()
                 lake_facts = _backup_lake(paths, staging, lake, check, spare)
         check()
         artifacts = None
@@ -348,6 +358,9 @@ def create_backup(
             "format": FORMAT_VERSION,
             "id": backup_id,
             "created_at": now.isoformat(),
+            # When each store was copied: the two are taken one after the
+            # other, and a restore warns when they lie far apart (REQ-OPS-BAK-24).
+            "copied_at": copied_at,
             "stonks_version": _stonks_version(),
             "git_sha": _git_sha(),
             "host": platform.node(),
@@ -945,17 +958,26 @@ def run_backup(
     check = cancel or _no_cancel
     staging = target.staging_dir()
     if staging is not None:
-        with _working_in(staging, check):
+        if not staging.exists():
+            staging.mkdir(parents=True)
+            _owner_only(staging, 0o700)
+        planned = _new_id(staging, (now or datetime.now(UTC)).astimezone(UTC))
+        with (
+            exclusive(staging, "backup", planned, busy=BackupBusyError, now=now),
+            _working_in(staging, check),
+        ):
             spare = staging / SPARE_BARS if disk.same_disk(paths.bars_root, staging) else None
             # Before the space check: what a dead run left behind may be what
             # fills the disk, and a refused backup would never clear it.
             _resume_removals(staging, spare)
             _check_free_space(paths, staging, margin_pct=space_margin_pct, cancel=check)
-            return _run_backup(paths, target, retention, staging, lake, now, check, held, spare)
+            return _run_backup(
+                paths, target, retention, staging, lake, now, check, held, spare, planned
+            )
     _check_free_space(paths, Path(tempfile.gettempdir()), margin_pct=space_margin_pct, cancel=check)
     tmp = Path(tempfile.mkdtemp(prefix="stonks-backup-"))
     try:
-        return _run_backup(paths, target, retention, tmp, lake, now, check, held, None)
+        return _run_backup(paths, target, retention, tmp, lake, now, check, held, None, None)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -970,8 +992,11 @@ def _run_backup(
     check: Cancel,
     held: Collection[str],
     spare: Path | None,
+    backup_id: str | None,
 ) -> BackupRunResult:
-    local = create_backup(paths, staging, lake=lake, now=now, cancel=check, spare=spare)
+    local = create_backup(
+        paths, staging, lake=lake, now=now, cancel=check, spare=spare, backup_id=backup_id
+    )
     report = None
     try:
         report = verify_backup(local, cancel=check)
@@ -1281,6 +1306,24 @@ def _remove_tree(path: Path, cancel: Cancel | None = None) -> None:
         remove(str(path))
     except OSError as exc:
         _log.warning("backup.remove_failed", path=str(path), error=str(exc))
+
+
+def _clock_now() -> datetime:
+    """The wall clock, for the copy times in the manifest (a seam for tests)."""
+    return datetime.now(UTC)
+
+
+def copy_gap(manifest: dict[str, Any]) -> float | None:
+    """Seconds between the state copy and the lake copy of a backup, or
+    ``None`` when the manifest lacks one of them (an older backup, a store
+    that was missing)."""
+    times = manifest.get("copied_at") or {}
+    try:
+        state = datetime.fromisoformat(str(times.get("state")))
+        lake = datetime.fromisoformat(str(times.get("lake")))
+    except ValueError:
+        return None
+    return abs((lake - state).total_seconds())
 
 
 def _no_cancel() -> None:

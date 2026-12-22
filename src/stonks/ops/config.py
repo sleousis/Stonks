@@ -33,8 +33,8 @@ class OffsiteConfig(BaseModel):
 
     enabled: bool = False
     #: The object store kind (``stonks.ops.offsite.stores``): ``s3`` for any
-    #: S3-compatible bucket (Backblaze B2, Cloudflare R2), ``folder`` for a
-    #: mounted disk or network share.
+    #: S3-compatible bucket (Backblaze B2, Cloudflare R2), ``sftp`` for a
+    #: server reached over SSH, ``folder`` for a mounted disk or network share.
     store: str = Field(default="s3", min_length=1, max_length=40)
     #: The S3 endpoint, for example ``https://s3.eu-central-003.backblazeb2.com``
     #: (B2) or ``https://<account id>.r2.cloudflarestorage.com`` (R2).
@@ -46,6 +46,19 @@ class OffsiteConfig(BaseModel):
     prefix: str = Field(default="stonks/", max_length=200, pattern=r"^([A-Za-z0-9._-]+/)*$")
     #: The folder for the ``folder`` store.
     path: Path | None = None
+    #: The ``sftp`` store: a server you reach over SSH (a NAS, a second
+    #: PC, a storage box). The password or key passphrase comes from
+    #: ``STONKS_OFFSITE_SFTP_PASSWORD``, never TOML.
+    sftp_host: str | None = Field(default=None, min_length=1, max_length=253)
+    sftp_port: int = Field(default=22, ge=1, le=65535)
+    sftp_user: str | None = Field(default=None, min_length=1, max_length=100)
+    #: The folder on the server the backups go into (made when missing).
+    sftp_dir: str = Field(default="stonks-backups", min_length=1, max_length=400)
+    #: A private key file to sign in with. Unset: the password.
+    sftp_key_file: Path | None = None
+    #: The server's key must be in this file (OpenSSH ``known_hosts``
+    #: format). Unset: ``~/.ssh/known_hosts``. An unknown server is refused.
+    sftp_known_hosts: Path | None = None
     #: Which copies the bucket keeps, the same rules as local backups.
     retention: BackupRetention = Field(default_factory=BackupRetention)
     #: Recovery point objective: at most this much data may be lost.
@@ -65,6 +78,8 @@ class OffsiteConfig(BaseModel):
             raise ValueError("[backup.offsite] store 's3' needs a bucket")
         if self.store == "folder" and self.path is None:
             raise ValueError("[backup.offsite] store 'folder' needs a path")
+        if self.store == "sftp" and not (self.sftp_host and self.sftp_user):
+            raise ValueError("[backup.offsite] store 'sftp' needs sftp_host and sftp_user")
         if self.stale_hours < self.rpo_hours:
             raise ValueError("[backup.offsite] stale_hours must be at least rpo_hours")
         return self
