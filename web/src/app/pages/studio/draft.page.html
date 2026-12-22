@@ -56,6 +56,16 @@
     >
       {{ 'Rename' | t }}
     </button>
+    <button
+      actions
+      type="button"
+      class="btn"
+      [disabled]="!canLab() || duplicating()"
+      [attr.aria-busy]="duplicating()"
+      (click)="duplicate()"
+    >
+      {{ duplicating() ? ('Copying…' | t) : ('Duplicate' | t) }}
+    </button>
     @if (isRule()) {
       <div actions class="undo-bar" role="group" [attr.aria-label]="'Undo and redo' | t">
         <button
@@ -257,6 +267,12 @@
             </div>
           </div>
         </section>
+        <app-draft-history
+          [draft]="d"
+          [canEdit]="canLab()"
+          [ensureSaved]="ensureSaved"
+          (restored)="onRestored($event)"
+        />
       }
     } @else {
       <app-flow-build [readonly]="!canLab()" />
@@ -342,6 +358,14 @@
           }
         </div>
       </section>
+
+      <app-draft-history
+        [draft]="d"
+        [canEdit]="canLab()"
+        [stamp]="flow.flow()?.revision ?? null"
+        [ensureSaved]="ensureSaved"
+        (restored)="onRestored($event)"
+      />
 
       @if (canSeeJson() && flow.check()?.rules; as rules) {
         <details class="json">

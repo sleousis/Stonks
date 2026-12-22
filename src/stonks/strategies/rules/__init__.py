@@ -5,9 +5,13 @@ interpreter and starter templates."""
 from stonks.strategies.rules.spec import (
     FUNDAMENTAL_KINDS,
     INDICATOR_KINDS,
+    MAX_TUNABLES,
+    RegimeGate,
     RuleSpec,
     RuleSpecError,
     SpecIssue,
+    Tunable,
+    apply_tunables,
     rule_spec_json_schema,
     validate_spec,
 )
@@ -16,11 +20,15 @@ from stonks.strategies.rules.templates import TEMPLATES, RuleTemplate
 __all__ = [
     "FUNDAMENTAL_KINDS",
     "INDICATOR_KINDS",
+    "MAX_TUNABLES",
     "TEMPLATES",
+    "RegimeGate",
     "RuleSpec",
     "RuleSpecError",
     "RuleTemplate",
     "SpecIssue",
+    "Tunable",
+    "apply_tunables",
     "rule_spec_json_schema",
     "validate_spec",
 ]
