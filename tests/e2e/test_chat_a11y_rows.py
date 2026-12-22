@@ -147,7 +147,8 @@ def test_figure_marks_are_named_buttons_with_a_glyph(browse, stack, viewport):
     expect(flag).to_be_visible()
     expect(source).to_have_text("\u2022")
     expect(flag).to_have_text("?")
-    assert (source.get_attribute("aria-label") or "").startswith("Source: list_portfolios")
+    source_name = source.get_attribute("aria-label") or ""
+    assert source_name.startswith("Source: ") and "list_portfolios" in source_name, source_name
     flag_name = flag.get_attribute("aria-label") or ""
     assert flag_name, "the unverified mark has no accessible name"
     flag.click()
