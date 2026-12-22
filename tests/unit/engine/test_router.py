@@ -498,3 +498,80 @@ def test_hold_working_ignores_a_stale_row_from_an_earlier_session(state, clock) 
     )
     router.ready = True  # the stale row is what a failed reconcile leaves behind
     assert [a.status for a in router.route([buy("c1")])] == ["sent"]
+
+
+# ---- flatten attempts ------------------------------------------------------------------
+
+
+def cover(cid: str = "2026-09-28:flatten:A.US:cover", limit: float = 9.0, qty: float = 100.0):
+    # the engine stores a flatten order without a registry strategy (its
+    # owner goes to orders.strategy_owner), so the order carries none here
+    return buy(cid, qty=qty, order_type="limit", limit_price=limit, position_effect="close")
+
+
+def test_the_first_flatten_attempt_keeps_its_day_id(state, clock) -> None:
+    router, _ = sim_router(state, clock)
+    assert router.flatten_attempt(cover()) == cover()
+
+
+def test_a_working_flatten_is_cancelled_and_sent_again_at_a_fresh_price(state, clock) -> None:
+    """The limit did not fill: the next bar cancels it and sends a fresh
+    attempt with its own client id at the new collar."""
+    broker = IntradaySimBroker(
+        Portfolio(cash=1_000_000.0, positions={}), clock=clock, session_key=same_day
+    )
+    router = IntradayRouter(broker, state, portfolio_id=PF, clock=clock, hold_working=True)
+    router.start()
+    base = cover().client_id
+    assert [a.status for a in router.route([cover(limit=9.0)])] == ["sent"]
+    assert current_state(state, base) == "accepted"  # still working at the broker
+
+    nxt = router.flatten_attempt(cover(limit=10.3))
+    assert nxt is not None
+    assert (nxt.client_id, nxt.limit_price, nxt.quantity) == (f"{base}.r2", 10.3, 100.0)
+    assert current_state(state, base) == "cancelled"
+    (ack,) = router.route([nxt])
+    assert ack.status == "sent"
+    router.on_bar_close(close_of(1, sbar(1, open_=10.2)))
+    assert current_state(state, f"{base}.r2") == "filled"
+
+
+def test_a_rejected_flatten_is_sent_again_with_the_next_id(state, clock) -> None:
+    router, _ = sim_router(state, clock)
+    base = cover().client_id
+    router.route([cover()])
+    write_state(state, base, "rejected", reason="price", clock=clock)
+    first = router.flatten_attempt(cover())
+    assert first is not None and first.client_id == f"{base}.r2"
+    router.route([first])
+    write_state(state, first.client_id, "rejected", reason="price", clock=clock)
+    second = router.flatten_attempt(cover())
+    assert second is not None and second.client_id == f"{base}.r3"
+
+
+def test_a_flatten_in_an_unknown_state_waits_for_reconciliation(state, clock) -> None:
+    from stonks.execution.order_state import mark_unknown
+
+    router, _ = sim_router(state, clock)
+    base = cover().client_id
+    router.route([cover()])
+    mark_unknown(state, base, "no answer", clock=clock)
+    assert router.flatten_attempt(cover()) is None
+
+
+def test_a_partial_fill_shrinks_the_next_flatten_attempt(state, clock) -> None:
+    """Shares that filled while the attempt was being cancelled are not
+    sent again (the position the step saw did not have them yet)."""
+    router, broker = sim_router(state, clock)
+    router.route([cover(limit=11.0, qty=1_500.0)])
+    original = broker.cancel_order
+
+    def fill_then_cancel(client_id: str) -> bool:  # a fill lands as the cancel goes in
+        work = broker._orders[client_id]
+        work.filled += 400.0
+        work.remaining -= 400.0
+        return original(client_id)
+
+    broker.cancel_order = fill_then_cancel  # type: ignore[method-assign]
+    nxt = router.flatten_attempt(cover(limit=11.0, qty=1_500.0))
+    assert nxt is not None and nxt.quantity == pytest.approx(1_100.0)

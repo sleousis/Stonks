@@ -88,6 +88,7 @@ from stonks.engine.session_end import (
     open_engine_orders,
 )
 from stonks.engine.sessions import (
+    FLATTEN_STRATEGY_ID,
     NO_HALTS,
     HaltTable,
     SessionRulebook,
@@ -807,6 +808,7 @@ class EngineProcess:
                 lambda t, rb=rulebook: rb.state(at, t, asset_class=classes.get(t)),
                 portfolio_id=book.portfolio_id,
                 prices=marks,
+                market_minutes=rules.flatten_market_minutes,
             )
             if orders:
                 orders = [
@@ -821,7 +823,14 @@ class EngineProcess:
         router = self._routers[decision.book_id]
         orders = []
         owners: dict[str, str] = {}
-        for order in self._gate_halts(decision):
+        attempt: Callable[[Order], Order | None] | None = getattr(router, "flatten_attempt", None)
+        for gated in self._gate_halts(decision):
+            order: Order | None = gated
+            if gated.strategy_id == FLATTEN_STRATEGY_ID and attempt is not None:
+                # an unfilled or refused flatten is re-priced and sent again
+                order = attempt(gated)
+            if order is None:
+                continue
             self._owner[order.client_id] = order.strategy_id
             if order.strategy_id is not None and order.strategy_id not in self._registered:
                 # orders.strategy_id references the registry: a catalog

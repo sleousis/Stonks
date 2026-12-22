@@ -599,6 +599,40 @@ class DuckDBLake:
         except duckdb.Error as exc:  # closed in the meantime
             get_logger("stonks.store.lake").debug("lake.interrupt_failed", error=str(exc))
 
+    def use_bar_store(self, store: DuckDBTableBarStore) -> None:
+        """Keep this lake's bars in ``store``, a table store over this lake
+        (the lab's ``ScratchBarStore``). In-memory lakes only: a lake file
+        records its bar store in ``lake_settings``."""
+        if str(self._path) != ":memory:":
+            raise RuntimeError("use_bar_store is for in-memory lakes only")
+        if getattr(store, "_lake", None) is not self:
+            raise ValueError("the bar store must belong to this lake")
+        self._bars = self._recorded(store)
+
+    def cursor_view(self) -> DuckDBLake:
+        """A new lake object over this lake's database, on its own cursor of
+        this lake's connection. It sees the same tables and bars, keeps its
+        own temporary objects and transaction, and is a new object, so a
+        memo keyed on the lake starts empty. Closing it closes only the
+        cursor. Only for a lake whose bars sit in its own table: the lab's
+        scratch lakes (``stonks.lab.scratch_lake``) hand one to each sample."""
+        if not isinstance(self._bars, DuckDBTableBarStore):
+            raise RuntimeError("cursor_view needs a lake whose bars sit in its own table")
+        view = object.__new__(type(self))
+        view._path = self._path
+        view.read_only = self.read_only
+        view._con = self.con.cursor()
+        try:
+            view._con.execute("SET TimeZone = 'UTC'")
+        except BaseException:
+            view._con.close()
+            raise
+        view._watch = None  # the parent's watch already counts this database
+        view._column_type_cache = {}
+        view._requested_bar_backend = None
+        view._bars = view._recorded(type(self._bars)(view))
+        return view
+
     @property
     def con(self) -> duckdb.DuckDBPyConnection:
         if self._con is None:
