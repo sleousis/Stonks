@@ -66,6 +66,9 @@ class DailyTopupPhase(BackfillPhase):
 
     def list_units(self, ctx: BackfillContext) -> Iterable[UnitSpec]:
         self._done = ctx.state.done_since("daily")
+        # the phase object outlives a run (and may meet another lake), so
+        # what an earlier run fetched never spares an overlap
+        self._fetched = {}
         first_done: dict[str, date] = {}
         for ticker, day in self._done.items():
             exchange = exchange_of(ticker)

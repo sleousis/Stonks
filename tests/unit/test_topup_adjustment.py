@@ -104,3 +104,19 @@ def test_the_day_before_is_fetched_once_per_run_and_exchange(lake):
     assert vendor.days == [date(2026, 10, 12), date(2026, 10, 9), SPLIT]
     adj = _adj(lake)
     assert {adj[date(2026, 10, 8)], adj[date(2026, 10, 12)], adj[SPLIT]} == {50.0}
+
+
+def test_a_new_run_fetches_the_overlap_again(lake):
+    """The phase object lives as long as the process, so each run's
+    listing forgets the days an earlier run fetched."""
+    seed_daily_bars(lake, "AAA.US", date(2026, 9, 1), date(2026, 10, 9), close=100.0)
+    vendor = _Vendor()
+    ctx = _ctx(lake, vendor)
+    ctx.state = SimpleNamespace(done_since=lambda phase: {"AAA.US": date(2026, 10, 9)})
+    phase = DailyTopupPhase()
+    monday = Unit("daily_topup", "US:2026-10-12", "US", 0, None, 0)
+    phase.fetch(ctx, monday)
+    list(phase.list_units(ctx))  # the next run
+    tuesday = Unit("daily_topup", f"US:{SPLIT.isoformat()}", "US", 0, None, 0)
+    phase.fetch(ctx, tuesday)
+    assert vendor.days == [date(2026, 10, 12), date(2026, 10, 9), SPLIT, date(2026, 10, 12)]
