@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/orders"
+
+[title]
+en = "Stopping a strategy stops its split orders"
+el = "Όταν σταματάτε μια στρατηγική, σταματούν και οι τμηματικές εντολές της"
+
+[body]
+en = "Some orders go out in small parts through the day. When you stop or pause a strategy, the parts of its buys that are still to go are now cancelled. Its sells carry on, so a position is never left half sold."
+el = "Ορισμένες εντολές φεύγουν σε μικρά μέρη μέσα στην ημέρα. Όταν σταματάτε ή παύετε μια στρατηγική, τα μέρη των αγορών της που δεν έχουν φύγει ακόμη τώρα ακυρώνονται. Οι πωλήσεις της συνεχίζονται, ώστε καμία θέση να μη μένει μισοπουλημένη."
