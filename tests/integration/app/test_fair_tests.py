@@ -549,6 +549,8 @@ def test_a_lab_run_has_the_same_summary(services, studio):
     with services.context.state() as state:
         (row,) = state.sql("SELECT result_json FROM lab_run_results")
     assert json.loads(row["result_json"])["validation_sharpe"] is None
+    assert json.loads(row["result_json"])["haircut_sharpe"] is None
+    assert result["validation_sharpe"] is None and result["haircut_sharpe"] is None
 
 
 def test_enough_trades_show_every_figure(services, studio, monkeypatch):

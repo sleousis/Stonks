@@ -38,6 +38,7 @@ from stonks.app.serialize import UtcText
 from stonks.auth.principal import Principal
 from stonks.core.progress import counted, step
 from stonks.lab.strategy_snapshots import StrategySnapshots
+from stonks.lab.trials import TrialLedger
 from stonks.lab.verify import VerifyReport, resolve_target, verify
 from stonks.lab.verify_checks import VerifyCheck, VerifyCheckStore
 from stonks.logging import get_logger
@@ -67,6 +68,10 @@ class VerifyRequest(BaseModel):
     #: First take the kept snapshot of active strategies that have none
     #: (the weekly job does).
     take_missing_snapshots: bool = False
+    #: Also rerun each result's whole survival suite from its manifest and
+    #: list the tests whose pass or fail changed (REQ-LAB-REPRO-8). Slow:
+    #: it runs every robustness test again.
+    suite: bool = False
 
 
 class SnapshotRequest(BaseModel):
@@ -85,6 +90,20 @@ class SnapshotResultView(BaseModel):
     full: list[str] = Field(default_factory=list)
     #: Strategies whose snapshot was removed to make room.
     removed: list[str] = Field(default_factory=list)
+
+
+class SuiteCheckView(BaseModel):
+    """One robustness test of a suite rerun (REQ-LAB-REPRO-8)."""
+
+    test_id: str
+    #: Pass or fail as the run stored it, null when it kept no result.
+    stored_passed: bool | None
+    #: Pass or fail on the rerun, null when the test could not run again.
+    current_passed: bool | None
+    #: True when the two differ.
+    changed: bool
+    #: Why it could not be compared, in plain words.
+    note: str | None = None
 
 
 class VerifyReportView(BaseModel):
@@ -128,6 +147,13 @@ class VerifyReportView(BaseModel):
     #: The kept snapshot it was rescored on (REQ-LAB-REPRO-9), null for the
     #: live lake.
     snapshot: str | None = None
+    #: The suite was rerun (``suite`` on the request).
+    suite_checked: bool = False
+    #: Each rerun test: stored and current pass or fail, and a note when it
+    #: could not be compared. Empty when the suite was not rerun.
+    suite: list[SuiteCheckView] = Field(default_factory=list)
+    #: The tests whose pass or fail changed; any makes the result moved.
+    suite_changed: list[str] = Field(default_factory=list)
     error: str | None
 
 
@@ -240,7 +266,12 @@ class LabVerifyService:
                         continue
                     if snapshots is not None:
                         report = self._verify_on_snapshot(
-                            snapshots, target, explicit=bool(request.targets), tolerance=tolerance
+                            snapshots,
+                            target,
+                            explicit=bool(request.targets),
+                            tolerance=tolerance,
+                            suite=request.suite,
+                            ledger=TrialLedger(state, artifacts),
                         )
                         if report is not None:
                             reports.append(report)
@@ -255,6 +286,8 @@ class LabVerifyService:
                                 settings=settings,
                                 tolerance=tolerance,
                                 objectives=self._objectives,
+                                suite=request.suite,
+                                ledger=TrialLedger(state, artifacts),
                             )
                         )
                     verifying.advance()
@@ -277,7 +310,14 @@ class LabVerifyService:
         )
 
     def _verify_on_snapshot(
-        self, snapshots: StrategySnapshots, target: Any, *, explicit: bool, tolerance: float
+        self,
+        snapshots: StrategySnapshots,
+        target: Any,
+        *,
+        explicit: bool,
+        tolerance: float,
+        suite: bool = False,
+        ledger: TrialLedger | None = None,
     ) -> VerifyReport | None:
         """Rescore one strategy on its kept snapshot, opened read-only.
         ``None`` for a strategy without one in a sweep."""
@@ -299,6 +339,8 @@ class LabVerifyService:
                 settings=self._ctx.settings,
                 tolerance=tolerance,
                 objectives=self._objectives,
+                suite=suite,
+                ledger=ledger,
             )
         finally:
             lake.close()

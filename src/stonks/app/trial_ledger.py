@@ -110,6 +110,16 @@ class LedgerRunView(BaseModel):
         default=None,
         description="The raw error of a failed run, for admins only: null for everyone else.",
     )
+    started_by: str | None = Field(
+        default=None,
+        description="Who or what started the run (user:<id>, cli, scheduler, assistant:<session> "
+        "or worker:<id>), for admins only: null for everyone else and for older runs.",
+    )
+    started_by_name: str | None = Field(
+        default=None,
+        description="The name and email of the person who started the run, for admins only: "
+        "null for everyone else and when no person started it.",
+    )
 
 
 class LedgerTrialView(BaseModel):
@@ -202,15 +212,18 @@ class TrialLedgerService:
             shown = {str(r["strategy_class"]) for r in rows[:limit]}
             counts = {name: ledger.n_trials(name) for name in shown}
             checks = VerifyCheckStore(state).latest_for_runs(str(r["id"]) for r in rows[:limit])
+            admin = sees_all(principal)
+            names = _starter_names(state, rows[:limit]) if admin else {}
         next_cursor = _RUN_KEYS.next_cursor(rows, ("started_at", "id"), limit)
         items = self._hide_private(
             principal,
             [
                 _run_view(
                     dict(r),
-                    sees_all(principal),
+                    admin,
                     counts[str(r["strategy_class"])],
-                    checks.get(str(r["id"])),
+                    check=checks.get(str(r["id"])),
+                    names=names,
                 )
                 for r in rows[:limit]
             ],
@@ -238,7 +251,9 @@ class TrialLedgerService:
             n_class = ledger.n_trials(rows[0]["strategy_class"])
             outcome = load_outcome(state, run_id)
             check = VerifyCheckStore(state).latest_for_runs([run_id]).get(run_id)
-        full = _run_view(dict(rows[0]), sees_all(principal), n_class, check)
+            admin = sees_all(principal)
+            names = _starter_names(state, rows) if admin else {}
+        full = _run_view(dict(rows[0]), admin, n_class, check=check, names=names)
         [view] = self._hide_private(principal, [full])
         if view.universe_id != full.universe_id and outcome is not None:
             outcome = outcome.without_names()  # they are the hidden universe's members
@@ -262,6 +277,34 @@ class TrialLedgerService:
         )
 
 
+def _starter_names(state: Any, rows: list[Any]) -> dict[str, str]:
+    """``started_by -> "name (email)"`` for the runs a person started
+    (``user:<id>``), for an admin's view (REQ-LAB-ROLE-8)."""
+    ids = sorted(
+        {
+            str(r["started_by"]).removeprefix(_USER)
+            for r in rows
+            if str(r["started_by"] or "").startswith(_USER)
+        }
+    )
+    if not ids:
+        return {}
+    marks = ", ".join("?" for _ in ids)
+    found = state.sql(f"SELECT id, display_name, email FROM users WHERE id IN ({marks})", ids)
+    out: dict[str, str] = {}
+    for u in found:
+        name = str(u["display_name"] or "").strip()
+        email = str(u["email"] or "").strip()
+        label = f"{name} ({email})" if name and email else name or email
+        if label:
+            out[f"{_USER}{u['id']}"] = label
+    return out
+
+
+#: How ``lab_runs.started_by`` names a person (``stonks.lab.trials.starter``).
+_USER = "user:"
+
+
 #: When the run read its data: the manifest's time, read in SQL so the
 #: (large) manifest is not parsed per row.
 _READ_AT = (
@@ -271,11 +314,17 @@ _READ_AT = (
 
 
 def _run_view(
-    row: dict[str, Any], admin: bool, n_class: int, check: VerifyCheck | None = None
+    row: dict[str, Any],
+    admin: bool,
+    n_class: int,
+    *,
+    check: VerifyCheck | None = None,
+    names: dict[str, str] | None = None,
 ) -> LedgerRunView:
     """One run as the API shows it, with its strategy's ``n_class`` trials
-    over every run and its last verify ``check``: the raw error only for an
-    ``admin``."""
+    over every run and its last verify ``check``: the raw error and who
+    started it only for an ``admin`` (``names`` maps a person's
+    ``started_by`` to their name)."""
     dataset = json.loads(row.get("dataset_json") or "{}")
     best = row.get("best_score")
     universe = dataset.get("universe") or []
@@ -312,6 +361,8 @@ def _run_view(
         stale=bool(check is not None and check.stale),
         error=row.get("error"),
         error_detail=row.get("error_detail") if admin else None,
+        started_by=row.get("started_by") if admin else None,
+        started_by_name=(names or {}).get(str(row.get("started_by"))) if admin else None,
     )
 
 

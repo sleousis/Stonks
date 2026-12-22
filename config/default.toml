@@ -508,6 +508,9 @@ finish_notice_minutes = 2
 # A run warns when its strategy class was already scored this many times on
 # the same validation window, which has then become in-sample (P7). 0 = off.
 window_reuse_limit = 10
+# A run warns when its strategy tunes more settings than this, since each
+# extra one makes overfitting easier (P4). Pinned settings do not count. 0 = off.
+free_params_limit = 5
 
 [lab.walk_forward]
 # Defaults for `stonks lab run --walk-forward` (CLI flags override).

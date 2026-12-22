@@ -226,6 +226,30 @@ describe('LabRunFormView', () => {
     expect(note).toBeLessThan(text.indexOf('Hypothesis'));
   });
 
+  it('warns when the strategy tunes more settings than the limit (REQ-LAB-TUNE-9)', async () => {
+    const knobs = Array.from({ length: 6 }, (_, i) => ({
+      name: `knob_${i}`,
+      kind: 'float' as const,
+      default: 0.5,
+      bounds: [0, 1],
+      tunable: true,
+      description: '',
+    }));
+    const many = { ...MOMENTUM, class_path: 'x.many:Many', title: 'Many', parameters: knobs };
+    await create();
+    fixture.componentRef.setInput('classes', [...CATALOG, many]);
+    fixture.detectChanges();
+    el.querySelector<HTMLInputElement>(`input[value="${MOMENTUM.class_path}"]`)!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.free-params')).toBeNull(); // three tuned: within the limit
+    // the picker lists a few strategies first: pick it as a search would
+    fixture.componentInstance['patch']({ classPath: 'x.many:Many' });
+    fixture.detectChanges();
+    const note = el.querySelector('.free-params');
+    expect(note?.getAttribute('role')).toBe('note');
+    expect(note?.textContent).toContain('This strategy tunes 6 settings, more than 5.');
+  });
+
   it('points to the Universes page when none is stored', async () => {
     await create();
     expect(el.querySelector('#lr-universe')).toBeNull();

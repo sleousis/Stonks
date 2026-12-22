@@ -407,11 +407,16 @@ def lab_verify(
     alert: bool,
     as_json: bool,
     snapshot: bool = False,
+    suite: bool = False,
 ) -> None:
     if as_json:
         app.refuse("it verifies as a job, which prints no result here: leave --json out")
     body = _given(
-        targets=list(targets or []), tolerance=tolerance, alert=alert, on_snapshot=snapshot
+        targets=list(targets or []),
+        tolerance=tolerance,
+        alert=alert,
+        on_snapshot=snapshot,
+        suite=suite,
     )
     app.job("/api/lab/verify", body, what="lab verify")
 

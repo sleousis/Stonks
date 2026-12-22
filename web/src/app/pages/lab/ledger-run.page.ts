@@ -42,6 +42,23 @@ const SEARCH_NAMES: Readonly<Record<string, string>> = {
   optuna: msg('Bayesian'),
 };
 
+const STARTERS: Readonly<Record<string, string>> = {
+  user: msg('A person whose account is gone'),
+  cli: msg('A command run on the server'),
+  scheduler: msg('The scheduler'),
+  assistant: msg('The assistant'),
+  worker: msg('A lab worker'),
+};
+
+/**
+ * Who or what started a run, in words, from its `started_by` ("cli",
+ * "user:<id>", ...). A person shows by name when the API names them.
+ */
+export function starterText(startedBy: string): string {
+  const words = STARTERS[startedBy.split(':', 1)[0]];
+  return words ? t(words) : startedBy;
+}
+
 /** The tuner a run used, in words: "random" -> "Random". */
 export function searchName(tuner: string): string {
   const name = SEARCH_NAMES[tuner.toLowerCase().replace(/tuner$/, '')];
@@ -213,6 +230,13 @@ export function searchName(tuner: string): string {
               <dt>{{ 'Search' | t }}</dt>
               <dd>{{ searchText() }}</dd>
             </div>
+            <!-- REQ-LAB-ROLE-8: the API sends who started it to admins only. -->
+            @if (r.started_by; as by) {
+              <div class="started-by">
+                <dt>{{ 'Started by' | t }}</dt>
+                <dd>{{ r.started_by_name || starter(by) }}</dd>
+              </div>
+            }
           </dl>
         </div>
       </section>
@@ -249,6 +273,7 @@ export class LedgerRunPage {
   private readonly classes = resource({ loader: () => this.system.strategyClasses() });
 
   protected readonly robustness = robustnessWords;
+  protected readonly starter = starterText;
   protected readonly run = resource({
     params: () => ({ id: this.runId() }),
     loader: ({ params }) => this.lab.ledgerRun(params.id),

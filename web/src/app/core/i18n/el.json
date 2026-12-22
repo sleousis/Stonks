@@ -10320,5 +10320,16 @@
   "more than {n} tickers": "πάνω από {n} σύμβολα",
   "{head} and {n} more": "{head} και {n} ακόμη",
   "Run a first test": "Τρέξτε μια πρώτη δοκιμή",
-  "{strategy} on {tickers}, with the Quick tests. Usually under a minute.": "{strategy} σε {tickers}, με τους γρήγορους ελέγχους. Συνήθως κάτω από ένα λεπτό."
+  "{strategy} on {tickers}, with the Quick tests. Usually under a minute.": "{strategy} σε {tickers}, με τους γρήγορους ελέγχους. Συνήθως κάτω από ένα λεπτό.",
+  "This strategy tunes {n} settings, more than {limit}. Each extra setting makes it easier to fit chance in past prices, so trust a good result less.": "Αυτή η στρατηγική ρυθμίζει {n} παραμέτρους, περισσότερες από {limit}. Κάθε επιπλέον παράμετρος κάνει πιο εύκολο να ταιριάξει η αναζήτηση με την τύχη στις παλιές τιμές, οπότε να εμπιστεύεστε λιγότερο ένα καλό αποτέλεσμα.",
+  "Sharpe after the luck cut": "Sharpe μετά την αφαίρεση της τύχης",
+  "The Sharpe ratio cut down for every setting tried, so a lucky find among many tries shrinks. It is never above the plain Sharpe ratio.": "Ο δείκτης Sharpe μειωμένος για κάθε ρύθμιση που δοκιμάστηκε, ώστε ένα τυχερό εύρημα ανάμεσα σε πολλές δοκιμές να μικραίνει. Δεν είναι ποτέ πάνω από τον απλό δείκτη Sharpe.",
+  "Sharpe on unseen days": "Sharpe σε ημέρες που δεν είδε",
+  "Best settings, as measured": "Καλύτερες ρυθμίσεις, όπως μετρήθηκαν",
+  "Allows for all {n} settings tried": "Λαμβάνει υπόψη και τις {n} ρυθμίσεις που δοκιμάστηκαν",
+  "Allows for the one setting tried": "Λαμβάνει υπόψη τη μία ρύθμιση που δοκιμάστηκε",
+  "A person whose account is gone": "Ένα άτομο του οποίου ο λογαριασμός δεν υπάρχει πια",
+  "A command run on the server": "Μια εντολή που εκτελέστηκε στον διακομιστή",
+  "The scheduler": "Ο προγραμματιστής εργασιών",
+  "A lab worker": "Ένας εργάτης του εργαστηρίου"
 }

@@ -90,6 +90,13 @@ export function isAdvancedField(key: string): boolean {
  * request body. Strategy, data, suite, hypothesis and "Put it on trial if
  * it passes" stay in view; the quant settings sit in one Advanced fold.
  */
+/**
+ * Settings a run may tune before the form warns of overfitting: the default
+ * of `[lab] free_params_limit`. The result carries the server's own warning
+ * with the limit it really used.
+ */
+export const FREE_PARAMS_LIMIT = 5;
+
 @Component({
   selector: 'app-lab-run-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -195,6 +202,10 @@ export class LabRunFormView {
     })),
   );
   protected readonly tunableCount = computed(() => this.space().filter((p) => p.tunable).length);
+  /** The server's default `[lab] free_params_limit` (REQ-LAB-TUNE-9). */
+  protected readonly freeParamsLimit = FREE_PARAMS_LIMIT;
+  /** More settings to tune than the limit: the search can fit chance (P4). */
+  protected readonly manyFreeParams = computed(() => this.tunableCount() > FREE_PARAMS_LIMIT);
   /** Tunable parameters a heatmap can sweep (a free-text one has no axis). */
   protected readonly heatmapAxes = computed(() =>
     paramFields(this.selected()?.parameters ?? [])
