@@ -56,7 +56,7 @@ main {
   // No page yet: nothing for the footer to stand under, and it would jump
   // away as soon as one came (REQ-UX-PAGE-8).
   > router-outlet + .app-footer {
-    visibility: hidden;
+    display: none;
   }
 
   @include bp.phone {

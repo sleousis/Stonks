@@ -151,9 +151,10 @@ export type StatTone = 'gain' | 'loss' | '';
       letter-spacing: var(--tracking-figure-condensed);
       line-height: 1.08;
     }
-    /* As tall as the board cells that replace it. */
+    /* As tall as the line of board cells that replaces it: the currency
+       label hangs from the top of the cells and lifts them. */
     :host(.featured) .skeleton {
-      height: 1.2em;
+      height: 1.65em;
     }
     /* Cents are smaller in the same ink, so brass stays brass. */
     .minor {
