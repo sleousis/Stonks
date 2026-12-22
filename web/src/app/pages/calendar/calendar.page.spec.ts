@@ -421,4 +421,92 @@ describe('CalendarPage', () => {
     expect(el.textContent).toContain('Pick whose news to show');
     http.expectNone((r) => r.url === '/api/calendars/news');
   });
+
+  it('names the portfolios holding each ticker with their stamp (REQ-UNIV-CAL-9)', async () => {
+    const fixture = await render();
+    (await nextRequest(http, '/api/calendars')).flush(
+      view({
+        held_in: {
+          'AAPL.US': [
+            { portfolio_id: 'pf_1', name: 'Main', trading: 'paper' },
+            { portfolio_id: 'pf_2', name: 'Real', trading: 'live' },
+          ],
+        },
+      }),
+    );
+    await settle(fixture);
+    const el: HTMLElement = fixture.nativeElement;
+    const holders = [...el.querySelectorAll('.event .holder')];
+    expect(holders.map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Main PAPER, simulated money',
+      'Real LIVE, real money',
+    ]);
+    expect(holders[1].querySelector('[data-mode="live"]')).not.toBeNull();
+    // KO.US is not held: its event names no portfolio.
+    expect(el.querySelectorAll('.event .holders').length).toBe(1);
+  });
+
+  it('marks a report date the company has not confirmed (REQ-UNIV-CAL-5)', async () => {
+    const fixture = await render();
+    const base = view();
+    (await nextRequest(http, '/api/calendars')).flush(
+      view({ earnings: [{ ...base.earnings[0], date_status: 'estimated' }] }),
+    );
+    await settle(fixture);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.event[data-kind="earnings"] .estimated')?.textContent).toContain(
+      'Estimated',
+    );
+    expect(el.querySelectorAll('.estimated').length).toBe(1);
+  });
+
+  it('explains an empty holdings scope to a first-time person (REQ-UNIV-CAL-20)', async () => {
+    const fixture = await render();
+    (await nextRequest(http, '/api/calendars')).flush(
+      view({ tickers: [], earnings: [], dividends: [], economic: [] }),
+    );
+    await settle(fixture);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).toContain('Your portfolios hold nothing yet');
+    expect(el.textContent).not.toContain('Nothing coming up in these days');
+    expect(el.querySelector('a[href="/watchlists"]')?.textContent).toContain('Add a watchlist');
+    const pick = [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes('Pick tickers'),
+    );
+    pick!.click();
+    fixture.detectChanges();
+    expect(radio(el, 'Tickers').getAttribute('aria-checked')).toBe('true');
+    expect(el.textContent).toContain('Name some tickers');
+  });
+
+  it('keeps the market-wide releases under the first-use note', async () => {
+    const fixture = await render();
+    (await nextRequest(http, '/api/calendars')).flush(
+      view({ tickers: [], earnings: [], dividends: [] }),
+    );
+    await settle(fixture);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).toContain('Your portfolios hold nothing yet');
+    expect(el.querySelectorAll('.event[data-kind="economic"]').length).toBe(3);
+  });
+
+  it('says when the calendars last updated and warns when stale (REQ-UNIV-CAL-21)', async () => {
+    const fixture = await render();
+    const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
+    (await nextRequest(http, '/api/calendars')).flush(
+      view({ refreshed_at: hourAgo, stale: false }),
+    );
+    await settle(fixture);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.freshness')?.textContent).toContain('Calendars updated 1h ago');
+    expect(el.querySelector('.callout[data-tone="warn"]')).toBeNull();
+
+    const late = await render();
+    const old = new Date(Date.now() - 30 * 3_600_000).toISOString();
+    (await nextRequest(http, '/api/calendars')).flush(view({ refreshed_at: old, stale: true }));
+    await settle(late);
+    const warn = (late.nativeElement as HTMLElement).querySelector('.callout[data-tone="warn"]');
+    expect(warn?.textContent).toContain('last updated 1d ago');
+    expect(warn?.getAttribute('role')).toBe('status');
+  });
 });

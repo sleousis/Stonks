@@ -20,6 +20,7 @@ import { WatchlistContextService } from '../../core/watchlists/watchlist-context
 import { DataCoverageService, DataPlanNote } from '../../shared/ui/data-plan-note';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
+import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PageHeader } from '../../shared/ui/page-header';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -31,6 +32,7 @@ import {
   KIND_LABELS,
   addDays,
   agendaDayLabel,
+  calendarFreshness,
   dividendItem,
   earningsItem,
   economicItem,
@@ -43,11 +45,12 @@ import {
   parseCountries,
   parseTickers,
   relativeDay,
-  reportTiming,
+  reportWhen,
   safeUrl,
   scopeQuery,
   timingLabel,
   windowError,
+  withHolders,
 } from './calendar-view';
 import { CalendarSubscribe } from './calendar-subscribe';
 import { NewsPanel } from './news-panel';
@@ -125,6 +128,7 @@ interface DayRange {
     DataTable,
     TableCell,
     TickerInput,
+    ModeStamp,
   ],
   templateUrl: './calendar.page.html',
   styleUrl: './calendar.page.scss',
@@ -270,7 +274,7 @@ export class CalendarPage implements OnInit {
     if (tab === 'all' || tab === 'dividends') items.push(...v.dividends.map(dividendItem));
     if (tab === 'all' || tab === 'economic') items.push(...v.economic.map(economicItem));
     if (tab === 'filings') items.push(...(v.filings ?? []).map(filingItem));
-    return groupByDay(items, tab === 'filings');
+    return groupByDay(withHolders(items, v.held_in), tab === 'filings');
   });
 
   protected readonly eventCount = computed(() =>
@@ -339,7 +343,7 @@ export class CalendarPage implements OnInit {
       key: 'when',
       label: msg('When'),
       value: (e) => timingLabel(e.before_after_market),
-      display: (e) => reportTiming(e),
+      display: (e) => reportWhen(e),
       facet: true,
     },
     {
@@ -419,6 +423,31 @@ export class CalendarPage implements OnInit {
   protected pickTab(tab: Tab): void {
     this.tab.set(tab);
     this.limit.set(ROW_STEP);
+  }
+
+  /**
+   * Your holdings with nothing held: a first-time person sees why the
+   * agenda has no company events and where to go instead (REQ-UNIV-CAL-20).
+   */
+  protected readonly holdsNothing = computed(() => {
+    const read = this.calendar;
+    return (
+      this.scope() === 'holdings' && read.hasValue() && (read.value().tickers ?? []).length === 0
+    );
+  });
+
+  /** When the calendars last updated, and whether that is too long ago (REQ-UNIV-CAL-21). */
+  protected readonly freshness = computed(() => {
+    const read = this.shown();
+    if (!read.hasValue()) return null;
+    const v = read.value();
+    return calendarFreshness(v.refreshed_at, v.stale);
+  });
+
+  /** "Pick tickers": the tickers scope with the filters open on a phone. */
+  protected pickTickers(): void {
+    this.scope.set('tickers');
+    this.filtersOpen.set(true);
   }
 
   protected readonly emptyMessage = computed(() => {

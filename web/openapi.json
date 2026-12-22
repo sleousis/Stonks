@@ -5511,6 +5511,29 @@
             "title": "Filings",
             "type": "array"
           },
+          "held_in": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/HeldIn"
+              },
+              "type": "array"
+            },
+            "default": {},
+            "title": "Held In",
+            "type": "object"
+          },
+          "refreshed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refreshed At"
+          },
           "scope": {
             "enum": [
               "all",
@@ -5520,6 +5543,11 @@
             ],
             "title": "Scope",
             "type": "string"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
           },
           "start": {
             "format": "date",
@@ -13156,6 +13184,21 @@
             ],
             "title": "Currency"
           },
+          "date_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "estimated"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Status"
+          },
           "eps_actual": {
             "anyOf": [
               {
@@ -18613,6 +18656,34 @@
           "fixed"
         ],
         "title": "HeatmapView",
+        "type": "object"
+      },
+      "HeldIn": {
+        "description": "A portfolio of the caller that holds a ticker (REQ-UNIV-CAL-9).",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "trading": {
+            "enum": [
+              "paper",
+              "live"
+            ],
+            "title": "Trading",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "name",
+          "trading"
+        ],
+        "title": "HeldIn",
         "type": "object"
       },
       "HeldOrderView": {

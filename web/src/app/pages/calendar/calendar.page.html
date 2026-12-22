@@ -181,7 +181,35 @@
                 }}
               </p>
             }
-            @if (eventCount() === 0) {
+            @if (freshness(); as f) {
+              <!-- When the calendars last updated; orange once the morning
+                   update has missed its run (REQ-UNIV-CAL-21). -->
+              @if (f.tone === 'stale') {
+                <p class="callout note" data-tone="warn" role="status">{{ f.text }}</p>
+              } @else {
+                <p class="freshness">{{ f.text }}</p>
+              }
+            }
+            @if (holdsNothing() && tab() !== 'filings') {
+              <!-- First use: nothing held yet, so say why and where to go (REQ-UNIV-CAL-20). -->
+              <app-empty-state
+                [title]="'Your portfolios hold nothing yet' | t"
+                [message]="
+                  'This view follows what your portfolios hold, so it fills once they buy something. Until then, follow a watchlist or name some tickers.'
+                    | t
+                "
+              >
+                <div class="first-use-actions">
+                  <a class="btn" routerLink="/watchlists">{{ 'Add a watchlist' | t }}</a>
+                  <button type="button" class="btn" (click)="pickTickers()">
+                    {{ 'Pick tickers' | t }}
+                  </button>
+                </div>
+              </app-empty-state>
+            }
+            @if (eventCount() === 0 && holdsNothing() && tab() !== 'filings') {
+              <!-- The first-use note above says it all. -->
+            } @else if (eventCount() === 0) {
               @switch (tab()) {
                 @case ('earnings') {
                   <app-empty-state
@@ -330,6 +358,9 @@
                             @if (e.form) {
                               <span class="form-tag num">{{ e.form }}</span>
                             }
+                            @if (e.estimated) {
+                              <span class="estimated">{{ 'Estimated' | t }}</span>
+                            }
                             @if (e.importance) {
                               <span class="importance" [attr.data-level]="e.importance"
                                 >{{ e.importance | t
@@ -339,6 +370,17 @@
                           </p>
                           @if (e.meta) {
                             <p class="meta">{{ e.meta }}</p>
+                          }
+                          @if (e.holders?.length) {
+                            <p class="holders">
+                              <span class="visually-hidden">{{ 'Held in' | t }}</span>
+                              @for (h of e.holders; track h.portfolio_id) {
+                                <span class="holder"
+                                  >{{ h.name }}
+                                  <app-mode-stamp size="sm" [live]="h.trading === 'live'"
+                                /></span>
+                              }
+                            </p>
                           }
                         </div>
                         @if (e.figures.length) {
