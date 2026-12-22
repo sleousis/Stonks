@@ -504,7 +504,7 @@ def install(assistant: Any) -> None:
     from stonks.assistant.runtime.eventlog import EventLog
 
     original = assistant.default_bridge
-    assistant.default_model = lambda _config: KeywordChatModel()
+    assistant.default_model = lambda _config, **_kwargs: KeywordChatModel()
     assistant.default_bridge = lambda app, principal: ProgressBridge(original(app, principal))
 
     publish = EventLog._publish  # pyright: ignore[reportPrivateUsage]
