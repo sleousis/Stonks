@@ -110,3 +110,26 @@ def test_the_vendor_share_counts_as_filed_values_the_vendor_reports_otherwise():
     share = vendor_difference(versions, vendor)
     assert (share.compared, share.differ) == (12, 4)
     assert share.share == pytest.approx(4 / 12)
+
+
+def test_the_tally_refuses_a_sheet_without_the_review_columns():
+    with pytest.raises(ValueError, match="document_value"):
+        score_review(pd.DataFrame({"date": [], "symbol": []}))
+
+
+def test_the_score_command_refuses_bad_input_as_a_usage_error(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from stonks import cli
+
+    monkeypatch.setenv("STONKS_DATA_DIR", str(tmp_path))
+    sheet = tmp_path / "sheet.csv"
+    sheet.write_text("date,symbol\n", encoding="utf-8")
+    runner = CliRunner()
+    for args in (
+        ["audit", "filing-review", "score", str(sheet), "--tickers", " , "],
+        ["audit", "filing-review", "score", str(sheet)],
+    ):
+        result = runner.invoke(cli.app, args)
+        assert result.exit_code == 2, result.output
+        assert result.exception is None or isinstance(result.exception, SystemExit)
