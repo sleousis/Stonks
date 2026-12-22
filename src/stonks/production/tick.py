@@ -329,6 +329,9 @@ class TickSettings:
     decay: DecaySettings = field(default_factory=DecaySettings)
     #: ``[production.feature_drift]``: read by the ``feature_drift`` tick hook.
     feature_drift: FeatureDriftSettings = field(default_factory=FeatureDriftSettings)
+    #: ``[lifecycle] stale_candidate_days``: read by the ``stale_candidates``
+    #: tick hook (REQ-STRAT-MODEL-18).
+    stale_candidate_days: int = 60
 
     #: ``[production.decisions]``: why a ticker did or did not trade (23.7).
     decisions: DecisionSettings = field(default_factory=DecisionSettings)

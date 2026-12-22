@@ -13,7 +13,16 @@ be fitted again. Each fit is a *version*:
   ``strategies.artifact_path`` at it, so the next tick loads the new model.
   The old live version becomes ``archived``;
 - a candidate can be ``rejected`` by hand, or superseded by a newer
-  candidate. A fit that raised is kept as ``failed`` with its error.
+  candidate. A fit that raised is kept as ``failed`` with its error;
+- :meth:`ModelVersionRegistry.rollback` makes the version the last swap
+  archived ``live`` again (REQ-STRAT-MODEL-19). It is the same logged swap:
+  two ``swap`` events, the live version to ``archived`` and the archived one
+  to ``live``, with a reason of at least
+  :data:`~stonks.registry.store.MIN_OVERRIDE_REASON_CHARS` characters
+  (there is no swap check to pass).
+
+Each version keeps its *lineage* (``registry.lineage``): the data
+fingerprint and code identity of its fit (REQ-STRAT-MODEL-16).
 
 Governance mirrors :meth:`StrategyRegistry.set_status`: this class is the
 only writer of ``model_versions.status`` and of ``strategies.artifact_path``,
@@ -37,6 +46,7 @@ from typing import Any, Literal, cast
 
 from stonks.core.protocols import Strategy
 from stonks.registry.integrity import bundle_sha256
+from stonks.registry.lineage import lineage_from_manifest
 from stonks.registry.store import (
     MIN_OVERRIDE_REASON_CHARS,
     GovernanceError,
@@ -82,6 +92,9 @@ class ModelVersion:
     error_detail: str | None = None
     #: The hash of its bundle when it was stored, ``None`` on older rows.
     artifact_sha256: str | None = None
+    #: The data fingerprint and code identity of its fit
+    #: (``registry.lineage``), ``None`` when unknown.
+    lineage: dict[str, Any] | None = None
 
     @property
     def book_id(self) -> str:
@@ -235,6 +248,7 @@ class ModelVersionRegistry:
                 created_by=SYSTEM_ACTOR,
                 created_at=rows[0]["created_at"] or now,
                 sha256=rows[0]["artifact_sha256"],
+                lineage=self._manifest_lineage(rows[0]["artifact_path"]),
             )
             self._log(
                 strategy_id, 1, "baseline", None, "live", SYSTEM_ACTOR, "registered fit", now=now
@@ -251,10 +265,12 @@ class ModelVersionRegistry:
         fit: Mapping[str, Any] | None = None,
         actor: str,
         reason: str = "scheduled retrain",
+        lineage: Mapping[str, Any] | None = None,
     ) -> ModelVersion:
         """Record a fitted candidate whose artifact is already on disk at
-        ``artifact_path`` (relative to the artifacts folder). Older
-        candidates of the strategy are superseded in the same transaction."""
+        ``artifact_path`` (relative to the artifacts folder), with the
+        ``lineage`` of its fit. Older candidates of the strategy are
+        superseded in the same transaction."""
         actor_ = _require(actor, "an actor")
         now = self._now_iso()
         # hashed before the transaction: a large model takes a moment to read
@@ -284,6 +300,7 @@ class ModelVersionRegistry:
                 train_end=train_end,
                 fit=fit,
                 sha256=sha256,
+                lineage=lineage,
             )
             self._log(strategy_id, version, "candidate", None, "candidate", actor_, reason, now=now)
         return self.get(strategy_id, version)
@@ -396,16 +413,7 @@ class ModelVersionRegistry:
                 now=now,
             )
             self._set(strategy_id, version, "live", now)
-            (row,) = self._state.sql(
-                "SELECT artifact_path, artifact_sha256 FROM model_versions"
-                " WHERE strategy_id = ? AND version = ?",
-                [strategy_id, version],
-            )
-            self._state.execute(
-                "UPDATE strategies SET artifact_path = ?, artifact_sha256 = ?, updated_at = ?"
-                " WHERE id = ?",
-                [row["artifact_path"], row["artifact_sha256"], now, strategy_id],
-            )
+            self._point_strategy_at(strategy_id, version, now)
         return event
 
     def reject(self, strategy_id: str, version: int, *, actor: str, reason: str) -> VersionEvent:
@@ -425,7 +433,103 @@ class ModelVersionRegistry:
             self._set(strategy_id, version, "rejected", now)
         return event
 
+    def rollback(self, strategy_id: str, version: int, *, actor: str, reason: str) -> VersionEvent:
+        """Make ``version``, the one the last swap archived, live again
+        (REQ-STRAT-MODEL-19), through the same logged swap. Needs a reason of
+        at least ``MIN_OVERRIDE_REASON_CHARS`` characters. Raises
+        :class:`SwapBusy` while a real tick runs and
+        :class:`GovernanceError` for any other broken rule."""
+        actor_ = _require(actor, "an actor")
+        text = (reason or "").strip()
+        if len(text) < MIN_OVERRIDE_REASON_CHARS:
+            raise GovernanceError(
+                f"a rollback needs a reason of at least {MIN_OVERRIDE_REASON_CHARS} characters"
+            )
+        self.ensure_baseline(strategy_id)
+        from stonks.production.tick_lock import TickRunningError, tick_lock
+
+        try:
+            with tick_lock(self._state, wait=0.0, action="a model rollback"):
+                return self._rollback(strategy_id, version, actor_, text)
+        except TickRunningError as exc:
+            raise SwapBusy(str(exc)) from None
+
+    def rollback_target(self, strategy_id: str) -> int | None:
+        """The version a rollback may return to: the one the newest swap
+        moved from ``live`` to ``archived``, ``None`` when there is none or
+        it is no longer archived."""
+        rows = self._state.sql(
+            "SELECT version FROM model_version_events WHERE strategy_id = ? AND kind = 'swap'"
+            " AND from_status = 'live' AND to_status = 'archived' ORDER BY id DESC LIMIT 1",
+            [strategy_id],
+        )
+        if not rows:
+            return None
+        found = int(rows[0]["version"])
+        return found if found in self._rows(strategy_id, "archived") else None
+
+    def _rollback(self, strategy_id: str, version: int, actor_: str, reason: str) -> VersionEvent:
+        with self._state.transaction():
+            self._require_strategy(strategy_id, allow_retired=False)
+            target = self.get(strategy_id, version)
+            allowed = self.rollback_target(strategy_id)
+            if allowed is None:
+                raise GovernanceError(f"{strategy_id} has no archived version to roll back to")
+            if target.status != "archived":
+                raise GovernanceError(
+                    f"{strategy_id} v{version} is {target.status}, a rollback returns to an "
+                    "archived version"
+                )
+            if version != allowed:
+                raise GovernanceError(
+                    f"{strategy_id} rolls back only to v{allowed}, the version the last swap "
+                    "archived"
+                )
+            self._verify(target)  # a changed bundle never goes live
+            current = self.live(strategy_id)
+            now = self._now_iso()
+            self._log(
+                strategy_id,
+                current.version,
+                "swap",
+                "live",
+                "archived",
+                actor_,
+                f"rolled back to v{version}: {reason}",
+                now=now,
+            )
+            self._set(strategy_id, current.version, "archived", now)
+            event = self._log(
+                strategy_id, version, "swap", "archived", "live", actor_, f"rollback: {reason}",
+                now=now,
+            )  # fmt: skip
+            self._set(strategy_id, version, "live", now)
+            self._point_strategy_at(strategy_id, version, now)
+        return event
+
     # ---- internals ---------------------------------------------------------
+
+    def _point_strategy_at(self, strategy_id: str, version: int, now: str) -> None:
+        """Point ``strategies.artifact_path`` at the now live ``version``."""
+        (row,) = self._state.sql(
+            "SELECT artifact_path, artifact_sha256 FROM model_versions"
+            " WHERE strategy_id = ? AND version = ?",
+            [strategy_id, version],
+        )
+        self._state.execute(
+            "UPDATE strategies SET artifact_path = ?, artifact_sha256 = ?, updated_at = ?"
+            " WHERE id = ?",
+            [row["artifact_path"], row["artifact_sha256"], now, strategy_id],
+        )
+
+    def _manifest_lineage(self, stored_path: str) -> dict[str, Any] | None:
+        """The lineage of the lab manifest in a bundle's ``meta.json``."""
+        try:
+            meta_path = self._strategies.resolve_artifact_path(stored_path) / "meta.json"
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return lineage_from_manifest(meta.get("manifest")) if isinstance(meta, dict) else None
 
     def _verify(self, version: ModelVersion) -> None:
         self._strategies.verify_files(
@@ -465,14 +569,15 @@ class ModelVersionRegistry:
         error: str | None = None,
         error_detail: str | None = None,
         sha256: str | None = None,
+        lineage: Mapping[str, Any] | None = None,
     ) -> None:
         self._state.execute(
             """
             INSERT INTO model_versions
                 (strategy_id, version, artifact_path, status, train_start, train_end,
                  fit_json, error, error_detail, created_by, created_at, updated_at,
-                 artifact_sha256)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 artifact_sha256, lineage_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 strategy_id,
@@ -488,6 +593,7 @@ class ModelVersionRegistry:
                 created_at,
                 created_at,
                 sha256,
+                None if not lineage else _dumps(dict(lineage)),
             ],
         )
 
@@ -552,6 +658,7 @@ class ModelVersionRegistry:
             created_at=row["created_at"],
             updated_at=row["updated_at"],
             artifact_sha256=row["artifact_sha256"],
+            lineage=_lineage(row),
         )
 
     def _now_iso(self) -> str:
@@ -612,6 +719,17 @@ def _require(value: str | None, what: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise GovernanceError(f"{what} is required for every version change")
     return value.strip()
+
+
+def _lineage(row: Any) -> dict[str, Any] | None:
+    raw = row["lineage_json"]
+    if not raw:
+        return None
+    try:
+        loaded = json.loads(raw)
+    except ValueError:
+        return None
+    return loaded if isinstance(loaded, dict) else None
 
 
 def _date(value: str | None) -> date | None:
