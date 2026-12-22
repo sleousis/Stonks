@@ -67,7 +67,9 @@ class UniverseStore:
 
     def save(self, definition: UniverseDefinition) -> UniverseDefinition:
         """Create or replace a definition. The spec is validated first;
-        ``created_at`` survives a replace, the refresh fields are kept."""
+        ``created_at`` survives a replace, the refresh fields are kept. A
+        replace forgets :meth:`rebalanced_through`, so a changed rule is
+        evaluated again from its start."""
         definition.validated()
         now = _now()
         self._lake.con.execute(
@@ -78,7 +80,7 @@ class UniverseStore:
             ON CONFLICT (id) DO UPDATE SET
                    kind = EXCLUDED.kind, name = EXCLUDED.name,
                    description = EXCLUDED.description, spec_json = EXCLUDED.spec_json,
-                   updated_at = EXCLUDED.updated_at
+                   updated_at = EXCLUDED.updated_at, rebalanced_through = NULL
             """,
             [
                 definition.id,
@@ -129,6 +131,33 @@ class UniverseStore:
             [_now(), member_count, universe_id],
         )
         self._clear_failure(universe_id)
+
+    def set_rebalanced_through(self, universe_id: str, day: date | None) -> None:
+        """Record the last rebalance date the stored members were evaluated
+        on (``None``: evaluate from the start next time)."""
+        self._lake.con.execute(
+            "UPDATE universe_definitions SET rebalanced_through = ? WHERE id = ?",
+            [day, universe_id],
+        )
+
+    def rebalanced_through(self, universe_id: str) -> date | None:
+        """The last rebalance date the stored members of an open-ended rule
+        universe were evaluated on, or ``None``."""
+        return _to_date(
+            fetch_scalar(
+                self._lake.con,
+                "SELECT rebalanced_through FROM universe_definitions WHERE id = ?",
+                [universe_id],
+            )
+        )
+
+    def membership(self, universe_id: str) -> list[MembershipSpan]:
+        """Every stored span of ``universe_id``."""
+        rows = self._lake.con.execute(
+            "SELECT ticker, start_date, end_date FROM universe_membership WHERE universe_id = ?",
+            [universe_id],
+        ).fetchall()
+        return [MembershipSpan(r[0], _to_date(r[1]) or EARLIEST, _to_date(r[2])) for r in rows]
 
     # ---- refreshes that did not finish (REQ-UNIV-SET-25) -------------------------
 

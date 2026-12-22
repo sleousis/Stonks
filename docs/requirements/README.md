@@ -43,7 +43,7 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 130 | 16 | 10 | 0 |
 | [LEAD](lead.md) | Beyond the competitors | 225 | 147 | 68 | 10 | 6 | 74 | 145 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **3364** | **2297** | **937** | **130** | **2182** | **283** | **416** | **483** |
+| **Total** | | **3365** | **2298** | **937** | **130** | **2183** | **283** | **416** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys
