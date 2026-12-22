@@ -65,6 +65,30 @@ describe('AssistantSkillsService', () => {
     expect((err as SkillConflict).current.version).toBe(4);
   });
 
+  it("CHAT-SKILL-8: the list carries each skill's argument hint", async () => {
+    const done = svc.list();
+    (await nextRequest(controller, '/api/assistant/skills')).flush([
+      { ...SKILL, source: 'builtin', readOnly: true, argumentHint: '<metric>' },
+    ]);
+    expect((await done)[0].argumentHint).toBe('<metric>');
+  });
+
+  it('CHAT-SKILL-14: a dry run sends the unsaved tool list and the chat', async () => {
+    const done = svc.dryRun(['get_portfolio'], 'cnv_1');
+    const req = await nextRequest(controller, '/api/assistant/skills/dry-run', 'POST');
+    expect(req.request.body).toEqual({ allowedTools: ['get_portfolio'], conversationId: 'cnv_1' });
+    req.flush({
+      offered: [{ tool: 'get_portfolio', label: 'Read your portfolio' }],
+      notOffered: [{ tool: 'x', label: 'x', reason: 'unknown' }],
+      anyTool: false,
+      researchOnly: true,
+    });
+    const got = await done;
+    expect(got.offered[0].tool).toBe('get_portfolio');
+    expect(got.notOffered[0]).toEqual({ tool: 'x', label: 'x', reason: 'unknown', category: null });
+    expect(got.researchOnly).toBe(true);
+  });
+
   it('CHAT-SKILL-3: built-in skills read as built-in', async () => {
     const done = svc.list();
     (await nextRequest(controller, '/api/assistant/skills')).flush([

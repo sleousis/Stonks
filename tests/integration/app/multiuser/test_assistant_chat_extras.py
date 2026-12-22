@@ -57,7 +57,7 @@ def test_skills_builtin_import_edit_conflict_export_delete(client, people, model
     assert v2.status_code == 200 and v2.json()["version"] == 2
     stale = client.put(f"{API}/skills/{skill['id']}", json=body, headers=alice)
     assert stale.status_code == 409 and stale.json()["code"] == "skill_conflict"
-    assert stale.json()["current"] == 2
+    assert stale.json()["current"]["version"] == 2  # the newer skill itself
     versions = client.get(f"{API}/skills/{skill['id']}/versions", headers=alice).json()
     assert [v["version"] for v in versions] == [2, 1]
     exported = client.get(f"{API}/skills/{skill['id']}/export", headers=alice)
@@ -271,6 +271,22 @@ def test_the_first_answer_gets_a_model_title_unless_renamed(app, client, people,
             break
         time.sleep(0.05)
     assert conv["title"] == "Cash overview" and conv["titleSource"] == "auto"
+
+
+def test_a_model_title_is_stored_as_plain_text(app, client, people, model):
+    """CHAT-MSG-12: markdown or HTML in a model title never reaches the list."""
+    alice = people["alice"]
+    model.turns = [Script(text="Here."), Script(text="**Cash** <b>overview</b> [link](x)")]
+    cid = _chat(client, alice["headers"])
+    sent = _send(client, alice["headers"], cid, "cash", "c-00000001").json()
+    _wait(app, sent["turn"]["id"])
+    end = time.monotonic() + 5
+    while time.monotonic() < end:
+        conv = client.get(f"{API}/conversations/{cid}", headers=alice["headers"]).json()
+        if conv["titleSource"] == "auto":
+            break
+        time.sleep(0.05)
+    assert conv["title"] == "Cash overview link" and conv["titleSource"] == "auto"
 
 
 def test_ask_user_question_and_secret_refusal(app, client, people, model):

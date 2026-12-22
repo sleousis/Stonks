@@ -1,5 +1,5 @@
 """Performance and local model rows over the API (CHAT-PERF-7, CHAT-PERF-8,
-CHAT-PERF-13). Scripted model and a fake Ollama server only."""
+CHAT-PERF-10, CHAT-PERF-13). Scripted model and a fake Ollama server only."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from structlog.testing import capture_logs
 
 from stonks.app import assistant_chat, assistant_chat_more
 from stonks.assistant.fake import FakeChatModel, Script
+from stonks.store.state import BUSY_TIMEOUT_SECONDS, SqliteState
 from tests.integration.app.multiuser.test_assistant_chat_api import _chat, _send, _wait
 from tests.integration.app.multiuser.test_assistant_chat_extras import SKILL_MD
 from tests.unit.assistant.chat_support import FakeBridge
@@ -130,6 +131,60 @@ def test_side_work_uses_the_model_the_slot_holds(app):
     assert chat.side_config(None).model_name == "qwen3.5:9b-q4_K_M"
 
 
+# ---- CHAT-PERF-10: opening a chat -------------------------------------------------------
+
+
+def _filled(app, client, headers) -> str:
+    """A chat with a few answers, seen a while ago: every read of the page runs."""
+    cid = _chat(client, headers)
+    store = app.state.services.assistant_chat.store
+    parent: int | None = None
+    for i in range(6):
+        parent = store.add_message(cid, "user", f"Question {i}", parent_id=parent)
+        parent = store.add_message(cid, "assistant", f"Answer {i}", parent_id=parent)
+    client.put(f"{API}/conversations/{cid}/seen", json={"seq": 0}, headers=headers)
+    return cid
+
+
+def _open_chat(app, person, cid):
+    from stonks.auth.principal import ROLE_SCOPES, Principal, Role
+
+    scopes = ROLE_SCOPES[Role.TRADER]
+    me = Principal(person["id"], "human", Role.TRADER, scopes, mfa_fresh=True, via="session")
+    return app.state.services.assistant_chat.detail(
+        me, cid, before_id=None, limit=40, focus_message_id=None
+    )
+
+
+def test_opening_a_chat_uses_one_state_connection(app, client, people, monkeypatch):
+    """Each connection costs milliseconds, so a page built from a dozen
+    small reads opens one, not a dozen."""
+    cid = _filled(app, client, people["alice"]["headers"])
+    opened: list[int] = []
+    real = SqliteState.__init__
+
+    def counted(self, *args, **kwargs):
+        opened.append(1)
+        real(self, *args, **kwargs)
+
+    monkeypatch.setattr(SqliteState, "__init__", counted)
+    view = _open_chat(app, people["alice"], cid)
+    assert len(view.messages) == 12
+    assert len(opened) == 1
+
+
+def test_opening_a_chat_never_waits_for_a_writer(app, client, people):
+    """It only reads, so a job that holds the write lock does not hold it up."""
+    cid = _filled(app, client, people["alice"]["headers"])
+    path = app.state.services.context.settings.state.path
+    with SqliteState(path) as writer, writer.transaction():
+        started = time.monotonic()
+        view = _open_chat(app, people["alice"], cid)
+        waited = time.monotonic() - started
+    assert len(view.messages) == 12
+    assert waited < BUSY_TIMEOUT_SECONDS / 2
+
+
 # ---- CHAT-PERF-13: a stable prompt prefix -----------------------------------------------
 
 
@@ -163,3 +218,12 @@ def test_two_turns_share_the_prompt_prefix_and_the_time_comes_last(
     assert a.index('<skill trust="user" name="cash-check"') < a.index("Today is")
     assert a.rstrip().endswith(".")  # the per-turn line is the last one
     assert tools_one == tools_two
+
+
+def test_the_market_state_goes_in_the_per_turn_tail(app, people, monkeypatch):
+    # the market lines change with the clock, so they sit after the stable prefix
+    chat = app.state.services.assistant_chat
+    monkeypatch.setattr(chat, "market_lines", lambda owner_id, now, zone: ["NYSE is open."])
+    stable, tail, _ = chat.turn_context(people["alice"]["id"], None)
+    assert "NYSE is open." not in stable and "Today is" not in stable
+    assert tail.startswith("Today is") and tail.endswith("NYSE is open.")

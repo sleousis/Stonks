@@ -8,6 +8,7 @@ import { CATALOGUE, dipFlow, saved } from '../../../testing/block-fixtures';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { ToastService } from '../../core/notify/toast.service';
 import { provideFakeChart } from '../../../testing/fake-chart';
 import { nextRequest, tick } from '../../../testing/http';
 import { lockboxView } from '../../../testing/lab-fixtures';
@@ -200,6 +201,43 @@ describe('DraftPage', () => {
     req.flush(saved(dipFlow(), [{ op: 'set_text', hypothesis: '' }]));
     expect(await leaving).toBe(true);
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  /** Opens the rule draft `id` and leaves its steps on their way. */
+  async function openWithoutSteps(id: string) {
+    fixture.componentRef.setInput('id', id);
+    fixture.detectChanges();
+    (await nextRequest(controller, `/api/studio/drafts/${id}`)).flush(makeDraft({ id }));
+    await settle();
+    return nextRequest(controller, `/api/studio/drafts/${id}/flow`);
+  }
+  const ensureSaved = () =>
+    (fixture.componentInstance as unknown as { ensureSaved: () => Promise<boolean> }).ensureSaved();
+
+  it('a press before the steps are read waits for them instead of doing nothing', async () => {
+    const steps = await openWithoutSteps('draft_slow');
+    let answer: boolean | null = null;
+    const pressed = ensureSaved().then((ok) => (answer = ok));
+    await settle();
+    expect(answer).toBeNull();
+    steps.flush(dipFlow({ draft_id: 'draft_slow' }));
+    expect(await pressed).toBe(true);
+  });
+
+  it('a press says so when the steps cannot be read, and leaving asks nothing', async () => {
+    const steps = await openWithoutSteps('draft_gone');
+    expect(await fixture.componentInstance.canLeave()).toBe(true);
+    const error = vi.spyOn(TestBed.inject(ToastService), 'error');
+    const pressed = ensureSaved();
+    steps.flush(
+      { title: 'Server error', status: 500, detail: 'down' },
+      { status: 500, statusText: 'Server Error' },
+    );
+    expect(await pressed).toBe(false);
+    expect(error).toHaveBeenCalledWith(
+      expect.any(String),
+      'Could not open the steps of this strategy',
+    );
   });
 
   it('asks before leaving only when a change could not be saved', async () => {

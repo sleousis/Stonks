@@ -340,6 +340,20 @@ def _interrupt(r: Any) -> InterruptRow:
     )
 
 
+def path_to(messages: Iterable[MessageRow], leaf_id: int | None) -> list[MessageRow]:
+    """Root to ``leaf_id`` among a chat's ``messages``, oldest first."""
+    by_id = {m.id: m for m in messages}
+    out: list[MessageRow] = []
+    current = leaf_id
+    seen: set[int] = set()
+    while current is not None and current in by_id and current not in seen:
+        seen.add(current)
+        out.append(by_id[current])
+        current = by_id[current].parent_id
+    out.reverse()
+    return out
+
+
 class ChatStore:
     def __init__(self, state_factory: StateFactory) -> None:
         self._state = state_factory
@@ -402,6 +416,16 @@ class ChatStore:
                 "SELECT * FROM assistant_conversations WHERE id = ?", [conversation_id]
             )
         return _conv(rows[0]) if rows else None
+
+    def pinned_to_skill(self, owner_id: str, skill_id: str) -> list[ConversationRow]:
+        """The owner's live conversations that pin this skill (CHAT-SKILL-12)."""
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT * FROM assistant_conversations WHERE owner_id = ? AND skill_id = ?"
+                " AND deleted_at IS NULL",
+                [owner_id, skill_id],
+            )
+        return [_conv(r) for r in rows]
 
     def list(
         self,
@@ -585,18 +609,7 @@ class ChatStore:
 
     def path(self, conversation_id: str, leaf_id: int | None) -> list[MessageRow]:
         """Root to ``leaf_id``: the messages of one branch, oldest first."""
-        if leaf_id is None:
-            return []
-        by_id = {m.id: m for m in self.all_messages(conversation_id)}
-        out: list[MessageRow] = []
-        current: int | None = leaf_id
-        seen: set[int] = set()
-        while current is not None and current in by_id and current not in seen:
-            seen.add(current)
-            out.append(by_id[current])
-            current = by_id[current].parent_id
-        out.reverse()
-        return out
+        return [] if leaf_id is None else path_to(self.all_messages(conversation_id), leaf_id)
 
     def newest_leaf_under(self, conversation_id: str, message_id: int) -> int:
         """The newest message in the subtree under ``message_id`` (itself if none)."""
@@ -625,6 +638,7 @@ class ChatStore:
         skill_id: str | None = None,
         skill_version: int | None = None,
         catalog_version: str | None = None,
+        prefs_version: int | None = None,
     ) -> str:
         tid = f"trn_{secrets.token_hex(8)}"
         try:
@@ -632,8 +646,8 @@ class ChatStore:
                 state.execute(
                     "INSERT INTO assistant_turns (id, conversation_id, owner_id, model,"
                     " prompt_version, status, started_at, kind, user_message_id, parent_turn_id,"
-                    " thinking, skill_id, skill_version, catalog_version)"
-                    " VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?)",
+                    " thinking, skill_id, skill_version, catalog_version, prefs_version)"
+                    " VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     [
                         tid,
                         conversation_id,
@@ -648,11 +662,37 @@ class ChatStore:
                         skill_id,
                         skill_version,
                         catalog_version,
+                        prefs_version,
                     ],
                 )
         except sqlite3.IntegrityError as exc:
             raise TurnBusy(owner_id) from exc
         return tid
+
+    def attachment_hashes(self, attachment_ids: Sequence[str]) -> list[str]:
+        """The SHA-256 of each attachment, in order (gone ones left out)."""
+        ids = [str(i) for i in attachment_ids]
+        if not ids:
+            return []
+        marks = ", ".join("?" * len(ids))
+        with self._open() as state:
+            rows = state.sql(
+                f"SELECT id, sha256 FROM assistant_attachments WHERE id IN ({marks})", ids
+            )
+        by_id = {r["id"]: r["sha256"] for r in rows}
+        return [by_id[i] for i in ids if by_id.get(i)]
+
+    def queue_depth(self) -> int:
+        """Messages waiting in any chat's queue (CHAT-OBS-4)."""
+        with self._open() as state:
+            rows = state.sql("SELECT COUNT(*) AS n FROM assistant_queue WHERE state = 'queued'")
+        return int(rows[0]["n"]) if rows else 0
+
+    def update_turn_model(self, turn_id: str, model: str) -> None:
+        """The model that really answered, when a model asked for one turn
+        was not installed and the chat's own answered (CHAT-MSG-9)."""
+        with self._open() as state:
+            state.execute("UPDATE assistant_turns SET model = ? WHERE id = ?", [model, turn_id])
 
     def finish_turn(
         self,
@@ -711,9 +751,9 @@ class ChatStore:
 
     def running_snapshot(self, conversation_id: str) -> RunningSnapshot:
         """The running turn, its start seq, last status and usage, and the
-        chat's last seq, read in one transaction: a turn that ends between
+        chat's last seq, read in one snapshot: a turn that ends between
         the reads can never lose its RUN_FINISHED for a reattaching client."""
-        with self._open() as state, state.transaction():
+        with self._open() as state, state.snapshot():
             last = state.sql(
                 "SELECT last_seq FROM assistant_conversations WHERE id = ?", [conversation_id]
             )

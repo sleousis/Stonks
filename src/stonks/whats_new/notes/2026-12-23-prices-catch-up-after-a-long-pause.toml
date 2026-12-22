@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/data"
+
+[title]
+en = "Prices catch up fully after a long pause"
+el = "Οι τιμές συμπληρώνονται πλήρως μετά από μεγάλη παύση"
+
+[body]
+en = "If Stonks was switched off for more than a week, the next price update now also fetches the days in between, weekends too for crypto. A share split or dividend during the pause no longer shows up as a false price drop."
+el = "Αν το Stonks έμεινε κλειστό για πάνω από μία εβδομάδα, η επόμενη ενημέρωση τιμών φέρνει πλέον και τις ενδιάμεσες ημέρες, για τα κρυπτονομίσματα και τα Σαββατοκύριακα. Μια διάσπαση μετοχής ή ένα μέρισμα μέσα στην παύση δεν φαίνεται πια σαν ψεύτικη πτώση της τιμής."

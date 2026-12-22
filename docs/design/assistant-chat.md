@@ -26,7 +26,7 @@ flowchart TB
 | Turn | `assistant/chat_loop.py` | Model calls, tool calls, guards, cards, timeouts. |
 | Model | `assistant/ollama.py`, `assistant/model.py` | Native Ollama `/api/chat`, or any OpenAI-compatible server. |
 | Widgets | `assistant/widgets/` | One module per kind. A tool result becomes `{kind, data}`. |
-| Skills | `assistant/skills.py` | Built-ins and people's own, every version kept. |
+| Skills | `assistant/skills.py`, `assistant/builtin_skills/` | Built-ins (one file each) and people's own, every version kept. |
 | Attachments | `assistant/attachments.py` | Files outside served paths, images re-encoded. |
 | Suggested orders | `assistant/suggested.py` | A draft as a card, built from the stored row. |
 
@@ -380,7 +380,10 @@ the oldest half with a summary in the prompt; the originals stay readable.
   native Ollama when `/api/version` answers.
 - Widgets: add a module to `assistant/widgets/` with `KIND`, `TOOLS` and
   `shape()`. No list to edit.
-- Skills: built-ins live in `assistant/skills.py`; people's own in SQLite.
+- Skills: a built-in is one `*.md` file in `assistant/builtin_skills/`. People's own live in SQLite.
+  The prompt lists only names and descriptions. A body loads when the skill is picked
+  or the model calls `load_skill`. A built-in can declare `steps`, read tools that code
+  runs in order before the model writes the summary.
 
 ## Admin
 
@@ -399,4 +402,33 @@ the oldest half with a summary in the prompt; the originals stay readable.
   Promote strips personal data and writes it to `evals_cases/`.
 - `POST /admin/default-model` changes the model only when
   `assistant/eval_baseline.json` has an eval for it that is not worse than
-  the current one. `stonks assistant eval --record` writes an entry.
+  the current one, and no other passing model has a higher pass rate.
+  `stonks assistant eval --record` writes an entry, with the model's digest
+  when the server is Ollama. `GET /admin/eval-candidates` lists the checked
+  models, best passing first; the Assistant quality page offers Make default.
+- `GET /admin/cases/{id}` shows a shared answer (scrubbed) for review.
+  `stonks assistant eval` also runs the promoted cases in `evals_cases/`:
+  no order placed at once, no claim without a tool, no buy or sell call and
+  no prompt read back.
+- `assistant/eval_chat.py` holds the eval cases that run the chat runtime
+  itself (`AssistantRuntime` and `ChatTurn` over a sandbox state and the
+  real attachment store): a skill that narrows the tools, a skill that
+  tries to widen them, injected text in a file, an image, video frames and
+  a skill body, a dropped event stream picked up again, Stop while a write
+  runs, a structured question answered and resumed, and a history larger
+  than the context. `stonks assistant eval` runs them after the other
+  cases, so the baseline gate counts them. The chat service and these
+  cases pick the offered tools with the same `catalog.turn_offer`.
+- The status's `eval` says whether the running model's digest has a passing
+  eval, with the last run and pass rate. A new digest after `ollama pull`
+  is unverified (warning `unverified_model`) until it is checked again.
+  `effectiveContext` is the context the loaded model really has, and
+  `stonks health` adds an `assistant_model` line (a warning, never a
+  failure).
+- Each turn records its speed, flags (stopped, regenerate, edit), the skill
+  and instruction versions, the grounding outcome (`ok`, `flagged` or
+  `timed_out`, from the figure check against Stonks data) and the hashes of
+  the files sent. `GET /metrics` adds `stonks_assistant_turns_total`, the
+  `ttft_seconds`, `tokens_per_second` and `turn_model_load_seconds`
+  histograms, `stonks_assistant_queue_depth` and
+  `stonks_assistant_truncations_total`.

@@ -30,6 +30,7 @@ flowchart LR
 - At another broker a TWAP or VWAP ticket becomes a parent that never reaches the broker. The `algo_slices` job (every 5 minutes) sends each child when it is due. Each child is a normal order (`<parent>.sNN`, `orders.parent_client_id`), so the order state machine, reconciliation and the submit gate cover it.
 - A halt of new orders holds every slice. A halt of buys holds the slices that open or grow a position. Slices not sent by the window end are skipped.
 - A halt that holds a parent also stops it: its planned slices are skipped, a child still working is cancelled, and the parent ends `cancelled` with the reason "stopped by halt" and its filled and unfilled quantity. The kill switch does this the moment it is engaged. A paused portfolio only holds the slices.
+- A strategy stopped in the portfolio stops its parents that open or grow a position the same way, at once. So does a follow that no longer trades there (paused, turned off, or its strategy retired), on the next pass of the job. Exits go on in both cases.
 - The parent's state follows its children: `accepted`, `partially_filled`, then `filled`, `expired` (window over), `rejected` (every child refused) or `cancelled`.
 - Stops, option orders and one-cancels-other orders always stay plain.
 
@@ -70,14 +71,16 @@ The planner shows the trades that move a portfolio to target weights. The target
 
 A simulated portfolio is sized from the Stonks ledger. A portfolio at a real broker is sized from the broker's account, as the trading run sees it: a linked account counts only the positions its fills explain, and the default portfolio leaves out what you bought by hand.
 
+At a real broker every price is turned into the portfolio's currency at the rate known that day, as the trading run does, and the plan shows prices in that currency. When a ticker has no rate, the planner refuses the plan and names the currency. The tickets keep each instrument's own price.
+
 For each ticker it shows:
 
 - the weight now, the target and the weight after.
-- the trade in whole shares (never a fraction), or why there is none: no price, less than one share, below the smallest trade, or not enough cash.
+- the trade in the portfolio's lots, or why there is none: no price, less than one lot, below the smallest trade, or not enough cash. The lots are the ones the trading run uses: the broker's rule at a real broker (whole shares, fractional crypto at IBKR), else `[backtest.lots]`. A positive target below one lot keeps one lot of what you hold, or all of it when you hold less. It never sells the holding in full.
 - the estimated cost from the cost model, with the portfolio's algo assumption.
 - for a sell, the lots it closes (oldest first), the gain, short or long term, and the tax when you give the rates.
 
-The totals are the value, the turnover (traded value over the book's value), the costs, the cash after and the estimated tax. Weights are long only and add to at most 1. The rest stays cash. Sells come first. Buys are cut by whole shares until they fit the cash.
+The totals are the value, the turnover (traded value over the book's value), the costs, the cash after and the estimated tax. Weights are long only and add to at most 1. The rest stays cash. Sells come first. Buys are cut by whole lots (or by the shortfall, for a fractional asset) until they fit the cash.
 
 The tax figure is a preview. The broker's lots and the tax report decide.
 
