@@ -4347,7 +4347,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "Members per year (on 30 June) against today's count. ``warning``\nsays when the history thins out going back, so backtests over those\nyears may favour the names that survived.",
+      "description": "Members per year (on 30 June, and today) against today's count. ``warning``\nsays when the history thins out going back, so backtests over those\nyears may favour the names that survived.",
       "input_schema": {
         "properties": {
           "universe_id": {

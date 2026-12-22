@@ -1264,7 +1264,7 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 ### `get_universe_coverage`
 
-Members per year (on 30 June) against today's count. ``warning``
+Members per year (on 30 June, and today) against today's count. ``warning``
 says when the history thins out going back, so backtests over those
 years may favour the names that survived.
 
