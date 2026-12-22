@@ -6,7 +6,6 @@ import {
   input,
   resource,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
 
 import type { LegalKind } from '../../api/account.service';
 import { AuthService } from '../../api/auth.service';
@@ -14,7 +13,8 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PublicSheet } from '../signup/public-sheet';
 import { formMessage } from '../signup/signup-copy';
-import { LEGAL_TITLES } from './legal-sheet';
+import { LEGAL_TITLES } from './legal-links';
+import { LegalNav } from './legal-nav';
 import { LegalTextView } from './legal-text';
 
 const KINDS: readonly LegalKind[] = ['terms', 'privacy', 'risk'];
@@ -23,7 +23,7 @@ const KINDS: readonly LegalKind[] = ['terms', 'privacy', 'risk'];
 @Component({
   selector: 'app-legal-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PublicSheet, LegalTextView, RouterLink, TranslatePipe],
+  imports: [PublicSheet, LegalTextView, LegalNav, TranslatePipe],
   template: `
     <app-public-sheet
       [heading]="title()"
@@ -44,14 +44,7 @@ const KINDS: readonly LegalKind[] = ['terms', 'privacy', 'risk'];
       } @else if (doc.hasValue()) {
         <app-legal-text [markdown]="doc.value().text" />
       }
-      <nav class="links" [attr.aria-label]="'Other notices' | t">
-        @for (k of kinds; track k) {
-          @if (k !== kind()) {
-            <a class="text-link" [routerLink]="['/legal', k]">{{ titles[k] | t }}</a>
-          }
-        }
-        <a class="text-link quiet" routerLink="/landing">{{ 'Back to Stonks' | t }}</a>
-      </nav>
+      <app-legal-nav [current]="kind()" />
     </app-public-sheet>
   `,
 })
@@ -61,8 +54,6 @@ export class LegalPage {
   /** The route's `:kind`. */
   readonly kind = input<string>('terms');
 
-  protected readonly kinds = KINDS;
-  protected readonly titles = LEGAL_TITLES;
   protected readonly known = computed(() => KINDS.includes(this.kind() as LegalKind));
   protected readonly doc = resource({
     params: () => (this.known() ? (this.kind() as LegalKind) : undefined),

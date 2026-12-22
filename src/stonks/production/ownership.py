@@ -18,7 +18,7 @@ book bought. The book trades only its own:
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
-from datetime import date
+from datetime import UTC, date, datetime
 
 from stonks.core.corporate_actions import CorporateActions, Split
 from stonks.core.types import Order, Portfolio
@@ -54,16 +54,29 @@ def manual_positions(
     return _net_fills(state, portfolio_id, actions, manual=True)
 
 
+def ledger_positions_at(
+    state: SqliteState,
+    portfolio_id: str,
+    moment: datetime,
+    actions: CorporateActions | None = None,
+) -> dict[str, float]:
+    """Net filled quantity per ticker of every order of ``portfolio_id``
+    (the book's and the person's) filled by ``moment``: what a snapshot
+    taken then holds through Stonks. The rest of it came from elsewhere."""
+    return _net_fills(state, portfolio_id, actions, manual=None, until=moment)
+
+
 def _net_fills(
     state: SqliteState,
     portfolio_id: str,
     actions: CorporateActions | None,
     *,
-    manual: bool,
+    manual: bool | None,
     before: date | None = None,
+    until: datetime | None = None,
 ) -> dict[str, float]:
     origin = ""
-    if "origin" in ledger_columns(state, "orders"):
+    if manual is not None and "origin" in ledger_columns(state, "orders"):
         origin = " AND o.origin = 'manual'" if manual else " AND o.origin <> 'manual'"
     rows = state.sql(
         "SELECT f.ticker, f.quantity, f.filled_at, o.side FROM fills f"
@@ -77,9 +90,16 @@ def _net_fills(
         filled = date.fromisoformat(str(r["filled_at"])[:10])
         if before is not None and filled >= before:
             continue
+        if until is not None and _moment(str(r["filled_at"])) > until:
+            continue
         qty = float(r["quantity"]) * _split_factor(actions, ticker, filled)
         out[ticker] = out.get(ticker, 0.0) + (qty if r["side"] == "buy" else -qty)
     return {t: q for t, q in out.items() if abs(q) > _EPS}
+
+
+def _moment(raw: str) -> datetime:
+    at = datetime.fromisoformat(raw)
+    return at if at.tzinfo is not None else at.replace(tzinfo=UTC)
 
 
 def _split_factor(actions: CorporateActions | None, ticker: str, filled: date) -> float:

@@ -22,7 +22,7 @@ import { routes } from './app.routes';
 import { protectRoutes } from './core/auth/auth.guards';
 import { ConsoleErrorHandler } from './core/errors/console-error-handler';
 import { FirstScreenService } from './core/http/first-screen';
-import { FormatService } from './core/format/format.service';
+import { TimeZoneService } from './core/format/time-zone.service';
 import { LanguageService } from './core/i18n/language.service';
 import { t } from './core/i18n/translate';
 import { OpenedNoticeService } from './core/notify/opened-notice.service';
@@ -59,7 +59,7 @@ export const appConfig: ApplicationConfig = {
     // Opening Today: ask for everything its first screen reads in one call.
     provideAppInitializer(() => inject(FirstScreenService).start()),
     // Apply the stored locale / time zone before the first page renders.
-    provideAppInitializer(() => void inject(FormatService)),
+    provideAppInitializer(() => void inject(TimeZoneService)),
     // Apply the console language (Profile) before the first page renders.
     provideAppInitializer(() => inject(LanguageService).ready()),
     // A link from a push, an email or Telegram marks its notification read.

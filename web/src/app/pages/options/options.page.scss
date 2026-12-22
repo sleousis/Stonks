@@ -155,6 +155,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
+    min-width: 24px;
     min-height: 28px;
     padding: 0;
     border: 0;
@@ -164,10 +165,12 @@
     cursor: pointer;
 
     @include bp.phone {
+      min-width: var(--touch-min);
       min-height: var(--touch-min);
     }
 
     @include bp.coarse {
+      min-width: var(--touch-min);
       min-height: var(--touch-min);
     }
   }

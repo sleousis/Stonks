@@ -9,6 +9,7 @@ server layer turns into tool errors.
 from __future__ import annotations
 
 import ipaddress
+import json
 import re
 from typing import Any
 from urllib.parse import urlsplit
@@ -176,11 +177,7 @@ class ApiClient:
             msg += f": {str(detail)[:_MAX_DETAIL]}"
         errors = body.get("errors")
         if isinstance(errors, list) and errors:
-            listed = "; ".join(
-                f"{'.'.join(str(p) for p in e.get('loc', []))}: {e.get('msg', '')}"
-                for e in errors[:10]
-                if isinstance(e, dict)
-            )
+            listed = "; ".join(_error_item(e) for e in errors[:10] if isinstance(e, dict))
             msg += f" [{listed}]"
         code = body.get("code")
         if status == 401:
@@ -205,3 +202,15 @@ def _code(resp: httpx2.Response) -> str | None:
         return None
     code = body.get("code") if isinstance(body, dict) else None
     return code if isinstance(code, str) else None
+
+
+def _error_item(error: dict[str, Any]) -> str:
+    """One entry of a problem's ``errors``: a bad request value (``loc`` and
+    ``msg``), or a problem in a strategy's blocks, whose fix may be edits to
+    send back."""
+    if "fix" not in error:
+        return f"{'.'.join(str(p) for p in error.get('loc', []))}: {error.get('msg', '')}"
+    fix = error["fix"]
+    where = ".".join([*error.get("blocks", [])[:1], error.get("field", "")]).strip(".")
+    text = f"{where}: {error['message']['en']} {fix['text']['en']}"
+    return f"{text} Edits: {json.dumps(fix['edits'])}" if fix.get("edits") else text

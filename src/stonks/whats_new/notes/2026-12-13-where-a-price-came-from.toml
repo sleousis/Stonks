@@ -1,0 +1,11 @@
+kind = "new"
+link = "/data"
+audience = "admins"
+
+[title]
+en = "See where a company's prices came from"
+el = "Δείτε από πού ήρθαν οι τιμές μιας εταιρείας"
+
+[body]
+en = "Open a company on the Data page to see which source last updated its prices. Older prices show it after their next update."
+el = "Ανοίξτε μια εταιρεία στη σελίδα Δεδομένα για να δείτε ποια πηγή ενημέρωσε τελευταία τις τιμές της. Οι παλιότερες τιμές το δείχνουν μετά την επόμενη ενημέρωσή τους."

@@ -12,6 +12,7 @@ import {
   formatMoney,
   formatNumber,
   formatTime,
+  marketTime,
   isoDay,
   wordsLocale,
 } from '../../core/format/format';
@@ -102,6 +103,21 @@ export function timingLabel(value: EarningsEvent['before_after_market']): string
     default:
       return t('Time not given');
   }
+}
+
+/**
+ * When a company reports, with the open or close it sits next to in the
+ * person's zone and the exchange's (REQ-UNIV-CAL-19): "After the close,
+ * 22:00 (Exchange time: 16:00 New York)". The report's date is a date at
+ * the exchange and stays as it is.
+ */
+export function reportTiming(e: EarningsEvent): string {
+  const label = timingLabel(e.before_after_market);
+  if (!e.session_edge_at) return label;
+  return t('{timing}, {time}', {
+    timing: label,
+    time: marketTime(e.session_edge_at, e.exchange_time_zone),
+  });
 }
 
 /** What an economic release compares against. */
@@ -311,7 +327,7 @@ export function earningsItem(e: EarningsEvent): AgendaItem {
     when: timingShort(e.before_after_market),
     ticker: e.ticker,
     title: e.ticker,
-    meta: [e.name, timingLabel(e.before_after_market), quarter].filter(Boolean).join(', '),
+    meta: [e.name, reportTiming(e), quarter].filter(Boolean).join(', '),
     figures,
   };
 }

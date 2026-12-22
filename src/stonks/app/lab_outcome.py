@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, ValidationError
 from stonks.app.lab_views import BenchmarkStatsView, EquityPoint
 from stonks.app.serialize import FiniteFloat, finite, to_jsonable
 from stonks.app.strategies import SurvivalReportView
+from stonks.fx.units import quote_units
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.app.lab_outcome")
@@ -81,13 +82,8 @@ def price_currency(lake: Any, tickers: Iterable[str]) -> str | None:
     wanted = sorted(set(tickers))
     if not wanted:
         return None
-    df = lake.sql("SELECT id, currency FROM instruments WHERE id = ANY(?)", [wanted])
-    found = {
-        str(r["id"]): r["currency"].strip()
-        for r in df.to_dict("records")
-        if isinstance(r["currency"], str) and r["currency"].strip()
-    }
-    units = {"GBX" if c == "GBp" else c.upper() for c in found.values()}
+    found = quote_units(lake, wanted)
+    units = set(found.values())
     return units.pop() if len(found) == len(wanted) and len(units) == 1 else None
 
 
@@ -106,6 +102,7 @@ def outcome_of(
                 metrics={k: finite(v) for k, v in dict(r.metrics).items()},
                 notes=r.notes,
                 options=to_jsonable(dict(getattr(r, "options", None) or {})),
+                not_needed=bool(getattr(r, "not_needed", False)),
             )
             for r in reports
         ],

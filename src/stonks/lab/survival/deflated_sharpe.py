@@ -17,11 +17,19 @@ It passes at ``DSR >= min_dsr``. The trials come from the run through the
 matrix); with no trial returns to deflate by, the test fails with an
 "insufficient data" note rather than passing. With ``N = 1`` the DSR is
 ``PSR(0)``.
+
+A strategy with one setting has no trials to compare: its luck comes from
+how often its maker looked (REQ-FLOW-HONEST-4). ``N`` is then every distinct
+look and trial of its lineage, and ``V`` the spread of the Sharpes those
+looks showed. Below :data:`MIN_SERIES` distinct return series that spread
+means little, so ``V`` is the spread pure noise has over the same bars,
+``1 / T``.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
@@ -29,17 +37,34 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.core.protocols import Strategy, SurvivalReport
 from stonks.lab.backtesting import run_backtest
-from stonks.lab.trials import LabRunContext, TrialMatrix
+from stonks.lab.trials import LabRunContext, LookSeries, TrialMatrix
 from stonks.stats.sharpe import (
     NEffMethod,
+    ReturnMoments,
     deflated_sharpe_inputs,
+    expected_max_sharpe,
     psr,
     return_moments,
     sharpe_variance,
 )
 
-__all__ = ["DeflatedSharpeTest", "bound_trial_matrix", "usable_trial_columns"]
+__all__ = [
+    "MIN_SERIES",
+    "ONE_SETTING_NOTE",
+    "DeflatedSharpeTest",
+    "bound_trial_matrix",
+    "look_variance",
+    "usable_trial_columns",
+]
 
+#: What a test that judges a search says of a strategy with one setting.
+ONE_SETTING_NOTE = "Not needed: one setting"
+#: Fewest distinct return series whose spread says anything.
+MIN_SERIES = 8
+#: Two series this alike showed the same strategy.
+_SAME_SERIES_CORR = 0.999
+#: The most series compared, the latest first.
+_MAX_SERIES = 200
 #: Fewest validation returns the moments (skew, kurtosis, rho) need.
 MIN_BARS = 3
 _RHO_CLIP = 0.95
@@ -82,10 +107,13 @@ class DeflatedSharpeTest:
 
     def run(self, strategy: Strategy, context: Any) -> SurvivalReport:
         report = run_backtest(strategy, context, context.val_window)
-        return self.evaluate(np.asarray(report.returns, dtype=float))
+        return self.evaluate(
+            np.asarray(report.returns, dtype=float), per_year=float(report.periods_per_year)
+        )
 
-    def evaluate(self, val_returns: np.ndarray) -> SurvivalReport:
-        """Judge the selected strategy's per-bar validation returns."""
+    def evaluate(self, val_returns: np.ndarray, *, per_year: float = 252.0) -> SurvivalReport:
+        """Judge the selected strategy's per-bar validation returns, of which
+        ``per_year`` make a year."""
         nan = float("nan")
         mom = return_moments(val_returns)
         rho = float(np.clip(mom.rho, -_RHO_CLIP, _RHO_CLIP))
@@ -118,6 +146,8 @@ class DeflatedSharpeTest:
         metrics["n_trials_run"] = float(ctx.n_trials_run)
         if n_trials < 1:
             return self._fail(metrics, "the run recorded no trials")
+        if ctx.one_setting:
+            return self._evaluate_one(ctx, val_returns, mom, rho, n_trials, per_year, metrics)
         matrix = bound_trial_matrix(ctx)
         if matrix is None:
             return self._fail(metrics, "the tuner reported no per-bar trial returns")
@@ -139,6 +169,42 @@ class DeflatedSharpeTest:
         )
         dsr = psr(mom.sharpe, inputs.sr0, mom.n, mom.skew, mom.kurt, rho)
         metrics.update(n_eff=inputs.n_eff, var_sr=inputs.var_sr, sr0_per_bar=inputs.sr0, dsr=dsr)
+        return self._judged(metrics, dsr)
+
+    def _evaluate_one(
+        self,
+        ctx: LabRunContext,
+        val_returns: np.ndarray,
+        mom: ReturnMoments,
+        rho: float,
+        n_trials: int,
+        per_year: float,
+        metrics: dict[str, float],
+    ) -> SurvivalReport:
+        """One setting: the luck of looking often, not of searching."""
+        finite = np.asarray(val_returns, dtype=float)
+        finite = finite[np.isfinite(finite)]
+        if mom.n < MIN_BARS:
+            return self._fail(metrics, f"{mom.n} validation returns < {MIN_BARS}")
+        if float(finite.std()) == 0:
+            return self._fail(metrics, "the strategy never moved in the validation window")
+        metrics["n_trials_usable"] = 1.0
+        series = ctx.lineage.series if ctx.lineage is not None else ()
+        var, distinct = look_variance(
+            [LookSeries(finite, per_year), *series], n_bars=mom.n, per_year=per_year
+        )
+        sr0 = expected_max_sharpe(n_trials, var)
+        dsr = psr(mom.sharpe, sr0, mom.n, mom.skew, mom.kurt, rho)
+        metrics.update(
+            n_eff=float(n_trials),
+            var_sr=var,
+            sr0_per_bar=sr0,
+            dsr=dsr,
+            n_series=float(distinct),
+        )
+        return self._judged(metrics, dsr)
+
+    def _judged(self, metrics: dict[str, float], dsr: float) -> SurvivalReport:
         passed = dsr >= self.min_dsr
         notes = "" if passed else f"DSR {dsr:.3f} < {self.min_dsr}"
         return SurvivalReport(test_id=self.id, passed=passed, metrics=metrics, notes=notes)
@@ -146,7 +212,19 @@ class DeflatedSharpeTest:
     def trial_count(self, ctx: LabRunContext) -> int:
         """The trials this run is judged against: with prior runs, every
         trial of the class or the research family, each once (roadmap 22.9,
-        P2), else only this run's."""
+        P2), else only this run's.
+
+        With a lineage, what its maker already looked at always counts: it
+        is the same person trying the same idea again (REQ-FLOW-HONEST-4).
+        The class count says nothing about one rule among many, so a
+        strategy with one setting is judged by its lineage and family."""
+        if ctx.lineage is not None:
+            own = ctx.lineage.n_before + max(1, ctx.n_trials_run)
+            if ctx.one_setting:
+                return max(own, ctx.n_trials_family)
+            if not self.include_prior_runs:
+                return own
+            return max(own, ctx.n_trials_class, ctx.n_trials_family, ctx.n_trials_searched)
         if not self.include_prior_runs:
             return ctx.n_trials_run
         return max(ctx.n_trials_class, ctx.n_trials_family, ctx.n_trials_searched)
@@ -165,6 +243,36 @@ def bound_trial_matrix(ctx: LabRunContext) -> TrialMatrix | None:
     if ctx.ledger is not None:
         return ctx.ledger.trial_matrix(ctx.run_id)
     return None
+
+
+def look_variance(
+    series: Sequence[LookSeries], *, n_bars: int, per_year: float
+) -> tuple[float, int]:
+    """``(variance of the per-bar Sharpes, distinct series)`` of what was
+    shown: the spread of the distinct series' Sharpes, or the ``1 / n_bars``
+    of pure noise below :data:`MIN_SERIES` of them. Sharpes are compared per
+    year, since looks may use other bar sizes, and brought back to bars of
+    which ``per_year`` make a year."""
+    kept: list[tuple[np.ndarray, float]] = []
+    yearly: list[float] = []
+    for item in series[:_MAX_SERIES]:
+        values = np.asarray(item.returns, dtype=float)
+        values = values[np.isfinite(values)]
+        if values.size < MIN_BARS or float(values.std()) == 0 or item.per_year <= 0:
+            continue
+        if any(_same_series(values, other) for other, _ in kept):
+            continue
+        kept.append((values, item.per_year))
+        yearly.append(return_moments(values).sharpe * math.sqrt(item.per_year))
+    if len(kept) < MIN_SERIES:
+        return 1.0 / n_bars, len(kept)
+    return float(np.var(yearly, ddof=1)) / per_year, len(kept)
+
+
+def _same_series(a: np.ndarray, b: np.ndarray) -> bool:
+    if a.size != b.size:
+        return False
+    return float(np.corrcoef(a, b)[0, 1]) >= _SAME_SERIES_CORR
 
 
 def usable_trial_columns(values: np.ndarray) -> list[int]:

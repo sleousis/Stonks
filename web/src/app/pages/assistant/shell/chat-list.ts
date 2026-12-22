@@ -14,6 +14,7 @@ import {
 import { AssistantConversationsService } from '../../../api/assistant-conversations.service';
 import { errorMessage } from '../../../core/http/api-error';
 import { ToastService } from '../../../core/notify/toast.service';
+import { ConnectivityService } from '../../../core/pwa/connectivity.service';
 import { saveFile } from '../../../shared/ui/export-button';
 import { Sheet } from '../../../shared/ui/sheet';
 import { ChatListStore } from './chat-list-store';
@@ -22,6 +23,7 @@ import { filterByTitle, groupChats } from './list-groups';
 import type { ChatSummary, SearchHit } from './models';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
+import { personZone, wordsLocale } from '../../../core/format/format';
 
 /** One search hit's snippet in three parts, so the match is a <mark> made by code. */
 export function splitHit(hit: SearchHit): [string, string, string] {
@@ -43,7 +45,11 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
       day: '2-digit',
     }).format(ms);
   if (day(at) === day(now)) return hhmm(at, timeZone);
-  return new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short' }).format(at);
+  return new Intl.DateTimeFormat(wordsLocale(), {
+    timeZone,
+    day: 'numeric',
+    month: 'short',
+  }).format(at);
 }
 
 /**
@@ -230,13 +236,28 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
                             'Actions for {title}' | t: { title: c.title || ('Untitled chat' | t) }
                           "
                         >
-                          <button type="button" class="btn btn-compact" (click)="startRename(c)">
+                          <button
+                            type="button"
+                            class="btn btn-compact"
+                            [disabled]="offline()"
+                            (click)="startRename(c)"
+                          >
                             {{ 'Rename' | t }}
                           </button>
-                          <button type="button" class="btn btn-compact" (click)="pin(c)">
+                          <button
+                            type="button"
+                            class="btn btn-compact"
+                            [disabled]="offline()"
+                            (click)="pin(c)"
+                          >
                             {{ c.pinned ? ('Unpin' | t) : ('Pin' | t) }}
                           </button>
-                          <button type="button" class="btn btn-compact" (click)="archive(c)">
+                          <button
+                            type="button"
+                            class="btn btn-compact"
+                            [disabled]="offline()"
+                            (click)="archive(c)"
+                          >
                             {{ 'Archive' | t }}
                           </button>
                           <button type="button" class="btn btn-compact" (click)="export(c)">
@@ -245,10 +266,14 @@ export function rowTime(iso: string, now: number, timeZone: string): string {
                           <button
                             type="button"
                             class="btn btn-compact btn-danger"
+                            [disabled]="offline()"
                             (click)="remove(c)"
                           >
                             {{ 'Delete' | t }}
                           </button>
+                          @if (offline()) {
+                            <p class="acts-off">{{ copyOffline }}</p>
+                          }
                         </div>
                       }
                     }
@@ -394,9 +419,13 @@ export class ChatList {
   private readonly api = inject(AssistantConversationsService);
   private readonly toasts = inject(ToastService);
   private readonly doc = inject(DOCUMENT);
+  /** Offline the list is read-only: changes wait for the connection (CHAT-PHONE-17). */
+  private readonly net = inject(ConnectivityService, { optional: true });
+  protected readonly offline = computed(() => !(this.net?.online() ?? true));
+  protected readonly copyOffline = COPY['C-OFF-READ'];
 
   readonly currentId = input<string | null>(null);
-  readonly timeZone = input('Europe/Berlin');
+  readonly timeZone = input(personZone());
   readonly newChat = output<void>();
   readonly openChat = output<string>();
   readonly openHit = output<SearchHit>();

@@ -97,6 +97,22 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
     :host {
       display: contents;
     }
+    /* The narrowest phones, and a zoomed page: the name gives way, never the
+       page (WCAG 1.4.10). */
+    @include bp.phone {
+      .ws-button {
+        flex: 0 1 auto;
+        min-width: var(--touch-min);
+      }
+      .ws-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .ws-glyph,
+      .caret {
+        flex: none;
+      }
+    }
     .ws-glyph {
       display: inline-grid;
       place-items: center;

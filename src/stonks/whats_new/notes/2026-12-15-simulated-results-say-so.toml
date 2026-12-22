@@ -1,0 +1,10 @@
+kind = "better"
+link = "/strategies"
+
+[title]
+en = "Simulated results now say so"
+el = "Τα προσομοιωμένα αποτελέσματα το λένε πλέον"
+
+[body]
+en = "Results from a strategy's trial or from tests on past prices are now marked as simulated. A short line under these pages reminds you that this is not financial advice and that you can lose money."
+el = "Τα αποτελέσματα από τη δοκιμή μιας στρατηγικής ή από δοκιμές σε παλιές τιμές σημειώνονται πλέον ως προσομοιωμένα. Μια σύντομη γραμμή κάτω από αυτές τις σελίδες σας θυμίζει ότι δεν πρόκειται για επενδυτική συμβουλή και ότι μπορεί να χάσετε χρήματα."

@@ -278,6 +278,9 @@ export function heatmapRows(h: HeatmapView): HeatRow[] {
       font-weight: var(--weight-medium);
     }
     .wrap {
+      /* Holds the hidden words of the tuned cell, which would else widen the page. */
+      position: relative;
+      min-width: 0;
       max-width: 100%;
       overflow-x: auto;
       border-top: 2px solid var(--rule-strong);

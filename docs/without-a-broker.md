@@ -60,7 +60,7 @@ Set the tickers the trading run looks at in `[production] universe`, or in the c
 
 Either way works:
 
-- **Studio.** Open **Build a strategy** in the menu (or **New strategy** on Strategies). Pick a starting point, a template such as SMA trend following or Blank rules, type a draft name and click Create draft. The draft has three tabs: Build, Test and Ship.
+- **Studio.** Open **Build a strategy** in the menu (or **New strategy** on Strategies). Pick a starting point, a template such as Ride the trend or Blank rules, type a draft name and click Create draft. The draft has three tabs: Build, Test and Ship.
 - **Catalog.** Pick one of the ready strategies in the Lab, or open **Strategies** and pick an Approved one.
 
 ### 3. Test it in the Lab
@@ -78,7 +78,7 @@ A Studio draft has its own backtest on its Test tab.
 A strategy On trial runs its own test book every trading run with simulated money. Its signals are real signals.
 
 - Studio: Put on trial, on the Ship tab of the draft. A trader may do this for their own draft.
-- Lab: after a test that held up, click Put it on trial. It fills in the form again with "Put it on trial if it passes" ticked. Start that lab run.
+- Lab: after a test that held up, click Put it on trial. It needs no new run. If you left out why it should work or what could go wrong, the Lab asks you to fill them in and run it again first.
 - Shell: `stonks lab run ... --register` puts it on trial when every robustness test passes.
 
 ### 5. What "turn it on" means when you only want alerts
@@ -108,7 +108,7 @@ Alerts only places no order and writes no fill. You get the signals and nothing 
 2. Put it in `.env` as `STONKS_TELEGRAM_BOT_TOKEN`. Every process that sends or queues alerts reads `.env`, so one line covers them all.
 3. So the bot can read your link message, set `[telegram] enabled = true` and restart `stonks serve`. Or run `uv run stonks telegram poll` in a second terminal.
 4. In the console open Notifications, Alert settings, Telegram and click Get a link code. From the shell: `uv run stonks telegram link-code --user you@example.com`.
-5. Send `/link CODE` to your bot in a private chat within 10 minutes. Click Check the link in the console, or run `uv run stonks telegram status --user you@example.com`.
+5. On the phone, tap Open Telegram, then Start: the code goes along. Or send `/link CODE` to your bot in a private chat. The code works for 10 minutes. The page shows the link when you come back to it, or run `uv run stonks telegram status --user you@example.com`.
 
 Linking needs no broker. A linked chat also counts as alerts on in Get set up.
 

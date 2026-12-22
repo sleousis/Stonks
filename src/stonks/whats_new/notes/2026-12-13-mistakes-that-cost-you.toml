@@ -1,0 +1,10 @@
+kind = "new"
+link = "/journal"
+
+[title]
+en = "See the mistakes that keep costing you"
+el = "Δείτε τα λάθη που σας κοστίζουν ξανά και ξανά"
+
+[body]
+en = "In your journal you can mark a trade with a mistake, such as selling too late. If the same mistake was on three or more losing trades in the last 30 days, the journal now tells you and adds up what they lost."
+el = "Στο ημερολόγιο μπορείτε να σημειώσετε σε μια συναλλαγή ένα λάθος, όπως ότι πουλήσατε αργά. Αν το ίδιο λάθος υπάρχει σε τρεις ή περισσότερες ζημιογόνες συναλλαγές των τελευταίων 30 ημερών, το ημερολόγιο σας το λέει πλέον και αθροίζει πόσα χάθηκαν."

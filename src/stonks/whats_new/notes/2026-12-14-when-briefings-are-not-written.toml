@@ -1,0 +1,11 @@
+kind = "better"
+link = "/health"
+audience = "admins"
+
+[title]
+en = "Know when nobody got a briefing"
+el = "Μάθετε πότε δεν στάλθηκε καμία ενημέρωση"
+
+[body]
+en = "A briefing is the assistant's morning note. If the assistant's model does not answer when it is time to write them, admins now get one alert that day."
+el = "Η ενημέρωση είναι το πρωινό σημείωμα του βοηθού. Αν το μοντέλο του βοηθού δεν απαντά την ώρα που πρέπει να γραφτεί, οι διαχειριστές παίρνουν πλέον μία ειδοποίηση εκείνη την ημέρα."

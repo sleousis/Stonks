@@ -80,6 +80,8 @@ describe('data labels', () => {
     expect(updateOutcome({ tickers_ok: 1, tickers_failed: 1 })).toBe(
       'Updated 1 ticker. 1 ticker failed.',
     );
-    expect(updateOutcome({ tickers_ok: 0, tickers_failed: 3 })).toBe('Could not update 3 tickers.');
+    expect(updateOutcome({ tickers_ok: 0, tickers_failed: 3 })).toBe(
+      'Could not update 3 tickers. Check the names, then try again.',
+    );
   });
 });

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/notifications"
+
+[title]
+en = "Alerts open the right page"
+el = "Οι ειδοποιήσεις ανοίγουν τη σωστή σελίδα"
+
+[body]
+en = "Tap an alert and you land on the stock it is about, with the reason it was sent and the price then and now. From there you can start an order. You choose to buy or sell, and how much."
+el = "Πατήστε μια ειδοποίηση και θα βρεθείτε στη μετοχή που αφορά, με τον λόγο που στάλθηκε και την τιμή τότε και τώρα. Από εκεί μπορείτε να ξεκινήσετε μια εντολή. Εσείς επιλέγετε αγορά ή πώληση και ποσότητα."

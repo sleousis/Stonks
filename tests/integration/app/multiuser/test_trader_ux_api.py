@@ -299,28 +299,136 @@ def _shadow_book(settings, strategy_id: str, values: list[float]) -> None:
         )
 
 
-def test_the_leaderboard_ranks_by_risk_adjusted_paper_result(client, settings, people):
+def _few_days_needed(settings) -> None:
+    settings.golive.min_days = 5
+    settings.golive.use_min_trl = False
+
+
+def test_the_leaderboard_ranks_by_verdict_first(client, settings, people):
+    _few_days_needed(settings)
     _shadow_book(settings, "bah_shadow", [10_000, 10_100, 10_050, 10_200, 10_300])
     _shadow_book(settings, "bah_active", [10_000, 9_900, 9_950, 9_800, 9_700])
-    got = client.get("/api/strategies/leaderboard", headers=people["vic"]["headers"])
+    vic = people["vic"]["headers"]
+    got = client.get("/api/strategies/leaderboard", headers=vic)
     assert got.status_code == 200, got.text
-    rows = got.json()["rows"]
-    assert [r["strategy_id"] for r in rows] == ["bah_shadow", "bah_active"]
+    board = got.json()
+    rows = board["rows"]
+    # An approved strategy has the better verdict, whatever the return says.
+    assert board["sort"] == "verdict"
+    assert [r["strategy_id"] for r in rows] == ["bah_active", "bah_shadow"]
     assert [r["rank"] for r in rows] == [1, 2]
-    top = rows[0]
-    assert top["paper"]["days"] == 5 and top["paper"]["trades"] == 1
-    assert top["paper"]["total_return"] == pytest.approx(0.03)
-    assert top["paper"]["sharpe"] > 0 and top["paper"]["max_drawdown"] < 0
-    assert top["golive_passed"] in (True, False)
-    active = rows[1]
+    trial = rows[1]
+    assert trial["paper"]["days"] == 5 and trial["paper"]["trades"] == 1
+    assert trial["paper"]["total_return"] == pytest.approx(0.03)
+    assert trial["paper"]["sharpe"] > 0 and trial["paper"]["max_drawdown"] < 0
+    assert trial["golive_passed"] in (True, False)
+    active = rows[0]
     assert active["status"] == "active" and active["book_trades"] >= 1
     assert active["live_since"] is not None
     assert (active["survival_passed"], active["survival_total"]) == (1, 1)
 
-    by_dd = client.get(
-        "/api/strategies/leaderboard", params={"sort": "drawdown"}, headers=LEGACY
-    ).json()
-    assert by_dd["sort"] == "drawdown" and by_dd["rows"][0]["strategy_id"] == "bah_shadow"
+    def ranked(sort: str) -> tuple[str, list[str]]:
+        out = client.get("/api/strategies/leaderboard", params={"sort": sort}, headers=vic).json()
+        return out["sort"], [r["strategy_id"] for r in out["rows"]]
+
+    assert ranked("sharpe") == ("sharpe", ["bah_shadow", "bah_active"])
+    assert ranked("drawdown") == ("drawdown", ["bah_shadow", "bah_active"])
+    # A return alone never ranks (REQ-STRAT-INV-8): older clients get the verdict order.
+    assert ranked("return") == ("verdict", ["bah_active", "bah_shadow"])
+
+
+def test_every_return_carries_its_source_period_and_trials(client, settings, people):
+    """REQ-UX-DATA-5, REQ-STRAT-INV-8, REQ-STRAT-STATE-4 and 5."""
+    _shadow_book(settings, "bah_shadow", [10_000, 10_100, 10_050])
+    meta = settings.registry.artifacts_dir / "bah_shadow" / "meta.json"
+    meta.write_text(json.dumps(json.loads(meta.read_text()) | {"n_trials_total": 12}))
+    vic = people["vic"]["headers"]
+    board = client.get("/api/strategies/leaderboard", headers=vic).json()
+    sheet = client.get("/api/strategies/bah_shadow/tearsheet", headers=vic).json()
+    books = client.get("/api/shadow/pnl", headers=vic).json()
+    for rows in (board["rows"], [{**sheet, "strategy_id": "bah_shadow"}], books["items"]):
+        figures = next(r["figures"] for r in rows if r["strategy_id"] == "bah_shadow")
+        assert figures["source"] == "paper"
+        assert (figures["first_day"], figures["as_of"]) == ("2026-02-02", "2026-02-04")
+        assert figures["trials"] == 12
+        assert (figures["too_early"], figures["days"]) == (True, 3)
+        assert figures["min_days"] >= 63
+        assert figures["stale"] is True
+
+
+def test_one_broken_strategy_never_blanks_the_lists(client, settings, people):
+    """REQ-STRAT-STATE-7: its row says so, and only an admin reads why."""
+    _shadow_book(settings, "bah_shadow", [10_000, 10_100, 10_050])
+    _shadow_book(settings, "bah_active", [10_000, 10_100, 10_050])
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE strategies SET class_path = 'gone:Gone' WHERE id = 'bah_shadow'")
+        state.execute("UPDATE survival_reports SET metrics_json = 'broken'")  # bah_active's
+    alice, ada = people["alice"]["headers"], people["ada"]["headers"]
+    for who, sees in ((alice, False), (ada, True)):
+        got = client.get("/api/strategies/leaderboard", headers=who)
+        assert got.status_code == 200, got.text
+        rows = {r["strategy_id"]: r for r in got.json()["rows"]}
+        assert set(rows) == {"bah_active", "bah_shadow"}
+        for row in rows.values():
+            assert row["figures"]["unavailable"] is True
+            assert (row["figures"]["unavailable_detail"] is not None) is sees
+            assert row["paper"]["total_return"] is None
+    sheet = client.get("/api/strategies/bah_shadow/tearsheet", headers=alice)
+    assert sheet.status_code == 200, sheet.text
+    assert sheet.json()["figures"]["unavailable"] is True
+    assert sheet.json()["figures"]["unavailable_detail"] is None
+    assert sheet.json()["paper"]["total_return"] is None and sheet.json()["curve"] == []
+    books = client.get("/api/shadow/pnl", headers=ada)
+    assert books.status_code == 200, books.text
+    assert books.json()["total"] == len(books.json()["items"]) == 2
+    assert all(b["figures"]["unavailable"] for b in books.json()["items"])
+    assert client.get("/api/strategies", headers=alice).json()["total"] == 2
+
+
+def test_the_history_names_who_changed_it_and_what_stonks_did_alone(client, settings, people):
+    """REQ-STRAT-AUD-3."""
+    ada = people["ada"]
+    reason = {"reason": "it stopped making sense"}
+    moved = client.post("/api/strategies/bah_active/shadow", json=reason, headers=ada["headers"])
+    assert moved.status_code == 200, moved.text
+    with SqliteState(settings.state.path) as state:
+        name = state.sql("SELECT display_name FROM users WHERE id = ?", [ada["id"]])[0][0]
+        state.execute(
+            "INSERT INTO status_changes (strategy_id, kind, from_status, to_status, actor, reason,"
+            " override, created_at) VALUES ('bah_active', 'status', 'shadow', 'retired', 'system',"
+            " 'quit rule', 0, '2026-03-21T10:00:00+00:00')"
+        )
+    got = client.get("/api/strategies/bah_active/history", headers=ada["headers"]).json()["items"]
+    mine, auto = got[-2], got[-1]
+    assert (mine["from_status"], mine["to_status"]) == ("active", "shadow")
+    assert (mine["actor_name"], mine["automatic"]) == (name, False)
+    assert mine["reason"] == reason["reason"] and mine["override"] is False
+    assert (auto["actor_name"], auto["automatic"]) == (None, True)
+
+
+def test_a_strategy_shows_the_lab_run_behind_it(client, settings, people):
+    """REQ-STRAT-INV-4."""
+    meta = settings.registry.artifacts_dir / "bah_shadow" / "meta.json"
+    lab = {
+        "lab_run_id": "lab_x",
+        "n_trials_total": 12,
+        "hypothesis": "Winners keep winning.",
+        "premortem": "Momentum crashes.",
+        "manifest": {"dataset": {"full_window": ["2020-01-02", "2024-12-31"]}},
+    }
+    meta.write_text(json.dumps(json.loads(meta.read_text()) | lab))
+    vic = people["vic"]["headers"]
+    got = client.get("/api/strategies/bah_shadow", headers=vic).json()["provenance"]
+    assert got == {
+        "lab_run_id": "lab_x",
+        "trials": 12,
+        "hypothesis": "Winners keep winning.",
+        "premortem": "Momentum crashes.",
+        "tested_from": "2020-01-02",
+        "tested_to": "2024-12-31",
+    }
+    none = client.get("/api/strategies/bah_active", headers=vic).json()["provenance"]
+    assert none["lab_run_id"] is None and none["trials"] is None
 
 
 def test_a_tear_sheet_gathers_one_strategy(client, settings, people):

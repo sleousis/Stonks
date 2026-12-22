@@ -136,6 +136,11 @@ StepStatus = Literal["pending", "running", "done", "failed", "cancelled", "skipp
 
 #: What a job says while a cancel it was asked for is on its way.
 CANCEL_REQUESTED_MESSAGE = "cancellation requested"
+#: At most one progress write per job per this many seconds (performance
+#: plan row 2). Each write takes the state write lock, and a busy job
+#: wrote twice a second before.
+PROGRESS_WRITE_SECONDS = 1.0
+
 #: A running cancellable job whose progress has not moved for this long
 #: reads as stalled (``Job.stalled_since``) unless the app sets its own
 #: limit (``[production.health] stalled_lab_job_minutes``, REQ-LAB-RUN-13).
@@ -313,7 +318,9 @@ class JobStore:
         self.queue_position: Callable[[str], int | None] | None = None
 
     def _state(self) -> SqliteState:
-        return SqliteState(self._path)
+        # Job rows are background bookkeeping (status, progress,
+        # heartbeats): NORMAL sync, never the ledger (performance plan row 2).
+        return SqliteState(self._path, durability="normal")
 
     # ---- writes ------------------------------------------------------------
 
@@ -762,6 +769,10 @@ class JobContext:
     #: Why the app stopped this job (the memory guard), or ``None`` for a
     #: plain cancel. A stopped job ends ``failed`` with this as its error.
     abort_reason: str | None = None
+    #: What the job found so far, when a handler can say (a sweep's finished
+    #: rows). Stored as the result of a job that is cancelled or stopped by
+    #: the app; a job that succeeds stores what its handler returns.
+    partial: Callable[[], Any] | None = None
 
     def __post_init__(self) -> None:
         if self.cursor is None:
@@ -932,7 +943,7 @@ class ProgressWriter:
         self,
         store: JobStore,
         *,
-        interval: float = 0.5,
+        interval: float = PROGRESS_WRITE_SECONDS,
         beat_seconds: float = 15.0,
         error_log_seconds: float = 60.0,
         monotonic: Callable[[], float] = time.monotonic,
@@ -947,6 +958,7 @@ class ProgressWriter:
         self._jobs: dict[str, _Watch] = {}
         self._guard = threading.Lock()
         self._stop = threading.Event()
+        self._draining = False
         self._thread: threading.Thread | None = None
 
     def add(self, ctx: JobContext) -> None:
@@ -976,8 +988,25 @@ class ProgressWriter:
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout=5)
 
+    def drain(self) -> None:
+        """End the thread once no job runs, without waiting for it. Running
+        jobs keep their progress writes until they end."""
+        with self._guard:
+            self._draining = True
+
+    def _drained(self) -> bool:
+        """True when the thread may end. It is forgotten under the guard, so
+        a job added right after gets a new one from :meth:`start`."""
+        with self._guard:
+            if not self._draining or self._jobs:
+                return False
+            self._thread = None
+            return True
+
     def _loop(self) -> None:
         while not self._stop.wait(self.interval):
+            if self._drained():
+                return
             self.tick()
             hook = self.on_tick
             if hook is not None:
@@ -1073,7 +1102,7 @@ class JobRunner:
         secrets: Callable[[], Iterable[str]] = tuple,
         retry_delays: Sequence[float] = DEFAULT_RETRY_DELAYS,
         lab_executor: LabExecutor | None = None,
-        progress_interval: float = 0.5,
+        progress_interval: float = PROGRESS_WRITE_SECONDS,
         heartbeat_seconds: float = 15.0,
     ) -> None:
         """``max_workers`` bounds the general pool (unlocked jobs); every
@@ -1722,6 +1751,8 @@ class JobRunner:
             for executor in executors:
                 executor.shutdown(wait=True)
             self._writer.stop()
+        else:
+            self._writer.drain()
 
     # ---- internals ---------------------------------------------------------
 
@@ -1943,8 +1974,24 @@ class JobRunner:
         the plain reason."""
         log.warning("job.aborted", reason=ctx.abort_reason)
         self._finish_safely(
-            job_id, "failed", error=ctx.abort_reason, progress_json=self._frozen(ctx, "failed")
+            job_id,
+            "failed",
+            result=self._partial(ctx, log),
+            error=ctx.abort_reason,
+            progress_json=self._frozen(ctx, "failed"),
         )
+
+    @staticmethod
+    def _partial(ctx: JobContext, log: Any) -> Any:
+        """What a stopped job found so far (:attr:`JobContext.partial`), as
+        plain data. It never keeps the job from ending."""
+        if ctx.partial is None:
+            return None
+        try:
+            return to_jsonable(ctx.partial())
+        except Exception as exc:
+            log.warning("job.partial_failed", error=str(exc), error_type=type(exc).__name__)
+            return None
 
     def set_time_limit(
         self, limit: Callable[[], float | None], *, check_seconds: float = 5.0
@@ -2111,6 +2158,7 @@ class JobRunner:
             self._finish_safely(
                 job_id,
                 "cancelled",
+                result=self._partial(ctx, log),
                 error="cancelled while running",
                 progress_json=self._frozen(ctx, "cancelled"),
             )
@@ -2134,6 +2182,7 @@ class JobRunner:
             self._finish_safely(
                 job_id,
                 "cancelled",
+                result=self._partial(ctx, log),
                 error="cancelled while running",
                 progress_json=self._frozen(ctx, "cancelled"),
             )

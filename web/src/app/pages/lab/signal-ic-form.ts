@@ -101,15 +101,18 @@ import { WindowFields, barUnit } from './window-fields';
             }}
           </p>
         }
-        <button
-          type="submit"
-          class="btn btn-primary"
-          [disabled]="busy() || !canRun()"
-          [attr.aria-busy]="busy()"
-        >
-          {{ busy() ? ('Starting…' | t) : ('Measure signal' | t) }}
-        </button>
-        <app-permission-note permission="lab.run" />
+        @if (canRun()) {
+          <button
+            type="submit"
+            class="btn btn-primary"
+            [disabled]="busy()"
+            [attr.aria-busy]="busy()"
+          >
+            {{ busy() ? ('Starting…' | t) : ('Measure signal' | t) }}
+          </button>
+        } @else {
+          <app-permission-note permission="lab.run" instead />
+        }
       </div>
     </form>
   `,

@@ -14,12 +14,14 @@ import { RouterLink } from '@angular/router';
 import { LabChoices } from '../../api/lab-choices.service';
 import { LabService } from '../../api/lab.service';
 import { formatDateTime, formatNumber } from '../../core/format/format';
+import { STOPPED_TITLE } from '../../shared/lab-results/lab-partial-result';
 import { TrialsTable } from '../../shared/lab-results/trials-table';
 import { TRIED_WORDS } from '../../shared/lab-results/trial-settings';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ExportButton } from '../../shared/ui/export-button';
 import { PageHeader } from '../../shared/ui/page-header';
+import { ResearchOnly } from '../../shared/ui/research-only';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { robustnessWords } from '../../shared/lab-results/robustness';
@@ -59,6 +61,7 @@ export function searchName(tuner: string): string {
     LabNav,
     TrialsTable,
     HelpTip,
+    ResearchOnly,
     StatTile,
     StatusPill,
     JobFailure,
@@ -127,6 +130,13 @@ export function searchName(tuner: string): string {
               [detail]="r.error_detail"
             />
           }
+          @if (r.robustness === 'stopped') {
+            <p class="callout stopped" role="note">
+              <strong>{{ stoppedTitle | t }}.</strong>
+              {{ 'The settings it tried before that stay counted.' | t }}
+            </p>
+          }
+          <app-research-only kind="hypothetical" />
           <div class="tiles summary-strip">
             <app-stat-tile
               [label]="'Settings tried' | t"
@@ -243,6 +253,7 @@ export class LedgerRunPage {
     return known ? strategyTitle(known) : className(path);
   });
   protected readonly failedText = FAILED_RUN_TEXT;
+  protected readonly stoppedTitle = STOPPED_TITLE;
   /** The idea the run tests: as written, else the catalog's description. */
   protected readonly idea = computed(() => {
     if (!this.run.hasValue()) return '';

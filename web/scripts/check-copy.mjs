@@ -148,6 +148,9 @@ export const ALWAYS_MANY = new Set([
   '{n} evaluations on {data}, 1 signal.',
   '{n} evaluations on {data}, {signals} signals.',
   'Show the {count} presets',
+  // One second, minute or hour has its own words: "Wait a moment", "Wait a minute".
+  'Wait {n} seconds, then try again.',
+  'Try again in about {n} hours.',
   // A limit or a waiting time from the settings, many days or minutes long.
   'Say what to look for in {n} characters or more.',
   'Show between 1 and {n} rows, or leave it empty for all.',

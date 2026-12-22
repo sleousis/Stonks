@@ -16,6 +16,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { msg, t } from '../../core/i18n/translate';
 import { ToastService } from '../../core/notify/toast.service';
+import { formatDate } from '../../core/format/format';
 
 /**
  * Passkeys on Profile, Security (REQ-ACCT-MFA-9, REQ-UX-PHONE-11): add the
@@ -47,9 +48,9 @@ import { ToastService } from '../../core/notify/toast.service';
                   <span class="key-text">
                     <span class="key-name">{{ key.name }}</span>
                     <span class="muted small">
-                      {{ 'Added {date}' | t: { date: key.created_at.slice(0, 10) } }}
+                      {{ 'Added {date}' | t: { date: day(key.created_at) } }}
                       @if (key.last_used_at) {
-                        · {{ 'used {date}' | t: { date: key.last_used_at.slice(0, 10) } }}
+                        · {{ 'used {date}' | t: { date: day(key.last_used_at) } }}
                       }
                       @if (key.backed_up) {
                         · {{ 'synced' | t }}
@@ -148,6 +149,7 @@ import { ToastService } from '../../core/notify/toast.service';
   `,
 })
 export class ProfilePasskeys {
+  protected readonly day = (at: string) => formatDate(at);
   private readonly api = inject(AuthService);
   private readonly session = inject(SessionService);
   private readonly stepUp = inject(StepUpService);

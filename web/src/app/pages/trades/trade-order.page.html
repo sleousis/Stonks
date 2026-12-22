@@ -7,8 +7,11 @@
 
 @if (missing()) {
   <app-empty-state
-    [title]="'We could not find this order' | t"
-    [message]="'The link may be wrong, or the order belongs to another portfolio.' | t"
+    [title]="'No access' | t"
+    [message]="
+      'We could not find this order. The link may be wrong, or the order belongs to someone else.'
+        | t
+    "
   >
     <a class="btn" routerLink="/orders">{{ 'Open Orders' | t }}</a>
   </app-empty-state>
@@ -30,7 +33,7 @@
         <h2 id="ticket-title" class="ticket-title">
           <span class="mono">{{ e.ticker }}</span>
           <span class="muted num-text">{{
-            e.quantity === 1 ? ('1 share' | t) : ('{n} shares' | t: { n: (e.quantity | num) })
+            e.quantity === 1 ? ('1 share' | t) : ('{n} shares' | t: { n: (e.quantity | qty) })
           }}</span>
         </h2>
         <span class="head-end">
@@ -48,15 +51,21 @@
       <dl class="prices">
         <div>
           <dt>{{ 'Decision price' | t }}</dt>
-          <dd class="num mono">{{ e.decision_price | money }}</dd>
+          <dd class="num mono">
+            {{ e.decision_price | money: { currency: e.currency, price: true } }}
+          </dd>
         </div>
         <div>
           <dt>{{ 'Arrival price' | t }}</dt>
-          <dd class="num mono">{{ s?.arrival_price | money }}</dd>
+          <dd class="num mono">
+            {{ s?.arrival_price | money: { currency: e.currency, price: true } }}
+          </dd>
         </div>
         <div>
           <dt>{{ 'Fill price' | t }}</dt>
-          <dd class="num mono">{{ s?.fill_price | money }}</dd>
+          <dd class="num mono">
+            {{ s?.fill_price | money: { currency: e.currency, price: true } }}
+          </dd>
         </div>
         <div>
           <dt>{{ 'Filled' | t }}</dt>
@@ -65,8 +74,8 @@
               '{filled} of {ordered}'
                 | t
                   : {
-                      filled: (s?.filled_quantity ?? 0 | num),
-                      ordered: (s?.ordered_quantity ?? e.quantity | num),
+                      filled: (s?.filled_quantity ?? 0 | qty),
+                      ordered: (s?.ordered_quantity ?? e.quantity | qty),
                     }
             }}
           </dd>
@@ -224,8 +233,9 @@
                       {{ 'Cancel' | t }}
                     </button>
                   </div>
+                  <app-write-error [message]="editFailed()" />
                 } @else {
-                  <p class="note-text">{{ n.note }}</p>
+                  <p class="note-text">{{ n.note | privateText }}</p>
                   @if (canWrite() && isMine(n)) {
                     <button type="button" class="btn btn-ghost" (click)="startEdit(n)">
                       {{ 'Edit note' | t }}
@@ -253,6 +263,7 @@
             <button type="submit" class="btn btn-primary" [disabled]="adding() || !draft().trim()">
               {{ 'Add note' | t }}
             </button>
+            <app-write-error [message]="addFailed()" />
           </form>
         } @else {
           <app-permission-note permission="portfolio.manage" />

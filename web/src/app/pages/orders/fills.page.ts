@@ -15,7 +15,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { FillView, TickRun } from '../../api/models';
 import { OrdersService } from '../../api/orders.service';
 import { TicksService } from '../../api/ticks.service';
-import { formatDate } from '../../core/format/format';
+import { formatDate, formatQuantity } from '../../core/format/format';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -24,7 +24,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { SideTag } from '../../shared/ui/side-tag';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
-import { FillSource } from './fill-source';
+import { FillSource, feeCurrency } from './fill-source';
 import { tickMode } from './tick-mode';
 
 /** How many recent runs the Trading run filter lists. */
@@ -66,18 +66,19 @@ export const FILL_COLUMNS: TableColumn<FillView>[] = [
     key: 'value',
     label: msg('Value'),
     format: 'money',
+    currency: (f) => f.currency,
     mobile: 'figure',
     priority: 1,
     value: (f) => f.quantity * f.price,
   },
-  { key: 'quantity', label: msg('Qty'), format: 'number' },
-  { key: 'price', label: msg('Price'), format: 'money' },
+  { key: 'quantity', label: msg('Qty'), format: 'quantity' },
+  { key: 'price', label: msg('Price'), format: 'price', currency: (f) => f.currency },
   {
     key: 'fee',
     label: msg('Fee'),
     format: 'money',
     // A broker may charge in another currency than the portfolio's (REQ-EXEC-ORD-7).
-    currency: (f) => f.fee_currency,
+    currency: feeCurrency,
   },
   { key: 'filled_at', label: msg('Filled'), format: 'datetime' },
 ];
@@ -85,7 +86,7 @@ export const FILL_COLUMNS: TableColumn<FillView>[] = [
 /** "Order details: Buy 5 AAA.US", the name of a fill's ticker link. */
 export function fillLinkLabel(f: FillView): string {
   const side = f.side === 'sell' ? t('Sell') : f.side === 'buy' ? t('Buy') : '';
-  return `${t('Order details:')} ${[side, f.quantity, f.ticker].filter((x) => x !== '').join(' ')}`;
+  return `${t('Order details:')} ${[side, formatQuantity(f.quantity), f.ticker].filter((x) => x !== '').join(' ')}`;
 }
 
 /**

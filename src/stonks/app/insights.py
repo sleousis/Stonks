@@ -35,6 +35,7 @@ from stonks.app.portfolio import (
 from stonks.app.serialize import UtcDatetime, finite
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.fx import stale_rate_day
 from stonks.insights import (
     AllocationSlice,
     Book,
@@ -65,7 +66,7 @@ from stonks.insights.returns import Flow, mwr, mwr_is_annualized, net_flows, twr
 from stonks.insights.series import Segment, SeriesKind, StageEvent, stage_segments
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_filter
-from stonks.production.pnl import DEFAULT_MAX_GAP_DAYS, load_pnl
+from stonks.production.pnl import DEFAULT_MAX_GAP_DAYS, load_pnl, stale_as_of
 from stonks.store.bars import prices_relation
 
 _log = get_logger("stonks.app.insights")
@@ -144,6 +145,17 @@ class InsightsView(BaseModel):
         default=None,
         description="The oldest exchange rate day behind total_value_base; null when no rate was "
         "needed (REQ-BOOKS-X-12).",
+    )
+    fx_stale_day: date | None = Field(
+        default=None,
+        description="fx_as_of when that rate is more than 7 days old; null when it is fresh "
+        "(REQ-BOOKS-ST-3).",
+    )
+    stale_day: date | None = Field(
+        default=None,
+        description="The day the figures are as of when the last trading run, broker sync or "
+        "price behind them is older than one trading day; null when they are fresh "
+        "(REQ-BOOKS-ST-3).",
     )
     mwr: float | None = Field(
         default=None,
@@ -227,6 +239,10 @@ class LookThroughView(BaseModel):
         description="Holdings with no matching ticker, so no list can split them. Each "
         "counts whole at its value.",
     )
+    unpriced: list[str] = Field(
+        default_factory=list,
+        description="Holdings without a price, left out of the numbers (REQ-BOOKS-ST-2).",
+    )
     notes: list[str]
 
 
@@ -301,6 +317,14 @@ class BehaviourView(BaseModel):
     since: date | None
     trades: int = Field(description="Closed round trips: what the report is based on.")
     open_positions: int
+    unmatched_trades: int = Field(
+        default=0,
+        description="Broker trades left out: Stonks knows no ticker for them, so they pair "
+        "with nothing.",
+    )
+    unmatched_symbols: list[str] = Field(
+        default_factory=list, description="The broker's symbols of the trades left out."
+    )
     win_rate: float | None = Field(
         description="Null for fewer than min_rate_trades closed trades, as in every group."
     )
@@ -358,7 +382,8 @@ class InsightsService:
         points = current.points(history)
         flows = _flows_in(current, all_flows)
         past = [_past_series(s, history, all_flows, bool(flow_missing)) for s in segments[:-1]]
-        total_base, fx_missing, fx_as_of = self._total_in_base(book)
+        today = datetime.now(UTC).date()
+        total_base, fx_missing, fx_as_of = self._total_in_base(book, today)
         if fx_missing:
             notes.append(
                 f"{', '.join(fx_missing)} holdings are left out of the {book.base_currency} "
@@ -418,6 +443,13 @@ class InsightsService:
             total_value_base=total_base,
             fx_missing=fx_missing,
             fx_as_of=fx_as_of,
+            fx_stale_day=stale_rate_day([(fx_as_of, today)]),
+            stale_day=_stale_day(
+                today,
+                _day(loaded.taken_at),
+                headline.day if headline is not None else None,
+                returns_as_of if tickers else None,
+            ),
             returns=[] if flow_missing else return_figures(points, flows),
             benchmark=bench if bench_closes else None,
             benchmark_currency=bench_currency,
@@ -445,7 +477,9 @@ class InsightsService:
             df = lake.sql("SELECT currency FROM instruments WHERE id = ?", [ticker])
         return closes, _text(df["currency"].iloc[0]) if not df.empty else None
 
-    def _total_in_base(self, book: Book) -> tuple[float | None, list[str], date | None]:
+    def _total_in_base(
+        self, book: Book, today: date
+    ) -> tuple[float | None, list[str], date | None]:
         """The book's value in its base currency (roadmap 20.5): cash as is,
         holdings converted at the latest stored FX rate, whose day (the
         oldest, with several currencies) comes last."""
@@ -459,7 +493,6 @@ class InsightsService:
         if any(c and c != base for _, c in amounts):
             with self._ctx.lake() as lake:
                 fx = load_fx_rates(lake, {c for _, c in amounts if c} | {base})
-        today = datetime.now(UTC).date()
         total, missing = sum_in_base(amounts, base, fx, today)
         used = [fx.rate_day(c, base, today) for _, c in amounts if c and c != base] if fx else []
         oldest = min((d for d in used if d is not None), default=None)
@@ -528,13 +561,6 @@ class InsightsService:
                 else f"{n} holdings have no matching ticker, so they are not looked through. "
                 "Their value counts, one name each."
             )
-        if book.unpriced:
-            n = len(book.unpriced)
-            notes.append(
-                "1 holding has no price and is left out."
-                if n == 1
-                else f"{n} holdings have no price and are left out."
-            )
         return LookThroughView(
             portfolio_id=portfolio_id,
             as_of=day,
@@ -543,6 +569,7 @@ class InsightsService:
             look_through=result,
             funds_without_list=without_list,
             not_looked_through=sorted(unmatched, key=lambda u: (-abs(u.value), u.symbol)),
+            unpriced=[h.symbol for h in book.unpriced],
             notes=notes,
         )
 
@@ -574,7 +601,7 @@ class InsightsService:
     def behaviour(self, portfolio_id: str, *, since: date | None = None) -> BehaviourView:
         """The behaviour report of the portfolio's manual and synced trades."""
         # every fill, so a lot opened before ``since`` still pairs with its exit
-        fills = self._behaviour_fills(portfolio_id)
+        fills, unmatched = self._behaviour_fills(portfolio_id)
         stance = self._stance_at_entry(sorted({f.ticker for f in fills}))
         report = behaviour_report(
             fills, stance=stance, since=since, splits=self._splits({f.ticker for f in fills})
@@ -590,6 +617,8 @@ class InsightsService:
             since=since,
             trades=report.trades,
             open_positions=report.open_positions,
+            unmatched_trades=len(unmatched),
+            unmatched_symbols=sorted(set(unmatched)),
             win_rate=report.win_rate,
             min_rate_trades=report.min_rate_trades,
             total_pnl=report.total_pnl,
@@ -616,9 +645,10 @@ class InsightsService:
             actions = LakeCorporateActions(lake).load(sorted(tickers))
         return [e for t in sorted(tickers) for e in actions.for_ticker(t) if isinstance(e, Split)]
 
-    def _behaviour_fills(self, portfolio_id: str) -> list[BehaviourFill]:
+    def _behaviour_fills(self, portfolio_id: str) -> tuple[list[BehaviourFill], list[str]]:
         """Manual fills, plus synced broker trades that no Stonks fill of the
-        book explains (a strategy's or a manual order sent to that broker)."""
+        book explains (a strategy's or a manual order sent to that broker).
+        Then the symbol of each broker trade with no ticker: left out, and said."""
         with self._ctx.state() as state:
             manual = state.sql(
                 "SELECT f.id, f.ticker, f.quantity, f.price, f.fee, f.filled_at, o.side"
@@ -628,7 +658,9 @@ class InsightsService:
             )
             from stonks.connections.outside_trades import outside_trades
 
-            synced = [t for t in outside_trades(state, portfolio_id) if t.ticker]
+            outside = outside_trades(state, portfolio_id)
+        synced = [t for t in outside if t.ticker]
+        unmatched = [t.symbol for t in outside if not t.ticker]
         from stonks.core.instruments import InstrumentBook
 
         # an option fill's price is per share: a trip counts it per contract
@@ -660,7 +692,7 @@ class InsightsService:
                     source="broker",
                 )
             )
-        return out
+        return out, unmatched
 
     def _stance_at_entry(self, tickers: list[str]) -> Any:
         """``(ticker, day, direction) -> stance`` from the stored signals of
@@ -1023,6 +1055,11 @@ def _utc_time(value: str) -> datetime:
         return datetime.fromisoformat(raw[:10]).replace(hour=16, tzinfo=UTC)
     parsed = datetime.fromisoformat(raw)
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+def _stale_day(today: date, *days: date | None) -> date | None:
+    """The oldest of ``days`` older than one trading day on ``today``."""
+    return min((d for d in days if d is not None and stale_as_of(d, today)), default=None)
 
 
 def _day(value: Any) -> date | None:

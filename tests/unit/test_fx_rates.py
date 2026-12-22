@@ -139,3 +139,22 @@ def test_the_day_of_the_rate_used_is_known():
         fx.rate_day("EUR", "USD", D3),
     )
     assert used.first is not None and used.last is not None and used.first < used.last
+
+
+def test_a_rate_past_its_limit_is_named_as_stale():
+    # REQ-BOOKS-ST-3: a figure can say "as of" the day of an old rate
+    from datetime import timedelta
+
+    from stonks.fx import MAX_RATE_AGE_DAYS, RatesUsed, stale_rate_day
+
+    week = timedelta(days=MAX_RATE_AGE_DAYS)
+    assert stale_rate_day([(D1, D1 + week), (None, D1 + week * 9)]) is None
+    late = D1 + week + timedelta(days=1)
+    assert stale_rate_day([(D1, late), (D1 - week, D1 + week)]) == D1 - week
+
+    used = RatesUsed(FxRates([("EUR", "USD", D1, 1.1)]))
+    used.convert(1.0, "EUR", "USD", D1 + week)
+    assert used.stale is None
+    used.convert(1.0, "EUR", "USD", late)
+    used.convert(1.0, "EUR", "USD", D1)
+    assert used.stale == D1

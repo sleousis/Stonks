@@ -66,7 +66,14 @@ describe('AttachmentStore', () => {
     TestBed.configureTestingModule({
       providers: [
         AttachmentStore,
-        { provide: AssistantAttachmentsService, useValue: { upload, uploadFrames } },
+        {
+          provide: AssistantAttachmentsService,
+          useValue: {
+            upload,
+            uploadFrames,
+            contentUrl: (id: string) => `/api/assistant/attachments/${id}/content?variant=thumb`,
+          },
+        },
         { provide: ConnectivityService, useValue: { online } },
         { provide: FRAME_EXTRACTOR, useValue: extract },
         { provide: HEIC_CONVERTER, useValue: convert },
@@ -286,6 +293,23 @@ describe('AttachmentStore', () => {
       attachmentId: 'att-1',
       name: 'chart.png',
       state: 'ready',
+    });
+  });
+
+  it('CHAT-ATT-12: Include again restores an earlier image by its stored name, size and thumbnail', () => {
+    store.restore(
+      'c1',
+      ['att_9'],
+      [{ id: 'att_9', kind: 'image', name: 'chart.png', sizeBytes: 2048 }],
+    );
+    expect(store.chips('c1')()[0]).toMatchObject({
+      attachmentId: 'att_9',
+      kind: 'image',
+      name: 'chart.png',
+      sizeBytes: 2048,
+      state: 'ready',
+      seenByModel: true,
+      thumbnailUrl: '/api/assistant/attachments/att_9/content?variant=thumb',
     });
   });
 

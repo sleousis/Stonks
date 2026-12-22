@@ -21,8 +21,8 @@ describe('SweepFormView', () => {
     TestBed.configureTestingModule({ imports: [SweepFormView], providers: [provideRouter([])] });
     const session = TestBed.inject(SessionService);
     vi.spyOn(session, 'can').mockImplementation(() => allowed());
-    vi.spyOn(session, 'whyNot').mockImplementation(() =>
-      allowed() ? null : 'Traders and admins only.',
+    vi.spyOn(session, 'howToGet').mockImplementation(() =>
+      allowed() ? null : 'This needs the Trader role. Ask an admin to give it to you.',
     );
     fixture = TestBed.createComponent(SweepFormView);
     fixture.componentRef.setInput('classes', CATALOG);
@@ -163,10 +163,10 @@ describe('SweepFormView', () => {
     allowed.set(false);
     fixture.detectChanges();
     setTickers(fixture, 'sw-tickers', ['SPY.US']);
-    const start = submitButton(el);
-    expect(start.disabled).toBe(true);
-    expect(el.textContent).toContain('Traders and admins only.');
-    submit();
+    expect(() => submitButton(el)).toThrow('No submit button');
+    expect(el.textContent).toContain('This needs the Trader role. Ask an admin to give it to you.');
+    // Enter in a field can still send the form: nothing goes out.
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
     expect(emitted).toEqual([]);
   });
 });

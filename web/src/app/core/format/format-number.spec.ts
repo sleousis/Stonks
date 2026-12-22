@@ -30,6 +30,6 @@ describe('formatNumber defaults', () => {
     expect(formatNumber(61_489_800, { compact: true })).toBe('61.5M');
     expect(formatNumber(2_500, { compact: true })).toBe('2.5K');
     expect(formatNumber(3_200_000_000, { compact: true })).toBe('3.2B');
-    expect(formatMoney(100_000, { compact: true })).toBe('US$100K');
+    expect(formatMoney(100_000, { compact: true, currency: 'USD' })).toBe('US$100K');
   });
 });

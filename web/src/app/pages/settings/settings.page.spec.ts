@@ -218,7 +218,12 @@ describe('SettingsPage', () => {
     const heads = [...table.querySelectorAll('thead th')].map((th) =>
       th.textContent?.replace(/\s+/g, ' ').trim(),
     );
-    expect(heads).toEqual(['Asset class', 'Fee bps', 'Half spread bps', 'Flat fee US$']);
+    expect(heads).toEqual([
+      'Asset class',
+      'Fee bps',
+      'Half spread bps',
+      "Flat fee in the price's currency",
+    ]);
     const crypto = [...table.querySelectorAll('tbody tr')].find((tr) =>
       tr.textContent?.includes('Crypto'),
     )!;

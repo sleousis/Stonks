@@ -115,3 +115,12 @@ def test_overrides_only_tighten():
 def test_limits_must_be_positive(field):
     with pytest.raises(ValueError):
         ManualDisciplineSettings(**{field: 0})
+
+
+def test_the_cooldown_names_the_times_in_the_owners_zone():
+    """REQ-ACCT-ID-9: 15:40 UTC is 00:40 in Tokyo."""
+    manual = ManualContext(
+        now=NOW, last_losing_exit_at=NOW - timedelta(minutes=20), time_zone="Asia/Tokyo"
+    )
+    _, adj = ManualDiscipline().apply([_buy()], _ctx(_policy(cooldown_minutes=60), manual))
+    assert "00:40 Tokyo time" in adj[0].reason

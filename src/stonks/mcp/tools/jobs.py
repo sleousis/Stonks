@@ -71,6 +71,21 @@ RESULT_ROUTES: dict[str, str] = {
 
 Metric = Literal["sharpe", "cagr", "final_return"]
 
+
+def lean_result(result: Any) -> Any:
+    """A rule strategy's result with its summary first and without the
+    summary's curves: they are drawn, not read, and would push the verdict
+    over the result cap."""
+    summary = result.get("summary") if isinstance(result, dict) else None
+    if not isinstance(summary, dict):
+        return result
+    lean = {k: v for k, v in summary.items() if k != "equity"}
+    lean["comparisons"] = [
+        {k: v for k, v in c.items() if k != "equity"} for c in summary.get("comparisons") or []
+    ]
+    return {"summary": lean} | {k: v for k, v in result.items() if k != "summary"}
+
+
 OptionalTickers = Annotated[
     list[str] | None, Field(description="instrument ids, or give universe_id")
 ]
@@ -397,7 +412,7 @@ def register(t: ToolContext) -> None:
         """Stop one of your background jobs: a queued job never starts, a
         running lab run stops at its next trial and a running data update after
         the ticker in flight (both end cancelled). Other running jobs cannot
-        be interrupted (409). Trading runs and data updates need an admin; for an
+        be interrupted (409). Trading runs and data updates need an admin; for a
         data update, cancel_ingest previews first."""
         return await t.post(f"/api/jobs/{seg(job_id)}/cancel")
 
@@ -477,6 +492,7 @@ def register(t: ToolContext) -> None:
             "filings",
             "insiders",
             "holdings",
+            "facts",
             "aggregate",
             "all_intervals",
             "statement_audit",
@@ -521,9 +537,13 @@ def register(t: ToolContext) -> None:
         intraday_since: Annotated[
             IsoDate | None, Field(description="for all_intervals: first day of intraday bars")
         ] = None,
+        reason: Annotated[
+            str | None,
+            Field(description="why, kept in the audit log; a person has to give one"),
+        ] = None,
     ) -> dict[str, Any]:
         """Queue a market-data update into the lake from the configured vendor,
-        or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders`` and ``holdings`` SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. Returns
+        or from ``source``. ``borrow`` pulls daily stock borrow rates. ``options`` stores the day's option chains of ``tickers``, or of every held and watched underlying. ``macro``, ``tvl`` and ``fx`` pull series, ``funds`` the holdings lists of ``tickers`` or of every held fund, ``filings``, ``insiders``, ``holdings`` and ``facts`` (statement figures as filed) SEC EDGAR data. ``aggregate``, ``all_intervals`` and ``statement_audit`` work on stored data. Returns
         the job; use wait_for_job for the outcome."""
         body = drop_none(
             {
@@ -542,6 +562,7 @@ def register(t: ToolContext) -> None:
                 "filers": filers,
                 "target_interval": target_interval,
                 "intraday_since": iso(intraday_since),
+                "reason": reason,
             }
         )
         return await t.post("/api/ingest/runs", body)
@@ -575,7 +596,9 @@ def register(t: ToolContext) -> None:
         while True:
             job = await t.get(f"/api/jobs/{jid}")
             if job.get("status") in TERMINAL_JOB_STATUSES:
-                return {"timed_out": False, "job": job, "result": await typed_result(jid, job)}
+                result = lean_result(await typed_result(jid, job))
+                job = job | {"result": lean_result(job.get("result"))}
+                return {"timed_out": False, "job": job, "result": result}
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 return {"timed_out": True, "job": job, "result": None}

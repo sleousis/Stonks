@@ -91,6 +91,14 @@ def test_manual_round_trip_in_a_foreign_base_currency_needs_an_fx_rate(settings,
     assert (leg.pnl_base, leg.fx_date) == (pytest.approx(6.4), date(2026, 3, 23))
     cal = service.calendar(DEFAULT_PORTFOLIO_ID)
     assert cal.fx_first_day == cal.fx_last_day == date(2026, 3, 23)
+    assert cal.fx_stale_day is None  # one day old
+    # REQ-BOOKS-ST-3: a trade closed weeks after the last rate says its day
+    with SqliteState(settings.state.path) as state:
+        _fill(state, DEFAULT_PORTFOLIO_ID, "m3", "FLAT.US", "buy", 4, 50.0, "2026-04-20T15:00:00")
+        _fill(state, DEFAULT_PORTFOLIO_ID, "m4", "FLAT.US", "sell", 4, 52.0, "2026-04-21T15:00:00")
+    later = JournalService(AppContext(settings), now=datetime(2026, 4, 30, tzinfo=UTC))
+    assert later.calendar(DEFAULT_PORTFOLIO_ID).fx_stale_day == date(2026, 3, 23)
+    assert later.breakdown(DEFAULT_PORTFOLIO_ID, by="plan").fx_stale_day == date(2026, 3, 23)
     # flat bars: high 50.5 and low 49.5 around a 50 entry
     assert leg.mae_pct == pytest.approx(-0.01)
     assert leg.exit_efficiency == pytest.approx(1.0)

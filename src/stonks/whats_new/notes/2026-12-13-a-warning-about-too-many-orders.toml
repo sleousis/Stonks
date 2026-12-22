@@ -1,0 +1,10 @@
+kind = "new"
+link = "/orders"
+
+[title]
+en = "A warning before your broker minds"
+el = "Προειδοποίηση πριν ενοχληθεί ο χρηματιστής σας"
+
+[body]
+en = "Interactive Brokers may limit an account that sends or cancels many orders while few go through. If your portfolio trades there through Stonks, you now get an alert when a busy day comes close to that point."
+el = "Η Interactive Brokers μπορεί να περιορίσει έναν λογαριασμό που στέλνει ή ακυρώνει πολλές εντολές ενώ εκτελούνται λίγες. Αν το χαρτοφυλάκιό σας συναλλάσσεται εκεί μέσω του Stonks, παίρνετε πλέον ειδοποίηση όταν μια μέρα με πολλές εντολές πλησιάζει αυτό το σημείο."

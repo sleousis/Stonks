@@ -120,7 +120,7 @@ jobs:
           # image on every push, so a break there still shows within the hour.
           image_input() {
             case "$1" in
-              Dockerfile | .dockerignore | deploy/* | pyproject.toml | uv.lock | web/package-lock.json | .github/workflows/ci.yml) return 0 ;;
+              Dockerfile | .dockerignore | deploy/* | pyproject.toml | uv.lock | web/package-lock.json | .github/workflows/ci.yml | tools/licence_check.py | THIRD_PARTY_NOTICES.md | third_party/*) return 0 ;;
               *) return 1 ;;
             esac
           }
@@ -231,6 +231,14 @@ jobs:
       # REQ-QUAL-SEC-1: every ASVS item has a row, and the files it names exist.
       - name: Security checklist is whole
         run: uv run python -m tools.asvs_check
+      # REQ-QUAL-THR-3: each threat names a real test or a listed gap.
+      - name: Threat model is whole
+        run: uv run python -m tools.threat_check
+      # REQ-OPS-CI-21: nothing that ships is GPL, AGPL, SSPL or Commons
+      # Clause, no copyleft code sits in src/, and third_party/ is complete.
+      - name: Licences of what ships
+        if: needs.changes.outputs.code == 'true'
+        run: uv run python -m tools.licence_check
 
   # The whole suite (tests == all) over CI_SHARDS shards with coverage, or a
   # pull request's selection (tests == some) over as many shards as it
@@ -471,6 +479,13 @@ jobs:
             [ -n "$id" ] && ignores+=(--ignore-vuln "$id")
           done <<< "$accepted"
           uvx pip-audit --disable-pip --require-hashes -r requirements-audit.txt "${ignores[@]}"
+      # REQ-QUAL-SEC-14: the switches live in the repository settings, where no
+      # review sees them go off. Nightly only: a pull request cannot change them.
+      - name: Dependabot alerts are still on
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m tools.dependabot_check --repo "$GITHUB_REPOSITORY"
 
   audit-npm:
     needs: changes

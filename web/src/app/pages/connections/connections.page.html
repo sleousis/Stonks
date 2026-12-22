@@ -67,6 +67,9 @@
                     {{ row.accounts === 1 ? ('account' | t) : ('accounts' | t) }}</span
                   >
                 </span>
+                @if (late(row.connection); as why) {
+                  <app-as-of [day]="row.connection.last_sync_at" time [stale]="true" [why]="why" />
+                }
               </span>
               <app-status-pill
                 [status]="row.connection.status"

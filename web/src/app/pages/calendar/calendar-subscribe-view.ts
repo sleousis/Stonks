@@ -30,9 +30,11 @@ export function pushOutcome(push: string | null, reason: string | null): string 
     case 'connected':
       return t('Google Calendar is connected. Pick the calendar to write to.');
     case 'declined':
-      return t('Google Calendar was not connected: the consent was cancelled.');
+      return t(
+        'Google Calendar was not connected: the consent was cancelled. Connect it again to give it.',
+      );
     case 'failed':
-      return t('Google Calendar was not connected: {reason}.', {
+      return t('Google Calendar was not connected: {reason}. Connect it again.', {
         reason: reason || t('something went wrong'),
       });
     default:

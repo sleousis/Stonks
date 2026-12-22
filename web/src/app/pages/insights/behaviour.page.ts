@@ -4,11 +4,14 @@ import { RouterLink } from '@angular/router';
 
 import { InsightsService } from '../../api/insights.service';
 import type { BehaviourBucketView, BehaviourView } from '../../api/models';
+import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, formatNumber, formatPercent, toneClass } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { GuardedSection } from '../../shared/ui/guarded-section';
+import { LeftOutNote } from '../../shared/ui/figure-notes';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
+import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { InsightsNav } from './insights-nav';
 import { msg, t } from '../../core/i18n/translate';
@@ -22,9 +25,9 @@ const STANCE_LABELS: Record<string, string> = {
 };
 
 /** Plain findings from a behaviour report, most telling first. */
-export function findings(r: BehaviourView, currency = 'USD'): string[] {
+export function findings(r: BehaviourView, currency: string | null): string[] {
   const out: string[] = [];
-  const money = (v: number | null | undefined) => formatMoney(v, { currency });
+  const money = (v: number | null | undefined) => formatMoney(v, { currency, signed: true });
   const d = r.disposition;
   if (d.present && d.ratio) {
     out.push(
@@ -83,6 +86,8 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
     LoadingState,
     ErrorState,
     EmptyState,
+    LeftOutNote,
+    PermissionNote,
   ],
   template: `
     <app-page-header [title]="'Behaviour' | t" [description]="standfirst()">
@@ -91,7 +96,10 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
     <app-insights-nav />
 
     @if (book() === 'none') {
-      <app-no-book [message]="'Your trading habits show here once you have a portfolio.' | t" />
+      <app-no-book
+        importCsv
+        [message]="'Your trading habits show here once you have a portfolio.' | t"
+      />
     } @else if (report.error(); as err) {
       <app-error-state
         [title]="'Could not load the behaviour report' | t"
@@ -101,6 +109,9 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
     } @else if (!report.hasValue()) {
       <app-loading-state [label]="'Loading the behaviour report' | t" [rows]="4" />
     } @else if (report.value().trades === 0) {
+      @if (leftOut(); as text) {
+        <app-left-out-note [text]="text" />
+      }
       <app-empty-state
         [title]="'No closed trades yet' | t"
         [message]="
@@ -108,7 +119,11 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
             | t
         "
       >
-        <a class="btn" routerLink="/orders/new">{{ 'Place an order' | t }}</a>
+        @if (canOrder()) {
+          <a class="btn" routerLink="/orders/new">{{ 'Place an order' | t }}</a>
+        } @else {
+          <app-permission-note permission="portfolio.manage" [action]="orderAction" />
+        }
       </app-empty-state>
     } @else {
       @let r = report.value();
@@ -139,6 +154,9 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
               | t: { n: num(r.trades), min: r.min_rate_trades ?? 5 }
           }}
         </p>
+        @if (leftOut(); as text) {
+          <app-left-out-note [text]="text" />
+        }
         @if (notes().length) {
           <div class="callout findings-box">
             <p class="callout-title">{{ 'What stands out' | t }}</p>
@@ -263,7 +281,7 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
               <th scope="row">{{ b.label }}</th>
               <td [attr.data-label]="'Trades' | t" class="num">{{ num(b.trades) }}</td>
               <td [attr.data-label]="'Win rate' | t" class="num">{{ pct(b.win_rate) }}</td>
-              <td [attr.data-label]="'P&L' | t" class="num" [class]="tone(b.pnl)">
+              <td class="num card-money" [class]="tone(b.pnl)">
                 {{ money(b.pnl) }}
               </td>
             </tr>
@@ -274,6 +292,7 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
   `,
   styles: `
     @use 'breakpoints' as bp;
+    @use 'money-cards' as cards;
 
     /* The summary: label over a mono figure, hairlines between the cells. */
     .strip {
@@ -348,6 +367,9 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
       border-bottom: 1px solid var(--rule);
       font-size: var(--text-sm);
     }
+    .grid {
+      @include cards.stack;
+    }
     .grid tbody th {
       font-weight: var(--weight-semibold);
       text-align: left;
@@ -360,47 +382,17 @@ export function findings(r: BehaviourView, currency = 'USD'): string[] {
       .strip > div:nth-child(even) {
         padding-left: var(--space-3);
       }
-      .grid thead {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip: rect(0 0 0 0);
-      }
-      .grid tr {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: var(--space-1) var(--space-3);
-        padding: var(--space-3) 0;
-        border-bottom: 1px solid var(--rule);
-      }
-      .grid th[scope='row'] {
-        grid-column: 1 / -1;
-      }
-      .grid th,
-      .grid td {
-        height: auto;
-        padding: 0;
-        border: 0;
-      }
-      .grid td {
-        display: grid;
-        gap: 2px;
-        text-align: left;
-      }
-      .grid td::before {
-        content: attr(data-label);
-        color: var(--muted);
-        font-family: var(--font-sans);
-        font-size: var(--text-xs);
-      }
     }
   `,
 })
 export class BehaviourPage {
   private readonly api = inject(InsightsService);
   private readonly ctx = inject(PortfolioContextService);
+  private readonly session = inject(SessionService);
 
+  /** A viewer places no orders, so the empty page offers none (REQ-BOOKS-ROLE-2). */
+  protected readonly canOrder = computed(() => this.session.can('portfolio.manage'));
+  protected readonly orderAction = msg('Place an order');
   protected readonly book = computed(() => bookState(this.ctx));
 
   protected readonly report = resource({
@@ -411,6 +403,16 @@ export class BehaviourPage {
   protected readonly notes = computed(() =>
     this.report.hasValue() ? findings(this.report.value(), this.currency()) : [],
   );
+  /** Broker trades the report cannot pair: how many, and why (REQ-BOOKS-ST-2). */
+  protected readonly leftOut = computed(() => {
+    const r = this.report.hasValue() ? this.report.value() : null;
+    const n = r?.unmatched_trades ?? 0;
+    if (!n) return null;
+    const names = (r?.unmatched_symbols ?? []).join(', ');
+    return n === 1
+      ? t('1 broker trade is left out: Stonks knows no ticker for {names}.', { names })
+      : t('{n} broker trades are left out: Stonks knows no ticker for {names}.', { n, names });
+  });
   /** Weekdays with trades (weekends only when you traded then). */
   protected readonly weekdays = computed<BehaviourBucketView[]>(() =>
     this.report.hasValue()
@@ -454,9 +456,9 @@ export class BehaviourPage {
   protected pct(v: number | null | undefined): string {
     return formatPercent(v ?? null, { digits: 0 });
   }
-  private readonly currency = computed(() => this.ctx.current()?.base_currency ?? 'USD');
+  private readonly currency = computed(() => this.ctx.current()?.base_currency ?? null);
   protected money(v: number | null | undefined): string {
-    return formatMoney(v ?? null, { currency: this.currency() });
+    return formatMoney(v ?? null, { currency: this.currency(), signed: true });
   }
   protected days(v: number | null | undefined): string {
     return formatNumber(v ?? null, { digits: 1 });

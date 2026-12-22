@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
 import { provideFakeChart } from '../../../../../testing/fake-chart';
+import { formatPrice } from '../../../../core/format/format';
 import { COPY } from '../copy';
 import { widget } from '../testing';
 import { PriceChartWidget, chartName } from './price-chart-widget';
@@ -28,7 +29,7 @@ describe('PriceChartWidget', () => {
     f.detectChanges();
     const el = f.nativeElement as HTMLElement;
     expect(el.textContent).toContain(COPY['C-TOOL-19-unadjusted']);
-    const name = chartName('AAPL.US', '1d', '2026-12-04', '2026-12-05', '189.5 USD');
+    const name = chartName('AAPL.US', '1d', '2026-12-04', '2026-12-05', formatPrice(189.5, 'USD'));
     expect(el.querySelector('app-time-series-chart')).toBeTruthy();
     const toggle = Array.from(el.querySelectorAll('button')).find(
       (b) => b.textContent?.trim() === COPY['C-TOOL-18'],
