@@ -280,6 +280,10 @@ class AttachmentSettings(BaseModel):
     max_pixels: int = Field(default=50_000_000, ge=1_000_000)
     #: PDF pages read as text (CHAT-ATT-18); later pages are left out with a note.
     max_pdf_pages: int = Field(default=50, ge=1, le=1000)
+    #: CSV data rows the model sees (CHAT-ATT-17); every row is still counted.
+    max_csv_rows: int = Field(default=200, ge=1, le=10_000)
+    #: CSV columns the model sees; later columns are left out with a note.
+    max_csv_columns: int = Field(default=50, ge=1, le=1000)
     #: OCR for scanned PDF pages: auto uses Tesseract when it is installed.
     ocr: Literal["auto", "off"] = "auto"
     #: How long OCR may take for one page.
