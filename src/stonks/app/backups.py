@@ -101,6 +101,9 @@ class RestoreRequest(BaseModel):
     #: Type ``RESTORE <backup id>`` exactly.
     confirmation: str = Field(max_length=100)
     reason: Reason
+    #: Bring back assistant chats purged after the backup (CHAT-PRIV-11).
+    #: Off: they are purged again.
+    keep_purged_chats: bool = False
 
 
 class RestoreResultView(BaseModel):
@@ -119,6 +122,10 @@ class RestoreResultView(BaseModel):
     #: since the backup that were revoked again.
     tokens_working: int = 0
     tokens_revoked: int = 0
+    #: Assistant chats purged after the backup that the backup holds, and
+    #: whether they were kept (an admin confirmed) or purged again.
+    purged_chats_back: int = 0
+    purged_chats_kept: bool = False
     #: How to switch the install to the restored data.
     next_steps: list[str]
 
@@ -265,11 +272,17 @@ class BackupService:
             "backup_id": backup_id,
             "actor": _actor_of(owner_id, SYSTEM_ACTOR),
             "reason": request.reason,
+            "keep_purged_chats": request.keep_purged_chats,
         }
         return self._runner.submit(RESTORE_JOB, params, owner_id=owner_id)
 
     def restore(
-        self, backup_id: str, *, actor: str = SYSTEM_ACTOR, reason: str | None = None
+        self,
+        backup_id: str,
+        *,
+        actor: str = SYSTEM_ACTOR,
+        reason: str | None = None,
+        keep_purged_chats: bool = False,
     ) -> RestoreResultView:
         """Restore into a new folder beside the backups; audited under
         ``actor`` with the ``reason`` whether it works or not
@@ -286,6 +299,7 @@ class BackupService:
                     DataPaths.under(data_dir),
                     deletions_from=Path(self._ctx.settings.state.path),
                     settings=self._ctx.settings,
+                    keep_purged_chats=keep_purged_chats,
                 )
             except RestoreError as exc:
                 raise ValidationError(str(exc)) from None
@@ -304,6 +318,8 @@ class BackupService:
             deletions_replayed=len(result.secured.deletions_replayed),
             tokens_working=result.secured.tokens_working,
             tokens_revoked=result.secured.tokens_revoked,
+            purged_chats_back=result.secured.purged_chats_back,
+            purged_chats_kept=result.secured.purged_chats_kept,
             halted_portfolios=[h.portfolio_id for h in result.secured.halted],
             next_steps=[
                 "Stop every Stonks process (server, scheduler, CLI).",
@@ -371,7 +387,12 @@ class BackupService:
         backup_id = str(params["backup_id"])
         actor = str(params.get("actor") or SYSTEM_ACTOR)
         with step("restore", "Restoring", detail=backup_id):
-            return self.restore(backup_id, actor=actor, reason=params.get("reason"))
+            return self.restore(
+                backup_id,
+                actor=actor,
+                reason=params.get("reason"),
+                keep_purged_chats=bool(params.get("keep_purged_chats")),
+            )
 
 
 def _actor_of(owner_id: str | None, default: str) -> str:

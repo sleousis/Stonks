@@ -143,6 +143,11 @@ StepStatus = Literal["pending", "running", "done", "failed", "cancelled", "skipp
 
 #: What a job says while a cancel it was asked for is on its way.
 CANCEL_REQUESTED_MESSAGE = "cancellation requested"
+#: At most one progress write per job per this many seconds (performance
+#: plan row 2). Each write takes the state write lock, and a busy job
+#: wrote twice a second before.
+PROGRESS_WRITE_SECONDS = 1.0
+
 #: A running cancellable job whose progress has not moved for this long
 #: reads as stalled (``Job.stalled_since``) unless the app sets its own
 #: limit (``[production.health] stalled_lab_job_minutes``, REQ-LAB-RUN-13).
@@ -328,9 +333,16 @@ class JobStore:
         #: Called with a job's id once :meth:`finish` moved it to its end;
         #: the job runner sets it (:meth:`JobRunner.add_finish_listener`).
         self.on_finish: Callable[[str], None] | None = None
+        #: The live progress document of a job this process runs, or
+        #: ``None``; the job runner sets it. A read of one job takes it over
+        #: the stored row, so the console sees a change before the row's
+        #: once-a-second write (REQ-LAB-PERF-3).
+        self.live_progress: Callable[[str], dict[str, Any] | None] | None = None
 
     def _state(self) -> SqliteState:
-        return SqliteState(self._path)
+        # Job rows are background bookkeeping (status, progress,
+        # heartbeats): NORMAL sync, never the ledger (performance plan row 2).
+        return SqliteState(self._path, durability="normal")
 
     # ---- writes ------------------------------------------------------------
 
@@ -604,6 +616,8 @@ class JobStore:
         except Exception as exc:  # settings unreadable: no stall marks, never a failed read
             _log.warning("job.stall_limit_unreadable", error=str(exc))
             stall_after = None
+        if tree and row["status"] == "running":
+            row = self._with_live_progress(row)
         job = _row_to_job(
             row, tree=tree, cancellable_kind=self.cancellable_kind, stall_after=stall_after
         )
@@ -620,6 +634,26 @@ class JobStore:
             if self.wait_reason is not None:
                 job.wait_reason = self.wait_reason(job.id)
         return job
+
+    def _with_live_progress(self, row: Any) -> Any:
+        """``row`` with the in-memory progress of a job this process runs in
+        place of the stored one; the row itself when there is none."""
+        hook = self.live_progress
+        if hook is None:
+            return row
+        try:
+            doc = hook(row["id"])
+        except Exception as exc:  # a live read must never fail a job read
+            _log.warning("job.live_progress_failed", job_id=row["id"], error=str(exc))
+            return row
+        if doc is None:
+            return row
+        live = dict(row)
+        live["progress"] = min(1.0, max(0.0, float(doc["fraction"])))
+        if live.get("cancel_requested_at") is None:
+            live["progress_message"] = progress_sentence(doc)
+        live["progress_json"] = _dumps_progress(doc)
+        return live
 
     def _worker_place(self, job_id: str) -> int | None:
         """A queued worker job's place among the queued worker jobs, oldest
@@ -1019,7 +1053,7 @@ class ProgressWriter:
         self,
         store: JobStore,
         *,
-        interval: float = 0.5,
+        interval: float = PROGRESS_WRITE_SECONDS,
         beat_seconds: float = 15.0,
         error_log_seconds: float = 60.0,
         monotonic: Callable[[], float] = time.monotonic,
@@ -1103,6 +1137,13 @@ class ProgressWriter:
             ):
                 self._write(watch, now)
 
+    def live(self, job_id: str) -> dict[str, Any] | None:
+        """The progress document of a running job of this runner, read from
+        its tracker now; ``None`` when this runner does not run it."""
+        with self._guard:
+            watch = self._jobs.get(job_id)
+        return None if watch is None else watch.ctx.tracker.snapshot()
+
     def flush(self, job_id: str) -> None:
         """Write one job now, whatever the throttle says."""
         with self._guard:
@@ -1178,7 +1219,7 @@ class JobRunner:
         secrets: Callable[[], Iterable[str]] = tuple,
         retry_delays: Sequence[float] = DEFAULT_RETRY_DELAYS,
         lab_executor: LabExecutor | None = None,
-        progress_interval: float = 0.25,
+        progress_interval: float = PROGRESS_WRITE_SECONDS,
         heartbeat_seconds: float = 15.0,
     ) -> None:
         """``max_workers`` bounds the general pool (unlocked jobs); every
@@ -1189,14 +1230,16 @@ class JobRunner:
         instead (roadmap 14.9); the default runs everything here.
         ``progress_interval`` and ``heartbeat_seconds`` pace the progress
         writer (at most one write per job per interval, and a heartbeat
-        while nothing moves). The interval is short enough that a change
-        reaches the console within 1 second (REQ-LAB-PERF-3,
+        while nothing moves). A read of a job this runner runs takes its
+        live tracker, so a change reaches the console within 1 second
+        whatever the interval (REQ-LAB-PERF-3,
         ``tests/unit/test_progress_latency.py``)."""
         self._store = store
         store.cancellable_kind = self._cancellable_kind
         store.queue_position = self.queue_position
         store.wait_reason = self.wait_reason
         store.on_finish = self._finished
+        store.live_progress = lambda job_id: self._writer.live(job_id)
         #: Called with a job's id once it ended (:meth:`add_finish_listener`).
         self._finish_listeners: list[Callable[[str], None]] = []
         self._writer = ProgressWriter(

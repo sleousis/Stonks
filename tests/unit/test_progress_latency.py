@@ -2,10 +2,12 @@
 worker sends at most 4 batches a second (REQ-LAB-PERF-3).
 
 The path of a change: a pool worker's reporter (at most every
-``_REPORT_INTERVAL``), the job's progress writer (every
-``progress_interval``), then the console's event stream, which reads the
-job every ``sse_poll_seconds``. The sum of the three waits is the worst
-case, and it must stay within 1 second."""
+``_REPORT_INTERVAL``) into the job's in-memory tracker, then the console's
+event stream, which reads the job every ``sse_poll_seconds``. A read of a
+job this process runs takes the live tracker, so the row's progress
+writer (once a second, to spare the state write lock) is not on the path.
+The sum of the two waits is the worst case, and it must stay within 1
+second."""
 
 from __future__ import annotations
 
@@ -28,10 +30,9 @@ def _default(fn, name: str) -> float:
 
 def test_the_worst_case_path_of_a_change_fits_in_one_second():
     worker = parallel._REPORT_INTERVAL
-    writer = _default(JobRunner.__init__, "progress_interval")
     stream = _default(create_app, "sse_poll_seconds")
     assert worker <= 0.25  # at most 4 batches a second
-    assert worker + writer + stream <= 1.0
+    assert worker + stream <= 1.0
 
 
 @pytest.fixture
@@ -42,7 +43,7 @@ def store(tmp_path) -> JobStore:
     return JobStore(path)
 
 
-def test_a_change_in_a_running_job_is_stored_within_the_writer_interval(store):
+def test_a_read_of_a_running_job_sees_a_change_before_the_row_is_written(store):
     changed = threading.Event()
     release = threading.Event()
 
@@ -54,7 +55,8 @@ def test_a_change_in_a_running_job_is_stored_within_the_writer_interval(store):
             release.wait(10)
         return {}
 
-    runner = JobRunner(store, max_workers=1)
+    # A slow row writer: the read must not wait for it.
+    runner = JobRunner(store, max_workers=1, progress_interval=5.0)
     runner.register("demo", handler, restart="wait")
     try:
         job = runner.submit("demo", {})
@@ -68,8 +70,11 @@ def test_a_change_in_a_running_job_is_stored_within_the_writer_interval(store):
                 break
             time.sleep(0.01)
         assert seen is not None
-        # The writer's interval plus room for a slow shared runner.
-        assert seen < 0.6, seen
+        # Well inside the row writer's 5 s, with room for a slow runner.
+        assert seen < 0.5, seen
+        with SqliteState(store._path) as s:
+            row = s.sql("SELECT progress_json FROM jobs WHERE id=?", [job.id])[0]
+        assert '"done":3' not in (row["progress_json"] or "")  # not written yet
     finally:
         release.set()
         runner.shutdown(wait=True)
