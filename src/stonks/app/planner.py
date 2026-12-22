@@ -398,7 +398,12 @@ class ExecutionService:
             )
         rules = {o.client_id: [a for a in adjustments if a["ticker"] == o.ticker] for o in allowed}
         with self._ctx.state() as state:
-            window = submit_window(plan.as_of, self._ctx.settings.production.live.submit)
+            submit = self._ctx.settings.production.live.submit
+            as_of = plan.as_of
+
+            def window(order: Any) -> Any:
+                return submit_window(as_of, submit, order.ticker)
+
             written = write_tickets(
                 state,
                 allowed,
