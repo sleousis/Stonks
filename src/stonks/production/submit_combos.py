@@ -112,9 +112,9 @@ def held_by_unknown(state: SqliteState, portfolio_id: str, tickets: Sequence[Tic
 def send_combo(
     state: SqliteState, broker: Broker, legs: Sequence[Ticket], clock: Clock
 ) -> Literal["sent", "failed", "known"]:
+    from stonks.execution.reconcile import revive_never_arrived
     from stonks.options.live.broker import OptionBroker
-    from stonks.production.submit import ENDED, _never_arrived
-    from stonks.production.tick import _record_order
+    from stonks.production.submit import ENDED, _never_arrived, claim_orders
 
     now = clock.now
     ids = [t.client_id for t in legs]
@@ -144,15 +144,17 @@ def send_combo(
                 state, t.id, "failed", now=now(), reason="the broker cannot trade options"
             )
         return "failed"
-    with state.transaction():
+    if not claim_orders(state, [t.order for t in legs], legs[0].portfolio_id):
         for t in legs:
-            _record_order(state, t.order, status="pending", portfolio_id=t.portfolio_id)
+            set_ticket_status(state, t.id, "submitted", now=now())
+        return "known"
     try:
         broker.place_combo(combo)
     except OrderRejectedError as exc:
         _log.warning("submit.combo_rejected", combo_id=combo.client_id, error=str(exc))
         with state.transaction():
             for t in legs:
+                revive_never_arrived(state, t.client_id, now())
                 write_state(state, t.client_id, "rejected", reason=str(exc)[:500], clock=clock)
                 set_ticket_status(state, t.id, "failed", now=now(), reason=str(exc))
         return "failed"
@@ -161,11 +163,13 @@ def send_combo(
         reason = no_answer_reason(legs)
         with state.transaction():
             for t in legs:
+                revive_never_arrived(state, t.client_id, now())
                 mark_unknown(state, t.client_id, reason, clock=clock)
                 set_ticket_status(state, t.id, "submitted", now=now(), reason="outcome unknown")
         return "failed"
     with state.transaction():
         for t in legs:
+            revive_never_arrived(state, t.client_id, now())
             write_state(state, t.client_id, "submitted", clock=clock)
             set_ticket_status(state, t.id, "submitted", now=now())
     if isinstance(broker, OrderStateSource):
