@@ -56,6 +56,7 @@ from stonks.execution.brokers.base import (
     OrderRejectedError,
     OrderState,
     OrderStateSource,
+    close_broker,
 )
 from stonks.execution.order_state import TERMINAL, can_transition, mark_unknown, write_state
 from stonks.execution.reconcile import reconcile_order, reconcile_orders
@@ -425,6 +426,20 @@ def _work_portfolio(
     except Exception as exc:
         log.warning("algo_slices.broker_unavailable", error=str(exc))
         return PortfolioSliceRun(portfolio_id, error=f"{type(exc).__name__}: {exc}")
+    try:
+        return _work_with(state, portfolio_id, parents, broker, clock)
+    finally:
+        # one session per pass: the job runs every few minutes
+        close_broker(broker)
+
+
+def _work_with(
+    state: SqliteState,
+    portfolio_id: str,
+    parents: list[str],
+    broker: Broker,
+    clock: Clock,
+) -> PortfolioSliceRun:
     now = clock.now()
     _reconcile_children(state, broker, portfolio_id, parents, now)
     running, stop_all, stop_buys = _halted(state, portfolio_id, clock)
