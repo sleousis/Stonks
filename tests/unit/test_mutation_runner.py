@@ -100,7 +100,7 @@ def test_main_still_fails_above_the_gate(tmp_path, monkeypatch):
 def test_the_weekly_run_ends_before_its_job_limit():
     workflow = (ROOT / ".github" / "workflows" / "mutation.yml").read_text(encoding="utf-8")
     limit = re.search(r"timeout-minutes: (\d+)", workflow)
-    budget = re.search(r"--max-minutes (\d+)", workflow)
+    budget = re.search(r'--max-minutes "\$\{MINUTES:-(\d+)\}"', workflow)
     assert limit is not None and budget is not None
     # Room for the install, the last mutants and the issue.
     assert int(budget.group(1)) + 20 <= int(limit.group(1))

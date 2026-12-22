@@ -20,6 +20,10 @@ on:
         description: "comma-separated targets (empty = all)"
         required: false
         default: ""
+      max_minutes:
+        description: "stop and report after this many minutes (empty = 320)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -41,8 +45,9 @@ jobs:
       - name: Mutation testing
         env:
           ONLY: ${{ inputs.only }}
+          MINUTES: ${{ inputs.max_minutes }}
         run: |
-          args=(--jobs 4 --max-minutes 320)
+          args=(--jobs 4 --max-minutes "${MINUTES:-320}")
           if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
           uv run --with cosmic-ray python -m tools.mutation "${args[@]}"
       - name: Upload the summary
