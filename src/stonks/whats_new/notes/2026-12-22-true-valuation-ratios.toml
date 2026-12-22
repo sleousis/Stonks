@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/screener"
+
+[title]
+en = "P/E, P/B and P/S are right for foreign filers"
+el = "Σωστά P/E, P/B και P/S για αναφορές σε άλλο νόμισμα"
+
+[body]
+en = "The screener now turns a company's reported figures into the currency its shares trade in, at the rate known on the screen date, before it divides. A London share in pence that reports in dollars now shows a true ratio. With no rate for that day the ratio stays blank."
+el = "Ο επιλογέας μετατρέπει πλέον τα στοιχεία μιας εταιρείας στο νόμισμα των μετοχών της, με την ισοτιμία της ημερομηνίας, πριν διαιρέσει. Μια μετοχή του Λονδίνου σε πένες που αναφέρει σε δολάρια δείχνει πλέον σωστό λόγο. Χωρίς ισοτιμία εκείνης της μέρας ο λόγος μένει κενός."
