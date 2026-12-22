@@ -163,3 +163,12 @@ def test_two_turns_share_the_prompt_prefix_and_the_time_comes_last(
     assert a.index('<skill trust="user" name="cash-check"') < a.index("Today is")
     assert a.rstrip().endswith(".")  # the per-turn line is the last one
     assert tools_one == tools_two
+
+
+def test_the_market_state_goes_in_the_per_turn_tail(app, people, monkeypatch):
+    # the market lines change with the clock, so they sit after the stable prefix
+    chat = app.state.services.assistant_chat
+    monkeypatch.setattr(chat, "market_lines", lambda owner_id, now, zone: ["NYSE is open."])
+    stable, tail, _ = chat.turn_context(people["alice"]["id"], None)
+    assert "NYSE is open." not in stable and "Today is" not in stable
+    assert tail.startswith("Today is") and tail.endswith("NYSE is open.")
