@@ -5,11 +5,19 @@ import {
   effect,
   inject,
   input,
+  output,
+  signal,
   untracked,
 } from '@angular/core';
 
 import { t } from '../../../core/i18n/translate';
-import { ANNOUNCER, MODEL_PORT, type ModelSwitch, OPEN_PHASES } from '../contracts';
+import {
+  ANNOUNCER,
+  MODEL_PORT,
+  type ModelChoice,
+  type ModelSwitch,
+  OPEN_PHASES,
+} from '../contracts';
 import { MODEL_COPY, failureReason } from './model-copy';
 
 /** "X is ready" stays this long before the strip closes (CHAT-MODEL-3). */
@@ -18,7 +26,7 @@ export const READY_SHOWN_MS = 3_000;
 export const CANCELLED_SHOWN_MS = 3_000;
 
 export type StripTone = 'progress' | 'done' | 'warn' | 'error';
-export type StripAction = 'cancel' | 'retry_now' | 'try_again' | 'dismiss';
+export type StripAction = 'cancel' | 'retry_now' | 'try_again' | 'dismiss' | 'thinking_off';
 
 export interface StripView {
   /** Where the switch is, for tests and data attributes. */
@@ -192,6 +200,43 @@ export function stripView(
       };
     }
   }
+}
+
+/** What the slow mode line reads (CHAT-FAIL-19). */
+export interface SlowModeInput {
+  loaded: string | null;
+  placement: 'gpu' | 'partial' | 'cpu' | null;
+  /** The model this chat answers on. */
+  chatModel: string | null;
+  models: readonly ModelChoice[];
+  thinking: boolean;
+  thinkingAllowed: boolean;
+}
+
+/**
+ * The slow mode line (CHAT-FAIL-19): this chat's model is loaded partly or
+ * wholly on the processor, so answers are slow and the server gives them
+ * more time between words. Offers to turn Thinking off when it is on and
+ * can be turned off. Null on the GPU, for another model or when unknown.
+ */
+export function slowModeView(i: SlowModeInput): StripView | null {
+  if (i.placement !== 'partial' && i.placement !== 'cpu') return null;
+  if (!i.chatModel || i.loaded !== i.chatModel) return null;
+  const m = i.models.find((c) => c.id === i.chatModel);
+  const label = m?.label ?? i.chatModel;
+  const text =
+    i.placement === 'cpu' ? MODEL_COPY.slowModeCpu(label) : MODEL_COPY.slowModePartial(label);
+  const canTurnOff = i.thinking && i.thinkingAllowed && (m?.supportsThinking ?? true);
+  return {
+    state: 'slow_mode',
+    tone: 'warn',
+    text,
+    elapsedS: null,
+    after: null,
+    note: MODEL_COPY.slowModeNote,
+    actions: canTurnOff ? ['thinking_off', 'dismiss'] : ['dismiss'],
+    announce: text,
+  };
 }
 
 /**
@@ -416,12 +461,35 @@ export function stripView(
 export class SwitchStrip {
   /** The clock, from the chat view (one timer for the whole chat). */
   readonly now = input(0);
+  /** The model this chat answers on, for the slow mode line (CHAT-FAIL-19). */
+  readonly chatModel = input<string | null>(null);
+  /** Thinking is on for this chat. */
+  readonly thinking = input(false);
+  /** Turn Thinking off was pressed on the slow mode line. */
+  readonly thinkingOff = output<void>();
   protected readonly model = inject(MODEL_PORT);
   private readonly announcer = inject(ANNOUNCER);
   protected readonly dismissWord = MODEL_COPY.dismiss;
 
-  protected readonly view = computed(() =>
-    stripView(this.model.current(), this.now(), this.model.loadedLabel()),
+  /** The model and placement whose slow mode line was dismissed. */
+  private readonly slowDismissed = signal<string | null>(null);
+  private readonly slowKey = computed(() => `${this.model.loaded()}:${this.model.placement()}`);
+  private readonly slow = computed(() => {
+    if (this.slowDismissed() === this.slowKey()) return null;
+    return slowModeView({
+      loaded: this.model.loaded(),
+      placement: this.model.placement(),
+      chatModel: this.chatModel(),
+      models: this.model.models(),
+      thinking: this.thinking(),
+      thinkingAllowed: this.model.thinkingAllowed(),
+    });
+  });
+  /** A switch wins; with none, the slow mode line (CHAT-FAIL-19). */
+  protected readonly view = computed(
+    () =>
+      stripView(this.model.current(), this.now(), this.model.loadedLabel()) ??
+      (this.model.awayLine() ? null : this.slow()),
   );
   /** Said once per switch and state, never on a tick. */
   private readonly said = new Set<string>();
@@ -429,6 +497,8 @@ export class SwitchStrip {
   private readonly phaseKey = computed(() => {
     const sw = this.model.current();
     const v = this.view();
+    if (v?.state === 'slow_mode' && v.announce)
+      return { key: `slow:${this.slowKey()}`, text: v.announce };
     if (!sw || !v?.announce) return null;
     // The open phases share one announcement: "Switching to X" (CHAT-MODEL-32).
     const open = OPEN_PHASES.includes(sw.status);
@@ -455,12 +525,19 @@ export class SwitchStrip {
         return MODEL_COPY.retryNow;
       case 'try_again':
         return MODEL_COPY.tryAgain;
+      case 'thinking_off':
+        return MODEL_COPY.thinkingOff;
       default:
         return MODEL_COPY.dismiss;
     }
   }
 
   protected act(a: StripAction): void {
+    if (this.view()?.state === 'slow_mode') {
+      if (a === 'thinking_off') this.thinkingOff.emit();
+      else this.slowDismissed.set(this.slowKey());
+      return;
+    }
     const sw = this.model.current();
     if (!sw) return;
     switch (a) {
@@ -472,6 +549,8 @@ export class SwitchStrip {
         void this.model.retry(sw.id);
         return;
       default:
+        // the same news as the slow mode line: dismissing one dismisses both
+        if (this.view()?.state === 'ready_partial') this.slowDismissed.set(this.slowKey());
         this.model.dismiss(sw.id);
     }
   }
