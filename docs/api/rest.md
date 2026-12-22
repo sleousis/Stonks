@@ -1232,6 +1232,7 @@ it leaves a `request.refused` row in the audit log.
 | `state_busy` | 503 | The database is busy with another write. | Wait for the time in Retry-After and try again. |
 | `step_up_required` | 403 | This needs a fresh code from your authenticator app. | Confirm it is you with a code, then try again. Audited. |
 | `still_reading` | 503 | The answer is still being worked out and no earlier one is known. | Wait for the time in Retry-After and try again. |
+| `temporary` | 409 | A temporary chat does not allow this. | Do it in a normal chat or in Assistant settings. |
 | `tick_running` | 409 | Today's trading run is writing the books now. | Approve the draft again when the run ends. |
 | `timeout` | 503 | The server did not finish in its time budget. It may still finish. | Reload in a moment to see whether it went through before you try again. |
 | `timezone_unknown` | 422 | The time zone is not one Stonks knows. | Pick a time zone from the list. |
@@ -3010,6 +3011,7 @@ A chat's kept model and thinking choice.
 | `skill` | [SkillRefView](#skillrefview) \| null | no |  |
 | `sourceConversationId` | string \| null | no | Branched from this chat (Branch in new chat). |
 | `sourceMessageId` | integer \| null | no | The message in the source chat the branch was copied up to. |
+| `temporary` | boolean | no | A temporary chat: never listed, searched, exported or shared for review, and erased a few minutes after its last answer. |
 | `thinking` | boolean | no |  |
 | `title` | string | yes |  |
 | `titleSource` | "auto" \| "user" \| "fallback" | no |  |

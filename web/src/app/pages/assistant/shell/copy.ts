@@ -22,6 +22,9 @@ const EN = {
   'C-TEMP-LINE': msg(
     'Temporary chat. It is not saved, not in your chats or search, and is erased 5 minutes after the last answer.',
   ),
+  'C-TEMP-MEMORY': msg(
+    'A temporary chat saves nothing to memory. Add the note in Assistant settings.',
+  ),
 
   'C-ENV-1': msg('Research only'),
   'C-ENV-2': msg('Can suggest orders'),

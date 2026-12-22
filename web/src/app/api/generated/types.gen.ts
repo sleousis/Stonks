@@ -4628,8 +4628,16 @@ export type ConversationDetailView = {
     skill?: SkillRefView | null;
     /**
      * Sourceconversationid
+     *
+     * Branched from this chat (Branch in new chat).
      */
     sourceConversationId?: string | null;
+    /**
+     * Sourcemessageid
+     *
+     * The message in the source chat the branch was copied up to.
+     */
+    sourceMessageId?: number | null;
     /**
      * Stalerefs
      */
@@ -4823,8 +4831,16 @@ export type ConversationView = {
     skill?: SkillRefView | null;
     /**
      * Sourceconversationid
+     *
+     * Branched from this chat (Branch in new chat).
      */
     sourceConversationId?: string | null;
+    /**
+     * Sourcemessageid
+     *
+     * The message in the source chat the branch was copied up to.
+     */
+    sourceMessageId?: number | null;
     /**
      * Temporary
      *

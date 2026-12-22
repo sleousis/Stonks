@@ -1794,7 +1794,8 @@ class AssistantChatService(
             principal.user_id,
             conv.skill_id,
             portfolio_id=pinned,
-            memory=not conv.memory_off,
+            # a temporary chat reads no memory and saves none (CHAT-PRIV-9)
+            memory=not (conv.memory_off or conv.temporary),
         )
         system_tail += pin_note
         context_tokens = effective_context(

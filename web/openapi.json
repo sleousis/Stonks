@@ -8540,7 +8540,20 @@
                 "type": "null"
               }
             ],
+            "description": "Branched from this chat (Branch in new chat).",
             "title": "Sourceconversationid"
+          },
+          "sourceMessageId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The message in the source chat the branch was copied up to.",
+            "title": "Sourcemessageid"
           },
           "staleRefs": {
             "items": {
@@ -8920,7 +8933,20 @@
                 "type": "null"
               }
             ],
+            "description": "Branched from this chat (Branch in new chat).",
             "title": "Sourceconversationid"
+          },
+          "sourceMessageId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The message in the source chat the branch was copied up to.",
+            "title": "Sourcemessageid"
           },
           "temporary": {
             "default": false,
@@ -125083,6 +125109,14 @@
       "status": 409
     },
     {
+      "action": "Withdraw the drafted order to answer again, or keep it.",
+      "code": "drafts_pending",
+      "generic": false,
+      "meaning": "This answer drafted an order that is still waiting.",
+      "refusal": false,
+      "status": 409
+    },
+    {
       "action": "Ask your admin to set up email.",
       "code": "email_unavailable",
       "generic": false,
@@ -125665,6 +125699,14 @@
       "meaning": "The answer is still being worked out and no earlier one is known.",
       "refusal": false,
       "status": 503
+    },
+    {
+      "action": "Do it in a normal chat or in Assistant settings.",
+      "code": "temporary",
+      "generic": false,
+      "meaning": "A temporary chat does not allow this.",
+      "refusal": false,
+      "status": 409
     },
     {
       "action": "Approve the draft again when the run ends.",

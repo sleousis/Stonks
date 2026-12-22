@@ -483,17 +483,22 @@ class ChatExtrasMixin:
 
     def save_memory(self, principal: Principal, body: MemoryCreate) -> MemoryView:
         """Keep a note only because the person asked: the /remember command
-        or the settings sheet. The model has no tool that writes here."""
+        or the settings sheet. The model has no tool that writes here, and a
+        temporary chat saves nothing (CHAT-PRIV-9)."""
         require(principal, Permission.READ)
+        cid = body.conversation_id
+        if cid is not None and self._owned(principal, cid).temporary:
+            raise ChatError(
+                "A temporary chat saves nothing to memory. Add the note in Assistant settings.",
+                code="temporary",
+                status=409,
+            )
         if len(self.store.memories(principal.user_id)) >= MAX_MEMORIES:
             raise ChatError(
                 f"You can keep up to {MAX_MEMORIES} memories. Delete one first.",
                 code="quota",
                 status=409,
             )
-        cid = body.conversation_id
-        if cid is not None:
-            self._owned(principal, cid)
         row = self.store.add_memory(principal.user_id, body.text, conversation_id=cid)
         if cid is not None:
             self.events.append(

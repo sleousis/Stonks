@@ -10246,6 +10246,7 @@
   "This file is not saved as UTF-8 text. Save it again as UTF-8 (in Excel, CSV UTF-8) and attach it.": "Αυτό το αρχείο δεν είναι αποθηκευμένο ως κείμενο UTF-8. Αποθηκεύστε το ξανά ως UTF-8 (στο Excel, CSV UTF-8) και επισυνάψτε το.",
   "Temporary chat": "Προσωρινή συνομιλία",
   "Temporary chat. It is not saved, not in your chats or search, and is erased 5 minutes after the last answer.": "Προσωρινή συνομιλία. Δεν αποθηκεύεται, δεν εμφανίζεται στις συνομιλίες σας ούτε στην αναζήτηση και σβήνεται 5 λεπτά μετά την τελευταία απάντηση.",
+  "A temporary chat saves nothing to memory. Add the note in Assistant settings.": "Μια προσωρινή συνομιλία δεν αποθηκεύει τίποτα στη μνήμη. Προσθέστε τη σημείωση στις ρυθμίσεις του βοηθού.",
   "Use by person": "Χρήση ανά άτομο",
   "Assistant use by person, counts only": "Χρήση του βοηθού ανά άτομο, μόνο μετρήσεις",
   "Tool calls": "Κλήσεις εργαλείων",

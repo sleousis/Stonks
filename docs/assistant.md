@@ -211,7 +211,8 @@ covers you. The chat counts as seen while it is open in a visible tab.
   report says how many there were.
 - A temporary chat (the Temporary chat button on a new chat, before its
   first message) is never in your chats, search, prompt history or the
-  export zip, and cannot be shared for review. It is erased with its files
+  export zip, and cannot be shared for review. It reads none of your saved
+  notes and saves none. It is erased with its files
   once its last answer is 5 minutes old (`reattach_window_seconds`). The
   audit rows of its tool calls stay, as for any purged chat.
 - Export gives one chat as Markdown or JSON, or everything as a zip.

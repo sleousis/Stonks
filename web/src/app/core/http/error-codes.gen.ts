@@ -685,6 +685,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  temporary: {
+    status: 409,
+    meaning: 'A temporary chat does not allow this.',
+    action: 'Do it in a normal chat or in Assistant settings.',
+    refusal: false,
+    generic: false,
+  },
   tick_running: {
     status: 409,
     meaning: "Today's trading run is writing the books now.",

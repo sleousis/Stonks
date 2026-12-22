@@ -15,7 +15,10 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
 
-import { AssistantConversationsService } from '../../api/assistant-conversations.service';
+import {
+  AssistantConversationsService,
+  type ChatPatch,
+} from '../../api/assistant-conversations.service';
 import { AssistantPrefsService } from '../../api/assistant-prefs.service';
 import { AssistantChatService } from '../../api/assistant-chat.service';
 import { AssistantService } from '../../api/assistant.service';
@@ -468,7 +471,7 @@ export class AssistantPage {
       if (c.temporary) this.opened.set(c);
       else this.list.upsert(c);
       this.temporaryNew.set(false);
-      if (skill) await this.list.patch(id, { skillId: skill.id });
+      if (skill) await this.patchChat(id, { skillId: skill.id });
     } catch {
       void this.list.load();
     }
@@ -515,13 +518,23 @@ export class AssistantPage {
       this.toasts.info(t('Send a first message, then change the tools for this chat.'));
       return;
     }
-    await this.list.patch(id, change);
+    await this.patchChat(id, change);
+  }
+
+  /**
+   * Save a change to a chat. A chat that is not a list row (a temporary one,
+   * or one past the loaded page) is read again, so the header shows it.
+   */
+  private async patchChat(id: string, change: ChatPatch): Promise<boolean> {
+    const ok = await this.list.patch(id, change);
+    if (ok && !this.list.find(id)) await this.fetchOpen(id);
+    return ok;
   }
 
   protected async setPortfolio(portfolioId: string | null): Promise<void> {
     const id = this.id();
     this.closeSheet();
-    if (id) await this.list.patch(id, { portfolioId });
+    if (id) await this.patchChat(id, { portfolioId });
   }
 
   protected async pickSkill(s: { id: string; name: string }): Promise<void> {
@@ -531,7 +544,7 @@ export class AssistantPage {
       this.pendingSkill.set(s);
       return;
     }
-    if (!(await this.list.patch(id, { skillId: s.id })))
+    if (!(await this.patchChat(id, { skillId: s.id })))
       this.toasts.error(t('Could not use that skill. Try again.'));
   }
 
@@ -542,7 +555,7 @@ export class AssistantPage {
       this.pendingSkill.set(null);
       return;
     }
-    await this.list.patch(id, { skillId: null });
+    await this.patchChat(id, { skillId: null });
   }
 
   protected editSkill(skillId: string | null): void {
@@ -552,12 +565,17 @@ export class AssistantPage {
 
   /**
    * /remember: save a note because you asked (CHAT-MEM-12). With no words it
-   * opens the settings, where your memory is listed.
+   * opens the settings, where your memory is listed. A temporary chat saves
+   * nothing (CHAT-PRIV-9).
    */
   protected async remember(text: string): Promise<void> {
     const note = text.trim();
     if (!note) {
       this.sheet.set('settings');
+      return;
+    }
+    if (this.temporary()) {
+      this.toasts.info(COPY['C-TEMP-MEMORY']);
       return;
     }
     try {
@@ -571,7 +589,7 @@ export class AssistantPage {
   /** Use or leave out your saved memory in this chat (CHAT-MEM-12). */
   protected async toggleMemory(): Promise<void> {
     const c = this.chat();
-    if (c) await this.list.patch(c.id, { memoryOff: !c.memoryOff });
+    if (c) await this.patchChat(c.id, { memoryOff: !c.memoryOff });
   }
 
   protected async summarize(): Promise<void> {

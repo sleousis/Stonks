@@ -262,6 +262,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Pick a local model."),
     _E("eval_gate", 409, "The model did not pass the assistant's evaluation.",
        "Pick a model that passed, or run the evaluation again."),
+    _E("temporary", 409, "A temporary chat does not allow this.",
+       "Do it in a normal chat or in Assistant settings."),
     _E("not_deleted", 409, "The item could not be deleted now.",
        "Try again in a moment."),
     _E("read_only", 409, "This item cannot be changed.",
