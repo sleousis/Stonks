@@ -139,7 +139,7 @@ Every ported file keeps its licence header and copyright notice. Under Apache 2.
 
 | Question | Recommendation |
 |---|---|
-| Should Stonks trade crypto through CCXT, given that live trading is meant to go through IBKR? | Yes, as the COIN rows already plan. Start with Kraken in the practice stage only, and allow real money once the COIN-18 gates pass. |
+| Should Stonks trade crypto through CCXT, given that live trading is meant to go through IBKR? | Answered on 2026-12-22 by Claude at the owner's request: yes, Kraken first (LEAD6 in [decisions.md](../requirements/decisions.md#ten-open-questions-answered-by-claude)). Kraken starts in the read-only stage, then the practice stage, and real money waits for the gates of COIN-18 (LEAD24). |
 | Will Stonks ever charge for hosting or support? | Assume yes. Do not depend on vectorbt. Rebuild its vectorised ideas instead, so the question never blocks a price. |
 | May we port LEAN's futures data and expiry rules under Apache, with notices in `third_party/lean/`? | Yes, for a short allow-list of 10 to 20 contracts. It unblocks FUT-1 and FUT-4. |
 | May we add `libgomp1` to the Docker image so an optional LightGBM kind can run? | Only if a lab run shows LightGBM beating the existing `hist_gbm` kind. Otherwise keep `hist_gbm` and port DoubleEnsemble onto it. |
@@ -147,7 +147,7 @@ Every ported file keeps its licence header and copyright notice. Under Apache 2.
 | May the speed benchmark install LEAN (Docker) and NautilusTrader (pip, Python 3.13) in their own environments? | Yes. They are benchmark peers only, never on the trading path, and results are published only when trades match. |
 | Should we buy order book depth data? | Not now. Bar and minute fills match our daily and minute-bar scope. Revisit if intraday results show that the fills are the weak point. |
 | Should we try Qlib's deep models? | Not now. Try one model (TRA) behind `Regressor` only if a lab run shows the tree models leaving a clear gap over the equal-weight baseline. |
-| What do we build first? | The look-ahead check, grouped operators, vectorised rank tests and SEC company facts. They need no other owner decision, carry low risk and close the most LEAD rows. Futures and crypto follow once the questions above are answered. |
+| What do we build first? | The look-ahead check, grouped operators, vectorised rank tests and SEC company facts. They need no other owner decision, carry low risk and close the most LEAD rows. Crypto may follow now. Futures follow once the question on LEAN's data is answered, for research and paper only (LEAD6). |
 
 ## Sources
 
