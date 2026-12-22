@@ -1,0 +1,9 @@
+kind = "new"
+
+[title]
+en = "A reminder when you have been away from real money"
+el = "Υπενθύμιση όταν λείπετε από τα πραγματικά σας χρήματα"
+
+[body]
+en = "If you have not signed in for 14 days while one of your portfolios trades real money, Stonks sends you an urgent alert, and another each week you stay away. Only you get it, and your trading carries on as before."
+el = "Αν δεν έχετε συνδεθεί για 14 ημέρες ενώ ένα χαρτοφυλάκιό σας συναλλάσσεται με πραγματικά χρήματα, το Stonks σας στέλνει επείγουσα ειδοποίηση, και μία ακόμη κάθε εβδομάδα που λείπετε. Τη λαμβάνετε μόνο εσείς, και οι συναλλαγές σας συνεχίζονται κανονικά."
