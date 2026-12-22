@@ -74,7 +74,7 @@ These work on each date's members (REQ-LEAD-RANK-3):
 
 Each cross-section function takes an optional last argument, a group:
 
-- `sector`: the sector known on that date, from the sector versions (P12).
+- `sector`: the sector known when the bar closes, from the sector versions (P12). A daily bar sees every version seen that day. An intraday bar sees only versions seen by its own close.
 - `size`: small, mid or large, by the mean dollar volume of the last 20 bars, split into three equal groups each date.
 
 ```bash
