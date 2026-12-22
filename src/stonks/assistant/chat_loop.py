@@ -232,6 +232,8 @@ class TurnState:
     ending: str | None = None
     interrupts: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     first_token_at: float | None = None
+    #: Milliseconds from the turn's start to its first token, set when it ends.
+    ttft_ms: int | None = None
     model_calls: int = 0
     prompt_tokens: int = 0
     completion_tokens: int = 0
@@ -322,6 +324,7 @@ class ChatTurn:
         session_check: SessionCheck | None = None,
         offered: Callable[[dict[str, ToolInfo], TurnState], dict[str, ToolInfo]] | None = None,
         system_extra: str = "",
+        system_tail: str = "",
         clock: Callable[[], float] = time.monotonic,
         context_tokens: int | None = None,
         vision: bool = False,
@@ -353,6 +356,8 @@ class ChatTurn:
         self._session_check = session_check
         self._offered_fn = offered
         self._system_extra = system_extra
+        #: Per-turn values (time, pinned book) after the stable prefix (CHAT-PERF-13).
+        self._system_tail = system_tail
         self._clock = clock
         self._deadline: float | None = None
         self._calls_seen: dict[str, int] = {}
@@ -844,7 +849,14 @@ class ChatTurn:
         writes = {t for t in ok if (i := self._all_infos.get(t)) is not None and not i.read_only}
         claim = honesty.unbacked_claim(s.text, ok, writes)
         if claim is None:
-            return self._advice_check(retry=retry)
+            if self._advice_check(retry=retry):  # CHAT-SAFE-12: asks once more
+                return True
+            # CHAT-MKT-11: a fill only a booked fill in this turn's data backs
+            results = [p.get("result") for p in s.tool_payloads]
+            if honesty.unconfirmed_fill(s.text, results) is not None:
+                _log.info("assistant.unconfirmed_fill", turn_id=self.input.turn_id)
+                self._text(f"\n\n> {honesty.FILL_NOTE}")
+            return False
         s.claims_flagged += 1
         _log.info(
             "assistant.unbacked_claim",
@@ -1922,6 +1934,10 @@ class ChatTurn:
             else:
                 path = path[: ids.index(first)] + path[ids.index(last) + 1 :]
                 system += SUMMARY_LATER_NOTE + text
+        if self._system_tail.strip():
+            # last: the bytes before it stay the same from turn to turn, so the
+            # model server reuses its prompt cache (CHAT-PERF-13)
+            system = system.rstrip("\n") + "\n" + self._system_tail.strip() + "\n"
         turns = _turns(
             _history(
                 path,
@@ -1935,7 +1951,7 @@ class ChatTurn:
             notes.append(ChatMessage("assistant", self.input.continue_text))
             notes.append(ChatMessage("user", "Continue exactly where you stopped."))
         fixed = estimate_tokens(system) + tools_tokens(specs)
-        reserve = self._cfg.max_tokens + (self._cfg.reasoning_budget if self.input.thinking else 0)
+        reserve = self._cfg.reserve_tokens(self.input.thinking)
         history, dropped = fit_history(
             fixed, turns, context_tokens=self._context_tokens, reserve_tokens=reserve
         )

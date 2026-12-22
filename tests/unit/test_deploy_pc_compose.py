@@ -165,6 +165,34 @@ def test_the_model_server_gets_the_gpu_on_loopback_and_one_model_at_a_time():
     assert server["environment"]["OLLAMA_MAX_LOADED_MODELS"] == "1"
 
 
+def test_the_model_server_unloads_an_idle_model_after_15_minutes():
+    # Owner decision 2026-12-21: an idle assistant model gives its memory
+    # back after 15 minutes (performance plan row 25).
+    env = _pc()["model-server"]["environment"]
+    assert _default(env["OLLAMA_KEEP_ALIVE"]) == "15m"
+
+
+CHAT_OLLAMA_ENV = {
+    "OLLAMA_FLASH_ATTENTION": "1",
+    "OLLAMA_KV_CACHE_TYPE": "q8_0",
+    "OLLAMA_NUM_PARALLEL": "1",
+    "OLLAMA_MAX_LOADED_MODELS": "1",
+}
+
+
+def test_the_model_server_runs_with_the_chats_settings_and_its_healthcheck_needs_them():
+    """CHAT-PERF-3: the four Ollama settings are set, and the healthcheck
+    fails when any is missing (``$$`` reaches the container as ``$``)."""
+    server = _base()["model-server"]
+    assert {k: server["environment"][k] for k in CHAT_OLLAMA_ENV} == CHAT_OLLAMA_ENV
+    kind, script = server["healthcheck"]["test"]
+    assert kind == "CMD-SHELL" and script.rstrip().endswith("ollama list")
+    for name, value in CHAT_OLLAMA_ENV.items():
+        assert f'[ "$${name}" = {value} ]' in script
+    docs = (ROOT / "docs" / "deploy.md").read_text(encoding="utf-8")
+    assert all(f"{k}={v}" in docs for k, v in CHAT_OLLAMA_ENV.items())
+
+
 def test_restic_writes_its_repository_to_the_second_disk():
     restic = _pc()["restic"]
     assert any(str(v).endswith(":/repo") for v in restic["volumes"])

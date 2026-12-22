@@ -614,12 +614,21 @@ docker compose exec model-server ollama pull <model>
 - With an NVIDIA GPU and the NVIDIA container toolkit, add `gpus: all` to the service. On the owner's PC `compose.pc.yaml` does it, and publishes the server on `127.0.0.1:11434`. Stop native Ollama first: never run both with a model loaded.
 - The image is pinned by tag and digest to the version the PC runs natively (0.40.21). Update both on purpose.
 - The chat needs a 32k context. `qwen3.5:9b-q4_K_M` fits that in about 8 GB of VRAM; the status line warns when part of the model runs on the CPU.
-- Ollama 0.12.6 or newer parses tool calls of current models well; older versions get a warning.
+- Ollama 0.32.1 or newer parses tool calls of Qwen3.5 and Gemma 4 well. Stonks reads the version at startup and logs a warning below that, and the status page warns too.
 - Any other OpenAI-compatible endpoint (Strata, vLLM, a llama.cpp server) works too. Point `STONKS_AI_BASE_URL` at it, ending in `/v1`.
 - [Strata](operations.md#strata) runs mixture of experts models such as Qwen4 35B-A3B on a 10 GB card, natively on Windows. It has no Compose service here: run it on the host on `127.0.0.1:8091`, with a hidden scheduled task "Strata server" like the Ollama one. It needs about 13 GB of RAM beside the card, so check the WSL memory limit first. Keep Ollama as the fallback.
 - A host outside your LAN must be accepted by an admin before any chat text goes to it.
 - Chat attachments live under `data/assistant/attachments` next to the state file. Back up the `data` volume as usual.
-- Set `OLLAMA_MAX_LOADED_MODELS=1` so only one model sits on the GPU. Stonks switches models itself ([operations.md](operations.md#model-switching)).
+- The chat needs four Ollama settings. The `model-server` service sets them, and its healthcheck fails when one is missing:
+
+  | Setting | Why |
+  |---|---|
+  | `OLLAMA_FLASH_ATTENTION=1` | Faster answers and a smaller context in memory |
+  | `OLLAMA_KV_CACHE_TYPE=q8_0` | Halves the context's memory, so 32k fits a 10 GB GPU |
+  | `OLLAMA_NUM_PARALLEL=1` | One request at a time. Stonks queues the rest |
+  | `OLLAMA_MAX_LOADED_MODELS=1` | Only one model sits on the GPU. Stonks switches models itself ([operations.md](operations.md#model-switching)) |
+
+  A native Ollama (the Windows `Ollama server` task) needs the same four as user environment variables. Stonks cannot read them over the API, so check them by hand after an Ollama update. What Stonks does check: the status page warns when the model runs below 100% on the GPU, and health warns when two models are loaded.
 
 ### Restarting Ollama on a Windows PC
 

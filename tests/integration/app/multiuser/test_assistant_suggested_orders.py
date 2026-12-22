@@ -115,7 +115,9 @@ def test_the_card_quote_and_status_push(app, client, people, setup, settings):
     assert ok.status_code == 200, ok.text
     detail = client.get(f"{API}/conversations/{cid}", headers=alice).json()
     caller = next(m for m in detail["messages"] if (m.get("meta") or {}).get("suggestedOrders"))
-    assert caller["meta"]["suggestedOrders"][0]["status"] == "approved"
+    # the simulated broker books the fill at once, so the card says filled
+    # (CHAT-MKT-11: only a booked fill reads filled, an unfilled order working)
+    assert caller["meta"]["suggestedOrders"][0]["status"] == "filled"
     with SqliteState(settings.state.path) as state:
         payloads = [
             r["payload_json"]
@@ -314,3 +316,53 @@ def test_the_assistant_rechecking_a_console_draft_drafts_inside_its_envelope(
     with SqliteState(settings.state.path) as state:
         rows = state.sql("SELECT source FROM order_drafts WHERE id = ?", [fresh.id])
     assert rows[0]["source"] == "assistant"
+
+
+def test_mkt_10_the_card_waits_only_while_the_trading_run_writes(
+    app, client, people, setup, settings
+):
+    model, _draft_id, _pid = setup
+    alice = people["alice"]["headers"]
+    cid = _draft_turn(app, client, alice, model, "c-00000010")
+
+    def waiting() -> bool:
+        return _cards(client, alice, cid)[0]["waitingForTradingRun"]
+
+    assert waiting() is False
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO tick_runs (id, started_at, status) VALUES ('t-run', ?, 'running')",
+            [NOW.isoformat()],
+        )
+    assert waiting() is True
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE tick_runs SET status = 'ok' WHERE id = 't-run'")
+    assert waiting() is False  # the line goes once the run ends
+
+
+def test_a_purged_chat_shows_conversation_deleted_on_approvals(
+    app, client, people, setup, settings
+):
+    """CHAT-PRIV-3: after the hard purge the draft has no chat row to join,
+    and Approvals still says Conversation deleted, never a dead link."""
+    model, draft_id, _ = setup
+    alice = people["alice"]["headers"]
+    model.turns = [
+        Script(
+            calls=(call("draft_order", {"ticker": "UP.US", "side": "buy", "quantity": 5}, id="d1"),)
+        ),
+        Script(text="Drafted."),
+    ]
+    cid = _chat(client, alice)
+    _wait(app, _send(client, alice, cid, "buy five UP", "c-00000001").json()["turn"]["id"])
+    assert client.delete(f"{API}/conversations/{cid}", headers=alice).status_code in (200, 204)
+    purged = client.post(f"{API}/conversations/{cid}/purge", headers=alice)
+    assert purged.status_code in (200, 204), purged.text
+    with SqliteState(settings.state.path) as state:
+        assert not state.sql("SELECT 1 FROM assistant_conversations WHERE id = ?", [cid])
+    listed = client.get("/api/orders/drafts", headers=alice).json()
+    row = next(
+        d for d in (listed["items"] if isinstance(listed, dict) else listed) if d["id"] == draft_id
+    )
+    assert row["conversation_id"] == cid
+    assert row["conversation_deleted"] is True and row["user_quote"] is None
