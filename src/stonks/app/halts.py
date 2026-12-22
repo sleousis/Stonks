@@ -839,18 +839,23 @@ class HaltService:
         Each result goes to the audit trail as it comes, and the time from
         the press (``pressed``, monotonic) to the first answer of the broker
         is kept against :data:`FIRST_CANCEL_SECONDS` (REQ-PORT-HALT-9).
+        A portfolio with a send in flight comes last, so waiting for it
+        never delays another one's cancels (REQ-EXEC-HALT-12).
         Never raises."""
         from stonks.execution.brokers.base import close_broker
         from stonks.execution.cancel import (
             CancelResult,
             CancelSummary,
             cancel_working_orders,
+            sweep_after_sends,
             working_order_ids,
         )
+        from stonks.production.send_lock import sending_elsewhere
 
         first: float | None = None
         reduce_only = halt.halt == "buys"
         covered = covered_portfolios(state, halt)
+        covered.sort(key=lambda pid: sending_elsewhere(state, pid))
         for portfolio_id in covered:
             broker: object | None = None
             trail = CancelTrail(state, scope.actor, halt.id, portfolio_id, ip)
@@ -875,12 +880,13 @@ class HaltService:
                     continue
                 if broker is None:
                     continue
+                fallback = _may_cancel_all(halt, covered, broker)
                 summary = cancel_working_orders(
                     broker,
                     state,
                     portfolio_id=portfolio_id,
                     openings_only=reduce_only,
-                    global_fallback=_may_cancel_all(halt, covered, broker),
+                    global_fallback=fallback,
                     on_start=trail.start,
                     on_result=on_result,
                 )
@@ -888,6 +894,20 @@ class HaltService:
                     left = working_order_ids(state, portfolio_id, openings_only=reduce_only)
                     summary = CancelSummary(failed=tuple(left), unsupported=True)
                 _stop_parents(state, broker, portfolio_id, halt)
+                if not summary.unsupported:
+                    # a send in flight during the press: wait for it, sweep again
+                    summary = sweep_after_sends(
+                        broker,
+                        state,
+                        summary,
+                        portfolio_id=portfolio_id,
+                        openings_only=reduce_only,
+                        global_fallback=fallback,
+                        on_start=trail.start,
+                        on_result=on_result,
+                    )
+                    # a parent that send started while the press waited
+                    _stop_parents(state, broker, portfolio_id, halt)
             except Exception as exc:
                 _log.error("kill_switch.cancel_failed", portfolio_id=portfolio_id, error=str(exc))
                 continue
