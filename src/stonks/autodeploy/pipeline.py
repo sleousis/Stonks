@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from stonks.autodeploy.app_client import AppClient, AppRefused, AppUnavailable, BackupFailed
+from stonks.autodeploy.backup_verify import DiskVerifier, Verify
 from stonks.autodeploy.contract import (
     APP_ENV_FILE,
     DEPLOY_HOME_ENV,
@@ -96,6 +97,8 @@ class Deferred:
     sha: str | None = None
     #: The drain was tried and lifted (CD-56): admins are told what still runs.
     drain_tried: bool = False
+    #: The app was asked to exit and did not: admins are always told (CD-19).
+    exit_failed: bool = False
 
     @property
     def hard(self) -> bool:
@@ -255,7 +258,7 @@ class Pipeline:
             result=result,  # type: ignore[arg-type]
             reason=reason,
             backup_id=run.backup_id,
-            from_sha=run.old.sha if run.old else None,
+            from_sha=run.old.sha if run.old and run.old.sha != DEVCHECKOUT_SHA else None,
             kind=run.kind,
             **extra,
         )
@@ -316,6 +319,7 @@ class Pipeline:
         return float(
             s.drain_deadline_seconds
             + s.backup_timeout_seconds
+            + s.backup_verify_timeout_seconds
             + s.exit_wait_seconds
             + s.db_init_timeout_seconds
             + s.health_timeout_seconds
@@ -610,6 +614,7 @@ class Pipeline:
                         timeout_s=s.backup_timeout_seconds,
                         stall_s=s.backup_stall_seconds,
                         on_wait=lambda: self._phase("backing_up", run),
+                        verify=self._disk_verifier(),
                     )
                 except BackupFailed as exc:
                     self.swapper.undrain("the backup before the update failed")
@@ -644,6 +649,7 @@ class Pipeline:
                     exited.reason or "the app did not exit",
                     run.ref.sha,
                     drain_tried=True,
+                    exit_failed=True,
                 )
             exit_at = exited.requested_at or self.clock.now()
         else:
@@ -912,7 +918,11 @@ class Pipeline:
             return Done(self._record(run, "failed_down", reason, migrations_applied=True))
         previous = run.old if run.kind != "restart" else None
         if previous is not None and previous.sha == DEVCHECKOUT_SHA:
-            previous = None  # the dev checkout is never a rollback target (finding 5)
+            # Only a cutover comes from the dev checkout: it is the way back
+            # until the first release passed this gate, and never after (CD-36).
+            if self.swapper.runner.has_original():
+                return self._back_to_checkout(run, reason)
+            previous = None
         if previous is None or previous.sha == release.sha:
             self._step(run, "failed_down", reason=reason)
             self._notice(
@@ -951,6 +961,23 @@ class Pipeline:
         extra = f"The deployer tries the previous version again in {minutes} minutes."
         self._notice(run, "failed", text, extra=extra, critical=True)
         return Done(self._record(run, "failed_down", text))
+
+    def _back_to_checkout(self, run: _Run, reason: str) -> Done:
+        """The first release failed: the dev checkout's own task runs again
+        and the cutover can be tried again."""
+        self._phase("rolling_back", run)
+        self._step(run, "rollback", previous=DEVCHECKOUT_SHA)
+        back = self.rollback.to_checkout(run.deploy_id)
+        if not back.ok:
+            self._step(run, "rollback", "fail", reason=back.reason)
+            text = f"{reason}. The dev checkout did not start again either: {back.reason}"
+            extra = "On the PC: deploy\\pc\\uninstall.ps1 -RestoreAppTask, then start the task."
+            self._notice(run, "failed", text, extra=extra, critical=True)
+            return Done(self._record(run, "failed_down", text))
+        self._step(run, "rollback", "end")
+        text = f"{reason}; the dev checkout runs again"
+        self._notice(run, "rolled_back", reason, extra="The dev checkout runs again.")
+        return Done(self._record(run, "rolled_back", text))
 
     def _retry_wait(self, attempts: int) -> timedelta:
         return retry_wait(
@@ -1026,7 +1053,8 @@ class Pipeline:
         """Install the first release while the app is stopped: the dev
         checkout ran a version without the drain, so the owner stopped it
         by hand after pausing the backfill. Build, rehearse, an offline
-        backup, switch, start, gate. Refused while the app answers."""
+        backup, switch, start, gate. Refused while the app answers. Until
+        the gate passes the dev checkout is the way back (CD-36)."""
         if self.app.health() or not self.swapper.port_free():
             label = "The app still runs; pause the backfill and stop it first (docs/deploy.md)."
             return Deferred([Blocker(kind="app_unavailable", label=label, hard=True)], label, sha)
@@ -1090,7 +1118,20 @@ class Pipeline:
             new = release.model_copy(
                 update={"since": self.clock.now(), "await_release": run.deploy_id}
             )
-            self._step(run, "swap", "start", intent=new.model_dump(mode="json"), old=None)
+            # What the stores held before, so the gate knows whether this
+            # release changed them. Unreadable stores count as changed.
+            run.old = ReleasePointer(
+                sha=DEVCHECKOUT_SHA, path="", migrations=stored or Migrations()
+            )
+            launcher = self.swapper.launcher()  # left by an earlier try
+            baseline = launcher.start_count if launcher else None
+            self._step(
+                run,
+                "swap",
+                "start",
+                intent=new.model_dump(mode="json"),
+                old=run.old.model_dump(mode="json"),
+            )
             self.swapper.pointers.switch(new, None)
             write_app_env(self.home, self.s)
             self.swapper.stop_off()
@@ -1102,12 +1143,12 @@ class Pipeline:
                 release=new.model_dump(mode="json"),
                 backup_id=backup_id,
                 exit_at=exit_at.isoformat(),
-                baseline=None,
+                baseline=baseline,
             )
             self.swapper.hold_off()
             self.swapper.start_if_needed()
             run.exit_at = exit_at
-            return self._after_swap(run, release, _Switch(backup_id, exit_at, None))
+            return self._after_swap(run, release, _Switch(backup_id, exit_at, baseline))
 
         return self._locked(run, body)
 
@@ -1160,20 +1201,53 @@ class Pipeline:
         except (ValueError, KeyError, TypeError, IndexError):
             return None
 
+    def _cli_env(self) -> dict[str, str]:
+        """The app's environment, for a release's own ``stonks`` CLI."""
+        from stonks.autodeploy.settings import read_env_file
+
+        return {
+            **os.environ,
+            **read_env_file(self.s.env_file),
+            **self.s.app_env,
+            "STONKS_DATA_DIR": str(self.s.data_dir),
+        }
+
+    def _disk_verifier(self) -> Verify:
+        """The running release's own ``stonks backup verify``, for an app that
+        cannot verify a large backup within one request (CD-18). Built only
+        when it is needed."""
+
+        def verify(backup_id: str, keep_drained: Callable[[], None]) -> None:
+            from stonks.autodeploy.rehearsal import venv_exe
+
+            current = self.swapper.pointers.current()
+            if current is None:
+                raise BackupFailed(f"no current release to check backup {backup_id} with")
+            release = Path(current.path)
+            try:
+                env = self._cli_env()
+            except OSError as exc:
+                raise BackupFailed(f"the env file cannot be read: {exc}") from None
+            DiskVerifier(
+                self.builder.shell,
+                self.clock,
+                stonks=venv_exe(release, "stonks"),
+                cwd=release,
+                env=env,
+                log=self.home / "logs" / "backup-verify.log",
+                timeout_s=self.s.backup_verify_timeout_seconds,
+            )(backup_id, keep_drained)
+
+        return verify
+
     def offline_backup(self, release: Path) -> str:
         """``stonks backup backup`` then ``verify`` with the release's own CLI,
         while the app is stopped (it holds the lake when it runs)."""
         import re
 
         from stonks.autodeploy.rehearsal import venv_exe
-        from stonks.autodeploy.settings import read_env_file
 
-        env = {
-            **os.environ,
-            **read_env_file(self.s.env_file),
-            **self.s.app_env,
-            "STONKS_DATA_DIR": str(self.s.data_dir),
-        }
+        env = self._cli_env()
         stonks = str(venv_exe(release, "stonks"))
         shell = self.builder.shell
         made = shell.run(

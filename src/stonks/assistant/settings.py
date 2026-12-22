@@ -73,6 +73,17 @@ def _default_models() -> list[AssistantModelSpec]:
             cutoff=None,  # Qwen states no official cutoff
             hint="Lighter on the GPU and writes faster once it starts",
         ),
+        AssistantModelSpec(
+            id="qwen4",
+            label="Qwen4 35B-A3B",
+            # Strata's Compact pack, a mixture of experts model
+            # (docs/operations.md#strata); Ollama does not serve it
+            model="qwen4-35b-a3b-compact",
+            supports_thinking=True,
+            supports_vision=False,  # Strata can read pictures with --vision on
+            cutoff=None,  # Qwen states no official cutoff
+            hint="Mixture of experts on Strata, best with thinking on",
+        ),
     ]
 
 
@@ -173,6 +184,11 @@ class ModelSlotSettings(BaseModel):
     pause_minutes: float = Field(default=10.0, ge=0, le=24 * 60)
     #: Wait after unloading everything on out of memory, before the default loads.
     oom_settle_seconds: float = Field(default=10.0, ge=0, le=600)
+    #: A load out of memory while other programs hold at least this much GPU
+    #: memory is "the GPU is busy with another program" (CHAT-FAIL-22).
+    gpu_busy_mb: int = Field(default=1536, ge=0, le=1_000_000)
+    #: Then no load is tried for this long, and the chat counts down to it.
+    gpu_busy_retry_seconds: float = Field(default=60.0, ge=0, le=3600)
     #: Read ``/api/ps`` again before a turn when the last read is older,
     #: since Ollama unloads an idle model by itself (OLLAMA_KEEP_ALIVE).
     refresh_after_seconds: float = Field(default=30.0, ge=0, le=3600)
@@ -341,8 +357,9 @@ class AssistantConfig(BaseModel):
     vision: Capability = "auto"
     tools: Capability = "auto"
     thinking: Capability = "auto"
-    #: Older Ollama servers parse tool calls of new models badly.
-    min_ollama_version: str = "0.12.6"
+    #: Older Ollama servers parse tool calls of new models badly (CHAT-PERF-7):
+    #: 0.32.1 carries the Qwen3.5 (0.17.6) and Gemma 4 tool-call fixes.
+    min_ollama_version: str = "0.32.1"
     #: Messages waiting per conversation.
     queue_cap: int = Field(default=10, ge=1, le=100)
     #: Event streams one person may hold open.
@@ -449,6 +466,11 @@ class AssistantConfig(BaseModel):
             return min(32768, self.max_tokens + self.reasoning_budget)
         return self.max_tokens
 
+    def reserve_tokens(self, thinking: bool) -> int:
+        """Context kept free for the model's reply (CHAT-MEM-2): the answer's
+        room plus, with thinking on, the reasoning budget (CHAT-PERF-5)."""
+        return self.max_tokens + (self.reasoning_budget if thinking else 0)
+
     def cutoff_for(self, model_id: str | None = None) -> date | None:
         """The training cutoff the research loop uses for a model.
         ``[assistant.research] model_cutoff``, when set, is the default
@@ -488,8 +510,10 @@ class AssistantConfig(BaseModel):
         return self.timeout_seconds or self.turn_deadline_seconds
 
     def profile(self, thinking: bool) -> SamplingProfile:
-        """Sampling for the configured model, thinking on or off."""
-        family = self.model.split(":", 1)[0]
+        """Sampling for the configured model, thinking on or off, by the
+        family of the name the server serves (a catalog id like ``qwen``
+        finds the ``qwen3.5`` profile too, CHAT-PERF-9)."""
+        family = self.model_name.split(":", 1)[0]
         prof = self.profiles.get(family)
         if prof is None:
             return SamplingProfile(temperature=self.temperature)

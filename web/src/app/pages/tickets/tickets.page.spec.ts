@@ -234,6 +234,34 @@ describe('TicketsPage', () => {
     expect(el.querySelector('app-permission-note')).not.toBeNull();
   });
 
+  it('lists tickets shared with you read only, and counts none as waiting (REQ-EXEC-TKT-18)', async () => {
+    const theirs = { shared_by: 'Alex', shared_currency: 'EUR', portfolio_name: 'Their book' };
+    const el = await render([
+      ticket({ ...theirs, id: 'tkt_s1' }),
+      ticket({ ...theirs, id: 'tkt_s2', ticker: 'OLD.US', status: 'rejected', hold: null }),
+    ]);
+    expect(el.textContent).toContain('Nothing waits for you');
+    const shared = el.querySelector('app-shared-tickets')!;
+    expect(shared.textContent).toContain('Shared with you');
+    expect(shared.textContent).toContain('AAPL.US');
+    expect(shared.textContent).toContain('€1,000');
+    expect(shared.textContent).toContain('Waiting for its owner');
+    expect(shared.textContent).not.toContain('OLD.US');
+    expect(button(el, 'Approve')).toBeUndefined();
+    expect(button(el, 'Reject')).toBeUndefined();
+    expect(TestBed.inject(TicketCountService).waiting()).toBe(0);
+
+    [...el.querySelectorAll<HTMLElement>('[role=tab]')]
+      .find((b) => b.textContent?.includes('History'))!
+      .click();
+    fixture.detectChanges();
+    const past = el.querySelector('app-shared-tickets')!;
+    expect(past.textContent).toContain('OLD.US');
+    expect(past.textContent).toContain('Rejected. Nothing was sent.');
+    expect(past.textContent).not.toContain('by you');
+    expect(el.textContent).toContain('No tickets yet');
+  });
+
   it('says so when nothing waits', async () => {
     const el = await render([ticket({ status: 'filled', hold: null })]);
     expect(el.textContent).toContain('Nothing waits for you');
@@ -456,5 +484,50 @@ describe('TicketsPage', () => {
     expect(el.querySelector('[role="tabpanel"]')!.getAttribute('aria-labelledby')).toBe(
       'approvals-tab-history',
     );
+  });
+
+  it('shows when, how and why you decided, for as far back as you ask (REQ-UX-AUDIT-3)', async () => {
+    const day = 24 * 3600 * 1000;
+    const ago = (days: number) => new Date(Date.now() - days * day).toISOString();
+    const el = await render([
+      ticket({
+        id: 'tkt_new',
+        status: 'filled',
+        decided_by: 'user:u',
+        decided_at: ago(5),
+        decided_with: 'code',
+        decision_reason: 'fits the plan',
+      }),
+      ticket({
+        id: 'tkt_old',
+        ticker: 'MSFT.US',
+        status: 'rejected',
+        decided_by: 'user:u',
+        decided_at: ago(800),
+        decision_reason: 'too late',
+      }),
+    ]);
+    button(el, 'History').click();
+    fixture.detectChanges();
+    const rows = () => [...el.querySelectorAll('tbody tr')].map((r) => r.textContent!);
+    // Everything shows at first: nothing is ever deleted.
+    expect(rows().some((r) => r.includes('AAPL.US') && r.includes('With a fresh code'))).toBe(true);
+    expect(rows().some((r) => r.includes('fits the plan'))).toBe(true);
+    expect(rows().some((r) => r.includes('MSFT.US') && r.includes('too late'))).toBe(true);
+    [...el.querySelectorAll<HTMLButtonElement>('.history-range [role="radio"]')]
+      .find((b) => b.textContent!.trim() === '90 days')!
+      .click();
+    fixture.detectChanges();
+    await tick();
+    fixture.detectChanges();
+    expect(rows().some((r) => r.includes('MSFT.US'))).toBe(false);
+    expect(rows().some((r) => r.includes('AAPL.US'))).toBe(true);
+  });
+
+  it('says No access for a ticket that is not among yours (REQ-UX-NAV-13)', async () => {
+    linkTo('tkt_other');
+    const el = await render([ticket()]);
+    expect(el.textContent).toContain('No access');
+    expect(el.textContent).not.toContain('AAPL.US');
   });
 });

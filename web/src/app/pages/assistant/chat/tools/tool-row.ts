@@ -174,10 +174,10 @@ export function finishedDuration(row: ToolRow): number | null {
     @if (open()) {
       <div class="details" [id]="'tool-' + row().id">
         <p class="dlabel">{{ 'Arguments' | t }}</p>
-        <app-code-block lang="json" [text]="args()" [closed]="true" />
+        <app-code-block language="json" [text]="args()" [closed]="true" />
         @if (row().result !== null || full() !== null) {
           <p class="dlabel">{{ 'Result' | t }}</p>
-          <app-code-block lang="json" [text]="full() ?? result_()" [closed]="true" />
+          <app-code-block language="json" [text]="full() ?? result_()" [closed]="true" />
           @if (row().meta?.trimmed; as t) {
             @if (full() === null) {
               <p class="trim">

@@ -19,7 +19,6 @@ const SCRIPTS: Record<Exclude<CaptchaProvider, 'none'>, { src: string; global: s
     src: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit',
     global: 'turnstile',
   },
-  hcaptcha: { src: 'https://js.hcaptcha.com/1/api.js?render=explicit', global: 'hcaptcha' },
 };
 
 interface CaptchaApi {
@@ -30,7 +29,7 @@ interface CaptchaApi {
 /**
  * The person check, shown only when an admin turned a provider on
  * (`accounts.signup.captcha`, off by default). Emits the provider's token,
- * or null when it expires. Both providers take the same render options.
+ * or null when it expires. Only providers that show no puzzle (REQ-QUAL-A11Y-7).
  */
 @Component({
   selector: 'app-captcha-widget',

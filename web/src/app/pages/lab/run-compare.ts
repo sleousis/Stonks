@@ -67,7 +67,9 @@ function testRows(a: LedgerRunDetail, b: LedgerRunDetail): CompareRow[] {
   const result = (run: LedgerRunDetail, id: string) => {
     if (!run.outcome) return '';
     const report = reports(run).find((r) => r.test_id === id);
-    return report ? (report.passed ? t('Passed') : t('Failed')) : t('Not run');
+    if (!report) return t('Not run');
+    if (report.not_needed) return t('Not needed');
+    return report.passed ? t('Passed') : t('Failed');
   };
   return ids.map((id) => ({
     label: testLabel(id),

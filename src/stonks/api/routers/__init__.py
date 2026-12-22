@@ -6,7 +6,9 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from stonks.api.routers import (
+    access_requests,
     account,
+    alert_triggers,
     alerts,
     assistant,
     assistant_chat,
@@ -37,6 +39,7 @@ from stonks.api.routers import (
     insights,
     jobs,
     journal,
+    key_locations,
     lab,
     lab_verify,
     lab_worker,
@@ -119,6 +122,7 @@ API_ROUTERS: list[APIRouter] = [
     console_events.router,
     first_screen.router,
     controls_review.router,
+    key_locations.router,
     data_rules.router,
     symbol_changes.router,
     reconcile.router,
@@ -132,6 +136,7 @@ API_ROUTERS: list[APIRouter] = [
     health.report_router,
     brokers.router,
     alerts.router,
+    alert_triggers.router,
     connections.router,
     notifications.push_router,
     notifications.router,
@@ -176,6 +181,7 @@ TOKEN_ROUTERS: list[APIRouter] = [
     account.router,
     audit.router,
     people.router,
+    access_requests.router,
     requests.router,
 ]
 

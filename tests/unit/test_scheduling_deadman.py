@@ -2,20 +2,28 @@
 
 from __future__ import annotations
 
+import threading
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
 import requests
 
 from stonks.notify import Notification, Notifier
+from stonks.scheduling.config import SchedulerConfig, alive_ping_url
 from stonks.scheduling.deadman import (
+    AlivePing,
     DeadlineWatchdog,
     HttpPinger,
+    Pinger,
+    alive_pings,
     missed_deadlines,
+    ping_rid,
     ping_target,
 )
 from stonks.scheduling.jobs import JobSpec
 from stonks.scheduling.runs import RunStore
+from stonks.scheduling.scheduler import Scheduler
 from stonks.scheduling.triggers import SessionTrigger
 
 SECRET = "https://hc-ping.example/0f3c-secret-uuid"
@@ -65,8 +73,86 @@ def test_ping_targets_follow_healthchecks_convention():
 
 def test_http_pinger_posts_with_run_id():
     session = _Session()
-    HttpPinger(timeout_seconds=3, session=session).ping(SECRET, "fail", run_id="r1", body="boom")
-    assert session.calls == [(f"{SECRET}/fail", {"rid": "r1"}, b"boom", 3)]
+    run_id = "srun_0123456789abcdef0123456789abcdef"
+    HttpPinger(timeout_seconds=3, session=session).ping(SECRET, "fail", run_id=run_id, body="boom")
+    rid = "01234567-89ab-cdef-0123-456789abcdef"
+    assert session.calls == [(f"{SECRET}/fail", {"rid": rid}, b"boom", 3)]
+
+
+def test_every_run_id_reaches_the_monitor_as_a_uuid():
+    """healthchecks.io answers 400 to a ``rid`` that is no UUID, and the
+    ping is lost. The same run keeps the same one, so start and finish pair."""
+    assert str(uuid.UUID(ping_rid("r1"))) == ping_rid("r1")
+    assert ping_rid("r1") != ping_rid("r2")
+
+
+def test_a_ping_without_a_run_sends_no_rid():
+    session = _Session()
+    HttpPinger(session=session).ping(SECRET, "success", run_id="")
+    assert session.calls[0][1] == {}
+
+
+# ---- the scheduler's own ping (REQ-OPS-HLT-10) ----------------------------------------
+
+
+class _Pings(Pinger):
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str]] = []
+
+    def _send(self, url, event, *, run_id, body):
+        self.sent.append((url, event))
+
+
+def test_a_living_scheduler_pings_every_few_minutes():
+    pings = _Pings()
+    alive = AlivePing(SECRET, pings, every=timedelta(minutes=5))
+    start = _utc(2026, 12, 14, 12, 0)
+    for minute in range(11):
+        alive.check(start + timedelta(minutes=minute))
+    assert pings.sent == [(SECRET, "success")] * 3  # 12:00, 12:05, 12:10
+
+
+def test_the_ping_url_comes_from_the_environment():
+    config = SchedulerConfig()
+    assert alive_ping_url(config, {}) is None
+    assert alive_ping_url(config, {"HC_PING_SCHEDULER": "  "}) is None
+    assert alive_ping_url(config, {"HC_PING_SCHEDULER": SECRET}) == SECRET
+    own = SchedulerConfig(alive_ping_url=SECRET, alive_ping_url_env=None)
+    assert alive_ping_url(own, {}) == SECRET
+    assert SECRET not in repr(own)
+    assert alive_pings(config, _Pings(), {}) == []
+    assert len(alive_pings(config, _Pings(), {"HC_PING_SCHEDULER": SECRET})) == 1
+
+
+def test_the_running_scheduler_pings_and_a_stopped_one_does_not(tmp_path):
+    """The pings come from the thread that writes the heartbeat, so they end
+    with the scheduler and the outside check notices."""
+    store = RunStore(tmp_path / "s.sqlite")
+    store.migrate()
+    pings = _Pings()
+    sent = threading.Event()
+
+    class Alive(AlivePing):
+        def check(self, now):
+            super().check(now)
+            sent.set()
+
+    scheduler = Scheduler(
+        [], store, settings=None, notifier=Recorder(), config=SchedulerConfig(watchdog_seconds=0.01)
+    )
+    dog = DeadlineWatchdog(
+        [], store, Recorder(), extra_checks=[Alive(SECRET, pings, every=timedelta(0))]
+    )
+    thread = threading.Thread(target=scheduler.run_forever, kwargs={"watchdog": dog}, daemon=True)
+    thread.start()
+    assert sent.wait(20)
+    scheduler.request_stop()
+    thread.join(20)
+    assert not thread.is_alive()
+    count = len(pings.sent)
+    assert count >= 1
+    assert not threading.Event().wait(0.1)
+    assert len(pings.sent) == count
 
 
 @pytest.mark.parametrize(

@@ -4,7 +4,7 @@
  * console only draws them. A payload that does not match falls back to the
  * event's markdown, so a widget is never blank (CHAT-GENUI-3).
  */
-import type { JobStatus } from '../../../../api/models';
+import type { JobStatus, LabRunView } from '../../../../api/models';
 
 export type Cell = string | number | null;
 
@@ -36,6 +36,8 @@ export interface PnlData {
 
 export interface RunCardData {
   jobId?: string | null;
+  /** The job kind (`lab_run`, `backtest`): a finished lab run loads its verdict. */
+  kind?: string | null;
   runId?: string | null;
   strategy: string;
   status: JobStatus;
@@ -113,6 +115,25 @@ export function asRunCard(v: unknown): RunCardData | null {
   if (!isObj(v) || typeof v['strategy'] !== 'string' || typeof v['status'] !== 'string')
     return null;
   return v as unknown as RunCardData;
+}
+
+/**
+ * The verdict facts of a finished lab run, read from its stored result
+ * (CHAT-GENUI-13): survival verdict, deflated Sharpe, PBO, trial count.
+ */
+export function labFacts(r: LabRunView): Partial<RunCardData> {
+  const metric = (test: string, key: string): number | null => {
+    const v = r.survival_reports.find((s) => s.test_id === test)?.metrics[key];
+    return typeof v === 'number' && Number.isFinite(v) ? v : null;
+  };
+  return {
+    verdict: r.verdict === 'pass' ? 'passed' : 'failed',
+    deflatedSharpe: metric('deflated_sharpe', 'dsr'),
+    pbo: metric('pbo', 'pbo'),
+    trials: r.n_trials_run ?? null,
+    bestObjective: r.best_score,
+    runId: r.run_id || null,
+  };
 }
 
 export function asEmpty(v: unknown): EmptyData | null {
