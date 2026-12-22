@@ -256,6 +256,7 @@ def test_local_backend_runs_in_this_process(paid, vendor, monkeypatch):
     assert _aaa_days(paid) == 3
 
 
+@pytest.mark.usefixtures("no_trading_due")
 def test_a_topup_parks_after_its_batch_and_goes_on_after_the_restart(paid, vendor, monkeypatch):
     """REQ-OPS-CD-48: the counts of both parts add up and no unit runs twice."""
     _daily_done(paid, vendor)

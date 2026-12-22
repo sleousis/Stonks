@@ -104,6 +104,7 @@ from stonks.assistant.chat_store import (
     MessageRow,
     TurnBusy,
     now_iso,
+    path_to,
 )
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.model import ChatModel
@@ -870,8 +871,28 @@ class AssistantChatService(
         limit: int,
         focus_message_id: int | None,
     ) -> ConversationDetailView:
+        # CHAT-PERF-10: a dozen small reads, on one connection.
+        with self._ctx.one_state():
+            return self._detail(
+                principal,
+                conversation_id,
+                before_id=before_id,
+                limit=limit,
+                focus_message_id=focus_message_id,
+            )
+
+    def _detail(
+        self,
+        principal: Principal,
+        conversation_id: str,
+        *,
+        before_id: int | None,
+        limit: int,
+        focus_message_id: int | None,
+    ) -> ConversationDetailView:
         conv = self._owned(principal, conversation_id, live=False)
-        path = self.store.path(conv.id, conv.active_leaf_id)
+        all_messages = self.store.all_messages(conv.id)
+        path = path_to(all_messages, conv.active_leaf_id)
         ids = [m.id for m in path]
         if before_id is not None:
             end = next((i for i, mid in enumerate(ids) if mid >= before_id), len(ids))
@@ -883,7 +904,6 @@ class AssistantChatService(
             end = len(ids)
             start = max(0, end - limit)
         page = path[start:end]
-        all_messages = self.store.all_messages(conv.id)
         wrote = self._wrote_by_message(conv.id, all_messages)
         snap = self.store.running_snapshot(conv.id)
         running = snap.turn
@@ -924,10 +944,10 @@ class AssistantChatService(
     def away(self, principal: Principal, conversation_id: str) -> WhileAwayView | None:
         """What happened since you last saw this chat (CHAT-FAIL-25): read
         when a hidden tab is shown again, before it marks the chat seen."""
-        conv = self._owned(principal, conversation_id, live=False)
-        return self._while_away(
-            conv, self.store.path(conv.id, conv.active_leaf_id), self.store.all_messages(conv.id)
-        )
+        with self._ctx.one_state():
+            conv = self._owned(principal, conversation_id, live=False)
+            messages = self.store.all_messages(conv.id)
+            return self._while_away(conv, path_to(messages, conv.active_leaf_id), messages)
 
     def _while_away(
         self, conv: ConversationRow, path: list[MessageRow], all_messages: list[MessageRow]
