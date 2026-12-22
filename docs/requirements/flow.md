@@ -338,7 +338,7 @@ These were rows in the first draft. Each needs a real need and a design before i
 
 - Placing orders, choosing brokers or changing risk limits from a block.
 - A general programming tool: loops, variables, web calls or files inside a flow.
-- Live editing by several people at once, public galleries and rankings of flows.
+- Live editing by several people at once, public galleries and rankings of flows by return. The library inside this install, ordered by evidence, is in [lead.md](lead.md) (LEAD5).
 - Options in production, and automatic search that invents strategies without a person.
 - The lockbox on factor tear sheets outside the Studio. No lockbox check was found there, which belongs to [univ.md](univ.md) and [lab.md](lab.md).
 - The lab's tests and presets ([lab.md](lab.md)) apart from REQ-FLOW-HONEST-4 and REQ-FLOW-HONEST-17, the code editor ([strat.md](strat.md) section 4) and the rest of the assistant ([assistant-chat.md](assistant-chat.md)).

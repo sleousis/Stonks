@@ -443,6 +443,72 @@ def can_remember(name: str) -> bool:
 #: Tools whose results name instruments a draft may use.
 RESOLVERS: frozenset[str] = frozenset({"search_instruments"})
 
+
+def instrument_ids(result: Any) -> set[str]:
+    """Every instrument id (an ``id`` or ``ticker`` field) in a tool result,
+    upper case."""
+    found: set[str] = set()
+    stack: list[Any] = [result]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, dict):
+            for key in ("id", "ticker"):
+                value = item.get(key)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+                if isinstance(value, str):
+                    found.add(value.upper())
+            stack.extend(item.values())  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+        elif isinstance(item, list):
+            stack.extend(item)  # pyright: ignore[reportUnknownArgumentType]
+    return found
+
+
+#: Asking for a change in the person's own message (CHAT-SAFE-5). The server
+#: reads it before the first model call, so text a tool returns later can
+#: never turn writes back on. A trade word alone is not enough: "should I
+#: sell AAA?" and "short interest" are plain news questions, so the verb must
+#: stand where a request stands. Anything unclear (another language too)
+#: keeps writes locked, and the refusal says how to ask.
+_CHANGE = (
+    r"(?:buy|sell|short|draft|place|trade|purchase|create|add|set(?: ?up)?|start|run|launch"
+    r"|backtest|save|alert|delete|remove|stop trading"
+    r"|(?:make|prepare|suggest|open)(?: me)?(?: an?| the| my)? (?:draft|order|alert|buy|sell|trade)"
+    r"|(?:engage|use|turn on) the kill switch)\b"
+)
+#: The same words as a noun or in a set phrase ("short interest", "buy or sell").
+_NO_REQUEST = (
+    r"(?!\s*[-/,]|\s+(?:or|off|side|interest|squeeze|term|ratings?|signals?|pressure|news|ideas?"
+    r"|war|with|me through|and (?:buy|sell|hold))\b)"
+)
+#: What a change acts on, needed after "and", "then" or a comma: "and sell AAA".
+_OBJECT = (
+    r"(?=\s+(?:me |up )?(?:an?|the|my|our|some|more|it|them|this|that|these|those|all|half|another"
+    r"|one|two|three|four|five|six|ten)\b|\s+[$\u20ac\u00a3]?\d|\s+(?-i:[A-Z]))"
+)
+_CAN_YOU = r"\b(?:(?:can|could|would|will) (?:you|we)|please)(?: please| also| then| now){0,2}\s+"
+#: A question asks for a change only as "can you ..." or "please ...".
+_ASKS_IN_QUESTION = re.compile(_CAN_YOU + _CHANGE + _NO_REQUEST, re.IGNORECASE)
+_ASKS = re.compile(
+    r"(?:^\W*(?:(?:ok|okay|yes|now|then|and|also|so|first|next|please|just|hi|hello)\W+){0,4}"
+    rf"|{_CAN_YOU}"
+    r"|\b(?:(?:i|we)(?:'d| would)? (?:want|like|need|wish|plan)(?: you)? to|let'?s|let us|help me"
+    r"|go ahead and)\s+)"
+    rf"{_CHANGE}{_NO_REQUEST}"
+    rf"|(?:[,;]|(?<!buy )(?<!sell )\b(?:and|then|also))\s+{_CHANGE}{_NO_REQUEST}{_OBJECT}",
+    re.IGNORECASE,
+)
+
+
+def write_intent(text: str) -> bool:
+    """Whether the person's own message asks for a change (a deterministic
+    check of the words, never the model's reading)."""
+    plain = (text or "").replace("\u2019", "'")
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", plain):
+        asks = _ASKS_IN_QUESTION if sentence.rstrip().endswith("?") else _ASKS
+        if asks.search(sentence):
+            return True
+    return False
+
+
 LIST_CATEGORIES = "list_tool_categories"
 ENABLE_CATEGORY = "enable_tool_category"
 UPDATE_PLAN = "update_plan"
