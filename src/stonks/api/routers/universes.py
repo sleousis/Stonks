@@ -230,7 +230,7 @@ def get_members(
 def get_coverage(
     universe_id: str, services: ServicesDep, principal: OptionalPrincipalDep
 ) -> UniverseCoverage:
-    """Members per year (on 30 June) against today's count, with a warning
+    """Members per year (on 30 June, and today) against today's count, with a warning
     when the history thins out going back (REQ-UNIV-SET-20)."""
     return services.universes.coverage(universe_id, principal)
 

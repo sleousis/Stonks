@@ -84,7 +84,7 @@ A universe is out of date (`stale` on the API) when two NYSE session closes have
 
 ### Members per year
 
-`GET /api/universes/{id}/coverage` (MCP `get_universe_coverage`, CLI `stonks universe coverage`, the page's Members per year section) counts the members on 30 June of each year, from the first dated change to today, against today's count. A year under 90 percent of today is thin, and a warning says so: a history that names fewer members going back favours the names that survived (P14). For example, EODHD named 476 S&P 500 members on 2020-06-01 and 304 on 2010-06-01.
+`GET /api/universes/{id}/coverage` (MCP `get_universe_coverage`, CLI `stonks universe coverage`, the page's Members per year section) counts the members on 30 June of each past year since the first dated change, and today, against the count today. A year under 90 percent of today is thin, and a warning says so: a history that names fewer members going back favours the names that survived (P14). For example, EODHD named 476 S&P 500 members on 2020-06-01 and 304 on 2010-06-01.
 
 ### Dates
 

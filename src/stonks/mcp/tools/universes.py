@@ -124,7 +124,7 @@ def register(t: ToolContext) -> None:
 
     @server.tool(annotations=READ)
     async def get_universe_coverage(universe_id: UniverseId) -> dict[str, Any]:
-        """Members per year (on 30 June) against today's count. ``warning``
+        """Members per year (on 30 June, and today) against today's count. ``warning``
         says when the history thins out going back, so backtests over those
         years may favour the names that survived."""
         return await t.get(f"/api/universes/{seg(universe_id)}/coverage")

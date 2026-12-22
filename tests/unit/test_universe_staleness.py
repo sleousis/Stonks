@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
+from stonks.app.universes import coverage_days, coverage_of
 from stonks.scheduling.calendar import get_calendar
 from stonks.universes.staleness import closes_between, universe_staleness
 
@@ -57,3 +58,16 @@ def test_without_a_calendar_weekdays_stand_in():
 def test_naive_times_count_as_utc():
     naive = datetime(2026, 3, 6, 21, 30)
     assert closes_between(NYSE, naive, datetime(2026, 3, 9, 22, 0)) == 1
+
+
+def test_the_count_years_are_compared_with_is_todays_also_after_june():
+    """REQ-UNIV-SET-20: a list that started in autumn has members today,
+    even though it had none on 30 June."""
+    today = date(2026, 12, 22)
+    assert coverage_days(date(2024, 1, 2), today) == [date(2024, 6, 30), date(2025, 6, 30), today]
+    assert coverage_days(None, today) == [today]
+    assert coverage_days(date(2026, 9, 1), today) == [today]
+    # a history that starts after 30 June has no count for that year
+    assert coverage_days(date(2025, 9, 1), today) == [today]
+    report = coverage_of("u", {date(2025, 6, 30): 6, today: 10})
+    assert report.expected == 10 and report.thin_until == 2025

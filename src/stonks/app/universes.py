@@ -324,12 +324,15 @@ def _view(
 
 
 def coverage_days(first: date | None, today_: date) -> list[date]:
-    """The day counted per year: 30 June of every year from ``first`` (the
-    earliest dated change) to this year, today in this year when 30 June
-    is still ahead."""
-    start = first.year if first is not None else today_.year
+    """The day counted per year: 30 June of every past year from ``first``
+    (the earliest dated change), then today, the count the others are
+    compared with. A history that starts after 30 June of its first year
+    has no count for that year."""
+    start = today_.year
+    if first is not None:
+        start = first.year if first <= date(first.year, 6, 30) else first.year + 1
     start = max(start, today_.year - MAX_COVERAGE_YEARS + 1)
-    return [min(date(y, 6, 30), today_) for y in range(start, today_.year + 1)]
+    return [*(date(y, 6, 30) for y in range(start, today_.year)), today_]
 
 
 def coverage_of(universe_id: str, counts: dict[date, int]) -> UniverseCoverage:
