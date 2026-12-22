@@ -157,6 +157,10 @@ export class LiveRecordCard {
   private readonly live = inject(LiveService);
 
   readonly portfolioId = input.required<string>();
+  /** The portfolio's name, for a page that shows the records of several. */
+  readonly bookName = input<string | null>(null);
+
+  protected readonly titleId = computed(() => `record-title-${this.portfolioId()}`);
 
   protected readonly view = resource({
     params: () => ({ id: this.portfolioId() }),

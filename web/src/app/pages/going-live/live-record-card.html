@@ -1,6 +1,12 @@
-<section class="panel" aria-labelledby="real-money-record-title">
+<section class="panel" [attr.aria-labelledby]="titleId()">
   <div class="panel-head">
-    <h2 id="real-money-record-title">{{ 'Real money record' | t }}</h2>
+    <h2 [id]="titleId()">
+      @if (bookName(); as name) {
+        {{ 'Real money record, {name}' | t: { name } }}
+      } @else {
+        {{ 'Real money record' | t }}
+      }
+    </h2>
     @if (view.hasValue() && view.value().first_day) {
       <app-status-pill
         [status]="view.value().phrase"

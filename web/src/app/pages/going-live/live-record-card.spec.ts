@@ -181,4 +181,19 @@ describe('LiveRecordCard', () => {
       '300 days, past the 260 needed',
     );
   });
+
+  it('names the portfolio in its heading when a page shows several records', async () => {
+    fixture = TestBed.createComponent(LiveRecordCard);
+    fixture.componentRef.setInput('portfolioId', 'pf_b');
+    fixture.componentRef.setInput('bookName', 'Real');
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/portfolios/pf_b/live/record')).flush(EMPTY);
+    await tick();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const heading = el.querySelector('h2')!;
+    expect(heading.textContent).toContain('Real money record, Real');
+    expect(heading.id).toBe('record-title-pf_b');
+    expect(el.querySelector('section')!.getAttribute('aria-labelledby')).toBe('record-title-pf_b');
+  });
 });
