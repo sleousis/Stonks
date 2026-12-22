@@ -270,8 +270,19 @@ DERIVED_ABOUT: dict[str, str] = {
 }
 
 #: Reads never derived, whatever their annotations say: other people's
-#: details an admin sees (CHAT-MCP-5).
-KEPT_OUT_READS: frozenset[str] = frozenset({"list_signups"})
+#: details an admin sees (CHAT-MCP-5), and a strategy as blocks, which the
+#: assistant reads and changes only from stage 4 of the visual Studio
+#: (docs/design/visual-studio.md).
+KEPT_OUT_READS: frozenset[str] = frozenset(
+    {
+        "list_signups",
+        "get_block_catalogue",
+        "get_flow_schema",
+        "check_flow",
+        "get_draft_flow",
+        "get_strategy_flow",
+    }
+)
 
 #: Order tools: offered only when the envelope turns them on.
 ORDER_TOOLS: frozenset[str] = frozenset({"draft_order", "list_order_drafts"})
@@ -500,6 +511,26 @@ def offered(
     if order_tools:
         names |= ORDER_TOOLS
     return frozenset(names - NEVER)
+
+
+def turn_offer(
+    infos: Mapping[str, Any],
+    *,
+    names: frozenset[str],
+    research_only: bool,
+    allowed: set[str] | frozenset[str] | None,
+    external_seen: bool,
+) -> dict[str, Any]:
+    """The tools one request of a turn offers: the chat's ``names``, writes
+    dropped in research mode, narrowed to the skill's ``allowed`` tools (a
+    skill narrows, never widens, CHAT-SKILL) and to reads once external text
+    was read (CHAT-SAFE-5). The chat service and the runtime evals share it."""
+    out = {n: i for n, i in infos.items() if n in names and (i.read_only or not research_only)}
+    if allowed is not None:
+        out = {n: i for n, i in out.items() if n in allowed}
+    if external_seen:
+        out = {n: i for n, i in out.items() if i.read_only}
+    return out
 
 
 # ---- categories from annotations and toolsets (CHAT-MCP-3, CHAT-MCP-4) --------------

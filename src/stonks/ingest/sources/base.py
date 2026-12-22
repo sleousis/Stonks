@@ -21,7 +21,11 @@ from typing import Any, Protocol
 
 from stonks.core.interval import Interval
 from stonks.ingest.calendar_schemas import DividendEventRow, EarningsEventRow, EconomicEventRow
-from stonks.ingest.filing_schemas import CorporateFilingRow, InstitutionalHoldingRow
+from stonks.ingest.filing_schemas import (
+    CorporateFilingRow,
+    FiledFactRow,
+    InstitutionalHoldingRow,
+)
 from stonks.ingest.metadata_bundle import (
     METADATA_PARTS,
     CompanyData,
@@ -348,6 +352,14 @@ class DataSource(ABC):
             metadata = _keep_parts(self.fetch_metadata(ticker), wanted)
         return CompanyData(metadata=metadata, statements=statements, fund_holdings=holdings)
 
+    def intraday_span_days(self, interval: Interval) -> int | None:
+        """The most calendar days one :meth:`fetch_intraday_bars` request
+        may span at ``interval``, both ends included. Callers split longer
+        ranges into windows of this size. ``None``: no limit (or the source
+        windows on its own)."""
+        del interval
+        return None
+
     def fetch_intraday_bars(
         self,
         ticker: str,
@@ -495,6 +507,14 @@ class DataSource(ABC):
         del since, until
         raise UnsupportedCapabilityError(
             f"{self.source_id} does not serve insider filings ({ticker!r})"
+        )
+
+    def fetch_filed_facts(self, ticker: str) -> Iterable[FiledFactRow]:
+        """Every version of the company's statement figures as filed: the
+        first value and each later correction, with the accession number
+        and ``known_at`` of the filing that reported it (REQ-LEAD-HIST-8)."""
+        raise UnsupportedCapabilityError(
+            f"{self.source_id} does not serve statement figures as filed ({ticker!r})"
         )
 
     def fetch_institutional_holdings(

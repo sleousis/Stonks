@@ -273,6 +273,22 @@ def test_the_first_answer_gets_a_model_title_unless_renamed(app, client, people,
     assert conv["title"] == "Cash overview" and conv["titleSource"] == "auto"
 
 
+def test_a_model_title_is_stored_as_plain_text(app, client, people, model):
+    """CHAT-MSG-12: markdown or HTML in a model title never reaches the list."""
+    alice = people["alice"]
+    model.turns = [Script(text="Here."), Script(text="**Cash** <b>overview</b> [link](x)")]
+    cid = _chat(client, alice["headers"])
+    sent = _send(client, alice["headers"], cid, "cash", "c-00000001").json()
+    _wait(app, sent["turn"]["id"])
+    end = time.monotonic() + 5
+    while time.monotonic() < end:
+        conv = client.get(f"{API}/conversations/{cid}", headers=alice["headers"]).json()
+        if conv["titleSource"] == "auto":
+            break
+        time.sleep(0.05)
+    assert conv["title"] == "Cash overview link" and conv["titleSource"] == "auto"
+
+
 def test_ask_user_question_and_secret_refusal(app, client, people, model):
     alice = people["alice"]
     model.turns = [

@@ -17,7 +17,7 @@ export interface SurvivalTestInfo {
 }
 
 /**
- * Every robustness test the engine runs (24, plus a legacy alias), in the
+ * Every robustness test the engine runs (25, plus a legacy alias), in the
  * order a suite runs them. The server's `stonks.lab.survival.registry`
  * discovers them; `production/golive.py` names them the same way.
  */
@@ -193,6 +193,13 @@ export const SURVIVAL_TESTS: readonly SurvivalTestInfo[] = [
     label: msg('Beats simple forecasts'),
     hint: msg(
       'Guards against a forecasting model with no skill: it must beat simple forecasts, such as tomorrow equals today.',
+    ),
+  },
+  {
+    id: 'lookahead',
+    label: msg('No peeking ahead'),
+    hint: msg(
+      'Guards against a strategy that sees the future: cuts the data at each decision and checks its signals stay the same.',
     ),
   },
   // Legacy alias of `mcpt`, still in stored reports.

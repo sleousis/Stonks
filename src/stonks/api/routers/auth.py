@@ -57,7 +57,6 @@ from stonks.auth import (
 )
 from stonks.auth.principal import Principal
 from stonks.auth.service import TOKEN_MAX_DAYS, SessionListing
-from stonks.mcp.toolsets import toolset_about, unknown_toolsets
 from stonks.quotas.settings import QUOTA_KINDS
 from stonks.signup.legal import legal_text
 from stonks.signup.service import Invite, SignupService
@@ -263,6 +262,10 @@ class TokenCreateRequest(BaseModel):
     def _known_toolsets(cls, value: list[str] | None) -> list[str] | None:
         if value is None:
             return None
+        # Imported here: the tool modules load the MCP SDK, which the API
+        # never needs at start-up (performance plan row 4).
+        from stonks.mcp.toolsets import unknown_toolsets
+
         unknown = unknown_toolsets(value)
         if unknown:
             raise ValueError(f"unknown MCP toolsets: {', '.join(unknown)}")
@@ -1233,6 +1236,8 @@ def create_token(
 def list_toolsets(page: PageDep) -> Page[ToolsetView]:
     """The MCP tool groups a token can be limited to, in the order the MCP
     server registers them. A limited token keeps ``whoami`` too."""
+    from stonks.mcp.toolsets import toolset_about
+
     views = [ToolsetView(name=n, about=a) for n, a in toolset_about()]
     return page_of(views, page)
 

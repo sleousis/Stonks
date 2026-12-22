@@ -673,3 +673,64 @@ def test_a_live_bulk_day_on_a_wide_exchange_is_stored(lake):
     )
     assert source.price_calls == []
     assert report.bulk_days == 4
+
+
+# ---- intraday spans past the vendor's window ---------------------------------------------
+
+
+class _MinuteSource(FakeListingSource):
+    """1m bars at noon UTC on every weekday, refusing a request that spans
+    more days than the vendor allows."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.intraday_calls: list[tuple[date, date]] = []
+
+    def intraday_span_days(self, interval: Interval) -> int | None:
+        return 120 if interval.code == "1m" else None
+
+    def fetch_intraday_bars(self, ticker, interval, since=None, until=None):
+        from datetime import timedelta
+
+        from stonks.ingest.schemas import IntradayBar
+        from stonks.ingest.sources.base import DataSourceError
+
+        assert since is not None and until is not None
+        if (until - since).days + 1 > 120:
+            raise DataSourceError("range too long for 1m bars")
+        self.intraday_calls.append((since, until))
+        out, day = [], since
+        while day <= until:
+            if day.weekday() < 5:
+                ts = datetime(day.year, day.month, day.day, 12)
+                out.append(
+                    IntradayBar(ticker=ticker, timestamp=ts, open=10, high=10.1, low=9.9,
+                                close=10, adj_close=10, volume=5)
+                )  # fmt: skip
+            day += timedelta(days=1)
+        return out
+
+
+def test_an_intraday_range_past_the_vendor_window_is_fetched_in_windows(lake):
+    minute = Interval.parse("1m")
+    source = _MinuteSource()
+    report = DataEnsurer(
+        lake, source, EnsureSettings(plans={"fake": "all_in_one"}), today=TODAY
+    ).ensure(["A.US"], date(2024, 7, 1), date(2025, 6, 30), minute)
+    assert report.tickers_failed == 0
+    calls = source.intraday_calls
+    assert len(calls) == 4
+    assert all((u - s).days + 1 <= 120 for s, u in calls)
+    # the windows cover the gap end to end, without holes
+    assert calls[0][0] == date(2024, 7, 1) and calls[-1][1] == date(2025, 6, 30)
+    assert all((b[0] - a[1]).days == 1 for a, b in zip(calls, calls[1:], strict=False))
+    stored = lake.get_bars("A.US", minute, datetime(2024, 7, 1), datetime(2025, 7, 1))
+    assert len(stored) == len(pd.bdate_range(date(2024, 7, 1), date(2025, 6, 30)))
+
+
+def test_eodhd_names_its_intraday_windows():
+    from stonks.ingest.sources.eodhd import EodhdDataSource
+
+    source = EodhdDataSource(api_key="test-key")
+    spans = {code: source.intraday_span_days(Interval.parse(code)) for code in ("1m", "5m", "1h")}
+    assert spans == {"1m": 120, "5m": 600, "1h": 7200}

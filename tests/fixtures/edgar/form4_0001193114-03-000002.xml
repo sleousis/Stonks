@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<ownershipDocument>
+    <schemaVersion>X0101</schemaVersion>
+
+    <documentType>4</documentType><periodOfReport>2003-04-30</periodOfReport>
+    <issuer>
+        <issuerCik>0000789019</issuerCik>
+        <issuerName>MICROSOFT CORP</issuerName>
+        <issuerTradingSymbol>MSFT</issuerTradingSymbol></issuer><reportingOwner><reportingOwnerId>
+            <rptOwnerCik>0001193114</rptOwnerCik>
+            <rptOwnerName>REED WILLIAM JR</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>  </rptOwnerStreet1>
+            <rptOwnerStreet2>  </rptOwnerStreet2>
+            <rptOwnerCity>  </rptOwnerCity>
+            <rptOwnerState>  </rptOwnerState>
+            <rptOwnerZipCode>  </rptOwnerZipCode>
+        </reportingOwnerAddress>
+            <reportingOwnerRelationship>
+<isDirector>1</isDirector><isOfficer>0</isOfficer><isTenPercentOwner>0</isTenPercentOwner><isOther>0</isOther></reportingOwnerRelationship></reportingOwner><nonDerivativeSecurity><securityTitle><value>Common Stock</value></securityTitle><transactionDate><value>2003-04-30</value></transactionDate><transactionCoding><transactionFormType>5</transactionFormType><transactionCode>G</transactionCode><equitySwapInvolved>0</equitySwapInvolved></transactionCoding><transactionAmounts><transactionShares><value>0</value><footnoteId id="F1"/></transactionShares><transactionValue><value>0</value></transactionValue><transactionAcquiredDisposedCode><value>D</value></transactionAcquiredDisposedCode></transactionAmounts><postTransactionAmounts><sharesOwnedFollowingTransaction><value>1022000</value><footnoteId id="F2"/><footnoteId id="F3"/></sharesOwnedFollowingTransaction></postTransactionAmounts><ownershipNature><directOrIndirectOwnership><value>I</value></directOrIndirectOwnership><natureOfOwnership><value>Riviera LLC</value></natureOfOwnership></ownershipNature></nonDerivativeSecurity><nonDerivativeSecurity><securityTitle><value>Common Stock</value></securityTitle><transactionDate><value>1988-08-08</value><footnoteId id="F4"/></transactionDate><transactionCoding><transactionFormType>4</transactionFormType><transactionCode>J</transactionCode><equitySwapInvolved>0</equitySwapInvolved><footnoteId id="F5"/></transactionCoding><transactionAmounts><transactionShares><value>0</value></transactionShares><transactionValue><value>0</value></transactionValue><transactionAcquiredDisposedCode><value>A</value></transactionAcquiredDisposedCode></transactionAmounts><postTransactionAmounts><sharesOwnedFollowingTransaction><value>181744</value><footnoteId id="F2"/></sharesOwnedFollowingTransaction></postTransactionAmounts><ownershipNature><directOrIndirectOwnership><value>D</value></directOrIndirectOwnership><natureOfOwnership><value></value></natureOfOwnership></ownershipNature></nonDerivativeSecurity><footnotes><footnote id="F1">The reporting person made gifts of LLC units resulting in the following aggregate ownership of interests in Riviera LLC:  8.56% held by two individuals, five trusts and two custodian accounts; 34.21% held by two 2001 GRATS; 41.78% held by two 2003 GRATS and 15.45% held by the reporting person and his spouse as community property.</footnote><footnote id="F2">Adjusted to reflect a 2-for-1 stock split effective February 14, 2003.</footnote><footnote id="F3">The reporting person disclaims beneficial ownership of MSFT stock held by Riviera LLC except to the extent of his pecuniary interest therein.</footnote><footnote id="F4">In the Section 16 Electronic Reporting Frequently Asked Questions released by the SEC on May 1, 2003, the SEC has designated &amp;quot;08/08/1988&amp;quot; as a &amp;quot;dummy date&amp;quot; until the electronic system is modified.  This line reports end of period indirect holdings for this reporting person, and 08/08/1988 is not a transaction date related to these securities.</footnote><footnote id="F5">There has been no transaction in the indirect holdings for this reporting person.</footnote></footnotes><ownerSignature><signatureName>John A. Seethoff, Attorney-in-Fact for Wm G. Reed, Jr.</signatureName><signatureDate>2003-06-23</signatureDate></ownerSignature></ownershipDocument>
+

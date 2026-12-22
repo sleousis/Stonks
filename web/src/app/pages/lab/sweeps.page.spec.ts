@@ -236,6 +236,31 @@ describe('SweepsPage', () => {
     expect(table).toContain('3,140');
   });
 
+  it('ranks by the score that allows for the strategies tried, the plain rank beside it (REQ-LAB-SWEEP-4)', async () => {
+    const [hold, macro, momentum] = SWEEP_RESULT.rows;
+    const rows = [
+      { ...hold, rank: 1, raw_rank: 1, adjusted_score: 0.91 },
+      macro,
+      { ...momentum, rank: 2, raw_rank: 2, adjusted_score: 0.4 },
+    ];
+    const ranked = rankSweepRows(rows);
+    expect(ranked.map((r) => [r.rank, r.strategy, r.raw_rank ?? null])).toEqual([
+      [1, 'buy_and_hold', 1],
+      [2, 'momentum', 2],
+      [3, 'macro_regime', null],
+    ]);
+    sweep = { ...SWEEP_RESULT, rows };
+    await create();
+    setTickers(fixture, 'sw-tickers', ['SPY.US']);
+    why();
+    submitButton(el).click();
+    await settle();
+    const table = el.querySelector('app-sweep-result')!.textContent!;
+    expect(table).toContain('Chance it is not luck');
+    expect(table).toContain('Plain rank');
+    expect(table).toContain('91%');
+  });
+
   it('ranks passes first, then higher scores, errors last', () => {
     const ranked = rankSweepRows(SWEEP_RESULT.rows);
     expect(ranked.map((r) => [r.rank, r.strategy, r.testsPassed, r.testsRun])).toEqual([
