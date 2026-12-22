@@ -336,7 +336,7 @@ Roles used below: viewer (sees, changes nothing), trader (own portfolios, follow
 - Translations into languages other than English and Greek. The Greek translation is REQ-QUAL-I18N-9 in [quality.md](quality.md) (owner decision QUAL10).
 - Native iOS or Android apps and home-screen widgets. The console is a PWA.
 - Billing and marketing pages beyond the landing page.
-- Social features, leaderboards between people, gamified rewards or streaks.
+- Social features, leaderboards between people, gamified rewards or streaks. The library inside this install orders strategies by evidence and never ranks people (LEAD5, REQ-LEAD-LIB-1 to -10).
 - The assistant chat's own experience: covered by the assistant chat requirements. Only its hand-off to tickets is here (REQ-UX-XAREA-1).
 - Visual redesign of the identity: DESIGN.md is an owner decision of 2026-12-05.
 - Server-side rules behind halts, tickets, risk and permissions: covered by their own areas. This file covers how the console shows them.
