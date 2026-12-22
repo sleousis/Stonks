@@ -41,14 +41,12 @@ from stonks.core.protocols import Strategy, SurvivalReport
 from stonks.features.price_adjustment import SeriesAdjustment
 from stonks.lab.backtesting import run_backtest
 from stonks.lab.dataset import data_tickers, scoring_window
-from stonks.lab.lake_copy import CORPORATE_ACTION_TABLES, copy_universe_lake
 from stonks.lab.parallel import PortableLake, PortableStrategy, run_tasks
 from stonks.lab.survival.base import TuningSetup
 from stonks.lab.tuning.base import tune_and_fit
 from stonks.logging import get_logger
 from stonks.store.bars import bars_relation
 from stonks.store.corporate_actions import LakeCorporateActions
-from stonks.store.lake import DuckDBLake
 
 _log = get_logger("stonks.lab.survival.permutation")
 
@@ -220,7 +218,8 @@ class MonteCarloPermutationTest:
       that is unset, from the ``LabRunner`` via ``bind_tuning``.
 
     Every score — real and permuted — is computed on an in-memory lake
-    built the same way (see ``lab.lake_copy``): the universe's non-bar
+    built the same way (see ``lab.scratch_lake``, built once per worker
+    with its bars swapped for each sample): the universe's non-bar
     tables copied as-is, the dataset-interval bars (real or permuted) up
     to the window end, and any coarser interval present in the source
     re-derived from those bars so no real coarse prices leak into a
@@ -328,6 +327,14 @@ class MonteCarloPermutationTest:
                 notes=f"mode={mode}; no bars in the scored window for the universe; test skipped",
             )
 
+        try:
+            return self._verdict(scorer, mode, retune, setup)
+        finally:
+            scorer.close()
+
+    def _verdict(
+        self, scorer: PermutationScorer, mode: str, retune: bool, setup: Any
+    ) -> SurvivalReport:
         real_score = scorer.score_real()
         if math.isnan(real_score):
             # a NaN real score beats nothing; without this guard every
@@ -450,15 +457,14 @@ class PermutationScorer:
         return self.score(permuted)
 
     def score(self, bars_by_ticker: dict[str, pd.DataFrame]) -> float:
-        with _modified_lake(
-            self.source.lake,
-            data_tickers(self.context),
-            bars_by_ticker,
-            self.interval,
-            self.coarser,
-        ) as lake:
+        # one scratch lake per worker, its bars swapped for each sample
+        with self.source.scratch().sample(bars_by_ticker, self.interval, self.coarser) as lake:
             dataset = dataclasses.replace(self.context, lake=lake)
             return self.evaluate(self.strategy.strategy, dataset)
+
+    def close(self) -> None:
+        """Drop this process's scratch lake (the caller's, after a run)."""
+        self.source.close()
 
 
 def permutation_seeds(n: int, seed: int | None) -> list[int]:
@@ -545,25 +551,3 @@ def _coarser_intervals(context: Any, interval: Interval) -> list[Interval]:
     )["interval"]
     found = [Interval.parse(c) for c in codes]
     return sorted((i for i in found if i.seconds > interval.seconds), key=lambda i: i.seconds)
-
-
-def _modified_lake(
-    source: DuckDBLake,
-    universe: list[str],
-    bars_by_ticker: dict[str, pd.DataFrame],
-    interval: Interval,
-    coarser: list[Interval],
-) -> DuckDBLake:
-    # bars are adjusted: carrying the events would apply them twice
-    lake = copy_universe_lake(source, universe, skip_tables=("bars", *CORPORATE_ACTION_TABLES))
-    try:
-        for ticker, bars in bars_by_ticker.items():
-            if bars.empty:
-                continue
-            lake.upsert_bars(bars, interval=interval)
-            for target in coarser:
-                lake.aggregate_bars(ticker, source=interval, target=target)
-    except Exception:
-        lake.close()
-        raise
-    return lake
