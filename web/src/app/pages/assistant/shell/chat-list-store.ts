@@ -49,6 +49,8 @@ export class ChatListStore {
 
   readonly archivedRows = signal<readonly ChatSummary[]>([]);
   readonly archivedState = signal<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  /** The latest archive change sent to the server. It never rejects. */
+  private archiving: Promise<unknown> = Promise.resolve();
 
   readonly hits = signal<readonly SearchHit[] | null>(null);
   readonly searching = signal(false);
@@ -150,7 +152,9 @@ export class ChatListStore {
   async setArchived(id: string, archived: boolean): Promise<boolean> {
     const row = this.find(id) ?? this.archivedRows().find((c) => c.id === id) ?? null;
     if (!archived && row && !this.find(id)) this.upsert({ ...row, archived: false });
-    const ok = await this.patch(id, { archived });
+    const change = this.patch(id, { archived });
+    this.archiving = Promise.all([this.archiving, change]);
+    const ok = await change;
     if (ok) {
       this.archivedRows.update((list) =>
         archived && row
@@ -258,10 +262,18 @@ export class ChatListStore {
     }
   }
 
+  /** Reads the archive once every archive change is saved, and again when
+   * one was made during the read: an older answer would lose that chat. */
   async loadArchived(): Promise<void> {
     this.archivedState.set('loading');
     try {
-      const page = await this.api.page(0, { archived: true });
+      let page: Awaited<ReturnType<AssistantConversationsService['page']>>;
+      let seen: Promise<unknown>;
+      do {
+        seen = this.archiving;
+        await seen;
+        page = await this.api.page(0, { archived: true });
+      } while (seen !== this.archiving);
       this.archivedRows.set(page.items.filter((c) => c.archived));
       this.archivedState.set('ready');
     } catch {

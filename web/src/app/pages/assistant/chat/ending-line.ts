@@ -26,8 +26,10 @@ export interface EndingView {
   actionLabel: string | null;
   /** A real failure: loss-toned callout. Otherwise one muted line. */
   failure: boolean;
-  /** The model is offline and the server said when to try again (C-LIVE-5). */
+  /** The server said when to try again: the answer counts down and retries once (C-LIVE-5, C-ERR-6). */
   retryAfterMs?: number;
+  /** The countdown's words; the offline line (C-LIVE-5) when not set. */
+  countdownText?: (n: number) => string;
 }
 
 function retryAfter(ms: number | undefined): number {
@@ -69,7 +71,14 @@ export function endingView(
       case 'turn_deadline':
         return fail(COPY['C-ERR-5']);
       case 'gpu_busy':
-        return fail(COPY['C-ERR-6'](retryAfter(error.retryAfterMs)), null);
+        // Another program holds the GPU (CHAT-FAIL-22): with a retry time the
+        // answer counts down and tries once; without one, Retry waits for you.
+        return {
+          ...fail(COPY['C-ERR-6-plain']),
+          ...(error.retryAfterMs
+            ? { retryAfterMs: error.retryAfterMs, countdownText: COPY['C-ERR-6'] }
+            : {}),
+        };
       case 'model_overloaded':
         return fail(COPY['C-ERR-13'](retryAfter(error.retryAfterMs)), null);
       case 'model_not_found':
@@ -233,7 +242,9 @@ export class EndingLine {
   );
   /** Seconds left before the retry, or null when none is counting. */
   protected readonly countdown = signal<number | null>(null);
-  protected readonly retryText = computed(() => COPY['C-LIVE-5'](this.countdown() ?? 0));
+  protected readonly retryText = computed(() =>
+    (this.view()?.countdownText ?? COPY['C-LIVE-5'])(this.countdown() ?? 0),
+  );
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor() {

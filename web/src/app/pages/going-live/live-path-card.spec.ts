@@ -33,10 +33,10 @@ const PATH: RealMoneyPathView = {
     },
     {
       key: 'kill_switch_drill',
-      title: 'Kill switch drill',
+      title: 'Stop trading drill',
       state: 'waiting',
-      detail: 'No passing kill switch drill yet.',
-      action: 'Your admin runs the kill switch drill (stonks halts drill).',
+      detail: 'No passing Stop trading drill yet.',
+      action: 'Your admin runs the Stop trading drill (stonks halts drill).',
       place: 'admin',
     },
     {
@@ -63,7 +63,7 @@ describe('path helpers', () => {
   });
 
   it('names a gate in console words, and an unknown one by the server title', () => {
-    expect(pathTitle({ key: 'kill_switch_drill', title: 'Kill switch drill' })).toBe(
+    expect(pathTitle({ key: 'kill_switch_drill', title: 'Stop trading drill' })).toBe(
       'Stop trading tested',
     );
     expect(pathTitle({ key: 'new_gate', title: 'A new gate' })).toBe('A new gate');

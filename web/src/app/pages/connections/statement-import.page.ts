@@ -21,13 +21,15 @@ import type {
 } from '../../api/models';
 import { StatementImportsService } from '../../api/statement-imports.service';
 import { SessionService } from '../../core/auth/session.service';
-import { ApiError } from '../../core/http/api-error';
+import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDate } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { WriteError } from '../../shared/ui/figure-notes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
@@ -123,7 +125,7 @@ const ROW_COLUMNS: TableColumn<StatementRowView>[] = [
     value: (r) => r.ticker ?? r.symbol ?? null,
     help: false,
   },
-  { key: 'quantity', label: msg('Quantity'), format: 'number', help: false },
+  { key: 'quantity', label: msg('Quantity'), format: 'quantity', help: false },
   {
     key: 'amount',
     label: msg('Amount'),
@@ -216,6 +218,7 @@ const MAX_FILE_BYTES = 5_000_000;
     LoadingState,
     ExportSteps,
     TranslatePipe,
+    WriteError,
   ],
   template: `
     <app-page-header
@@ -261,7 +264,10 @@ const MAX_FILE_BYTES = 5_000_000;
               @if (filename(); as name) {
                 <strong>{{ name }}</strong>
                 <span>{{
-                  '{n} lines. Drop or choose another file to replace it.' | t: { n: lineCount() }
+                  lineCount() === 1
+                    ? ('1 line. Drop or choose another file to replace it.' | t)
+                    : ('{n} lines. Drop or choose another file to replace it.'
+                      | t: { n: lineCount() })
                 }}</span>
               } @else {
                 <strong>{{ 'Drop the CSV file here' | t }}</strong>
@@ -284,7 +290,8 @@ const MAX_FILE_BYTES = 5_000_000;
           </div>
           <span id="imp-file-hint" class="visually-hidden">
             @if (filename()) {
-              {{ filename() }}, {{ '{n} lines.' | t: { n: lineCount() } }}
+              {{ filename() }},
+              {{ lineCount() === 1 ? ('1 line.' | t) : ('{n} lines.' | t: { n: lineCount() }) }}
             } @else {
               {{ 'The file stays in your browser until you preview it.' | t }}
             }
@@ -320,6 +327,13 @@ const MAX_FILE_BYTES = 5_000_000;
             />
           } @else {
             <span id="imp-preset-hint" class="hint">{{ presetHint() | t }}</span>
+          }
+          @if (presets.error(); as err) {
+            <app-error-state
+              [title]="'Could not load the broker files Stonks knows' | t"
+              [error]="err"
+              (retry)="presets.reload()"
+            />
           }
         </div>
         @if (holdings()) {
@@ -514,6 +528,7 @@ const MAX_FILE_BYTES = 5_000_000;
               {{ busy() === 'save' ? ('Saving…' | t) : ('Save mapping' | t) }}
             </button>
           </div>
+          <app-write-error [message]="mappingFailed()" />
         </div>
       </section>
     }
@@ -615,17 +630,18 @@ const MAX_FILE_BYTES = 5_000_000;
           [message]="'Each import shows here, and you can undo it.' | t"
         />
       } @else {
+        <app-write-error [message]="undoFailed()" />
         <ul class="panel-body imports">
           @for (i of imports.value(); track i.id) {
             <li class="import" [class.undone]="i.undone_at">
               <div class="import-text">
-                <span class="import-name">{{ i.filename || i.id }}</span>
+                <span class="import-name">{{ i.filename || ('A file with no name' | t) }}</span>
                 <span class="hint">
                   {{
                     '{portfolio}: {added} added, {duplicate} already there, {skipped} skipped.'
                       | t
                         : {
-                            portfolio: i.portfolio_name || i.portfolio_id,
+                            portfolio: i.portfolio_name || ('a portfolio' | t),
                             added: i.rows_added,
                             duplicate: i.rows_duplicate,
                             skipped: i.rows_skipped,
@@ -654,11 +670,18 @@ const MAX_FILE_BYTES = 5_000_000;
     </section>
 
     <!-- A saved mapping reads later files by itself, so it can be removed here. -->
-    @if (savedMappings().length) {
+    @if (mappings.error(); as err) {
+      <app-error-state
+        [title]="'Could not load your saved mappings' | t"
+        [error]="err"
+        (retry)="mappings.reload()"
+      />
+    } @else if (savedMappings().length) {
       <section *appSection class="panel" aria-labelledby="saved-title">
         <div class="panel-head">
           <h2 id="saved-title">{{ 'Saved mappings' | t }}</h2>
         </div>
+        <app-write-error [message]="deleteFailed()" />
         <ul class="panel-body imports">
           @for (m of savedMappings(); track m.id) {
             <li class="import">
@@ -882,6 +905,7 @@ export class StatementImportPage {
   private readonly session = inject(SessionService);
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
+  private readonly ctx = inject(PortfolioContextService);
 
   protected readonly targets = TARGETS;
   protected readonly auto = AUTO;
@@ -916,6 +940,10 @@ export class StatementImportPage {
   /** The request the shown preview was made from; Import sends only this. */
   private previewed: string | null = null;
   protected readonly error = signal<string | null>(null);
+  /** Why a write failed, beside the control that sent it (REQ-BOOKS-ST-5). */
+  protected readonly mappingFailed = signal<string | null>(null);
+  protected readonly undoFailed = signal<string | null>(null);
+  protected readonly deleteFailed = signal<string | null>(null);
   protected readonly busy = signal<'preview' | 'commit' | 'undo' | 'save' | 'delete' | null>(null);
   /** The saved mapping the last preview was read with. */
   protected readonly savedName = signal<string | null>(null);
@@ -1102,7 +1130,11 @@ export class StatementImportPage {
       this.result.set(out);
       this.previewed = JSON.stringify(this.body());
     } catch (e) {
-      this.error.set(e instanceof Error ? e.message : t('Could not read the statement.'));
+      this.error.set(
+        e instanceof Error
+          ? e.message
+          : t('Could not read the statement. Check the file and try again.'),
+      );
     } finally {
       this.busy.set(null);
     }
@@ -1132,8 +1164,10 @@ export class StatementImportPage {
       this.portfolioId.set(done.portfolio_id);
       this.result.set(null);
       this.imports.reload();
+      // A new portfolio joins the picker at once (REQ-BOOKS-ST-4).
+      void this.ctx.load(true);
     } catch (e) {
-      const why = e instanceof Error ? e.message : t('Could not import the statement.');
+      const why = e instanceof Error ? e.message : t('Could not import the statement. Try again.');
       // An import is all or nothing (REQ-BOOKS-FAIL-5): when Stonks answered,
       // nothing was written, so Import again is safe. When the answer was
       // lost, the write-outcome interceptor already said what is known.
@@ -1150,7 +1184,7 @@ export class StatementImportPage {
     const mapping = this.body().mapping;
     if (!mapping) return;
     this.busy.set('save');
-    this.error.set(null);
+    this.mappingFailed.set(null);
     try {
       const saved = await this.api.saveMapping({
         name: this.mappingName().trim(),
@@ -1165,7 +1199,9 @@ export class StatementImportPage {
         t('Mapping saved'),
       );
     } catch (e) {
-      this.error.set(e instanceof Error ? e.message : t('Could not save the mapping.'));
+      this.mappingFailed.set(
+        e instanceof Error ? e.message : t('Could not save the mapping. Try again.'),
+      );
     } finally {
       this.busy.set(null);
     }
@@ -1180,11 +1216,13 @@ export class StatementImportPage {
     });
     if (!ok) return;
     this.busy.set('delete');
+    this.deleteFailed.set(null);
     try {
       await this.api.deleteMapping(m.id);
+      this.toasts.success(t('Deleted the mapping {name}.', { name: m.name }));
       this.mappings.reload();
-    } catch {
-      // The error interceptor already showed the API's message.
+    } catch (err) {
+      this.deleteFailed.set(errorMessage(err));
     } finally {
       this.busy.set(null);
     }
@@ -1214,11 +1252,12 @@ export class StatementImportPage {
 
   protected async undo(i: StatementImportView): Promise<void> {
     this.busy.set('undo');
+    this.undoFailed.set(null);
     let effects: UndoEffect[];
     try {
       effects = (await this.api.undoCheck(i.id)).effects;
-    } catch {
-      // The error interceptor already showed the API's message.
+    } catch (err) {
+      this.undoFailed.set(errorMessage(err));
       this.busy.set(null);
       return;
     }
@@ -1237,9 +1276,11 @@ export class StatementImportPage {
     this.busy.set('undo');
     try {
       await this.api.undo(i.id, effects.length > 0);
+      this.toasts.success(t('Undid the import of {file}.', { file: i.filename || i.id }));
       this.imports.reload();
-    } catch {
-      // The error interceptor already showed the API's message.
+      void this.ctx.load(true);
+    } catch (err) {
+      this.undoFailed.set(errorMessage(err));
     } finally {
       this.busy.set(null);
     }

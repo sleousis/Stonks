@@ -257,7 +257,7 @@ describe('HealthPage', () => {
       ...REPORT,
       checks: [
         ...REPORT.checks,
-        { name: 'lab_queue', ok: true, detail: '1 queued, 0 running, 1 worker(s) alive' },
+        { name: 'lab_queue', ok: true, detail: '1 queued, 0 running, 1 worker alive' },
         { name: 'risk_halts', ok: true, detail: 'no halt in force' },
         { name: 'var_violations', ok: true, detail: 'not enough days yet' },
       ],

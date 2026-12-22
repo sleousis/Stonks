@@ -903,8 +903,9 @@ def test_the_time_zone_is_kept_and_quiet_hours_and_summaries_use_it(remote, sett
     assert remote.get("/api/auth/me").json()["timezone"] == "Europe/Athens"
     with SqliteState(settings.state.path) as state:
         assert PreferenceStore(state).settings(uid).timezone == "Europe/Athens"
-        rows = state.sql("SELECT 1 FROM audit_log WHERE action = 'user.timezone'")
-    assert len(rows) == 1
+        rows = state.sql("SELECT details_json FROM audit_log WHERE action = 'user.timezone'")
+    # The row outlives the account, so it never says where the person is.
+    assert [r["details_json"] for r in rows] == ["{}"]
     digest = remote.get("/api/notifications/digest").json()
     assert digest["timezone"] == "Europe/Athens"
 

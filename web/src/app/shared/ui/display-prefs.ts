@@ -154,7 +154,7 @@ export class DisplayPrefs {
 
   protected readonly sample = computed(() => {
     this.fmt.active();
-    return `${formatMoney(12345.678)} · ${formatPercent(0.0425, { signed: true })} · ${formatDateTime(SAMPLE_TIME)}`;
+    return `${formatMoney(12345.678, { currency: 'EUR' })} · ${formatPercent(0.0425, { signed: true })} · ${formatDateTime(SAMPLE_TIME)}`;
   });
 
   protected set(key: 'locale', value: string): void {

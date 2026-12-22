@@ -1,0 +1,10 @@
+kind = "better"
+link = "/strategies"
+
+[title]
+en = "A strategy back on trial stops buying on paper"
+el = "Μια στρατηγική σε δοκιμή σταματά τις αγορές στην εξάσκηση"
+
+[body]
+en = "When an approved strategy goes back on trial, your practice portfolio that follows it buys nothing new for it. It can still sell what it holds. To test it again with practice money, switch it to Alerts only and back to Paper."
+el = "Όταν μια εγκεκριμένη στρατηγική επιστρέφει σε δοκιμή, το χαρτοφυλάκιο εξάσκησης που την ακολουθεί δεν αγοράζει τίποτα νέο για αυτήν. Μπορεί ακόμη να πουλήσει ό,τι έχει. Για να τη δοκιμάσετε ξανά με εικονικά χρήματα, αλλάξτε την σε Μόνο ειδοποιήσεις και μετά πάλι σε Εικονικά."

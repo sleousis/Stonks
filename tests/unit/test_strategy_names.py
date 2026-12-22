@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime
 from stonks.app.leaderboard import LeaderboardRow, paper_figures
 from stonks.app.operations import ShadowDecisionView, ShadowPnlSummary
 from stonks.app.orders import OrderView
+from stonks.app.strategy_figures import StrategyFigures
 from stonks.app.strategy_names import strategy_title
 from stonks.app.tick_summary import ShadowOutcomeView, TickSummary
 
@@ -85,6 +86,7 @@ def test_leaderboard_row_carries_the_strategy_name() -> None:
         class_path="x:Y",
         status="shadow",
         paper=paper_figures([], 0),
+        figures=StrategyFigures(),
         book_trades=0,
         live_since=None,
         survival_passed=0,

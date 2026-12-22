@@ -36,6 +36,7 @@ import { StepUpService } from '../core/auth/step-up.service';
 import { ShortcutsService } from '../core/commands/shortcuts.service';
 import { HaltStateService } from '../core/halts/halt-state.service';
 import { ActionFeedbackService } from '../core/feedback/action-feedback.service';
+import { FormFocusService } from '../core/forms/form-focus.service';
 import { FormKeeperService } from '../core/forms/form-keeper.service';
 import { isEditing } from '../core/pwa/app-update.service';
 import { ConnectivityService } from '../core/pwa/connectivity.service';
@@ -44,6 +45,7 @@ import { BrandLockup, BrandMark } from '../shared/ui/brand-mark';
 import { NotificationBell } from '../shared/ui/notification-bell';
 import { CommandPalette } from '../shared/ui/command-palette/command-palette';
 import { ConfirmDialog } from '../shared/ui/confirm-dialog';
+import { Disclaimer } from '../shared/ui/disclaimer';
 import { OfflinePage } from '../shared/ui/offline-page';
 import { SectionError } from '../shared/ui/section-error';
 import { SessionStrip } from '../shared/ui/session-strip';
@@ -56,6 +58,7 @@ import { BottomNav } from './bottom-nav';
 import { IdleWarning } from './idle-warning';
 import { RunningJobs } from './running-jobs';
 import { registerShellCommands } from './shell-commands';
+import { OpenedNotice } from './opened-notice-strip';
 import { ShellNotices } from './shell-notices';
 import { WorkingLine } from './working-line';
 import { WorkspaceMenu } from './workspace-menu';
@@ -93,6 +96,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
     ShortcutHelp,
     OfflinePage,
     SectionError,
+    OpenedNotice,
     ShellNotices,
     WorkingLine,
     StepUpDialog,
@@ -103,6 +107,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
     RunningJobs,
     VersionStamp,
     ZoneNote,
+    Disclaimer,
   ],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
@@ -136,6 +141,11 @@ export class Shell {
    * offline notice, since its reads would only fail.
    */
   protected readonly worksOffline = signal(false);
+  /**
+   * The not-advice line under the page (REQ-QUAL-COMP-1). On unless the route
+   * says `data: { disclaimer: false }`, so a new page has it without asking.
+   */
+  protected readonly disclaimer = signal(true);
   /** The page is being built anew, so every figure on it is read again. */
   protected readonly remounting = signal(false);
   /** Stonks came back, but the page was left as it is: someone was typing. */
@@ -155,6 +165,8 @@ export class Shell {
     inject(SessionPulseService).watch(inject(DestroyRef));
     // Keeps a half-filled form over the end of the session (REQ-ACCT-SESS-13).
     inject(FormKeeperService).watch(inject(DestroyRef));
+    // A failed save moves focus to the first failing field (REQ-UX-PAGE-11).
+    inject(FormFocusService).watch(inject(DestroyRef));
     // Every action shows that it runs (REQ-UX-PERF-4).
     inject(ActionFeedbackService).watch(inject(DestroyRef));
     // Says within 10 s that Stonks is gone (REQ-QUAL-RES-12), and what is
@@ -194,6 +206,7 @@ export class Shell {
         this.bare.set(isBare(snapshot));
         this.staleFigures.set(false);
         this.worksOffline.set(snapshot.pathFromRoot.some((r) => r.data['worksOffline'] === true));
+        this.disclaimer.set(!snapshot.pathFromRoot.some((r) => r.data['disclaimer'] === false));
       });
     this.router.events
       .pipe(

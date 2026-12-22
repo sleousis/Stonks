@@ -39,6 +39,7 @@ from stonks.api.deps import (
     session_token,
 )
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
+from stonks.api.routers.access_requests import AccessRequestView, access_request_view
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.errors import ValidationError
 from stonks.app.pagination import Page, page_of
@@ -56,7 +57,6 @@ from stonks.auth import (
 )
 from stonks.auth.principal import Principal
 from stonks.auth.service import TOKEN_MAX_DAYS, SessionListing
-from stonks.mcp.toolsets import toolset_about, unknown_toolsets
 from stonks.quotas.settings import QUOTA_KINDS
 from stonks.signup.legal import legal_text
 from stonks.signup.service import SignupService
@@ -96,6 +96,9 @@ class LoginView(BaseModel):
     csrf_token: str
     #: A passkey (or phone biometrics) can finish this sign-in.
     passkey: bool = False
+    #: The account is to be deleted at this time, because its owner asked.
+    #: Finishing the sign-in keeps it, so ask the person before going on.
+    deletion_due_at: UtcText | None = None
 
 
 class EnrolStartView(BaseModel):
@@ -191,6 +194,9 @@ class MeView(BaseModel):
     #: The IANA time zone on the account; null until one is set (then times
     #: follow the browser, and messages use UTC).
     timezone: str | None = None
+    #: Your last request for trader access and its answer; null: never asked
+    #: (REQ-UX-ROLE-10).
+    access_request: AccessRequestView | None = None
 
 
 class MeUpdateRequest(BaseModel):
@@ -253,6 +259,10 @@ class TokenCreateRequest(BaseModel):
     def _known_toolsets(cls, value: list[str] | None) -> list[str] | None:
         if value is None:
             return None
+        # Imported here: the tool modules load the MCP SDK, which the API
+        # never needs at start-up (performance plan row 4).
+        from stonks.mcp.toolsets import unknown_toolsets
+
         unknown = unknown_toolsets(value)
         if unknown:
             raise ValueError(f"unknown MCP toolsets: {', '.join(unknown)}")
@@ -391,8 +401,8 @@ LegalKind = Literal["terms", "privacy", "risk"]
 
 
 class CaptchaConfigView(BaseModel):
-    #: ``none``, ``turnstile`` or ``hcaptcha``.
-    provider: Literal["none", "turnstile", "hcaptcha"]
+    #: ``none`` or ``turnstile``.
+    provider: Literal["none", "turnstile"]
     #: The provider's public site key (empty when ``none``).
     site_key: str
 
@@ -484,6 +494,13 @@ class LegalDocumentView(BaseModel):
     text: str
 
 
+class ContactView(BaseModel):
+    """Who to write to about this Stonks."""
+
+    #: The address an admin set, or null when none is set.
+    email: str | None
+
+
 class ConsentView(BaseModel):
     kind: LegalKind
     #: The current version.
@@ -551,6 +568,7 @@ def login(body: LoginRequest, request: Request, response: Response, auth: AuthDe
         next_step=result.next_step,
         csrf_token=result.session.csrf_token,
         passkey=result.passkey,
+        deletion_due_at=result.deletion_due_at,
     )
 
 
@@ -882,8 +900,17 @@ def legal_document(kind: LegalKind, signup: SignupDep) -> LegalDocumentView:
     """The current text and version of the Terms, the Privacy notice or the
     risk notice."""
     return LegalDocumentView(
-        kind=kind, version=signup.settings.versions[kind], text=legal_text(kind)
+        kind=kind,
+        version=signup.settings.versions[kind],
+        text=legal_text(kind, contact_email=signup.settings.contact_email),
     )
+
+
+@public_router.get("/contact", response_model=ContactView, operation_id="getContact")
+def contact(signup: SignupDep) -> ContactView:
+    """The contact address of this server, for questions about Stonks or
+    personal data. Null when the admin has not set one."""
+    return ContactView(email=signup.settings.contact_email)
 
 
 # ---- the caller -------------------------------------------------------------------
@@ -934,6 +961,7 @@ def _me_view(principal: Principal, auth: AuthService) -> MeView:
         else None,
         language=info.user.language,
         timezone=info.user.timezone if info.user.timezone_set_at else None,
+        access_request=access_request_view(info.access_request) if info.access_request else None,
     )
 
 
@@ -1162,6 +1190,8 @@ def create_token(
 def list_toolsets(page: PageDep) -> Page[ToolsetView]:
     """The MCP tool groups a token can be limited to, in the order the MCP
     server registers them. A limited token keeps ``whoami`` too."""
+    from stonks.mcp.toolsets import toolset_about
+
     views = [ToolsetView(name=n, about=a) for n, a in toolset_about()]
     return page_of(views, page)
 

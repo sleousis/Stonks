@@ -7,6 +7,7 @@ import {
   resource,
   signal,
 } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 
 import type { ListQuarantinedBarsData, QuarantinedBarView } from '../../api/models';
 import { OperationsService } from '../../api/operations.service';
@@ -184,7 +185,12 @@ export class SetAsidePanel {
     value,
     label,
   }));
-  protected readonly ticker = signal('');
+  /** A link from the chat's data-quality mark names the ticker (CHAT-GRND-17). */
+  protected readonly ticker = signal(
+    (
+      inject(ActivatedRoute, { optional: true })?.snapshot?.queryParamMap.get('aside') ?? ''
+    ).toUpperCase(),
+  );
   protected readonly reason = signal<SetAsideReason | ''>('');
   protected readonly start = signal('');
   protected readonly end = signal('');
@@ -234,10 +240,31 @@ export class SetAsidePanel {
       hoist: 'never',
     },
     { key: 'interval', label: msg('Interval'), value: (b) => intervalLabel(b.interval) },
-    { key: 'close', label: msg('Close'), format: 'number' },
-    { key: 'open', label: msg('Open'), format: 'number', priority: 3, group: msg('As it came') },
-    { key: 'high', label: msg('High'), format: 'number', priority: 3, group: msg('As it came') },
-    { key: 'low', label: msg('Low'), format: 'number', priority: 3, group: msg('As it came') },
+    { key: 'close', label: msg('Close'), format: 'price', currency: (b) => b.currency },
+    {
+      key: 'open',
+      label: msg('Open'),
+      format: 'price',
+      currency: (b) => b.currency,
+      priority: 3,
+      group: msg('As it came'),
+    },
+    {
+      key: 'high',
+      label: msg('High'),
+      format: 'price',
+      currency: (b) => b.currency,
+      priority: 3,
+      group: msg('As it came'),
+    },
+    {
+      key: 'low',
+      label: msg('Low'),
+      format: 'price',
+      currency: (b) => b.currency,
+      priority: 3,
+      group: msg('As it came'),
+    },
     {
       key: 'volume',
       label: msg('Volume'),

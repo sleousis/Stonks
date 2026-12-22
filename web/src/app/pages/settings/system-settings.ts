@@ -155,7 +155,6 @@ export const CHOICE_LABELS: Readonly<Record<string, Readonly<Record<string, stri
   'accounts.signup.captcha': {
     none: msg('None'),
     turnstile: 'Cloudflare Turnstile',
-    hcaptcha: 'hCaptcha',
   },
   'accounts.signup.notify_admins': {
     approval_only: msg('Only accounts waiting for approval'),
@@ -841,7 +840,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
       padding: 0;
       margin-bottom: var(--space-1);
       color: var(--ink-2);
-      font-size: 0.8125rem;
+      font-size: var(--text-compact);
       font-weight: var(--weight-label);
     }
     .pair {
@@ -879,7 +878,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
       padding: 0;
       margin-bottom: var(--space-1);
       color: var(--ink-2);
-      font-size: 0.8125rem;
+      font-size: var(--text-compact);
       font-weight: var(--weight-label);
     }
     .control {

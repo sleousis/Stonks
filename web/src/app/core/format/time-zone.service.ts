@@ -12,6 +12,8 @@ import { FormatService } from './format.service';
  *   so a trip abroad changes nothing until they change it.
  * - An account with no zone yet gets this device's, once. The server only
  *   fills in an empty one, so a second device never replaces a choice.
+ *   It waits until the notices are accepted: the server refuses every
+ *   change before that (REQ-ACCT-REG-6).
  * - Signed out (or with an API token) the choice stays on this device.
  *
  * Instantiated at startup (app.config).
@@ -23,11 +25,20 @@ export class TimeZoneService {
   private readonly format = inject(FormatService);
   /** `user_id:zone` last applied, so a refresh of `me` never undoes a choice. */
   private seen: string | null = null;
+  /** The person whose empty zone waits for them to accept the notices. */
+  private waiting: string | null = null;
 
   constructor() {
     effect(() => {
       this.session.me();
       untracked(() => this.followAccount());
+    });
+    effect(() => {
+      const due = this.session.consentDue();
+      const me = this.session.me();
+      if (!due || due.length || !me || this.waiting !== me.user_id) return;
+      this.waiting = null;
+      untracked(() => void this.fillIn(me.user_id));
     });
   }
 
@@ -36,6 +47,7 @@ export class TimeZoneService {
     const me = this.session.me();
     if (!me) {
       this.seen = null;
+      this.waiting = null;
       this.format.setAccountZone(null);
       return;
     }
@@ -68,6 +80,11 @@ export class TimeZoneService {
 
   private async fillIn(userId: string): Promise<void> {
     try {
+      if ((await this.session.loadConsents()).length) {
+        this.waiting = userId;
+        return;
+      }
+      if (this.session.me()?.user_id !== userId) return;
       const kept = await this.auth.fillInTimezone(this.format.active().timeZone);
       // They may have signed out, or picked a zone, while this ran.
       if (this.session.me()?.user_id === userId && this.format.accountZone() === null) {

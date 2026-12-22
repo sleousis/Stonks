@@ -21,6 +21,7 @@ import {
   confirmMfaRecovery,
   createApiToken,
   forgotPassword,
+  getContact,
   getLegalDocument,
   getMe,
   getMfaRecovery,
@@ -269,6 +270,11 @@ export class AuthService {
 
   legal(kind: LegalKind): Promise<LegalText> {
     return unwrap(getLegalDocument({ path: { kind }, headers: SILENT_HEADERS }));
+  }
+
+  /** The contact address an admin set, or null (REQ-QUAL-COMP-7). */
+  contact() {
+    return unwrap(getContact({ headers: SILENT_HEADERS }));
   }
 
   /** Every notice with this account's acceptance; `due` marks what is still to accept. */

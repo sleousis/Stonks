@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from stonks.autodeploy.contract import STATE_FILE, Blocker, DeployState
+from stonks.autodeploy.contract import STATE_FILE, Blocker, DeployState, Migrations
 from stonks.autodeploy.control import new_command
 from stonks.autodeploy.files import read_model
 
@@ -221,6 +221,44 @@ def test_deferral_notice_once_per_blocker_every_6_hours(tmp_path: Path) -> None:
     assert h.current().sha == NEW
 
 
+def test_a_failed_backup_is_not_repeated_for_every_new_merge(tmp_path: Path) -> None:
+    """REQ-OPS-CD-18: on 2026-12-14 three merges drained the app for an hour
+    each, for the same backup. Now the wait outlives a new merge and a restart
+    of the deployer, and only Deploy now skips it."""
+    h = make_harness(tmp_path, quiet_seconds=0, backup_retry_minutes=60)
+    lake = Migrations(state=["001_init"], lake=["001_init", "002_more"])
+    for sha in (NEW, NEWER, NEWEST):
+        h.builder.migrations[sha] = lake
+        h.checks.green(sha)
+    h.app.backup_fails = True
+
+    def drains() -> int:
+        return len([e for e in h.app.events if e.startswith("drain deploy")])
+
+    agent = h.agent()
+    h.remote.value = NEW
+    _ticks(agent, h, 4)
+    assert drains() == 1 and h.results().count("aborted") == 1
+    h.remote.value = NEWER
+    _ticks(agent, h, 60)  # half an hour of polls
+    assert drains() == 1
+    state = read_model(h.home / STATE_FILE, DeployState)
+    assert state is not None and state.phase == "deferred"
+    assert state.blockers[0].kind == "backup" and "trying again after" in state.blockers[0].label
+
+    agent = h.agent()  # the deployer restarted
+    _ticks(agent, h, 4)
+    assert drains() == 1
+    h.clock.advance(3600)
+    _ticks(agent, h, 1)
+    assert drains() == 2
+    h.remote.value = NEWEST
+    h.app.backup_fails = False
+    h.parts.inbox.submit(new_command("deploy_now", "ana", "the disk was freed", h.clock.now()))
+    _ticks(agent, h, 3)
+    assert h.current().sha in (NEWER, NEWEST)
+
+
 def test_missing_deploy_token_blocks_with_a_sentence(tmp_path: Path) -> None:
     """REQ-OPS-CD-16."""
     h = make_harness(tmp_path)
@@ -249,3 +287,46 @@ def test_github_outage_keeps_the_app_running(tmp_path: Path) -> None:
     state = read_model(h.home / STATE_FILE, DeployState)
     assert state.github_problem and "GitHub unreachable" in state.github_problem
     assert h.app.up and h.app.events == []
+
+
+def _told(h) -> list[tuple[str, str, str]]:
+    """What the deployer told admins: (how it went, kind, reason). The app
+    is closing, so a notice goes by Telegram or waits in the outbox."""
+    told: list[tuple[str, str, str]] = []
+    real = h.parts.notifier.send
+
+    def spy(notice):
+        how = real(notice)
+        told.append((how, notice.kind, notice.reason or ""))
+        return how
+
+    h.parts.notifier.send = spy
+    return told
+
+
+def test_an_app_stuck_in_its_exit_alerts_admins(tmp_path: Path) -> None:
+    """REQ-OPS-CD-19: told at once, whatever notice went out before."""
+    h = make_harness(tmp_path)
+    agent = h.agent()
+    told = _told(h)
+    h.app.exit_lag = 86_400
+    h.remote.value = NEW
+    h.checks.green(NEW)
+    _ticks(agent, h, 60, seconds=60)
+    stuck = [(how, kind) for how, kind, why in told if "still running 60 s after" in why]
+    assert stuck and set(stuck) == {("queued", "deferred")}
+    assert h.current().sha == OLD and h.runner.force_stops == []
+
+
+def test_a_restart_stuck_in_its_exit_alerts_admins(tmp_path: Path) -> None:
+    """REQ-OPS-CD-19: the person who pressed Restart is not the only one told."""
+    h = make_harness(tmp_path)
+    agent = h.agent()
+    told = _told(h)
+    h.app.exit_lag = 86_400
+    command = new_command("restart", "ana", "x", h.clock.now())
+    h.parts.inbox.submit(command)
+    agent.tick()
+    assert h.parts.inbox.outcome(command.id).outcome == "refused"
+    assert [(how, kind) for how, kind, _ in told] == [("queued", "deferred")]
+    assert "still running 60 s after" in told[0][2]

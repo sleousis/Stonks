@@ -15,11 +15,11 @@ Every box must be ticked. If one is not, stop: the native app keeps running.
 - [ ] The signal drain is merged: `docker stop` drains the app instead of cutting it off.
 - [ ] Secrets come from files (`*_FILE`), and the inspect test is green.
 - [ ] The path normaliser for Windows paths in old rows is merged.
-- [ ] The native launcher refuses to start while `control\retired-native` exists, and the deployer can be paused.
+- [ ] The native app runs a release with the retired-native guard: `stonks serve` and `stonks db init` refuse a data folder with `retired-native` in the `control` folder next to it, and the launcher waits. The deployer can be paused (`stonks-deploy pause`).
 - [ ] The engine is set up: distro `stonks`, docker-ce, NVIDIA toolkit, time sync, keep-alive task, `.wslconfig` from `deploy/pc/wslconfig.example`.
 - [ ] The rehearsal below passed within the last 7 days, on the same image sha the native app runs.
 - [ ] A verified backup from today exists (`stonks backup verify`).
-- [ ] 8 GB of RAM is free, and the heavy lock (`tools/lock.py`) is yours for the copy.
+- [ ] 8 GB of RAM is free, and the heavy lock of the PC is yours for the copy.
 
 ## Rehearsal (copied data, project `stonks-rehearsal`)
 

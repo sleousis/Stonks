@@ -12,7 +12,13 @@ import {
   viewChild,
 } from '@angular/core';
 
-import { formatMoney, formatNumber, formatPoint } from '../../core/format/format';
+import {
+  formatNumber,
+  formatPercent,
+  formatPoint,
+  formatPrice,
+  moneyHidden,
+} from '../../core/format/format';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ThemeService } from '../../core/theme/theme.service';
 import {
@@ -23,6 +29,7 @@ import {
   type PriceReadout,
 } from './chart-engine';
 import { readChartTheme } from './chart-theme';
+import { ChartViewButtons, type ChartViewState } from './chart-view';
 
 /**
  * Candlestick chart of one ticker behind the ChartEngine seam: candles,
@@ -37,7 +44,7 @@ import { readChartTheme } from './chart-theme';
  */
 @Component({
   selector: 'app-price-chart',
-  imports: [TranslatePipe],
+  imports: [ChartViewButtons, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[style.--chart-h.px]': 'height()' },
   template: `
@@ -52,7 +59,7 @@ import { readChartTheme } from './chart-theme';
             <span>H {{ price(b.high) }}</span>
             <span>L {{ price(b.low) }}</span>
             <span [class.gain]="b.close >= b.open" [class.loss]="b.close < b.open"
-              >C {{ price(b.close) }}</span
+              >C {{ price(b.close) }} {{ change(b) }}</span
             >
             @if (b.volume !== null) {
               <span class="muted">V {{ volume(b.volume) }}</span>
@@ -91,7 +98,7 @@ import { readChartTheme } from './chart-theme';
             <span>H {{ price(p.bar.high) }}</span>
             <span>L {{ price(p.bar.low) }}</span>
             <span [class.gain]="p.bar.close >= p.bar.open" [class.loss]="p.bar.close < p.bar.open"
-              >C {{ price(p.bar.close) }}</span
+              >C {{ price(p.bar.close) }} {{ change(p.bar) }}</span
             >
             @if (p.bar.volume !== null) {
               <span class="muted">V {{ volume(p.bar.volume) }}</span>
@@ -99,6 +106,9 @@ import { readChartTheme } from './chart-theme';
           </div>
         }
       </div>
+      @if (!failed()) {
+        <app-chart-view-buttons [state]="view()" (moved)="handle()?.move($event)" />
+      }
       @if (summary() && !failed()) {
         <p class="visually-hidden">{{ summary() | t }}</p>
       }
@@ -183,7 +193,7 @@ import { readChartTheme } from './chart-theme';
        surface with a soft shadow, never catching the pointer itself. */
     .pointer-readout {
       position: absolute;
-      z-index: 2;
+      z-index: var(--z-float);
       display: grid;
       gap: 2px;
       min-width: 8.5rem;
@@ -191,7 +201,7 @@ import { readChartTheme } from './chart-theme';
       border: 1px solid var(--rule);
       border-radius: var(--r-ctl);
       background: var(--raise);
-      box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
+      box-shadow: var(--shadow-overlay);
       color: var(--ink);
       font-size: var(--text-xs);
       pointer-events: none;
@@ -241,7 +251,7 @@ export class PriceChart {
   readonly data = input.required<PriceChartData>();
   readonly ariaLabel = input.required<string>();
   /** One or two sentences: the last close, the change over the range, the marks. */
-  readonly summary = input<string | null>(null);
+  readonly summary = input.required<string | null>();
   /** Plot height in px on tablet and desktop; phones use 75%. */
   readonly height = input(420);
 
@@ -249,7 +259,9 @@ export class PriceChart {
   private readonly loadEngine = inject(CHART_ENGINE);
   private readonly theme = inject(ThemeService);
   private readonly doc = inject(DOCUMENT);
-  private readonly handle = signal<PriceChartHandle | null>(null);
+  protected readonly handle = signal<PriceChartHandle | null>(null);
+  /** What the view buttons can do now. */
+  protected readonly view = signal<ChartViewState | null>(null);
   private readonly readout = signal<PriceReadout>({ time: null, candle: null, overlays: null });
   protected readonly failed = signal(false);
 
@@ -279,7 +291,7 @@ export class PriceChart {
         id: o.id,
         label: o.label,
         color: o.color,
-        value: value === undefined ? '–' : formatNumber(value, { digits: 2 }),
+        value: value === undefined ? '–' : this.price(value),
       };
     });
   });
@@ -296,6 +308,7 @@ export class PriceChart {
         if (destroyed) return;
         created = engine.createPrice(this.plot().nativeElement, readChartTheme(this.doc));
         created.onCrosshair((r) => this.readout.set(r));
+        created.onView((v) => this.view.set(v));
         this.handle.set(created);
       })
       .catch((err: unknown) => {
@@ -303,6 +316,7 @@ export class PriceChart {
         if (!destroyed) this.failed.set(true);
       });
     afterRenderEffect(() => {
+      moneyHidden(); // the price axis masks its labels while money is hidden
       this.handle()?.setData(this.data());
     });
     afterRenderEffect(() => {
@@ -311,10 +325,15 @@ export class PriceChart {
     });
   }
 
+  /** The bar's own move, open to close, signed: the colour is never alone. */
+  protected change(bar: Candle): string {
+    return bar.open > 0 ? formatPercent(bar.close / bar.open - 1, { signed: true }) : '';
+  }
+
   protected readonly time = (value: string) => formatPoint(value);
 
   protected price(v: number): string {
-    return formatMoney(v);
+    return formatPrice(v, this.data().currency);
   }
 
   protected volume(v: number): string {

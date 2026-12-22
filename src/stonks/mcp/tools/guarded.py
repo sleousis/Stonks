@@ -49,7 +49,7 @@ def register(t: ToolContext) -> None:
         if not confirm:
             return status_change_preview(current, target) | {"reason": reason, "override": override}
         if action == "promote":
-            raise step_up_refusal("Promoting a strategy")
+            raise step_up_refusal("Approving a strategy")
         updated = await t.post(
             f"/api/strategies/{sid}/{action}", status_body(reason, override), hints=STATUS_HINTS
         )
@@ -62,11 +62,11 @@ def register(t: ToolContext) -> None:
         reason: Reason = None,
         override: Override = False,
     ) -> dict[str, Any]:
-        """Promote a strategy to active so production ticks rank and trade it.
-        Needs a passing go-live check, or override=true with a reason of at
+        """Approve a strategy (status `active`) so trading runs rank and trade it.
+        Needs a passing approval check, or override=true with a reason of at
         least 20 characters; the change is audited. Without confirm=true
         returns a preview (current status, survival results, warnings) and
-        changes nothing. Promoting can start real money, so it needs a fresh
+        changes nothing. Approving can start real money, so it needs a fresh
         second factor (STRAT3), which an MCP token never has: with
         confirm=true this tool refuses and points at the web app."""
         return await change_status(strategy_id, "promote", "active", confirm, reason, override)
@@ -75,7 +75,7 @@ def register(t: ToolContext) -> None:
     async def shadow_strategy(
         strategy_id: str, confirm: Confirm = False, reason: Reason = None
     ) -> dict[str, Any]:
-        """Move a strategy to shadow: evaluated on a virtual portfolio, never traded.
+        """Put a strategy on trial: it runs on a test book and is never traded.
         Needs a reason. Without confirm=true returns a preview and changes nothing."""
         return await change_status(strategy_id, "shadow", "shadow", confirm, reason)
 
@@ -100,9 +100,9 @@ def register(t: ToolContext) -> None:
         asset_class: AssetClass | None = None,
         reason: Reason = None,
     ) -> dict[str, Any]:
-        """Queue one production tick (rank active strategies, then trade the winner).
+        """Queue one trading run (rank active strategies, then trade the winner).
         Dry run by default. Without confirm=true returns a preview and queues
-        nothing. A real tick (dry_run=false) needs a reason, and is refused unless
+        nothing. A real trading run (dry_run=false) needs a reason, and is refused unless
         GET /api/brokers reports a simulated or paper broker."""
         body = drop_none(
             {
@@ -122,7 +122,7 @@ def register(t: ToolContext) -> None:
             if not dry_run and live != "off":
                 warnings.append(_live_refusal(live))
             if not active.get("items"):
-                warnings.append("no active strategies: the tick will place no orders")
+                warnings.append("no active strategies: the trading run will place no orders")
             return preview(
                 request=body,
                 universe=tickers or "server default ([production].universe)",
@@ -133,7 +133,7 @@ def register(t: ToolContext) -> None:
         if not dry_run and live != "off":
             raise ToolError(_live_refusal(live))
         if not dry_run and not (reason or "").strip():
-            raise ToolError("a real tick places orders: give a reason (it is audited)")
+            raise ToolError("a real trading run places orders: give a reason (it is audited)")
         job = await t.post("/api/ticks", body)
         return applied(job=job)
 
@@ -149,10 +149,10 @@ async def _broker_live_state(api: ApiClient) -> str:
 def _live_refusal(state: str) -> str:
     if state == "on":
         return (
-            "refusing a non-dry-run tick: the API's broker is not simulated or paper, "
-            "so it trades real money. Run live ticks from the CLI or UI, not through MCP."
+            "refusing a real trading run: the API's broker is not simulated or paper, "
+            "so it trades real money. Start it from the command line or the web app, not through MCP."
         )
     return (
-        "refusing a non-dry-run tick: the API did not report a simulated or paper broker, so "
+        "refusing a real trading run: the API did not report a simulated or paper broker, so "
         "MCP cannot rule out live trading. Use dry_run=true, or the CLI/UI."
     )

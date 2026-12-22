@@ -9,7 +9,7 @@ import {
 
 import type { TaxPreviewView } from '../../api/models';
 import { TaxService } from '../../api/tax.service';
-import { formatDate, formatMoney, formatNumber, toneClass } from '../../core/format/format';
+import { formatDate, formatMoney, toneClass, formatQuantity } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -104,7 +104,7 @@ export function worthShowing(p: TaxPreviewView): boolean {
                   <td [attr.data-label]="'Shares' | t" class="num">{{ num(lot.quantity) }}</td>
                   <td [attr.data-label]="'Held' | t">{{ heldFor(lot) }}</td>
                   <td [attr.data-label]="'Gain' | t" class="num" [class]="tone(lot.gain)">
-                    {{ money(lot.gain, p.currency) }}
+                    {{ signedMoney(lot.gain, p.currency) }}
                   </td>
                 </tr>
               }
@@ -114,7 +114,7 @@ export function worthShowing(p: TaxPreviewView): boolean {
             <div>
               <dt>{{ 'Realised gain' | t }}</dt>
               <dd class="num" [class]="tone(p.realized_gain)">
-                {{ money(p.realized_gain, p.currency) }}
+                {{ signedMoney(p.realized_gain, p.currency) }}
               </dd>
             </div>
             <div>
@@ -291,7 +291,7 @@ export class TaxPreviewPanel {
   protected readonly heldFor = heldLabel;
   protected readonly tone = toneClass;
   protected num(v: number): string {
-    return formatNumber(v);
+    return formatQuantity(v);
   }
   protected money(v: number, currency: string): string {
     return formatMoney(v, { currency });

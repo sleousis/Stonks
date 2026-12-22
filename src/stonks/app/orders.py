@@ -10,13 +10,14 @@ from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.order_sync import OrderSyncView, order_sync_view
 from stonks.app.pagination import CursorPage, Keyset, and_where
+from stonks.app.price_currency import Priced, price_views
 from stonks.app.serialize import UtcText
 from stonks.app.strategy_names import StrategyNamed, name_views
 from stonks.production.ledger import ledger_filter
 from stonks.production.live.stamp import BookStamps
 
 
-class OrderView(StrategyNamed, BookStamped):
+class OrderView(Priced, StrategyNamed, BookStamped):
     client_id: str
     #: The book the order belongs to (null on rows from before portfolios).
     portfolio_id: str | None = None
@@ -66,7 +67,7 @@ class OrderView(StrategyNamed, BookStamped):
     avg_fill_price: float | None = None
 
 
-class FillView(BookStamped):
+class FillView(Priced, BookStamped):
     id: int
     order_client_id: str
     tick_id: str | None
@@ -153,6 +154,7 @@ class OrdersService:
                 for r in rows
             ]
             items = list(name_views(state, views))
+        price_views(self._ctx, items, portfolio_id=portfolio_id)
         return CursorPage[OrderView](
             items=items, total=total, limit=limit, offset=offset, next_cursor=next_cursor
         )
@@ -192,6 +194,7 @@ class OrdersService:
                 FillView(**dict(r), **stamps.get(portfolio_id, r["strategy_id"]).fields())
                 for r in rows
             ]
+        price_views(self._ctx, items, portfolio_id=portfolio_id)
         return CursorPage[FillView](
             items=items, total=total, limit=limit, offset=offset, next_cursor=next_cursor
         )

@@ -2,7 +2,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { templateProse, tsProse, wordProblems } from './check-copy.mjs';
+import {
+  copyProblems,
+  manifestProblems,
+  templateProse,
+  tsProse,
+  wordProblems,
+} from './check-copy.mjs';
 
 test('flags the old tick-confirm string', () => {
   const src = "const m = 'A real tick needs a reason.';";
@@ -67,9 +73,124 @@ test('flags model book, kill switch, incubating and go live (vocabulary.md)', ()
     wordProblems('src/app/x.html', '<p>3 paper trading strategies</p>').join(),
     /on trial/,
   );
-  // The go-live check keeps its name, and "Going live" is the checklist page.
-  assert.deepEqual(
-    wordProblems('src/app/x.html', '<p>Go-live check. Going live checklist</p>'),
-    [],
+  // "Going live" is the checklist page: the one path to real money.
+  assert.deepEqual(wordProblems('src/app/x.html', '<p>Going live checklist</p>'), []);
+});
+
+test('reads the marked text of a template, not only the words between tags', () => {
+  assert.match(
+    wordProblems('src/app/x.html', "<p>{{ 'Run a tick now' | t }}</p>").join(),
+    /Trading run/,
+  );
+  assert.match(
+    wordProblems('src/app/x.ts', "template: `<p>{{ 'Promote it' | t }}</p>`,").join(),
+    /Approve/,
   );
 });
+
+test('"live" is for real money only (REQ-UX-MONEY-5)', () => {
+  const live = (text) => wordProblems('src/app/x.ts', `const m = msg('${text}');`);
+  for (const bad of [
+    'Live prices',
+    'The strategy is live',
+    'Live engine',
+    'The live data is never touched',
+    'Go-live check',
+    'Watch it trade live on paper',
+  ])
+    assert.match(live(bad).join(), /^live: /, bad);
+  for (const good of [
+    'Your live portfolio has not moved yet.',
+    'Going live',
+    'Close your live portfolio first',
+    'No live order is affected.',
+    '{name} live account',
+    'Real money: {n} portfolios trade live.',
+    'How long they live in our delivery list',
+  ])
+    assert.deepEqual(live(good), [], good);
+});
+
+test('"real money" on a paper or simulated thing is flagged', () => {
+  const src = "const m = msg('Simulated broker on a live account.');";
+  assert.match(wordProblems('src/app/x.ts', src).join(), /^live: /);
+});
+
+test('no internal id in text people read (REQ-UX-COPY-4)', () => {
+  const ids = (file, src) => styleOf(copyProblems(file, src));
+  assert.deepEqual(ids('src/app/x.ts', "const m = msg('Portfolio pf_default is stopped');"), [
+    'id',
+  ]);
+  assert.deepEqual(ids('src/app/x.ts', "const m = msg('Run 3fa94c21b0 failed');"), ['id']);
+  assert.deepEqual(ids('src/app/x.html', '<p>{{ r.portfolio_id }}</p>'), ['id']);
+  assert.deepEqual(ids('src/app/x.html', '<p>{{ s.name || s.screen_id }}</p>'), ['id']);
+  assert.deepEqual(ids('src/app/x.html', '<p>{{ t.id }}</p>'), ['id']);
+  // A name looked up from an id, a comparison, a track key and a binding are fine.
+  assert.deepEqual(ids('src/app/x.html', '<p>{{ portfolioName(r.portfolio_id) }}</p>'), []);
+  assert.deepEqual(
+    ids('src/app/x.html', "<p>{{ (open() === t.id ? 'Hide' : 'Show') | t }}</p>"),
+    [],
+  );
+  assert.deepEqual(
+    ids('src/app/x.html', '<a [id]="x.id">{{ a.portfolio_id ? one() : two() }}</a>'),
+    [],
+  );
+  assert.deepEqual(ids('src/app/x.ts', "const m = msg('The defaced facade, 20261214');"), []);
+});
+
+test('an id behind a closed "Technical details" is not shown to people', () => {
+  const html = '<details><summary>Technical details</summary><b>{{ e.client_id }}</b></details>';
+  assert.deepEqual(copyProblems('src/app/x.html', html), []);
+});
+
+test('no em dash (REQ-UX-COPY-6)', () => {
+  assert.deepEqual(styleOf(copyProblems('src/app/x.html', '<p>Wait — not yet</p>')), ['dash']);
+  assert.deepEqual(styleOf(copyProblems('src/app/x.html', '<p>Wait &mdash; not yet</p>')), [
+    'dash',
+  ]);
+  assert.deepEqual(styleOf(copyProblems('src/app/x.ts', "const m = msg('Wait — no');")), ['dash']);
+  assert.deepEqual(copyProblems('src/app/x.ts', '// a note — for us\nconst a = 1;'), []);
+});
+
+test('plurals follow the number (REQ-UX-COPY-6)', () => {
+  const p = (...texts) =>
+    styleOf(
+      copyProblems('src/app/x.ts', texts.map((s) => `msg(${JSON.stringify(s)});`).join('\n')),
+    );
+  assert.deepEqual(p('{n} order(s) still open'), ['plural']);
+  assert.deepEqual(p('{n} orders wait'), ['plural']);
+  assert.deepEqual(p('{n} open orders wait'), ['plural']);
+  assert.deepEqual(p('{n} orders wait', '1 order waits'), []);
+  assert.deepEqual(p('{n} orders wait', '{n} order waits'), []);
+  assert.deepEqual(p('{n} strategies', 'One strategy'), []);
+  assert.deepEqual(p('{n} matches', '1 match'), []);
+  // A limit or a share of a total reads right with a plural.
+  assert.deepEqual(p('At most {n} characters.', '{passed} of {total} checks pass.'), []);
+  assert.deepEqual(p('{name} is stopped', '{n} is fine'), []);
+});
+
+test('sentence case, names aside (REQ-UX-COPY-6)', () => {
+  const p = (s) => styleOf(copyProblems('src/app/x.ts', `msg(${JSON.stringify(s)});`));
+  assert.deepEqual(p('Place Order'), ['case']);
+  assert.deepEqual(p('Review Your Orders'), ['case']);
+  assert.deepEqual(p('Review your orders'), []);
+  assert.deepEqual(p('Open Settings'), []);
+  assert.deepEqual(p('Add to Google Calendar'), []);
+  assert.deepEqual(p('Alt+Up and Alt+Down'), []);
+  assert.deepEqual(p('PAPER'), []);
+});
+
+test('the installed app and the page title are read too', () => {
+  const manifest = JSON.stringify({ name: 'Stonks', description: 'Run ticks and tests.' });
+  assert.match(manifestProblems(manifest).join(), /Trading run/);
+  const shortcut = JSON.stringify({
+    name: 'Stonks',
+    shortcuts: [{ name: 'Shadow', url: '/shadow' }],
+  });
+  assert.match(manifestProblems(shortcut).join(), /On trial/);
+  assert.deepEqual(manifestProblems(JSON.stringify({ name: 'Stonks', start_url: '/ticks' })), []);
+});
+
+function styleOf(problems) {
+  return problems.map((p) => p.split(':')[0]);
+}

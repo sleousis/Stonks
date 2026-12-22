@@ -37,6 +37,14 @@ from stonks.core.options import (
 )
 from stonks.core.types import AssetClass
 
+
+def market_of(ticker: str) -> str:
+    """The market code of an EODHD-style ticker (``AAPL.US`` is ``US``), for
+    an option contract id the one of its underlying."""
+    symbol = ticker.split(":", 1)[0]
+    return symbol.rsplit(".", 1)[-1].upper() if "." in symbol else "US"
+
+
 #: What kind of contract the instrument is. ``spot`` covers shares, ETFs,
 #: crypto pairs and cash bonds; derivatives name themselves.
 InstrumentKind = Literal["spot", "option", "future"]

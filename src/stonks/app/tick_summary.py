@@ -42,6 +42,8 @@ class ShadowOutcomeView(StrategyNamed):
     decisions: int = 0
     fills: int = 0
     total_value: float | None = None
+    #: The model book's currency, null when its instruments differ.
+    currency: str | None = None
     error: str | None = None
 
 

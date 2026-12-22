@@ -146,6 +146,18 @@ describe('HaltStateService', () => {
     expect(state.killOn()).toBe(false);
   });
 
+  it('stays unknown when a read sent before going offline answers after it (REQ-UX-RESIL-2)', async () => {
+    const early = await nextRequest(http, '/api/halts');
+    globalThis.dispatchEvent(new Event('offline'));
+    early.flush(page([]));
+    await tick();
+    expect(state.status()).toBe('unknown');
+    globalThis.dispatchEvent(new Event('online'));
+    (await nextRequest(http, '/api/halts')).flush(page([]));
+    await tick();
+    expect(state.status()).toBe('known');
+  });
+
   it('keeps the receipt of a stop only while that halt is active (REQ-UX-SAFE-11)', async () => {
     (await nextRequest(http, '/api/halts')).flush(page([]));
     await tick();

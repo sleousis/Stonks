@@ -1,24 +1,24 @@
-import { activeFormat, browserFormat } from '../../core/format/format';
-import { axisFormatter, axisTick, flatRange } from './axis-format';
+import { MONEY_MASK, activeFormat, browserFormat } from '../../core/format/format';
+import { axisFormatter, axisTick, flatRange, priceAxisFormat } from './axis-format';
 
 describe('axisFormatter', () => {
   beforeEach(() => activeFormat.set({ locale: 'en-US', timeZone: 'UTC', dateStyle: 'iso' }));
   afterEach(() => activeFormat.set(browserFormat()));
 
   it('uses compact money for every label when the range reaches 100k', () => {
-    const fmt = axisFormatter('money', [99_000, 101_000]);
+    const fmt = axisFormatter('money', [99_000, 101_000], 'USD');
     expect(fmt(99_000)).toBe('$99K');
     expect(fmt(100_000)).toBe('$100K');
   });
 
   it('uses full money with no cents for a mid range', () => {
-    const fmt = axisFormatter('money', [9_000, 12_000]);
+    const fmt = axisFormatter('money', [9_000, 12_000], 'USD');
     expect(fmt(9_500)).toBe('$9,500');
     expect(fmt(10_250.4)).toBe('$10,250');
   });
 
   it('keeps cents for small prices', () => {
-    const fmt = axisFormatter('money', [12, 14.5]);
+    const fmt = axisFormatter('money', [12, 14.5], 'USD');
     expect(fmt(12.5)).toBe('$12.50');
   });
 
@@ -55,6 +55,14 @@ describe('flatRange', () => {
 
   it('leaves an empty series alone', () => {
     expect(flatRange([])).toBeNull();
+  });
+});
+
+describe('priceAxisFormat (REQ-BOOKS-X-10)', () => {
+  it('masks the price axis while money is hidden', () => {
+    expect(priceAxisFormat(false)).toMatchObject({ type: 'price', precision: 2 });
+    const hidden = priceAxisFormat(true);
+    expect(hidden.formatter?.()).toBe(MONEY_MASK);
   });
 });
 

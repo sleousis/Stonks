@@ -91,6 +91,17 @@ def test_gaps_are_named_never_guessed(client, people, book):
     assert body["benchmark"] is None and any("NOPE.US" in n for n in body["notes"])
 
 
+def test_an_open_position_with_no_close_is_named(client, people, settings, book):
+    """REQ-BOOKS-ST-2: the report says which positions a figure leaves out."""
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE orders SET ticker = 'GONE.US' WHERE portfolio_id = ?", [book])
+        state.execute("UPDATE fills SET ticker = 'GONE.US' WHERE portfolio_id = ?", [book])
+    body = _report(client, people["alice"]["headers"], book).json()
+    assert body["unpriced"] == ["GONE.US"]
+    assert any(n.startswith("GONE.US: no close") for n in body["notes"])
+    assert body["fx_stale_day"] is None  # one currency
+
+
 def test_refusals(client, people, book):
     h = people["alice"]["headers"]
     for bad in ("2026-13", "march", "2026-Q5"):

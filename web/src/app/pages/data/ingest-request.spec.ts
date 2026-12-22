@@ -3,6 +3,7 @@ import {
   type IngestFormValue,
   buildIngestRequest,
   describeIngest,
+  failingField,
   ingestProblems,
   parseTickers,
 } from './ingest-request';
@@ -87,6 +88,17 @@ describe('ingestProblems', () => {
     expect(
       ingestProblems(form({ tickers: 'X', since: '2026-03-01', until: '2026-02-01' })),
     ).toContain('"Since" must be on or before "until".');
+  });
+});
+
+describe('failingField', () => {
+  it('names the control the first problem is about (REQ-UX-PAGE-11)', () => {
+    expect(failingField(form({}))).toBe('ingest-tickers-input');
+    expect(failingField(form({ kind: 'intraday', tickers: 'X' }))).toBe('ingest-interval');
+    expect(failingField(form({ tickers: 'X', since: '2026-03-01', until: '2026-02-01' }))).toBe(
+      'ingest-since',
+    );
+    expect(failingField(form({ tickers: 'X', until: '2999-01-01' }))).toBe('ingest-until');
   });
 });
 

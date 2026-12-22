@@ -67,8 +67,12 @@
             <dd>
               {{
                 v.expiry_action === 'roll'
-                  ? ('Roll with {n} session(s) left' | t: { n: v.close_sessions })
-                  : ('Close with {n} session(s) left' | t: { n: v.close_sessions })
+                  ? v.close_sessions === 1
+                    ? ('Roll with 1 session left' | t)
+                    : ('Roll with {n} sessions left' | t: { n: v.close_sessions })
+                  : v.close_sessions === 1
+                    ? ('Close with 1 session left' | t)
+                    : ('Close with {n} sessions left' | t: { n: v.close_sessions })
               }}
             </dd>
           </div>

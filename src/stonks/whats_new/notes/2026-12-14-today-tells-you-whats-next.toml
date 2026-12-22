@@ -1,0 +1,10 @@
+kind = "better"
+link = "/"
+
+[title]
+en = "Today tells you what comes next"
+el = "Το Σήμερα σας λέει τι ακολουθεί"
+
+[body]
+en = "If you are new, Today now shows your first step in one sentence with one button, instead of empty boxes. If the last trading run went wrong, Today says why in plain words and takes you to it."
+el = "Αν ξεκινάτε τώρα, το Σήμερα δείχνει το πρώτο σας βήμα με μία πρόταση και ένα κουμπί, αντί για άδεια πλαίσια. Αν ο τελευταίος κύκλος συναλλαγών δεν πήγε καλά, το Σήμερα λέει το γιατί με απλά λόγια και σας πηγαίνει σε αυτόν."

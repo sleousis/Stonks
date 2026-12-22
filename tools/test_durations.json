@@ -1,5 +1,7 @@
 {
-  "tests/e2e/test_accessibility.py": 275.0,
+  "tests/e2e/test_accessibility.py": 400.0,
+  "tests/e2e/test_accessibility_gates.py": 20.0,
+  "tests/e2e/test_accessibility_keyboard.py": 180.0,
   "tests/e2e/test_chat_core.py": 86.4,
   "tests/e2e/test_chat_journeys.py": 210.1,
   "tests/e2e/test_chat_phone.py": 21.7,
