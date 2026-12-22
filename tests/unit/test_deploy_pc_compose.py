@@ -165,6 +165,13 @@ def test_the_model_server_gets_the_gpu_on_loopback_and_one_model_at_a_time():
     assert server["environment"]["OLLAMA_MAX_LOADED_MODELS"] == "1"
 
 
+def test_the_model_server_unloads_an_idle_model_after_15_minutes():
+    # Owner decision 2026-12-21: an idle assistant model gives its memory
+    # back after 15 minutes (performance plan row 25).
+    env = _pc()["model-server"]["environment"]
+    assert _default(env["OLLAMA_KEEP_ALIVE"]) == "15m"
+
+
 CHAT_OLLAMA_ENV = {
     "OLLAMA_FLASH_ATTENTION": "1",
     "OLLAMA_KV_CACHE_TYPE": "q8_0",
