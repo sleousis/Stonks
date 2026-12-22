@@ -122,8 +122,8 @@ def standing_note(changes: list[str]) -> str:
     """The system note that keeps the model from doing them again."""
     listed = "; ".join(changes[:20])
     return (
-        f"An earlier version of this conversation already made {len(changes)} change(s)."
-        f" They still stand: {listed}. Do not make them again unless the person asks."
+        "An earlier version of this conversation already made changes that still"
+        f" stand: {listed}. Do not make them again unless the person asks."
     )
 
 

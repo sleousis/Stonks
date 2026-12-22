@@ -270,8 +270,24 @@ def _seed_market(data_dir: Path, market_end: date) -> None:
         pipeline.run_metadata(list(TICKERS))
         pipeline.run_prices(list(TICKERS), until=market_end)
         _seed_options(lake, market)
+        _seed_fx(lake, market_end)
     finally:
         lake.close()
+
+
+def _seed_fx(lake: DuckDBLake, market_end: date) -> None:
+    """One dated EUR/USD rate, so a draft of a USD listing can be checked
+    against the assistant's caps in their EUR currency (CHAT-SAFE-23)."""
+    import pandas as pd
+
+    row = {
+        "base_currency": "EUR",
+        "quote_currency": "USD",
+        "observation_date": market_end,
+        "rate": 1.1,
+        "source": "e2e",
+    }
+    lake.upsert_fx_rates(pd.DataFrame([row]))
 
 
 #: The underlying with stored option chains (roadmap 17.6), and for how long.

@@ -2104,12 +2104,14 @@ class AssistantChatService(
         else start their oldest queued message. While the app prepares to
         restart one of them is kept as paused, and the rest wait behind it.
         A disabled account or a revoked session drops every queued message
-        with that reason instead (CHAT-SAFE-24)."""
+        with that reason instead, and stops a paused turn (CHAT-SAFE-24)."""
         if self.store.running_turn(owner_id) is not None:
             return
         if not self._may_run(owner_id, self._principals.get(owner_id)):
             for cid in self.store.drop_queue_of(owner_id, QUEUE_DROP_REVOKED):
                 self.runtime.emit_queue(cid)
+            for turn in self.store.paused_for_update(owner_id):  # no second half either
+                self.store.settle_paused(turn.id, status="stopped", outcome="stopped")
             return
         if self.store.paused_for_update(owner_id) and (
             self.runtime.draining or self.continue_paused(owner_id)
