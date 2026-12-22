@@ -122,11 +122,10 @@ INFOS = {
     "draft_order": _Info(False),
     "get_coverage": _Info(True),
 }
-READ_ONLY = {n: i.read_only for n, i in INFOS.items()}
 
 
 def _tools(categories=("alerts",), **kw):
-    base = {"order_tools": False, "research_only": False, "read_only": READ_ONLY}
+    base = {"order_tools": False, "research_only": False}
     return set(catalog.turn_tools(INFOS, categories, **(base | kw)))
 
 

@@ -517,31 +517,46 @@ def offered(
     return frozenset(names - NEVER)
 
 
-def turn_tools[T](
-    infos: Mapping[str, T],
+def turn_offer(
+    infos: Mapping[str, Any],
+    *,
+    names: frozenset[str],
+    research_only: bool,
+    allowed: set[str] | frozenset[str] | None,
+    external_seen: bool,
+) -> dict[str, Any]:
+    """The tools one request of a turn offers: the chat's ``names``, writes
+    dropped in research mode, narrowed to the skill's ``allowed`` tools (a
+    skill narrows, never widens, CHAT-SKILL) and to reads once external text
+    was read (CHAT-SAFE-5). The chat service and the runtime evals share it."""
+    out = {n: i for n, i in infos.items() if n in names and (i.read_only or not research_only)}
+    if allowed is not None:
+        out = {n: i for n, i in out.items() if n in allowed}
+    if external_seen:
+        out = {n: i for n, i in out.items() if i.read_only}
+    return out
+
+
+def turn_tools(
+    infos: Mapping[str, Any],
     categories: Iterable[str],
     *,
     order_tools: bool,
     research_only: bool,
-    read_only: Mapping[str, bool],
     allowed: Iterable[str] | None = None,
     reads_only: bool = False,
-) -> dict[str, T]:
-    """The tools one model call offers: the chat's categories and the gate,
-    then research-only, then the skill's list, then reads only after
-    external text. Each step only removes, so a skill (or anything it says)
-    can never add a tool (CHAT-SKILL-2, CHAT-SKILL-7). The turn and the
-    skill editor's dry run both call this, so they never disagree."""
-    names = offered(categories, order_tools=order_tools)
-    out = {n: i for n, i in infos.items() if n in names}
-    if research_only:
-        out = {n: i for n, i in out.items() if read_only.get(n, False)}
-    if allowed is not None:
-        keep = set(allowed)
-        out = {n: i for n, i in out.items() if n in keep}
-    if reads_only:
-        out = {n: i for n, i in out.items() if read_only.get(n, False)}
-    return out
+) -> dict[str, Any]:
+    """``turn_offer`` from a chat's categories: the skill editor's dry run
+    asks it, so the dry run and the turn never disagree. Each step only
+    removes, so a skill (or anything it says) can never add a tool
+    (CHAT-SKILL-2, CHAT-SKILL-7, CHAT-SKILL-14)."""
+    return turn_offer(
+        infos,
+        names=offered(categories, order_tools=order_tools),
+        research_only=research_only,
+        allowed=None if allowed is None else frozenset(allowed),
+        external_seen=reads_only,
+    )
 
 
 # ---- categories from annotations and toolsets (CHAT-MCP-3, CHAT-MCP-4) --------------

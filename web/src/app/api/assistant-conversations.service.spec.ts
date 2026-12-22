@@ -112,6 +112,7 @@ describe('AssistantConversationsService', () => {
         snippet: 'a sharpe b',
         matchStart: 2,
         matchEnd: 8,
+        query: 'sharpe',
       },
     ]);
   });

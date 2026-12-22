@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<ownershipDocument>
+    <schemaVersion>X0101</schemaVersion>
+
+    <documentType>4</documentType><periodOfReport>2003-07-02</periodOfReport>
+    <issuer>
+        <issuerCik>0000789019</issuerCik>
+        <issuerName>MICROSOFT CORP</issuerName>
+        <issuerTradingSymbol>MSFT</issuerTradingSymbol></issuer><reportingOwner><reportingOwnerId>
+            <rptOwnerCik>0001193112</rptOwnerCik>
+            <rptOwnerName>RAIKES JEFFREY S</rptOwnerName>
+        </reportingOwnerId>
+        <reportingOwnerAddress>
+            <rptOwnerStreet1>  </rptOwnerStreet1>
+            <rptOwnerStreet2>  </rptOwnerStreet2>
+            <rptOwnerCity>  </rptOwnerCity>
+            <rptOwnerState>  </rptOwnerState>
+            <rptOwnerZipCode>  </rptOwnerZipCode>
+        </reportingOwnerAddress>
+            <reportingOwnerRelationship>
+<isDirector>0</isDirector><isOfficer>1</isOfficer><isTenPercentOwner>0</isTenPercentOwner><isOther>0</isOther><officerTitle>Group Vice President</officerTitle></reportingOwnerRelationship></reportingOwner><nonDerivativeSecurity><securityTitle><value>Common Stock</value></securityTitle><transactionDate><value>2003-07-02</value></transactionDate><transactionCoding><transactionFormType>4</transactionFormType><transactionCode>S</transactionCode><equitySwapInvolved>0</equitySwapInvolved><footnoteId id="F1"/></transactionCoding><transactionAmounts><transactionShares><value>500000</value></transactionShares><transactionValue><value>26.5192</value></transactionValue><transactionAcquiredDisposedCode><value>D</value></transactionAcquiredDisposedCode></transactionAmounts><postTransactionAmounts><sharesOwnedFollowingTransaction><value>9264200</value></sharesOwnedFollowingTransaction></postTransactionAmounts><ownershipNature><directOrIndirectOwnership><value>D</value></directOrIndirectOwnership><natureOfOwnership><value/></natureOfOwnership></ownershipNature></nonDerivativeSecurity><nonDerivativeSecurity><securityTitle><value>Common Stock</value></securityTitle><transactionDate><value>1988-08-08</value><footnoteId id="F2"/></transactionDate><transactionCoding><transactionFormType>4</transactionFormType><transactionCode>J</transactionCode><equitySwapInvolved>0</equitySwapInvolved><footnoteId id="F3"/></transactionCoding><transactionAmounts><transactionShares><value>0</value></transactionShares><transactionValue><value>0</value></transactionValue><transactionAcquiredDisposedCode><value>A</value></transactionAcquiredDisposedCode></transactionAmounts><postTransactionAmounts><sharesOwnedFollowingTransaction><value>15114</value></sharesOwnedFollowingTransaction></postTransactionAmounts><ownershipNature><directOrIndirectOwnership><value>I</value></directOrIndirectOwnership><natureOfOwnership><value>By 401(k)</value></natureOfOwnership></ownershipNature></nonDerivativeSecurity><footnotes><footnote id="F1">This sale was effected pursuant to a 10b5-1 sales plan adopted by the reporting person.</footnote><footnote id="F2">In the Section 16 Electronic Reporting Frequently Asked Questions released by the SEC on May 1, 2003, the SEC has designated &quot;08/08/1988&quot; as a &quot;dummy date&quot; until the electronic system is modified.  This line reports end of period indirect holdings, and 08/08/1988 is not a transaction date related to these securities.</footnote><footnote id="F3">There has been no transaction in the indirect holdings for this reporting person.</footnote></footnotes><ownerSignature><signatureName>Kevin J. Fay, Attorney-in-Fact for Jeffrey S. Raikes</signatureName><signatureDate>2003-07-02</signatureDate></ownerSignature></ownershipDocument>
+
