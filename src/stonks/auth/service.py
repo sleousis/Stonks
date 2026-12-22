@@ -516,10 +516,11 @@ class AuthService:
             if unsafe and not (csrf and hmac.compare_digest(hash_secret(csrf), row["csrf_hash"])):
                 raise CsrfFailed("missing or wrong X-CSRF-Token header")
             if now - last_seen >= _TOUCH_EVERY:
-                state.execute(
-                    "UPDATE sessions SET last_seen_at = ? WHERE id_hash = ?",
-                    [_iso(now), row["id_hash"]],
-                )
+                with state.background_writes():  # a lost touch costs nothing
+                    state.execute(
+                        "UPDATE sessions SET last_seen_at = ? WHERE id_hash = ?",
+                        [_iso(now), row["id_hash"]],
+                    )
         return SessionInfo(
             id_hash=row["id_hash"],
             user=user,

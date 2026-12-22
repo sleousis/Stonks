@@ -41,6 +41,7 @@ from stonks.app.journal import (
     ReviewVersionView,
     SideFilter,
     SortDirection,
+    SubjectNoteView,
     TradeFilter,
     TradeSort,
     TradeStatus,
@@ -71,6 +72,7 @@ TradeId = Annotated[
 ]
 PlaybookId = Annotated[str, Path(max_length=64)]
 ImageId = Annotated[str, Path(pattern=r"^img_[0-9a-f]{16}$")]
+NoteId = Annotated[str, Path(pattern=r"^jnote_[0-9a-f]{16}$")]
 Since = Annotated[date | None, Query(description="closed on or after this day (open: entered)")]
 Until = Annotated[date | None, Query(description="closed on or before this day (open: entered)")]
 Sleeve = Annotated[str | None, Query(max_length=128, description="one strategy id, or manual")]
@@ -381,3 +383,27 @@ def update_playbook(
 ) -> PlaybookView:
     """Rename a playbook, change its rules, or archive it."""
     return journal.update_playbook(principal, playbook_id, body)
+
+
+@router.get("/notes", response_model=list[SubjectNoteView], operation_id="listJournalNotes")
+def list_journal_notes(
+    journal: JournalDep,
+    principal: PrincipalDep,
+    ticker: Annotated[str | None, Query(max_length=64)] = None,
+    playbook_id: Annotated[str | None, Query(max_length=64)] = None,
+) -> list[SubjectNoteView]:
+    """Your notes on tickers and playbooks, newest first, such as answers
+    saved from the assistant. Give a ticker or a playbook for its notes only."""
+    return journal.notes(principal, ticker=ticker, playbook_id=playbook_id)
+
+
+@router.delete(
+    "/notes/{note_id}",
+    status_code=204,
+    operation_id="deleteJournalNote",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+def delete_journal_note(note_id: NoteId, journal: JournalDep, principal: PrincipalDep) -> Response:
+    """Delete one of your notes."""
+    journal.delete_note(principal, note_id)
+    return Response(status_code=204)
