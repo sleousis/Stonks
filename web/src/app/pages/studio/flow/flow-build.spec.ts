@@ -8,6 +8,7 @@ import { MEANING_OPS, type MeaningOp } from '../../../../testing/edit-walk';
 import { nextRequest, tick } from '../../../../testing/http';
 import { FlowBuild, VIEW_KEY } from './flow-build';
 import { FlowEditor } from './flow-editor';
+import { SETTLE_MS } from './flow-live';
 import type { FlowEdit } from './flow-model';
 
 const DRAFT = 'draft_abc123';
@@ -108,6 +109,30 @@ describe('FlowBuild, the step list', () => {
     await settle();
     return el.querySelector<HTMLElement>('app-block-form')!;
   }
+
+  it('shows the day of a block’s value as a word and a figure date (REQ-FLOW-LIVE-1)', async () => {
+    await setup();
+    const flow = fixture.componentInstance.editor.flow()!;
+    await tick(SETTLE_MS + 5);
+    (await nextRequest(controller, `/api/studio/drafts/${DRAFT}/flow/values`, 'POST')).flush({
+      status: 'ready',
+      revision: flow.revision,
+      ticker: 'AAA.US',
+      day: '2026-03-31',
+      days: ['2026-03-30', '2026-03-31'],
+      names: [{ ticker: 'AAA.US', chosen_by: 'stonks', has_bars: true }],
+      shown: 1,
+      total: 1,
+      missing: [],
+      blocks: [{ id: 'buy', kind: 'yes_no', current: false, chart: [true, false] }],
+    });
+    await settle();
+    const form = await open('Buy when');
+    const day = form.querySelector('.value-day')!;
+    expect(day.textContent).toMatch(/^\s*On\s+2026-03-31\s*$/);
+    expect(day.querySelector('time.value-date')?.getAttribute('datetime')).toBe('2026-03-31');
+    expect(form.querySelector('app-block-value .said')?.textContent).toBe('No');
+  });
 
   it('lists the blocks as ordered steps with name, sentence and state (REQ-FLOW-STEP-2, REQ-FLOW-A11Y-3)', async () => {
     await setup();

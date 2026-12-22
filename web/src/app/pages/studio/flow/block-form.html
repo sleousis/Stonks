@@ -12,7 +12,11 @@
     <p class="sentence">{{ sentence() }}</p>
     @if (value(); as v) {
       <p class="value-line">
-        <span class="value-day">{{ 'On {day}' | t: { day: live?.answer()?.day ?? '' } }}</span>
+        <!-- The word in the body face, the date in the figure face (the Mono Figure Rule). -->
+        <span class="value-day">
+          {{ ('On {day}' | t: { day: '' }).trim() }}
+          <time class="value-date" [attr.datetime]="live?.answer()?.day">{{ dayText() }}</time>
+        </span>
         <app-block-value [value]="v" [stale]="live?.stale() ?? false" [trace]="true" />
       </p>
       @if (v.scope; as scope) {

@@ -100,9 +100,14 @@ export function passing(
 }
 
 /** The row's words, "RSI is under 30", for a screen reader and the chart's label. */
-export function limitWords(row: LimitRow, reads: string, limit: number): string {
+export function limitWords(
+  row: LimitRow,
+  reads: string,
+  limit: number,
+  write: (n: number) => string = figure,
+): string {
   const op = { '<': 'is under', '<=': 'is at most', '>': 'is over', '>=': 'is at least' }[row.op];
-  return t('{what} {op} {limit}', { what: reads, op: t(op ?? row.op), limit: figure(limit) });
+  return t('{what} {op} {limit}', { what: reads, op: t(op ?? row.op), limit: write(limit) });
 }
 
 function replaced(node: unknown, at: number[], limit: number, flipped: boolean): unknown {

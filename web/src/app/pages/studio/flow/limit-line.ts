@@ -3,7 +3,8 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal } f
 import type { LimitRow } from '../../../api/models';
 import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
-import { figure, limitWords, passing } from './value-words';
+import { formatNumber } from '../../../core/format/format';
+import { limitWords, passing } from './value-words';
 
 const W = 320;
 const H = 104;
@@ -17,6 +18,17 @@ export function niceStep(range: number): number {
   const power = 10 ** Math.floor(Math.log10(raw));
   const unit = raw / power;
   return (unit < 1.5 ? 1 : unit < 3.5 ? 2 : unit < 7.5 ? 5 : 10) * power;
+}
+
+/**
+ * A limit with no more decimals than its step: 10, 30.5 or 1.25, never
+ * 10.00, so the figure on the line, the buttons and the field read alike.
+ */
+export function limitFigure(n: number, step: number): string {
+  const ofStep = Math.max(0, Math.min(8, -Math.floor(Math.log10(Math.abs(step) || 1) + 1e-9)));
+  // A limit typed off the step keeps its own decimals, so it is never shown rounded.
+  const own = (String(Number(n.toFixed(4))).split('.')[1] ?? '').length;
+  return formatNumber(n, { digits: Math.max(ofStep, own) });
 }
 
 /**
@@ -53,6 +65,8 @@ export function niceStep(range: number): number {
               [attr.height]="band"
             />
           }
+          <!-- The side of the line that passes, so the line reads before the words. -->
+          <rect class="side" x="0" [attr.y]="side().y" [attr.width]="w" [attr.height]="side().h" />
           <polyline class="series" [attr.points]="points()" />
           <line class="rule" x1="0" [attr.x2]="w" [attr.y1]="limitY()" [attr.y2]="limitY()" />
         </svg>
@@ -134,6 +148,10 @@ export function niceStep(range: number): number {
     .pass {
       fill: var(--ink-2);
       opacity: 0.55;
+    }
+    .side {
+      fill: var(--accent);
+      opacity: 0.07;
     }
     .rule {
       stroke: var(--accent);
@@ -278,6 +296,12 @@ export class LimitLine {
   }
 
   protected readonly limitY = computed(() => this.y(this.shown()));
+  /** Under and at most pass below the line, over and at least above it. */
+  protected readonly side = computed(() => {
+    const y = this.limitY();
+    const below = this.row().op === '<' || this.row().op === '<=';
+    return below ? { y, h: Math.max(0, H - BAND - y) } : { y: 0, h: Math.max(0, y) };
+  });
   protected readonly dayW = computed(() => W / Math.max(1, this.chart().length));
   protected readonly points = computed(() => {
     const each = W / Math.max(1, this.chart().length - 1);
@@ -292,7 +316,9 @@ export class LimitLine {
   protected readonly passX = computed(() =>
     this.passes().days.flatMap((p, i) => (p ? [i * this.dayW()] : [])),
   );
-  protected readonly words = computed(() => limitWords(this.row(), this.reads(), this.shown()));
+  protected readonly words = computed(() =>
+    limitWords(this.row(), this.reads(), this.shown(), (n) => this.figureOf(n)),
+  );
   protected readonly sentence = computed(() => {
     const p = this.passes();
     const pct = Math.round(p.share * 100);
@@ -304,7 +330,7 @@ export class LimitLine {
   });
 
   protected figureOf(n: number): string {
-    return figure(n);
+    return limitFigure(n, this.step());
   }
 
   /** One step down or up, from the minus or the plus. Taps join into one undo step. */

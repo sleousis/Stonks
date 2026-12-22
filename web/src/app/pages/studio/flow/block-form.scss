@@ -179,8 +179,12 @@ fieldset.group {
 
 .value-day {
   color: var(--muted);
-  font-family: var(--font-figure);
   font-size: var(--text-xs);
+}
+
+.value-date {
+  margin-left: 0.25em;
+  font-family: var(--font-figure);
   font-variant-numeric: tabular-nums;
 }
 

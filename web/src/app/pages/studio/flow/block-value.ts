@@ -32,6 +32,8 @@ const H = 16;
       }
       @if (trace() && ticks().length) {
         <svg class="ticks" [attr.viewBox]="'0 0 ' + w + ' ' + h" aria-hidden="true">
+          <!-- The whole window as a track, so a few yes days read as days in it. -->
+          <rect class="track" x="0" y="13" [attr.width]="w" height="1" />
           @for (x of ticks(); track $index) {
             <rect [attr.x]="x" y="3" [attr.width]="tickW()" height="10" />
           }
@@ -63,7 +65,7 @@ const H = 16;
     :host(.stale) .trace polyline {
       stroke: var(--muted);
     }
-    :host(.stale) .ticks rect {
+    :host(.stale) .ticks rect:not(.track) {
       fill: var(--muted);
     }
     /* Words in the body face, a number in the figure face (the Mono Figure Rule). */
@@ -98,6 +100,9 @@ const H = 16;
     }
     .ticks rect {
       fill: var(--ink-2);
+    }
+    .ticks .track {
+      fill: var(--rule-control);
     }
     .count {
       color: var(--muted);

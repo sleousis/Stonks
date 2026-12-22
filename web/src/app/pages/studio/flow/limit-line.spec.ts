@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
-import { LimitLine, niceStep } from './limit-line';
+import { LimitLine, limitFigure, niceStep } from './limit-line';
 
 describe('LimitLine (REQ-FLOW-LIVE-12)', () => {
   function make(limit = 30, locked = false) {
@@ -21,9 +21,29 @@ describe('LimitLine (REQ-FLOW-LIVE-12)', () => {
     expect(niceStep(0)).toBe(1);
   });
 
+  it('writes a limit with no more decimals than its step', () => {
+    expect(limitFigure(10, 2)).toBe('10');
+    expect(limitFigure(30.5, 0.5)).toBe('30.5');
+    expect(limitFigure(1.25, 0.05)).toBe('1.25');
+    expect(limitFigure(1200, 20)).toBe('1,200');
+    // A limit typed off the step is never shown rounded.
+    expect(limitFigure(10.25, 2)).toBe('10.25');
+  });
+
+  it('tints the side of the line that passes, below it for under and above it for over', () => {
+    const { fixture, el } = make();
+    const side = el.querySelector<SVGRectElement>('rect.side')!;
+    const rule = el.querySelector<SVGLineElement>('line.rule')!;
+    expect(Number(side.getAttribute('y'))).toBeCloseTo(Number(rule.getAttribute('y1')));
+    fixture.componentRef.setInput('row', { path: 'all[0]', reads: 'rsi14', op: '>', limit: 30 });
+    fixture.detectChanges();
+    expect(Number(side.getAttribute('y'))).toBe(0);
+    expect(Number(side.getAttribute('height'))).toBeCloseTo(Number(rule.getAttribute('y1')));
+  });
+
   it('says the condition, how often it passes, and marks the passing days', () => {
     const { el } = make();
-    expect(el.querySelector('figcaption')?.textContent).toContain('RSI is under 30.00');
+    expect(el.querySelector('figcaption')?.textContent?.trim()).toBe('RSI is under 30');
     expect(el.querySelector('.say')?.textContent).toContain('True on 50% of the days shown');
     expect(el.querySelectorAll('rect.pass')).toHaveLength(4);
   });
@@ -62,7 +82,7 @@ describe('LimitLine (REQ-FLOW-LIVE-12)', () => {
       { limit: 29.5, final: false },
     ]);
     expect(el.querySelector('.count')?.textContent).toContain('Yes for 7 of 20 stocks');
-    expect(el.querySelector('.nudge-figure')?.textContent?.trim()).toBe('30.00');
+    expect(el.querySelector('.nudge-figure')?.textContent?.trim()).toBe('30');
   });
 
   it('keeps the minus and the plus still while the values are older than the flow', () => {

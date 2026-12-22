@@ -187,8 +187,10 @@ export function flowSentences(
         outline: 2px solid var(--accent);
         outline-offset: 1px;
       }
+      /* The open block: a tint and a whole edge, never a bar down one side. */
       &.selected {
-        box-shadow: inset 2px 0 0 var(--accent);
+        background: var(--accent-soft);
+        box-shadow: inset 0 0 0 1px var(--accent-line);
       }
       &.unused {
         color: var(--muted);
@@ -211,8 +213,18 @@ export function flowSentences(
     .clock {
       color: var(--ink-2);
       font-size: var(--text-sm);
+    }
+    .sells {
       @include bp.from-tablet {
         grid-column: 2;
+      }
+    }
+    /* The clock is a child of the story, not of a part: a grid column here
+       would open a second column and pair the parts side by side. It lines
+       up with the sentences by its margin instead. */
+    .clock {
+      @include bp.from-tablet {
+        padding-left: calc(9rem + var(--space-5));
       }
     }
     .sells.never {

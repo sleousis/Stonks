@@ -223,3 +223,22 @@ def test_numbers_read_the_same_in_both_languages() -> None:
     assert number(12345.6).en == "12,346" and number(12345.6).el == "12.346"
     assert number(0.01234).en == "0.0123" and number(0.01234).el == "0,0123"
     assert number(10.0).en == "10" and number(30).el == "30"
+
+
+def test_the_last_step_says_what_the_strategy_holds_on_the_day() -> None:
+    """The path ends on Holdings with a sentence, never the block's bare name."""
+    day, ticker = _a_buy()
+    answer = _values(BUYS, day=day, ticker=ticker)
+    held = _block(answer, "hold")["holdings"]
+    steps = {s["id"]: s["text"] for s in answer["trace"]["steps"]}
+    last = steps["out"]
+    assert last["en"] == (
+        f"{ticker} is one of the {len(held['held'])} stocks it would hold,"
+        f" out of {held['places']} places."
+    )
+    assert ticker in last["el"] and "θέσεις" in last["el"]
+
+    # A name that is not held says so, with how full the places are.
+    other = next(n.ticker for n in NAMES if n.ticker not in held["held"])
+    steps = {s["id"]: s["text"] for s in _values(BUYS, day=day, ticker=other)["trace"]["steps"]}
+    assert steps["out"]["en"].startswith(f"{other} is not held.")

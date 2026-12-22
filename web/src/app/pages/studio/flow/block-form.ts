@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 
 import type { CatalogueSetting, FlowProblem } from '../../../api/models';
+import { formatDate } from '../../../core/format/format';
 import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { BlockStateMark } from './block-state';
@@ -129,6 +130,8 @@ export class BlockForm {
 
   /** What this block says on the day shown. */
   protected readonly value = computed(() => this.live?.byId().get(this.blockId()));
+  /** The day the values are for, in the person's date style. */
+  protected readonly dayText = computed(() => formatDate(this.live?.answer()?.day ?? null));
   /** "Yes for 7 of 20 stocks", beside the limit line. */
   protected readonly yesCount = computed(() => countText(this.value()));
   /** Held names with no price on the day: their stops stay armed (REQ-FLOW-TIME-3). */

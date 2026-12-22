@@ -406,7 +406,32 @@ class Tracer:
                     "Each held stock gets an equal part, {pct} of the money.",
                     "Κάθε μετοχή που κρατά παίρνει ίσο μέρος, {pct} των χρημάτων.",
                 ).fill(pct=_pct(float(holdings["weight"])))
+        if not outputs:
+            return self._held_words()
         return node.block.name
+
+    def _held_words(self) -> Words:
+        """The end of the path: is the name held on the day, and how full the places are."""
+        holdings = next(
+            (v.get("holdings") for v in self.values.values() if v.get("holdings")), None
+        )
+        if not holdings:
+            return Words("What the strategy would hold.", "Τι θα κρατούσε η στρατηγική.")
+        held, places = list(holdings["held"]), int(holdings["places"])
+        if self.ticker in held:
+            return Words(
+                "{t} is one of the {n} stocks it would hold, out of {p} places.",
+                "Η {t} είναι μία από τις {n} μετοχές που θα κρατούσε, σε {p} θέσεις.",
+            ).fill(t=self.ticker, n=len(held), p=places)
+        if len(held) == 1:
+            return Words(
+                "{t} is not held. 1 of the {p} places is taken.",
+                "Η {t} δεν κρατιέται. Είναι πιασμένη 1 από τις {p} θέσεις.",
+            ).fill(t=self.ticker, p=places)
+        return Words(
+            "{t} is not held. {n} of the {p} places are taken.",
+            "Η {t} δεν κρατιέται. Είναι πιασμένες {n} από τις {p} θέσεις.",
+        ).fill(t=self.ticker, n=len(held), p=places)
 
     def _hold_words(self, day: Day) -> Words:
         if day.decision in ("bought", "waiting") and self.ticker in day.order:

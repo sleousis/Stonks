@@ -1,0 +1,10 @@
+kind = "better"
+link = "/studio"
+
+[title]
+en = "Studio limits and sentences read more clearly"
+el = "Τα όρια και οι προτάσεις στο Studio διαβάζονται πιο καθαρά"
+
+[body]
+en = "A limit now shows as 10, not 10.00, and its chart shades the side of the line that says yes. In words reads in one column on a tablet and a computer, the day view says whether a stock is held and how many places are taken, and on a phone undo and redo sit side by side."
+el = "Ένα όριο φαίνεται πλέον ως 10 και όχι 10.00, και το γράφημά του σκιάζει την πλευρά της γραμμής που λέει ναι. Το «Με λόγια» διαβάζεται σε μία στήλη σε tablet και υπολογιστή, η προβολή της ημέρας λέει αν μια μετοχή κρατιέται και πόσες θέσεις είναι πιασμένες, και στο κινητό η αναίρεση και η επανάληψη στέκονται δίπλα δίπλα."

@@ -388,10 +388,21 @@
     stroke-linejoin: round;
   }
 
-  // Phones keep the arrows: the words are in each button's name.
+  // Phones keep the arrows: the words are in each button's name. The two
+  // arrows share the cell side by side, and the save state goes under them,
+  // where a long word such as the Greek one has the whole cell.
   @include bp.phone {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
     .undo-word {
       display: none;
+    }
+
+    .save-state {
+      grid-column: 1 / -1;
+      margin-left: 0;
+      text-align: center;
     }
   }
 }
