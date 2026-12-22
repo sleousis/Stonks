@@ -87,7 +87,7 @@ describe('DraftShip', () => {
         // REQ-STRAT-STUDIO-13 and REQ-STRAT-SEC-6: who will see it, what approval needs.
         points: [
           expect.stringContaining('Everyone on this install will see'),
-          expect.stringMatching(/without robustness reports.*lab run with the Full tests/),
+          expect.stringMatching(/lab run with the Full tests.*robustness reports.*override/),
         ],
       }),
     );
