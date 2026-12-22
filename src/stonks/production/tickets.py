@@ -35,7 +35,7 @@ import json
 import uuid
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, fields
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, get_args
 
 from stonks.accounts.audit import AuditLog
@@ -44,7 +44,7 @@ from stonks.core.types import Order
 from stonks.core.zones import DEFAULT_ZONE, moment_text
 from stonks.execution.borrow import BorrowSource, is_hard_to_borrow
 from stonks.logging import get_logger
-from stonks.production.live.settings import SubmitSettings
+from stonks.production.live.settings import CryptoSubmitSettings, SubmitSettings
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.production.tickets")
@@ -114,6 +114,52 @@ def submit_window(as_of: date, settings: SubmitSettings) -> SubmitWindow:
         submit_after=session.open - timedelta(minutes=settings.window_minutes),
         expires_at=session.open - timedelta(minutes=settings.deadline_minutes),
     )
+
+
+def crypto_submit_window(decided_at: datetime, settings: CryptoSubmitSettings) -> SubmitWindow:
+    """The first coin window that is still open at ``decided_at``: from
+    ``after_close_minutes`` past a 00:00 UTC close for ``window_minutes``,
+    on every day of the week (REQ-LEAD-COIN-2). A ticket decided on a
+    Friday night goes out on Saturday. A decision inside today's window is
+    sent in it."""
+    moment = decided_at.astimezone(UTC)
+    midnight = datetime(moment.year, moment.month, moment.day, tzinfo=UTC)
+    opens = timedelta(minutes=settings.after_close_minutes)
+    closes = opens + timedelta(minutes=settings.window_minutes)
+    if midnight + closes <= moment:
+        midnight += timedelta(days=1)
+    return SubmitWindow(submit_after=midnight + opens, expires_at=midnight + closes)
+
+
+def is_crypto_ticker(ticker: str, asset_class: str | None = None) -> bool:
+    """A coin: its asset class says so, or (no class known) its EODHD
+    ``.CC`` suffix does."""
+    if asset_class is not None:
+        return asset_class == "crypto"
+    return ticker.upper().endswith(".CC")
+
+
+def order_windows(
+    as_of: date,
+    decided_at: datetime,
+    settings: SubmitSettings,
+    asset_classes: Mapping[str, str] | None = None,
+) -> Callable[[Order], SubmitWindow]:
+    """Each order's own window (REQ-LEAD-COIN-3): coins after the 00:00 UTC
+    close, everything else before the next open on ``settings.calendar``.
+    So in a book of stocks and coins no order waits for, or expires in,
+    the other calendar's window."""
+    classes = asset_classes or {}
+    stock: list[SubmitWindow] = []  # built once, on the first stock order
+
+    def window_of(order: Order) -> SubmitWindow:
+        if is_crypto_ticker(order.ticker, classes.get(order.ticker)):
+            return crypto_submit_window(decided_at, settings.crypto)
+        if not stock:
+            stock.append(submit_window(as_of, settings))
+        return stock[0]
+
+    return window_of
 
 
 @dataclass(frozen=True)
@@ -287,7 +333,7 @@ def write_tickets(
     portfolio_id: str,
     tick_id: str | None,
     as_of: date,
-    window: SubmitWindow,
+    window: SubmitWindow | Callable[[Order], SubmitWindow],
     hold: Callable[[Order], Hold | None],
     now: datetime,
     rules: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
@@ -297,7 +343,9 @@ def write_tickets(
     person, or ``None`` (approved by the system). ``rules``: the risk
     adjustments that touched each order, by client id. ``previews``: extra
     preview fields (a what-if answer) by client id. An order whose client
-    id has a ticket already is left out. Returns the tickets written."""
+    id has a ticket already is left out. ``window``: one window for every
+    order, or each order's own (:func:`order_windows`). Returns the
+    tickets written."""
     from stonks.execution.algos.settings import attach_algos, settings_recorded
 
     if settings_recorded(state):  # roadmap 23.16: how each order is worked
@@ -314,6 +362,7 @@ def write_tickets(
                 reason["rules"] = [dict(r) for r in touched]
             preview = _preview(order) | dict((previews or {}).get(order.client_id, {}))
             ticket_id = f"tkt_{uuid.uuid4().hex[:16]}"
+            own = window(order) if callable(window) else window
             cur = state.execute(
                 "INSERT INTO order_tickets (id, portfolio_id, tick_id, as_of, client_id,"
                 " strategy_id, ticker, side, quantity, limit_price, order_json, preview_json,"
@@ -337,8 +386,8 @@ def write_tickets(
                     json.dumps(reason, sort_keys=True, default=str),
                     reason_for,
                     status,
-                    _iso(window.submit_after),
-                    _iso(window.expires_at),
+                    _iso(own.submit_after),
+                    _iso(own.expires_at),
                     None if reason_for else SYSTEM_ACTOR,
                     None if reason_for else stamp,
                     stamp,

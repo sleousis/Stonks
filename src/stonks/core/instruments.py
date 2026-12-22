@@ -45,6 +45,36 @@ def market_of(ticker: str) -> str:
     return symbol.rsplit(".", 1)[-1].upper() if "." in symbol else "US"
 
 
+#: Words in a symbol that name a coin derivative: a perpetual swap or a
+#: future (``BTC-PERP``, ``BTC-USD-SWAP``, Kraken Futures' ``PF_XBTUSD``).
+_COIN_DERIVATIVE_WORDS = frozenset({"PERP", "PERPETUAL", "SWAP", "PF", "PI", "FI"})
+
+
+def is_crypto_derivative(symbol: str, asset_class: str | None = None) -> bool:
+    """Whether ``symbol`` names a coin derivative rather than a spot coin
+    (REQ-LEAD-COIN-23, LEAD18). Stonks offers no crypto perpetual futures
+    or coin futures for paper or live trading.
+
+    - CCXT writes a swap or a future as ``BASE/QUOTE:SETTLE`` (a spot pair
+      is ``BASE/QUOTE``). Option contract ids have no slash.
+    - Otherwise a coin's symbol is a derivative when one of its parts is
+      ``PERP``, ``SWAP`` or a Kraken Futures prefix such as ``PF``. A coin
+      is a symbol of asset class ``crypto``, or with no class known one
+      with the ``.CC`` suffix or no exchange suffix at all. A stock may be
+      named anything, so ``PI.US`` or an ``equity`` symbol is never read
+      this way."""
+    text = symbol.strip().upper()
+    if "/" in text and ":" in text.split("/", 1)[1]:
+        return True
+    if asset_class is None:
+        if "." in text and not text.endswith(".CC"):
+            return False
+    elif asset_class != "crypto":
+        return False
+    parts = {p for p in text.replace("/", "-").replace("_", "-").replace(".", "-").split("-") if p}
+    return bool(parts & _COIN_DERIVATIVE_WORDS)
+
+
 #: What kind of contract the instrument is. ``spot`` covers shares, ETFs,
 #: crypto pairs and cash bonds; derivatives name themselves.
 InstrumentKind = Literal["spot", "option", "future"]
@@ -76,6 +106,8 @@ class InstrumentSpec:
             value = getattr(self, name)
             if not (math.isfinite(value) and value > 0):
                 raise ValueError(f"{name} must be positive, got {value}")
+        if self.asset_class == "crypto" and self.kind != "spot":
+            raise ValueError("a crypto instrument can only be spot (REQ-LEAD-COIN-23)")
         derivative = (self.underlying, self.expiry)
         if self.kind == "spot" and any(
             v is not None for v in (*derivative, self.strike, self.right)

@@ -14,11 +14,37 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
-class SubmitSettings(BaseModel):
-    """``[production.live.submit]``: when the ``live_submit`` job sends the
-    tickets a live book decided after the close (roadmap 19.8)."""
+class CryptoSubmitSettings(BaseModel):
+    """``[production.live.submit.crypto]``: the submit window of live coin
+    orders (REQ-LEAD-COIN-2). Coins trade on every day, so their window
+    opens after the daily close at 00:00 UTC on all seven days. The
+    ``crypto_live_submit`` jobs fire inside it."""
 
     model_config = ConfigDict(extra="forbid")
+
+    #: The window opens this many minutes after 00:00 UTC.
+    after_close_minutes: int = Field(default=5, ge=0, le=600)
+    #: ... and stays open this many minutes. A ticket not sent by then
+    #: expires, and the next trading run decides afresh.
+    window_minutes: int = Field(default=120, ge=1, le=1380)
+
+    @model_validator(mode="after")
+    def _inside_one_day(self) -> CryptoSubmitSettings:
+        if self.after_close_minutes + self.window_minutes > 1440:
+            raise ValueError("the crypto submit window must end within the day")
+        return self
+
+
+class SubmitSettings(BaseModel):
+    """``[production.live.submit]``: when the ``live_submit`` job sends the
+    tickets a live book decided after the close (roadmap 19.8). Stock
+    tickets follow ``calendar``. Coin tickets follow ``crypto``
+    (REQ-LEAD-COIN-2, -3)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: The window of live coin orders, after the 00:00 UTC close.
+    crypto: CryptoSubmitSettings = Field(default_factory=CryptoSubmitSettings)
 
     #: The exchange calendar whose next open the window leads up to.
     calendar: str = "XNYS"

@@ -346,7 +346,7 @@ class ExecutionService:
         tick's and a manual order's do: a rule may shrink or drop a trade,
         and what it did is on the ticket and in the plan's notes."""
         _allow(who, Permission.PORTFOLIO_TRADE)
-        from stonks.production.tickets import list_tickets, submit_window, write_tickets
+        from stonks.production.tickets import list_tickets, order_windows, write_tickets
 
         account, book = self._book(who, body.portfolio_id)
         with closing_broker(book.broker):
@@ -398,7 +398,8 @@ class ExecutionService:
             )
         rules = {o.client_id: [a for a in adjustments if a["ticker"] == o.ticker] for o in allowed}
         with self._ctx.state() as state:
-            window = submit_window(plan.as_of, self._ctx.settings.production.live.submit)
+            # coins after the 00:00 UTC close, stocks before the open (REQ-LEAD-COIN-3)
+            window = order_windows(plan.as_of, now, self._ctx.settings.production.live.submit)
             written = write_tickets(
                 state,
                 allowed,

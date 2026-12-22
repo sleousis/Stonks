@@ -218,6 +218,8 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `lab_verify`: rerun each active strategy's lab result on today's data and alert when a restatement moved it (see [Strategy lab](blocks/03_strategy_lab.md#lab-verify-roadmap-239)) | Sunday 07:00 UTC | none |
 | `live_submit`: send approved order tickets (see Live trading) | open - 20 min | none |
 | `live_submit_recheck`, `live_submit_last_check`: check the held tickets again | open - 12 min, open - 5 min | none |
+| `crypto_live_submit`, `crypto_live_submit_recheck`, `crypto_live_submit_last_check`: send the coin tickets in their own window after the 00:00 UTC close, on every day (see Live trading) | 00:10, 00:45 and 01:45 UTC daily | none |
+| `crypto_reconcile`: reconcile each real-money portfolio that holds coins with its broker, weekends and holidays included. Skips while none holds a coin | 00:20 UTC daily | none |
 | `live_stops`: protective stops for the entries the opening auction filled (see Protective stops) | open + 30 min | none |
 | `stop_watch`: alerts the owner of a real-money entry with no confirmed stop an hour after its fill (see Protective stops) | every 5 minutes | none |
 | `options_live`: book option assignments, plan expiry closes and rolls as held tickets (see Live options) | close + 55 min | none |
@@ -315,6 +317,7 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | Check (console name) | Fails when | Setting (default) |
 |-------|------------|---------|
 | `freshness:<ticker>` (Price data is up to date) | The latest daily bar is older than N calendar days, or missing. | `max_bar_age_days` (4) |
+| `coin_freshness:<ticker>` | A coin that a real-money portfolio holds has no daily bar from the last N days, weekends included. It alerts but never opens the operational halt. | `max_coin_bar_age_days` (2) |
 | `stuck_ticks` (Stuck trading runs) | A tick has been `running` for more than N minutes. | `stuck_tick_minutes` (60) |
 | `stuck_ingest_runs` (Stuck data updates) | An ingest whose process still runs it has made no progress (no heartbeat) for more than N minutes. A long ingest that keeps going is not stuck. Rows left by a process that died are closed as `interrupted` instead (at start and on every health run). | `stuck_ingest_minutes` (180) |
 | `ingest_failures` (Recent data update failures) | An ingest failed in the last N hours. | `ingest_failure_lookback_hours` (24) |
@@ -1337,6 +1340,8 @@ A live book can decide after the close and send before the next open (roadmap 19
 - `live_submit` sends the approved tickets from the open minus `[production.live.submit] window_minutes` (20) until the open minus `deadline_minutes` (2). Unsent tickets then expire and the next tick decides afresh. The job is never caught up late.
 - Before sending, and before each tick decides, every open order is reconciled. While one is `unknown` (a submit that got no answer), that portfolio sends and decides nothing. A kill switch or halt in force at submit time holds the tickets it covers.
 - Before sending, the window runs the `submit` reconcile check and stores its report. It sends only when the check is `clean` or `warn` and no order is `unknown`. Drift opens the `broker_drift` halt as usual.
+- Coins on their own clock (REQ-LEAD-COIN-2, -3): a coin ticket's window opens `after_close_minutes` after 00:00 UTC on every day and stays open `window_minutes` (`[production.live.submit.crypto]`, 5 and 120). A coin decided on a Friday night goes out on Saturday. In a portfolio of stocks and coins each ticket keeps the window of its own calendar, so neither waits for nor expires in the other's.
+- Spot coins only (REQ-LEAD-COIN-23): the always-on rule `crypto_spot_only` drops every opening order for a crypto perpetual or coin future, on paper and with real money.
 - The pre-open gap check: with `price_band` on, an opening ticket whose latest pre-open quote moved more than `max_gap_pct` (else `band_pct`) since the decision is held, and the owner gets a push. An opening ticket with no quote is held too. Closes always go out. A held ticket stays approved and is checked again, with a fresh quote, 12 and 5 minutes before the open (`live_submit_recheck`, `live_submit_last_check`). It goes out when it passes and expires at the deadline otherwise. The band ships on (REQ-PORT-PRE-4), so this check is on too: at a broker that gives no quotes, opening tickets wait.
 - By hand: `POST /api/tickets/submit` (admins) or `stonks schedule run-now live_submit`. Both need a reason. Either still sends only tickets inside their window.
 - From the shell: `stonks tickets list|show|approve|reject`. The operator sees every ticket, `--user` acts as one person within their role. Approving asks you to type `APPROVE TICKETS` at a terminal and refuses a pipe or a script. API tokens and MCP still cannot approve.

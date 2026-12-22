@@ -306,6 +306,14 @@ calendar = "XNYS"
 window_minutes = 20                # the live_submit job fires at open minus this
 deadline_minutes = 2               # unsent tickets expire at open minus this
 
+[production.live.submit.crypto]
+# Live coin tickets go out after the daily close at 00:00 UTC on all seven
+# days (REQ-LEAD-COIN-2), each in the window of its own calendar, so in a
+# book of stocks and coins neither waits for the other (REQ-LEAD-COIN-3).
+# The crypto_live_submit jobs fire at 00:10, 00:45 and 01:45 UTC.
+after_close_minutes = 5            # the window opens at 00:00 UTC plus this
+window_minutes = 120               # unsent coin tickets expire this long after it opens
+
 [production.live.stages]
 # Stage gates (roadmap 19.9). A promotion needs every check to pass, a
 # fresh second factor and a typed confirmation. A dirty week only alerts.
@@ -360,6 +368,9 @@ watch_band = 0.01                  # expiry-day alert for shorts in or near the 
 [production.health]
 # `stonks health` thresholds.
 max_bar_age_days = 4
+# A coin a real-money portfolio holds trades every day: its latest bar may be
+# this many days old, weekends included (REQ-LEAD-COIN-4). Alerts, never halts.
+max_coin_bar_age_days = 2
 stuck_tick_minutes = 60
 stuck_ingest_minutes = 180
 ingest_failure_lookback_hours = 24

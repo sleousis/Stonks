@@ -84,6 +84,7 @@ from stonks.production.tickets import (
     Ticket,
     due_tickets,
     expire_due,
+    is_crypto_ticker,
     set_ticket_status,
     sync_submitted,
 )
@@ -300,10 +301,11 @@ def _submit_portfolio(
         return True
 
     sent = failed = 0
-    calendar = run.live.submit.calendar
     for ticket in sendable:
         if ticket.client_id in reasons or _waits([ticket]):
             continue
+        # a coin's algo works the 24/7 session (REQ-LEAD-COIN-3)
+        calendar = "24/7" if is_crypto_ticker(ticket.ticker) else run.live.submit.calendar
         outcome = _send(state, broker, ticket, clock, calendar=calendar)
         sent += outcome == "sent"
         failed += outcome == "failed"

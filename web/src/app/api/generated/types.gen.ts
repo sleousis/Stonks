@@ -9906,6 +9906,10 @@ export type HealthConfig = {
      */
     max_bar_age_days?: number;
     /**
+     * Max Coin Bar Age Days
+     */
+    max_coin_bar_age_days?: number;
+    /**
      * Max Data Job Age Days
      */
     max_data_job_age_days?: number;

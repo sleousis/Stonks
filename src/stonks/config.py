@@ -424,6 +424,11 @@ class HealthConfig(BaseModel):
     # Latest daily bar older than this many calendar days is stale. 4 covers
     # a Monday check against Friday's close plus one day of vendor lag.
     max_bar_age_days: int = Field(default=4, ge=0)
+    # A coin held by a real-money portfolio trades every day, so its latest
+    # daily bar may be at most this many days old, weekends and holidays
+    # included (REQ-LEAD-COIN-4). A stale coin alerts but never trips the
+    # operational halt.
+    max_coin_bar_age_days: int = Field(default=2, ge=1)
     stuck_tick_minutes: int = Field(default=60, ge=1)
     stuck_ingest_minutes: int = Field(default=180, ge=1)
     # Ingest runs with status 'error' started within this window are unhealthy.

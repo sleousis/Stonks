@@ -1095,9 +1095,12 @@ def live_margin_action(ctx: RunContext) -> JobOutcome:
 @register_action("live_reconcile")
 def live_reconcile_action(ctx: RunContext) -> JobOutcome:
     """Reconcile every live portfolio against its IB Gateway (skipped when
-    no gateway lists a portfolio)."""
+    no gateway lists a portfolio). ``params.only_live_coins``: only the
+    real-money portfolios that hold coins, skipped while none does
+    (``crypto_reconcile``, every day, REQ-LEAD-COIN-4)."""
     from stonks.core.clock import FixedClock
     from stonks.production.live.checks import check_kind, run_gateway_checks
+    from stonks.production.live.coins import live_coin_holdings
     from stonks.store.state import SqliteState
 
     config = ctx.settings.brokers.ibkr
@@ -1106,6 +1109,11 @@ def live_reconcile_action(ctx: RunContext) -> JobOutcome:
     kind = check_kind(str(ctx.params.get("kind", "adhoc")))
     state = SqliteState(ctx.settings.state.path)
     try:
+        only: list[str] | None = None
+        if ctx.params.get("only_live_coins"):
+            only = sorted(live_coin_holdings(state, ctx.settings, now=ctx.now))
+            if not only:
+                return JobOutcome("skipped", {"reason": "no_live_coins"})
         results = run_gateway_checks(
             state,
             config,
@@ -1114,6 +1122,7 @@ def live_reconcile_action(ctx: RunContext) -> JobOutcome:
             clock=FixedClock(ctx.now),
             actions_for=_lake_actions(ctx),
             settlement=ctx.settings.production.risk.rules.account_rules,
+            portfolio_ids=only,
         )
         _stamp_fee_rates(ctx, state)
     finally:
