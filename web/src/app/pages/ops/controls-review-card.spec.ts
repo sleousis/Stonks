@@ -6,7 +6,13 @@ import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { ADMIN } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
-import { ControlsReviewCard, limitValue, tripSummary } from './controls-review-card';
+import {
+  ControlsReviewCard,
+  bookSummary,
+  limitValue,
+  restoreSummary,
+  tripSummary,
+} from './controls-review-card';
 
 const REVIEW: ControlsReviewView = {
   quarter: '2026-Q4',
@@ -36,6 +42,25 @@ const REVIEW: ControlsReviewView = {
   ],
   last_drill: null,
   drill_current: false,
+  last_restore: {
+    ran_at: '2026-12-06T05:00:00Z',
+    ok: true,
+    source: 'offsite',
+    duration_seconds: 170,
+    within_rto: true,
+  },
+  restore_current: true,
+  live_books: [
+    {
+      portfolio_id: 'pf_live',
+      name: 'Family live',
+      days_observed: 20,
+      orders: 12,
+      rejected: 1,
+      unknown: 0,
+      findings: [],
+    },
+  ],
   signed_off: null,
   due: true,
 };
@@ -46,6 +71,15 @@ describe('controls review words', () => {
     expect(limitValue({ value: 0.1 })).toBe('0.1');
     expect(tripSummary({ trips: [] })).toContain('No halt');
     expect(tripSummary(REVIEW)).toBe('1 drawdown');
+  });
+
+  it('sums up the restore test and each real-money book (REQ-OPS-XC-11)', () => {
+    expect(restoreSummary({ last_restore: null }, (x) => x)).toBe('Never run.');
+    expect(restoreSummary(REVIEW, () => '6 Dec')).toBe('Passed, 6 Dec, in 3 min');
+    expect(bookSummary(REVIEW.live_books[0])).toBe('Orders: 12, rejected: 1');
+    expect(bookSummary({ ...REVIEW.live_books[0], findings: ['2 unknown orders'] })).toBe(
+      'Orders: 12, rejected: 1. 2 unknown orders',
+    );
   });
 });
 
@@ -83,6 +117,8 @@ describe('ControlsReviewCard', () => {
     expect(el.textContent).toContain('1 drawdown');
     expect(el.textContent).toContain('Never run');
     expect(el.textContent).toContain('uv run stonks halts drill');
+    expect(el.textContent).toContain('Restore test');
+    expect(el.textContent).toContain('Family live');
   });
 
   it('signs the review off with notes', async () => {

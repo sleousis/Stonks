@@ -2691,7 +2691,8 @@ export const syncConnection = <ThrowOnError extends boolean = false>(options: Op
  * Server-sent events that tell an open console what to read again.
  *
  * Events: ``ready`` first (every topic's version), then ``change`` with a
- * ``topic`` (``halts``, ``tickets`` or ``drafts``) each time that topic
+ * ``topic`` (``halts``, ``tickets``, ``drafts`` or ``update``, the
+ * "Stonks is updating" banner) each time that topic
  * moves, whoever moved it (this API, another tab, Telegram, the CLI, a
  * breaker). ``beat`` every 3 s while nothing moves, so silence means the
  * connection died. ``end`` (reason ``timeout``) after
@@ -3059,7 +3060,8 @@ export const rollbackDeploy = <ThrowOnError extends boolean = false>(options: Op
  * Get App Version
  *
  * The version this server runs: the package version and, when known,
- * the commit and pull request it was built from.
+ * the commit and pull request it was built from. Admins also read the
+ * data folder (REQ-OPS-DEP-19).
  */
 export const getAppVersion = <ThrowOnError extends boolean = false>(options?: Options<GetAppVersionData, ThrowOnError>): RequestResult<GetAppVersionResponses, GetAppVersionErrors, ThrowOnError> => (options?.client ?? client).get<GetAppVersionResponses, GetAppVersionErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

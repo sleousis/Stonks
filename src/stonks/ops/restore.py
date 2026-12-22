@@ -139,7 +139,7 @@ def _restore(
     now: datetime | None,
     deletions_from: Path | None,
     settings: Any | None,
-    keep_purged_chats: bool = False,
+    keep_purged_chats: bool,
 ) -> RestoreResult:
     _refuse_while_engine_runs(settings, target)
     report = verify_backup(backup)

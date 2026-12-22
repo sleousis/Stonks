@@ -13,7 +13,8 @@ It follows the order of REQ-OPS-DEP-16:
    --no-prune``) into the ``upgrades`` folder beside the backups. The
    nightly retention never looks there, so the backup stays until you
    remove it after the new version has run through a full trading day.
-4. ``git checkout`` the new tag, ``uv sync --frozen``, ``stonks db init``.
+4. ``git checkout`` the new tag, ``uv sync --frozen`` (with each ``--extra``
+   you name: extras not named are removed), ``stonks db init``.
 5. Start the app (``--start``) and wait up to 180 s for ``/api/health``.
 
 When any step after the backup fails, or health does not answer in time, it
@@ -91,6 +92,9 @@ class UpgradeConfig:
     backup_dir: Path | None = None
     fetch: bool = True
     health_timeout_s: float = HEALTH_TIMEOUT_S
+    #: The optional extras the install uses (``sftp``, ``chronos``, ...). A
+    #: plain ``uv sync`` removes the ones it is not told about.
+    extras: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -145,6 +149,12 @@ class Upgrade:
     def _stonks(self, *args: str) -> list[str]:
         return ["uv", "run", "stonks", *args]
 
+    def _sync(self) -> list[str]:
+        cmd = ["uv", "sync", "--frozen"]
+        for extra in self.config.extras:
+            cmd += ["--extra", extra]
+        return cmd
+
     def _dest(self) -> list[str]:
         return ["--dest", str(self.config.backup_dir)] if self.config.backup_dir else []
 
@@ -192,7 +202,7 @@ class Upgrade:
                 f"check out {cfg.target}",
                 ["git", "-c", "advice.detachedHead=false", "checkout", "--quiet", cfg.target],
             )
-            self._step("install its packages", ["uv", "sync", "--frozen"])
+            self._step("install its packages", self._sync())
             self._step("apply its migrations", self._stonks("db", "init"))
             self._step("start the app", cfg.start)
             self._say(f"- wait up to {cfg.health_timeout_s:.0f} s for health")
@@ -248,7 +258,7 @@ class Upgrade:
                 f"check out {report.previous}",
                 ["git", "-c", "advice.detachedHead=false", "checkout", "--quiet", report.previous],
             )
-            self._step("install its packages", ["uv", "sync", "--frozen"])
+            self._step("install its packages", self._sync())
             self._step(
                 f"restore backup {report.backup_id} (the data it replaces is moved aside)",
                 self._stonks(
@@ -332,9 +342,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="where the upgrade's backup goes (default <backup dir>/upgrades)",
     )
+    parser.add_argument(
+        "--extra",
+        action="append",
+        default=[],
+        dest="extras",
+        help="an optional extra this install uses, such as sftp (repeat for more). "
+        "uv sync removes the extras it is not told about",
+    )
     parser.add_argument("--no-fetch", action="store_true", help="do not fetch tags first")
     args = parser.parse_args(argv)
-    backup_dir = args.backup_dir or _default_upgrades_dir()
+    backup_dir = args.backup_dir or default_upgrades_dir(run_hidden)
     config = UpgradeConfig(
         target=args.to,
         server=args.server,
@@ -342,6 +360,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         start=_command(args.start) or list(DEFAULT_START),
         backup_dir=backup_dir,
         fetch=not args.no_fetch,
+        extras=args.extras,
     )
     report = Upgrade(config, run_hidden, http_healthy(args.server)).run()
     return report.exit_code
@@ -353,14 +372,27 @@ def _command(text: str | None) -> list[str] | None:
     return ["powershell", "-NoProfile", "-NonInteractive", "-Command", text]
 
 
-def _default_upgrades_dir() -> Path | None:  # pragma: no cover - reads the install's settings
-    try:
-        from stonks.config import load_settings
-        from stonks.ops.backup import configured_target
+#: Prints the configured backup folder. It runs in a child process: importing
+#: ``stonks`` here would load compiled packages into this one, and Windows
+#: then refuses to replace them during ``uv sync``.
+_BACKUP_ROOT = (
+    "from stonks.config import load_settings;"
+    "from stonks.ops.backup import configured_target;"
+    "print('backup-root=' + str(configured_target(load_settings(None)).root))"
+)
 
-        return configured_target(load_settings(None)).root / UPGRADES_FOLDER
-    except Exception:
+
+def default_upgrades_dir(run: Runner) -> Path | None:
+    """``<backup dir>/upgrades`` as the install's own settings place it, or
+    None when they cannot be read."""
+    result = run(["uv", "run", "python", "-c", _BACKUP_ROOT])
+    if result.code != 0:
         return None
+    for line in reversed(result.output.splitlines()):
+        if line.startswith("backup-root="):
+            root = line.removeprefix("backup-root=").strip()
+            return Path(root) / UPGRADES_FOLDER if root else None
+    return None
 
 
 if __name__ == "__main__":  # pragma: no cover

@@ -1397,6 +1397,7 @@ def health(
             )
         report = _with_deploy_check(report, settings)
         report = _with_assistant_check(report, settings)
+        report = _with_signup_check(report, settings)
         if notify:
             # Alerts only on a change, a daily reminder or the recovery.
             notify_health_change(report, notifier_from_settings(settings), state)
@@ -1428,6 +1429,34 @@ def health(
         return
     console.print(f"[red]UNHEALTHY[/red]: {counted(len(report.failures), 'check')} failed")
     raise typer.Exit(code=1)
+
+
+def _with_signup_check(report: Any, settings: Settings) -> Any:
+    """The report plus the sign-up mail checks the Health page shows. Open
+    sign-up that cannot send verification mail fails it (REQ-OPS-DEP-24).
+    Added after the operational halt was decided, so it never opens one."""
+    from stonks.app.operations import OperationsService
+    from stonks.cli_common import shell_context
+    from stonks.production.health import HealthCheck, HealthReport
+
+    try:
+        service = OperationsService(shell_context(migrate_state=False, settings=settings))
+        views = service.signup_checks()
+    except Exception as exc:  # P49: the health command never crashes on this check
+        extra = [
+            HealthCheck(
+                name="signup_email",
+                ok=False,
+                detail="the sign-up email check could not run",
+                warning=True,
+                error_detail=str(exc),
+            )
+        ]
+    else:
+        extra = [
+            HealthCheck(name=c.name, ok=c.ok, detail=c.detail, warning=c.warning) for c in views
+        ]
+    return HealthReport(checks=[*report.checks, *extra], checked_at=report.checked_at)
 
 
 def _with_deploy_check(report: Any, settings: Settings) -> Any:

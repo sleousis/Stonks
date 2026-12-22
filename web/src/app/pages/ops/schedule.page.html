@@ -14,6 +14,9 @@
   <a actions class="btn btn-ghost" routerLink="/ops/deploys">{{ 'Deploys' | t }}</a>
 </app-page-header>
 
+<!-- Status changes are read out, politely (REQ-OPS-XC-12). -->
+<p class="visually-hidden" aria-live="polite" aria-atomic="true">{{ liveStatus() }}</p>
+
 <div class="section-stack">
   <!-- No scheduler: a warning band at the top, with the way to start it (F93). -->
   @if (scheduler(); as s) {

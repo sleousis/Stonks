@@ -90,8 +90,22 @@ main.bare {
   animation: none;
 
   > app-zone-note,
-  > app-version-stamp {
+  > app-version-stamp,
+  > .legal-links {
     pointer-events: auto;
+  }
+
+  > .legal-links {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-5);
+
+    .text-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: var(--touch-min);
+      font-size: var(--text-sm);
+    }
   }
 
   > app-disclaimer {

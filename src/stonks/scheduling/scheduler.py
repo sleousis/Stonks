@@ -36,7 +36,8 @@ One process runs every enabled :class:`JobSpec` on its trigger:
   after a failure, waiting ``retry_backoff_seconds`` between tries, while
   another try can still finish before its deadline. One run row, one
   alert after the last try (REQ-OPS-SCHED-18). An action that alerted
-  itself is not retried.
+  itself is not retried. A run that passed on a retry is a log line and a
+  metric, never an alert (REQ-OPS-HLT-13).
 - **Injected time.** ``clock``, ``wait`` and ``sleep`` are parameters, so
   tests drive the loop without sleeping.
 
@@ -411,6 +412,11 @@ class Scheduler:
         error = outcome.detail.get("error") if outcome.status == "failed" else None
         self._finish(run_id, outcome, error)
         log.info("scheduler.run_finished", status=outcome.status)
+        if outcome.status == "succeeded" and attempts > 1:
+            # A fault that cleared on a retry: a log line and a metric
+            # (``stonks_scheduled_job_recovered_runs_total``), never an alert
+            # (REQ-OPS-HLT-13).
+            log.info("scheduler.run_recovered", attempts=attempts)
         if spec.ping_url:
             event = "fail" if outcome.status == "failed" else "success"
             self.pinger.ping(spec.ping_url, event, run_id=run_id, body=str(outcome.detail))

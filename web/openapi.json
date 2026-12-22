@@ -3303,8 +3303,17 @@
         "type": "object"
       },
       "BannerView": {
-        "description": "A short notice for every signed-in user, until ``until``.",
+        "description": "A short notice for every signed-in user, until ``until`` (REQ-OPS-CD-30).\nThe console words it itself from ``eta_seconds``; ``text`` is the\ndeployer's English sentence for other readers.",
         "properties": {
+          "eta_seconds": {
+            "title": "Eta Seconds",
+            "type": "integer"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
           "text": {
             "title": "Text",
             "type": "string"
@@ -3317,6 +3326,8 @@
         },
         "required": [
           "text",
+          "since",
+          "eta_seconds",
           "until"
         ],
         "title": "BannerView",
@@ -8268,6 +8279,16 @@
               }
             ]
           },
+          "last_restore": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RestoreLineView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "limits": {
             "items": {
               "$ref": "#/components/schemas/LimitLineView"
@@ -8275,10 +8296,23 @@
             "title": "Limits",
             "type": "array"
           },
+          "live_books": {
+            "description": "The soak summary of each portfolio that trades real money.",
+            "items": {
+              "$ref": "#/components/schemas/SoakLineView"
+            },
+            "title": "Live Books",
+            "type": "array"
+          },
           "quarter": {
             "description": "e.g. 2026-Q4",
             "title": "Quarter",
             "type": "string"
+          },
+          "restore_current": {
+            "description": "A restore test passed within about a quarter of the quarter's end.",
+            "title": "Restore Current",
+            "type": "boolean"
           },
           "risk_enabled": {
             "title": "Risk Enabled",
@@ -8315,6 +8349,8 @@
           "limits",
           "trips",
           "drill_current",
+          "restore_current",
+          "live_books",
           "due"
         ],
         "title": "ControlsReviewView",
@@ -18826,6 +18862,11 @@
         "additionalProperties": false,
         "description": "Thresholds for ``stonks health`` (``[production.health]``).",
         "properties": {
+          "clock_server": {
+            "default": "pool.ntp.org",
+            "title": "Clock Server",
+            "type": "string"
+          },
           "delivery_waiting_minutes": {
             "default": 5,
             "minimum": 1.0,
@@ -18878,6 +18919,12 @@
             "minimum": 0.0,
             "title": "Max Bar Age Days",
             "type": "integer"
+          },
+          "max_clock_skew_seconds": {
+            "default": 2.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Max Clock Skew Seconds",
+            "type": "number"
           },
           "max_data_job_age_days": {
             "default": 4,
@@ -44512,6 +44559,41 @@
         "title": "ResendView",
         "type": "object"
       },
+      "RestoreLineView": {
+        "description": "The newest restore test (REQ-OPS-XC-11, REQ-OPS-BAK-12).",
+        "properties": {
+          "duration_seconds": {
+            "title": "Duration Seconds",
+            "type": "number"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "ran_at": {
+            "title": "Ran At",
+            "type": "string"
+          },
+          "source": {
+            "description": "offsite (the bucket) or local (the newest local backup)",
+            "title": "Source",
+            "type": "string"
+          },
+          "within_rto": {
+            "title": "Within Rto",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ran_at",
+          "ok",
+          "source",
+          "duration_seconds",
+          "within_rto"
+        ],
+        "title": "RestoreLineView",
+        "type": "object"
+      },
       "RestoreRequest": {
         "additionalProperties": false,
         "properties": {
@@ -50396,6 +50478,53 @@
           "total_value"
         ],
         "title": "SnapshotView",
+        "type": "object"
+      },
+      "SoakLineView": {
+        "description": "One real-money portfolio's soak summary over the quarter.",
+        "properties": {
+          "days_observed": {
+            "title": "Days Observed",
+            "type": "integer"
+          },
+          "findings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "rejected": {
+            "title": "Rejected",
+            "type": "integer"
+          },
+          "unknown": {
+            "title": "Unknown",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "name",
+          "days_observed",
+          "orders",
+          "rejected",
+          "unknown",
+          "findings"
+        ],
+        "title": "SoakLineView",
         "type": "object"
       },
       "SpecValidateRequest": {
@@ -61486,6 +61615,18 @@
               }
             ],
             "title": "Built At"
+          },
+          "data_folder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The folder that holds the market data file. Admins only (REQ-OPS-DEP-19), null for everyone else.",
+            "title": "Data Folder"
           },
           "pr": {
             "anyOf": [
@@ -83044,7 +83185,7 @@
     },
     "/api/console/events": {
       "get": {
-        "description": "Server-sent events that tell an open console what to read again.\n\nEvents: ``ready`` first (every topic's version), then ``change`` with a\n``topic`` (``halts``, ``tickets`` or ``drafts``) each time that topic\nmoves, whoever moved it (this API, another tab, Telegram, the CLI, a\nbreaker). ``beat`` every 3 s while nothing moves, so silence means the\nconnection died. ``end`` (reason ``timeout``) after\n``api.console_stream_seconds`` (a minute): open a new stream and compare\nits ``ready`` versions with the last ones seen.\nAn event never carries a row: read the topic again with your own\ncredential. One console shares one stream across its tabs; while the\nstream is down it polls instead: halts every 8 s, the rest every 30 s.",
+        "description": "Server-sent events that tell an open console what to read again.\n\nEvents: ``ready`` first (every topic's version), then ``change`` with a\n``topic`` (``halts``, ``tickets``, ``drafts`` or ``update``, the\n\"Stonks is updating\" banner) each time that topic\nmoves, whoever moved it (this API, another tab, Telegram, the CLI, a\nbreaker). ``beat`` every 3 s while nothing moves, so silence means the\nconnection died. ``end`` (reason ``timeout``) after\n``api.console_stream_seconds`` (a minute): open a new stream and compare\nits ``ready`` versions with the last ones seen.\nAn event never carries a row: read the topic again with your own\ncredential. One console shares one stream across its tabs; while the\nstream is down it polls instead: halts every 8 s, the rest every 30 s.",
         "operationId": "streamConsoleEvents",
         "responses": {
           "200": {
@@ -85520,7 +85661,7 @@
     },
     "/api/deploys/version": {
       "get": {
-        "description": "The version this server runs: the package version and, when known,\nthe commit and pull request it was built from.",
+        "description": "The version this server runs: the package version and, when known,\nthe commit and pull request it was built from. Admins also read the\ndata folder (REQ-OPS-DEP-19).",
         "operationId": "getAppVersion",
         "responses": {
           "200": {

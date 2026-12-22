@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -69,6 +69,15 @@ class OffsiteConfig(BaseModel):
     rto_hours: float = Field(default=4.0, gt=0)
     #: The restore drill job runs when the last drill is at least this old.
     drill_every_days: int = Field(default=30, ge=1, le=366)
+    #: Lock each copy in the bucket against deletion for this many days
+    #: (S3 Object Lock, REQ-OPS-BAK-15), so a stolen app or bucket key
+    #: cannot delete it. The bucket must be created with Object Lock on
+    #: (Backblaze B2 and AWS S3 offer it). 0: no lock. Copies younger than
+    #: the lock are not pruned.
+    lock_days: int = Field(default=0, ge=0, le=3650)
+    #: ``compliance``: nobody can shorten or lift the lock, the bucket's
+    #: owner included. ``governance``: a key with the bypass right can.
+    lock_mode: Literal["compliance", "governance"] = "compliance"
 
     @model_validator(mode="after")
     def _store_settings(self) -> Self:
@@ -80,6 +89,10 @@ class OffsiteConfig(BaseModel):
             raise ValueError("[backup.offsite] store 'folder' needs a path")
         if self.store == "sftp" and not (self.sftp_host and self.sftp_user):
             raise ValueError("[backup.offsite] store 'sftp' needs sftp_host and sftp_user")
+        if self.lock_days and self.store != "s3":
+            raise ValueError(
+                "[backup.offsite] lock_days needs store 's3' (a bucket with Object Lock)"
+            )
         if self.stale_hours < self.rpo_hours:
             raise ValueError("[backup.offsite] stale_hours must be at least rpo_hours")
         return self
