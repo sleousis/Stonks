@@ -22936,6 +22936,30 @@
             "title": "Equity",
             "type": "array"
           },
+          "haircut_sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The validation Sharpe after a multiple-testing haircut for every setting tried of the strategy (Harvey and Liu, Bonferroni). Null when there is no Sharpe.",
+            "title": "Haircut Sharpe"
+          },
+          "haircut_trials": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The settings tried that the haircut allowed for.",
+            "title": "Haircut Trials"
+          },
           "survival_reports": {
             "default": [],
             "description": "Each robustness test's result and figures.",
@@ -23677,6 +23701,17 @@
             ],
             "title": "Fitted Sha256"
           },
+          "haircut_sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Haircut Sharpe"
+          },
           "heatmap": {
             "anyOf": [
               {
@@ -23788,6 +23823,17 @@
               }
             ],
             "title": "Validation End"
+          },
+          "validation_sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validation Sharpe"
           },
           "validation_start": {
             "anyOf": [
@@ -24601,6 +24647,30 @@
             "title": "Started At",
             "type": "string"
           },
+          "started_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who or what started the run (user:<id>, cli, scheduler, assistant:<session> or worker:<id>), for admins only: null for everyone else and for older runs.",
+            "title": "Started By"
+          },
+          "started_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name and email of the person who started the run, for admins only: null for everyone else and when no person started it.",
+            "title": "Started By Name"
+          },
           "strategy_class": {
             "title": "Strategy Class",
             "type": "string"
@@ -24905,6 +24975,30 @@
             "format": "date-time",
             "title": "Started At",
             "type": "string"
+          },
+          "started_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who or what started the run (user:<id>, cli, scheduler, assistant:<session> or worker:<id>), for admins only: null for everyone else and for older runs.",
+            "title": "Started By"
+          },
+          "started_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name and email of the person who started the run, for admins only: null for everyone else and when no person started it.",
+            "title": "Started By Name"
           },
           "strategy_class": {
             "title": "Strategy Class",
@@ -29880,7 +29974,7 @@
         "type": "object"
       },
       "OpenHaltView": {
-        "description": "A halt in force that an approval leaves in place (REQ-STRAT-XA-4).",
+        "description": "A halt in force that an approval leaves in place (REQ-STRAT-XA-4).\nSomeone else's portfolio is only counted: its kind, time and name are\nnull, since they tell how that person's trading goes (API-AUTH-18).",
         "properties": {
           "halt": {
             "enum": [
@@ -29891,8 +29985,15 @@
             "type": "string"
           },
           "kind": {
-            "title": "Kind",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
           },
           "portfolio_name": {
             "anyOf": [
@@ -29914,15 +30015,20 @@
             "type": "string"
           },
           "tripped_at": {
-            "title": "Tripped At",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tripped At"
           }
         },
         "required": [
-          "kind",
           "scope",
-          "halt",
-          "tripped_at"
+          "halt"
         ],
         "title": "OpenHaltView",
         "type": "object"
@@ -52723,6 +52829,60 @@
         "title": "SuggestedOrderStatusView",
         "type": "object"
       },
+      "SuiteCheckView": {
+        "description": "One robustness test of a suite rerun (REQ-LAB-REPRO-8).",
+        "properties": {
+          "changed": {
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "current_passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Passed"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "stored_passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stored Passed"
+          },
+          "test_id": {
+            "title": "Test Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "test_id",
+          "stored_passed",
+          "current_passed",
+          "changed"
+        ],
+        "title": "SuiteCheckView",
+        "type": "object"
+      },
       "SummarizeRequest": {
         "additionalProperties": false,
         "description": "Rewind's summaries; no body summarises the oldest half.",
@@ -60004,6 +60164,25 @@
             ],
             "title": "Stored Score"
           },
+          "suite": {
+            "items": {
+              "$ref": "#/components/schemas/SuiteCheckView"
+            },
+            "title": "Suite",
+            "type": "array"
+          },
+          "suite_changed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Suite Changed",
+            "type": "array"
+          },
+          "suite_checked": {
+            "default": false,
+            "title": "Suite Checked",
+            "type": "boolean"
+          },
           "target": {
             "title": "Target",
             "type": "string"
@@ -60062,6 +60241,11 @@
           "on_snapshot": {
             "default": false,
             "title": "On Snapshot",
+            "type": "boolean"
+          },
+          "suite": {
+            "default": false,
+            "title": "Suite",
             "type": "boolean"
           },
           "take_missing_snapshots": {
