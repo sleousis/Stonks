@@ -348,6 +348,7 @@ def test_a_purged_chat_shows_conversation_deleted_on_approvals(
     model, draft_id, _ = setup
     alice = people["alice"]["headers"]
     model.turns = [
+        Script(calls=(call("search_instruments", {"q": "UP"}),)),
         Script(
             calls=(call("draft_order", {"ticker": "UP.US", "side": "buy", "quantity": 5}, id="d1"),)
         ),
