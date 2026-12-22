@@ -1,0 +1,10 @@
+kind = "better"
+link = "/lab"
+
+[title]
+en = "Stopping a test no longer loses its work"
+el = "Αν σταματήσετε ένα τεστ, η δουλειά του δεν χάνεται"
+
+[body]
+en = "Stop a test part way and you still see how far it got and what it tried. A test that held up can go on trial with one press, without running again. Every score also shows how many tries it took."
+el = "Σταματήστε ένα τεστ στη μέση και βλέπετε ακόμα ως πού έφτασε και τι δοκίμασε. Ένα τεστ που άντεξε μπαίνει σε δοκιμή με ένα πάτημα, χωρίς να ξανατρέξει. Κάθε βαθμολογία δείχνει επίσης πόσες προσπάθειες χρειάστηκαν."

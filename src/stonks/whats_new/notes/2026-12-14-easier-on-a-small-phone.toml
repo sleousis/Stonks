@@ -1,0 +1,10 @@
+kind = "better"
+link = "/screener"
+
+[title]
+en = "Easier to use on a phone"
+el = "Πιο εύκολο στο κινητό"
+
+[body]
+en = "When you use the Screener on your phone, the figure you sort by now always shows next to the ticker. When you reject an order, the question opens at the bottom of the screen, so the order stays in sight. Small buttons and links are easier to tap too."
+el = "Όταν χρησιμοποιείτε τον Σαρωτή από το κινητό, ο αριθμός με τον οποίο ταξινομείτε τα αποτελέσματα φαίνεται πλέον πάντα δίπλα στο σύμβολο. Όταν απορρίπτετε μια εντολή, η ερώτηση ανοίγει στο κάτω μέρος της οθόνης, και έτσι βλέπετε ακόμα την εντολή. Και τα μικρά κουμπιά και οι σύνδεσμοι πατιούνται πιο εύκολα."

@@ -16,6 +16,7 @@ from stonks.calendars.alert_kinds.base import AlertAudience, EventAlertKind, Eve
 from stonks.calendars.countries import COUNTRY_LABELS
 from stonks.calendars.importance import at_least
 from stonks.calendars.store import CalendarStore
+from stonks.core.zones import clock_text, in_zone
 
 #: The longest release name the dedupe key carries (the key is capped).
 _KEY_NAME_MAX = 120
@@ -52,16 +53,19 @@ class EconomicRelease(EventAlertKind):
             if key in seen:
                 continue
             seen.add(key)
-            day = e.event_time.date()
+            # The words and the link say the person's day, which can be the day
+            # after the UTC one. The dedupe key keeps UTC, so it never changes.
+            day = in_zone(e.event_time, audience.time_zone).date()
+            at = clock_text(e.event_time, audience.time_zone)
             where = COUNTRY_LABELS.get(e.country, e.country)
             out.append(
                 EventHit(
                     kind=self.kind,
                     ticker=e.country,
-                    event_date=day,
+                    event_date=e.event_time.date(),
                     title=f"{e.country}: {e.event_type} {when(day, today)}",
                     body=(
-                        f"{where} {e.event_type} is due {when(day, today)} at {stamp} UTC."
+                        f"{where} {e.event_type} is due {when(day, today)} at {at}."
                         f" {e.importance.capitalize()} importance."
                     ),
                     event_id=f"{e.event_type[:_KEY_NAME_MAX]}@{stamp}",

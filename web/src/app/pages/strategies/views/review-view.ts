@@ -16,8 +16,10 @@ import { StrategiesService } from '../../../api/strategies.service';
 import { SystemService } from '../../../api/system.service';
 import { UpdatedAgo, autoRefresh } from '../../../shared/auto-refresh';
 import { brokerName, isRealMoneyBroker } from '../../../shared/governance';
+import { keepLoaded } from '../../../shared/ui/data-table/keep-latest';
 import { ModeStamp } from '../../../shared/ui/mode-stamp';
-import { AsOf, EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
+import { RefreshNote } from '../../../shared/ui/refresh-note';
+import { EmptyState, ErrorState, LoadingState } from '../../../shared/ui/states';
 import { DECISION_ORDER } from '../decision';
 import { rowDecision } from './ranked-view';
 import { type ReviewRow, ReviewTable } from './review-table';
@@ -56,10 +58,10 @@ export function reviewStandfirst(rows: readonly ReviewRow[]): string {
   selector: 'app-review-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    AsOf,
     TranslatePipe,
     RouterLink,
     ReviewTable,
+    RefreshNote,
     ModeStamp,
     UpdatedAgo,
     LoadingState,
@@ -77,14 +79,15 @@ export class ReviewView {
   readonly lead = output<string>();
 
   protected readonly board = resource({
-    loader: () => this.strategiesApi.leaderboard({ sort: 'return', include_retired: false }),
+    loader: () => this.strategiesApi.leaderboard({ sort: 'verdict', include_retired: false }),
   });
   protected readonly broker = resource({ loader: () => this.systemApi.broker() });
   protected readonly auto = autoRefresh(() => [this.board]);
 
-  private readonly rows = computed(() =>
-    this.board.hasValue() ? reviewOrder(this.board.value().rows) : [],
-  );
+  /** The last answer stays when a refresh fails (REQ-STRAT-STATE-6). */
+  protected readonly shown = keepLoaded(this.board);
+
+  private readonly rows = computed(() => reviewOrder(this.shown()?.rows ?? []));
   /** On trial: the queue. */
   protected readonly queue = computed(() => this.rows().filter((r) => r.status === 'shadow'));
   /** Approved: folded below the queue. */
@@ -99,7 +102,7 @@ export class ReviewView {
 
   constructor() {
     effect(() => {
-      if (this.board.hasValue()) this.lead.emit(reviewStandfirst(this.rows()));
+      if (this.shown()) this.lead.emit(reviewStandfirst(this.rows()));
     });
   }
 }

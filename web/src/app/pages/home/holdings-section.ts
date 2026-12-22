@@ -8,6 +8,7 @@ import {
   formatNumber,
   formatPercent,
   toneClass,
+  formatPrice,
 } from '../../core/format/format';
 import { AsOf, EmptyState, PartialNote } from '../../shared/ui/states';
 import { ValueText } from '../../shared/ui/value-text';
@@ -218,8 +219,8 @@ export class HoldingsSection {
       .slice(0, TOP_HOLDINGS)
       .map((p) => ({
         ticker: p.ticker,
-        quantity: `${formatNumber(p.quantity, { digits: 2 })} shares`,
-        price: p.price == null ? '' : formatMoney(p.price, { currency: p.currency ?? currency }),
+        quantity: `${formatNumber(p.quantity)} shares`,
+        price: p.price == null ? '' : formatPrice(p.price, p.currency ?? currency),
         value:
           p.market_value == null
             ? MISSING

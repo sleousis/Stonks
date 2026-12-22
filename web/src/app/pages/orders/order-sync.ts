@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { RouterLink } from '@angular/router';
 
 import type { OrderSyncView, UnknownOrderView } from '../../api/models';
-import { formatAgo, formatNumber } from '../../core/format/format';
+import { formatAgo, formatQuantity } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { AsOf } from '../../shared/ui/states';
@@ -97,7 +97,7 @@ export class OrderSync {
   );
 
   protected what(o: UnknownOrderView): string {
-    const values = { quantity: formatNumber(o.quantity), ticker: o.ticker };
+    const values = { quantity: formatQuantity(o.quantity), ticker: o.ticker };
     return o.side === 'sell'
       ? t('Sell {quantity} {ticker}', values)
       : t('Buy {quantity} {ticker}', values);

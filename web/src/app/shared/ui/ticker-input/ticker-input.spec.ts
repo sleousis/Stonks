@@ -149,7 +149,11 @@ async function setup(
       { provide: UniversesService, useValue: universes },
       {
         provide: SessionService,
-        useValue: { can, whyNot: (p: string) => (can(p) ? null : 'Traders and admins only.') },
+        useValue: {
+          can,
+          me: () => null,
+          whyNot: (p: string) => (can(p) ? null : 'Traders and admins only.'),
+        },
       },
       {
         provide: WatchlistContextService,
@@ -582,5 +586,13 @@ describe('TickerInput', () => {
     TestBed.resetTestingModule();
     const one = await setup({ tickers: ['AAPL.US'] });
     expect(button(one.el, 'Save as list')).toBeUndefined();
+  });
+
+  it('says what is wrong inside the phone search, and reads it out once', async () => {
+    const s = await setup({ error: 'Name a ticker.' });
+    const shown = s.el.querySelector('.ti-combo .ti-sheet-error')!;
+    expect(shown.textContent).toBe('Name a ticker.');
+    expect(shown.getAttribute('aria-hidden')).toBe('true');
+    expect(s.el.querySelectorAll('[role=alert]')).toHaveLength(1);
   });
 });

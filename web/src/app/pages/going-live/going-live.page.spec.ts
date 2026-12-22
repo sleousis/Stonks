@@ -160,7 +160,7 @@ describe('GoingLivePage', () => {
     });
     await settle();
     const alert = el.querySelector('app-error-state');
-    expect(alert?.textContent).toContain('state is busy');
+    expect(alert?.textContent).toContain('State is busy. Try again.');
     const retry = [...alert!.querySelectorAll('button')].find((b) =>
       b.textContent?.includes('Try again'),
     )!;
@@ -265,5 +265,12 @@ describe('GoingLivePage', () => {
     }
     await settle();
     expect(el.querySelector('app-error-state')).not.toBeNull();
+  });
+
+  it("shows No access for a portfolio that is not yours, never another one's steps", async () => {
+    const el = await render({ portfolio: 'pf_other' });
+    expect(el.textContent).toContain('No access');
+    expect(el.querySelector('.stages')).toBeNull();
+    http.expectNone('/api/portfolios/pf_b/live/stage');
   });
 });

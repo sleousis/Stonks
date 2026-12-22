@@ -58,7 +58,7 @@ _NEEDS: dict[CapabilityName, CapabilityNeed] = {
     ),
     "quotes": CapabilityNeed(
         "quotes",
-        "Live quotes",
+        "Real-time quotes",
         "Opening tickets are checked against the latest price before the open.",
         "Opening tickets are held at the open. Closes still go out.",
     ),

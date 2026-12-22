@@ -1,6 +1,6 @@
 import type { ManualOrderResult } from '../../api/models';
 import type { TicketLine } from '../../core/confirm/confirm.service';
-import { formatDateTime, formatMoney } from '../../core/format/format';
+import { formatDateTime, formatMoney, formatPrice } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 
 /** The server's reasons for a missing cost or margin, so they can be translated. */
@@ -16,12 +16,12 @@ export const BROKER_NOTES = [
  * (REQ-EXEC-MAN-12). "Delayed" is part of the figure, never only a colour.
  * A paper order has no broker, so no line.
  */
-export function brokerQuoteLine(r: ManualOrderResult, currency: string): TicketLine[] {
+export function brokerQuoteLine(r: ManualOrderResult): TicketLine[] {
   if (!r.broker) return [];
   const q = r.broker.quote;
   if (!q) return [{ label: t('Broker quote'), value: t('None right now') }];
   const money = (v: number | null): string =>
-    v === null ? t('none') : formatMoney(v, { currency: q.currency ?? currency });
+    v === null ? t('none') : formatPrice(v, q.currency ?? r.currency);
   return [
     {
       label: q.delayed ? t('Broker quote (delayed)') : t('Broker quote'),

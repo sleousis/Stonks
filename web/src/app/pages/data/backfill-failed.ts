@@ -206,10 +206,15 @@ export class BackfillFailed {
     if (this.busy()) return;
     const reason = await this.confirm.confirmWithReason({
       title: t('Try {phase} again?', { phase: this.title(p) }),
-      message: t(
-        '{n} failed parts get new attempts. A running backfill gets to them by itself, otherwise they wait for the next run.',
-        { n: this.num(p.failed) },
-      ),
+      message:
+        p.failed === 1
+          ? t(
+              '1 failed part gets new attempts. A running backfill gets to it by itself, otherwise it waits for the next run.',
+            )
+          : t(
+              '{n} failed parts get new attempts. A running backfill gets to them by itself, otherwise they wait for the next run.',
+              { n: this.num(p.failed) },
+            ),
       confirmLabel: t('Try again'),
     });
     if (reason === null) return;

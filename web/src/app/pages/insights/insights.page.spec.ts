@@ -12,7 +12,7 @@ import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { SessionService } from '../../core/auth/session.service';
 import { formatDate } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
-import { tick } from '../../../testing/http';
+import { nextRequest, tick } from '../../../testing/http';
 import { AGREEMENT, INSIGHTS, LOOK_THROUGH, SNAPSHOTS, TOTALS } from './insights.fixtures';
 import { InsightsPage, agreementLine } from './insights.page';
 
@@ -172,8 +172,18 @@ describe('InsightsPage', () => {
     expect(asOf).toContain(`Exchange rates of ${start}.`);
     expect(returns).toContain('+8.5%');
     expect(returns).toContain('+$5,000.00');
-    expect(returns).toContain('Record a deposit or withdrawal');
+    // This person may not write, so the link offers only the reading (REQ-BOOKS-ROLE-2).
+    expect(returns).toContain('See deposits and withdrawals');
+    expect(returns).not.toContain('Record a deposit or withdrawal');
     expect(el.textContent).not.toContain('Value in');
+  });
+
+  it('offers to record a deposit to someone who may write', async () => {
+    admin = true;
+    setup();
+    await flushAll();
+    const returns = el.querySelector('section[aria-labelledby="returns-title"]')!.textContent!;
+    expect(returns).toContain('Record a deposit or withdrawal');
   });
 
   it('names a money-weighted return under a year as since the start (REQ-BOOKS-PNL-8)', async () => {
@@ -381,6 +391,9 @@ describe('InsightsPage', () => {
     expect(el.textContent).toMatch(/Paper\s*€150,000\.00/);
     expect(el.textContent).not.toContain('400,000');
     expect(el.textContent).toContain('People');
+    // what the sums were converted to, and at the rates of which day (REQ-UX-MONEY-10)
+    expect(el.textContent).toContain('converted to EUR');
+    expect(el.querySelector('[data-testid="totals-rates"]')?.textContent).toContain('2026-09-24');
   });
 
   it('shows no totals section while the sums are held back, never zeros (F125)', async () => {
@@ -471,20 +484,80 @@ describe('InsightsPage', () => {
     expect(el.textContent).not.toContain('Could not load');
   });
 
-  it('counts and names what is missing (REQ-UX-PAGE-10)', async () => {
-    insightsBody = { ...INSIGHTS, unpriced: ['NEW.US'] };
-    setup();
-    await flushAll();
-    expect(el.querySelector('app-partial-note')?.textContent).toMatch(
-      /1 of \d+ did not load: NEW\.US\. They have no price yet/,
-    );
-  });
-
   it('marks the figures stale with the day of their prices (REQ-PORT-PNL-13)', async () => {
     pnlBody = { ...PNL, stale: true };
     setup();
     await flushAll();
     expect(el.querySelector('app-as-of .stale')?.textContent).toContain('As of');
     expect(el.querySelector('app-as-of .stale')?.textContent).toContain('No newer prices');
+  });
+
+  it('says the day when the last run is old or a rate was (REQ-BOOKS-ST-3)', async () => {
+    insightsBody = { ...INSIGHTS, stale_day: '2026-11-30', fx_stale_day: '2026-11-20' };
+    setup();
+    await flushAll();
+    const figures = el.querySelector('app-as-of .stale')?.textContent;
+    expect(figures).toContain(`As of ${formatDate('2026-11-30')}`);
+    expect(figures).toContain('more than one trading day old');
+    const rate = el.querySelector('app-stale-note')?.textContent;
+    expect(rate).toContain(`As of ${formatDate('2026-11-20')}`);
+    expect(rate).toContain('more than a week old');
+  });
+
+  it('marks the figures partial with the count and the names (REQ-BOOKS-ST-2, REQ-UX-PAGE-10)', async () => {
+    insightsBody = { ...INSIGHTS, unpriced: ['AAA.US', 'BBB.US'] };
+    setup();
+    await flushAll();
+    expect(el.querySelector('app-left-out-note.partial-note')?.textContent).toContain(
+      '2 holdings have no price and are left out: AAA.US, BBB.US.',
+    );
+  });
+
+  it('holds every panel with a skeleton at the first render (REQ-BOOKS-ST-1)', async () => {
+    setup();
+    // Nothing has answered yet: this is the very first paint.
+    expect(el.querySelectorAll('app-loading-state').length).toBeGreaterThanOrEqual(4);
+    await flushAll();
+    expect(el.querySelector('app-loading-state')).toBeNull();
+  });
+
+  it('keeps allocation, returns and history when slow panels fail (REQ-BOOKS-INS-12)', async () => {
+    selected.set('pf_1');
+    setup();
+    const slow = ['/api/insights/agreement', '/api/insights/look-through', '/api/pnl'];
+    const path = (r: TestRequest) => new URL(r.request.urlWithParams, 'http://x').pathname;
+    const waiting: TestRequest[] = [];
+    for (let i = 0; i < 6; i++) {
+      for (const r of http.match(() => true))
+        if (slow.includes(path(r))) waiting.push(r);
+        else respond(r);
+      await tick(5);
+      fixture.detectChanges();
+    }
+    const others = () => {
+      expect(el.querySelector('table.slices')).not.toBeNull();
+      expect(el.textContent).toContain('Since the start');
+      expect(el.querySelector('app-data-table')).not.toBeNull();
+    };
+    // Still loading: the other panels are already there.
+    expect(waiting.map(path).sort()).toEqual([...slow].sort());
+    others();
+    for (const r of waiting)
+      r.flush({ detail: 'database is busy' }, { status: 503, statusText: 'Unavailable' });
+    await tick(5);
+    fixture.detectChanges();
+    others();
+    // Each failed panel has its own Retry, which reads only that panel again.
+    const failed = [...el.querySelectorAll<HTMLElement>('app-error-state')];
+    expect(failed).toHaveLength(3);
+    failed
+      .find((f) => f.textContent?.includes('Could not load what moved the value'))!
+      .querySelector('button')!
+      .click();
+    (await nextRequest(http, '/api/pnl')).flush(pnlBody);
+    await tick(5);
+    fixture.detectChanges();
+    expect(el.querySelectorAll('app-error-state')).toHaveLength(2);
+    expect(el.querySelector('.cost-split')).not.toBeNull();
   });
 });

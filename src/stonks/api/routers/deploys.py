@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
-from stonks.app.backups import VerifyView
+from stonks.app.backups import BACKUP_JOB, PREPARE_JOB, VerifyView
 from stonks.app.deploys import (
     AuditResult,
     BannerView,
@@ -28,6 +28,8 @@ from stonks.app.deploys import (
     VersionView,
 )
 from stonks.app.errors import ValidationError
+from stonks.app.jobs import Job
+from stonks.app.serialize import UtcDatetime
 from stonks.auth import Permission
 from stonks.autodeploy.contract import (
     BannerRequest,
@@ -197,6 +199,33 @@ class DeployBackupView(BaseModel):
     status: str
     backup_id: str | None = None
     error: str | None = None
+    #: When the job last got further. The deployer gives up on a job that
+    #: stands still, not on one that takes long.
+    progress_at: UtcDatetime | None = None
+
+
+@agent_router.post(
+    "/backup/prepare",
+    response_model=DeployBackupView,
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="prepareDeployBackup",
+    dependencies=needs(Permission.APP_RESTART),
+)
+def prepare_deploy_backup(services: ServicesDep) -> DeployBackupView:
+    """Get the slow part of the next backup done while the app still works,
+    before an update drains it. Poll ``GET /api/deploy/backup/{id}``."""
+    return _backup_view(services.backups.submit_prepare())
+
+
+def _backup_view(job: Job) -> DeployBackupView:
+    done = job.status == "succeeded"
+    return DeployBackupView(
+        id=job.id,
+        status=job.status,
+        backup_id=(job.result or {}).get("backup_id") if done else None,
+        error=job.error,
+        progress_at=job.updated_at or job.started_at,
+    )
 
 
 @agent_router.post(
@@ -210,7 +239,7 @@ def start_deploy_backup(services: ServicesDep, principal: PrincipalDep) -> Deplo
     """The backup an update takes before the swap: the one job a drained
     app still starts."""
     job = services.backups.submit(owner_id=None, during_drain=True, actor=principal.actor)
-    return DeployBackupView(id=job.id, status=job.status)
+    return _backup_view(job)
 
 
 @agent_router.get(
@@ -220,14 +249,13 @@ def start_deploy_backup(services: ServicesDep, principal: PrincipalDep) -> Deplo
     dependencies=needs(Permission.APP_RESTART),
 )
 def get_deploy_backup(job_id: str, services: ServicesDep) -> DeployBackupView:
-    """The update's backup job; asking keeps a drained app drained while it
-    runs."""
+    """The update's backup job, or its preparation; asking keeps a drained
+    app drained while it runs."""
     services.drain.renew()
     job = services.runner.store.get(job_id)
-    if job.kind != "backup":
+    if job.kind not in (BACKUP_JOB, PREPARE_JOB):
         raise ValidationError(f"{job_id} is not a backup job")
-    backup_id = (job.result or {}).get("backup_id") if job.status == "succeeded" else None
-    return DeployBackupView(id=job.id, status=job.status, backup_id=backup_id, error=job.error)
+    return _backup_view(job)
 
 
 @agent_router.post(
@@ -237,10 +265,12 @@ def get_deploy_backup(job_id: str, services: ServicesDep) -> DeployBackupView:
     dependencies=needs(Permission.APP_RESTART),
 )
 def verify_deploy_backup(job_id: str, services: ServicesDep, principal: PrincipalDep) -> VerifyView:
-    """Verify the update's backup (checksums, schema versions, row counts)."""
+    """Whether the update's backup is verified. Its job checks checksums,
+    sizes, schema versions and row counts before it stores the backup, and
+    fails otherwise, so this answers at once."""
     services.drain.renew()
     job = services.runner.store.get(job_id)
     backup_id = (job.result or {}).get("backup_id") if job.status == "succeeded" else None
-    if job.kind != "backup" or not backup_id:
+    if job.kind != BACKUP_JOB or not backup_id:
         raise ValidationError(f"{job_id} is not a finished backup job")
-    return services.backups.verify(str(backup_id), actor=principal.actor)
+    return services.backups.confirm(str(backup_id), actor=principal.actor)

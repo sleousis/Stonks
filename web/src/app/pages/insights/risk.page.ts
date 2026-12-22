@@ -20,9 +20,12 @@ import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { strategyDisplayName } from '../../shared/strategy-names';
+import { STALE_FIGURES, StaleNote } from '../../shared/ui/figure-notes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { PageHeader } from '../../shared/ui/page-header';
+import { PermissionNote } from '../../shared/ui/permission-note';
+import { SessionService } from '../../core/auth/session.service';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { AsOf, EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { GreeksCard } from './greeks-card';
@@ -90,6 +93,8 @@ export function violationText(count: number, ratio: number | null, kupiec: numbe
     EmptyState,
     ErrorState,
     NoBook,
+    StaleNote,
+    PermissionNote,
   ],
   templateUrl: './risk.page.html',
   styleUrl: './risk.page.scss',
@@ -99,6 +104,11 @@ export class RiskPage {
   private readonly insightsApi = inject(InsightsService);
   private readonly systemApi = inject(SystemService);
   private readonly portfolioCtx = inject(PortfolioContextService);
+  private readonly session = inject(SessionService);
+  /** A viewer sets no limits, so no link offers it (REQ-BOOKS-ROLE-2). */
+  protected readonly canManage = computed(() => this.session.can('portfolio.manage'));
+  protected readonly changeAction = msg('Change your limits');
+  protected readonly setAction = msg('Set a stricter limit');
 
   /** With no portfolio at all (UX-13) nothing asks for one. */
   protected readonly book = computed(() => bookState(this.portfolioCtx));
@@ -106,6 +116,7 @@ export class RiskPage {
   private readonly bookParams = computed(() =>
     this.book() === 'ready' ? { portfolio: this.portfolioCtx.selectedId() } : undefined,
   );
+  protected readonly staleText = STALE_FIGURES;
   protected readonly live = resource({
     params: () => this.bookParams(),
     loader: () => this.riskApi.live(),
@@ -162,8 +173,10 @@ export class RiskPage {
   /** Buys under your smallest order size are skipped: said once under the limits. */
   protected readonly smallestOrder = computed(() => {
     const v = this.mine.hasValue() ? this.mine.value().effective.min_order_notional : null;
-    return v ? formatMoney(v) : null;
+    return v ? formatMoney(v, { currency: this.bookCurrency() }) : null;
   });
+  /** Limits on an amount are in the portfolio's own currency. */
+  private readonly bookCurrency = computed(() => this.portfolioCtx.current()?.base_currency);
   /** Limits near or over, for the strip and the standfirst. */
   protected readonly pressed = computed(
     () => this.limited().filter((r) => r.status === 'near' || r.status === 'over').length,
@@ -272,7 +285,13 @@ export class RiskPage {
       mobile: 'title',
       value: (r) => (r.strategy_id ? strategyDisplayName(r.strategy_id) : t('Whole portfolio')),
     },
-    { key: 'value', label: msg('Value'), format: 'money', currency: () => this.currency() },
+    {
+      key: 'value',
+      label: msg('Value'),
+      format: 'money',
+      mobile: 'figure',
+      currency: () => this.currency(),
+    },
     { key: 'var_95', label: msg('Likely worst day'), format: 'percent', help: 'var' },
     {
       key: 'es_95',
@@ -303,6 +322,13 @@ export class RiskPage {
       hoist: 'never',
     },
     {
+      key: 'value',
+      label: msg('Value'),
+      format: 'money',
+      mobile: 'figure',
+      currency: () => this.currency(),
+    },
+    {
       key: 'realized_return',
       label: msg('Return'),
       format: 'signedPercent',
@@ -310,7 +336,6 @@ export class RiskPage {
       mobile: 'figure',
       priority: 1,
     },
-    { key: 'value', label: msg('Value'), format: 'money', currency: () => this.currency() },
     { key: 'var_95', label: msg('Likely worst day'), format: 'percent', help: 'var' },
     {
       key: 'es_95',

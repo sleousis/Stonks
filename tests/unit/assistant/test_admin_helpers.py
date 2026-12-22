@@ -24,6 +24,14 @@ def test_account_numbers_keep_their_last_four():
     assert mask_accounts("bought 100 at 23.5") == "bought 100 at 23.5"
 
 
+def test_ibans_keep_their_last_four_grouped_or_not():
+    """CHAT-PRIV-12: an IBAN, with or without spaces, keeps its last four."""
+    assert mask_accounts("pay GB29NWBK60161331926819 now") == "pay ******************6819 now"
+    assert mask_accounts("to DE89 3704 0044 0532 0130 00.") == "to " + "*" * 18 + "3000."
+    # ordinary words and tickers are left alone
+    assert mask_accounts("US10Y AB12 CDEF and AAPL.US") == "US10Y AB12 CDEF and AAPL.US"
+
+
 def test_the_default_model_needs_an_eval_no_worse_than_the_current_one():
     entries = [
         {"model": "a", "pass_rate": 0.9, "tool_call_validity": 0.95, "run_at": "2026-12-01"},

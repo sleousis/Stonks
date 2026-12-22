@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
-import type { BacktestResult } from '../../api/models';
+import type { BacktestResult, FlowNext } from '../../api/models';
 import { formatMoney, formatNumber, formatPercent, toneClass } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -11,14 +11,19 @@ import {
   FigureGrid,
   benchmarkFigures,
   benchmarkName,
+  figureNote,
+  headlineFigures,
   numOrNa,
   pctOrNa,
   rebase,
   riskFigures,
   tradeFigures,
 } from './result-figures';
+import { FlowResult } from './flow-result';
 import { noTradesText } from './no-trades';
+import { TestCheckNote } from './test-check-note';
 import { ResearchOnly } from '../ui/research-only';
+import { strategyDisplayName } from '../strategy-names';
 
 /** Drawdown from the running peak, as a fraction (0 at a new high, negative below). */
 export function drawdownSeries(values: readonly number[]): number[] {
@@ -39,105 +44,145 @@ export function chartTime(timestamp: string, interval: string): string {
  * One backtest: headline tiles, the equity curve (against its benchmark,
  * both rebased to 100, when there is one) with drawdown below, then risk,
  * trade and benchmark figures. Non-finite figures read as the empty mark.
+ * A rule strategy's result carries a summary and shows as `app-flow-result`.
  */
 @Component({
   selector: 'app-backtest-result',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ResearchOnly, StatTile, TimeSeriesChart, FigureGrid, TranslatePipe],
+  imports: [
+    FlowResult,
+    ResearchOnly,
+    TestCheckNote,
+    StatTile,
+    TimeSeriesChart,
+    FigureGrid,
+    TranslatePipe,
+  ],
   template: `
     @let r = result();
-    <!-- LAB-UI-4: simulated research, never PAPER or LIVE and never brass. -->
-    <app-research-only kind="simulated" />
-    <p class="meta muted">
-      <span class="num">{{ r.strategy_id }}</span> ·
-      {{ '{interval} bars' | t: { interval: r.interval } }} ·
-      <span class="num-text">{{ '{start} to {end}' | t: { start: r.start, end: r.end } }}</span>
-    </p>
-    <div class="tiles" role="group" [attr.aria-label]="'Backtest metrics' | t">
-      <app-stat-tile
-        class="tile-return"
-        [label]="'Total return' | t"
-        featured
-        [value]="pct(r.final_return, true)"
-        [detail]="endValue()"
-        [detailTone]="tone(r.final_return)"
-      />
-      <app-stat-tile label="CAGR" [value]="pct(r.cagr, true)" />
-      <app-stat-tile label="Sharpe" [value]="num(r.sharpe, 2)" />
-      <app-stat-tile [label]="'Max drawdown' | t" [value]="pct(r.max_drawdown)" />
-      <app-stat-tile [label]="'Profit factor' | t" [value]="num(r.profit_factor, 2)" />
-      @if (trades() !== null) {
-        <app-stat-tile [label]="'Trades' | t" [value]="num(trades(), 0)" />
-      }
-    </div>
-
-    @if (noTrades(); as why) {
-      <section
-        class="callout no-trades"
-        data-tone="warn"
-        role="status"
-        aria-labelledby="bt-none-title"
-      >
-        <h3 id="bt-none-title" class="callout-title">{{ 'Why nothing traded' | t }}</h3>
-        <p>{{ why }}</p>
-      </section>
-    }
-
-    @if (r.equity.length > 1) {
-      <app-time-series-chart
-        [ariaLabel]="
-          hasBenchmark()
-            ? ('Equity against the benchmark, both rebased to 100, with drawdown below' | t)
-            : ('Backtest equity, with drawdown below' | t)
-        "
-        [summary]="summary()"
-        [series]="series()"
-        [height]="300"
-      />
-      @if (hasBenchmark()) {
-        <p class="legend muted">
-          {{ 'Strategy and {benchmark} both start at 100.' | t: { benchmark: benchLabel() } }}
-        </p>
-      }
-    } @else {
-      <p class="muted none">
-        {{ 'No equity curve: the window had fewer than two bars.' | t }}
+    @if (r.summary; as s) {
+      <p class="meta muted">
+        {{ strategyName(r.strategy_id) }} · {{ '{interval} bars' | t: { interval: r.interval } }} ·
+        <span class="num-text">{{ '{start} to {end}' | t: { start: r.start, end: r.end } }}</span>
       </p>
-    }
-
-    <section aria-labelledby="bt-risk-title">
-      <h3 id="bt-risk-title">{{ 'Risk' | t }}</h3>
-      <app-figure-grid [label]="'Risk figures' | t" [figures]="risk()" />
-    </section>
-
-    <section aria-labelledby="bt-trades-title">
-      <h3 id="bt-trades-title">{{ 'Trades' | t }}</h3>
-      @if (r.trade_stats) {
-        <app-figure-grid [label]="'Trade figures' | t" [figures]="tradeStats()" />
-      } @else {
-        <p class="muted none">{{ 'No trade statistics for this result.' | t }}</p>
+      <app-flow-result
+        [summary]="s"
+        [checks]="r.checks"
+        [actions]="actions()"
+        (act)="act.emit($event)"
+      >
+        @if (noTrades(); as why) {
+          <p lead>{{ why }}</p>
+        }
+        <div more class="stack">
+          @if (r.trade_stats) {
+            <app-figure-grid [label]="'Trade figures' | t" [figures]="tradeStats()" />
+          }
+          @if (r.benchmark && s.judged) {
+            <p class="muted bench-name">
+              {{ 'Against {benchmark}' | t: { benchmark: benchLabel() } }}
+            </p>
+            <app-figure-grid [label]="'Benchmark figures' | t" [figures]="bench()" />
+          }
+        </div>
+      </app-flow-result>
+    } @else {
+      <!-- LAB-UI-4: simulated research, never PAPER or LIVE and never brass. -->
+      <app-research-only kind="hypothetical" />
+      <p class="meta muted">
+        {{ strategyName(r.strategy_id) }} · {{ '{interval} bars' | t: { interval: r.interval } }} ·
+        <span class="num-text">{{ '{start} to {end}' | t: { start: r.start, end: r.end } }}</span>
+      </p>
+      @if (r.checks; as c) {
+        <app-test-check-note [check]="c" />
       }
-    </section>
+      <div class="tiles" role="group" [attr.aria-label]="'Backtest metrics' | t">
+        <app-stat-tile
+          class="tile-return"
+          [label]="'Total return' | t"
+          featured
+          [value]="pct(r.final_return, true)"
+          [detail]="endValue()"
+          [detailTone]="tone(r.final_return)"
+        />
+        @for (f of headline(); track f.label) {
+          <app-stat-tile [label]="f.label" [value]="f.value" [detail]="note(f)" />
+        }
+        @if (trades() !== null) {
+          <app-stat-tile [label]="'Trades' | t" [value]="num(trades(), 0)" />
+        }
+      </div>
 
-    <section aria-labelledby="bt-bench-title">
-      <h3 id="bt-bench-title">{{ 'Against the benchmark' | t }}</h3>
-      @if (r.benchmark; as b) {
-        <p class="muted bench-name">
-          {{ benchLabel() }} · <span class="num">{{ b.n_obs }}</span> {{ 'bars compared' | t }}
-        </p>
-        <app-figure-grid [label]="'Benchmark figures' | t" [figures]="bench()" />
+      @if (noTrades(); as why) {
+        <section
+          class="callout no-trades"
+          data-tone="warn"
+          role="status"
+          aria-labelledby="bt-none-title"
+        >
+          <h3 id="bt-none-title" class="callout-title">{{ 'Why nothing traded' | t }}</h3>
+          <p>{{ why }}</p>
+        </section>
+      }
+
+      @if (r.equity.length > 1) {
+        <app-time-series-chart
+          [ariaLabel]="
+            hasBenchmark()
+              ? ('Equity against the benchmark, both rebased to 100, with drawdown below' | t)
+              : ('Backtest equity, with drawdown below' | t)
+          "
+          [summary]="summary()"
+          [series]="series()"
+          [height]="300"
+        />
+        @if (hasBenchmark()) {
+          <p class="legend muted">
+            {{ 'Strategy and {benchmark} both start at 100.' | t: { benchmark: benchLabel() } }}
+          </p>
+        }
       } @else {
         <p class="muted none">
-          {{
-            'No benchmark for this run. Pick one (auto, EW or a ticker) in the form to compare.' | t
-          }}
+          {{ 'No equity curve: the window had fewer than two bars.' | t }}
         </p>
       }
-    </section>
+
+      <section aria-labelledby="bt-risk-title">
+        <h3 id="bt-risk-title">{{ 'Risk' | t }}</h3>
+        <app-figure-grid [label]="'Risk figures' | t" [figures]="risk()" />
+      </section>
+
+      <section aria-labelledby="bt-trades-title">
+        <h3 id="bt-trades-title">{{ 'Trades' | t }}</h3>
+        @if (r.trade_stats) {
+          <app-figure-grid [label]="'Trade figures' | t" [figures]="tradeStats()" />
+        } @else {
+          <p class="muted none">{{ 'No trade statistics for this result.' | t }}</p>
+        }
+      </section>
+
+      <section aria-labelledby="bt-bench-title">
+        <h3 id="bt-bench-title">{{ 'Against the benchmark' | t }}</h3>
+        @if (r.benchmark; as b) {
+          <p class="muted bench-name">
+            {{ benchLabel() }} · <span class="num">{{ b.n_obs }}</span> {{ 'bars compared' | t }}
+          </p>
+          <app-figure-grid [label]="'Benchmark figures' | t" [figures]="bench()" />
+        } @else {
+          <p class="muted none">
+            {{
+              'No benchmark for this run. Pick one (auto, EW or a ticker) in the form to compare.'
+                | t
+            }}
+          </p>
+        }
+      </section>
+    }
   `,
   styles: `
     @use 'breakpoints' as bp;
-    :host {
+    :host,
+    .stack {
       display: grid;
       gap: var(--space-4);
       min-width: 0;
@@ -182,6 +227,10 @@ export function chartTime(timestamp: string, interval: string): string {
 })
 export class BacktestResultView {
   readonly result = input.required<BacktestResult>();
+  /** Next steps of a rule strategy's result the page can do, and the tapped one. */
+  readonly actions = input<readonly FlowNext['code'][]>([]);
+  readonly act = output<FlowNext['code']>();
+  protected readonly strategyName = (id: string) => strategyDisplayName(id);
 
   /** The API's trade count (older results carry none). */
   protected readonly trades = computed(() => {
@@ -213,10 +262,12 @@ export class BacktestResultView {
     return b ? benchmarkName(b) : t('Benchmark');
   });
 
+  protected readonly headline = computed(() => headlineFigures(this.result()));
+  protected readonly note = figureNote;
   protected readonly risk = computed(() => riskFigures(this.result()));
   protected readonly tradeStats = computed(() => {
-    const t = this.result().trade_stats;
-    return t ? tradeFigures(t) : [];
+    const r = this.result();
+    return r.trade_stats ? tradeFigures(r.trade_stats, r.currency) : [];
   });
   protected readonly bench = computed(() => {
     const b = this.result().benchmark;
@@ -226,7 +277,10 @@ export class BacktestResultView {
   protected readonly endValue = computed(() => {
     const v = this.values();
     return v.length
-      ? t('{start} to {end}', { start: formatMoney(v[0]), end: formatMoney(v.at(-1)) })
+      ? t('{start} to {end}', {
+          start: formatMoney(v[0], { currency: this.result().currency }),
+          end: formatMoney(v.at(-1), { currency: this.result().currency }),
+        })
       : null;
   });
 
@@ -251,6 +305,7 @@ export class BacktestResultView {
           kind: 'line',
           color: 'primary',
           format: 'money',
+          currency: r.currency,
           points: r.equity.map((p, i) => ({ time: times[i], value: p.value })),
         },
         drawdown,

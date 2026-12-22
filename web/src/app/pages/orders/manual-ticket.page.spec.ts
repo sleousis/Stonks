@@ -13,6 +13,7 @@ import { StepUpService } from '../../core/auth/step-up.service';
 import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { trigger } from '../../../testing/alert-trigger-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import { setTickers, tickerChips } from '../../../testing/ticker-field';
 import { book } from '../../../testing/portfolio-fixtures';
@@ -32,6 +33,7 @@ function result(over: Partial<ManualOrderResult> = {}): ManualOrderResult {
     order_type: 'market',
     limit_price: null,
     reference_price: 25,
+    currency: 'USD',
     status: 'preview',
     live: false,
     adjustments: [],
@@ -631,7 +633,9 @@ describe('ManualTicketPage', () => {
       { status: 404, statusText: 'Not Found' },
     );
     await settle();
-    expect(el.querySelector('.failure')?.textContent).toContain('no price for AAA.US');
+    expect(el.querySelector('.failure')?.textContent).toContain(
+      'No price for AAA.US. Reload the page to see what is there now.',
+    );
   });
 
   it('says a slow check is still running and that nothing was placed (REQ-EXEC-MAN-19)', async () => {
@@ -981,6 +985,18 @@ describe('ManualTicketPage', () => {
       expect(review(el).disabled).toBe(false);
     });
 
+    it('holds a ticket from an alert only when all orders are stopped', async () => {
+      setup();
+      TestBed.inject(HaltStateService).add(halt('buys'));
+      const el = await render({ ticker: 'UP.US', alert: 'price.12' });
+      (await nextRequest(http, '/api/alert-triggers/price.12')).flush(trigger());
+      await settle();
+      expect(review(el).disabled).toBe(false);
+      TestBed.inject(HaltStateService).add({ ...halt('all'), id: 2 });
+      await settle();
+      expect(review(el).disabled).toBe(true);
+    });
+
     it('never holds a sell when only buys are stopped', async () => {
       setup();
       TestBed.inject(HaltStateService).add(halt('buys'));
@@ -988,11 +1004,40 @@ describe('ManualTicketPage', () => {
       expect(review(el).disabled).toBe(false);
     });
   });
+
+  it('opens empty from an alert, with its price next to the last close (REQ-UX-XAREA-5)', async () => {
+    setup();
+    const el = await render({ ticker: 'up.us', alert: 'price.12' });
+    (await nextRequest(http, '/api/alert-triggers/price.12')).flush(trigger());
+    await settle();
+    expect(tickerChips(el, 'mo-ticker')).toEqual(['UP.US']);
+    expect(el.querySelector('.book')?.textContent).toContain('Tess book');
+    expect(el.querySelector('app-mode-stamp')).not.toBeNull();
+    // Side and quantity are the trader's to pick.
+    const sides = el.querySelectorAll('[role="radiogroup"][aria-label="Side"] [role="radio"]');
+    expect([...sides].map((s) => s.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+    expect(el.querySelector<HTMLInputElement>('#mo-qty')!.value).toBe('');
+    const note = el.querySelector('.from-alert')!.textContent!;
+    expect(note).toContain('251.5');
+    expect(note).toContain('260.25');
+
+    // Without a side nothing is checked or placed.
+    type(el, '#mo-qty', '10');
+    type(el, '#mo-reason', 'breakout held');
+    await fixture.componentInstance.place();
+    await settle();
+    expect(el.querySelector('[data-error="side"]')?.textContent).toContain('Pick buy or sell.');
+    http.expectNone('/api/orders/manual/preview');
+    pick(el, 'Side', 'Sell');
+    await settle();
+    expect(el.querySelector('[data-error="side"]')).toBeNull();
+    expect(el.textContent).toContain('You are selling');
+  });
 });
 
 describe('orderLines', () => {
   it('shows the smaller quantity next to the ask', () => {
-    const lines = orderLines(result({ quantity: 4, requested_quantity: 10 }), 'Book', 'USD');
+    const lines = orderLines(result({ quantity: 4, requested_quantity: 10 }), 'Book');
     expect(lines.map((l) => l.label)).toEqual([
       'Portfolio',
       'Ticker',
@@ -1008,14 +1053,26 @@ describe('orderLines', () => {
 
   it("shows the cost model's estimate on a paper ticket too (REQ-UX-MONEY-8)", () => {
     const costs = { spread_and_impact: 0.2, fees: 1, total: 1.2, model: 'cost_model' as const };
-    const lines = orderLines(result({ estimated_costs: costs }), 'Book', 'USD');
+    const lines = orderLines(result({ estimated_costs: costs }), 'Book');
     expect(lines.find((l) => l.label === 'Costs and fees')?.value).toBe('about $1.20');
   });
 
   it('says a paper market order fills at the last close (PO-16)', () => {
-    const paper = orderLines(result(), 'Book', 'USD');
+    const paper = orderLines(result(), 'Book');
     expect(paper.find((l) => l.label === 'Type')?.value).toBe('Market, fills at the last close');
-    const live = orderLines(result({ live: true }), 'Book', 'USD');
+    const live = orderLines(result({ live: true }), 'Book');
     expect(live.find((l) => l.label === 'Type')?.value).toBe('Market, at the next price');
+  });
+
+  it("names the instrument's currency on every price, not the portfolio's (REQ-UX-MONEY-10)", () => {
+    const lines = orderLines(
+      result({ currency: 'EUR', order_type: 'limit', limit_price: 9 }),
+      'Book',
+    );
+    const value = (label: string) => lines.find((l) => l.label === label)?.value;
+    expect(value('Type')).toBe('Limit at €9.00');
+    expect(value('Last close')).toContain('€');
+    expect(value('About')).toContain('€');
+    expect(lines.map((l) => l.value).join(' ')).not.toContain('$');
   });
 });

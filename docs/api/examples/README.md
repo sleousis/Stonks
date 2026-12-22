@@ -38,6 +38,7 @@ Every tag:
 - [insights](insights.md)
 - [jobs](jobs.md)
 - [journal](journal.md)
+- [key locations](key-locations.md)
 - [lab](lab.md)
 - [lab-worker](lab-worker.md)
 - [live](live.md)

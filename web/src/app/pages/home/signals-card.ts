@@ -17,8 +17,8 @@ import type { TicketView } from '../../api/tickets.service';
 import { SessionService } from '../../core/auth/session.service';
 import {
   formatDate,
-  formatMoney,
-  formatNumber,
+  formatPrice,
+  formatQuantity,
   formatTime,
   formatWeekday,
   isoDay,
@@ -168,7 +168,10 @@ export function priceCheckWords(check: { status: string; held: readonly string[]
     case 'systematic':
       return { text: t('Prices differ across the board. Trading is halted.'), tone: 'halt' };
     default:
-      return { text: t('The second source could not be read.'), tone: 'warn' };
+      return {
+        text: t('The second source could not be read. Check the prices yourself before you trade.'),
+        tone: 'warn',
+      };
   }
 }
 
@@ -668,8 +671,8 @@ export class SignalsCard {
           link: `/orders/${f.order_client_id}`,
           side: f.side ?? null,
           ticker: f.ticker,
-          qty: formatNumber(Math.abs(f.quantity)),
-          price: formatMoney(f.price),
+          qty: formatQuantity(Math.abs(f.quantity)),
+          price: formatPrice(f.price, f.currency),
         }),
       );
     }

@@ -160,7 +160,7 @@ export function flapCells(
       --flap-top: var(--chrome-2);
       --flap-bottom: color-mix(in srgb, var(--chrome-2) 70%, var(--chrome));
       --flap-edge: var(--chrome-rule);
-      --flap-split: rgb(0 0 0 / 55%);
+      --flap-split: var(--chrome-split);
       color: var(--chrome-ink);
     }
     .board {
@@ -183,14 +183,14 @@ export function flapCells(
     .cell::after {
       content: '';
       position: absolute;
-      z-index: 2;
+      z-index: var(--z-float);
       inset: calc(50% - 0.5px) 1px auto;
       height: 1px;
       background: var(--flap-split);
     }
     .cell.minor,
     .sep.minor {
-      font-size: 0.6em;
+      font-size: max(var(--text-2xs), 0.6em);
     }
     .sep {
       flex: none;
@@ -202,12 +202,12 @@ export function flapCells(
     .sep.unit {
       align-self: flex-start;
       padding: 0 0.12em 0 0;
-      font-size: 0.5em;
+      font-size: max(var(--text-2xs), 0.5em);
       letter-spacing: 0;
       line-height: 0.8;
     }
     .sep.unit.minor {
-      font-size: 0.3em;
+      font-size: max(var(--text-2xs), 0.3em);
     }
     .sep::before,
     .g::before {

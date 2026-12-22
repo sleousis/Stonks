@@ -10,8 +10,12 @@ import {
 import { JournalService } from '../../api/journal.service';
 import type { PlaybookView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
+import { errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { WriteError } from '../../shared/ui/figure-notes';
 import { PermissionNote } from '../../shared/ui/permission-note';
+import { FirstTrade } from '../../shared/ui/first-trade';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -23,7 +27,15 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 @Component({
   selector: 'app-journal-playbooks',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, PermissionNote, EmptyState, ErrorState, LoadingState],
+  imports: [
+    TranslatePipe,
+    PermissionNote,
+    FirstTrade,
+    EmptyState,
+    ErrorState,
+    LoadingState,
+    WriteError,
+  ],
   styleUrl: './journal.scss',
   template: `
     <section class="page-section" aria-labelledby="pb-title">
@@ -52,12 +64,18 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
             />
           } @else if (!playbooks.hasValue()) {
             <app-loading-state [label]="'Loading your playbooks' | t" [rows]="3" />
+          } @else if (playbooks.value().length === 0 && noTrades()) {
+            <app-first-trade
+              [title]="'No playbooks yet' | t"
+              [message]="'Add the setups you trade, then pick one when you review a trade.' | t"
+            />
           } @else if (playbooks.value().length === 0) {
             <app-empty-state
               [title]="'No playbooks yet' | t"
               [message]="'Add the setups you trade, then pick one when you review a trade.' | t"
             />
           } @else {
+            <app-write-error [message]="toggleFailed()" />
             <ul class="playbooks">
               @for (p of playbooks.value(); track p.id) {
                 <li [class.archived]="p.archived">
@@ -88,6 +106,11 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
                 </li>
               }
             </ul>
+            @if (noTrades()) {
+              <app-first-trade
+                [message]="'A playbook has results once you pick it on a trade.' | t"
+              />
+            }
           }
         </div>
 
@@ -118,6 +141,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
             <button type="submit" class="btn btn-primary" [disabled]="busy() || !name().trim()">
               {{ 'Add playbook' | t }}
             </button>
+            <app-write-error [message]="addFailed()" />
           </form>
         } @else {
           <app-permission-note permission="portfolio.manage" />
@@ -130,19 +154,32 @@ export class JournalPlaybooks {
   private readonly journal = inject(JournalService);
   private readonly toasts = inject(ToastService);
   private readonly session = inject(SessionService);
+  private readonly ctx = inject(PortfolioContextService);
 
   protected readonly canWrite = computed(() => this.session.can('portfolio.manage'));
   protected readonly name = signal('');
   protected readonly rules = signal('');
   protected readonly busy = signal(false);
+  /** Why the last write failed, beside its own control (REQ-BOOKS-ST-5). */
+  protected readonly addFailed = signal<string | null>(null);
+  protected readonly toggleFailed = signal<string | null>(null);
 
   protected readonly playbooks = resource({
     loader: () => this.journal.playbooks(true),
   });
+  /** One small read: with no trade at all the page names the next step (REQ-BOOKS-JRN-27). */
+  private readonly anyTrade = resource({
+    params: () => ({ portfolio: this.ctx.selectedId() }),
+    loader: () => this.journal.trades({ limit: 1 }),
+  });
+  protected readonly noTrades = computed(
+    () => this.anyTrade.hasValue() && this.anyTrade.value().total === 0,
+  );
 
   protected async add(): Promise<void> {
     const name = this.name().trim();
     if (!name) return;
+    this.addFailed.set(null);
     this.busy.set(true);
     try {
       await this.journal.createPlaybook({ name, description: this.rules().trim() || null });
@@ -150,20 +187,26 @@ export class JournalPlaybooks {
       this.rules.set('');
       this.toasts.success(t('Added the playbook {name}.', { name }));
       this.playbooks.reload();
-    } catch {
-      // The error interceptor already showed the API's message.
+    } catch (err) {
+      this.addFailed.set(errorMessage(err));
     } finally {
       this.busy.set(false);
     }
   }
 
   protected async toggle(p: PlaybookView): Promise<void> {
+    this.toggleFailed.set(null);
     this.busy.set(true);
     try {
       await this.journal.updatePlaybook(p.id, { archived: !p.archived });
+      this.toasts.success(
+        p.archived
+          ? t('Restored the playbook {name}.', { name: p.name })
+          : t('Archived the playbook {name}.', { name: p.name }),
+      );
       this.playbooks.reload();
-    } catch {
-      // The error interceptor already showed the API's message.
+    } catch (err) {
+      this.toggleFailed.set(errorMessage(err));
     } finally {
       this.busy.set(false);
     }

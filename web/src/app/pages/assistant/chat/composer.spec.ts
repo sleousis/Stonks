@@ -7,6 +7,7 @@ import { ANNOUNCER, ATTACHMENTS_PORT, SKILL_PORT, STATUS_PORT } from '../contrac
 import { ChatSession } from './chat-session';
 import { newMessage } from './chat-state';
 import { Composer, PASTE_TO_FILE_CHARS, STOP_GUARD_MS } from './composer';
+import { ChatCommandBus } from './commands';
 import { COPY } from './copy';
 import { UserMessage } from './user-message';
 import { fakeAttachments, fakeSession, fakeStatus } from './testing';
@@ -74,6 +75,19 @@ describe('Composer', () => {
     session.state.update((s) => ({ ...s, run: null }));
     f.detectChanges();
     expect(send.dataset['mode']).toBe('send');
+  });
+
+  it('CHAT-A11Y-17: in forced colours Send and Stop keep a frame, and the waiting Stop looks inactive', () => {
+    setup();
+    const css = Array.from(document.querySelectorAll('style'))
+      .map((s) => s.textContent ?? '')
+      .join('\n')
+      .replace(/\[_ng(content|host)-[^\]]*\]/g, '')
+      .replace(/["']/g, '');
+    const forced = css.split('forced-colors: active').slice(1).join('');
+    expect(forced).toMatch(/\.send[^{]*\{[^}]*border:\s*1px solid ButtonText/);
+    expect(forced).toMatch(/\.send\[aria-disabled=true\][^{]*\{[^}]*GrayText/);
+    expect(forced).toMatch(/\.send\.(guard|stopping)[^{]*\{[^}]*border-style:\s*dashed/);
   });
 
   it('CHAT-CONV-3, CHAT-QUEUE-4: streamed events never restart the Stop guard, so Stop works mid-answer', async () => {
@@ -623,5 +637,25 @@ describe('Composer', () => {
     ) as HTMLButtonElement;
     btn.click();
     expect(session.setThinking).toHaveBeenCalledWith(true);
+  });
+
+  it('CHAT-CONV-18: a quote from "Ask about this" goes above what you typed, unsent', () => {
+    const { f, box, type, session } = setup();
+    type('why?');
+    session.returned.set({ text: '> Drawdown was 8%.', attachmentIds: [], quote: true });
+    f.detectChanges();
+    f.detectChanges();
+    expect(box.value).toBe('> Drawdown was 8%.\n\nwhy?');
+    expect(session.send).not.toHaveBeenCalled();
+  });
+
+  it('CHAT-CONV-23: "think off" from the header chip turns Thinking off and never on', () => {
+    const { session } = setup();
+    const bus = TestBed.inject(ChatCommandBus);
+    bus.run({ id: 'think', arg: 'off' });
+    expect(session.setThinking).not.toHaveBeenCalled();
+    session.state.update((s) => ({ ...s, conversation: { ...s.conversation, thinking: true } }));
+    bus.run({ id: 'think', arg: 'off' });
+    expect(session.setThinking).toHaveBeenCalledWith(false);
   });
 });

@@ -211,6 +211,13 @@ def test_the_preview_section_times_a_paper_and_a_broker_book(tmp_path):
     assert out["live_p95_seconds"] < 5.0  # REQ-EXEC-MAN-19
 
 
+def test_the_rules_section_times_each_template(tmp_path):
+    """REQ-FLOW-SPEED-1."""
+    out = benchmark.bench_rules(2, templates=("sma_trend_following",), repeats=1, keep=tmp_path)
+    assert (out["tickers"], out["bars"]) == (2, 252)
+    assert out["sma_trend_following"] > 0
+
+
 def test_the_parser_knows_the_throughput_sections():
     sections = (
         "ingest",
@@ -219,6 +226,7 @@ def test_the_parser_knows_the_throughput_sections():
         "tickets",
         "registry",
         "imports",
+        "books",
         "preview",
         "tick-full",
         "reads",
@@ -245,6 +253,24 @@ def test_the_imports_section_warns_over_budget_and_never_fails(monkeypatch, caps
     assert benchmark.main(["imports", "--count", "20"]) == 0
     err = capsys.readouterr().err
     assert "warning: preview took" in err and "warning: commit took" in err
+
+
+def test_the_books_section_times_every_read_of_the_books_pages(tmp_path):
+    """REQ-BOOKS-X-4. The full 5,000 fills are timed by hand, here the
+    section runs small and checks that each read saw the whole ledger."""
+    out = benchmark.bench_books(300, keep=tmp_path)
+    assert out["fills"] == out["orders_costed"] == 300
+    assert out["trades_closed"] > 0
+    assert {"journal_trades", "insights", "look_through", "behaviour", "tax_year"} <= set(
+        out["seconds"]
+    )
+
+
+def test_the_books_section_warns_over_budget_and_never_fails(monkeypatch, capsys):
+    monkeypatch.setattr("stonks.logging.configure_logging", lambda **_: None)
+    monkeypatch.setattr(benchmark, "BOOKS_READ_BUDGET", 0.0)
+    assert benchmark.main(["books", "--count", "200"]) == 0
+    assert "warning: insights took" in capsys.readouterr().err
 
 
 # ---- the load target (REQ-OPS-PERF-11) and memory (REQ-QUAL-PERF-9) -----------------------
@@ -321,3 +347,13 @@ def test_today_paths_are_real_routes():
     spec = json.loads(Path("web/openapi.json").read_text(encoding="utf-8"))
     for path in load_target.TODAY_PATHS:
         assert "get" in spec["paths"].get(path.split("?")[0], {}), path
+
+
+def test_the_startup_section_times_fresh_imports_and_their_memory():
+    """Performance plan rows 4 and 15: fresh-interpreter imports, timed."""
+    assert benchmark.build_parser().parse_args(["startup"]).section == "startup"
+    out = benchmark.bench_startup(modules=("stonks.core.types",), repeats=1)
+    case = out["stonks.core.types"]
+    assert case["seconds"] > 0
+    assert case["heavy"] == []
+    assert out["over_budget"] == []

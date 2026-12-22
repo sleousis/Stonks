@@ -1,0 +1,10 @@
+kind = "better"
+link = "/notifications"
+
+[title]
+en = "Each alert says PAPER or LIVE first"
+el = "Κάθε ειδοποίηση λέει πρώτα PAPER ή LIVE"
+
+[body]
+en = "An alert about one of your portfolios now starts with PAPER, for pretend money, or LIVE, for real money. You see it on your phone, in email, in Telegram and in your Inbox. Telegram also names the portfolio when you ask about it."
+el = "Μια ειδοποίηση για χαρτοφυλάκιό σας ξεκινά πλέον με τη λέξη PAPER, για εικονικά χρήματα, ή LIVE, για πραγματικά. Το βλέπετε στο κινητό, στο email, στο Telegram και στα εισερχόμενά σας. Το Telegram λέει και το όνομα του χαρτοφυλακίου όταν ρωτάτε γι' αυτό."

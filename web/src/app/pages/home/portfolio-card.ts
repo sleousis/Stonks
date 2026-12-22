@@ -270,7 +270,7 @@ export { splitMoney } from '../../core/format/format';
       margin-top: var(--space-1);
 
       @include bp.phone {
-        font-size: clamp(1.75rem, 9.5vw, 2.5rem);
+        font-size: var(--text-figure-fluid);
       }
     }
     .base,

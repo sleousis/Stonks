@@ -50,6 +50,7 @@ import {
   withUnresolved,
 } from './lab-requests';
 import { LockboxNote } from './lockbox-note';
+import { SharedHistoryNote } from './shared-history-note';
 import { LabLockboxState } from './lockbox-state.service';
 import { StrategyPicker } from './strategy-picker';
 import type { StrategyPreset } from './strategy-preset';
@@ -101,6 +102,7 @@ export function isAdvancedField(key: string): boolean {
     LoadingState,
     RouterLink,
     LockboxNote,
+    SharedHistoryNote,
     TranslatePipe,
   ],
   templateUrl: './lab-run-form.html',

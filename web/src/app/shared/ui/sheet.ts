@@ -44,6 +44,7 @@ import { FocusReturn } from './focus-return';
       #dialog
       class="sheet"
       [class.sheet-wide]="wide()"
+      [class.sheet-docked]="docked()"
       [attr.aria-labelledby]="labelledBy()"
       [attr.aria-describedby]="describedBy()"
       (cancel)="$event.preventDefault(); dismiss.emit()"
@@ -120,6 +121,16 @@ import { FocusReturn } from './focus-return';
         padding: calc(var(--space-5) + env(safe-area-inset-top)) var(--space-4)
           calc(var(--space-4) + env(safe-area-inset-bottom));
       }
+      /* One short question: only as tall as it needs, on the bottom edge. */
+      app-sheet .sheet.sheet-docked {
+        height: fit-content;
+        margin-top: auto;
+        border-top: 1px solid var(--rule);
+        border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+      }
+      app-sheet .sheet.sheet-docked .sheet-form {
+        padding-top: var(--space-5);
+      }
       app-sheet .sheet-actions {
         margin-top: auto;
         flex-direction: column-reverse;
@@ -136,6 +147,11 @@ export class Sheet {
   readonly describedBy = input<string | null>(null);
   /** A wider card on larger screens (forms with more than one field). */
   readonly wide = input(false);
+  /**
+   * Phones: a bottom sheet as tall as its content instead of the full
+   * screen, for one short question with what it is about still in sight.
+   */
+  readonly docked = input(false);
   /**
    * The control that gets focus back on close, when it lost focus before the
    * sheet opened (a button switched off while its data loaded).

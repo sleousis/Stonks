@@ -28,6 +28,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any
 
+from stonks.core.progress import counted
 from stonks.store.state import SqliteState
 
 __all__ = ["DriftSummary", "ModelComparison", "SlippageStats", "SoakReport", "soak_report"]
@@ -265,7 +266,7 @@ def _findings(report: SoakReport) -> list[str]:
     if report.days_observed < report.days_requested:
         out.append(f"only {report.days_observed} of {report.days_requested} trading days observed")
     if report.unknown:
-        out.append(f"{report.unknown} order(s) with an unknown outcome")
+        out.append(f"{counted(report.unknown, 'order')} with an unknown outcome")
     if report.orders and report.reject_rate > MAX_REJECT_RATE:
         out.append(
             f"{report.rejected} of {report.orders} orders rejected "
@@ -281,11 +282,13 @@ def _findings(report: SoakReport) -> list[str]:
             f"{vs.broker_only} extra, quantity gap {vs.quantity_gap:g}"
         )
     if report.outages > report.reconnects:
-        out.append(f"{report.outages} gateway outage day(s), {report.reconnects} recovered")
+        out.append(
+            f"{counted(report.outages, 'gateway outage day')}, {report.reconnects} recovered"
+        )
     if report.drift_halts:
-        out.append(f"{report.drift_halts} broker drift halt(s)")
+        out.append(f"{counted(report.drift_halts, 'broker drift halt')}")
     if report.drift is not None and report.drift.with_drift:
-        out.append(f"{report.drift.with_drift} reconcile report(s) with drift")
+        out.append(f"{counted(report.drift.with_drift, 'reconcile report')} with drift")
     return out
 
 

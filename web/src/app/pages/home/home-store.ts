@@ -14,6 +14,7 @@ import type {
   OrderView,
   PnlSeries,
   PortfolioView,
+  StrategyFigures,
   TickRun,
 } from '../../api/models';
 import { OnboardingService } from '../../api/onboarding.service';
@@ -51,9 +52,8 @@ export type HomeRead =
 /** One followed strategy's paper record: its return and its last 30 days. */
 export interface PaperRecord {
   cumulativeReturn: number | null;
+  figures: StrategyFigures | null;
   points: number[];
-  /** The last day the return counts (REQ-UX-RESIL-6). */
-  asOf: string | null;
 }
 
 /**
@@ -165,8 +165,8 @@ export class HomeStore {
           }
           out.set(s.strategy_id, {
             cumulativeReturn: s.cumulative_return,
+            figures: s.figures ?? null,
             points,
-            asOf: s.latest_day ?? null,
           });
         }),
       );

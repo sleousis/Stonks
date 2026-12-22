@@ -1,0 +1,12 @@
+data: {"model":"qwen3.5:9b-q4_K_M","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_a","type":"function","function":{"name":"get_portfolio","arguments":""}}]},"finish_reason":null}]}
+
+data: {"model":"qwen3.5:9b-q4_K_M","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{}"}}]},"finish_reason":null}]}
+
+data: {"model":"qwen3.5:9b-q4_K_M","choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"id":"call_b","type":"function","function":{"name":"get_bars","arguments":"{\"ticker\":"}}]},"finish_reason":null}]}
+
+data: {"model":"qwen3.5:9b-q4_K_M","choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"function":{"arguments":" \"AAPL.US\"}"}}]},"finish_reason":"tool_calls"}]}
+
+data: {"model":"qwen3.5:9b-q4_K_M","choices":[],"usage":{"prompt_tokens":812,"completion_tokens":9,"total_tokens":821}}
+
+data: [DONE]
+

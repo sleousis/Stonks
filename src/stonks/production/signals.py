@@ -377,7 +377,7 @@ def _reason(
     else:
         text = signal_action(kind, ticker)
         if kind == "entry" and score is not None:
-            text += f". Expected return {score:.2%}"
+            text += f". Expected return {score:.2%}, its own estimate and not a result"
         elif kind == "exit":
             text += ". It no longer picks it"
     reason: dict[str, Any] = {

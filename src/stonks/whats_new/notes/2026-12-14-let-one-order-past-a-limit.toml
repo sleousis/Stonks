@@ -1,0 +1,10 @@
+kind = "new"
+link = "/orders"
+
+[title]
+en = "Let one order past a limit"
+el = "Αφήστε μία εντολή να περάσει ένα όριο"
+
+[body]
+en = "When one of your safety limits blocks an order you place yourself, you can now let that one order through. You type a code from your phone and a reason. The limit stays for every other order, and some checks, such as having enough cash, can never be skipped."
+el = "Όταν ένα όριο ασφαλείας μπλοκάρει μια εντολή που δίνετε εσείς, μπορείτε πλέον να αφήσετε αυτή τη μία να περάσει. Γράφετε έναν κωδικό από το κινητό σας και τον λόγο. Το όριο μένει για κάθε άλλη εντολή, και κάποιοι έλεγχοι, όπως αν φτάνουν τα χρήματα, δεν παρακάμπτονται ποτέ."

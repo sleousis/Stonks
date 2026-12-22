@@ -50,6 +50,7 @@ export function warningText(w: EarningsWarning): string {
         <span class="text">
           <strong>{{ 'Earnings before the next open.' | t }}</strong> {{ text(w) }}
           <a
+            class="text-link"
             [routerLink]="['/calendar']"
             [queryParams]="{ ticker: w.ticker, date: w.report_date }"
             >{{ 'See the calendar' | t }}</a
@@ -82,10 +83,6 @@ export function warningText(w: EarningsWarning): string {
       color: var(--warn);
       font-weight: var(--weight-bold);
       line-height: 1;
-    }
-    .text a {
-      display: inline-block;
-      min-height: 24px;
     }
   `,
 })

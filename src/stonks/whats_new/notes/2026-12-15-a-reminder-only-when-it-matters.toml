@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "A reminder only when it matters"
+el = "Υπενθύμιση μόνο όταν χρειάζεται"
+
+[body]
+en = "When the assistant suggests an order or says it would buy or sell, its answer ends with a short reminder that this is not financial advice and that you approve every order yourself. Other answers stay plain."
+el = "Όταν ο βοηθός προτείνει μια εντολή ή λέει ότι θα αγόραζε ή θα πουλούσε, η απάντησή του κλείνει με μια σύντομη υπενθύμιση ότι αυτό δεν είναι επενδυτική συμβουλή και ότι εσείς εγκρίνετε κάθε εντολή. Οι άλλες απαντήσεις μένουν απλές."

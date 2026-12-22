@@ -40,12 +40,14 @@ const NOTES = [
 describe("What's new page (REQ-UX-NEWS-1)", () => {
   const me = signal<MeView | null>(TRADER);
   const assistant = signal(true);
+  const declined = signal(false);
   const list = vi.fn();
   const markSeen = vi.fn();
 
   beforeEach(() => {
     me.set(TRADER);
     assistant.set(true);
+    declined.set(false);
     list.mockReset().mockResolvedValue({ notes: NOTES, unseen: 1 });
     markSeen.mockReset().mockResolvedValue(undefined);
     TestBed.configureTestingModule({
@@ -57,6 +59,7 @@ describe("What's new page (REQ-UX-NEWS-1)", () => {
           provide: SessionService,
           useValue: {
             me,
+            consentDeclined: declined,
             canRead: () => true,
             isAdmin: () => me()?.role === 'admin',
             can: (p: Permission) => allowed(me(), p),
@@ -91,6 +94,13 @@ describe("What's new page (REQ-UX-NEWS-1)", () => {
     expect(el.querySelectorAll('section')[1].querySelector('.version')).not.toBeNull();
     expect(texts(el, '.kind')).toEqual(['Better', 'Fixed', 'New']);
     expect(texts(el, '.admins')).toEqual(['For admins']);
+  });
+
+  it('saves nothing for someone who only reads after a no to new terms', async () => {
+    declined.set(true);
+    const { el } = await render();
+    expect(texts(el, 'h3')).not.toHaveLength(0);
+    expect(markSeen).not.toHaveBeenCalled();
   });
 
   it('marks the notes it showed as seen, and says in words which were new', async () => {

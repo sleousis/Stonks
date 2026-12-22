@@ -28,6 +28,7 @@ from rich.console import Console
 from rich.table import Table
 
 from stonks import cli_common
+from stonks.core.progress import counted
 
 app = typer.Typer(
     help="Going live: stages, gates, the dry-run preview, the paper soak report and reconcile",
@@ -76,7 +77,7 @@ def soak_report_cmd(
     strict: bool = typer.Option(False, "--strict", help="exit 1 when the soak is not clean"),
 ) -> None:
     """Sum up N trading days of paper trading at the broker: outcomes,
-    slippage, fills against the model book, gateway outages and drift."""
+    slippage, fills against the test book, gateway outages and drift."""
     from stonks.app.drills import live_soak_report
 
     report = live_soak_report(
@@ -236,8 +237,8 @@ def register(halts_app: typer.Typer) -> None:
             True, "--record/--no-record", help="record the run for the live stage gates"
         ),
     ) -> None:
-        """Kill switch drill, dry run: on a scratch state, place a tiny limit
-        far from the market, engage the global kill switch, and check that new
+        """Stop trading drill, dry run: on a scratch state, place a tiny limit
+        far from the market, stop trading for everyone, and check that new
         orders stop and the working order is cancelled at the broker. The run
         is then recorded in the real state DB, where the live_small and
         live_scale stage gates look for a recent passing drill."""
@@ -356,7 +357,7 @@ def _print_stage(view: Any) -> None:
         if c.preview is not None:
             kept = c.preview.preview
             console.print(
-                f"    order preview then: {len(kept.orders)} order(s)"
+                f"    order preview then: {counted(len(kept.orders), 'order')}"
                 if kept is not None
                 else f"    no order preview then: {c.preview.reason}"
             )
@@ -406,7 +407,7 @@ def stage_report(portfolio: str = typer.Argument(..., help="portfolio id")) -> N
 
 @stage_app.command("path")
 def stage_path(portfolio: str = typer.Argument(..., help="portfolio id")) -> None:
-    """Every gate left between paper and live, in order, with what clears each."""
+    """Every gate left between paper and real money, in order, with what clears each."""
     view = _call(lambda: _service().path(_operator(), portfolio))
     marks = {
         "done": "[green]done[/green]",

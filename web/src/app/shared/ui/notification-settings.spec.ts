@@ -38,6 +38,22 @@ describe('NotificationSettings', () => {
     expect(el.textContent).toContain('Allowed');
   });
 
+  it('names email and Telegram as plain alternatives after a refusal (REQ-UX-PHONE-13)', async () => {
+    const notification = {
+      permission: 'default' as NotificationPermission,
+      requestPermission: vi.fn(async () => 'denied' as NotificationPermission),
+    };
+    const { fixture, el } = render(notification);
+    expect(el.textContent).not.toContain('Telegram or email');
+    el.querySelector('button')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('You can still get alerts by Telegram or email');
+    // It never asks twice: the browser would not show the prompt again.
+    expect(el.querySelector('button')).toBeNull();
+    expect(notification.requestPermission).toHaveBeenCalledOnce();
+  });
+
   it('explains Add to Home Screen on iPhone', () => {
     const { el } = render(
       { permission: 'default', requestPermission: vi.fn() } as unknown as NotificationApi,

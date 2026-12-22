@@ -61,7 +61,10 @@ def test_demotion_routes_take_a_reason(client, seeded, action, status):
     )
     assert resp.status_code == 200, resp.json()
     assert resp.json()["status"] == status
-    assert resp.json()["status_history"][-1]["actor"] == "user:usr_owner"
+    change = resp.json()["status_history"][-1]
+    assert change["actor"] == "user:usr_owner"
+    # The page names the person, never their id (REQ-UX-AUDIT-1).
+    assert change["actor_name"] and "usr_" not in change["actor_name"]
 
 
 def test_history_route(client, seeded):

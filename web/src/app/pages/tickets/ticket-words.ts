@@ -3,6 +3,7 @@ import type { TicketStatus, TicketView } from '../../api/tickets.service';
 import { formatDateTime, marketDateTime } from '../../core/format/format';
 import { haltHolding, haltKindText } from '../../core/halts/halt-view';
 import { msg, t } from '../../core/i18n/translate';
+import { type RuleNumbers, ruleNumbersText } from '../../shared/rule-numbers';
 import type { PillForm, PillTone } from '../../shared/ui/status-pill';
 
 /** A ticket's status in trader words, with the pill it shows as. */
@@ -52,11 +53,70 @@ export function holdWords(hold: TicketView['hold']): string | null {
   return null;
 }
 
+/** A shared ticket's pill: it waits for its owner, never for the reader. */
+export function sharedTicketLook(status: string): TicketStatusLook {
+  const look = ticketStatusLook(status);
+  return status === 'awaiting_approval' ? { ...look, label: t('Waiting for its owner') } : look;
+}
+
+/**
+ * What became of a ticket in a portfolio somebody shares with you: the same
+ * facts as `ticketStatusDetail`, said about its owner.
+ */
+export function sharedTicketDetail(ticket: TicketView): string {
+  switch (ticket.status) {
+    case 'awaiting_approval':
+      return t('Expires {time} unless its owner approves it.', {
+        time: marketDateTime(ticket.expires_at, ticket.exchange_time_zone),
+      });
+    case 'approved':
+      return t('Approved. It goes to the broker before the open.');
+    case 'submitted':
+      return t('Sent to the broker.');
+    case 'rejected': {
+      const why = (ticket.decision_reason ?? ticket.status_reason ?? '').trim();
+      return why
+        ? t('Rejected: {why}. Nothing was sent.', { why })
+        : t('Rejected. Nothing was sent.');
+    }
+    default:
+      return ticketStatusDetail(ticket) ?? '';
+  }
+}
+
 /** Who decided, in trader words: the system for auto books, else the person. */
 export function deciderWords(actor: string | null | undefined): string {
   if (!actor) return '–';
   if (actor.startsWith('service:')) return t('Automatic');
   return t('You');
+}
+
+/** How an approval was confirmed, in trader words (REQ-UX-AUDIT-3). */
+export function confirmedWords(ticket: Pick<TicketView, 'decided_with'>): string | null {
+  if (ticket.decided_with === 'code') return t('With a fresh code');
+  if (ticket.decided_with === 'typed') return t('Typed on the server');
+  return null;
+}
+
+/** How far back the History tab looks. Nothing is ever deleted, so `all` is the default. */
+export type HistoryRange = 'all' | '30' | '90' | '365';
+
+export const HISTORY_RANGES: readonly { value: HistoryRange; label: string }[] = [
+  { value: 'all', label: msg('All') },
+  { value: '30', label: msg('30 days') },
+  { value: '90', label: msg('90 days') },
+  { value: '365', label: msg('1 year') },
+];
+
+/** The ticket was decided (or written, when nobody decided it) within the range. */
+export function inRange(
+  ticket: Pick<TicketView, 'decided_at' | 'created_at'>,
+  range: HistoryRange,
+  now = Date.now(),
+): boolean {
+  if (range === 'all') return true;
+  const at = Date.parse(ticket.decided_at ?? ticket.created_at);
+  return at >= now - Number(range) * 24 * 3600 * 1000;
 }
 
 /** The rules that changed or checked the order, as short lines. */
@@ -65,7 +125,9 @@ export function ruleLines(ticket: TicketView): string[] {
     .map((r) => {
       const rule = typeof r['rule'] === 'string' ? r['rule'].replace(/_/g, ' ') : 'rule';
       const reason = typeof r['reason'] === 'string' ? r['reason'] : '';
-      return reason ? `${rule}: ${reason}` : rule;
+      const numbers = ruleNumbersText(r as RuleNumbers);
+      const line = reason ? `${rule}: ${reason}` : rule;
+      return numbers ? `${line}. ${numbers}` : line;
     })
     .slice(0, 4);
 }
