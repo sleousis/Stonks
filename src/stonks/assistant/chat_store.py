@@ -82,6 +82,9 @@ class ConversationRow:
     memory_off: bool = False
     #: Share of the context the last answer used (CHAT-MEM-5).
     context_pct: float | None = None
+    #: A temporary chat (CHAT-PRIV-9): never listed, searched or exported,
+    #: erased once idle past the reattach window.
+    temporary: bool = False
 
     @property
     def mode(self) -> str:
@@ -249,6 +252,7 @@ def _conv(r: Any) -> ConversationRow:
         mode_raw=r["mode"] if "mode" in r.keys() else None,  # noqa: SIM118 - a sqlite3.Row
         memory_off=bool(r["memory_off"]) if "memory_off" in r.keys() else False,  # noqa: SIM118
         context_pct=r["context_pct"] if "context_pct" in r.keys() else None,  # noqa: SIM118
+        temporary=bool(r["temporary"]) if "temporary" in r.keys() else False,  # noqa: SIM118
     )
 
 
@@ -386,6 +390,7 @@ class ChatStore:
         portfolio_id: str | None = None,
         thinking: bool = False,
         source: tuple[str, int] | None = None,
+        temporary: bool = False,
     ) -> ConversationRow:
         cid = f"cnv_{secrets.token_hex(8)}"
         now = now_iso()
@@ -393,7 +398,7 @@ class ChatStore:
             state.execute(
                 "INSERT INTO assistant_conversations (id, owner_id, title, research_only,"
                 " skill_id, portfolio_id, thinking, source_conversation_id, source_message_id,"
-                " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " created_at, updated_at, temporary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     cid,
                     owner_id,
@@ -406,6 +411,7 @@ class ChatStore:
                     source[1] if source else None,
                     now,
                     now,
+                    int(temporary),
                 ],
             )
         return self.get(owner_id, cid)
@@ -440,7 +446,8 @@ class ChatStore:
         limit: int = 50,
         offset: int = 0,
     ) -> tuple[list[ConversationRow], int]:
-        where = ["owner_id = ?"]
+        # a temporary chat is never listed (CHAT-PRIV-9)
+        where = ["owner_id = ?", "temporary = 0"]
         args: list[Any] = [owner_id]
         where.append("deleted_at IS NOT NULL" if deleted else "deleted_at IS NULL")
         if not deleted:
@@ -1169,13 +1176,14 @@ class ChatStore:
         write: bool,
         across_users: bool = False,
         change_summary: str | None = None,
+        injection_flag: bool = False,
     ) -> None:
         with self._open() as state:
             state.execute(
                 "INSERT INTO assistant_tool_audit (user_id, conversation_id, turn_id,"
                 " tool_call_id, tool, arguments_sha256, status, duration_ms, write,"
-                " across_users, change_summary, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " across_users, change_summary, created_at, injection_flag)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     user_id,
                     conversation_id,
@@ -1189,6 +1197,7 @@ class ChatStore:
                     int(across_users),
                     change_summary,
                     now_iso(),
+                    int(injection_flag),
                 ],
             )
 
@@ -1283,7 +1292,7 @@ class ChatStore:
                 " FROM assistant_messages_fts f JOIN assistant_messages m ON m.id = f.rowid"
                 " JOIN assistant_conversations c ON c.id = m.conversation_id"
                 " WHERE assistant_messages_fts MATCH ? AND c.owner_id = ?"
-                " AND c.deleted_at IS NULL AND m.role IN ('user', 'assistant')"
+                " AND c.deleted_at IS NULL AND c.temporary = 0 AND m.role IN ('user', 'assistant')"
                 f"{extra} ORDER BY m.id DESC LIMIT ?",
                 [*args, limit],
             )
@@ -1313,7 +1322,7 @@ class ChatStore:
                 "SELECT m.content, m.conversation_id, c.title, m.created_at"
                 " FROM assistant_messages m JOIN assistant_conversations c"
                 " ON c.id = m.conversation_id WHERE c.owner_id = ? AND c.deleted_at IS NULL"
-                " AND m.role = 'user' AND TRIM(m.content) != ''"
+                " AND c.temporary = 0 AND m.role = 'user' AND TRIM(m.content) != ''"
                 f"{extra} ORDER BY m.created_at DESC, m.id DESC LIMIT ?",
                 [*args, limit * 2],
             )

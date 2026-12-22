@@ -60,6 +60,7 @@ def conversation_view(
         source_conversation_id=c.source_conversation_id,
         memory_off=c.memory_off,
         context_pct=c.context_pct,
+        temporary=c.temporary,
         created_at=created,
         updated_at=updated,
     )

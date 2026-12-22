@@ -318,6 +318,8 @@ export class ChatView {
   readonly conversationId = input<string | null>(null);
   readonly draftKey = input<string>('new');
   readonly focusMessageId = input<number | null>(null);
+  /** The next new chat is temporary (CHAT-PRIV-9). */
+  readonly temporary = input(false);
   /** The search words that opened this chat at a message: the match is marked (CHAT-LIST-6). */
   readonly focusQuery = input<string | null>(null);
   readonly conversationCreated = output<string>();
@@ -388,6 +390,10 @@ export class ChatView {
     const destroyRef = inject(DestroyRef);
     // Open the chat for each id; keep the old one's scroll position.
     let openedKey: string | null = null;
+    effect(() => {
+      const on = this.temporary();
+      untracked(() => this.session.newChatTemporary(on));
+    });
     effect(() => {
       const id = this.conversationId();
       const key = this.draftKey();

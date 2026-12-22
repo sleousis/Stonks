@@ -18,6 +18,10 @@ const EN = {
   ),
   'C-FIRST-1-BUTTON': msg('Got it'),
   'C-EMPTY-TITLE': msg('Ask about your desk'),
+  'C-TEMP-TOGGLE': msg('Temporary chat'),
+  'C-TEMP-LINE': msg(
+    'Temporary chat. It is not saved, not in your chats or search, and is erased 5 minutes after the last answer.',
+  ),
 
   'C-ENV-1': msg('Research only'),
   'C-ENV-2': msg('Can suggest orders'),

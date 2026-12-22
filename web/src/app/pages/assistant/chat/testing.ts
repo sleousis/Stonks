@@ -328,6 +328,7 @@ export function fakeSession(initial: Partial<ChatState> = {}) {
       return true;
     }),
     newChatMode: vi.fn(),
+    newChatTemporary: vi.fn(),
     sendNow: vi.fn(async () => undefined),
     btw: vi.fn(
       async () =>
