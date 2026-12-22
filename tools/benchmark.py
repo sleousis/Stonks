@@ -1135,6 +1135,126 @@ def bench_flow_day_step(
     }
 
 
+def bench_flow_load(
+    *,
+    n_tickers: int = 30,
+    ticks: int = 4,
+    health_calls: int = 200,
+    people: int = 2,
+    settle_s: float = 0.25,
+    template: str = "rsi_mean_reversion",
+) -> dict[str, Any]:
+    """Trading run seconds and ``/api/health`` p95, first alone and then
+    while ``people`` keep previews busy non-stop (REQ-FLOW-LIVE-7). Each
+    person changes the day ``settle_s`` after each ready answer, the fastest
+    the console asks (it waits 250 ms after an edit), and asks again after
+    1.5 s when the answer is waiting, as the console does. The ticks run as
+    jobs, so previews pause for them as they do on the server."""
+    from fastapi.testclient import TestClient
+
+    from stonks.api import create_app
+    from stonks.app.context import AppContext
+    from stonks.app.services import Services
+    from stonks.app.studio import DraftCreate
+    from stonks.app.studio_values import FlowValuesRequest
+    from stonks.app.ticks import TickRequest
+
+    with workdir() as root:
+        universe = tickers(n_tickers)
+        seed_lake(root / "lake.duckdb", universe, 700)
+        settings = settings_for(root, universe)
+        settings.api.allowed_hosts = ["testserver"]
+        _seed_book(settings, universe, 1, 1)
+        services = Services.create(AppContext(settings))
+        app = create_app(settings, services=services)
+        days = [d.date() for d in pd.bdate_range(end=date(2026, 9, 25), periods=ticks * 2 + 1)]
+        shown = [d.date() for d in pd.bdate_range(end=date(2026, 9, 25), periods=250)]
+        with TestClient(app) as client:
+            ready_by = time.monotonic() + 120
+            while client.get("/api/health/ready").status_code != 200:
+                if time.monotonic() > ready_by:
+                    raise RuntimeError("the app did not start within 2 minutes")
+                time.sleep(0.1)
+            draft = services.studio.create_draft(
+                DraftCreate(name="Load", flow=_flow_document(template))
+            )
+
+            def tick_seconds(on: Sequence[date]) -> list[float]:
+                took = []
+                for day in on:
+                    job = services.ticks.submit(TickRequest(as_of=day))
+                    while not (done := services.runner.store.get(job.id)).is_terminal:
+                        time.sleep(0.02)
+                    if done.status != "succeeded":
+                        raise RuntimeError(f"the tick of {day} ended {done.status}")
+                    assert done.started_at is not None and done.finished_at is not None
+                    took.append((done.finished_at - done.started_at).total_seconds())
+                return took
+
+            def health_seconds() -> list[float]:
+                took = []
+                for _ in range(health_calls):
+                    started = time.perf_counter()
+                    assert client.get("/api/health").status_code == 200
+                    took.append(time.perf_counter() - started)
+                return took
+
+            tick_seconds(days[:1])  # warm-up: imports, caches
+            alone_ticks = tick_seconds(days[1 : ticks + 1])
+            alone_health = health_seconds()
+
+            stop = threading.Event()
+            answers = {"ready": 0, "waiting": 0, "failed": 0}
+            counted = threading.Lock()
+
+            def person(n: int) -> None:
+                i = n * 37
+                while not stop.is_set():
+                    day = shown[i % len(shown)]
+                    request = FlowValuesRequest(ticker=universe[n % len(universe)], day=day)
+                    answer = services.studio.values.values(draft.id, request)
+                    with counted:
+                        answers[answer.status] += 1
+                    if answer.status == "waiting":
+                        stop.wait(1.5)
+                    else:
+                        i += 1
+                        stop.wait(settle_s)
+
+            crowd = [threading.Thread(target=person, args=(n,), daemon=True) for n in range(people)]
+            for t in crowd:
+                t.start()
+            warm_by = time.monotonic() + 60
+            while answers["ready"] < people and time.monotonic() < warm_by:
+                time.sleep(0.1)
+            try:
+                busy_health = health_seconds()
+                busy_ticks = tick_seconds(days[ticks + 1 :])
+            finally:
+                stop.set()
+                for t in crowd:
+                    t.join(timeout=15)
+                services.studio.values.close()
+
+    def change(alone: list[float], busy: list[float], q: float) -> float:
+        base = _quantile(alone, q)
+        return round((_quantile(busy, q) - base) / base, 3) if base else 0.0
+
+    return {
+        "tickers": n_tickers,
+        "people": people,
+        "settle_s": settle_s,
+        "ticks": ticks,
+        "tick_s_alone": round(statistics.median(alone_ticks), 3),
+        "tick_s_with_previews": round(statistics.median(busy_ticks), 3),
+        "tick_change": change(alone_ticks, busy_ticks, 0.5),
+        "health_p95_ms_alone": round(_quantile(alone_health, 0.95) * 1000, 2),
+        "health_p95_ms_with_previews": round(_quantile(busy_health, 0.95) * 1000, 2),
+        "health_p95_change": change(alone_health, busy_health, 0.95),
+        "previews": answers,
+    }
+
+
 def bench_flow(n_names: int = 20) -> dict[str, Any]:
     return {
         "values": bench_flow_values(n_names),
@@ -1142,6 +1262,7 @@ def bench_flow(n_names: int = 20) -> dict[str, Any]:
         "values_holdings": bench_flow_values(n_names, template="sma_trend_following"),
         "open_40_blocks": bench_flow_open(40),
         "quick_test": bench_quick_test(n_names),
+        "previews_under_load": bench_flow_load(),
     }
 
 

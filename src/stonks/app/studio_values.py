@@ -313,6 +313,16 @@ class StudioValues:
             raise ValidationError(
                 f"Add at most {settings.own_names} names of your own, you added {len(own)}."
             )
+        paused = self._paused()
+        if paused is not None:
+            # Answer at once and read nothing: a console asking again and again
+            # during a trading run adds no lake reads to it (REQ-FLOW-LIVE-7).
+            return FlowValues(
+                status="waiting",
+                revision=flow.revision,
+                ticker=request.ticker,
+                message=Text.of(_waiting_words(paused)),
+            )
         with self._ctx.state() as state:
             fair = FairTests(self._ctx.settings, state)
             end = fair.practice_end_of(draft_id) or fair.latest_practice_end()
@@ -422,10 +432,8 @@ class StudioValues:
         if names:
             known = lake.get_asset_classes(names)
             return [t for t in names if (known.get(t) or "equity") in classes]
-        frame = lake.sql(
-            "SELECT id FROM instruments WHERE asset_class = ANY(?) ORDER BY id", [classes]
-        )
-        return [str(t) for t in frame["id"].tolist()] if not frame.empty else []
+        interval = Interval.parse(str(document.get("decides", {}).get("interval") or "1d"))
+        return known_names(lake, classes, day, interval)
 
     def _figures(self, lake: Any, ticker: str, day: date) -> dict[str, float | None]:
         """The company figures of ``ticker`` as known on ``day`` (P12). Empty
@@ -469,6 +477,18 @@ class StudioValues:
             while len(self._bars) > _KEEP_NAMES:
                 self._bars.popitem(last=False)
         return bars
+
+
+def known_names(lake: Any, classes: list[str], day: date, interval: Interval) -> list[str]:
+    """The names of ``classes`` known on ``day``: those with a bar of
+    ``interval`` on or before it, names that left later included
+    (REQ-FLOW-LIVE-9, P12). The fallback when no universe is stored."""
+    frame = lake.sql("SELECT id FROM instruments WHERE asset_class = ANY(?) ORDER BY id", [classes])
+    if frame.empty:
+        return []
+    names = [str(t) for t in frame["id"].tolist()]
+    first = lake.bar_first_stamps(interval, tickers=names)
+    return [t for t in names if t in first and first[t].date() <= day]
 
 
 def _has_upto(bars: NameBars | None, day: date) -> bool:
@@ -529,13 +549,14 @@ def _answer(base: FlowValues, ticket: Ticket, wait: float) -> FlowValues:
         message = Words(ticket.error or "", ticket.error or "")
         return base.model_copy(update={"status": "failed", "message": Text.of(message)})
     # queued, running, paused or replaced by a newer edit: ask again
-    reason = PAUSE_WORDS.get(ticket.paused or "")
-    words = (
-        WAITING
-        if reason is None
-        else Words(f"{WAITING.en} {reason.en}", f"{WAITING.el} {reason.el}")
-    )
-    return base.model_copy(update={"message": Text.of(words)})
+    return base.model_copy(update={"message": Text.of(_waiting_words(ticket.paused))})
+
+
+def _waiting_words(paused: str | None) -> Words:
+    reason = PAUSE_WORDS.get(paused or "")
+    if reason is None:
+        return WAITING
+    return Words(f"{WAITING.en} {reason.en}", f"{WAITING.el} {reason.el}")
 
 
 def _ready(base: FlowValues, result: dict[str, Any]) -> FlowValues:

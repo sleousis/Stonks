@@ -189,3 +189,31 @@ def test_the_real_worker_works_values_out_in_its_own_process() -> None:
         assert rsi["value"] is not None
     finally:
         worker.close()
+
+
+def test_the_worker_process_runs_below_normal_priority() -> None:
+    """Previews never take a core from a trading run or a health check
+    (REQ-FLOW-LIVE-7): the OS runs the worker after them."""
+    import psutil
+
+    from stonks.strategies.flow.values import ValuesRequest
+    from stonks.strategies.rules.sample import synthetic_bars
+    from stonks.strategies.rules.series import NameBars
+    from tests.unit.flow.kit import dip
+
+    child = ProcessChild(ValuesSettings())
+    try:
+        names = [NameBars.of("N0.US", synthetic_bars(100, seed=1))]
+        child.send(1, ValuesRequest(dip(), names, "N0.US"))
+        deadline = time.monotonic() + 90
+        answer = None
+        while answer is None and time.monotonic() < deadline:
+            answer = child.poll(0.5)
+        assert answer is not None and answer[0] == "ok"
+        nice = psutil.Process(child.pid).nice()
+        if psutil.WINDOWS:
+            assert nice == psutil.BELOW_NORMAL_PRIORITY_CLASS
+        else:
+            assert nice > psutil.Process().nice()
+    finally:
+        child.kill()

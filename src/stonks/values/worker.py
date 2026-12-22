@@ -309,6 +309,10 @@ class ProcessChild:
         there.close()
         self._conn: Connection = here
 
+    @property
+    def pid(self) -> int | None:
+        return self._process.pid
+
     def send(self, ticket_id: int, request: Any) -> None:
         self._stop.value = 0
         self._conn.send(("run", ticket_id, request))
@@ -334,6 +338,21 @@ class ProcessChild:
         return self._process.is_alive()
 
 
+def _lower_priority() -> None:
+    """Run after the trading run and the API: previews never take a core
+    from them (REQ-FLOW-LIVE-7). Best effort."""
+    try:
+        import psutil
+
+        me = psutil.Process()
+        if psutil.WINDOWS:
+            me.nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)  # pyright: ignore[reportAttributeAccessIssue]
+        else:
+            me.nice(min(19, me.nice() + 10))
+    except Exception as exc:
+        _log.warning("values.priority_unchanged", error=str(exc))
+
+
 def serve(conn: Connection, stop: Any, memory_mb: int) -> None:
     """The worker's loop (runs in the child)."""
     from stonks.lab.parallel import mark_worker
@@ -341,6 +360,7 @@ def serve(conn: Connection, stop: Any, memory_mb: int) -> None:
     from stonks.strategies.flow.values import Cancelled, SeriesCache, block_values
 
     mark_worker()
+    _lower_priority()
     try:
         apply_os_limits(memory_mb=memory_mb, cpu_seconds=_CPU_SECONDS, max_file_mb=1)
     except Exception as exc:  # the cap is best effort, the hard time limit is not

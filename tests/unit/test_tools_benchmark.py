@@ -218,6 +218,17 @@ def test_the_rules_section_times_each_template(tmp_path):
     assert out["sma_trend_following"] > 0
 
 
+@pytest.mark.slow
+def test_the_flow_load_section_times_ticks_and_health_with_and_without_previews():
+    """REQ-FLOW-LIVE-7: the numbers in docs/capacity.md come from this section."""
+    out = benchmark.bench_flow_load(n_tickers=4, ticks=1, health_calls=5, people=1)
+    assert out["tick_s_alone"] > 0 and out["tick_s_with_previews"] > 0
+    assert out["health_p95_ms_alone"] > 0 and out["health_p95_ms_with_previews"] > 0
+    # the previews really ran while the ticks and health checks were timed
+    assert out["previews"]["ready"] >= 1
+    assert out["previews"]["failed"] == 0
+
+
 def test_the_parser_knows_the_throughput_sections():
     sections = (
         "ingest",
