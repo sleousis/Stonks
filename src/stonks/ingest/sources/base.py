@@ -352,6 +352,14 @@ class DataSource(ABC):
             metadata = _keep_parts(self.fetch_metadata(ticker), wanted)
         return CompanyData(metadata=metadata, statements=statements, fund_holdings=holdings)
 
+    def intraday_span_days(self, interval: Interval) -> int | None:
+        """The most calendar days one :meth:`fetch_intraday_bars` request
+        may span at ``interval``, both ends included. Callers split longer
+        ranges into windows of this size. ``None``: no limit (or the source
+        windows on its own)."""
+        del interval
+        return None
+
     def fetch_intraday_bars(
         self,
         ticker: str,
