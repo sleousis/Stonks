@@ -242,6 +242,7 @@ def test_a_copy_of_your_own_tuned_strategy_goes_on_counting_its_checks(studio, s
     assert _lineage(svc, copy.id) == _lineage(svc, source.id)
 
 
+@pytest.mark.lockbox
 def test_a_copy_of_somebody_elses_strategy_keeps_back_their_months(studio, svc):
     with svc.context.state() as state:
         for user in ("usr_a", "usr_b"):

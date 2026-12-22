@@ -167,8 +167,8 @@ def test_somebody_elses_follow_never_blocks_the_approval(env) -> None:
             [user, f"{user}@example.com", user],
         )
         state.execute(
-            "INSERT INTO portfolios (id, owner_id, name, kind, universe, created_at, updated_at)"
-            " VALUES (?, ?, 'Book', 'simulated', ?, '2026-01-01', '2026-01-01')",
+            "INSERT INTO portfolios (id, owner_id, name, kind, universe, created_at)"
+            " VALUES (?, ?, 'Book', 'simulated', ?, '2026-01-01')",
             [f"pf_{user}", user, json.dumps(["X.US"])],
         )
         state.execute(

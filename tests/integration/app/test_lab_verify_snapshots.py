@@ -227,14 +227,14 @@ def test_the_strategy_service_calls_its_active_hooks_after_a_promotion(monkeypat
         strategies_mod, "change_status", lambda ctx, sid, status, **kw: changes[status]
     )
     service = StrategyService(SimpleNamespace(), SimpleNamespace())  # type: ignore[arg-type]
-    monkeypatch.setattr(service, "get", lambda sid, principal=None: sid)
+    monkeypatch.setattr(service, "get", lambda sid, principal=None: SimpleNamespace(id=sid))
     called: list[str] = []
 
     def broken(sid: str) -> None:
         raise RuntimeError("no runner")
 
     service.on_active.extend([broken, called.append])
-    assert service.set_status("s1", "active") == "s1"
+    assert service.set_status("s1", "active").id == "s1"
     assert called == ["s1"]
     service.set_status("s1", "shadow")
     assert called == ["s1"]
