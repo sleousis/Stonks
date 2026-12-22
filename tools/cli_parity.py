@@ -147,7 +147,7 @@ SHELL_ONLY: dict[str, str] = {
     "live reconcile": "The app does it by itself before it sends orders.",
     "reconcile settle-stop": "A rare repair from the drift runbook. A person types what they read at the broker.",
     "factors bench": "It only counts its trials in the ledger. The app has no bench job yet.",
-    "factors ranktest": "It only counts its trial in the ledger. The app has no rank test job yet.",
+    "factors ranktest": "It only counts its test in the ledger. The app has no rank test job yet.",
     "assistant eval": "It is a developer check. `--record` writes a file of the source code.",
     "serve": "It is the app.",
     "mcp": "It is a client of the app.",
@@ -168,7 +168,7 @@ READS: frozenset[str] = frozenset({
     "journal playbooks", "journal labels", "options chain", "options strategies",
     "options backtest", "options covered-calls", "options stress", "options surface",
     "factors list", "factors show", "factors check", "factors values", "factors tearsheet",
-    "factors dataset", "calendars show", "calendars news", "calendars earnings-check",
+    "factors dataset", "audit filed-facts", "calendars show", "calendars news", "calendars earnings-check",
     "screener metrics", "screener run", "screener list", "screener alerts",
     "screener alert-events", "golive check", "orders preview", "orders list", "tickets list",
     "tickets show", "algos list", "algos show", "algos parents", "plan preview",
@@ -176,7 +176,7 @@ READS: frozenset[str] = frozenset({
     "tax lots", "tax pack", "cash-flows list", "imports preview", "imports presets",
     "imports list", "imports mappings", "live soak-report", "live journal", "live preview",
     "live stage show", "live stage report", "live stage path", "settings list", "starter list",
-    "ops status", "retention show", "data quarantine list", "audit filed-facts",
+    "ops status", "retention show", "data quarantine list",
 })  # fmt: skip
 
 
