@@ -23,16 +23,18 @@ from typing import Any
 import anyio
 
 from stonks.app import assistant_previews
-from stonks.app.assistant_chat_admin import ChatAdminMixin
+from stonks.app.assistant_chat_admin import ChatAdminMixin, eval_status, load_baseline
 from stonks.app.assistant_chat_build import (
     conversation_view,
     interrupt_view,
+    live_cards,
     message_view,
     queue_item_view,
     queue_view,
     ref_views,
     versions,
 )
+from stonks.app.assistant_chat_journal import ChatJournalMixin
 from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
 from stonks.app.assistant_chat_update import ChatUpdateMixin
 from stonks.app.assistant_refs import gone_refs, mark_gone
@@ -50,11 +52,13 @@ from stonks.app.assistant_views import (
     ConversationView,
     DraftRefView,
     EnvelopeView,
+    EvalStatusView,
     FeedbackSet,
     LimitsView,
     MessageSend,
     MessageView,
     PortfolioRefView,
+    PresenceSet,
     PromptHistoryItem,
     QueueItemUpdate,
     QueueItemView,
@@ -103,10 +107,18 @@ from stonks.assistant.chat_store import (
 from stonks.assistant.context import effective_context, summary_due
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.model import ChatModel
-from stonks.assistant.ollama import ModelInfo, OllamaChatModel, OllamaProbe, version_tuple
+from stonks.assistant.ollama import (
+    ModelInfo,
+    OllamaChatModel,
+    OllamaProbe,
+    root_url,
+    version_tuple,
+)
 from stonks.assistant.prompt import PROMPT_VERSION
+from stonks.assistant.ready_notice import ReadyNotices
 from stonks.assistant.runtime.eventlog import EventLog
 from stonks.assistant.runtime.runner import AssistantRuntime, TurnPlan
+from stonks.assistant.runtime.scheduler import Priority
 from stonks.assistant.settings import AssistantConfig, loaded_placement, slow_mode
 from stonks.assistant.tools import ToolBridge
 from stonks.auth.policy import Permission, require
@@ -217,7 +229,9 @@ def _now_ms() -> int:
     return int(time.time() * 1000)
 
 
-class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatUpdateMixin):
+class AssistantChatService(
+    ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatUpdateMixin, ChatJournalMixin
+):
     def __init__(self, context: AppContext, legacy: Any = None) -> None:
         self._ctx = context
         self._legacy = legacy
@@ -236,6 +250,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             pause_data=self.pause_data,
         )
         self.runtime.gate = self._model_gate
+        self.runtime.priority_for = self._turn_priority
         #: Set by ``Services.create``: the ASGI app the tools call in process.
         self.app_getter: Callable[[], Any] = lambda: None
         #: Set by ``Services.create``: a draft's pre-trade risk result for its
@@ -243,13 +258,18 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         self.risk_check: Callable[[Principal, str], dict[str, Any] | None] | None = None
         self._principals: dict[str, Principal] = {}
         self._streams: dict[str, int] = {}
+        #: Answer-ready notices for a person who is away (CHAT-PHONE-10).
+        self.ready_notices = ReadyNotices(self._publish_notice)
+        #: Chat id to (turn id, model) for a turn that asked for another
+        #: model (CHAT-MSG-9). One entry per chat at most.
+        self._turn_models: dict[str, tuple[str, str]] = {}
         #: Tests put a fake model server here (``httpx2.MockTransport``).
         self.transport: Any = None
         self._provider_cache: tuple[str, str, float] | None = None
         self._info_cache: tuple[ModelInfo, float, str] | None = None
         #: Per running turn: the context window, the answer reserve and the
         #: instructions version it started with (answer meta, summary check).
-        self._turn_context: dict[str, tuple[int, int, int | None]] = {}
+        self._turn_context: dict[str, tuple[int, int]] = {}
         #: Chats with a summary job running, so a long chat starts one at a time.
         self._summarizing: set[str] = set()
         #: One probe of the model server at a time per question
@@ -271,12 +291,13 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         if len(ids) > most:
             raise ChatError(f"Only {most} files per message.", code="invalid", status=422)
 
-    def config_for(self, conv: ConversationRow | None) -> AssistantConfig:
-        """The config for one chat: its picked model (CHAT-MODEL-9), else the
+    def config_for(self, conv: ConversationRow | None, model: str | None = None) -> AssistantConfig:
+        """The config for one chat: ``model`` when one turn asked for another
+        (CHAT-MSG-9), else its picked model (CHAT-MODEL-9), else the
         default. A model gone from the catalog falls back to the default, and
         an admin lock wins (CHAT-MODEL-38)."""
         cfg = self.config
-        model = conv.model if conv is not None else None
+        model = model or (conv.model if conv is not None else None)
         if not model or cfg.find(model) is None:
             return cfg
         return cfg.for_turn(model)
@@ -374,7 +395,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         chat's model loads and sees each phase (CHAT-MODEL-3). Off for a test
         model or transport, or when no slot manages the server."""
         conv = self.store.conversation(conversation_id) if conversation_id else None
-        cfg = self.config_for(conv)
+        cfg = self.config_for(conv, self._turn_model(conversation_id))
         slot = self._managing_slot(cfg)
         if slot is None:
             yield
@@ -383,6 +404,20 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
 
         async with slot_gate(slot, cfg.default_spec.model, owner_id, emit):
             yield
+
+    def _turn_model(self, conversation_id: str | None) -> str | None:
+        """The model the running turn of this chat asked for, when it asked
+        for another one (CHAT-MSG-9). Only that turn uses it: a later turn
+        finds a different running id and gets the chat's own model."""
+        if not conversation_id:
+            return None
+        asked = self._turn_models.get(conversation_id)
+        if asked is None:
+            return None
+        running = self.store.running_in(conversation_id)
+        if running is None or running.id != asked[0]:
+            return None
+        return asked[1]
 
     def _managing_slot(self, cfg: AssistantConfig) -> Any:
         """The model slot when it manages this server's loads, else None
@@ -605,6 +640,22 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 )
         if cfg.num_ctx < CONTEXT_FLOOR:
             context_ok = False
+        verified, eval_at, eval_rate = eval_status(
+            load_baseline(), cfg.model_name, info.digest if info is not None else None
+        )
+        if cfg.enabled and not verified and eval_at is not None:
+            # A new digest after ollama pull, or an eval that scored lower (CHAT-OBS-9).
+            warnings.append(
+                StatusWarningView(
+                    code="unverified_model",
+                    admin_fix=(
+                        f"Run: stonks assistant eval --base-url {root_url(cfg.base_url or '')}/v1"
+                        f" --model {cfg.model_name} --record"
+                    )
+                    if is_admin
+                    else None,
+                )
+            )
         since = self._probe().loading_since(cfg.model_name) if info is not None else None
         if since is not None:
             loaded = False
@@ -622,6 +673,14 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             ollama_version=info.version if info else None,
             warnings=warnings,
             context_tokens=cfg.num_ctx,
+            effective_context=(
+                info.loaded_context if info is not None and info.loaded_context else cfg.num_ctx
+            ),
+            eval=EvalStatusView(
+                verified=verified,
+                last_run_at=datetime.fromisoformat(eval_at) if eval_at else None,
+                pass_rate=eval_rate,
+            ),
             capabilities=caps,
             envelope=envelope,
             limits=LimitsView(
@@ -859,7 +918,9 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         )
         return ConversationDetailView(
             **fields,
-            messages=[self._message_with_files(m, conv.owner_id, gone) for m in page],
+            messages=self._live_cards(
+                [self._message_with_files(m, conv.owner_id, gone) for m in page]
+            ),
             has_more=start > 0,
             versions=versions(all_messages, set(ids), wrote),
             active_leaf_id=conv.active_leaf_id,
@@ -911,6 +972,25 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             rows = suggested.live_statuses(state, principal.user_id, conv.id)
         return [SuggestedOrderStatusView(draft_id=r["draftId"], status=r["status"]) for r in rows]
 
+    def _turn_priority(self, plan: TurnPlan) -> Priority:
+        """CHAT-MKT-7: a turn in a chat pinned to a LIVE portfolio goes
+        ahead of other chat turns during the pre-open rush."""
+        from stonks.production.trading_moments import in_pre_open_rush
+        from stonks.scheduling.calendar import get_calendar
+
+        conv = self.store.conversation(plan.conversation_id)
+        if conv is None or not conv.portfolio_id:
+            return "interactive"
+        with self._ctx.state() as state:
+            rows = state.sql("SELECT live_stage FROM portfolios WHERE id = ?", [conv.portfolio_id])
+        if not rows or suggested.stamp(rows[0]["live_stage"]) != "LIVE":
+            return "interactive"
+        submit = self._ctx.settings.production.live.submit
+        rush = in_pre_open_rush(
+            get_calendar(submit.calendar), datetime.now(UTC), submit.window_minutes
+        )
+        return "live_rush" if rush else "interactive"
+
     def draft_changed(self, draft_id: str, status: str, reason: str | None = None) -> None:
         """A suggested order was approved, rejected or voided: tell its chat
         (an order_status event) and keep the new status on the card."""
@@ -942,6 +1022,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         """A suggestion checked again at a fresh quote (CHAT-GENUI-10): the
         new card goes under the old one in its chat, and the old card
         stops offering actions."""
+        from stonks.app.order_drafts import submit_window_opens
+
         with self._ctx.state() as state:
             rows = state.sql(
                 "SELECT conversation_id, message_id, status FROM order_drafts WHERE id = ?",
@@ -964,6 +1046,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 max_day_notional=env.max_day_notional,
                 risk=risk,
                 sources=list((old_card or {}).get("sources") or [tool_call_id]),
+                user_zone=self._prefs_view(principal.user_id).time_zone,
+                submit_window=lambda at: submit_window_opens(self._ctx.settings, at),
             )
         if card is None:
             return
@@ -990,6 +1074,19 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 attachment_view(a) for a in self.attachments.many(owner_id, list(m.attachments))
             ]
         return view
+
+    def _live_cards(self, views: list[MessageView]) -> list[MessageView]:
+        """CHAT-MKT-10: suggested-order cards say they wait for today's
+        trading run only while one writes (one read per page)."""
+        if not any("suggestedOrders" in v.meta for v in views):
+            return views
+        from stonks.app.order_drafts import tick_running
+
+        with self._ctx.state() as state:
+            running = tick_running(state)
+        for v in views:
+            v.meta = live_cards(v.meta, running=running)
+        return views
 
     def _wrote_by_message(
         self, conversation_id: str, messages: list[MessageRow]
@@ -1454,8 +1551,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             model=self.config_for(conv).model_name,
             prompt_version=PROMPT_VERSION,
             thinking=conv.thinking,
-            skill_id=conv.skill_id,
             catalog_version=catalog_version(),
+            **self._turn_versions(owner, conv),
         )
         mid = self.store.add_message(
             conv.id,
@@ -1520,6 +1617,26 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             )
         )
 
+    def _turn_versions(self, owner_id: str, conv: ConversationRow) -> dict[str, Any]:
+        """The versions a turn records (CHAT-OBS-2): the chat's skill and its
+        version, and the version of the person's own instructions."""
+        skill = None
+        if conv.skill_id:
+            try:
+                skill = self.skill_store.get(owner_id, conv.skill_id)
+            except Exception as exc:  # a missing figure, never a refused turn
+                _log.warning("assistant.skill_version_failed", error=type(exc).__name__)
+        try:
+            prefs_version = int(self.store.prefs(owner_id)["instructions_version"])
+        except Exception as exc:
+            _log.warning("assistant.prefs_version_failed", error=type(exc).__name__)
+            prefs_version = None
+        return {
+            "skill_id": conv.skill_id,
+            "skill_version": getattr(skill, "version", None),
+            "prefs_version": prefs_version,
+        }
+
     def _begin(
         self,
         principal: Principal,
@@ -1531,7 +1648,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         parent_turn_id: str | None = None,
         **extra: Any,
     ) -> TurnAccepted:
-        """Start a follow-up run (retry, continue, resume, ...)."""
+        """Start a follow-up run (retry, continue, resume, ...). ``model`` in
+        ``extra`` runs this one turn on another model (CHAT-MSG-9)."""
         self._configured()
         self._running_runtime()
         try:
@@ -1540,12 +1658,12 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 principal.user_id,
                 kind=kind,
                 user_message_id=user_message_id,
-                model=self.config_for(conv).model_name,
+                model=self.config_for(conv, extra.get("model")).model_name,
                 prompt_version=PROMPT_VERSION,
                 thinking=conv.thinking,
                 parent_turn_id=parent_turn_id,
-                skill_id=conv.skill_id,
                 catalog_version=catalog_version(),
+                **self._turn_versions(principal.user_id, conv),
             )
         except TurnBusy:
             raise ChatError(
@@ -1553,6 +1671,10 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                 code="busy",
                 status=409,
             ) from None
+        if extra.get("model"):
+            self._turn_models[conv.id] = (turn_id, extra["model"])
+        else:
+            self._turn_models.pop(conv.id, None)
         self._launch(
             principal,
             conv.id,
@@ -1596,7 +1718,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         principal = self._current_principal(plan.extra["principal"])
         conv = self.store.conversation(plan.conversation_id)
         assert conv is not None
-        cfg = self.config_for(conv)
+        asked = plan.extra.get("model")
+        cfg = self.config_for(conv, asked)
         cfg = slow_mode(cfg, self._placement(cfg))
         with self._ctx.state() as state:
             gate = guard.gate_for(
@@ -1608,11 +1731,16 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             )
         bridge = self._bridge(principal)
         info = await self._model_info(cfg.model_name)
-        if _choice_not_installed(conv.model, cfg, self.config, info):
+        if _choice_not_installed(asked or conv.model, cfg, self.config, info):
             # the chat's model left the server: the default answers, and the
-            # transcript says so (CHAT-FAIL-24)
+            # transcript says so (CHAT-FAIL-24). A model asked for one answer
+            # only (CHAT-MSG-9) leaves the chat's own choice alone.
             requested = cfg.default_spec.label
-            self.store.update(conv.id, model=None)
+            if asked:
+                self._turn_models.pop(conv.id, None)
+                self.store.update_turn_model(plan.turn_id, self.config_for(conv).model_name)
+            else:
+                self.store.update(conv.id, model=None)
             conv = self.store.conversation(plan.conversation_id) or conv
             cfg = self.config_for(conv)
             info = await self._model_info(cfg.model_name)
@@ -1663,26 +1791,19 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             cfg.num_ctx, info.loaded_context if info is not None else None
         )
         reserve = cfg.max_tokens + (cfg.reasoning_budget if thinking else 0)
-        self._turn_context[plan.turn_id] = (
-            context_tokens,
-            reserve,
-            self.instructions_version(principal.user_id),
-        )
+        self._turn_context[plan.turn_id] = (context_tokens, reserve)
         allowed = set(skill.allowed_tools) if skill is not None and skill.allowed_tools else None
         vision = info is not None and _capable(cfg.vision, "vision", info.capabilities)
         attachments = self.attachments
 
         def offered(infos: dict[str, Any], state: TurnState) -> dict[str, Any]:
-            names = catalog.offered(conv_now().tool_categories, order_tools=gate.order_tools)
-            research_only = gate.research_only or conv.research_only
-            out = {
-                n: i for n, i in infos.items() if n in names and (i.read_only or not research_only)
-            }
-            if allowed is not None:  # a skill narrows the tools, never widens them
-                out = {n: i for n, i in out.items() if n in allowed}
-            if state.external_seen:  # CHAT-SAFE-5: after external text, reads only
-                out = {n: i for n, i in out.items() if i.read_only}
-            return out
+            return catalog.turn_offer(
+                infos,
+                names=catalog.offered(conv_now().tool_categories, order_tools=gate.order_tools),
+                research_only=gate.research_only or conv.research_only,
+                allowed=allowed,
+                external_seen=state.external_seen,
+            )
 
         def conv_now() -> Any:
             return self.store.conversation(plan.conversation_id) or conv
@@ -1703,6 +1824,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         def suggest(
             draft_id: str, tool_call_id: str, message_id: int | None, sources: list[str]
         ) -> dict[str, Any] | None:
+            from stonks.app.order_drafts import submit_window_opens
+
             env = cfg.envelope
             risk = self._risk(principal, draft_id)
             with self._ctx.state() as state:
@@ -1722,6 +1845,8 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
                     max_day_notional=env.max_day_notional,
                     risk=risk,
                     sources=sources,
+                    user_zone=self._prefs_view(plan.owner_id).time_zone,
+                    submit_window=lambda at: submit_window_opens(self._ctx.settings, at),
                 )
 
         def confirm_details(name: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
@@ -1784,10 +1909,13 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         emit: Callable[[ChatEvent], None],
     ) -> None:
         """Keep the turn's ending and changes on its last assistant message."""
+        asked = self._turn_models.get(plan.conversation_id)
+        if asked is not None and asked[0] == plan.turn_id:
+            del self._turn_models[plan.conversation_id]  # CHAT-MSG-9: that one turn only
         if ending == PAUSED_UPDATE:
             return  # the second half, after the update, writes them once
-        window, reserve, instructions = self._turn_context.pop(
-            plan.turn_id, (self.config.num_ctx, self.config.max_tokens, None)
+        window, reserve = self._turn_context.pop(
+            plan.turn_id, (self.config.num_ctx, self.config.max_tokens)
         )
         if ending == "answered" and summary_due(state.last_prompt_tokens, window, reserve):
             # CHAT-MEM-6: past 70% of the budget the older half is summarised
@@ -1814,11 +1942,18 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             "modelLabel": spec.label if spec is not None else served,
             "thinking": bool(row.thinking) if row is not None else False,
             "tokensPerSecond": tps,
+            # "first token 1.9 s" in the answer's info popover (CHAT-OBS-3)
+            "firstTokenMs": state.ttft_ms,
             "totalTokens": (state.prompt_tokens + state.completion_tokens) or None,
             "promptVersion": PROMPT_VERSION,
         }
-        if instructions is not None:
-            meta["info"]["instructionsVersion"] = instructions
+        x = row.extra if row is not None else {}
+        if x.get("skill_id"):
+            meta["info"]["skill"] = x["skill_id"]
+            if x.get("skill_version") is not None:
+                meta["info"]["skillVersion"] = x["skill_version"]
+        if x.get("prefs_version"):
+            meta["info"]["instructionsVersion"] = x["prefs_version"]
         if state.last_prompt_tokens and window:
             pct = round(min(100.0, 100.0 * state.last_prompt_tokens / window), 1)
             meta["info"]["contextPct"] = pct
@@ -1850,6 +1985,32 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
         self.store.update_message(mid, meta=meta)
         if ending == "answered":
             self.maybe_title(plan.conversation_id, plan.owner_id)
+        try:
+            opted_in = bool(self.store.prefs(plan.owner_id)["notify_on_ready"])
+        except Exception as exc:  # a notice never harms the turn
+            _log.warning("assistant.ready_prefs_failed", error=type(exc).__name__)
+            opted_in = False
+        self.ready_notices.after_turn(
+            owner=plan.owner_id,
+            conversation_id=plan.conversation_id,
+            message_id=mid,
+            turn_id=plan.turn_id,
+            ending=ending,
+            drafts=len(state.draft_ids),
+            opted_in=opted_in,
+            open_streams=self._streams.get(plan.owner_id, 0),
+        )
+
+    def _publish_notice(self, event: Any) -> None:
+        from stonks.notify.router import configured_router
+
+        with self._ctx.state() as state:
+            configured_router(state).publish(event)
+
+    def report_presence(self, principal: Principal, body: PresenceSet) -> None:
+        """A tab of this person's console came into sight or left it."""
+        require(principal, Permission.READ)
+        self.ready_notices.report(principal.user_id, body.client_id, visible=body.visible)
 
     def _dispatch(self, owner_id: str) -> None:
         """The person's slot is free: go on with a turn an update paused,
@@ -1952,6 +2113,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             raise ChatError("No such answer.", code="not_found", status=404)
         conv = self._owned(principal, message.conversation_id)
         user_id = self._user_message_of(message)
+        model = self._regenerate_model(body.model)
         return self._begin(
             principal,
             conv,
@@ -1959,7 +2121,23 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             user_message_id=user_id,
             parent_id=user_id,
             parent_turn_id=message.turn_id,
+            model=model,
         )
+
+    def _regenerate_model(self, asked: str | None) -> str | None:
+        """Another model for one answer version (CHAT-MSG-9): a catalog id,
+        refused while an admin keeps every chat on the default (CHAT-MODEL-38)."""
+        if asked is None:
+            return None
+        model = self._catalog_id(asked)
+        cfg = self.config
+        if cfg.lock_to_default and model != cfg.default_spec.id:
+            raise ChatError(
+                f"Your admin set {cfg.default_spec.label} for all chats.",
+                code="locked",
+                status=409,
+            )
+        return model
 
     def _user_message_of(self, message: MessageRow) -> int | None:
         if message.turn_id:
@@ -2170,6 +2348,7 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
     def trace(self, principal: Principal, turn_id: str) -> TurnTraceView:
         turn = self._owned_turn(principal, turn_id)
         x = turn.extra
+        flags: dict[str, Any] = x.get("flags") or {}
         admin = principal.role.value == "admin"
         return TurnTraceView(
             turn_id=turn.id,
@@ -2184,6 +2363,13 @@ class AssistantChatService(ChatExtrasMixin, MentionsMixin, ChatAdminMixin, ChatU
             skill_id=x.get("skill_id"),
             skill_version=x.get("skill_version"),
             catalog_version=x.get("catalog_version"),
+            prefs_version=x.get("prefs_version"),
+            grounding_outcome=x.get("grounding_outcome"),
+            unverified_share=x.get("unverified_share"),
+            attachment_hashes=[str(h) for h in flags.get("attachment_hashes") or []],
+            regenerated=bool(flags.get("regenerate")) or turn.kind == "regenerate",
+            edited=bool(flags.get("edit")) or turn.kind == "edit",
+            stopped=bool(flags.get("stopped")),
             ttft_ms=x.get("ttft_ms"),
             load_ms=x.get("load_ms"),
             prompt_tokens=x.get("prompt_tokens"),

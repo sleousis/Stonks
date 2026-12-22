@@ -72,7 +72,9 @@ def test_the_turn_context_holds_markets_the_pinned_portfolio_and_the_instruction
     system = model.requests[0][0][0].content
     # CHAT-MEM-9: after the stable prefix, the date, the zone and the sessions
     assert system.index("Today is") > system.index("How you answer in the chat")
-    assert "Market sessions now:" in system and "US:" in system
+    # the live submit calendar, then the [assistant] context_exchanges
+    assert "Market XNYS (America/New_York)" in system
+    assert "Market XETR (Europe/Berlin)" in system and "Market XLON (Europe/London)" in system
     # CHAT-MEM-10: the pinned portfolio's currency and tax region
     assert "Pinned portfolio: Growth, base currency EUR, tax region Cyprus." in system
     assert "Every money figure" in system

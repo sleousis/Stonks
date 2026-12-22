@@ -116,6 +116,7 @@ from stonks.core.protocols import Strategy
 from stonks.lab.lake_copy import copy_universe_lake
 from stonks.lab.parallel_settings import MAX_AUTO_WORKERS as MAX_AUTO_WORKERS
 from stonks.lab.parallel_settings import ParallelSettings as ParallelSettings
+from stonks.lab.scratch_lake import ScratchLake
 from stonks.logging import get_logger
 from stonks.store.bars import ParquetBarStore, bars_relation
 from stonks.store.duck import registered
@@ -857,9 +858,22 @@ class PortableLake:
         self.universe = list(universe)
         self._owned = False
         self._frames: dict[str, pd.DataFrame] | None = None
+        self._scratch: ScratchLake | None = None
+
+    def scratch(self) -> ScratchLake:
+        """The scratch lake for samples on modified bars (MCPT, vs_random,
+        stress), built from this handle's lake on first use and kept until
+        :meth:`close`: one per worker process, never pickled."""
+        if self._scratch is None:
+            self._scratch = ScratchLake(self.lake, self.universe)
+        return self._scratch
 
     def close(self) -> None:
-        """Close the lake if this handle built it (in a worker)."""
+        """Close the scratch lake, and the lake if this handle built it
+        (in a worker)."""
+        if self._scratch is not None:
+            self._scratch.close()
+            self._scratch = None
         if self._owned:
             self.lake.close()
 
@@ -876,6 +890,7 @@ class PortableLake:
     def __setstate__(self, state: dict[str, Any]) -> None:
         self.universe = state["universe"]
         self._frames = state["frames"]
+        self._scratch = None
         lake = DuckDBLake(Path(":memory:"))
         try:
             lake.migrate()

@@ -31,6 +31,7 @@ from stonks.assistant import skills as skills_mod
 from stonks.assistant import turn_context as turn_context_mod
 from stonks.assistant.attachments import Attachment, AttachmentError, AttachmentStore
 from stonks.assistant.events import ChatEvent
+from stonks.assistant.markup import plain_label
 from stonks.assistant.skills import Skill, SkillError, SkillStore
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -378,16 +379,16 @@ class ChatExtrasMixin:
         the person's instructions and the chat's skill, each marked as the
         person's words (CHAT-MEM-11). The second goes after everything
         stable, so two turns share the prompt prefix (CHAT-PERF-13): date,
-        zone and market sessions (CHAT-MEM-9), the pinned portfolio
+        zone and market state (CHAT-MEM-9, CHAT-MKT-8), the pinned portfolio
         (CHAT-MEM-10) and saved memories as untrusted data (CHAT-MEM-12)."""
         prefs = self._prefs_view(owner_id)
-        cfg = self._ctx.settings.assistant
         portfolio = self._pinned_portfolio(owner_id, portfolio_id) if portfolio_id else None
         memories = [m.text for m in self.store.memories(owner_id)] if memory else []
+        now = datetime.now(UTC)
         tail = turn_context_mod.build(
-            now=datetime.now(UTC),
+            now=now,
             time_zone=prefs.time_zone,
-            exchanges=cfg.context_exchanges,
+            markets=self.market_lines(owner_id, now, prefs.time_zone),
             portfolio=portfolio,
             memories=memories,
         )
@@ -400,10 +401,56 @@ class ChatExtrasMixin:
             lines.append(skills_mod.prompt_block(skill))
         return "\n".join(lines), tail, skill
 
-    def instructions_version(self, owner_id: str) -> int | None:
-        """The version of the instructions a turn runs with; None when empty."""
-        prefs = self._prefs_view(owner_id)
-        return prefs.instructions_version if prefs.instructions.strip() else None
+    #: At most this many markets in the turn context.
+    MAX_MARKETS = 4
+
+    def market_lines(self, owner_id: str, now: datetime, zone: str) -> list[str]:
+        """The market's state today by its calendar, one line per market
+        (CHAT-MEM-9, CHAT-MKT-6, CHAT-MKT-8): the live books' submit
+        calendar, the markets of the person's open suggestions, then the
+        ``[assistant] context_exchanges``. A calendar that fails is left
+        out, never the turn."""
+        from stonks.production import trading_moments as moments
+        from stonks.scheduling.calendar import (
+            UnknownCalendarError,
+            calendar_for_exchange,
+            get_calendar,
+        )
+
+        calendars: dict[str, Any] = {}
+        try:
+            cal = get_calendar(self._ctx.settings.production.live.submit.calendar)
+            calendars[cal.name] = cal
+        except UnknownCalendarError:
+            pass
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT DISTINCT ticker FROM order_drafts WHERE owner_id = ?"
+                " AND status IN ('pending', 'needs_recheck') ORDER BY ticker LIMIT 20",
+                [owner_id],
+            )
+        for r in rows:
+            cal = moments.ticker_calendar(str(r["ticker"]))
+            if cal is not None:
+                calendars.setdefault(cal.name, cal)
+        for code in self._ctx.settings.assistant.context_exchanges:
+            try:
+                cal = calendar_for_exchange(code)
+            except UnknownCalendarError:
+                continue
+            calendars.setdefault(cal.name, cal)
+        lines: list[str] = []
+        for cal in list(calendars.values())[: self.MAX_MARKETS]:
+            try:
+                lines.append(moments.market_line(cal, now, zone))
+            except Exception as exc:
+                _log.warning("assistant_chat.market_line_failed", calendar=cal.name, error=str(exc))
+        if lines:
+            lines.append(
+                'Answer questions about "today" and the next session from these lines,'
+                " never from the weekday alone."
+            )
+        return lines
 
     def _pinned_portfolio(
         self, owner_id: str, portfolio_id: str
@@ -524,7 +571,8 @@ class ChatExtrasMixin:
 
                     tg.start_soon(give_way)
                     tg.start_soon(title_then_stop)
-            title = " ".join("".join(parts).replace('"', "").split())[:60].rstrip(".")
+            # plain words only, never markdown or HTML (CHAT-MSG-12)
+            title = plain_label("".join(parts), 60)
             fresh = self.store.conversation(conversation_id)
             if not title or fresh is None or fresh.title_source != "fallback":
                 return  # the person renamed it meanwhile: theirs wins
