@@ -8,6 +8,7 @@ import {
   addJournalTradeImage,
   createPlaybook,
   deleteJournalImage,
+  deleteJournalNote,
   getJournalBreakdown,
   getJournalImage,
   getJournalTrade,
@@ -15,6 +16,7 @@ import {
   listCostlyMistakes,
   listJournalDayNotes,
   listJournalLabels,
+  listJournalNotes,
   listJournalReviewHistory,
   listJournalTradeImages,
   listJournalTrades,
@@ -29,6 +31,7 @@ import type {
   DayNoteRequest,
   GetJournalBreakdownData,
   GetPnlCalendarData,
+  ListJournalNotesData,
   ListJournalTradesData,
   PlaybookCreate,
   PlaybookUpdate,
@@ -149,6 +152,15 @@ export class JournalService {
     return unwrap(listPlaybooks({ query: { include_archived: includeArchived, limit: 500 } })).then(
       (page) => page.items,
     );
+  }
+
+  /** Your notes on tickers and playbooks, newest first (CHAT-MSG-10). */
+  notes(query?: ListJournalNotesData['query']) {
+    return unwrap(listJournalNotes({ query }));
+  }
+
+  deleteNote(noteId: string) {
+    return unwrap(deleteJournalNote({ path: { note_id: noteId }, headers: SILENT_HEADERS }));
   }
 
   createPlaybook(body: PlaybookCreate) {

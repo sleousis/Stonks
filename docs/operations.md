@@ -606,6 +606,7 @@ A backup is older than the data it replaces, so a restore makes the restored sta
 - **Sessions end.** Every browser session in the restored state is revoked, also one still waiting for the second factor. A session revoked after the backup cannot come back, and everyone signs in again (REQ-ACCT-OPS-8).
 - **Deletions are replayed.** Each `account.deleted` row in the state the restore replaces is applied again, so a person who deleted their account after the backup stays deleted (REQ-QUAL-PRIV-4). A restore with `--force` reads the data it moves aside. A restore into another folder (`--data-dir`, the console's staged restore) reads the live state DB.
 - **Revoked API tokens stay revoked.** Token hashes and the audit log come back as they were backed up. A token revoked after the backup is revoked again, read from the same replaced state. Each active person gets one notice in the restored app that names the tokens that still work and those made after the backup, which are gone (REQ-API-OPS-10). It goes out when Stonks starts on the restored data. A restore drill sends nothing.
+- **Purged chats stay purged.** Each assistant chat purged after the backup (its tombstone in `assistant_purges` of the replaced state) is purged again in the restored state, with its messages and file rows. To bring them back, pass `--keep-purged-chats` to `stonks backup restore`, or `keep_purged_chats: true` to the API. The restore report (`purged_chats_back`, and the CLI line) says how many the backup held either way (CHAT-PRIV-11).
 - **The lake is marked.** The restored lake gets one `lake_restores` row: the backup, when it was taken and when it was restored. Every lab run and tick after it records that mark, and `stonks lab verify` names the restore next to a score that moved (REQ-DATA-GOV-7).
 - **Books at a broker stop.** Every portfolio at `broker_paper` or above, and the default book when the system broker is live, gets a `broker_drift` halt that stops buys and sells (REQ-OPS-BAK-18). Only an admin can clear it, with a reason, and only after a reconcile since the restore came back `clean` or `warn` and no ticket from before the restore still waits to be sent. Run `uv run stonks reconcile run --portfolio <id>`, reject old tickets, then clear the halt.
 - **The lake is not rewritten.** `known_at` and every `_versions` row come back exactly as backed up, so point-in-time reads match (REQ-OPS-BAK-19).
@@ -974,7 +975,7 @@ Limits, all under `[assistant]`:
 | Setting | Default | Effect |
 |---|---|---|
 | `num_ctx` | 32768 | Context sent on every native call. Below 32k the status warns. |
-| `keep_alive` | 30m | How long Ollama keeps the model loaded. The chat warms it on open. |
+| `keep_alive` | 15m | How long Ollama keeps the model loaded after a request. Sent on every Ollama request, native and OpenAI API, so an idle model frees its memory after 15 minutes. The chat warms it on open. |
 | `connect_timeout_seconds` | 3 | To reach the server. |
 | `first_byte_timeout_seconds` | 90 | To the first token (a cold load counts). |
 | `idle_timeout_seconds` | 30 | Between tokens. |
@@ -1069,6 +1070,23 @@ Tool calls work in the OpenAI format, streamed and whole, with thinking on and o
 
 Watch the RAM. Strata keeps about 13 GB of RAM for the experts that do not fit the card. Next to the WSL stack (18 GB) that leaves Windows with little, so stop one before a heavy job. Ollama can stay installed as the fallback: set the base URL back to `http://127.0.0.1:11434/v1` and the model to `gemma`.
 
+#### Free the memory when the assistant is idle
+
+Ollama unloads an idle model by itself: Stonks sends `keep_alive` (15 minutes) on every request, and the Compose model server sets `OLLAMA_KEEP_ALIVE=15m` and `OLLAMA_MAX_LOADED_MODELS=1`. For a native Ollama on Windows, set the same two as user environment variables and restart Ollama.
+
+Strata ignores `keep_alive` and by default never unloads. Give it the same 15 minutes with its own idle unload, which stops the engine and gives back its RAM (about 13 GB) and graphics memory. The next request loads it again, which takes a while, like a cold Ollama load. Either:
+
+- put the setting in `%APPDATA%\Strata\run-defaults.json`, which every launch reads:
+
+  ```json
+  { "idle_unload_s": 900, "lazy_load": true }
+  ```
+
+  `lazy_load` also starts the server unloaded, so a sign-in start does not take the memory before the first chat;
+- or add it to the saved preset once: `strata launch --preset Stonks --set idle-unload=900 --no-tui --yes`.
+
+While unloaded, Strata still answers `/health` and lists the model as `unloaded` in `/v1/models`, so a watchdog that checks `/health` does not restart it. Read from Strata's own help (`TERMINAL_LAUNCH.md`, `serve/server.py --idle-unload`, engine 0.1.84). Not yet tried on the owner's PC: Strata is stopped there on the owner's request.
+
 ### Model switching
 
 Only one model fits a 10 GB GPU. A chat that picks the other model makes the server unload one and load the other, which takes about 9 s. The model slot does this work, one step at a time, and every chat sees each step.
@@ -1103,6 +1121,7 @@ Each step has a time limit under `[assistant.slot]`: probe 3 s, unload 15 s, loa
 | Model not installed | "Qwen3.5 9B is not installed on the server" | The current model stays. Admins see `ollama pull ...`. |
 | Load rejected | "Qwen3.5 9B could not load. The model file may be damaged" | No new try for 10 minutes. The default model loads once. |
 | Not enough free RAM | "Not enough free memory on the server to load Qwen3.5 9B" | Checked before unloading: free RAM must exceed the model size plus 2 GB. Local servers only. |
+| Model bigger than the GPU memory free after the unload | "Qwen3.5 9B does not fit in the free GPU memory, so part of it runs on the processor and answers more slowly" | The load goes on. The GPU memory free after the unload is the free memory `nvidia-smi` reports plus what the unloaded model held. No NVIDIA card or no reading skips this part. Local servers only. |
 | Out of memory | "The server ran out of memory while loading Qwen3.5 9B" | Unloads everything, waits 10 s, loads the default once. |
 | 3 failed loads in 10 minutes | "Model switching is paused after repeated failures" | Pauses switching for 10 minutes. |
 | Model on the processor | "Qwen3.5 9B is running partly on the processor" | Health shows it. No GPU at all opens an admin alert. |
@@ -1192,6 +1211,14 @@ it reaches the feed, push, email and Telegram as your alert settings say.
 - The briefing names each of your portfolios with its PAPER or LIVE stamp.
 - When the model does not answer, nobody gets a briefing and admins get one
   alert that day.
+- A briefing writes with the model that is loaded when it is one of the
+  assistant's models, so it starts no model switch. Set
+  `[assistant.briefings] use_loaded_model = false` to always use the default
+  model. An admin lock to the default model wins. The research loop always
+  uses the model its session chose, because its evidence depends on that
+  model's training cutoff. Briefing and research calls never start a switch
+  while a person waits, and a switch they start shows in chats as "Loading
+  Gemma 4 12B for a scheduled task".
 
 ### Why did or didn't we trade
 
