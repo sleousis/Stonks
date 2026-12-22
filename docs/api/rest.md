@@ -3204,6 +3204,17 @@ One scheduled job that fills the lake, and its last success.
 | `id` | "eodhd" \| "yahoo" \| "defillama" | yes |  |
 | `licence` | "personal" \| "commercial" \| null | no |  |
 
+### DataUpdate
+
+When one kind of data a strategy, screen or universe reads last arrived, and whether it is past its set age.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `kind` | "index_membership" \| "fundamentals" \| "calendars" | yes |  |
+| `last_update_at` | date-time \| null | no |  |
+| `max_age_days` | integer | yes |  |
+| `stale` | boolean | no |  |
+
 ### DayChangeView
 
 A book's headline value and change on its latest day. ``/api/pnl`` and ``/api/insights`` both carry it from :func:`stonks.production.pnl.day_change`, so every page shows the same number: format ``change_pct`` with one formatter everywhere.
@@ -10416,6 +10427,7 @@ Turn an alert on for one of your saved screens, or change it.
 | `base_currency` | string \| null | no |  |
 | `cached` | boolean | no |  |
 | `candidates` | integer | yes |  |
+| `data_updates` | list[[DataUpdate](#dataupdate)] | no |  |
 | `fx_missing` | list[string] | no |  |
 | `matched` | integer | yes |  |
 | `metrics` | list[string] | yes |  |
@@ -11319,6 +11331,7 @@ A position at a broker, as of the last sync.
 | `can_manage` | boolean | no |  |
 | `class_path` | string | yes |  |
 | `created_at` | string | yes |  |
+| `data_updates` | list[[DataUpdate](#dataupdate)] | no |  |
 | `draft_id` | string \| null | no |  |
 | `id` | string | yes |  |
 | `in_words` | string | no |  |
@@ -11915,7 +11928,7 @@ Map an instrument no ticker was found for to a ticker, by hand.
 | `applies` | "next_run" \| "restart" | yes | next_run: the next trading run or job uses it. restart: the scheduler picks it up when it restarts. |
 | `choices` | list[string] \| null | no | The allowed values for a choice field (null: free input). For production.universe, the ids of the stored universes; a ticker list is also accepted. |
 | `default` | any | yes | The value from the TOML config and environment. |
-| `group` | "risk" \| "trading" \| "notifications" \| "schedule" \| "accounts" \| "assistant" \| "intraday" \| "studio" | yes |  |
+| `group` | "risk" \| "trading" \| "notifications" \| "schedule" \| "accounts" \| "assistant" \| "intraday" \| "studio" \| "data" | yes |  |
 | `help` | string | yes |  |
 | `key` | string | yes | Dotted path in the config, e.g. production.risk.max_weight_per_ticker. |
 | `label` | string | yes |  |
@@ -11931,6 +11944,7 @@ Map an instrument no ticker was found for to a ticker, by hand.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[SystemSettingView](#systemsettingview)] | yes |  |
+| `licence_warning` | list[string] | no | REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence while sign-up is not closed and people reach the install from the internet. Empty: no warning. |
 
 ### TaxPreviewView
 
@@ -12825,6 +12839,7 @@ One thing that uses a universe, in a refused delete (409 ``universe_in_use``).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `created_at` | date-time \| null | no |  |
+| `data_updates` | list[[DataUpdate](#dataupdate)] | no |  |
 | `description` | string \| null | no |  |
 | `id` | string | yes |  |
 | `kind` | "list" \| "exchange" \| "rule" \| "index" | yes |  |

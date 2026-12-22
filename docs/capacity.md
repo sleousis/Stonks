@@ -138,6 +138,7 @@ Measured on the same PC, best of several runs.
 | Case | Size | Result | Target |
 |------|------|--------|--------|
 | Daily prices ingest | 200 tickers, a year of history each | 9.1 s, 45 ms a ticker | 5,000 tickers in under 10 min (REQ-DATA-STORE-16) |
+| Daily prices ingest | 5,000 tickers, 260 days of history each, 3 days | median 395 s, slowest 431 s, 79 ms a ticker (2026-12-19, about 6 GB free memory) | 5,000 tickers in under 10 min (REQ-DATA-STORE-16) |
 | Bar read, `GET /api/market/bars` | 1 ticker, 20 years of daily bars, Parquet store | p95 67 ms alone, 132 ms during an ingest | p95 under 0.5 s in both cases (REQ-DATA-STORE-15, REQ-DATA-PERF-3) |
 | Risk step, every rule on | 1 book, 100 positions, 100 orders, 40 rules | 0.15 s | under 1 s (REQ-PORT-RULE-23) |
 | Ticket approval | 50 tickets a batch, 1,000 already decided | p95 6 ms | p95 under 2 s, broker time excluded (REQ-EXEC-TKT-17) |
@@ -150,11 +151,11 @@ Measured on the same PC, best of several runs.
 
 - **Rule backtests.** Each decision has its own view of the lake, and a rule strategy asked the lake for every ticker's asset class again in each view. It now asks once per run. Old and new code were timed in turns on the same PC on 2026-12-14, each the best of three, while other work ran. The orders are the same.
 - **Permutation samples.** Each MCPT, vs_random and stress sample used to build a new migrated lake, about 1 s of each 1.1 s sample. A worker now builds one scratch lake and swaps only the bars for each sample (`lab/scratch_lake.py`). Old and new code were timed in turns on the same PC on 2026-12-21, 20 samples each, twice. The first sample of a worker still builds the lake (0.5 s). The scores are the same on fixed seeds (`tests/integration/test_lab_scratch_lake.py`).
-- **Ingest.** At 45 ms a ticker, 5,000 tickers take about 4 minutes (estimate, linear). Most of the time is one DuckDB upsert per ticker. Skipping the instrument insert for tickers the lake already knows made the run 40% faster.
+- **Ingest.** The full 5,000-ticker run took 6.6 minutes (median of 3 days, slowest 7.2 minutes) on the owner PC, under the 10-minute limit. That is 79 ms a ticker, not the 45 ms the 200-ticker run gave, so the cost grows a little with the lake. The PC had other work and about 6 GB free memory during the run. Most of the time is one DuckDB upsert per ticker. Skipping the instrument insert for tickers the lake already knows made the run 40% faster.
 - **Risk step.** The portfolio volatility rule took 1.5 s of a 1.55 s step before this change: pandas worked out the covariance of every pair at every bar. It now computes only the last one, with the same numbers. The slowest rule is now style exposure, about 0.1 s.
 - **Bar reads.** A read never waits for a writer: readers take no lock, and a writer moves whole files into place. During an ingest in the same process the p95 grows because both share the processor, and it stays under the same 0.5 s limit. `tests/integration/app/test_reads_during_writes.py` fails when either p95 passes it.
 - **Slow rules.** The risk step times every rule. A rule over 0.1 s for one book logs `risk.rule_slow` with its name and seconds, and a step over 1 s logs `risk.step_slow` with its slowest rule.
-- **Not yet measured.** The full 5,000-ticker ingest and the 10,000 by 100 registry on the owner PC. Run the commands above to fill them in.
+- **Not yet measured.** The 10,000 by 100 registry on the owner PC. Run the command above to fill it in.
 
 ### Start-up
 

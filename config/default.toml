@@ -280,6 +280,17 @@ enabled = true
 sessions = 10
 calendar = "XNYS"
 
+[production.data_age]
+# REQ-DATA-LOSS-7: when index membership, fundamentals or calendars have not
+# updated for this many days, a strategy that reads them opens nothing new
+# (its exits go on), and its page, the screens and universes that use them
+# show the date in warning colours. A kind with no recorded update is never
+# held. Off: dates are still shown.
+enabled = true
+index_membership_days = 45
+fundamentals_days = 120
+calendars_days = 14
+
 [production.intraday_pnl]
 # Live marks and intraday P&L of the engine's books (roadmap 21.3.3): one
 # intraday_snapshots row per portfolio and strategy sleeve every
@@ -740,6 +751,17 @@ reserve_fraction = 0.1             # part of the daily limit kept back
 # has no intraday or bulk data, so windows are clipped with a warning. With
 # All-in-one set "all_in_one" in your own config or STONKS_EODHD_PLAN.
 eodhd = "free"
+
+[ensure.licences]
+# Licence class of each source's plan: personal or commercial (REQ-DATA-GOV-4).
+# The owner's personal EODHD plan serves the family install only (Owner S4).
+# Settings warns an admin who keeps sign-up open to people outside it.
+eodhd = "personal"
+
+# [ensure.plan_ends]
+# The day each paid plan ends (YYYY-MM-DD). Admins get a reminder 30, 7 and
+# 1 days before (the data_plan_reminders job). Usually set in Settings.
+# eodhd = 2027-03-31
 
 [ensure.history_days.eodhd]
 # Days of daily history each EODHD plan serves (0: no limit).

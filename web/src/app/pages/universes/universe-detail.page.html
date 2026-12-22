@@ -103,6 +103,7 @@
       <dd class="num">{{ u.id }}</dd>
     </div>
   </dl>
+  <app-data-updates class="data-updates" subject="universe" [updates]="u.data_updates ?? []" />
   @if (u.refresh_failed_at) {
     <div class="callout notice refresh-failed" data-tone="error" role="status">
       <p>

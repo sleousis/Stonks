@@ -32,6 +32,7 @@ from stonks.execution.brokers.ibkr.settings import IbkrBrokerConfig
 from stonks.factors.settings import FactorSettings
 from stonks.features.forecast_settings import ForecastRuntimeSettings
 from stonks.ingest.backfill.settings import BackfillSettings
+from stonks.ingest.data_dependencies import DataAgeSettings
 from stonks.ingest.ensure_settings import EnsureSettings, EodhdCallCosts
 from stonks.ingest.quality_config import (
     AnswerGuardConfig,
@@ -561,6 +562,10 @@ class ProductionConfig(BaseModel):
     # ``[production.new_strategy_watch]`` (REQ-STRAT-MON-6): the approving
     # admin hears of a new strategy's live fills and rule hits.
     new_strategy_watch: NewStrategyWatchSettings = NewStrategyWatchSettings()
+    # ``[production.data_age]`` (REQ-DATA-LOSS-7): past this age, index
+    # membership, fundamentals or calendars hold the strategies that read
+    # them from opening anything new.
+    data_age: DataAgeSettings = DataAgeSettings()
 
     # ``[production.decisions]``: why a ticker did or did not trade, per
     # tick and book (roadmap 23.7).

@@ -30,6 +30,13 @@ from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.core.interval import Interval
 from stonks.core.progress import plan, step
+from stonks.ingest.data_dependencies import (
+    KINDS,
+    DataKind,
+    DataUpdate,
+    describe,
+    kinds_for_metrics,
+)
 from stonks.ingest.ensure import DataEnsurer, EnsureReport, EnsureSettings
 from stonks.ingest.wiring import build_ingest_pipeline
 from stonks.logging import get_logger
@@ -79,6 +86,9 @@ class UniverseView(BaseModel):
     #: plain words. The members are still those of ``refreshed_at``.
     refresh_failed_at: UtcDatetime | None = None
     refresh_error: str | None = None
+    #: REQ-DATA-LOSS-7: when the index list or the company figures it is
+    #: built from last updated (filled on the detail read only).
+    data_updates: list[DataUpdate] = Field(default_factory=list)
 
 
 class UniverseUser(BaseModel):
@@ -242,6 +252,13 @@ def _view(
     return UniverseView(**d.model_dump(), **(access or {}), **failed)
 
 
+def _rule_metrics(spec: dict[str, Any]) -> list[str]:
+    """The screen metrics a rule spec filters, sorts or shows."""
+    found = [f.get("metric") for f in spec.get("filters") or [] if isinstance(f, dict)]
+    found += [spec.get("sort_by"), *(spec.get("columns") or [])]
+    return [m for m in found if isinstance(m, str)]
+
+
 def _spec_of(d: UniverseDefinition) -> dict[str, Any]:
     return {"kind": d.kind, "name": d.name, "spec": d.spec}
 
@@ -325,7 +342,26 @@ class UniverseService:
             store = UniverseStore(lake)
             definition = self._definition(store, universe_id)
             failure = self._failures(store).get(universe_id)
-        return _view(definition, self.access.describe(principal, universe_id), failure)
+            updates = self._data_updates(lake, definition)
+        view = _view(definition, self.access.describe(principal, universe_id), failure)
+        return view.model_copy(update={"data_updates": updates}) if updates else view
+
+    def _data_updates(self, lake: Any, d: UniverseDefinition) -> list[DataUpdate]:
+        """REQ-DATA-LOSS-7: an index universe reads index membership, a rule
+        universe on company figures reads fundamentals. A lake that cannot
+        answer leaves them out."""
+        kinds: set[DataKind] = set()
+        if d.kind == "index":
+            kinds.add("index_membership")
+        elif d.kind == "rule":
+            kinds.update(kinds_for_metrics(_rule_metrics(dict(d.spec))))
+        try:
+            return describe(
+                lake, [k for k in KINDS if k in kinds], self._ctx.settings.production.data_age
+            )
+        except Exception as exc:
+            _log.warning("universes.data_updates_unreadable", error=str(exc))
+            return []
 
     def set_shared(
         self, principal: Principal, universe_id: str, body: UniverseSharing

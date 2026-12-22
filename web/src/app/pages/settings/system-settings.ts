@@ -78,6 +78,13 @@ export const GROUPS: readonly { id: SystemSettingView['group']; label: string; h
     help: 'Price streams, the intraday engine and real-money options. All start off. Each change asks for a reason and is logged. A restart applies the first two.',
   },
   {
+    id: 'data',
+    label: msg('Data plan'),
+    help: msg(
+      'When your market data plan ends and what kind of plan it is. Admins get a reminder 30, 7 and 1 days before the end. Changes apply at once.',
+    ),
+  },
+  {
     id: 'studio',
     label: 'Strategy Studio',
     help: 'Python strategies for traders and the assistant. Off by default. The code runs in a locked-down sandbox. Each change asks for a reason and is logged, and applies at once.',
@@ -150,6 +157,10 @@ export const CHOICE_LABELS: Readonly<Record<string, Readonly<Record<string, stri
     closed: msg('Closed: only admins add people'),
   },
   'accounts.signup.default_role': { viewer: msg('Viewer'), trader: msg('Trader') },
+  'ensure.licences.eodhd': {
+    personal: msg('Personal: your family only'),
+    commercial: msg('Commercial: may serve other people'),
+  },
   'assistant.thinking_default': { off: msg('Off: answer at once'), on: msg('On: think first') },
   'accounts.signup.disposable_email': { allow: msg('Allow'), block: msg('Refuse') },
   'accounts.signup.captcha': {
@@ -456,6 +467,9 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
                 <p class="group-help">{{ g.help | t }}</p>
                 @if (g.id === accountsGroup && modeNote(); as note) {
                   <p class="callout mode-note" role="note">{{ note }}</p>
+                }
+                @if ((g.id === accountsGroup || g.id === dataGroup) && licenceWarning(); as w) {
+                  <p class="callout licence-warning" data-tone="warn" role="note">{{ w }}</p>
                 }
                 @if (g.id === accountsGroup && emailWarning()) {
                   <p class="callout email-warning" data-tone="warn" role="note">
@@ -962,6 +976,19 @@ export class SystemSettings {
 
   protected readonly state = resource({ loader: () => this.api.settings() });
   protected readonly accountsGroup = 'accounts' as SystemSettingView['group'];
+  protected readonly dataGroup: SystemSettingView['group'] = 'data';
+  /**
+   * Sign-up is not closed, people reach Stonks from the internet and a data
+   * plan is recorded as personal (REQ-DATA-GOV-4, Owner S4).
+   */
+  protected readonly licenceWarning = computed(() => {
+    const names = this.state.hasValue() ? (this.state.value().licence_warning ?? []) : [];
+    if (!names.length) return null;
+    return t(
+      'Sign-up is open and people reach Stonks from the internet, but your {names} plan is a personal plan. A personal plan serves your family only. Set Sign-up to Closed, keep Stonks on your private network, or move to a commercial plan.',
+      { names: names.join(', ') },
+    );
+  });
   private readonly auth = inject(AuthService);
   /** Whether the server can send email, asked only when the sign-up settings are shown. */
   private readonly signup = resource({

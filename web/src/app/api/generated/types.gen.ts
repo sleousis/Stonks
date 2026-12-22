@@ -5339,6 +5339,31 @@ export type DataSourceInfo = {
 };
 
 /**
+ * DataUpdate
+ *
+ * When one kind of data a strategy, screen or universe reads last
+ * arrived, and whether it is past its set age.
+ */
+export type DataUpdate = {
+    /**
+     * Kind
+     */
+    kind: 'index_membership' | 'fundamentals' | 'calendars';
+    /**
+     * Last Update At
+     */
+    last_update_at?: string | null;
+    /**
+     * Max Age Days
+     */
+    max_age_days: number;
+    /**
+     * Stale
+     */
+    stale?: boolean;
+};
+
+/**
  * DayChangeView
  *
  * A book's headline value and change on its latest day. ``/api/pnl``
@@ -25497,6 +25522,10 @@ export type ScreenResult = {
      */
     candidates: number;
     /**
+     * Data Updates
+     */
+    data_updates?: Array<DataUpdate>;
+    /**
      * Fx Missing
      */
     fx_missing?: Array<string>;
@@ -27864,6 +27893,10 @@ export type StrategyDetail = {
      */
     created_at: string;
     /**
+     * Data Updates
+     */
+    data_updates?: Array<DataUpdate>;
+    /**
      * Draft Id
      */
     draft_id?: string | null;
@@ -29633,7 +29666,7 @@ export type SystemSettingView = {
     /**
      * Group
      */
-    group: 'risk' | 'trading' | 'notifications' | 'schedule' | 'accounts' | 'assistant' | 'intraday' | 'studio';
+    group: 'risk' | 'trading' | 'notifications' | 'schedule' | 'accounts' | 'assistant' | 'intraday' | 'studio' | 'data';
     /**
      * Help
      */
@@ -29686,6 +29719,12 @@ export type SystemSettingsView = {
      * Items
      */
     items: Array<SystemSettingView>;
+    /**
+     * Licence Warning
+     *
+     * REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence while sign-up is not closed and people reach the install from the internet. Empty: no warning.
+     */
+    licence_warning?: Array<string>;
 };
 
 /**
@@ -32343,6 +32382,10 @@ export type UniverseView = {
      * Created At
      */
     created_at?: string | null;
+    /**
+     * Data Updates
+     */
+    data_updates?: Array<DataUpdate>;
     /**
      * Description
      */
