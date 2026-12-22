@@ -238,6 +238,59 @@ def test_underlyings_report_storage(client):
     assert up["rows"] > 0 and up["bytes"] > up["rows"] * 100
 
 
+def test_payoff_draws_the_value_today_and_at_a_chosen_date(client):
+    """REQ-ADV-OPTVIEW-5: the value before expiry from the pricing model."""
+    body = {"underlying": "UP.US", "as_of": "2026-02-02", "structure": "long_call", "delta": 0.5}
+    plain = client.post("/api/options/payoff", json=body, headers=AUTH).json()
+    assert plain["priced_on"] is None and plain["dated"] is None
+    today = {p["spot"]: p["profit"] for p in plain["today"]}
+    expiry = {p["spot"]: p["profit"] for p in plain["points"]}
+    assert set(today) == set(expiry)
+    # A long call is worth at least its expiry value before expiry.
+    assert all(today[s] >= expiry[s] - 1e-6 for s in today)
+
+    leg_expiry = plain["legs"][0]["expiry"]
+    dated = client.post(
+        "/api/options/payoff", json=body | {"priced_on": "2026-02-20"}, headers=AUTH
+    ).json()
+    assert dated["priced_on"] == "2026-02-20" and len(dated["dated"]) == len(dated["points"])
+    on = {p["spot"]: p["profit"] for p in dated["dated"]}
+    assert all(expiry[s] - 1e-6 <= on[s] <= today[s] + 1e-6 for s in on)
+
+    for bad in ("2026-02-02", "2030-01-01"):
+        late = client.post("/api/options/payoff", json=body | {"priced_on": bad}, headers=AUTH)
+        assert late.status_code == 422, late.text
+        assert leg_expiry in late.json()["detail"]
+
+
+def test_volatility_term_structure_skew_and_expected_move(client):
+    """REQ-ADV-OPTVIEW-6."""
+    assert client.get("/api/options/volatility/UP.US").status_code == 401
+    view = client.get(
+        "/api/options/volatility/UP.US", params={"as_of": "2026-01-30"}, headers=AUTH
+    ).json()
+    assert view["as_of"] == "2026-01-30" and view["synthetic"] is True
+    assert view["currency"] == "USD"
+    term = view["term"]
+    assert len(term) >= 2 and [p["days"] for p in term] == sorted(p["days"] for p in term)
+    for p in term:
+        assert p["atm_iv"] == pytest.approx(0.25, abs=0.02)
+        assert p["expected_move"] == pytest.approx(p["straddle"]) and p["expected_move"] > 0
+    assert view["skew_expiry"] and view["skew"]
+    assert {p["right"] for p in view["skew"]} == {"call", "put"}
+
+    other = term[-1]["expiry"]
+    picked = client.get(
+        "/api/options/volatility/UP.US",
+        params={"as_of": "2026-01-30", "expiry": other},
+        headers=AUTH,
+    ).json()
+    assert picked["skew_expiry"] == other
+    assert client.get("/api/options/volatility/NOPE.US", headers=AUTH).status_code == 404
+    bad = client.get("/api/options/volatility/UP.US", params={"expiry": "2030-01-18"}, headers=AUTH)
+    assert bad.status_code == 404
+
+
 def test_a_chain_says_how_old_it_is_and_how_it_was_priced(client):
     """REQ-ADV-OPTDATA-14 and REQ-ADV-OPTPRICE-11: the seeded chain is many
     trading days old, and the lake has no Treasury yields."""
@@ -253,3 +306,69 @@ def test_a_chain_says_how_old_it_is_and_how_it_was_priced(client):
         headers=AUTH,
     ).json()
     assert payoff["stale"] is True and payoff["pricing_note"] == chain["pricing_note"]
+    vols = client.get(
+        "/api/options/volatility/UP.US", params={"as_of": "2026-01-30"}, headers=AUTH
+    ).json()
+    assert vols["pricing_note"] == chain["pricing_note"]
+
+
+def test_every_options_view_prices_on_the_same_treasury_yields(client):
+    """The chain, the volatility table and the payoff's value today solve
+    one option's vol with one rate, so they never disagree on a page."""
+    import stonks.app.options as module
+    from stonks.options.market import PricingMarket
+
+    seen: list[PricingMarket | None] = []
+    options = client.app.state.services.options
+
+    def spy(name):
+        real = getattr(module, name)
+
+        def call(*args, **kwargs):
+            seen.append(kwargs.get("market"))
+            return real(*args, **kwargs)
+
+        return call
+
+    with pytest.MonkeyPatch.context() as patch:
+        for name in ("dated_payoff", "term_structure", "expiry_skew"):
+            patch.setattr(module, name, spy(name))
+        options.volatility("UP.US", as_of=date(2026, 1, 30))
+        options.payoff(
+            module.OptionPayoffRequest(
+                underlying="UP.US",
+                as_of=date(2026, 1, 30),
+                structure="long_call",
+                priced_on=date(2026, 2, 5),
+            )
+        )
+    assert len(seen) == 4 and all(isinstance(m, PricingMarket) for m in seen)
+
+
+def test_volatility_shows_iv_rank_and_percentile_over_a_stated_lookback(client):
+    """REQ-ADV-OPTVIEW-7: from the stored daily at-the-money IV history
+    (REQ-ADV-OPTDATA-10), point in time, over the lookback the view names."""
+    view = client.get(
+        "/api/options/volatility/UP.US", params={"as_of": "2026-03-31"}, headers=AUTH
+    ).json()
+    rank = view["iv_rank"]
+    assert rank["bucket_days"] == 30 and rank["lookback_days"] == 365
+    assert rank["as_of"] == "2026-03-31" and rank["days"] >= rank["min_days"] == 20
+    assert 0 <= rank["rank"] <= 100 and 0 <= rank["percentile"] <= 100
+    assert rank["low"] <= rank["iv"] <= rank["high"]
+
+    # Never a day after the chain: an early chain has too little history.
+    early = client.get(
+        "/api/options/volatility/UP.US", params={"as_of": "2026-01-09"}, headers=AUTH
+    ).json()["iv_rank"]
+    assert early["as_of"] <= "2026-01-09" and early["days"] < 20
+    assert early["rank"] is None and early["percentile"] is None
+
+    short = client.get(
+        "/api/options/volatility/UP.US",
+        params={"as_of": "2026-03-31", "lookback_days": 30},
+        headers=AUTH,
+    ).json()["iv_rank"]
+    assert short["lookback_days"] == 30 and short["days"] < rank["days"]
+    bad = client.get("/api/options/volatility/UP.US", params={"lookback_days": 5}, headers=AUTH)
+    assert bad.status_code == 422

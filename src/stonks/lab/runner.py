@@ -932,5 +932,3 @@ def _winner_index(
         if all(best.get(k) == v for k, v in t.params.items()):
             return t.trial_index
     return scored[0].trial_index if scored else None
-
-

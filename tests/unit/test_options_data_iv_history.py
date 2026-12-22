@@ -67,6 +67,22 @@ def test_stats_read_only_days_known_on_the_day(lake):
     assert stats.percentile == pytest.approx(100.0 * (MIN_HISTORY_DAYS - 1) / MIN_HISTORY_DAYS)
 
 
+def test_a_real_day_is_never_ranked_against_generated_chains(lake):
+    """Generated chains are for trying the tools. Once real quotes arrive for
+    the same underlying, their vols must not set its rank."""
+    history = IvHistoryStore(lake)
+    for i in range(MIN_HISTORY_DAYS):
+        history.upsert("X.US", D0 + timedelta(days=i), {30: 0.9}, "synthetic")
+    real = D0 + timedelta(days=MIN_HISTORY_DAYS)
+    history.upsert("X.US", real, {30: 0.2}, "eodhd")
+    stats = history.stats("X.US", real)
+    assert stats is not None and stats.days == 1 and stats.rank is None
+    assert (stats.low, stats.high) == (0.2, 0.2)
+    # A generated chain is still ranked, on its own kind of day.
+    before = history.stats("X.US", real - timedelta(days=1))
+    assert before is not None and before.days == MIN_HISTORY_DAYS and before.rank is not None
+
+
 def test_stats_need_enough_history(lake):
     history = IvHistoryStore(lake)
     history.upsert("X.US", D0, {30: 0.2}, "eodhd")

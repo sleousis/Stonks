@@ -117,7 +117,6 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/assistant/search` | Search Messages | sign-in |  | [SearchPage](#searchpage) |
 | GET | `/api/assistant/skills` | List Skills | sign-in |  | list[[SkillView](#skillview)] |
 | POST | `/api/assistant/skills` | Create Skill | `data.read` | [SkillWrite](#skillwrite) | [SkillView](#skillview) |
-| POST | `/api/assistant/skills/dry-run` | Dry Run Skill | `data.read` | [SkillDryRun](#skilldryrun) | [SkillDryRunView](#skilldryrunview) |
 | POST | `/api/assistant/skills/import` | Import Skill | `data.read` | [SkillImport](#skillimport) | [SkillView](#skillview) |
 | GET | `/api/assistant/skills/{skill_id}` | Get Skill | sign-in |  | [SkillView](#skillview) |
 | PUT | `/api/assistant/skills/{skill_id}` | Update Skill | `data.read` | [SkillWrite](#skillwrite) | [SkillView](#skillview) |
@@ -686,6 +685,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/options/strategies` | List Strategies | `data.read` |  | list[[OptionStrategyView](#optionstrategyview)] |
 | GET | `/api/options/structures` | List Structures | `data.read` |  | list[[OptionStructureView](#optionstructureview)] |
 | GET | `/api/options/underlyings` | List Underlyings | `data.read` |  | [Page_OptionUnderlyingView_](#page_optionunderlyingview_) |
+| GET | `/api/options/volatility/{underlying}` | Get Volatility | `data.read` |  | [OptionVolatilityView](#optionvolatilityview) |
 
 ## orders endpoints
 
@@ -1092,7 +1092,6 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/universes/ensure/{job_id}/result` | Get Ensure Result | sign-in |  | [EnsureReport](#ensurereport) |
 | GET | `/api/universes/exchanges` | List Exchanges | sign-in |  | [Page_ExchangeView_](#page_exchangeview_) |
 | POST | `/api/universes/index-history` | Import Index History | `lab.run` | [IndexHistoryImport](#indexhistoryimport) | [IndexHistoryView](#indexhistoryview) |
-| DELETE | `/api/universes/index-history/{index_id}/{day}` | Delete Index History Day | `universe.admin` |  | [IndexHistoryView](#indexhistoryview) |
 | GET | `/api/universes/refresh/{job_id}/result` | Get Refresh Result | sign-in |  | [UniverseRefreshView](#universerefreshview) |
 | GET | `/api/universes/{universe_id}` | Get Universe | sign-in |  | [UniverseView](#universeview) |
 | PUT | `/api/universes/{universe_id}` | Update Universe | `lab.run` | [UniverseUpdate](#universeupdate) | [UniverseView](#universeview) |
@@ -5421,6 +5420,23 @@ One book at one moment of a session. ``strategy_id`` is null for the whole portf
 |-------|------|----------|-------------|
 | `max_bar_age_seconds` | integer \| null | no |  |
 
+### IvRankView
+
+IV rank and IV percentile of the at-the-money vol of one expiry bucket, from the stored daily history (REQ-ADV-OPTVIEW-7, REQ-ADV-OPTDATA-10). Point in time: only history days on or before the chain's day are read.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `bucket_days` | integer | yes |  |
+| `days` | integer | yes |  |
+| `high` | number | yes |  |
+| `iv` | number | yes |  |
+| `lookback_days` | integer | yes |  |
+| `low` | number | yes |  |
+| `min_days` | integer | yes |  |
+| `percentile` | number \| null | no |  |
+| `rank` | number \| null | no |  |
+
 ### Job
 
 | Field | Type | Required | Description |
@@ -7040,6 +7056,7 @@ An objective a lab request can name in ``objective``.
 | `delta` | number \| null | no |  |
 | `dte` | integer | no |  |
 | `long_delta` | number \| null | no |  |
+| `priced_on` | date \| null | no |  |
 | `short_delta` | number \| null | no |  |
 | `structure` | string | yes |  |
 | `underlying` | string | yes |  |
@@ -7053,16 +7070,19 @@ An objective a lab request can name in ``objective``.
 | `breakevens` | list[number] | yes |  |
 | `cost` | number | yes |  |
 | `currency` | string \| null | no |  |
+| `dated` | list[[PayoffPointView](#payoffpointview)] \| null | no |  |
 | `legs` | list[[PayoffLegView](#payofflegview)] | yes |  |
 | `max_gain` | number \| null | no |  |
 | `max_loss` | number \| null | no |  |
 | `points` | list[[PayoffPointView](#payoffpointview)] | yes |  |
+| `priced_on` | date \| null | no |  |
 | `pricing_note` | string \| null | no |  |
 | `spot` | number | yes |  |
 | `stale` | boolean | no |  |
 | `stress` | [StressGridView](#stressgridview) \| null | no |  |
 | `structure` | string | yes |  |
 | `synthetic` | boolean | yes |  |
+| `today` | list[[PayoffPointView](#payoffpointview)] \| null | no |  |
 | `trading_days_old` | integer | no |  |
 | `underlying` | string | yes |  |
 
@@ -7114,6 +7134,22 @@ An objective a lab request can name in ``objective``.
 | `synthetic` | boolean | yes |  |
 | `underlying` | string | yes |  |
 
+### OptionVolatilityView
+
+At-the-money term structure, one expiry's skew and the expected move to each expiry (REQ-ADV-OPTVIEW-6). Research only.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `currency` | string \| null | no |  |
+| `iv_rank` | [IvRankView](#ivrankview) \| null | no |  |
+| `skew` | list[[SkewPointView](#skewpointview)] | yes |  |
+| `skew_expiry` | date \| null | no |  |
+| `spot` | number \| null | no |  |
+| `synthetic` | boolean | yes |  |
+| `term` | list[[TermPointView](#termpointview)] | yes |  |
+| `underlying` | string | yes |  |
+
 ### OptionsApprovalUpdate
 
 | Field | Type | Required | Description |
@@ -7138,7 +7174,6 @@ An objective a lab request can name in ``objective``.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `benchmark` | [OptionsBenchmarkView](#optionsbenchmarkview) \| null | no |  |
 | `cagr` | number \| null | no |  |
 | `currency` | string \| null | no |  |
 | `days` | integer | yes |  |
@@ -7148,7 +7183,6 @@ An objective a lab request can name in ``objective``.
 | `evidence_note` | string \| null | no |  |
 | `fills` | integer | yes |  |
 | `final_return` | number \| null | no |  |
-| `lab_run_id` | string \| null | no |  |
 | `max_drawdown` | number \| null | no |  |
 | `min_real_quote_days` | integer | no |  |
 | `real_quote_days` | integer | no |  |
@@ -7159,24 +7193,9 @@ An objective a lab request can name in ``objective``.
 | `start` | date | yes |  |
 | `strategy` | string | yes |  |
 | `synthetic` | boolean | yes |  |
-| `trials` | integer \| null | no |  |
 | `underlyings` | list[string] | yes |  |
 | `validation` | list[[SurvivalReportView](#survivalreportview)] | yes |  |
 | `verdict` | "passed" \| "failed" \| "not_run" | yes |  |
-
-### OptionsBenchmarkView
-
-Buy and hold of the underlyings over the same days, from the same starting cash split evenly (REQ-ADV-OPTBT-11).
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `cagr` | number \| null | no |  |
-| `currency` | string \| null | no |  |
-| `equity` | list[[EquityPointView](#equitypointview)] | yes |  |
-| `final_return` | number \| null | no |  |
-| `max_drawdown` | number \| null | no |  |
-| `sharpe` | number \| null | no |  |
-| `underlyings` | list[string] | yes |  |
 
 ### OptionsLevelView
 
@@ -10846,25 +10865,14 @@ What the sign-up page needs before the person types anything.
 |-------|------|----------|-------------|
 | `count` | integer | yes |  |
 
-### SkillDryRun
-
-A skill as the editor holds it, not saved (CHAT-SKILL-14).
+### SkewPointView
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `allowedTools` | list[string] \| null | no |  |
-| `conversationId` | string \| null | no | Check against this chat's tools and mode. |
-
-### SkillDryRunView
-
-The tools a skill would offer in a turn now, and why the others are out.
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `anyTool` | boolean | yes | True when the skill names no tools. |
-| `notOffered` | list[[SkillToolOutView](#skilltooloutview)] | no | Tools the skill names that a turn would not offer. |
-| `offered` | list[[ToolRefView](#toolrefview)] | yes |  |
-| `researchOnly` | boolean | yes |  |
+| `iv` | number | yes |  |
+| `log_moneyness` | number | yes |  |
+| `right` | "call" \| "put" | yes |  |
+| `strike` | number | yes |  |
 
 ### SkillImport
 
@@ -10880,17 +10888,6 @@ The tools a skill would offer in a turn now, and why the others are out.
 | `id` | string | yes |  |
 | `name` | string | yes |  |
 
-### SkillToolOutView
-
-A tool the skill names that a turn would not offer, and why.
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `category` | string \| null | no |  |
-| `label` | string | yes |  |
-| `reason` | "never" \| "order_tools_off" \| "category_off" \| "research_only" \| "not_available" \| "unknown" | yes |  |
-| `tool` | string | yes |  |
-
 ### SkillVersionView
 
 | Field | Type | Required | Description |
@@ -10904,16 +10901,13 @@ A tool the skill names that a turn would not offer, and why.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `allowedTools` | list[string] \| null | no |  |
-| `argumentHint` | string \| null | no | What to type after the name in the / menu (CHAT-SKILL-8). |
 | `body` | string \| null | no |  |
 | `deleted` | boolean | no |  |
 | `description` | string | yes |  |
 | `id` | string | yes |  |
 | `name` | string | yes |  |
-| `owner` | string | no | stonks for a built-in, else the owner. |
 | `readOnly` | boolean | yes |  |
 | `source` | "builtin" \| "user" | yes |  |
-| `steps` | list[string] | no | Read tools code runs in order before the model writes (CHAT-SKILL-9). |
 | `updatedAt` | date-time \| null | no |  |
 | `version` | integer | yes |  |
 
@@ -12075,6 +12069,18 @@ A group's money figures in the portfolio's base currency (roadmap 20.5), each or
 | `linked` | boolean | yes |  |
 | `linked_at` | date-time \| null | no |  |
 | `username` | string \| null | no | The linked chat's @username. |
+
+### TermPointView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `atm_iv` | number \| null | no |  |
+| `days` | integer | yes |  |
+| `expected_move` | number \| null | no |  |
+| `expected_move_pct` | number \| null | no |  |
+| `expiry` | date | yes |  |
+| `straddle` | number \| null | no |  |
+| `strike` | number \| null | no |  |
 
 ### TestCheck
 

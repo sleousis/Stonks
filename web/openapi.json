@@ -21047,6 +21047,78 @@
         "title": "IntradayStaleDataSettings",
         "type": "object"
       },
+      "IvRankView": {
+        "description": "IV rank and IV percentile of the at-the-money vol of one expiry\nbucket, from the stored daily history (REQ-ADV-OPTVIEW-7,\nREQ-ADV-OPTDATA-10). Point in time: only history days on or before the\nchain's day are read.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "bucket_days": {
+            "title": "Bucket Days",
+            "type": "integer"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "iv": {
+            "title": "Iv",
+            "type": "number"
+          },
+          "lookback_days": {
+            "title": "Lookback Days",
+            "type": "integer"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          },
+          "min_days": {
+            "title": "Min Days",
+            "type": "integer"
+          },
+          "percentile": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percentile"
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank"
+          }
+        },
+        "required": [
+          "bucket_days",
+          "as_of",
+          "iv",
+          "low",
+          "high",
+          "lookback_days",
+          "days",
+          "min_days"
+        ],
+        "title": "IvRankView",
+        "type": "object"
+      },
       "Job": {
         "properties": {
           "alive_at": {
@@ -30009,6 +30081,18 @@
             ],
             "title": "Long Delta"
           },
+          "priced_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priced On"
+          },
           "short_delta": {
             "anyOf": [
               {
@@ -30085,6 +30169,20 @@
             ],
             "title": "Currency"
           },
+          "dated": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PayoffPointView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dated"
+          },
           "legs": {
             "items": {
               "$ref": "#/components/schemas/PayoffLegView"
@@ -30120,6 +30218,18 @@
             },
             "title": "Points",
             "type": "array"
+          },
+          "priced_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priced On"
           },
           "pricing_note": {
             "anyOf": [
@@ -30158,6 +30268,20 @@
           "synthetic": {
             "title": "Synthetic",
             "type": "boolean"
+          },
+          "today": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PayoffPointView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today"
           },
           "trading_days_old": {
             "default": 0,
@@ -30442,6 +30566,91 @@
         "title": "OptionUnderlyingView",
         "type": "object"
       },
+      "OptionVolatilityView": {
+        "description": "At-the-money term structure, one expiry's skew and the expected move\nto each expiry (REQ-ADV-OPTVIEW-6). Research only.",
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "iv_rank": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IvRankView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "skew": {
+            "items": {
+              "$ref": "#/components/schemas/SkewPointView"
+            },
+            "title": "Skew",
+            "type": "array"
+          },
+          "skew_expiry": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skew Expiry"
+          },
+          "spot": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spot"
+          },
+          "synthetic": {
+            "title": "Synthetic",
+            "type": "boolean"
+          },
+          "term": {
+            "items": {
+              "$ref": "#/components/schemas/TermPointView"
+            },
+            "title": "Term",
+            "type": "array"
+          },
+          "underlying": {
+            "title": "Underlying",
+            "type": "string"
+          }
+        },
+        "required": [
+          "underlying",
+          "as_of",
+          "term",
+          "skew",
+          "synthetic"
+        ],
+        "title": "OptionVolatilityView",
+        "type": "object"
+      },
       "OptionsApprovalUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -30532,16 +30741,6 @@
       },
       "OptionsBacktestView": {
         "properties": {
-          "benchmark": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/OptionsBenchmarkView"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "cagr": {
             "anyOf": [
               {
@@ -30611,17 +30810,6 @@
             ],
             "title": "Final Return"
           },
-          "lab_run_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lab Run Id"
-          },
           "max_drawdown": {
             "anyOf": [
               {
@@ -30685,17 +30873,6 @@
             "title": "Synthetic",
             "type": "boolean"
           },
-          "trials": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trials"
-          },
           "underlyings": {
             "items": {
               "type": "string"
@@ -30736,86 +30913,6 @@
           "verdict"
         ],
         "title": "OptionsBacktestView",
-        "type": "object"
-      },
-      "OptionsBenchmarkView": {
-        "description": "Buy and hold of the underlyings over the same days, from the same\nstarting cash split evenly (REQ-ADV-OPTBT-11).",
-        "properties": {
-          "cagr": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cagr"
-          },
-          "currency": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Currency"
-          },
-          "equity": {
-            "items": {
-              "$ref": "#/components/schemas/EquityPointView"
-            },
-            "title": "Equity",
-            "type": "array"
-          },
-          "final_return": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Final Return"
-          },
-          "max_drawdown": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Drawdown"
-          },
-          "sharpe": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sharpe"
-          },
-          "underlyings": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Underlyings",
-            "type": "array"
-          }
-        },
-        "required": [
-          "underlyings",
-          "equity"
-        ],
-        "title": "OptionsBenchmarkView",
         "type": "object"
       },
       "OptionsLevelView": {
@@ -48708,76 +48805,36 @@
         "title": "SignupsPendingView",
         "type": "object"
       },
-      "SkillDryRun": {
-        "additionalProperties": false,
-        "description": "A skill as the editor holds it, not saved (CHAT-SKILL-14).",
+      "SkewPointView": {
         "properties": {
-          "allowedTools": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "maxItems": 40,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
+          "iv": {
+            "title": "Iv",
+            "type": "number"
+          },
+          "log_moneyness": {
+            "title": "Log Moneyness",
+            "type": "number"
+          },
+          "right": {
+            "enum": [
+              "call",
+              "put"
             ],
-            "title": "Allowedtools"
+            "title": "Right",
+            "type": "string"
           },
-          "conversationId": {
-            "anyOf": [
-              {
-                "maxLength": 80,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Check against this chat's tools and mode.",
-            "title": "Conversationid"
-          }
-        },
-        "title": "SkillDryRun",
-        "type": "object"
-      },
-      "SkillDryRunView": {
-        "description": "The tools a skill would offer in a turn now, and why the others are out.",
-        "properties": {
-          "anyTool": {
-            "description": "True when the skill names no tools.",
-            "title": "Anytool",
-            "type": "boolean"
-          },
-          "notOffered": {
-            "description": "Tools the skill names that a turn would not offer.",
-            "items": {
-              "$ref": "#/components/schemas/SkillToolOutView"
-            },
-            "title": "Notoffered",
-            "type": "array"
-          },
-          "offered": {
-            "items": {
-              "$ref": "#/components/schemas/ToolRefView"
-            },
-            "title": "Offered",
-            "type": "array"
-          },
-          "researchOnly": {
-            "title": "Researchonly",
-            "type": "boolean"
+          "strike": {
+            "title": "Strike",
+            "type": "number"
           }
         },
         "required": [
-          "offered",
-          "anyTool",
-          "researchOnly"
+          "strike",
+          "log_moneyness",
+          "iv",
+          "right"
         ],
-        "title": "SkillDryRunView",
+        "title": "SkewPointView",
         "type": "object"
       },
       "SkillImport": {
@@ -48817,49 +48874,6 @@
           "name"
         ],
         "title": "SkillRefView",
-        "type": "object"
-      },
-      "SkillToolOutView": {
-        "description": "A tool the skill names that a turn would not offer, and why.",
-        "properties": {
-          "category": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Category"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "reason": {
-            "enum": [
-              "never",
-              "order_tools_off",
-              "category_off",
-              "research_only",
-              "not_available",
-              "unknown"
-            ],
-            "title": "Reason",
-            "type": "string"
-          },
-          "tool": {
-            "title": "Tool",
-            "type": "string"
-          }
-        },
-        "required": [
-          "tool",
-          "label",
-          "reason"
-        ],
-        "title": "SkillToolOutView",
         "type": "object"
       },
       "SkillVersionView": {
@@ -48902,18 +48916,6 @@
             ],
             "title": "Allowedtools"
           },
-          "argumentHint": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What to type after the name in the / menu (CHAT-SKILL-8).",
-            "title": "Argumenthint"
-          },
           "body": {
             "anyOf": [
               {
@@ -48942,12 +48944,6 @@
             "title": "Name",
             "type": "string"
           },
-          "owner": {
-            "default": "stonks",
-            "description": "stonks for a built-in, else the owner.",
-            "title": "Owner",
-            "type": "string"
-          },
           "readOnly": {
             "title": "Readonly",
             "type": "boolean"
@@ -48959,14 +48955,6 @@
             ],
             "title": "Source",
             "type": "string"
-          },
-          "steps": {
-            "description": "Read tools code runs in order before the model writes (CHAT-SKILL-9).",
-            "items": {
-              "type": "string"
-            },
-            "title": "Steps",
-            "type": "array"
           },
           "updatedAt": {
             "anyOf": [
@@ -55199,6 +55187,80 @@
           "linked"
         ],
         "title": "TelegramLinkView",
+        "type": "object"
+      },
+      "TermPointView": {
+        "properties": {
+          "atm_iv": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Atm Iv"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "expected_move": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Move"
+          },
+          "expected_move_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Move Pct"
+          },
+          "expiry": {
+            "format": "date",
+            "title": "Expiry",
+            "type": "string"
+          },
+          "straddle": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Straddle"
+          },
+          "strike": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strike"
+          }
+        },
+        "required": [
+          "expiry",
+          "days"
+        ],
+        "title": "TermPointView",
         "type": "object"
       },
       "TestCheck": {
@@ -68845,94 +68907,6 @@
           }
         ],
         "summary": "Create Skill",
-        "tags": [
-          "assistant"
-        ],
-        "x-permission": "data.read"
-      }
-    },
-    "/api/assistant/skills/dry-run": {
-      "post": {
-        "description": "The tools a skill would offer in a turn now, before it is saved.\nNothing is saved and no tool runs.",
-        "operationId": "dryRunAssistantSkill",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SkillDryRun"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SkillDryRunView"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Dry Run Skill",
         "tags": [
           "assistant"
         ],
@@ -99949,7 +99923,7 @@
     },
     "/api/options/payoff": {
       "post": {
-        "description": "One unit of a structure picked from a stored chain by delta and days\nto expiry, and its profit at expiry over a range of underlying prices,\nwith max loss, max gain and breakevens. A read sent as a POST.",
+        "description": "One unit of a structure picked from a stored chain by delta and days\nto expiry, and its profit at expiry over a range of underlying prices,\nwith max loss, max gain and breakevens. Also its value today and, with\n``priced_on``, on that day before expiry, from the pricing model. A\nread sent as a POST.",
         "operationId": "getOptionPayoff",
         "requestBody": {
           "content": {
@@ -100303,6 +100277,144 @@
           }
         ],
         "summary": "List Underlyings",
+        "tags": [
+          "options"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/options/volatility/{underlying}": {
+      "get": {
+        "description": "The at-the-money implied vol of each expiry, the move to each expiry\nthe straddle prices in, the skew of one expiry, and the IV rank and IV\npercentile of the chain's day over ``lookback_days`` calendar days of\nstored at-the-money vol history, from a stored chain. ``as_of`` picks\nthe last stored day on or before it; ``expiry`` picks the skew's expiry\n(nearest 30 days out by default).",
+        "operationId": "getOptionVolatility",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "underlying",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9._\\-]+$",
+              "title": "Underlying",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expiry",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expiry"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lookback_days",
+            "required": false,
+            "schema": {
+              "default": 365,
+              "maximum": 1095,
+              "minimum": 30,
+              "title": "Lookback Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptionVolatilityView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Volatility",
         "tags": [
           "options"
         ],
@@ -123093,7 +123205,7 @@
     },
     "/api/universes/index-history": {
       "post": {
-        "description": "Import an index's constituents and changes (CSV or JSON) for\n``index`` universes to rebuild membership from. A date after today is\nrefused. An index other people rely on (one a source offers, one\nsomeone else imported first or one another person's universe follows)\nneeds ``universe.admin``. The index the trading universe follows needs\na reason too.",
+        "description": "Import an index's constituents and changes (CSV or JSON) for\n``index`` universes to rebuild membership from. The index the trading\nuniverse follows needs ``universe.admin`` and a reason.",
         "operationId": "importIndexHistory",
         "requestBody": {
           "content": {
@@ -123177,124 +123289,6 @@
           "universes"
         ],
         "x-permission": "lab.run"
-      }
-    },
-    "/api/universes/index-history/{index_id}/{day}": {
-      "delete": {
-        "description": "Remove the snapshot and the changes an index history holds for\n``day``, and return what is left (404 when that day holds nothing).\nAdmins only, with a reason.",
-        "operationId": "deleteIndexHistoryDay",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "index_id",
-            "required": true,
-            "schema": {
-              "title": "Index Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "day",
-            "required": true,
-            "schema": {
-              "format": "date",
-              "title": "Day",
-              "type": "string"
-            }
-          },
-          {
-            "description": "why; kept in the audit log",
-            "in": "query",
-            "name": "reason",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 500,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "why; kept in the audit log",
-              "title": "Reason"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IndexHistoryView"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "503": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Delete Index History Day",
-        "tags": [
-          "universes"
-        ],
-        "x-permission": "universe.admin"
       }
     },
     "/api/universes/refresh/{job_id}/result": {

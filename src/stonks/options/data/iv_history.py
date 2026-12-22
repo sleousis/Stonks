@@ -4,7 +4,8 @@ After each option ingest, every quote day it stored is reduced to one
 at-the-money implied vol per expiry bucket (30, 60, 90 and 180 days to
 expiry) read off that day's volatility surface, and stored in
 ``option_iv_history`` (migration 034). IV rank and IV percentile then read
-only the rows dated on or before the decision day (P12):
+only the rows dated on or before the decision day (P12), and a day of real
+quotes is never ranked against days of generated chains:
 
 - IV rank: where today's vol sits between the lookback's low (0) and high
   (100);
@@ -28,6 +29,7 @@ import pandas as pd
 
 from stonks.logging import get_logger
 from stonks.options.chain import ChainSnapshot
+from stonks.options.data.evidence import SYNTHETIC_SOURCE
 from stonks.options.store import OptionStore, _day
 from stonks.options.surface import surface_from_chain
 from stonks.store.duck import registered
@@ -93,6 +95,11 @@ def iv_rank_percentile(history: Iterable[float], current: float) -> tuple[float,
     return rank, 100.0 * below / len(values)
 
 
+def _generated(sources: str) -> bool:
+    """Whether a row's chain (its sources, comma separated) held generated quotes."""
+    return SYNTHETIC_SOURCE in sources.split(",")
+
+
 class IvHistoryStore:
     """Reads and writes ``option_iv_history`` on an open lake."""
 
@@ -130,14 +137,22 @@ class IvHistoryStore:
         return len(frame)
 
     def series(
-        self, underlying: str, bucket_days: int, start: date, end: date
+        self,
+        underlying: str,
+        bucket_days: int,
+        start: date,
+        end: date,
+        *,
+        real_only: bool = False,
     ) -> list[tuple[date, float]]:
+        """The bucket's stored vol by day. ``real_only`` leaves out the days
+        whose chain holds generated quotes."""
         rows = self._lake.con.execute(
-            "SELECT as_of, atm_iv FROM option_iv_history "
+            "SELECT as_of, atm_iv, source FROM option_iv_history "
             "WHERE underlying = ? AND bucket_days = ? AND as_of BETWEEN ? AND ? ORDER BY as_of",
             [underlying, bucket_days, start, end],
         ).fetchall()
-        return [(_day(d), float(v)) for d, v in rows]
+        return [(_day(d), float(v)) for d, v, s in rows if not (real_only and _generated(s))]
 
     def stats(
         self,
@@ -150,14 +165,20 @@ class IvHistoryStore:
         """IV rank and percentile of the last history day on or before
         ``as_of``, over the ``lookback_days`` before it (``None``: no history)."""
         row = self._lake.con.execute(
-            "SELECT MAX(as_of) FROM option_iv_history "
-            "WHERE underlying = ? AND bucket_days = ? AND as_of <= ?",
+            "SELECT as_of, source FROM option_iv_history "
+            "WHERE underlying = ? AND bucket_days = ? AND as_of <= ? ORDER BY as_of DESC LIMIT 1",
             [underlying, bucket_days, as_of],
         ).fetchone()
-        if row is None or row[0] is None:
+        if row is None:
             return None
         day = _day(row[0])
-        series = self.series(underlying, bucket_days, day - timedelta(days=lookback_days - 1), day)
+        series = self.series(
+            underlying,
+            bucket_days,
+            day - timedelta(days=lookback_days - 1),
+            day,
+            real_only=not _generated(row[1]),
+        )
         values = [v for _, v in series]
         current = values[-1]
         rank, percentile = iv_rank_percentile(values, current)

@@ -11495,6 +11495,57 @@ export type IntradayStaleDataSettings = {
 };
 
 /**
+ * IvRankView
+ *
+ * IV rank and IV percentile of the at-the-money vol of one expiry
+ * bucket, from the stored daily history (REQ-ADV-OPTVIEW-7,
+ * REQ-ADV-OPTDATA-10). Point in time: only history days on or before the
+ * chain's day are read.
+ */
+export type IvRankView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Bucket Days
+     */
+    bucket_days: number;
+    /**
+     * Days
+     */
+    days: number;
+    /**
+     * High
+     */
+    high: number;
+    /**
+     * Iv
+     */
+    iv: number;
+    /**
+     * Lookback Days
+     */
+    lookback_days: number;
+    /**
+     * Low
+     */
+    low: number;
+    /**
+     * Min Days
+     */
+    min_days: number;
+    /**
+     * Percentile
+     */
+    percentile?: number | null;
+    /**
+     * Rank
+     */
+    rank?: number | null;
+};
+
+/**
  * Job
  */
 export type Job = {
@@ -16227,6 +16278,10 @@ export type OptionPayoffRequest = {
      */
     long_delta?: number | null;
     /**
+     * Priced On
+     */
+    priced_on?: string | null;
+    /**
      * Short Delta
      */
     short_delta?: number | null;
@@ -16265,6 +16320,10 @@ export type OptionPayoffView = {
      */
     currency?: string | null;
     /**
+     * Dated
+     */
+    dated?: Array<PayoffPointView> | null;
+    /**
      * Legs
      */
     legs: Array<PayoffLegView>;
@@ -16280,6 +16339,10 @@ export type OptionPayoffView = {
      * Points
      */
     points: Array<PayoffPointView>;
+    /**
+     * Priced On
+     */
+    priced_on?: string | null;
     /**
      * Pricing Note
      */
@@ -16301,6 +16364,10 @@ export type OptionPayoffView = {
      * Synthetic
      */
     synthetic: boolean;
+    /**
+     * Today
+     */
+    today?: Array<PayoffPointView> | null;
     /**
      * Trading Days Old
      */
@@ -16448,6 +16515,48 @@ export type OptionUnderlyingView = {
 };
 
 /**
+ * OptionVolatilityView
+ *
+ * At-the-money term structure, one expiry's skew and the expected move
+ * to each expiry (REQ-ADV-OPTVIEW-6). Research only.
+ */
+export type OptionVolatilityView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    iv_rank?: IvRankView | null;
+    /**
+     * Skew
+     */
+    skew: Array<SkewPointView>;
+    /**
+     * Skew Expiry
+     */
+    skew_expiry?: string | null;
+    /**
+     * Spot
+     */
+    spot?: number | null;
+    /**
+     * Synthetic
+     */
+    synthetic: boolean;
+    /**
+     * Term
+     */
+    term: Array<TermPointView>;
+    /**
+     * Underlying
+     */
+    underlying: string;
+};
+
+/**
  * OptionsApprovalUpdate
  */
 export type OptionsApprovalUpdate = {
@@ -16505,7 +16614,6 @@ export type OptionsBacktestRequest = {
  * OptionsBacktestView
  */
 export type OptionsBacktestView = {
-    benchmark?: OptionsBenchmarkView | null;
     /**
      * Cagr
      */
@@ -16542,10 +16650,6 @@ export type OptionsBacktestView = {
      * Final Return
      */
     final_return?: number | null;
-    /**
-     * Lab Run Id
-     */
-    lab_run_id?: string | null;
     /**
      * Max Drawdown
      */
@@ -16589,10 +16693,6 @@ export type OptionsBacktestView = {
      */
     synthetic: boolean;
     /**
-     * Trials
-     */
-    trials?: number | null;
-    /**
      * Underlyings
      */
     underlyings: Array<string>;
@@ -16604,43 +16704,6 @@ export type OptionsBacktestView = {
      * Verdict
      */
     verdict: 'passed' | 'failed' | 'not_run';
-};
-
-/**
- * OptionsBenchmarkView
- *
- * Buy and hold of the underlyings over the same days, from the same
- * starting cash split evenly (REQ-ADV-OPTBT-11).
- */
-export type OptionsBenchmarkView = {
-    /**
-     * Cagr
-     */
-    cagr?: number | null;
-    /**
-     * Currency
-     */
-    currency?: string | null;
-    /**
-     * Equity
-     */
-    equity: Array<EquityPointView>;
-    /**
-     * Final Return
-     */
-    final_return?: number | null;
-    /**
-     * Max Drawdown
-     */
-    max_drawdown?: number | null;
-    /**
-     * Sharpe
-     */
-    sharpe?: number | null;
-    /**
-     * Underlyings
-     */
-    underlyings: Array<string>;
 };
 
 /**
@@ -26622,49 +26685,25 @@ export type SignupsPendingView = {
 };
 
 /**
- * SkillDryRun
- *
- * A skill as the editor holds it, not saved (CHAT-SKILL-14).
+ * SkewPointView
  */
-export type SkillDryRun = {
+export type SkewPointView = {
     /**
-     * Allowedtools
+     * Iv
      */
-    allowedTools?: Array<string> | null;
+    iv: number;
     /**
-     * Conversationid
-     *
-     * Check against this chat's tools and mode.
+     * Log Moneyness
      */
-    conversationId?: string | null;
-};
-
-/**
- * SkillDryRunView
- *
- * The tools a skill would offer in a turn now, and why the others are out.
- */
-export type SkillDryRunView = {
+    log_moneyness: number;
     /**
-     * Anytool
-     *
-     * True when the skill names no tools.
+     * Right
      */
-    anyTool: boolean;
+    right: 'call' | 'put';
     /**
-     * Notoffered
-     *
-     * Tools the skill names that a turn would not offer.
+     * Strike
      */
-    notOffered?: Array<SkillToolOutView>;
-    /**
-     * Offered
-     */
-    offered: Array<ToolRefView>;
-    /**
-     * Researchonly
-     */
-    researchOnly: boolean;
+    strike: number;
 };
 
 /**
@@ -26696,30 +26735,6 @@ export type SkillRefView = {
 };
 
 /**
- * SkillToolOutView
- *
- * A tool the skill names that a turn would not offer, and why.
- */
-export type SkillToolOutView = {
-    /**
-     * Category
-     */
-    category?: string | null;
-    /**
-     * Label
-     */
-    label: string;
-    /**
-     * Reason
-     */
-    reason: 'never' | 'order_tools_off' | 'category_off' | 'research_only' | 'not_available' | 'unknown';
-    /**
-     * Tool
-     */
-    tool: string;
-};
-
-/**
  * SkillVersionView
  */
 export type SkillVersionView = {
@@ -26746,12 +26761,6 @@ export type SkillView = {
      */
     allowedTools?: Array<string> | null;
     /**
-     * Argumenthint
-     *
-     * What to type after the name in the / menu (CHAT-SKILL-8).
-     */
-    argumentHint?: string | null;
-    /**
      * Body
      */
     body?: string | null;
@@ -26772,12 +26781,6 @@ export type SkillView = {
      */
     name: string;
     /**
-     * Owner
-     *
-     * stonks for a built-in, else the owner.
-     */
-    owner?: string;
-    /**
      * Readonly
      */
     readOnly: boolean;
@@ -26785,12 +26788,6 @@ export type SkillView = {
      * Source
      */
     source: 'builtin' | 'user';
-    /**
-     * Steps
-     *
-     * Read tools code runs in order before the model writes (CHAT-SKILL-9).
-     */
-    steps?: Array<string>;
     /**
      * Updatedat
      */
@@ -30201,6 +30198,40 @@ export type TelegramLinkView = {
      * The linked chat's @username.
      */
     username?: string | null;
+};
+
+/**
+ * TermPointView
+ */
+export type TermPointView = {
+    /**
+     * Atm Iv
+     */
+    atm_iv?: number | null;
+    /**
+     * Days
+     */
+    days: number;
+    /**
+     * Expected Move
+     */
+    expected_move?: number | null;
+    /**
+     * Expected Move Pct
+     */
+    expected_move_pct?: number | null;
+    /**
+     * Expiry
+     */
+    expiry: string;
+    /**
+     * Straddle
+     */
+    straddle?: number | null;
+    /**
+     * Strike
+     */
+    strike?: number | null;
 };
 
 /**
@@ -37817,47 +37848,6 @@ export type CreateAssistantSkillResponses = {
 };
 
 export type CreateAssistantSkillResponse = CreateAssistantSkillResponses[keyof CreateAssistantSkillResponses];
-
-export type DryRunAssistantSkillData = {
-    body: SkillDryRun;
-    path?: never;
-    query?: never;
-    url: '/api/assistant/skills/dry-run';
-};
-
-export type DryRunAssistantSkillErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Conflict
-     */
-    409: ProblemDetails;
-    /**
-     * Unprocessable Content
-     */
-    422: ProblemDetails;
-    /**
-     * Service Unavailable
-     */
-    503: ProblemDetails;
-};
-
-export type DryRunAssistantSkillError = DryRunAssistantSkillErrors[keyof DryRunAssistantSkillErrors];
-
-export type DryRunAssistantSkillResponses = {
-    /**
-     * Successful Response
-     */
-    200: SkillDryRunView;
-};
-
-export type DryRunAssistantSkillResponse = DryRunAssistantSkillResponses[keyof DryRunAssistantSkillResponses];
 
 export type ImportAssistantSkillData = {
     body: SkillImport;
@@ -52880,6 +52870,65 @@ export type ListOptionUnderlyingsResponses = {
 
 export type ListOptionUnderlyingsResponse = ListOptionUnderlyingsResponses[keyof ListOptionUnderlyingsResponses];
 
+export type GetOptionVolatilityData = {
+    body?: never;
+    path: {
+        /**
+         * Underlying
+         */
+        underlying: string;
+    };
+    query?: {
+        /**
+         * As Of
+         */
+        as_of?: string | null;
+        /**
+         * Expiry
+         */
+        expiry?: string | null;
+        /**
+         * Lookback Days
+         */
+        lookback_days?: number;
+    };
+    url: '/api/options/volatility/{underlying}';
+};
+
+export type GetOptionVolatilityErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetOptionVolatilityError = GetOptionVolatilityErrors[keyof GetOptionVolatilityErrors];
+
+export type GetOptionVolatilityResponses = {
+    /**
+     * Successful Response
+     */
+    200: OptionVolatilityView;
+};
+
+export type GetOptionVolatilityResponse = GetOptionVolatilityResponses[keyof GetOptionVolatilityResponses];
+
 export type ListOrdersData = {
     body?: never;
     path?: never;
@@ -63867,63 +63916,6 @@ export type ImportIndexHistoryResponses = {
 };
 
 export type ImportIndexHistoryResponse = ImportIndexHistoryResponses[keyof ImportIndexHistoryResponses];
-
-export type DeleteIndexHistoryDayData = {
-    body?: never;
-    path: {
-        /**
-         * Index Id
-         */
-        index_id: string;
-        /**
-         * Day
-         */
-        day: string;
-    };
-    query?: {
-        /**
-         * Reason
-         *
-         * why; kept in the audit log
-         */
-        reason?: string | null;
-    };
-    url: '/api/universes/index-history/{index_id}/{day}';
-};
-
-export type DeleteIndexHistoryDayErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Conflict
-     */
-    409: ProblemDetails;
-    /**
-     * Unprocessable Content
-     */
-    422: ProblemDetails;
-    /**
-     * Service Unavailable
-     */
-    503: ProblemDetails;
-};
-
-export type DeleteIndexHistoryDayError = DeleteIndexHistoryDayErrors[keyof DeleteIndexHistoryDayErrors];
-
-export type DeleteIndexHistoryDayResponses = {
-    /**
-     * Successful Response
-     */
-    200: IndexHistoryView;
-};
-
-export type DeleteIndexHistoryDayResponse = DeleteIndexHistoryDayResponses[keyof DeleteIndexHistoryDayResponses];
 
 export type GetUniverseRefreshResultData = {
     body?: never;

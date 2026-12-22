@@ -30,6 +30,9 @@ machine: ``ci-linux`` for the GitHub runner, ``local-<system>`` for a PC.
   (REQ-QUAL-PERF-6, REQ-QUAL-PERF-9, REQ-OPS-PERF-11, owner decision QUAL11).
   Their time budgets are the owner's home PC's, so a GitHub runner compares
   them with its own baseline only. Memory is never calibrated.
+- ``option_pricing``: p95 seconds to solve one expiry's IV and Greeks
+  (REQ-ADV-OPTPRICE-10) only warns too, past 2 seconds on the home PC
+  (owner decision ADV12).
 
 A case over its limit is measured once more, calibration included, and
 keeps its better time, so one noisy moment on a shared runner does not fail
@@ -180,6 +183,12 @@ def _load_jobs() -> JobsReport:
     return report
 
 
+def _option_pricing() -> float:
+    from tools.benchmark import bench_option_pricing
+
+    return bench_option_pricing(200, samples=20)["p95_seconds"]
+
+
 def _lab() -> float:
     from tools.benchmark import bench_lab
 
@@ -246,6 +255,14 @@ CASES: tuple[Case, ...] = (
         home_budget=True,
     ),
     Case("lab", 1.5, blocks=False, budget=120.0, measure=_lab, home_budget=True),
+    Case(
+        "option_pricing",
+        1.5,
+        blocks=False,
+        budget=2.0,
+        measure=_option_pricing,
+        home_budget=True,
+    ),
     Case("api_idle", 1.2, False, 400.0, lambda: _memory()["idle_mb"], unit="MB"),
     Case("api_lab", 1.2, False, 450.0, lambda: _memory()["with_lab_mb"], unit="MB"),
     Case(

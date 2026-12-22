@@ -3285,7 +3285,7 @@
         "open_world": false,
         "read_only": true
       },
-      "description": "One unit of a structure picked from a stored chain, its legs and\nits profit at expiry over a range of underlying prices, with max\nloss, max gain (null: no bound) and breakevens.",
+      "description": "One unit of a structure picked from a stored chain, its legs and\nits profit at expiry over a range of underlying prices, with max\nloss, max gain (null: no bound) and breakevens. ``today`` is its\nprofit now from the pricing model, ``dated`` the same on\npriced_on.",
       "input_schema": {
         "properties": {
           "as_of": {
@@ -3340,6 +3340,21 @@
             "description": "absolute target delta, e.g. 0.30",
             "title": "Long Delta"
           },
+          "priced_on": {
+            "anyOf": [
+              {
+                "description": "YYYY-MM-DD",
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "also value it on this day before the first leg's expiry",
+            "title": "Priced On"
+          },
           "short_delta": {
             "anyOf": [
               {
@@ -3389,6 +3404,69 @@
         "type": "object"
       },
       "name": "get_option_payoff",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "From a stored chain: the at-the-money implied vol of each expiry\n(the term structure), the move to each expiry the at-the-money\nstraddle prices in, the implied vol by strike of one expiry (the\nskew), and the IV rank and IV percentile of the 30 day at-the-money\nvol over the lookback (null until 20 days of history). Research\nonly.",
+      "input_schema": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "description": "YYYY-MM-DD",
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "the last stored day on or before it; default latest",
+            "title": "As Of"
+          },
+          "expiry": {
+            "anyOf": [
+              {
+                "description": "YYYY-MM-DD",
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "the skew's expiry; default nearest 30 days out",
+            "title": "Expiry"
+          },
+          "lookback_days": {
+            "default": 365,
+            "description": "IV rank lookback in calendar days",
+            "maximum": 1095,
+            "minimum": 30,
+            "title": "Lookback Days",
+            "type": "integer"
+          },
+          "underlying": {
+            "description": "instrument id, e.g. AAPL.US or BTC-USD.CC",
+            "title": "Underlying",
+            "type": "string"
+          }
+        },
+        "required": [
+          "underlying"
+        ],
+        "title": "get_option_volatilityArguments",
+        "type": "object"
+      },
+      "name": "get_option_volatility",
       "needs_confirm": false
     },
     {

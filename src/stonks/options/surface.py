@@ -36,7 +36,7 @@ import numpy as np
 from scipy.stats import norm
 
 if TYPE_CHECKING:  # pragma: no cover
-    from stonks.options.chain import ChainSnapshot
+    from stonks.options.chain import ChainSnapshot, OptionQuote
     from stonks.options.market import PricingMarket
 
 #: Slack of the checks, in total variance and in normalized call price.
@@ -180,19 +180,28 @@ class ArbitrageReport:
         }
 
 
-def surface_from_chain(
-    chain: ChainSnapshot, *, market: PricingMarket | None = None
-) -> VolSurface | None:
-    """The surface of one day's chain from its out-of-the-money quotes, or
-    ``None`` when no quote has an implied vol."""
+@dataclass(frozen=True)
+class OtmQuoteVol:
+    """One out-of-the-money quote's implied vol and where it sits."""
+
+    quote: OptionQuote
+    time: float
+    log_moneyness: float
+    iv: float
+
+
+def otm_vols(chain: ChainSnapshot, *, market: PricingMarket | None = None) -> list[OtmQuoteVol]:
+    """The implied vol of each out-of-the-money quote of ``chain`` (puts
+    below the forward, calls at or above it) that has one. Empty without a
+    spot."""
     from stonks.options.analytics import analyze
     from stonks.options.market import market_or_flat
 
     spot = chain.spot
     if spot is None:
-        return None
+        return []
     pricing = market_or_flat(market)
-    points: list[SurfacePoint] = []
+    out: list[OtmQuoteVol] = []
     for quote in chain:
         contract = quote.contract
         time = contract.year_fraction(chain.as_of)
@@ -206,5 +215,14 @@ def surface_from_chain(
         iv = analyze(quote, spot, market=pricing).iv
         if iv is None:
             continue
-        points.append(SurfacePoint(time, math.log(contract.strike / forward), iv))
+        out.append(OtmQuoteVol(quote, time, math.log(contract.strike / forward), iv))
+    return out
+
+
+def surface_from_chain(
+    chain: ChainSnapshot, *, market: PricingMarket | None = None
+) -> VolSurface | None:
+    """The surface of one day's chain from its out-of-the-money quotes, or
+    ``None`` when no quote has an implied vol."""
+    points = [SurfacePoint(v.time, v.log_moneyness, v.iv) for v in otm_vols(chain, market=market)]
     return VolSurface(points) if points else None
