@@ -61,7 +61,9 @@ class BackfillSettings(BaseModel):
     #: that was running (or paused) when the app stopped comes back as it was.
     auto_start: bool = False
 
-    #: Days the bulk top-up looks back at most.
+    #: Not used any more: the bulk top-up lists every weekday since an
+    #: exchange's first fetched ticker, so a long stop leaves no hole. Kept
+    #: so existing config files still load.
     topup_days: int = Field(default=10, ge=1, le=60)
     #: Tickers a bulk day stores between two stop checks. A bulk day of a big
     #: exchange (EUFUND: 72,000 funds) takes hours ticker by ticker, so it is
@@ -115,7 +117,8 @@ class BackfillSettings(BaseModel):
     # ---- free sources (their own rate limits, not the EODHD budget) ----------
     #: What SEC EDGAR fetches per active US stock (needs
     #: ``[sources.edgar] user_agent``; the phase skips until it is set).
-    edgar_kinds: list[Literal["filings", "insiders"]] = Field(
+    #: ``facts`` adds the statement figures as filed (REQ-LEAD-HIST-8).
+    edgar_kinds: list[Literal["filings", "insiders", "facts"]] = Field(
         default_factory=lambda: ["filings", "insiders"]
     )
     #: Managers (CIKs) whose 13F holdings EDGAR fetches.

@@ -97,6 +97,7 @@ def restore_backup(
     now: datetime | None = None,
     deletions_from: Path | None = None,
     settings: Any | None = None,
+    keep_purged_chats: bool = False,
 ) -> RestoreResult:
     backup = Path(backup)
     _refuse_while_engine_runs(settings, target)
@@ -143,6 +144,7 @@ def restore_backup(
                 data_dir=target.lake.parent,
                 now=now,
                 backup_at=taken,
+                keep_purged_chats=keep_purged_chats,
             )
     except Exception as exc:
         untouched = set(occupied) - {original for original, _ in moved}

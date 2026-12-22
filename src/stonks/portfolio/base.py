@@ -36,14 +36,16 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 import numpy as np
-import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from stonks.core.discovery import import_once, register_into
 from stonks.core.types import AssetClass, Portfolio
+
+if TYPE_CHECKING:  # pragma: no cover
+    import pandas as pd
 
 StrategyId = str
 Ticker = str
@@ -66,6 +68,8 @@ def estimate_betas(
     flat market, get no beta."""
     if returns_history is None or returns_history.empty:
         return {}
+    import pandas as pd  # here, not at import: settings load this module
+
     market = returns_history.mean(axis=1, skipna=True)
     out: dict[Ticker, float] = {}
     for column in returns_history.columns:
