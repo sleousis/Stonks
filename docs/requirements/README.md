@@ -4,7 +4,7 @@ This folder is the one list of what Stonks must do. Each area file holds numbere
 
 Owner correction (2026-12-06): Stonks has **open sign-up**. Anyone who reaches the platform can register an account, and an admin can still create accounts. Every file follows that. Sign-up itself is [acct.md](acct.md) section 15 (REG). The cross-cutting bar for it is [quality.md](quality.md) section 4 (OPEN).
 
-Owner decisions (2026-12-06): the owner answered every open question, recorded in [decisions.md](decisions.md). Stonks is a family install on the owner's home PC, reached over Tailscale, with the owner's EODHD key serving everyone and no per-person quotas or sign-up rate limits.
+Owner decisions (2026-12-06): the owner answered every open question, recorded in [decisions.md](decisions.md). Stonks is a family install on the owner's home PC, reached over Tailscale, with the owner's EODHD key serving everyone and no per-person quotas or sign-up rate limits. Live prices are narrower since 2026-12-22 (LEAD7): only the holder of the key sees them until the vendor agrees in writing.
 
 ## How to read a row
 
