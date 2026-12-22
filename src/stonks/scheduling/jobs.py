@@ -300,8 +300,9 @@ def retrain_body(ctx: RunContext) -> dict[str, Any]:
 
 def verify_body(ctx: RunContext) -> dict[str, Any]:
     """The ``lab_verify`` request (``app.lab_verify.VerifyRequest``): alert
-    on a move, plus ``params.targets`` and ``tolerance``."""
-    body: dict[str, Any] = {"alert": True}
+    on a move and take the missing kept snapshots (REQ-LAB-REPRO-9), plus
+    ``params.targets`` and ``tolerance``."""
+    body: dict[str, Any] = {"alert": True, "take_missing_snapshots": True}
     if ctx.params.get("targets"):
         body["targets"] = [str(v) for v in ctx.params["targets"]]
     if ctx.params.get("tolerance") is not None:

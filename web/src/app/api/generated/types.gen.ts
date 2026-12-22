@@ -13012,6 +13012,12 @@ export type LedgerRunDetail = {
      */
     budget: number | null;
     /**
+     * Data Read At
+     *
+     * When the run read its data (REQ-UX-RESIL-7): a rerun on restated data is a different result. Null for a run that recorded no manifest.
+     */
+    data_read_at?: string | null;
+    /**
      * End
      */
     end?: string | null;
@@ -13051,6 +13057,12 @@ export type LedgerRunDetail = {
      * Interval
      */
     interval?: string | null;
+    /**
+     * Last Verified At
+     *
+     * When verify last checked this run; null if never.
+     */
+    last_verified_at?: string | null;
     /**
      * N Failed
      *
@@ -13109,6 +13121,12 @@ export type LedgerRunDetail = {
      * Seed
      */
     seed: number | null;
+    /**
+     * Stale
+     *
+     * The last verify found the score moved or the data under it changed (REQ-LAB-STATE-3). Show it with last_verified_at.
+     */
+    stale?: boolean;
     /**
      * Start
      */
@@ -13180,6 +13198,12 @@ export type LedgerRunView = {
      */
     budget: number | null;
     /**
+     * Data Read At
+     *
+     * When the run read its data (REQ-UX-RESIL-7): a rerun on restated data is a different result. Null for a run that recorded no manifest.
+     */
+    data_read_at?: string | null;
+    /**
      * End
      */
     end?: string | null;
@@ -13211,6 +13235,12 @@ export type LedgerRunView = {
      * Interval
      */
     interval?: string | null;
+    /**
+     * Last Verified At
+     *
+     * When verify last checked this run; null if never.
+     */
+    last_verified_at?: string | null;
     /**
      * N Failed
      *
@@ -13247,6 +13277,12 @@ export type LedgerRunView = {
      * Seed
      */
     seed: number | null;
+    /**
+     * Stale
+     *
+     * The last verify found the score moved or the data under it changed (REQ-LAB-STATE-3). Show it with last_verified_at.
+     */
+    stale?: boolean;
     /**
      * Start
      */
@@ -32535,6 +32571,33 @@ export type VapidKeyView = {
 };
 
 /**
+ * VerifyCheckView
+ *
+ * One stored check of one result (REQ-LAB-REPRO-7).
+ */
+export type VerifyCheckView = {
+    /**
+     * Checked At
+     */
+    checked_at: string;
+    /**
+     * Id
+     */
+    id: number;
+    report: VerifyReportView;
+};
+
+/**
+ * VerifyChecksView
+ */
+export type VerifyChecksView = {
+    /**
+     * Checks
+     */
+    checks: Array<VerifyCheckView>;
+};
+
+/**
  * VerifyReportView
  */
 export type VerifyReportView = {
@@ -32550,6 +32613,18 @@ export type VerifyReportView = {
      * Code Changed
      */
     code_changed: boolean | null;
+    /**
+     * Code From
+     */
+    code_from?: string | null;
+    /**
+     * Code Note
+     */
+    code_note?: string | null;
+    /**
+     * Code To
+     */
+    code_to?: string | null;
     /**
      * Config Changed
      */
@@ -32599,6 +32674,14 @@ export type VerifyReportView = {
      */
     score_delta: number | null;
     /**
+     * Snapshot
+     */
+    snapshot?: string | null;
+    /**
+     * Stale
+     */
+    stale?: boolean;
+    /**
      * Stored Score
      */
     stored_score: number | null;
@@ -32610,6 +32693,14 @@ export type VerifyReportView = {
      * Tolerance
      */
     tolerance: number;
+    /**
+     * Universe Changed
+     */
+    universe_changed?: boolean | null;
+    /**
+     * Universe Changed Tickers
+     */
+    universe_changed_tickers?: Array<string>;
 };
 
 /**
@@ -32620,6 +32711,14 @@ export type VerifyRequest = {
      * Alert
      */
     alert?: boolean;
+    /**
+     * On Snapshot
+     */
+    on_snapshot?: boolean;
+    /**
+     * Take Missing Snapshots
+     */
+    take_missing_snapshots?: boolean;
     /**
      * Targets
      */
@@ -32642,6 +32741,10 @@ export type VerifyResultView = {
      * Checked
      */
     checked: number;
+    /**
+     * Checked At
+     */
+    checked_at?: string | null;
     /**
      * Moved
      */
@@ -49946,6 +50049,58 @@ export type StartLabVerifyResponses = {
 };
 
 export type StartLabVerifyResponse = StartLabVerifyResponses[keyof StartLabVerifyResponses];
+
+export type ListLabVerifyChecksData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Target
+         *
+         * only checks of this run or strategy
+         */
+        target?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/lab/verify/checks';
+};
+
+export type ListLabVerifyChecksErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListLabVerifyChecksError = ListLabVerifyChecksErrors[keyof ListLabVerifyChecksErrors];
+
+export type ListLabVerifyChecksResponses = {
+    /**
+     * Successful Response
+     */
+    200: VerifyChecksView;
+};
+
+export type ListLabVerifyChecksResponse = ListLabVerifyChecksResponses[keyof ListLabVerifyChecksResponses];
 
 export type GetLabVerifyResultData = {
     body?: never;

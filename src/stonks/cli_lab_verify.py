@@ -46,6 +46,11 @@ def register(app: typer.Typer) -> None:
             None, "--tolerance", min=0.0, help="allowed score drift (\\[lab.verify] tolerance)"
         ),
         alert: bool = typer.Option(False, "--alert", help="raise an operator alert on a move"),
+        snapshot: bool = typer.Option(
+            False,
+            "--snapshot",
+            help="rescore strategies on their kept lake snapshot, not today's lake",
+        ),
         as_json: bool = typer.Option(False, "--json", help="print the result as JSON"),
     ) -> None:
         """Rerun lab results from their stored manifests and report drift."""
@@ -55,7 +60,12 @@ def register(app: typer.Typer) -> None:
         console = Console()
         try:
             result = _service().verify(
-                VerifyRequest(targets=list(targets or []), tolerance=tolerance, alert=alert)
+                VerifyRequest(
+                    targets=list(targets or []),
+                    tolerance=tolerance,
+                    alert=alert,
+                    on_snapshot=snapshot,
+                )
             )
         except AppError as exc:
             console.print(f"[red]{exc}[/red]")
@@ -64,6 +74,10 @@ def register(app: typer.Typer) -> None:
             typer.echo(json.dumps(result.model_dump(mode="json"), indent=2))
         else:
             for r in result.reports:
+                if r.code_note:  # said first, the rerun still ran (REQ-LAB-REPRO-10)
+                    console.print(f"[yellow]{r.code_note}[/yellow]")
+                if r.snapshot:
+                    console.print(f"on the snapshot kept at promotion ({r.snapshot})")
                 verdict = "[red]MOVED[/red]" if r.moved else "[green]same[/green]"
                 console.print(
                     f"{r.target} ({r.kind}, {r.objective or '-'}): {verdict}  "
@@ -80,8 +94,9 @@ def register(app: typer.Typer) -> None:
                     console.print(f"  statements restated for: {shown}")
                 if r.config_changed:
                     console.print("  the config changed since the run")
-                if r.code_changed:
-                    console.print("  the code changed since the run")
+                if r.universe_changed:
+                    shown = ", ".join(r.universe_changed_tickers[:10])
+                    console.print(f"  the universe's membership changed since the run: {shown}")
                 if r.restored_since_run:
                     console.print(f"  data restored from {r.restored_since_run} since the run")
                 if r.run_on_restored_lake:

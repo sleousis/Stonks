@@ -448,6 +448,9 @@ class Services:
             else default_strategy_sources()
         )
         strategies = StrategyService(context, catalog)
+        lab_verify = LabVerifyService(context, runner, objectives=lab_objectives())
+        # a strategy that turns active gets its kept lake snapshot (REQ-LAB-REPRO-9)
+        strategies.on_active.append(lab_verify.snapshot_after_promotion)
         orders = OrdersService(context)
         manual_orders = ManualOrdersService(context)
         lab = LabService(context, strategies, runner)
@@ -475,7 +478,7 @@ class Services:
             portfolio_access=PortfolioAccessService(context),
             strategies=strategies,
             model_versions=ModelVersionService(context, runner),
-            lab_verify=LabVerifyService(context, runner, objectives=lab_objectives()),
+            lab_verify=lab_verify,
             market=market,
             indices=IndexService(context, runner),
             orders=orders,

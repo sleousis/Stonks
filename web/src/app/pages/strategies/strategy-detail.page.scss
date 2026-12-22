@@ -500,3 +500,10 @@ blockquote {
 .trial-note {
   margin-bottom: var(--space-3);
 }
+
+// The lab run behind it, and a rerun of it on today's data (REQ-LAB-REPRO-7).
+.lab-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
