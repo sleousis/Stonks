@@ -6,7 +6,14 @@ done is one unit: one bulk call for the whole exchange, stored for the
 tickers fetched on or before that day. There is no look-back limit: a
 day never listed would stay a hole for good, because a series whose
 first and last bars are stored counts as covered. Listing is cheap and
-idempotent, so days already done cost nothing."""
+idempotent, so days already done cost nothing.
+
+Each bulk day is fetched with the weekday before it (the overlap), unless
+this run already fetched that day for the exchange today. The vendor
+sends ``adj_close`` on the basis of the day of the fetch, so the
+pipeline's drift check compares the overlap with the stored bar and,
+after a split or dividend since the last fetch, scales the older bars
+onto the new basis (BE-09). A series never mixes two bases."""
 
 from __future__ import annotations
 
@@ -31,6 +38,18 @@ def _split(key: str) -> tuple[str, date]:
     return exchange, date.fromisoformat(day)
 
 
+def _weekday_before(day: date) -> date:
+    before = day - timedelta(days=1)
+    while before.weekday() >= 5:
+        before -= timedelta(days=1)
+    return before
+
+
+def _row_day(row: Any, default: date) -> date:
+    value = getattr(row, "date", None)
+    return value if isinstance(value, date) else default
+
+
 class DailyTopupPhase(BackfillPhase):
     phase_id = "daily_topup"
     order = 21
@@ -41,9 +60,15 @@ class DailyTopupPhase(BackfillPhase):
         #: ticker -> the day its daily history was fetched, read when the
         #: phase lists its units (each run, after the daily phase)
         self._done: dict[str, date] | None = None
+        #: (exchange, bulk day) -> the UTC day this run fetched it. Its
+        #: rows are on today's basis, so the next day needs no overlap.
+        self._fetched: dict[tuple[str, date], date] = {}
 
     def list_units(self, ctx: BackfillContext) -> Iterable[UnitSpec]:
         self._done = ctx.state.done_since("daily")
+        # the phase object outlives a run (and may meet another lake), so
+        # what an earlier run fetched never spares an overlap
+        self._fetched = {}
         first_done: dict[str, date] = {}
         for ticker, day in self._done.items():
             exchange = exchange_of(ticker)
@@ -58,11 +83,27 @@ class DailyTopupPhase(BackfillPhase):
                 day += timedelta(days=1)
 
     def estimate(self, unit: Unit) -> int:
-        return 100
+        return 200  # the day and, at most, its overlap
 
     def fetch(self, ctx: BackfillContext, unit: Unit) -> list[Any]:
+        """The bulk day, plus the weekday before it when this run has not
+        fetched that one today (the overlap the drift check needs)."""
         exchange, day = _split(unit.key)
-        return ctx.source.fetch_bulk_eod(exchange, day)
+        before = _weekday_before(day)
+        overlap = self._fetched.get((exchange, before)) != ctx.today
+        # marked before the call: the next day's fetch may start while this
+        # one runs, and is stored after it. A failed day is fetched again
+        # later with its own overlap, which brings both onto one basis.
+        self._fetched[(exchange, day)] = ctx.today
+        try:
+            rows = list(ctx.source.fetch_bulk_eod(exchange, day))
+            if overlap:
+                more = ctx.source.fetch_bulk_eod(exchange, before)
+                rows.extend(r for r in more if _row_day(r, before) < day)
+        except BaseException:
+            self._fetched.pop((exchange, day), None)
+            raise
+        return rows
 
     def write(
         self, ctx: BackfillContext, fetched: Sequence[tuple[Unit, Any]]
@@ -97,7 +138,7 @@ class DailyTopupPhase(BackfillPhase):
         config = ctx.make_pipeline(ReplaySource(ctx.source.source_id, {})).quality_config
         if config.stale_bulk_share is None:
             return None
-        rows = [r for rs in by_ticker.values() for r in rs if getattr(r, "date", day) == day]
+        rows = [r for rs in by_ticker.values() for r in rs if _row_day(r, day) == day]
         frame = pd.DataFrame({"ticker": [r.ticker for r in rows], "close": [r.close for r in rows]})
         previous = previous_closes(ctx.lake, sorted(by_ticker), day)
         flag = stale_bulk_day(_split(unit.key)[0], day, frame, previous, config)
@@ -132,7 +173,9 @@ class DailyTopupPhase(BackfillPhase):
                 return Outcome(rows=rows, finished=False, cursor=tickers[start - 1], gave_way=True)
             chunk = tickers[start : start + size]
             replay = ReplaySource(ctx.source.source_id, {t: by_ticker[t] for t in chunk})
-            result = ctx.make_pipeline(replay).run_prices(chunk, since=day, until=day)
+            # the overlap day comes first, so the drift check sees it
+            since = min((_row_day(r, day) for t in chunk for r in by_ticker[t]), default=day)
+            result = ctx.make_pipeline(replay).run_prices(chunk, since=since, until=day)
             rows += result.tickers_ok
             failed += result.tickers_failed
             stored += len(chunk)
