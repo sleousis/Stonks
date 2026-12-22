@@ -10,6 +10,7 @@ from fastapi import APIRouter, Path, Query
 
 from stonks.api.deps import PrincipalDep, ServicesDep
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.alert_triggers import AlertTriggerService, AlertTriggerView
 
@@ -37,3 +38,7 @@ def get_alert_trigger(
     rule, the close it was decided at and the latest close, each with its
     day. 404 for another person's alert."""
     return AlertTriggerService(services.context).get(principal, ref, ticker=ticker)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Response
 
 from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.backfill_job import (
@@ -132,16 +133,22 @@ def get_backfill_status(services: ServicesDep) -> BackfillStatusView:
 @router.post(
     "/backfill/start",
     response_model=BackfillStatusView,
+    status_code=202,
     operation_id="startBackfill",
     dependencies=needs(Permission.OPERATIONS_RUN),
 )
 def start_backfill(
-    body: BackfillStartBody, services: ServicesDep, principal: PrincipalDep
+    body: BackfillStartBody, services: ServicesDep, principal: PrincipalDep, response: Response
 ) -> BackfillStatusView:
     """Start the full backfill inside the app (needs ``[ingest.backfill]
     run_in_app``). It resumes where the last run stopped. Audited with the
-    ``reason``. 409 while the lake's disk is too full."""
-    return services.backfill.start(body.request(), actor=principal.scope.actor, reason=body.reason)
+    ``reason``. 409 while the lake's disk is too full. 202: it runs in the
+    background, and ``Location`` names its status (REQ-API-JOBS-2)."""
+    status = services.backfill.start(
+        body.request(), actor=principal.scope.actor, reason=body.reason
+    )
+    response.headers["Location"] = "/api/ingest/backfill/status"
+    return status
 
 
 @router.post(
@@ -199,3 +206,7 @@ def retry_backfill(
     attempts. A running backfill gets to them by itself, else they wait for
     the next run. Audited with the ``reason``."""
     return services.backfill.retry(body.phases, actor=principal.scope.actor, reason=body.reason)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

@@ -6,7 +6,13 @@ import copy
 import json
 from typing import Any
 
-from tools.openapi_diff import breaking_changes, main, owner_note
+from tools.openapi_diff import (
+    breaking_changes,
+    main,
+    new_enum_values,
+    owner_note,
+    unlisted_values,
+)
 
 
 def _spec() -> dict[str, Any]:
@@ -146,3 +152,44 @@ def test_main_fails_without_a_note_and_passes_with_one(tmp_path, capsys):
     assert main(args) == 0
     same = ["--old", str(old), "--new", str(old), "--changelog", str(log)]
     assert main(same) == 0
+
+
+# ---- REQ-API-CONTRACT-9: new enum values are announced ----------------------------
+
+
+def _with_status(values: list[str]) -> dict[str, Any]:
+    spec = _spec()
+    spec["components"]["schemas"]["Order"]["properties"]["status"] = {
+        "anyOf": [{"type": "string", "enum": values}, {"type": "null"}]
+    }
+    return spec
+
+
+def test_a_new_response_enum_value_is_found_but_not_breaking():
+    old, new = _with_status(["filled"]), _with_status(["filled", "parked"])
+    assert breaking_changes(old, new) == []
+    assert [str(v) for v in new_enum_values(old, new)] == ["Order.status: new value `parked`"]
+    assert new_enum_values(new, old) == []
+
+
+def test_main_fails_until_the_changelog_names_each_new_value(tmp_path, capsys):
+    old, new = tmp_path / "old.json", tmp_path / "new.json"
+    old.write_text(json.dumps(_with_status(["filled"])), encoding="utf-8")
+    new.write_text(json.dumps(_with_status(["filled", "parked"])), encoding="utf-8")
+    log = tmp_path / "CHANGELOG.md"
+    log.write_text("## [Unreleased]\n\n### Fixed\n\n- y\n", encoding="utf-8")
+    args = ["--old", str(old), "--new", str(new), "--changelog", str(log)]
+    assert main(args) == 1
+    assert "`parked`" in capsys.readouterr().out
+    log.write_text(
+        "## [Unreleased]\n\n### New API values\n\n- Order `status`: `parked`.\n\n## [1.0.0]\n",
+        encoding="utf-8",
+    )
+    assert main(args) == 0
+    assert (
+        unlisted_values(
+            log.read_text("utf-8"),
+            new_enum_values(_with_status(["filled"]), _with_status(["filled", "parked", "held"])),
+        )[0].value
+        == "held"
+    )

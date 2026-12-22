@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep, SignedInDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import bounded
 from stonks.app.operations import HealthReportView
@@ -141,3 +142,10 @@ def run_price_check(body: PriceCheckRunBody, services: ServicesDep) -> PriceChec
     systematic gap opens the global operational halt. Skips while
     ``[production.price_check] enabled = false``."""
     return services.price_checks.run(body.as_of)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (
+    Mount(report_router),
+    Mount(router, "public"),
+)

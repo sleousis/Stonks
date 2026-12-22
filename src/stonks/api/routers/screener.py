@@ -10,6 +10,7 @@ from fastapi import APIRouter, Path, Response
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.routers.universes import guard_trading_universe
 from stonks.api.safe_json import SafeJSONRoute
@@ -170,3 +171,7 @@ def save_as_universe(
     lab sees who passed on each day. Snapshot mode stores today's matches."""
     guard_trading_universe(services, principal, body.universe_id)
     return services.screener.to_universe(principal, body)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

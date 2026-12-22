@@ -13,6 +13,7 @@ from stonks.api.deps import (
     require_permission,
 )
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import bounded
 from stonks.app.leaderboard import LeaderboardService, LeaderboardView, SortKey, TearSheetView
@@ -275,3 +276,7 @@ def mark_reviewed(
     return services.strategies.mark_reviewed(
         strategy_id, actor=principal.actor, notes=notes, principal=principal
     )
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

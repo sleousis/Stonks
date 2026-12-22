@@ -10,6 +10,7 @@ from fastapi import APIRouter, Path
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.cash_flows import (
     CashFlowCreate,
@@ -79,3 +80,7 @@ def reverse_cash_flow(
     """Correct a deposit or withdrawal recorded by mistake. The first entry
     stays, and a linked entry of today takes its money back out (or in)."""
     return _service(services).reverse(principal, portfolio_id, flow_id, body)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

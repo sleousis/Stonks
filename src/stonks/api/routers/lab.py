@@ -4,6 +4,7 @@ from fastapi import APIRouter, Response
 
 from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job
@@ -226,3 +227,7 @@ def get_lockbox(services: ServicesDep) -> LockboxView:
         start=lockbox.start(),
         openings=lockbox.openings(),
     )
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

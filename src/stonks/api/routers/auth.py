@@ -39,6 +39,7 @@ from stonks.api.deps import (
     session_token,
 )
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
+from stonks.api.mounts import Mount
 from stonks.api.routers.access_requests import AccessRequestView, access_request_view
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.errors import ValidationError
@@ -1543,3 +1544,10 @@ def reset_user_mfa(
     the next login."""
     auth.reset_mfa(principal, user_id, ip=client_ip(request))
     return Response(status_code=204)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (
+    Mount(router, "token"),
+    Mount(public_router, "public"),
+)

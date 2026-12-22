@@ -12,6 +12,7 @@ from fastapi import APIRouter, Path
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.manual_orders import (
     ManualOrderChange,
@@ -122,3 +123,7 @@ def cancel_order(
 ) -> OrderCancelResult:
     """Cancel one working order of your portfolio, yours or a strategy's."""
     return services.manual_orders.cancel(principal, client_id, body)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

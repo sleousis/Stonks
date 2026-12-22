@@ -11,6 +11,8 @@ from fastapi import APIRouter, Path
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.etag import PreconditionsDep
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.system_settings import (
     SystemSettingChange,
@@ -54,10 +56,11 @@ def list_system_settings(services: ServicesDep, principal: PrincipalDep) -> Syst
     dependencies=needs(Permission.SETTINGS_READ),
 )
 def get_system_setting(
-    key: SettingKey, services: ServicesDep, principal: PrincipalDep
+    key: SettingKey, services: ServicesDep, principal: PrincipalDep, tags: PreconditionsDep
 ) -> SystemSettingView:
-    """One editable setting (404 for a key that is not editable)."""
-    return _service(services).get(principal, key)
+    """One editable setting (404 for a key that is not editable), with its
+    ``ETag`` for ``If-Match`` on a change (REQ-API-WRITE-3)."""
+    return tags.tag(_service(services).get(principal, key))
 
 
 @router.put(
@@ -67,12 +70,18 @@ def get_system_setting(
     dependencies=needs(Permission.SETTINGS_MANAGE),
 )
 def change_system_setting(
-    key: SettingKey, body: SystemSettingChange, services: ServicesDep, principal: PrincipalDep
+    key: SettingKey,
+    body: SystemSettingChange,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    tags: PreconditionsDep,
 ) -> SystemSettingView:
     """Change one setting. The value is validated like the TOML config (422
     when it would not load), stored with an audit row, and used from the
-    next run on (``applies``). Needs a fresh second factor."""
-    return _service(services).change(principal, key, body)
+    next run on (``applies``). Needs a fresh second factor. 412 when
+    ``If-Match`` names an older version."""
+    tags.check(lambda: _service(services).get(principal, key))
+    return tags.tag(_service(services).change(principal, key, body))
 
 
 @router.post(
@@ -86,3 +95,7 @@ def reset_system_setting(
 ) -> SystemSettingView:
     """Drop the override, so the TOML value applies again. Audited."""
     return _service(services).reset(principal, key, body)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

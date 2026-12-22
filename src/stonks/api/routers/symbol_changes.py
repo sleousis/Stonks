@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Request
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, client_ip, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.symbol_changes import (
@@ -80,3 +81,7 @@ def remove_symbol_change(
     """Remove a stored row with a reason; audited as ``symbol_change.removed``.
     Bundled rows live in code and are a 404 here."""
     return changes.remove(principal, body, ip=client_ip(request))
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

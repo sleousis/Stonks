@@ -20,6 +20,8 @@ from stonks.api.deps import (
     needs,
 )
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.etag import PreconditionsDep
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.errors import ValidationError
 from stonks.app.pagination import Page, page_of
@@ -70,10 +72,13 @@ def _csv(body: str, name: str) -> Response:
 
 
 @router.get("/settings", response_model=TaxSettingsView, operation_id="getTaxSettings")
-def get_tax_settings(services: ServicesDep, portfolio_id: PortfolioIdDep) -> TaxSettingsView:
+def get_tax_settings(
+    services: ServicesDep, portfolio_id: PortfolioIdDep, tags: PreconditionsDep
+) -> TaxSettingsView:
     """Base currency, jurisdiction, lot method and wash sale switch of one
-    of your portfolios (defaults when never set)."""
-    return _service(services).settings(portfolio_id)
+    of your portfolios (defaults when never set), with their ``ETag`` for
+    ``If-Match`` on a change (REQ-API-WRITE-3)."""
+    return tags.tag(_service(services).settings(portfolio_id))
 
 
 @router.put(
@@ -88,9 +93,14 @@ def update_tax_settings(
     portfolio_id: PortfolioIdDep,
     body: TaxSettingsUpdate,
     request: Request,
+    tags: PreconditionsDep,
 ) -> TaxSettingsView:
-    """Change the fields you send. Audited."""
-    return _service(services).update_settings(principal, portfolio_id, body, ip=client_ip(request))
+    """Change the fields you send. Audited. 412 when ``If-Match`` names an
+    older version."""
+    tags.check(lambda: _service(services).settings(portfolio_id))
+    return tags.tag(
+        _service(services).update_settings(principal, portfolio_id, body, ip=client_ip(request))
+    )
 
 
 @router.get("/lots/picks", response_model=Page[LotPickView], operation_id="listTaxLotPicks")
@@ -277,3 +287,10 @@ def get_fx_rate(
         rate=fx.rate(b, q, on),
         data_as_of=fx.last_day(on),
     )
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (
+    Mount(router),
+    Mount(fx_router),
+)

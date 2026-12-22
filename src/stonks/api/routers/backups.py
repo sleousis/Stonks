@@ -17,6 +17,7 @@ from stonks.api.deps import (
     require_permission,
 )
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.backups import (
@@ -128,3 +129,7 @@ def get_restore_result(
 ) -> RestoreResultView:
     """Where a succeeded restore job put the data (409 until it has succeeded)."""
     return services.jobs.typed_result(job_id, RESTORE_JOB, RestoreResultView, principal)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

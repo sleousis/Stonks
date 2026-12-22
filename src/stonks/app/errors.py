@@ -63,6 +63,15 @@ class NeedsJobError(ConflictError):
     code = "needs_job"
 
 
+class PreconditionFailedError(AppError):
+    """A write sent ``If-Match`` with a tag that is no longer current: the
+    record changed since the client read it (HTTP 412, REQ-API-WRITE-3)."""
+
+    title = "Precondition failed"
+    code = "precondition_failed"
+    http_status = 412
+
+
 class ConfigurationError(AppError):
     """A required setting (API key, token, ...) is missing."""
 

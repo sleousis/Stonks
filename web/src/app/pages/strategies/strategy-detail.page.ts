@@ -46,7 +46,7 @@ import {
   LIFECYCLE,
   type LifecycleAction,
   STATUS_MEANING,
-  STATUS_WORDS,
+  statusWord,
 } from '../../shared/governance-labels';
 import { neededReports, testLabel } from '../../shared/lab-results/survival-tests';
 import { formatMetric, metricLabel } from '../../shared/metrics';
@@ -95,6 +95,7 @@ import {
   utcTime,
 } from './strategy-format';
 import { curveSeries, curveSummary, resultTiles } from './tearsheet-data';
+import { openWord } from '../../core/http/open-enum';
 
 /**
  * The strategy page's tabs (F27): one place to judge a strategy.
@@ -271,7 +272,7 @@ export function detailStandfirst(
   figures: StrategyFigures | null = null,
 ): string {
   const head = kind ? `${kind}.` : '';
-  if (!perf || figures?.unavailable) return `${head} ${t(STATUS_MEANING[status])}`.trim();
+  if (!perf || figures?.unavailable) return `${head} ${openWord(STATUS_MEANING, status)}`.trim();
   const early = earlyWords(figures);
   if (early) return `${head} ${t('{day} on trial.', { day: early })}`.trim();
   const label =
@@ -630,7 +631,7 @@ export class StrategyDetailPage {
   protected readonly description = computed(() => {
     const s = this.detail();
     if (!s) return t('Verdict, trial results and how to follow it.');
-    if (!this.sheetValue()) return `${this.kindName()}. ${t(STATUS_WORDS[s.status])}.`;
+    if (!this.sheetValue()) return `${this.kindName()}. ${statusWord(s.status)}.`;
     return detailStandfirst(this.kindName(), s.status, this.performance(), this.figures());
   });
   protected readonly quitWords = computed(() => quitLimitWords(this.detail()?.quit_rule));
@@ -638,11 +639,11 @@ export class StrategyDetailPage {
   protected readonly tierWords = computed(() => tierWords(this.detail()?.review));
   protected readonly statusWord = computed(() => {
     const s = this.detail();
-    return s ? t(STATUS_WORDS[s.status]) : '';
+    return s ? statusWord(s.status) : '';
   });
   protected readonly meaning = computed(() => {
     const s = this.detail();
-    return s ? t(STATUS_MEANING[s.status]) : '';
+    return s ? openWord(STATUS_MEANING, s.status) : '';
   });
 
   /** Any trader may approve: it starts nobody else's trading (S10). */

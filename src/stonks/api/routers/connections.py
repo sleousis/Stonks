@@ -15,6 +15,7 @@ from fastapi import APIRouter, Query
 
 from stonks.api.deps import PageDep, ScopeDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.connections import (
     BrokerAccountView,
@@ -155,3 +156,7 @@ def sync_connection(connection_id: str, services: ServicesDep, scope: ScopeDep) 
     """Sync now (read-only at the provider). A provider failure is a 200
     with ``status = "error"``; the connection records it and backs off."""
     return services.connections.sync(scope, connection_id)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

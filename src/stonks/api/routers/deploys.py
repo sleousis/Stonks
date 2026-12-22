@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.backups import BACKUP_JOB, PREPARE_JOB, VerifyView
 from stonks.app.deploys import (
@@ -274,3 +275,10 @@ def verify_deploy_backup(job_id: str, services: ServicesDep, principal: Principa
     if job.kind != BACKUP_JOB or not backup_id:
         raise ValidationError(f"{job_id} is not a finished backup job")
     return services.backups.confirm(str(backup_id), actor=principal.actor)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (
+    Mount(router),
+    Mount(agent_router),
+)

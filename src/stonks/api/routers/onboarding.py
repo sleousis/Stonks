@@ -9,6 +9,7 @@ from fastapi import APIRouter, Path
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.onboarding import (
     OnboardingService,
@@ -79,3 +80,7 @@ def get_system_checklist(services: ServicesDep, principal: PrincipalDep) -> Syst
     """Admins: is the install ready? A data source key, a first data load,
     a backup on disk and a running scheduler."""
     return _service(services).system(principal)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)
