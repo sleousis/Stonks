@@ -484,7 +484,7 @@ Rule: `stonks.autodeploy` imports only the standard library, `httpx` and `pydant
 | `tests/unit/` and `tests/integration/` for the above (the CD-60 scenarios of section 12.9), `tests/e2e/` one journey for the Deploys view and one for Restart | |
 | `docs/operations.md` (restart section), `docs/backfill.md` (restart note), `docs/principles.md` (P49 enforcement line), `docs/api/*` (generated) | |
 
-Integration (the orchestrator, not a lane): `docs/requirements/ops.md` statuses, the requirements index, this file.
+Integration (the orchestrator, not a lane): `docs/requirements/ops.md` statuses, this file.
 
 Merge order: lane A's contract, then lane B's drain (deployable on its own: the owner's restarts become safe at once), then lane A's deployer and lane B's console, then the cutover in the Ship phase.
 

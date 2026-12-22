@@ -768,6 +768,8 @@ class AssistantChatService(
         view = conversation_view(
             conv, running=running, waiting_card=waiting, pending_orders=pending
         )
+        if conv.skill_id:  # CHAT-SKILL-12: a deleted skill shows as deleted
+            view = view.model_copy(update={"skill": self.skill_ref(conv.owner_id, conv.skill_id)})
         if conv.portfolio_id:
             view = view.model_copy(
                 update={"portfolio": self._portfolio_ref(conv.owner_id, conv.portfolio_id)}
@@ -1751,6 +1753,8 @@ class AssistantChatService(
         attachments = self.attachments
 
         def offered(infos: dict[str, Any], state: TurnState) -> dict[str, Any]:
+            # a skill narrows the tools, never widens them; after external
+            # text only reads stay (CHAT-SAFE-5)
             return catalog.turn_offer(
                 infos,
                 names=catalog.offered(conv_now().tool_categories, order_tools=gate.order_tools),
@@ -1829,6 +1833,7 @@ class AssistantChatService(
                 research_only=conv.research_only or conv.mode == "research",
                 allowed_tools=self.store.allowed_tools(conv.id),
                 portfolio_id=pinned,
+                skill_steps=skill.steps if skill is not None else (),
                 resume=plan.extra.get("resume"),
                 continue_text=plan.extra.get("continue_text"),
                 notes=tuple(plan.extra.get("notes", ())),
@@ -1850,6 +1855,7 @@ class AssistantChatService(
             images_for=images_for,
             suggest=suggest,
             write_check=write_check,
+            skill_loader=self.skill_loader(principal.user_id),
             confirm_details=confirm_details,
         )
         return turn, bridge.aclose

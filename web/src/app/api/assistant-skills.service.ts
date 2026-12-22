@@ -1,11 +1,12 @@
 import { Injectable } from '@angular/core';
 
 import { ApiError } from '../core/http/api-error';
-import type { Skill, SkillSummary, SkillWrite } from '../pages/assistant/shell/models';
+import type { Skill, SkillDryRun, SkillSummary, SkillWrite } from '../pages/assistant/shell/models';
 import { unwrap } from './api-call';
 import {
   createAssistantSkill,
   deleteAssistantSkill,
+  dryRunAssistantSkill,
   exportAssistantSkill,
   getAssistantSkill,
   importAssistantSkill,
@@ -22,7 +23,7 @@ export function toSkill(v: SkillView): Skill {
     name: v.name,
     description: v.description,
     builtin: v.source === 'builtin' || v.readOnly,
-    argumentHint: null,
+    argumentHint: v.argumentHint ?? null,
     body: v.body ?? '',
     tools: v.allowedTools ?? null,
     version: v.version,
@@ -118,6 +119,29 @@ export class AssistantSkillsService {
   /** Import a SKILL.md; a 422 carries the reason in its message (C-SKILL-14). */
   async import(text: string): Promise<Skill> {
     return toSkill(await unwrap(importAssistantSkill({ body: { text } })));
+  }
+
+  /** The tools a skill would offer in a turn now; nothing is saved (CHAT-SKILL-14). */
+  async dryRun(
+    tools: readonly string[] | null,
+    conversationId: string | null,
+  ): Promise<SkillDryRun> {
+    const v = await unwrap(
+      dryRunAssistantSkill({
+        body: { allowedTools: tools ? [...tools] : null, conversationId },
+      }),
+    );
+    return {
+      offered: v.offered.map((x) => ({ tool: x.tool, label: x.label })),
+      notOffered: (v.notOffered ?? []).map((x) => ({
+        tool: x.tool,
+        label: x.label,
+        reason: x.reason,
+        category: x.category ?? null,
+      })),
+      anyTool: v.anyTool,
+      researchOnly: v.researchOnly,
+    };
   }
 
   async export(id: string): Promise<string> {
