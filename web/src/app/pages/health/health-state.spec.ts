@@ -15,6 +15,7 @@ import {
   schedulerCheck,
   weekdaysBetween,
   plainDetail,
+  reportAge,
   splitChecks,
   worstLevel,
 } from './health-state';
@@ -476,5 +477,62 @@ describe('data checks', () => {
     expect(plainDetail(stalled)).toBe('Running, but nothing was stored for 95 minutes.');
     expect(checkTitle('lake_open')).toBe('Market data file');
     expect(degradedTitle('lake')).toBe('Market data file');
+  });
+});
+
+describe('a fresh install (REQ-OPS-HLT-17)', () => {
+  const noData: HealthCheckView = {
+    name: 'freshness:AAPL.US',
+    ok: false,
+    warning: true,
+    detail:
+      'no data yet: run the first data update (Data > Updates in the console, or stonks ingest prices)',
+  };
+
+  it('is not red: the ticker has not run yet', () => {
+    expect(checkLevel(noData)).toBe('good');
+    expect(checkState(noData)).toBe('not_run');
+    expect(checkPill(noData)).toEqual({ label: 'No data yet', tone: 'neutral' });
+  });
+
+  it('says the next step', () => {
+    expect(plainDetail(noData)).toBe('No data yet. Next step: run the first data update.');
+  });
+
+  it('marks the freshness row as no data yet', () => {
+    const { freshness } = splitChecks([noData]);
+    expect(freshness[0].noData).toBe(true);
+  });
+});
+
+describe('the clock check (REQ-OPS-DEP-22)', () => {
+  it('has a title and a meaning', () => {
+    expect(checkTitle('clock')).toBe('Server clock');
+    expect(checkMeaning('clock')).toContain('time server');
+  });
+});
+
+describe('reportAge (REQ-OPS-HLT-18)', () => {
+  const at = '2026-12-18T12:00:00Z';
+  const now = Date.parse(at);
+
+  it('is fresh within 10 minutes', () => {
+    expect(reportAge(at, now + 9 * 60_000, false).stale).toBe(false);
+  });
+
+  it('is stale after 10 minutes', () => {
+    const age = reportAge(at, now + 11 * 60_000, false);
+    expect(age.stale).toBe(true);
+    expect(age.reason).toBe('old');
+  });
+
+  it('is stale when the server cannot be reached', () => {
+    const age = reportAge(at, now + 60_000, true);
+    expect(age.stale).toBe(true);
+    expect(age.reason).toBe('unreachable');
+  });
+
+  it('is stale with no report and no server', () => {
+    expect(reportAge(null, now, true)).toEqual({ stale: true, reason: 'unreachable' });
   });
 });

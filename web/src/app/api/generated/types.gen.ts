@@ -9991,6 +9991,10 @@ export type HealthCheckView = {
  */
 export type HealthConfig = {
     /**
+     * Clock Server
+     */
+    clock_server?: string;
+    /**
      * Delivery Waiting Minutes
      */
     delivery_waiting_minutes?: number;
@@ -10022,6 +10026,10 @@ export type HealthConfig = {
      * Max Bar Age Days
      */
     max_bar_age_days?: number;
+    /**
+     * Max Clock Skew Seconds
+     */
+    max_clock_skew_seconds?: number;
     /**
      * Max Data Job Age Days
      */
@@ -32725,6 +32733,12 @@ export type VersionView = {
      * Built At
      */
     built_at?: string | null;
+    /**
+     * Data Folder
+     *
+     * The folder that holds the market data file. Admins only (REQ-OPS-DEP-19), null for everyone else.
+     */
+    data_folder?: string | null;
     /**
      * Pr
      */

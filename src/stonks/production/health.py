@@ -35,6 +35,10 @@ Checks:
   backfill moves, and how old each scheduled data job's last success is
   (:mod:`stonks.production.data_checks`). Neither opens the halt.
 
+- ``clock`` (with settings and ``clock_server``): the server clock is at
+  most ``max_clock_skew_seconds`` off a time server (REQ-OPS-DEP-22). A
+  server that does not answer is a warning. Never opens the halt.
+
 - ``key_locations`` (with settings): the owner recorded where the keys are
   kept and confirmed it within ``key_location_confirm_days``
   (REQ-OPS-ABS-4, :mod:`stonks.production.key_locations`). Always a warning.
@@ -66,6 +70,7 @@ from stonks.ingest.redact import format_exception
 from stonks.logging import get_logger
 from stonks.notify import Notification, Notifier
 from stonks.notify.events import MAX_NAMED, name_some
+from stonks.ops.clock_check import TimeSource
 from stonks.store.bars import prices_relation
 from stonks.store.ingest_runs import owner_gone
 from stonks.store.lake import DuckDBLake
@@ -118,9 +123,11 @@ def check_health(
     *,
     settings: Any | None = None,
     lake_problem: str | None = None,
+    time_source: TimeSource | None = None,
 ) -> HealthReport:
-    """Every check. With ``settings`` it also checks the local backup, and
-    the off-machine backup when ``[backup.offsite]`` is on. ``lake`` is
+    """Every check. With ``settings`` it also checks the local backup, the
+    off-machine backup when ``[backup.offsite]`` is on, and the server
+    clock against ``time_source`` (default: ``clock_server``). ``lake`` is
     ``None`` when it cannot be opened, and ``lake_problem`` says why."""
     from stonks.production import data_checks
 
@@ -129,7 +136,9 @@ def check_health(
         lake_problem = lake_problem or "the lake could not be opened"
     checks: list[HealthCheck] = [data_checks.lake_open_check(lake_problem)]
     if lake is not None:
-        checks.extend(_guard("freshness", lambda: _freshness(lake, universe, config, now)))
+        checks.extend(
+            _guard("freshness", lambda: _freshness(lake, universe, config, now, state=state))
+        )
     checks.extend(_guard("stuck_ticks", lambda: [_stuck_ticks(state, config, now)]))
     if lake is not None:
         checks.extend(_guard("stuck_ingest_runs", lambda: [_stuck_ingest(lake, config, now)]))
@@ -162,6 +171,8 @@ def check_health(
         checks.extend(_guard("offsite_backup", lambda: [offsite_backup_check(settings, now)]))
     if settings is not None:
         checks.extend(_guard("key_locations", lambda: [_key_locations(state, config, now)]))
+    if settings is not None and config.clock_server:
+        checks.extend(_guard("clock", lambda: [clock_health(config, time_source)]))
     report = HealthReport(checks=checks, checked_at=now)
     _log.info(
         "health.checked",
@@ -198,6 +209,34 @@ def _ops_checks(
     return checks
 
 
+#: The runbook for each check, by the part of its name before ``:``
+#: (REQ-OPS-HLT-12). A check not listed gets :data:`GENERAL_RUNBOOK`.
+RUNBOOKS: dict[str, str] = {
+    "freshness": "docs/runbooks/data-stale.md",
+    "ingest_failures": "docs/runbooks/data-stale.md",
+    "stuck_ingest_runs": "docs/runbooks/data-stale.md",
+    "data_job": "docs/runbooks/data-stale.md",
+    "backfill_stalled": "docs/runbooks/data-stale.md",
+    "price_check": "docs/runbooks/data-stale.md",
+    "price_gap": "docs/runbooks/data-stale.md",
+    "vendor_budget": "docs/runbooks/data-stale.md",
+    "stuck_ticks": "docs/runbooks/tick-failed.md",
+    "disk_space": "docs/runbooks/disk-full.md",
+    "broker": "docs/runbooks/broker-outage.md",
+    "local_backup": "docs/runbooks/restore.md",
+    "offsite_backup": "docs/runbooks/restore.md",
+    "risk_halts": "docs/runbooks/kill-switch-drill.md",
+    "deploys": "docs/runbooks/deploy-failed.md",
+}
+#: Every other check: the scheduler, the clock, notifications, the lake.
+GENERAL_RUNBOOK = "docs/runbooks/health-check-failed.md"
+
+
+def runbook_for(check: str) -> str:
+    """The runbook an alert links for ``check`` (REQ-OPS-HLT-12)."""
+    return RUNBOOKS.get(check.split(":", 1)[0], GENERAL_RUNBOOK)
+
+
 def _failures_text(failures: Sequence[HealthCheck]) -> str:
     """The first failing checks with their detail, and a count of the rest."""
     text = "; ".join(f"{c.name}: {c.detail}" for c in failures[:MAX_NAMED])
@@ -205,13 +244,32 @@ def _failures_text(failures: Sequence[HealthCheck]) -> str:
     return f"{text}; and {more} more" if more > 0 else text
 
 
+def _stops_trading(failures: Sequence[HealthCheck]) -> bool:
+    """Whether these failures open the global operational halt."""
+    from stonks.production.halts import OPERATIONAL_CHECKS
+
+    return any(c.name.split(":", 1)[0] in OPERATIONAL_CHECKS for c in failures)
+
+
 def notify_unhealthy(report: HealthReport, notifier: Notifier, *, reminder: bool = False) -> None:
+    """What broke, what the system already did and the runbook for each
+    failing check (REQ-OPS-HLT-12)."""
     if report.healthy:
         return
     failed = [c.name for c in report.failures]
+    stopped = _stops_trading(report.failures)
+    runbooks = list(dict.fromkeys(runbook_for(name) for name in failed))
+    done = (
+        "Trading is stopped for everyone until the checks pass (operational halt)."
+        if stopped
+        else "Trading goes on: nothing was stopped."
+    )
+    message = f"{_failures_text(report.failures)}. {done} Runbook: {', '.join(runbooks)}"
     fields: dict[str, Any] = {
         "failed_checks": failed,
         "checked_at": report.checked_at.isoformat(),
+        "trading_stopped": stopped,
+        "runbooks": runbooks,
     }
     if reminder:
         fields["reminder"] = True
@@ -219,7 +277,7 @@ def notify_unhealthy(report: HealthReport, notifier: Notifier, *, reminder: bool
         Notification(
             level="error",
             title="stonks health check failed",
-            message=_failures_text(report.failures),
+            message=message,
             fields=fields,
         )
     )
@@ -355,6 +413,30 @@ def offsite_backup_check(settings: Any, now: datetime) -> HealthCheck:
     )
 
 
+def clock_health(config: HealthConfig, source: TimeSource | None = None) -> HealthCheck:
+    """``clock``: how far the server clock is off a trusted time server
+    (REQ-OPS-DEP-22). Past ``max_clock_skew_seconds`` it fails, and a time
+    server that does not answer is a warning. Never opens the halt."""
+    from stonks.ops.clock_check import read_clock
+
+    reading = read_clock(config.clock_server, source=source)
+    limit = config.max_clock_skew_seconds
+    if reading.offset is None:
+        return HealthCheck(
+            name="clock",
+            ok=False,
+            warning=True,
+            detail=f"not checked: {reading.problem}",
+            alert_key="unknown",
+        )
+    off = abs(reading.offset)
+    side = "ahead of" if reading.offset > 0 else "behind"
+    detail = f"{off:.1f} s {side} the time server (limit {limit:g} s)"
+    if off <= limit:
+        return HealthCheck(name="clock", ok=True, detail=detail)
+    return HealthCheck(name="clock", ok=False, detail=detail, alert_key="skewed")
+
+
 def _key_locations(state: SqliteState, config: HealthConfig, now: datetime) -> HealthCheck:
     from stonks.production.key_locations import key_locations_check
 
@@ -431,9 +513,39 @@ def _guard(name: str, fn: Callable[[], list[HealthCheck]]) -> list[HealthCheck]:
         ]
 
 
+#: A ticker's freshness on a fresh install: what to do first (REQ-OPS-HLT-17).
+NO_DATA_YET = (
+    "no data yet: run the first data update (Data > Updates in the console,"
+    " or stonks ingest prices)"
+)
+
+
+def _fresh_install(lake: DuckDBLake, state: SqliteState | None) -> bool:
+    """No trading run ever happened here, no data update ever stored a
+    price, and the lake holds no bar at all. Asked only when none of the
+    checked tickers has a bar."""
+    if state is None or state.sql("SELECT 1 AS x FROM tick_runs LIMIT 1"):
+        return False
+    loaded = lake.sql("SELECT 1 AS x FROM ingest_runs WHERE tickers_ok > 0 LIMIT 1")
+    if len(loaded):
+        return False
+    try:
+        return len(lake.sql("SELECT 1 AS x FROM bars LIMIT 1")) == 0
+    except Exception:  # a Parquet lake with no file yet has no bars view
+        return True
+
+
 def _freshness(
-    lake: DuckDBLake, universe: Sequence[str], config: HealthConfig, now: datetime
+    lake: DuckDBLake,
+    universe: Sequence[str],
+    config: HealthConfig,
+    now: datetime,
+    *,
+    state: SqliteState | None = None,
 ) -> list[HealthCheck]:
+    """One check per ticker. On a fresh install (the lake has no bar and no
+    trading run ever happened) each is a warning that names the first step,
+    so the page is not a wall of red and no halt opens (REQ-OPS-HLT-17)."""
     if not universe:
         return []
     df = lake.sql(
@@ -445,6 +557,11 @@ def _freshness(
         ticker: _as_date(day) for ticker, day in zip(df["ticker"], df["latest"], strict=True)
     }
     today = now.astimezone(UTC).date()
+    if not latest and _fresh_install(lake, state):
+        return [
+            HealthCheck(name=f"freshness:{t}", ok=False, warning=True, detail=NO_DATA_YET)
+            for t in universe
+        ]
     checks = []
     for ticker in universe:
         name = f"freshness:{ticker}"
