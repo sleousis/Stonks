@@ -141,12 +141,13 @@ def test_a_one_time_secret_is_never_kept_for_a_repeat(app, settings, auth, admin
     codes = post("/api/auth/recovery-codes", "codes-1")
     for r in (made, again, token, codes):
         assert r.is_success, r.text
-        assert r.headers["Cache-Control"] == "no-store"
 
     kept = _kept_answers(settings)
     for secret in (link, again.json()["link"], token.json()["token"]):
         assert secret.split("#t=")[-1] not in kept
     assert not any(code in kept for code in codes.json()["recovery_codes"])
+    for r in (made, again, token, codes):
+        assert r.headers["Cache-Control"] == "no-store"
 
     repeat = post("/api/auth/tokens", "token-1", {"name": "t", "scopes": ["read"]})
     assert repeat.status_code == 409 and repeat.json()["code"] == "conflict"
