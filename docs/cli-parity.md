@@ -182,6 +182,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `PUT /api/assistant/presence` | - |
 | `POST /api/assistant/research` | - |
 | `POST /api/assistant/skills` | - |
+| `POST /api/assistant/skills/dry-run` | - |
 | `POST /api/assistant/skills/import` | - |
 | `DELETE /api/assistant/skills/{skill_id}` | - |
 | `PUT /api/assistant/skills/{skill_id}` | - |
