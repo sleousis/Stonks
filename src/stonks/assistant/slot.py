@@ -11,7 +11,8 @@ model makes the server unload one and load the other, which takes about
   first-out queue (CHAT-MODEL-25). Turns on the loaded model run side by
   side; a switch waits until the running turns end, so it never cuts
   another person's answer (CHAT-MODEL-9). Scheduled work (briefings, the
-  research loop) never starts a switch while a person waits (CHAT-MODEL-28).
+  research loop) never starts a switch while a person waits (CHAT-MODEL-28),
+  and its calls wait while a person's call runs or waits (CHAT-FAIL-10).
 - A switch is a record with an id and the time of each phase (waiting,
   unloading, loading, warming, then ready, failed, cancelled or
   interrupted), stored in ``assistant_model_switches`` and published to
@@ -206,6 +207,7 @@ class ModelSlot:
         *,
         server_factory: ServerFactory | None = None,
         free_ram: Callable[[], int | None] = free_ram_bytes,
+        free_gpu: Callable[[], int | None] | None = None,
         gpu_used: Callable[[], int | None] | None = None,
         notify: Notify | None = None,
         monotonic: Callable[[], float] = time.monotonic,
@@ -215,6 +217,8 @@ class ModelSlot:
         self._store = store
         self._server_factory: ServerFactory = server_factory or _ollama_server
         self._free_ram = free_ram
+        #: Bytes of GPU memory free now (CHAT-MODEL-16); None: never asked.
+        self._free_gpu = free_gpu
         #: MiB of GPU memory in use (CHAT-FAIL-22); None: never asked.
         self._gpu_used = gpu_used
         self._notify = notify
@@ -652,6 +656,12 @@ class ModelSlot:
             + 60.0
         )
 
+    def loaded_model(self) -> str | None:
+        """The model the server holds now, as the slot last read it, or None
+        when nothing is loaded or the slot does not know yet."""
+        with self._lock:
+            return self._loaded if self._known else None
+
     def estimate(self, model: str) -> float | None:
         """Median of the last loads of ``model``, None with too few (CHAT-MODEL-4)."""
         with self._lock:
@@ -952,6 +962,17 @@ class ModelSlot:
                     self._refreshing = True
                     loop.create_task(self._refresh_then_pump())
                     break
+                if entry.kind == "background":
+                    waiting = any(e.interactive for e in list(self._queue)[1:])
+                    if waiting and id(entry) not in moved:
+                        # a person's call goes first (CHAT-FAIL-10, CHAT-MODEL-28)
+                        self._queue.popleft()
+                        last = max(i for i, e in enumerate(self._queue) if e.interactive)
+                        self._queue.insert(last + 1, entry)
+                        moved.add(id(entry))
+                        continue
+                    if waiting or any(t.interactive for t in self._leases.values()):
+                        break  # scheduled work waits while a person's call runs
                 if entry.model == "":  # unload everything
                     needs = not (self._known and self._loaded is None)
                 else:
@@ -963,17 +984,6 @@ class ModelSlot:
                         self._end(entry.switch, "ready")
                     else:
                         self._grant(entry)
-                    continue
-                if (
-                    entry.kind == "background"
-                    and id(entry) not in moved
-                    and any(e.interactive for e in list(self._queue)[1:])
-                ):
-                    # scheduled work never starts a switch while a person waits
-                    self._queue.popleft()
-                    last = max(i for i, e in enumerate(self._queue) if e.interactive)
-                    self._queue.insert(last + 1, entry)
-                    moved.add(id(entry))
                     continue
                 if self._leases:
                     break  # the switch waits for the running turns (CHAT-MODEL-9)
@@ -1392,18 +1402,35 @@ class ModelSlot:
                 return
             size = found.size
             # 5. memory (CHAT-MODEL-16): never unload for a load that cannot fit
-            free = self._free_ram() if self._check_memory() else None
+            check = self._check_memory()
+            free = self._free_ram() if check else None
+            gpu = await self._gpu_after_unload(target, s.probe_timeout_seconds) if check else None
             need = size + int(s.memory_margin_gb * _GB)
             if free is not None and size and free < need:
+                detail = f"free {free / _GB:.1f} GB, needs {need / _GB:.1f} GB"
+                if gpu is not None:
+                    detail += f", GPU free after the unload {gpu / _GB:.1f} GB"
                 self._fail(
                     entry,
                     rec,
                     "low_memory",
                     f"Not enough free memory on the server to load {label}. "
                     "Try again in a few minutes",
-                    f"free {free / _GB:.1f} GB, needs {need / _GB:.1f} GB",
+                    detail,
                 )
                 return
+            if gpu is not None and size > gpu:
+                # it loads, partly on the processor: say so before it starts
+                _log.info(
+                    "assistant.model_spills_to_cpu",
+                    model=target,
+                    size_gb=round(size / _GB, 1),
+                    gpu_free_gb=round(gpu / _GB, 1),
+                )
+                rec.notice = (
+                    f"{label} does not fit in the free GPU memory, "
+                    "so part of it runs on the processor and answers more slowly"
+                )
         # 6. what is loaded now. Ollama answers /api/ps only once a load
         # another client started (a warm-up) ends: wait for it like our own
         # load, within the load bound, before calling the server stuck (P49)
@@ -1626,6 +1653,23 @@ class ModelSlot:
                 self._publish({"type": "switch", "switch": self.view(rec)})
 
         loop.call_later(threshold, again)
+
+    async def _gpu_after_unload(self, target: str, bound: float) -> int | None:
+        """GPU memory free once the other models are unloaded: free now plus
+        what they hold on the GPU, or None when no reading came in time."""
+        reader = self._free_gpu
+        if reader is None:
+            return None
+        try:
+            free = await asyncio.wait_for(asyncio.to_thread(reader), max(bound, 3.0))
+        except Exception as exc:  # no reading never blocks a switch (P49)
+            _log.info("assistant.gpu_reading_failed", error=type(exc).__name__)
+            return None
+        if free is None:
+            return None
+        with self._lock:
+            held = sum(m.size_vram for n, m in self._placement.items() if n != target)
+        return free + held
 
     def _check_memory(self) -> bool:
         mode = self._settings().memory_check

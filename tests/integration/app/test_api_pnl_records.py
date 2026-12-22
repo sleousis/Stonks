@@ -20,6 +20,7 @@ def test_pnl_carries_as_of_stale_costs_and_corrections(client, settings):
     assert body["as_of"] == "2026-03-20"
     assert body["stale"] is True  # March is long gone
     assert body["day_change"]["stale"] is True
+    assert body["live"] is False  # the PAPER or LIVE stamp of the chat's P&L card (CHAT-GENUI-7)
     costs = body["costs"]
     assert set(costs) == {"market", "fees", "financing", "slippage", "total"}
     [fix] = body["corrections"]
@@ -39,6 +40,7 @@ def test_shadow_pnl_carries_as_of_and_stale(client, settings):
     body = client.get(f"/api/shadow/strategies/{sid}/pnl", headers=AUTH).json()
     assert body["as_of"] == "2026-03-20"
     assert body["stale"] is True
+    assert body["live"] is None  # a shadow book is never money
 
 
 def test_construction_of_the_seeded_book(client):

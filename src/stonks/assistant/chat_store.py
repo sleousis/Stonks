@@ -625,6 +625,7 @@ class ChatStore:
         skill_id: str | None = None,
         skill_version: int | None = None,
         catalog_version: str | None = None,
+        prefs_version: int | None = None,
     ) -> str:
         tid = f"trn_{secrets.token_hex(8)}"
         try:
@@ -632,8 +633,8 @@ class ChatStore:
                 state.execute(
                     "INSERT INTO assistant_turns (id, conversation_id, owner_id, model,"
                     " prompt_version, status, started_at, kind, user_message_id, parent_turn_id,"
-                    " thinking, skill_id, skill_version, catalog_version)"
-                    " VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?)",
+                    " thinking, skill_id, skill_version, catalog_version, prefs_version)"
+                    " VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     [
                         tid,
                         conversation_id,
@@ -648,11 +649,37 @@ class ChatStore:
                         skill_id,
                         skill_version,
                         catalog_version,
+                        prefs_version,
                     ],
                 )
         except sqlite3.IntegrityError as exc:
             raise TurnBusy(owner_id) from exc
         return tid
+
+    def attachment_hashes(self, attachment_ids: Sequence[str]) -> list[str]:
+        """The SHA-256 of each attachment, in order (gone ones left out)."""
+        ids = [str(i) for i in attachment_ids]
+        if not ids:
+            return []
+        marks = ", ".join("?" * len(ids))
+        with self._open() as state:
+            rows = state.sql(
+                f"SELECT id, sha256 FROM assistant_attachments WHERE id IN ({marks})", ids
+            )
+        by_id = {r["id"]: r["sha256"] for r in rows}
+        return [by_id[i] for i in ids if by_id.get(i)]
+
+    def queue_depth(self) -> int:
+        """Messages waiting in any chat's queue (CHAT-OBS-4)."""
+        with self._open() as state:
+            rows = state.sql("SELECT COUNT(*) AS n FROM assistant_queue WHERE state = 'queued'")
+        return int(rows[0]["n"]) if rows else 0
+
+    def update_turn_model(self, turn_id: str, model: str) -> None:
+        """The model that really answered, when a model asked for one turn
+        was not installed and the chat's own answered (CHAT-MSG-9)."""
+        with self._open() as state:
+            state.execute("UPDATE assistant_turns SET model = ? WHERE id = ?", [model, turn_id])
 
     def finish_turn(
         self,
@@ -1017,6 +1044,16 @@ class ChatStore:
         with self._open() as state:
             rows = state.sql("SELECT * FROM assistant_interrupts WHERE id = ?", [interrupt_id])
         return _interrupt(rows[0]) if rows else None
+
+    def pending_drafts(self, conversation_id: str) -> int:
+        """Suggested orders from this chat still waiting in Approvals (CHAT-LIST-8)."""
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT COUNT(*) FROM order_drafts WHERE conversation_id = ?"
+                " AND status IN ('pending', 'needs_recheck')",
+                [conversation_id],
+            )
+        return int(rows[0][0]) if rows else 0
 
     def open_interrupts(self, conversation_id: str) -> list[InterruptRow]:
         with self._open() as state:
@@ -1396,6 +1433,40 @@ class ChatStore:
                     current["time_zone"],
                     now_iso(),
                 ],
+            )
+
+    def cards(self, message_id: int) -> list[dict[str, Any]]:
+        """The suggested-order cards kept on a message."""
+        with self._open() as state:
+            row = state.sql("SELECT meta_json FROM assistant_messages WHERE id = ?", [message_id])
+        if not row:
+            return []
+        cards = json.loads(row[0]["meta_json"] or "{}").get("suggestedOrders")
+        return [c for c in cards if isinstance(c, dict)] if isinstance(cards, list) else []
+
+    def add_card(
+        self, message_id: int, card: dict[str, Any], *, replaced: tuple[str, str, str]
+    ) -> None:
+        """Keep a re-checked draft's new card on the message, after the old
+        one, which keeps its status and names its replacement (CHAT-GENUI-10)."""
+        old_id, old_status, new_id = replaced
+        with self._open() as state, state.transaction():
+            row = state.sql("SELECT meta_json FROM assistant_messages WHERE id = ?", [message_id])
+            if not row:
+                return
+            meta = dict(json.loads(row[0]["meta_json"] or "{}"))
+            cards = meta.get("suggestedOrders")
+            kept = [c for c in cards if isinstance(c, dict)] if isinstance(cards, list) else []
+            kept = [
+                {**c, "status": old_status, "replacedBy": new_id}
+                if c.get("draftId") == old_id
+                else c
+                for c in kept
+                if c.get("draftId") != card.get("draftId")
+            ]
+            meta["suggestedOrders"] = [*kept, card]
+            state.execute(
+                "UPDATE assistant_messages SET meta_json = ? WHERE id = ?", [_j(meta), message_id]
             )
 
     def set_card_status(self, message_id: int, draft_id: str, status: str) -> None:

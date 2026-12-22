@@ -5,6 +5,7 @@
  */
 
 import { msg, t } from '../../../core/i18n/translate';
+import { activeFormat } from '../../../core/format/format';
 
 const rules = new Intl.PluralRules('en-GB');
 
@@ -13,7 +14,7 @@ const rules = new Intl.PluralRules('en-GB');
  * catalogue texts with an {n} for the count (REQ-QUAL-I18N-9).
  */
 export function plural(n: number, one: string, other: string): string {
-  return t(rules.select(n) === 'one' ? one : other, { n: n.toLocaleString('en-GB') });
+  return t(rules.select(n) === 'one' ? one : other, { n: n.toLocaleString(activeFormat().locale) });
 }
 
 const EN = {
@@ -178,9 +179,11 @@ const EN = {
   'C-TOOL-11': (thing: string, subject: string) =>
     subject ? t('No {thing} for {subject}.', { thing, subject }) : t('No {thing}.', { thing }),
   'C-TOOL-12': (n: number) =>
-    t('Trimmed: the model saw the first {n} characters.', { n: n.toLocaleString('en-GB') }),
+    t('Trimmed: the model saw the first {n} characters.', {
+      n: n.toLocaleString(activeFormat().locale),
+    }),
   'C-TOOL-13': (shown: number, n: number) =>
-    t('Showing {shown} of {n}', { shown, n: n.toLocaleString('en-GB') }),
+    t('Showing {shown} of {n}', { shown, n: n.toLocaleString(activeFormat().locale) }),
   'C-TOOL-14': msg('No longer exists'),
   'C-TOOL-15': msg('Changes in this turn'),
   'C-TOOL-16': msg('Done.'),
@@ -216,7 +219,7 @@ const EN = {
       day,
       count: plural(n, msg('{n} session'), msg('{n} sessions')),
     }),
-  'C-GRND-7': msg('Most figures here are not checked against Stonks data.'),
+  'C-GRND-7': msg('Most numbers here are not checked against Stonks data.'),
   'C-GRND-8': msg('Not done: no tool ran.'),
   'C-GRND-9': msg('Not from Stonks data.'),
   'C-GRND-10': (oldest: string, newest: string) =>
@@ -228,6 +231,18 @@ const EN = {
     t('Broker data as of {time}, last sync {age}.', { time, age }),
   'C-GRND-14': msg('From model memory, not checked'),
   'C-GRND-15': (reason: string) => t('Data quality issue: {reason}', { reason }),
+  'C-GRND-16': (date: string) => t('As known on {date}.', { date }),
+  'C-GRND-17': msg('Compute it'),
+  'C-GRND-18': (figure: string) =>
+    t('Compute {figure} from Stonks data with the compute tool.', { figure }),
+  'C-GRND-19': (date: string) =>
+    t(
+      "Part of this test is before the model's training cutoff ({date}). The model may remember those prices, so it is not clean evidence.",
+      { date },
+    ),
+  'C-GRND-20': msg('See why'),
+  'C-GRND-21': (time: string, age: string) =>
+    t('Broker sync failed. Broker data as of {time}, last sync {age}.', { time, age }),
   'C-GRND-forecast': msg('Model forecast'),
   'C-GRND-backtest': msg('Backtest, not a promise'),
 
@@ -240,7 +255,7 @@ const EN = {
         })
       : t('Uses about {calls}. {left} left today.', {
           calls: plural(n, msg('{n} EODHD call'), msg('{n} EODHD calls')),
-          left: m.toLocaleString('en-GB'),
+          left: m.toLocaleString(activeFormat().locale),
         }),
   'C-CONF-4': (n: number, duration: string) =>
     t(
@@ -366,6 +381,7 @@ const EN = {
 
   // Feedback
   'C-FB-1': msg('What was wrong? (optional)'),
+  'C-OFF-READ': msg('Offline. This works again when the connection returns.'),
   'C-FB-1-share': msg('Share this chat for review'),
 
   // Announcements (status region, CHAT-A11Y-5)

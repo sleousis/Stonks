@@ -25,12 +25,12 @@ function fmt(
 }
 
 /** "14:02" in the person's zone (CHAT-MSG-7, CHAT-A11Y-12). */
-export function shortTime(ms: number, timeZone = personZone(), locale = 'en-GB'): string {
+export function shortTime(ms: number, timeZone = personZone(), locale = wordsLocale()): string {
   return fmt(ms, { hour: '2-digit', minute: '2-digit', hour12: false }, timeZone, locale);
 }
 
 /** "Fri 5 Dec 2026, 14:02" for hover, focus and tap. */
-export function fullDate(ms: number, timeZone = personZone(), locale = 'en-GB'): string {
+export function fullDate(ms: number, timeZone = personZone(), locale = wordsLocale()): string {
   return fmt(
     ms,
     {
@@ -51,7 +51,7 @@ export function fullDate(ms: number, timeZone = personZone(), locale = 'en-GB'):
 export function dayMonth(
   ms: number,
   timeZone = personZone(),
-  locale = 'en-GB',
+  locale = wordsLocale(),
   withTime = false,
 ): string {
   return fmt(
@@ -127,9 +127,11 @@ export function dayKey(ms: number, timeZone = personZone()): string {
 export class MessageTime {
   readonly at = input.required<number>();
   readonly timeZone = input(personZone());
-  readonly locale = input('en-GB');
+  /** Unset: the person's own locale, from their account format (CHAT-A11Y-12). */
+  readonly locale = input<string | null>(null);
   protected readonly open = signal(false);
-  protected readonly short = computed(() => shortTime(this.at(), this.timeZone(), this.locale()));
-  protected readonly full = computed(() => fullDate(this.at(), this.timeZone(), this.locale()));
+  private readonly loc = computed(() => this.locale() ?? wordsLocale());
+  protected readonly short = computed(() => shortTime(this.at(), this.timeZone(), this.loc()));
+  protected readonly full = computed(() => fullDate(this.at(), this.timeZone(), this.loc()));
   protected readonly iso = computed(() => (this.at() ? new Date(this.at()).toISOString() : ''));
 }

@@ -22,6 +22,7 @@ NO_NOTE_NEEDED = {
     "pages/home/portfolio-card.ts": "a read-only token without the paper scope, worded in place",
     "pages/home/setup-card.ts": "the setup guide, only for people who can follow it",
     "pages/insights/insights.page.ts": "the admins' totals section, not an action",
+    "pages/journal/journal-calendar.ts": "the read-only day note inside it carries the note",
     "pages/notifications/notification-feed.ts": "every role may mark its own feed read",
     "pages/options/options.page.ts": "two wordings of the empty state, one says an admin loads it",
     "pages/orders/ticks.page.ts": "a jump link to the runner, which carries the note",

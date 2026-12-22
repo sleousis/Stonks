@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 from datetime import date
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -72,6 +72,17 @@ def _default_models() -> list[AssistantModelSpec]:
             supports_vision=True,
             cutoff=None,  # Qwen states no official cutoff
             hint="Lighter on the GPU and writes faster once it starts",
+        ),
+        AssistantModelSpec(
+            id="qwen4",
+            label="Qwen4 35B-A3B",
+            # Strata's Compact pack, a mixture of experts model
+            # (docs/operations.md#strata); Ollama does not serve it
+            model="qwen4-35b-a3b-compact",
+            supports_thinking=True,
+            supports_vision=False,  # Strata can read pictures with --vision on
+            cutoff=None,  # Qwen states no official cutoff
+            hint="Mixture of experts on Strata, best with thinking on",
         ),
     ]
 
@@ -329,6 +340,9 @@ class AssistantConfig(BaseModel):
     connect_timeout_seconds: float = Field(default=3.0, gt=0, le=60)
     first_byte_timeout_seconds: float = Field(default=90.0, gt=0, le=900)
     idle_timeout_seconds: float = Field(default=30.0, gt=0, le=600)
+    #: Slow mode (CHAT-FAIL-19): with the model partly or wholly on the
+    #: processor, the idle timeout between chunks is this many times longer.
+    slow_mode_idle_factor: float = Field(default=3.0, ge=1, le=20)
     #: One turn ends within this, from its first token (CHAT-FAIL-1).
     turn_deadline_seconds: float = Field(default=300.0, gt=0, le=3600)
     tool_timeout_seconds: float = Field(default=30.0, gt=0, le=3600)
@@ -343,8 +357,9 @@ class AssistantConfig(BaseModel):
     vision: Capability = "auto"
     tools: Capability = "auto"
     thinking: Capability = "auto"
-    #: Older Ollama servers parse tool calls of new models badly.
-    min_ollama_version: str = "0.12.6"
+    #: Older Ollama servers parse tool calls of new models badly (CHAT-PERF-7):
+    #: 0.32.1 carries the Qwen3.5 (0.17.6) and Gemma 4 tool-call fixes.
+    min_ollama_version: str = "0.32.1"
     #: Messages waiting per conversation.
     queue_cap: int = Field(default=10, ge=1, le=100)
     #: Event streams one person may hold open.
@@ -451,6 +466,11 @@ class AssistantConfig(BaseModel):
             return min(32768, self.max_tokens + self.reasoning_budget)
         return self.max_tokens
 
+    def reserve_tokens(self, thinking: bool) -> int:
+        """Context kept free for the model's reply (CHAT-MEM-2): the answer's
+        room plus, with thinking on, the reasoning budget (CHAT-PERF-5)."""
+        return self.max_tokens + (self.reasoning_budget if thinking else 0)
+
     def cutoff_for(self, model_id: str | None = None) -> date | None:
         """The training cutoff the research loop uses for a model.
         ``[assistant.research] model_cutoff``, when set, is the default
@@ -490,8 +510,10 @@ class AssistantConfig(BaseModel):
         return self.timeout_seconds or self.turn_deadline_seconds
 
     def profile(self, thinking: bool) -> SamplingProfile:
-        """Sampling for the configured model, thinking on or off."""
-        family = self.model.split(":", 1)[0]
+        """Sampling for the configured model, thinking on or off, by the
+        family of the name the server serves (a catalog id like ``qwen``
+        finds the ``qwen3.5`` profile too, CHAT-PERF-9)."""
+        family = self.model_name.split(":", 1)[0]
         prof = self.profiles.get(family)
         if prof is None:
             return SamplingProfile(temperature=self.temperature)
@@ -502,6 +524,25 @@ class AssistantConfig(BaseModel):
         """The endpoint's key from the environment, or None."""
         value = os.environ.get(API_KEY_ENV, "").strip()
         return value or None
+
+
+def loaded_placement(snapshot: dict[str, Any], model: str) -> str | None:
+    """Where ``model`` runs from a model slot snapshot: ``gpu``,
+    ``partial`` or ``cpu``; None when another model or nothing is loaded."""
+    if snapshot.get("loaded") != model:
+        return None
+    placement = snapshot.get("placement")
+    return placement if isinstance(placement, str) else None
+
+
+def slow_mode(config: AssistantConfig, placement: str | None) -> AssistantConfig:
+    """The config for a turn while the model runs partly or wholly on the
+    processor (CHAT-FAIL-19): a longer idle timeout between chunks, as such
+    a model writes far slower. On the GPU, or when unknown, ``config``."""
+    if placement not in ("partial", "cpu") or config.slow_mode_idle_factor == 1:
+        return config
+    idle = config.idle_timeout_seconds * config.slow_mode_idle_factor
+    return config.model_copy(update={"idle_timeout_seconds": idle})
 
 
 class UnknownModel(ValueError):
