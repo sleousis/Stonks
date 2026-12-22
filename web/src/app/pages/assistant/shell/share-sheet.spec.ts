@@ -33,6 +33,7 @@ describe('ShareSheet', () => {
     const fixture = setup({ shareState: vi.fn().mockResolvedValue(null), share });
     fixture.detectChanges();
     await fixture.whenStable();
+    fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('Make link');
     expect(el.textContent).not.toContain('Stop sharing');
