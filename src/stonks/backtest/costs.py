@@ -76,7 +76,7 @@ from stonks.backtest.commissions import (
     commission_fee,
     regulatory_fee,
 )
-from stonks.backtest.fills import MarketStatsSpec
+from stonks.backtest.fill_settings import MarketStatsSpec
 from stonks.core.types import AssetClass, OrderSide
 
 if TYPE_CHECKING:

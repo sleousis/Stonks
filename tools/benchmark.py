@@ -20,6 +20,7 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark tick-full
     uv run python -m tools.benchmark reads [--clients 20 --seconds 30]
     uv run python -m tools.benchmark actions [--samples 40 --broker-seconds 0.25]
+    uv run python -m tools.benchmark startup
 
 Sections:
 
@@ -60,6 +61,10 @@ Sections:
   (REQ-QUAL-PERF-1, ``tools/bench_api.py``).
 - ``actions``: kill switch, ticket approval and order preview over HTTP
   (REQ-QUAL-PERF-2, ``tools/bench_api.py``).
+- ``startup``: seconds and resident memory of a fresh interpreter that
+  imports ``stonks.config``, ``stonks.cli`` and ``stonks.api.app``, the best
+  of three, and the heavy libraries each one loads (performance plan rows 4
+  and 15). Over budget prints a warning and still exits 0.
 
 ``tools/benchmark_gate.py`` runs most of these in CI, some of them smaller,
 and compares them with a stored baseline (REQ-OPS-PERF-7, REQ-OPS-PERF-2).
@@ -1469,6 +1474,69 @@ def _mb(value: int | None) -> float | None:
     return None if value is None else round(value / MB, 1)
 
 
+# ---- startup ---------------------------------------------------------------------------
+
+#: Performance plan rows 4 and 15: start-up budgets, warm bytecode.
+STARTUP_MODULES = ("stonks.config", "stonks.cli", "stonks.api.app")
+STARTUP_SECONDS_BUDGET = {"stonks.config": 0.5}
+STARTUP_MB_BUDGET = {"stonks.api.app": 250.0}
+HEAVY_LIBRARIES = ("scipy", "alpaca", "mcp", "optuna")
+
+_STARTUP_PROBE = """
+import json, sys, time
+t = time.perf_counter()
+import {module}
+dt = time.perf_counter() - t
+heavy = sorted({{m.split('.')[0] for m in sys.modules}} & set({heavy!r}))
+print(json.dumps({{"seconds": dt, "heavy": heavy}}), flush=True)
+sys.stdin.read()
+"""
+
+
+def _startup_once(module: str) -> tuple[float, float | None, list[str]]:
+    code = _STARTUP_PROBE.format(module=module, heavy=HEAVY_LIBRARIES)
+    proc = subprocess.Popen(
+        [sys.executable, "-c", code],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    try:
+        assert proc.stdout is not None and proc.stdin is not None
+        line = proc.stdout.readline()
+        rss = rss_bytes(proc.pid)
+        proc.stdin.close()
+        proc.wait(timeout=60)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+    if not line:
+        raise RuntimeError(f"importing {module} failed")
+    data = json.loads(line)
+    return float(data["seconds"]), _mb(rss), list(data["heavy"])
+
+
+def bench_startup(modules: Sequence[str] = STARTUP_MODULES, *, repeats: int = 3) -> dict[str, Any]:
+    """Fresh-interpreter import of each module: the best time of ``repeats``
+    runs (the first run also warms the bytecode cache), its resident memory
+    and the heavy libraries it pulled in."""
+    out: dict[str, Any] = {}
+    over: list[str] = []
+    for module in modules:
+        runs = [_startup_once(module) for _ in range(max(1, repeats))]
+        seconds, mb, heavy = min(runs, key=lambda r: r[0])
+        out[module] = {"seconds": round(seconds, 3), "mb": mb, "heavy": heavy}
+        budget = STARTUP_SECONDS_BUDGET.get(module)
+        if budget is not None and seconds > budget:
+            over.append(f"{module} imports in {seconds:.2f} s, budget {budget} s")
+        mb_budget = STARTUP_MB_BUDGET.get(module)
+        if mb_budget is not None and mb is not None and mb > mb_budget:
+            over.append(f"{module} holds {mb} MB after import, budget {mb_budget} MB")
+    out["over_budget"] = over
+    return out
+
+
 # ---- entry point ----------------------------------------------------------------------
 
 
@@ -1504,6 +1572,7 @@ SECTIONS = (
     "tick-full",
     "reads",
     "actions",
+    "startup",
 )
 
 
@@ -1599,6 +1668,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["actions"] = bench_actions(
             args.samples, batch=args.batch, broker_seconds=args.broker_seconds
         )
+    if "startup" in wanted:
+        report["startup"] = bench_startup()
+        for warning in report["startup"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
     text = json.dumps(report, indent=2)
     print(text)
     if args.out is not None:
