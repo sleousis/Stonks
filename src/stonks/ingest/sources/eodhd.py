@@ -59,10 +59,11 @@ from __future__ import annotations
 import json
 import threading
 import time
-from collections.abc import Collection, Iterable, Iterator, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
-from typing import Any, Literal
+from types import MappingProxyType
+from typing import Any, ClassVar, Literal
 
 import requests
 from pydantic import ValidationError
@@ -2232,6 +2233,13 @@ class EodhdDataSource(DataSource):
     # EODHD natively supports 1-minute, 5-minute, and 1-hour bars on the
     # /api/intraday endpoint. Everything else is derived via aggregation.
     _INTRADAY_NATIVE = frozenset({"1m", "5m", "1h"})
+    #: The longest range one intraday request may span, by interval.
+    INTRADAY_SPAN_DAYS: ClassVar[Mapping[str, int]] = MappingProxyType(
+        {"1m": 120, "5m": 600, "1h": 7200}
+    )
+
+    def intraday_span_days(self, interval: Interval) -> int | None:
+        return self.INTRADAY_SPAN_DAYS.get(interval.code)
 
     def fetch_intraday_bars(
         self,
