@@ -609,3 +609,82 @@
   white-space: pre-wrap;
   color: var(--ink-2);
 }
+
+// ---- notes (CHAT-MSG-10) ------------------------------------------------------
+
+.jn-filter {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 24rem;
+  margin-bottom: var(--space-4);
+}
+
+.jn-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li {
+    padding: var(--space-5) 0;
+    border-bottom: 1px solid var(--rule);
+  }
+}
+
+.jn-note {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.jn-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+
+  .btn {
+    flex: none;
+
+    @include bp.phone {
+      min-height: var(--touch-min);
+    }
+
+    @include bp.coarse {
+      min-height: var(--touch-min);
+    }
+  }
+}
+
+.jn-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+// A ticker reads as a figure: mono, like every symbol a trader reads.
+.pb-chip.jn-ticker {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.jn-body {
+  max-width: 72ch;
+  font-size: var(--text-sm);
+}
+
+.jn-foot {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+
+  p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  a {
+    color: var(--accent);
+    text-underline-offset: 3px;
+  }
+}
