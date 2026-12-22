@@ -158,8 +158,9 @@ class RuleStrategy(BaseStrategy):
         self._whole_series = self.use_whole_series and all(
             has_whole_series(ind) for ind in self.spec.indicators
         )
-        #: bar cache of a run -> ticker -> the rule at every bar
-        self._series: weakref.WeakKeyDictionary[Any, dict[str, RuleSeries]] = (
+        #: bar cache of a run -> ticker -> the rule at every bar from the
+        #: run's second decision on it, or the bar of its first decision
+        self._series: weakref.WeakKeyDictionary[Any, dict[str, RuleSeries | int]] = (
             weakref.WeakKeyDictionary()
         )
 
@@ -202,7 +203,9 @@ class RuleStrategy(BaseStrategy):
             self._last_lake = None
         cache = self._bar_caches.for_lake(lake)
         if self._whole_series:
-            return self._estimate_from_series(ticker, as_of, lake, cache)
+            found = self._series_at(cache, ticker, as_of)
+            if found is not None:
+                return self._estimate_from_series(ticker, as_of, lake, cache, *found)
         bars = cache.last_n_bars(ticker, self._interval, as_of, self._window)
         width = self._stop_width(ticker, lake, bars)
         values = snapshot(self.spec, bars, self._figures(ticker, as_of, lake, bars))
@@ -282,20 +285,19 @@ class RuleStrategy(BaseStrategy):
         per_year = periods_per_year(self._asset_class(ticker, lake), self._interval)  # type: ignore[arg-type]
         return stop_width(self.spec.risk, bars, per_year)
 
-    def _estimate_from_series(self, ticker: str, as_of: Any, lake: Any, cache: Any) -> float | None:
-        """:meth:`estimate_return` read from the whole-series form: the same
-        values, worked out once per ticker and run."""
+    def _estimate_from_series(
+        self, ticker: str, as_of: Any, lake: Any, cache: Any, series: RuleSeries, i: int
+    ) -> float | None:
+        """:meth:`estimate_return` read from the whole-series form at its
+        position ``i``: the same values, worked out once per ticker and run."""
         width = None
         if self.spec.risk.has_trailing_stop:
             bars = cache.last_n_bars(ticker, self._interval, as_of, self._window)
             width = self._stop_width(ticker, lake, bars)
-        n = cache.visible_count(ticker, self._interval, as_of)
-        series = self._series_of(cache, ticker) if n else None
-        if series is None or not series.ready[n - 1]:
+        if not series.ready[i]:
             if width is not None:
                 self._remember(as_of, ticker, _Evaluation(False, False, width))
             return None
-        i = n - 1
         ev = _Evaluation(
             entry=bool(series.entry[i] == 1.0),
             exit=series.exit is not None and bool(series.exit[i] == 1.0),
@@ -307,18 +309,37 @@ class RuleStrategy(BaseStrategy):
             return None
         return _rank_score(rank, self.spec.rank.order)
 
-    def _series_of(self, cache: Any, ticker: str) -> RuleSeries:
+    def _series_at(self, cache: Any, ticker: str, as_of: Any) -> tuple[RuleSeries, int] | None:
+        """The whole series of ``ticker`` and the position of the last bar a
+        decision on ``as_of`` reads, or ``None`` to read the window instead.
+
+        The first decision on a name in a run reads its window: the trading
+        run decides once per name, and working out every bar for one would
+        cost hundreds of times more. The second builds the series from the
+        first decision's bar to the end of the history, so a backtest never
+        works out the bars before it starts. A day before that bar reads
+        its window too. Both ways give the same values bit for bit."""
+        n = cache.visible_count(ticker, self._interval, as_of)
+        if n == 0:
+            return None
         root = cache.unclamped
         try:
             memo = self._series.setdefault(root, {})
         except TypeError:
-            memo = {}
+            return None
         found = memo.get(ticker)
         if found is None:
+            memo[ticker] = n - 1
+            return None
+        if isinstance(found, int):
             frame, adjustment = root.history(ticker, self._interval)
-            found = rule_series(self.spec, NameBars.of_parts(ticker, frame, adjustment))
+            bars = NameBars.of_parts(ticker, frame, adjustment)
+            found = rule_series(self.spec, bars, start=min(found, n - 1))
             memo[ticker] = found
-        return found
+        i = n - 1 - found.start
+        if i < 0 or i >= len(found.ready):
+            return None
+        return found, i
 
     @staticmethod
     def _key(as_of: Any) -> str:

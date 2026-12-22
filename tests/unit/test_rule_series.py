@@ -278,3 +278,50 @@ def test_a_run_trades_the_same_with_and_without_the_whole_series(index: int) -> 
         f["adj_close"] = f["close"]
     spec = {**spec, "universe": {"asset_classes": ["equity"]}}
     assert _orders_of(RuleStrategy, spec, frames) == _orders_of(_BarByBar, spec, frames)
+
+
+def _counting(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """The ``start`` of every whole series the strategy builds."""
+    import stonks.strategies.rule_based as rule_based
+
+    starts: list[int] = []
+    real = rule_based.rule_series
+
+    def counted(spec: Any, bars: Any, **kwargs: Any) -> Any:
+        starts.append(kwargs.get("start", 0))
+        return real(spec, bars, **kwargs)
+
+    monkeypatch.setattr(rule_based, "rule_series", counted)
+    return starts
+
+
+def test_a_single_decision_reads_only_its_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The trading run decides once per name: working the rule out over the
+    whole history for that would cost hundreds of times more."""
+    starts = _counting(monkeypatch)
+    spec = {**_golden()[0], "universe": {"asset_classes": ["equity"]}}
+    frames = {f"T{i}": synthetic_bars(300, seed=i) for i in range(3)}
+    lake = SampleLake(frames)
+    at = frames["T0"]["timestamp"].iloc[-1].to_pydatetime()
+    whole = [RuleStrategy({"spec": spec}).estimate_return(t, at, lake) for t in frames]
+    window = [_BarByBar({"spec": spec}).estimate_return(t, at, lake) for t in frames]
+    assert whole == window
+    assert starts == []
+
+
+def test_a_run_builds_the_series_from_where_it_starts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A backtest over the last bars of a long history never works out the
+    bars before its first decision."""
+    starts = _counting(monkeypatch)
+    spec = {**_golden()[0], "universe": {"asset_classes": ["equity"]}}
+    frames = {"T0": synthetic_bars(400, seed=3)}
+    lake = SampleLake(frames)
+    strategy, plain = RuleStrategy({"spec": spec}), _BarByBar({"spec": spec})
+    for ts in frames["T0"]["timestamp"].iloc[300:]:
+        at = ts.to_pydatetime()
+        assert strategy.estimate_return("T0", at, lake) == plain.estimate_return("T0", at, lake)
+    assert len(starts) == 1
+    assert starts[0] >= 300
+    # an earlier day than the series covers still gets the window's answer
+    early = frames["T0"]["timestamp"].iloc[120].to_pydatetime()
+    assert strategy.estimate_return("T0", early, lake) == plain.estimate_return("T0", early, lake)
