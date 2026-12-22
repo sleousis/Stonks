@@ -91,6 +91,10 @@ class BriefingSettings(BaseModel):
     #: The longest one person's briefing may take. Past it that person gets
     #: one feed note instead (REQ-NOTIF-BRIEF-8).
     person_seconds: float = Field(default=120.0, gt=0)
+    #: Write briefings with the model that is loaded when it is one of the
+    #: assistant's models, so a briefing starts no switch (CHAT-MODEL-28).
+    #: False: always the default model.
+    use_loaded_model: bool = True
 
 
 @dataclass(frozen=True)
