@@ -1135,6 +1135,71 @@ def bench_flow_day_step(
     }
 
 
+def bench_flow_day_step_app(
+    *,
+    n_tickers: int = 500,
+    years: int = 5,
+    steps: int = 30,
+    template: str = "sma_trend_following",
+) -> dict[str, Any]:
+    """Seconds for one step of the day view in the app (REQ-FLOW-TRACE-4):
+    the whole answer behind "One trading day back", as the API route gives
+    it. That is the lake read of the names shown, the preview worker, the
+    holdings replay and "Why did it buy this?", and the answer written as
+    JSON. The lake holds ``n_tickers`` names over ``years`` years and no
+    stored universe, so the server picks the names it shows."""
+    from stonks.app.context import AppContext
+    from stonks.app.services import Services
+    from stonks.app.studio import DraftCreate
+    from stonks.app.studio_values import FlowValuesRequest
+
+    with workdir() as root:
+        universe = tickers(n_tickers)
+        seed_lake(root / "lake.duckdb", universe, years * TRADING_DAYS)
+        settings = settings_for(root, universe)
+        services = Services.create(AppContext(settings))
+        values = services.studio.values
+        answers: dict[str, int] = {}
+        try:
+            draft = services.studio.create_draft(
+                DraftCreate(name="Day steps", flow=_flow_document(template))
+            )
+
+            def ask(day: date | None) -> tuple[float, Any]:
+                request = FlowValuesRequest(ticker=universe[0], day=day)
+                started = time.perf_counter()
+                answer = values.values(draft.id, request)
+                answer.model_dump_json()
+                took = time.perf_counter() - started
+                answers[answer.status] = answers.get(answer.status, 0) + 1
+                if answer.status != "ready":
+                    raise RuntimeError(f"the values answered {answer.status}: {answer.message}")
+                return took, answer
+
+            cold, answer = ask(None)
+            traced = answer.trace is not None
+            took: list[float] = []
+            for _ in range(steps):
+                before = [d for d in answer.days if answer.day is None or d < answer.day]
+                if not before:
+                    break
+                seconds, answer = ask(before[-1])
+                took.append(seconds)
+        finally:
+            values.close()
+    return {
+        "tickers": n_tickers,
+        "years": years,
+        "template": template,
+        "steps": len(took),
+        "first_open_s": round(cold, 3),
+        "day_step_p50_s": round(_quantile(took, 0.5), 3),
+        "day_step_p95_s": round(_quantile(took, 0.95), 3),
+        "answers": answers,
+        "traced": traced,
+    }
+
+
 def bench_flow_load(
     *,
     n_tickers: int = 30,
@@ -1259,6 +1324,7 @@ def bench_flow(n_names: int = 20) -> dict[str, Any]:
     return {
         "values": bench_flow_values(n_names),
         "day_step": bench_flow_day_step(n_names),
+        "day_step_in_app": bench_flow_day_step_app(),
         "values_holdings": bench_flow_values(n_names, template="sma_trend_following"),
         "open_40_blocks": bench_flow_open(40),
         "quick_test": bench_quick_test(n_names),

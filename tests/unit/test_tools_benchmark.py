@@ -229,6 +229,17 @@ def test_the_flow_load_section_times_ticks_and_health_with_and_without_previews(
     assert out["previews"]["failed"] == 0
 
 
+@pytest.mark.slow
+def test_the_app_day_step_section_times_a_step_through_the_service():
+    """REQ-FLOW-TRACE-4: a day step in the app, lake read and worker included."""
+    out = benchmark.bench_flow_day_step_app(n_tickers=6, years=2, steps=3)
+    assert out["steps"] == 3
+    assert 0 < out["day_step_p50_s"] <= out["day_step_p95_s"]
+    assert out["first_open_s"] > 0
+    assert out["answers"] == {"ready": 4}
+    assert out["traced"] is True
+
+
 def test_the_parser_knows_the_throughput_sections():
     sections = (
         "ingest",

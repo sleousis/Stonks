@@ -10,6 +10,12 @@ import { say } from './flow-model';
 
 /** A change waits this long for the next one before the values are asked for. */
 export const SETTLE_MS = 250;
+/**
+ * A move to another day waits only this long: long enough to make one
+ * question of a held arrow key, short enough that the step shows its values
+ * within 300 ms (REQ-FLOW-TRACE-4).
+ */
+export const STEP_SETTLE_MS = 60;
 /** How long to wait before asking again when the server is busy. */
 export const WAIT_AGAIN_MS = 1500;
 /** How often a Fetch data job is checked until it ends. */
@@ -110,6 +116,8 @@ export class FlowLive {
   /** A saved change whose words wait for its values. */
   private sayAlone: ReturnType<typeof setTimeout> | null = null;
   private waitingToSay = false;
+  /** The next question is a move to another day: it waits only `STEP_SETTLE_MS`. */
+  private stepping = false;
 
   /** The values belong to an older version of the flow, or a newer one is on its way. */
   readonly stale = computed(() => {
@@ -158,7 +166,11 @@ export class FlowLive {
       const revision = this.editor.flow()?.revision;
       const body = this.body();
       if (!id || !revision) return;
-      untracked(() => this.schedule(id, body));
+      untracked(() => {
+        const wait = this.stepping ? STEP_SETTLE_MS : SETTLE_MS;
+        this.stepping = false;
+        this.schedule(id, body, wait);
+      });
     });
     // A saved change: its words wait until its values settle, or say alone.
     effect(() => {
@@ -195,6 +207,7 @@ export class FlowLive {
 
   /** Show the values on `day`; a chosen day replaces the day a trade filled. */
   goToDay(day: string | null): void {
+    this.stepping = true;
     this.bought.set(null);
     this.day.set(day);
   }

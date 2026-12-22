@@ -6,7 +6,7 @@ import { provideApi } from '../../../api/provide-api';
 import { CATALOGUE, dipFlow } from '../../../../testing/block-fixtures';
 import { nextRequest, tick } from '../../../../testing/http';
 import { FlowEditor } from './flow-editor';
-import { FlowLive, SETTLE_MS, WAIT_AGAIN_MS } from './flow-live';
+import { FlowLive, SETTLE_MS, STEP_SETTLE_MS, WAIT_AGAIN_MS } from './flow-live';
 
 const DRAFT = 'draft_abc123';
 const FLOW_URL = `/api/studio/drafts/${DRAFT}/flow`;
@@ -227,5 +227,36 @@ describe('FlowLive', () => {
     );
     await tick();
     expect(live.canStepForward()).toBe(false);
+  });
+
+  it('asks for a new day at once, and one question for a run of quick steps (REQ-FLOW-TRACE-4)', async () => {
+    expect(STEP_SETTLE_MS).toBeLessThan(100);
+    (await ask()).flush(
+      values('rev1', {
+        day: '2026-03-31',
+        days: ['2026-03-26', '2026-03-27', '2026-03-30', '2026-03-31'],
+      }),
+    );
+    await tick();
+    // A held arrow key on the slider: three days in a row, one question.
+    live.goToDay('2026-03-30');
+    TestBed.tick();
+    live.goToDay('2026-03-27');
+    TestBed.tick();
+    live.goToDay('2026-03-26');
+    TestBed.tick();
+    await tick(STEP_SETTLE_MS + 5);
+    const req = await nextRequest(controller, VALUES_URL, 'POST');
+    expect(req.request.body.day).toBe('2026-03-26');
+    req.flush(values('rev1', { day: '2026-03-26', days: ['2026-03-26'] }));
+    await tick();
+    expect(live.answer()?.day).toBe('2026-03-26');
+    // Other changes still wait for the next one.
+    live.ticker.set('BBB.US');
+    TestBed.tick();
+    await tick(STEP_SETTLE_MS + 5);
+    controller.expectNone((r) => r.url === VALUES_URL);
+    (await ask()).flush(values('rev1', { ticker: 'BBB.US' }));
+    await tick();
   });
 });
