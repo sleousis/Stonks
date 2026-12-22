@@ -72,6 +72,12 @@ CASES: dict[str, Case] = {
     "importIndexHistory": Case(
         "POST", "/api/universes/index-history", {"index_id": "toy", "content": "nope"}, status=422
     ),
+    "deleteIndexHistoryDay": Case(
+        "DELETE",
+        "/api/universes/index-history/toy/2026-01-05",
+        params={"reason": "x y"},
+        status=403,
+    ),
     "listUniverseExchanges": _get("/api/universes/exchanges", 200),
     "getUniverseRefreshResult": _get("/api/universes/refresh/{refresh}/result", 404),
     "getUniverseEnsureResult": _get("/api/universes/ensure/{ensure}/result", 404),
