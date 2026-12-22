@@ -2,15 +2,19 @@
 
 ``make_broker`` is the single place that turns settings into a broker, so
 the production tick only has to call it and never imports a vendor SDK.
+
+``AlpacaBroker``, ``SimulatedBroker`` and ``SimulatedCosts`` load on first
+use (PEP 562 ``__getattr__``), so importing this package, and with it
+``stonks.config``, loads neither the Alpaca SDK nor pandas (performance
+plan row 4).
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from stonks.backtest.simulated_broker import SimulatedBroker
+from stonks.core.lazy import lazy_exports
 from stonks.core.types import Portfolio
-from stonks.execution.brokers.alpaca import AlpacaBroker
 from stonks.execution.brokers.base import (
     BrokerAccount,
     BrokerError,
@@ -23,12 +27,14 @@ from stonks.execution.brokers.base import (
     OrderStateSource,
     UnsupportedTickerError,
 )
-from stonks.execution.brokers.simulated import SimulatedCosts
 
 if TYPE_CHECKING:  # pragma: no cover
+    from stonks.backtest.simulated_broker import SimulatedBroker
     from stonks.config import Settings
+    from stonks.execution.brokers.alpaca import AlpacaBroker
     from stonks.execution.brokers.ibkr.broker import IbkrBroker
     from stonks.execution.brokers.ibkr.factory import Role as IbkrRole
+    from stonks.execution.brokers.simulated import SimulatedCosts
 
 __all__ = [
     "AlpacaBroker",
@@ -47,6 +53,16 @@ __all__ = [
     "broker_mode",
     "make_broker",
 ]
+
+
+__getattr__ = lazy_exports(
+    __name__,
+    {
+        "AlpacaBroker": "stonks.execution.brokers.alpaca",
+        "SimulatedBroker": "stonks.backtest.simulated_broker",
+        "SimulatedCosts": "stonks.execution.brokers.simulated",
+    },
+)
 
 
 def broker_mode(settings: Settings) -> BrokerMode:
@@ -94,6 +110,8 @@ def make_broker(
     """
     kind = kind or settings.brokers.kind
     if kind == "simulated":
+        from stonks.execution.brokers.simulated import SimulatedCosts
+
         return SimulatedCosts.from_settings(settings).build_broker(portfolio)
     if kind == "ibkr":
         from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
@@ -116,6 +134,7 @@ def make_broker(
         return broker
     if kind == "alpaca":
         from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
+        from stonks.execution.brokers.alpaca import AlpacaBroker
         from stonks.production.live.stage_guard import guard_live_stage, state_stage_lookup
 
         cfg = settings.brokers.alpaca

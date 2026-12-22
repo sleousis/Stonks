@@ -92,7 +92,7 @@ A node with children and a `total` (tuning: 20 trials, with the running trials a
 ### 2.4 Writing and heartbeat
 
 - Reporters change an in-memory `ProgressTracker` (lock-guarded, no I/O). `advance()` in a hot loop costs one lock and an int add.
-- One `ProgressWriter` thread inside `JobRunner` serves every running local job: every 0.25 s it serializes each tracker that changed and writes `progress`, `progress_message`, `progress_json` in one `UPDATE ... WHERE id=? AND status='running'`. That is at most 4 writes per second per job. A change reaches the console within 1 s at worst: 0.25 s in a pool worker, 0.25 s in the writer and 0.5 s in the event stream (REQ-LAB-PERF-3).
+- One `ProgressWriter` thread inside `JobRunner` serves every running local job: every 1 s it serializes each tracker that changed and writes `progress`, `progress_message`, `progress_json` in one `UPDATE ... WHERE id=? AND status='running'`. That is at most 1 write per second per job (it was 2 before performance plan row 2, and each write takes the state write lock). Job rows use a `synchronous=NORMAL` connection.
 - Every 15 s it writes `alive_at` for each running job even when nothing changed. This separates "busy on a long unit" from "the process is gone".
 - A failed write is logged once per job per minute and retried at the next tick. It never raises into the handler (same contract as `JobContext.progress` today).
 - The worker-side reporter in pool processes (section 3) coalesces too: at most 4 messages per second per worker.
@@ -234,7 +234,7 @@ Any handler not listed keeps working through the legacy call and gets a bar with
 | `GET /api/ingest/backfill/status` (existing route, `api/routers/ingest.py`) | `BackfillStatusView.progress`. |
 | `POST /api/lab-worker/.../heartbeat` (existing) | Optional `progress_tree` in the body. |
 
-The live channel stays SSE with the existing 1 s poll fallback in `JobsService`. The server polls the row every `sse_poll_seconds`; the writer's 0.25 s throttle bounds what it can see.
+The live channel stays SSE with the existing 1 s poll fallback in `JobsService`. The server polls the row every `sse_poll_seconds`; the writer's 1 s throttle bounds what it can see.
 
 ## 6. Console journey
 
@@ -383,7 +383,7 @@ Delivers: the component per sections 6, 7 and 9; `JobHandle` gains `tree`, `step
 
 ### Test plan
 
-- Unit: roll-up with weights, planned and pruned children; ETA rules; floor rule; freeze per terminal status; size cap; no-op without a tracker; writer throttle with a fake clock (at most 2 writes per second, beat every 15 s); worker messages applied out of order.
+- Unit: roll-up with weights, planned and pruned children; ETA rules; floor rule; freeze per terminal status; size cap; no-op without a tracker; writer throttle with a fake clock (at most 1 write per second by default, beat every 15 s); worker messages applied out of order.
 - Unit: `run_tasks` counts out of order with a fake slow task 0; serial path advances; nested worker steps graft under `task-{i}`.
 - Integration: a lab run on `FakeDataSource` with 4 trials and 2 survival tests produces the stage tree, a moving fraction, `lab_runs.job_id`, and live trials from the new route; SSE carries the tree; a cancelled run freezes as `cancelled`.
 - Console: component states from section 7 in specs; e2e on the seeded stack (`tests/e2e/stack.py`) following a lab run to completion.
