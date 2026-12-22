@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterable, Mapping
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, Self
 
@@ -388,11 +389,13 @@ class StudioFlow:
         return DraftFlow(**_draft_flow(row, self._fills()))
 
     def document(
-        self, state: Any, draft_id: str, principal: Principal | None = None
+        self, draft_id: str, principal: Principal | None = None, *, state: Any = None
     ) -> tuple[str, FlowDocument]:
         """The draft's revision and document, without the checks :meth:`get`
-        adds: the preview worker checks what it shows (REQ-FLOW-LIVE-7)."""
-        row = _rule_row(state, draft_id, principal)
+        adds: the preview worker checks what it shows (REQ-FLOW-LIVE-7). Read
+        through ``state`` when the caller has one open."""
+        with nullcontext(state) if state is not None else self._ctx.state() as opened:
+            row = _rule_row(opened, draft_id, principal)
         return revision_of(row), _opened(row)[0].document
 
     def edit(

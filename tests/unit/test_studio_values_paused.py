@@ -4,7 +4,6 @@ again and again during a trading run adds no lake reads to it
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -25,8 +24,8 @@ class _NoLake:
 
 
 class _Flow:
-    def get(self, draft_id: str, principal: Any = None) -> Any:
-        return SimpleNamespace(revision="r7", document=None)
+    def document(self, draft_id: str, principal: Any = None) -> Any:
+        return "r7", None
 
 
 @pytest.mark.parametrize(

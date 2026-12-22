@@ -328,8 +328,7 @@ class StudioValues:
             # Answer at once and read nothing more: a console asking again and
             # again during a trading run adds no lake reads to it
             # (REQ-FLOW-LIVE-7).
-            with self._ctx.state() as state:
-                revision, _ = self._flow.document(state, draft_id, principal)
+            revision, _ = self._flow.document(draft_id, principal)
             return FlowValues(
                 status="waiting",
                 revision=revision,
@@ -337,7 +336,7 @@ class StudioValues:
                 message=Text.of(_waiting_words(paused)),
             )
         with self._ctx.state() as state:
-            revision, flow = self._flow.document(state, draft_id, principal)
+            revision, flow = self._flow.document(draft_id, principal, state=state)
             fair = FairTests(self._ctx.settings, state)
             end = fair.practice_end_of(draft_id) or fair.latest_practice_end()
         today = datetime.now(UTC).date()

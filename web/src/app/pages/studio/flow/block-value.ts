@@ -81,8 +81,10 @@ const H = 16;
       font-weight: var(--weight-figure);
     }
     :host([data-reason]) .said {
+      /* A reason is a sentence: it wraps, so no phone page grows wider. */
       font-family: inherit;
       font-weight: var(--weight-medium);
+      white-space: normal;
       color: var(--muted);
     }
     .trace,
