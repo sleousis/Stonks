@@ -231,7 +231,8 @@ def _with_chat(state: Any, views: list[OrderDraftView]) -> list[OrderDraftView]:
     marks = ", ".join("?" * len(ids))
     rows = state.sql(
         "SELECT d.id, d.message_id, d.void_reason, m.content AS quote, m.created_at AS at,"
-        " c.deleted_at AS deleted FROM order_drafts d"
+        # purged chats have no row left: they count as deleted (CHAT-PRIV-3)
+        " (c.id IS NULL OR c.deleted_at IS NOT NULL) AS deleted FROM order_drafts d"
         " LEFT JOIN assistant_messages m ON m.id = d.user_message_id"
         " LEFT JOIN assistant_conversations c ON c.id = d.conversation_id"
         f" WHERE d.id IN ({marks})",
@@ -341,12 +342,12 @@ class OrderDraftService:
         self._clock = clock or (lambda: datetime.now(UTC))
         #: Told when a draft is decided (the chat pushes the new status).
         self.on_change: Callable[[str, str, str | None], None] | None = None
-        #: Where exchange halts come from (CHAT-MKT-5). None: nothing can
-        #: show a halt, so the card says the halt status is unknown.
-        self.halt_feed: HaltFeed | None = None
         #: Told when a draft was checked again into a new one (old id, new
         #: id): the chat shows the new card under the old (CHAT-GENUI-10).
         self.on_recheck: Callable[[Principal, str, str], None] | None = None
+        #: Where exchange halts come from (CHAT-MKT-5). None: nothing can
+        #: show a halt, so the card says the halt status is unknown.
+        self.halt_feed: HaltFeed | None = None
         manual_orders.hold_draft = self.hold
 
     def _changed(self, draft_id: str, status: str, reason: str | None = None) -> None:

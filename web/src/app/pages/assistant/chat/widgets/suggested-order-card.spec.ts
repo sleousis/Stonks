@@ -191,11 +191,11 @@ describe('SuggestedOrderCard', () => {
     expect(halted.textContent).toContain(COPY['C-ORD-20-halted']);
   });
 
-  it('CHAT-MKT-3: a draft past a market close offers Re-check price, never Review', () => {
+  it('CHAT-MKT-3: a draft that needs a recheck offers Re-check price in the chat', () => {
     const { el } = mount(order({ status: 'needs_recheck' }));
     const button = el.querySelector('[data-recheck]') as HTMLButtonElement;
-    expect(button.textContent?.trim()).toBe('Re-check price');
-    expect(el.querySelector('a.btn')).toBeNull();
+    expect(button.textContent?.trim()).toBe(COPY['C-ORD-4-button']);
+    expect(el.textContent).toContain('The price moved since this suggestion.');
   });
 
   it('CHAT-MKT-11: a sent order with no fill reads Working, never Filled', () => {

@@ -27,6 +27,7 @@ from stonks.app.assistant_views import (
 from stonks.assistant import skills as skills_mod
 from stonks.assistant.attachments import Attachment, AttachmentError, AttachmentStore
 from stonks.assistant.events import ChatEvent
+from stonks.assistant.markup import plain_label
 from stonks.assistant.skills import Skill, SkillError, SkillStore
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -352,24 +353,29 @@ class ChatExtrasMixin:
         self,
         owner_id: str,
         skill_id: str | None,
-    ) -> tuple[str, Skill | None]:
-        """The system prompt's per-turn part: date and time zone, the person's
-        instructions and the chat's skill, each marked as the person's words."""
+    ) -> tuple[str, str, Skill | None]:
+        """The system prompt's per-chat and per-turn parts: the person's
+        instructions and the chat's skill (each marked as the person's
+        words), then apart the date, time, time zone and market state. The per-turn part
+        goes after everything stable, so two turns share the prompt prefix
+        (CHAT-PERF-13, CHAT-MEM-9)."""
         prefs = self._prefs_view(owner_id)
         zone = prefs.time_zone
         try:
             now = datetime.now(ZoneInfo(zone))
         except (ZoneInfoNotFoundError, ValueError):
             now = datetime.now(UTC)
-        lines = [f"Today is {now:%A %Y-%m-%d}, {now:%H:%M} in {zone}."]
-        lines.extend(self.market_lines(owner_id, now, zone))
+        lines: list[str] = []
         if prefs.instructions.strip():
             body = prefs.instructions.replace("</instructions", "&lt;/instructions")
             lines.append(f'<instructions trust="user">\n{body}\n</instructions>')
         skill = self.skill_store.get(owner_id, skill_id) if skill_id else None
         if skill is not None:
             lines.append(skills_mod.prompt_block(skill))
-        return "\n".join(lines), skill
+        # the date, time and market state change every turn, so they go last
+        tail = [f"Today is {now:%A %Y-%m-%d}, {now:%H:%M} in {zone}."]
+        tail.extend(self.market_lines(owner_id, now, zone))
+        return "\n".join(lines), "\n".join(tail), skill
 
     #: At most this many markets in the turn context.
     MAX_MARKETS = 3
@@ -440,7 +446,7 @@ class ChatExtrasMixin:
             text = "\n".join(
                 f"{m.role}: {m.content[:500]}" for m in path if m.role in ("user", "assistant")
             )
-            model = await self._model(False)
+            model = await self._model(False, self.side_config(conv))
             parts: list[str] = []
             scheduler = self.runtime.scheduler
 
@@ -471,7 +477,8 @@ class ChatExtrasMixin:
 
                     tg.start_soon(give_way)
                     tg.start_soon(title_then_stop)
-            title = " ".join("".join(parts).replace('"', "").split())[:60].rstrip(".")
+            # plain words only, never markdown or HTML (CHAT-MSG-12)
+            title = plain_label("".join(parts), 60)
             fresh = self.store.conversation(conversation_id)
             if not title or fresh is None or fresh.title_source != "fallback":
                 return  # the person renamed it meanwhile: theirs wins

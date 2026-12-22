@@ -183,9 +183,7 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
         </div>
       } @else if (actionable()) {
         <div class="actions">
-          <a class="btn" [routerLink]="link().path" [queryParams]="link().query">{{
-            o.status === 'needs_recheck' ? recheckWord : review
-          }}</a>
+          <a class="btn" [routerLink]="link().path" [queryParams]="link().query">{{ review }}</a>
           <button type="button" class="btn" [disabled]="busy()" (click)="discard.emit(o.draftId)">
             {{ discardWord }}
           </button>
@@ -374,7 +372,7 @@ export class SuggestedOrderCard {
   protected readonly head = COPY['C-ORD-head'];
   protected readonly review = COPY['C-ORD-2-review'];
   protected readonly discardWord = COPY['C-ORD-2-discard'];
-  protected readonly recheckWord = t('Re-check price');
+  protected readonly recheckWord = COPY['C-ORD-4-button'];
   protected readonly movedNote = t('The price moved since this suggestion.');
   protected readonly expiredNote = t('This suggestion expired. Re-check it for a fresh price.');
   protected readonly replacedNote = t('Checked again at a fresh price: see the new card below.');

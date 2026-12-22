@@ -208,6 +208,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Review the new price and make a new draft."),
     _E("draft_voided", 409, "This order draft is no longer valid.",
        "Make a new draft."),
+    _E("draft_not_recheckable", 409, "Only an expired draft, or one whose price moved, can "
+       "be checked again.", "Review the draft in Approvals."),
     _E("session_closed", 409, "A market close passed since the draft was made.",
        "Check the price again, then approve or make a new draft."),
     _E("tick_running", 409, "Today's trading run is writing the books now.",
@@ -216,8 +218,6 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Approve the draft again when trading resumes."),
     _E("window_closed", 409, "The live book's submit window is closed.",
        "Approve the draft again after the window opens at opens_at."),
-    _E("draft_not_recheckable", 409, "Only an expired draft, or one whose price moved, can "
-       "be checked again.", "Review the draft in Approvals."),
     # ---- requests and jobs ------------------------------------------------------
     _E("idempotency_key_required", 400, "This write needs an Idempotency-Key header.",
        "Send a fresh key with the request."),

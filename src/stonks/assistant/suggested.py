@@ -28,6 +28,20 @@ CARD_STATUS = {
 }
 
 
+#: The card's risk line when the pre-trade checks could not run: a red
+#: line that says so, never a pass (CHAT-GENUI-8, CHAT-GENUI-9).
+NOT_CHECKED: dict[str, Any] = {
+    "passed": False,
+    "checks": [
+        {
+            "name": "risk_checks",
+            "ok": False,
+            "reason": "The risk checks could not run now. They run again when you approve.",
+        }
+    ],
+}
+
+
 #: Session phases a card warns about (CHAT-MKT-6).
 SESSION_WARNINGS = ("opening_auction", "close")
 
@@ -47,20 +61,6 @@ def _first_execution(iso: str | None, ticker: str, user_zone: str | None) -> dic
 
     opens = datetime.fromisoformat(iso)
     return describe_open(opens, exchange_zone(ticker), user_zone).as_card()
-
-
-#: The card's risk line when the pre-trade checks could not run: a red
-#: line that says so, never a pass (CHAT-GENUI-8, CHAT-GENUI-9).
-NOT_CHECKED: dict[str, Any] = {
-    "passed": False,
-    "checks": [
-        {
-            "name": "risk_checks",
-            "ok": False,
-            "reason": "The risk checks could not run now. They run again when you approve.",
-        }
-    ],
-}
 
 
 def _ms(iso: str | None) -> int | None:
@@ -102,8 +102,8 @@ def card(
     """The card of one stored draft. ``risk`` is the pre-trade check result
     (CHAT-GENUI-8): every rule run as a preview, nothing placed. Without it
     the card says the checks have not run, never that they passed.
-    ``submit_window`` says when a live book's submit window opens next
-    after a moment (CHAT-MKT-9)."""
+    ``submit_window`` says when a live book's submit window opens next after
+    a moment (CHAT-MKT-9)."""
     rows = state.sql(
         "SELECT d.*, p.name AS portfolio_name, p.base_currency AS pf_currency,"
         " p.live_stage AS live_stage FROM order_drafts d"
