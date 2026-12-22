@@ -606,6 +606,7 @@ A backup is older than the data it replaces, so a restore makes the restored sta
 - **Sessions end.** Every browser session in the restored state is revoked, also one still waiting for the second factor. A session revoked after the backup cannot come back, and everyone signs in again (REQ-ACCT-OPS-8).
 - **Deletions are replayed.** Each `account.deleted` row in the state the restore replaces is applied again, so a person who deleted their account after the backup stays deleted (REQ-QUAL-PRIV-4). A restore with `--force` reads the data it moves aside. A restore into another folder (`--data-dir`, the console's staged restore) reads the live state DB.
 - **Revoked API tokens stay revoked.** Token hashes and the audit log come back as they were backed up. A token revoked after the backup is revoked again, read from the same replaced state. Each active person gets one notice in the restored app that names the tokens that still work and those made after the backup, which are gone (REQ-API-OPS-10). It goes out when Stonks starts on the restored data. A restore drill sends nothing.
+- **Purged chats stay purged.** Each assistant chat purged after the backup (its tombstone in `assistant_purges` of the replaced state) is purged again in the restored state, with its messages and file rows. To bring them back, pass `--keep-purged-chats` to `stonks backup restore`, or `keep_purged_chats: true` to the API. The restore report (`purged_chats_back`, and the CLI line) says how many the backup held either way (CHAT-PRIV-11).
 - **The lake is marked.** The restored lake gets one `lake_restores` row: the backup, when it was taken and when it was restored. Every lab run and tick after it records that mark, and `stonks lab verify` names the restore next to a score that moved (REQ-DATA-GOV-7).
 - **Books at a broker stop.** Every portfolio at `broker_paper` or above, and the default book when the system broker is live, gets a `broker_drift` halt that stops buys and sells (REQ-OPS-BAK-18). Only an admin can clear it, with a reason, and only after a reconcile since the restore came back `clean` or `warn` and no ticket from before the restore still waits to be sent. Run `uv run stonks reconcile run --portfolio <id>`, reject old tickets, then clear the halt.
 - **Halts come back as they were, and buys wait for a health check.** Every halt that was open in the backup is open again, with its reason. The global `operational` halt is on after every restore, so no portfolio buys until a health check passes on the restored data (REQ-PORT-CC-10). Nobody clears it by hand. Run `uv run stonks health` or wait for the scheduled job. A halt turned on after the backup was taken is not in it: turn it on again if you still need it.
@@ -1104,6 +1105,7 @@ Each step has a time limit under `[assistant.slot]`: probe 3 s, unload 15 s, loa
 | Model not installed | "Qwen3.5 9B is not installed on the server" | The current model stays. Admins see `ollama pull ...`. |
 | Load rejected | "Qwen3.5 9B could not load. The model file may be damaged" | No new try for 10 minutes. The default model loads once. |
 | Not enough free RAM | "Not enough free memory on the server to load Qwen3.5 9B" | Checked before unloading: free RAM must exceed the model size plus 2 GB. Local servers only. |
+| Model bigger than the GPU memory free after the unload | "Qwen3.5 9B does not fit in the free GPU memory, so part of it runs on the processor and answers more slowly" | The load goes on. The GPU memory free after the unload is the free memory `nvidia-smi` reports plus what the unloaded model held. No NVIDIA card or no reading skips this part. Local servers only. |
 | Out of memory | "The server ran out of memory while loading Qwen3.5 9B" | Unloads everything, waits 10 s, loads the default once. |
 | 3 failed loads in 10 minutes | "Model switching is paused after repeated failures" | Pauses switching for 10 minutes. |
 | Model on the processor | "Qwen3.5 9B is running partly on the processor" | Health shows it. No GPU at all opens an admin alert. |
@@ -1193,6 +1195,14 @@ it reaches the feed, push, email and Telegram as your alert settings say.
 - The briefing names each of your portfolios with its PAPER or LIVE stamp.
 - When the model does not answer, nobody gets a briefing and admins get one
   alert that day.
+- A briefing writes with the model that is loaded when it is one of the
+  assistant's models, so it starts no model switch. Set
+  `[assistant.briefings] use_loaded_model = false` to always use the default
+  model. An admin lock to the default model wins. The research loop always
+  uses the model its session chose, because its evidence depends on that
+  model's training cutoff. Briefing and research calls never start a switch
+  while a person waits, and a switch they start shows in chats as "Loading
+  Gemma 4 12B for a scheduled task".
 
 ### Why did or didn't we trade
 
