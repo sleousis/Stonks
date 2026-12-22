@@ -7,10 +7,13 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { ConstructionPanel } from './construction-panel';
 import { EngineBooksPanel } from './engine-books-panel';
 import { PortfoliosPanel } from './portfolios-panel';
+import { UnprotectedPanel } from './unprotected-panel';
 
 /**
  * Portfolio > Portfolios: every book you hold, its PAPER or LIVE stamp,
- * Rename and New portfolio, the picked one's change history (REQ-UX-AUDIT-1), and the intraday engine books on them (ADV4). It sat under Profile until F3 moved the road to
+ * Rename and New portfolio, the real-money positions with no stop
+ * (REQ-EXEC-DOWN-3), the picked one's change history (REQ-UX-AUDIT-1), and
+ * the intraday engine books on them (ADV4). It sat under Profile until F3 moved the road to
  * real money into the Portfolio workspace.
  */
 @Component({
@@ -22,6 +25,7 @@ import { PortfoliosPanel } from './portfolios-panel';
     PortfoliosPanel,
     ConstructionPanel,
     EngineBooksPanel,
+    UnprotectedPanel,
     ChangeHistory,
   ],
   template: `
@@ -32,6 +36,7 @@ import { PortfoliosPanel } from './portfolios-panel';
       "
     />
     <app-portfolios-panel />
+    <app-unprotected-panel />
     <app-construction-panel />
     <app-engine-books-panel />
     @if (ctx.current(); as p) {

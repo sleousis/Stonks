@@ -7,7 +7,7 @@ import type { HaltView, MeView, ScheduleView, ScheduledJobView } from '../../api
 import { provideApi } from '../../api/provide-api';
 import { ScheduleService } from '../../api/schedule.service';
 import type { PortfolioRef } from '../../api/portfolios.service';
-import { type Permission, allowed } from '../../core/auth/permissions';
+import { type Permission, allowed, denial } from '../../core/auth/permissions';
 import { SessionService } from '../../core/auth/session.service';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { type HaltScope, haltScopeText, haltSummary } from '../../core/halts/halt-view';
@@ -197,6 +197,7 @@ describe('SessionStrip', () => {
     status: () => (!asked() ? 'unknown' : canRead() ? 'signed-in' : 'signed-out'),
     me,
     can: (p: Permission) => allowed(me(), p),
+    whyNot: (p: Permission) => denial(me(), p),
     isAdmin: () => me()?.role === 'admin',
     viaSession: () => true,
     csrfToken: () => null,

@@ -141,6 +141,7 @@ export class HaltsPage {
   );
   protected readonly title = computed(() => (this.allScopes() ? t('Halts') : t('Stop and resume')));
 
+  protected readonly stopAction = msg('Stop trading');
   /** Turning the kill switch on (one portfolio). */
   protected readonly canKill = computed(() => this.session.can('killswitch.user'));
   /** The caller's portfolios. */

@@ -4,10 +4,13 @@ monitoring services and the WSL timers (containers plan, lane E)."""
 from __future__ import annotations
 
 import configparser
+import json
+import os
 import re
 import shutil
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -160,6 +163,27 @@ def test_the_model_server_gets_the_gpu_on_loopback_and_one_model_at_a_time():
     assert server["gpus"] == "all"
     assert server["ports"] == ["127.0.0.1:11434:11434"]
     assert server["environment"]["OLLAMA_MAX_LOADED_MODELS"] == "1"
+
+
+CHAT_OLLAMA_ENV = {
+    "OLLAMA_FLASH_ATTENTION": "1",
+    "OLLAMA_KV_CACHE_TYPE": "q8_0",
+    "OLLAMA_NUM_PARALLEL": "1",
+    "OLLAMA_MAX_LOADED_MODELS": "1",
+}
+
+
+def test_the_model_server_runs_with_the_chats_settings_and_its_healthcheck_needs_them():
+    """CHAT-PERF-3: the four Ollama settings are set, and the healthcheck
+    fails when any is missing (``$$`` reaches the container as ``$``)."""
+    server = _base()["model-server"]
+    assert {k: server["environment"][k] for k in CHAT_OLLAMA_ENV} == CHAT_OLLAMA_ENV
+    kind, script = server["healthcheck"]["test"]
+    assert kind == "CMD-SHELL" and script.rstrip().endswith("ollama list")
+    for name, value in CHAT_OLLAMA_ENV.items():
+        assert f'[ "$${name}" = {value} ]' in script
+    docs = (ROOT / "docs" / "deploy.md").read_text(encoding="utf-8")
+    assert all(f"{k}={v}" in docs for k, v in CHAT_OLLAMA_ENV.items())
 
 
 def test_restic_writes_its_repository_to_the_second_disk():
@@ -325,6 +349,8 @@ def test_install_timers_fills_in_the_deploy_dir_and_user(tmp_path):
     assert names == [
         "stonks-backup.service",
         "stonks-backup.timer",
+        "stonks-log-prune.service",
+        "stonks-log-prune.timer",
         "stonks-restore-test.service",
         "stonks-restore-test.timer",
     ]
@@ -345,3 +371,50 @@ def test_install_timers_needs_a_user(tmp_path):
         check=False,
     )
     assert out.returncode == 2
+
+
+def test_the_log_pruning_runs_daily_as_root_and_is_enabled():
+    """REQ-QUAL-PRIV-5: Docker rotates by size only."""
+    timer = _ini(PC / "systemd" / "stonks-log-prune.timer")
+    assert timer["Timer"]["OnCalendar"] == "*-*-* 04:10:00 UTC"
+    assert timer["Timer"]["Persistent"] == "true"
+    service = _ini(PC / "systemd" / "stonks-log-prune.service")
+    assert service["Service"]["User"] == "root"
+    script = "scripts/prune-container-logs.sh"
+    assert service["Service"]["ExecStart"] == f"@DEPLOY_DIR@/{script}"
+    assert (DEPLOY / script).exists()
+    assert "stonks-log-prune.timer" in (PC / "install-timers.sh").read_text(encoding="utf-8")
+    assert script in (DEPLOY / "cloud-init.yaml").read_text(encoding="utf-8")
+
+
+@needs_bash
+def test_old_container_log_lines_are_blanked_and_new_ones_stay(tmp_path):
+    def line(text, days):
+        at = (datetime.now(UTC) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.123456789Z")
+        return json.dumps({"log": text, "stream": "stdout", "time": at}, separators=(",", ":"))
+
+    log = tmp_path / "c1-json.log"
+    log.write_text("\n".join([line("old", 120), line("older", 91), line("new", 1)]) + "\n")
+    size = log.stat().st_size
+    rotated = tmp_path / "c1-json.log.1"
+    rotated.write_text(line("rotated", 130) + "\n")
+    long_ago = (datetime.now(UTC) - timedelta(days=100)).timestamp()
+    os.utime(rotated, (long_ago, long_ago))
+    docker = tmp_path / "bin" / "docker"
+    docker.parent.mkdir()
+    docker.write_text(f'#!/bin/sh\n[ "$1" = ps ] && echo c1 || echo "{log}"\n')
+    docker.chmod(0o755)
+
+    out = subprocess.run(
+        [BASH, str(DEPLOY / "scripts" / "prune-container-logs.sh")],
+        env={"PATH": f"{docker.parent}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert out.returncode == 0, out.stderr
+    assert not rotated.exists()
+    # Same size and place: Docker may keep writing at its own offset.
+    assert log.stat().st_size == size
+    kept = [x for x in log.read_text().splitlines() if x.strip()]
+    assert [json.loads(x)["log"] for x in kept] == ["new"]

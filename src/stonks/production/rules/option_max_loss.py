@@ -23,7 +23,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.options.risk import OptionRiskView, current_value, max_loss
-from stonks.production.rules import RiskContext, register_rule
+from stonks.production.rules import Breach, RiskContext, register_rule
 from stonks.production.rules._options import OptionRiskRule, Unit, equity, unit_positions
 
 
@@ -88,14 +88,18 @@ class OptionMaxLoss(OptionRiskRule):
         ctx: RiskContext,
         view: OptionRiskView,
         settings: Any,
-    ) -> str | None:
+    ) -> Breach | None:
         s: OptionMaxLossSettings = settings
         value = equity(ctx)
         loss = incremental_max_loss(unit_positions(unit), book, view)
         if math.isinf(loss):
-            return "unbounded or unknown max loss"
+            return Breach("unbounded or unknown max loss")
         if s.max_loss_per_group is not None and loss > s.max_loss_per_group * value:
-            return f"max loss {loss:.2f} over {s.max_loss_per_group:.2%} of equity {value:.2f}"
+            return Breach(
+                f"max loss {loss:.2f} over {s.max_loss_per_group:.2%} of equity {value:.2f}",
+                limit=s.max_loss_per_group * value,
+                observed=loss,
+            )
         if s.max_loss_total is not None:
             total = loss
             for group in view.groups:
@@ -103,7 +107,9 @@ class OptionMaxLoss(OptionRiskRule):
                     continue
                 total += incremental_max_loss(group, book, view)
             if total > s.max_loss_total * value:
-                return (
-                    f"book max loss {total:.2f} over {s.max_loss_total:.2%} of equity {value:.2f}"
+                return Breach(
+                    f"book max loss {total:.2f} over {s.max_loss_total:.2%} of equity {value:.2f}",
+                    limit=s.max_loss_total * value,
+                    observed=total,
                 )
         return None

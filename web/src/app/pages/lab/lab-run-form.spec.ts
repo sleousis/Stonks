@@ -169,12 +169,12 @@ describe('LabRunFormView', () => {
     );
   });
 
-  it('offers all 24 robustness tests for a custom suite, each with what it guards against', async () => {
+  it('offers all 25 robustness tests for a custom suite, each with what it guards against', async () => {
     await create();
     el.querySelector<HTMLInputElement>('input[name="lr-suite"][value="custom"]')!.click();
     fixture.detectChanges();
     const items = [...el.querySelectorAll('ul.tests > li')];
-    expect(items).toHaveLength(24);
+    expect(items).toHaveLength(25);
     for (const li of items)
       expect(li.querySelector('.check-hint')!.textContent).toMatch(
         /Guards against|For information/,
@@ -185,6 +185,7 @@ describe('LabRunFormView', () => {
       'Past crises',
       'After each signal',
       'Adds something new',
+      'No peeking ahead',
     ])
       expect(text).toContain(name);
     // No code ids anywhere.
@@ -215,6 +216,14 @@ describe('LabRunFormView', () => {
     expect(emitted).toHaveLength(1);
     expect(emitted[0]).toMatchObject({ universe_id: 'sp500', ensure_data: true });
     expect(emitted[0]).not.toHaveProperty('universe');
+  });
+
+  it('says who reads the reasons before anyone writes them (REQ-LAB-ROLE-9)', async () => {
+    await create();
+    const text = el.textContent!;
+    const note = text.indexOf('Every trader here can read this run in the Lab history');
+    expect(note).toBeGreaterThan(-1);
+    expect(note).toBeLessThan(text.indexOf('Hypothesis'));
   });
 
   it('points to the Universes page when none is stored', async () => {

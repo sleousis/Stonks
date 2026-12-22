@@ -373,4 +373,8 @@
       </app-data-table>
     }
   </section>
+
+  @if (canBackUp()) {
+    <app-key-locations-card *appSection />
+  }
 </div>

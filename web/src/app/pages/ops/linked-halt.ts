@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 
 import type { HaltView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
-import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { startedText } from '../../core/halts/halt-view';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { endedText } from './halt-people';
 import { HALT_KIND_LABEL, HALT_STOPS_LABEL } from './halt-labels';
 

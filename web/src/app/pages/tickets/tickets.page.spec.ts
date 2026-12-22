@@ -234,6 +234,34 @@ describe('TicketsPage', () => {
     expect(el.querySelector('app-permission-note')).not.toBeNull();
   });
 
+  it('lists tickets shared with you read only, and counts none as waiting (REQ-EXEC-TKT-18)', async () => {
+    const theirs = { shared_by: 'Alex', shared_currency: 'EUR', portfolio_name: 'Their book' };
+    const el = await render([
+      ticket({ ...theirs, id: 'tkt_s1' }),
+      ticket({ ...theirs, id: 'tkt_s2', ticker: 'OLD.US', status: 'rejected', hold: null }),
+    ]);
+    expect(el.textContent).toContain('Nothing waits for you');
+    const shared = el.querySelector('app-shared-tickets')!;
+    expect(shared.textContent).toContain('Shared with you');
+    expect(shared.textContent).toContain('AAPL.US');
+    expect(shared.textContent).toContain('€1,000');
+    expect(shared.textContent).toContain('Waiting for its owner');
+    expect(shared.textContent).not.toContain('OLD.US');
+    expect(button(el, 'Approve')).toBeUndefined();
+    expect(button(el, 'Reject')).toBeUndefined();
+    expect(TestBed.inject(TicketCountService).waiting()).toBe(0);
+
+    [...el.querySelectorAll<HTMLElement>('[role=tab]')]
+      .find((b) => b.textContent?.includes('History'))!
+      .click();
+    fixture.detectChanges();
+    const past = el.querySelector('app-shared-tickets')!;
+    expect(past.textContent).toContain('OLD.US');
+    expect(past.textContent).toContain('Rejected. Nothing was sent.');
+    expect(past.textContent).not.toContain('by you');
+    expect(el.textContent).toContain('No tickets yet');
+  });
+
   it('says so when nothing waits', async () => {
     const el = await render([ticket({ status: 'filled', hold: null })]);
     expect(el.textContent).toContain('Nothing waits for you');

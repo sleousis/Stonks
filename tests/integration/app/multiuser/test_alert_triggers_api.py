@@ -11,6 +11,7 @@ import pytest
 from stonks.app.price_alerts import PriceAlertService
 from stonks.notify.router import NotificationRouter, notify_signal
 from stonks.screener.alerts import ScreenAlertFinding, finding_event
+from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 
 NOW = datetime(2026, 4, 1, 22, 0, tzinfo=UTC)
@@ -64,6 +65,16 @@ def test_a_price_alert_link_gives_the_facts_the_notification_stated(client, peop
     # The alert's price and day, next to the latest close and its day.
     assert body["price"] == 200.0 and body["price_as_of"] == "2026-04-01"
     assert body["last_price"] == 200.0 and body["last_price_as_of"] == "2026-04-01"
+    # The lake knows no currency for it, so none is guessed (REQ-UX-MONEY-10).
+    assert body["currency"] is None
+
+
+def test_the_prices_name_the_unit_the_lake_quotes_them_in(client, people, settings):
+    _, _, ref = _fire_price_alert(client, people)
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.sql("UPDATE instruments SET currency = 'GBp' WHERE id = 'UP.US'")
+    body = client.get(f"/api/alert-triggers/{ref}", headers=people["alice"]["headers"]).json()
+    assert body["currency"] == "GBX"
 
 
 def test_a_changed_or_deleted_rule_is_said_and_never_shown_as_the_one_that_fired(

@@ -29,6 +29,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.market import MarketDataService
 from stonks.app.price_alerts import Condition
+from stonks.app.price_currency import quoted_currencies
 from stonks.app.serialize import UtcDatetime
 from stonks.app.strategy_names import strategy_names
 from stonks.auth.policy import Permission, require
@@ -71,6 +72,11 @@ class AlertTriggerView(BaseModel):
     fired_at: UtcDatetime
     last_price: float | None = Field(description="The latest stored close; null when none.")
     last_price_as_of: date | None = Field(description="The day of the latest close.")
+    currency: str | None = Field(
+        default=None,
+        description="The currency of ``level`` and both prices, as the lake quotes the ticker"
+        " (``GBX`` for pence). Null when unknown.",
+    )
     tickers: list[str] = Field(
         default_factory=list, description="Every name a screen alert found, this one included."
     )
@@ -249,6 +255,7 @@ class AlertTriggerService:
             fired_at=found.fired_at,
             last_price=last[0] if last else None,
             last_price_as_of=last[1] if last else None,
+            currency=quoted_currencies(self._ctx, [found.ticker]).get(found.ticker),
             **found.extra,
         )
 

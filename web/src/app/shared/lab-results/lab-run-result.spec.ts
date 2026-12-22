@@ -26,3 +26,21 @@ describe('LabRunResultView', () => {
     expect(el.querySelector('a[href="/lab/ledger"]')?.textContent).toContain('Lab history');
   });
 });
+
+describe('LabRunResultView best settings', () => {
+  it('lists no rule spec as a setting: rules are the strategy, not a tuned value', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(LabRunResultView);
+    fixture.componentRef.setInput('result', {
+      ...LAB_RUN_VIEW,
+      best_params: { spec: { name: 'x', entry: { type: 'all', conditions: [] } } },
+    });
+    fixture.detectChanges();
+    const section = (fixture.nativeElement as HTMLElement).querySelector(
+      '[aria-labelledby="best-params-title"]',
+    );
+    expect(section?.querySelector('dl')).toBeNull();
+    expect(section?.textContent).not.toContain('"entry"');
+    expect(section?.textContent).toContain('It has no settings to tune.');
+  });
+});

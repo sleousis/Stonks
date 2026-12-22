@@ -194,3 +194,88 @@ def test_report_round_trips_to_a_dict(lake):
     d = run_preflight(_ds(lake)).to_dict()
     assert d["ok"] is True
     assert d["issues"][0]["code"] == "static_universe"
+
+
+# ---- REQ-LAB-DATA-15 and REQ-LAB-DATA-16 -------------------------------------------
+
+
+def _instrument(lake, ticker, asset_class="equity", currency="USD"):
+    lake.con.execute(
+        "INSERT INTO instruments (id, asset_class, currency) VALUES (?, ?, ?)",
+        [ticker, asset_class, currency],
+    )
+
+
+class _EquityOnly:
+    applicable_asset_classes = ("equity",)
+
+
+class _EquityAndBond:
+    applicable_asset_classes = ("equity", "bond")
+
+
+def test_a_basket_in_two_currencies_is_refused_with_each_currency_named(lake):
+    for t in ("A.US", "B.LSE"):
+        _bars(lake, t, "2023-06-01", 280)
+    _instrument(lake, "A.US", currency="USD")
+    _instrument(lake, "B.LSE", currency="GBX")
+    report = run_preflight(_ds(lake, universe=("A.US", "B.LSE")), _EquityOnly())
+    (issue,) = [i for i in report.issues if i.code == "mixed_currencies"]
+    assert issue.severity == "error"
+    assert "USD" in issue.message and "GBX" in issue.message
+    assert "A.US" in issue.message and "B.LSE" in issue.message
+    assert ";" not in issue.message
+    assert issue.details["currencies"] == {"GBX": ["B.LSE"], "USD": ["A.US"]}
+
+
+def test_one_currency_and_unknown_currencies_pass(lake):
+    for t in ("A.US", "B.US", "C.US"):
+        _bars(lake, t, "2023-06-01", 280)
+    _instrument(lake, "A.US", currency="USD")
+    _instrument(lake, "B.US", currency="usd")
+    report = run_preflight(_ds(lake, universe=("A.US", "B.US", "C.US")), _EquityOnly())
+    assert "mixed_currencies" not in _codes(report)
+    assert "asset_class_not_applicable" not in _codes(report)
+
+
+def test_a_strategy_that_does_not_trade_the_basket_class_is_refused_naming_it(lake):
+    _bars(lake, "BTC-USD.CC", "2023-06-01", 280)
+    _instrument(lake, "BTC-USD.CC", asset_class="crypto")
+    report = run_preflight(_ds(lake, universe=("BTC-USD.CC",)), _EquityOnly())
+    (issue,) = [i for i in report.issues if i.code == "asset_class_not_applicable"]
+    assert issue.severity == "error"
+    assert "crypto" in issue.message and "BTC-USD.CC" in issue.message
+    assert "equity" in issue.message
+    assert issue.details["asset_classes"] == {"crypto": ["BTC-USD.CC"]}
+
+
+def test_a_mix_of_classes_the_strategy_declares_runs(lake):
+    for t, cls in (("SPY.US", "equity"), ("TLT.US", "bond")):
+        _bars(lake, t, "2023-06-01", 280)
+        _instrument(lake, t, asset_class=cls)
+    report = run_preflight(_ds(lake, universe=("SPY.US", "TLT.US")), _EquityAndBond())
+    assert "asset_class_not_applicable" not in _codes(report)
+    assert "mixed_asset_classes" not in _codes(report)
+
+
+def test_a_mix_with_a_class_the_strategy_does_not_declare_is_refused_as_a_mix(lake):
+    for t, cls in (("SPY.US", "equity"), ("GLD.US", "commodity")):
+        _bars(lake, t, "2023-06-01", 280)
+        _instrument(lake, t, asset_class=cls)
+    report = run_preflight(_ds(lake, universe=("SPY.US", "GLD.US")), _EquityOnly())
+    (issue,) = [i for i in report.issues if i.code == "mixed_asset_classes"]
+    assert issue.severity == "error"
+    assert "commodity" in issue.message and "GLD.US" in issue.message
+
+
+def test_a_strategy_class_is_checked_through_its_params(lake):
+    from stonks.strategies.examples.buy_and_hold import BuyAndHold
+
+    _bars(lake, "BTC-USD.CC", "2023-06-01", 280)
+    _instrument(lake, "BTC-USD.CC", asset_class="crypto")
+    ds = _ds(lake, universe=("BTC-USD.CC",))
+    assert "asset_class_not_applicable" in _codes(run_preflight(ds, BuyAndHold))
+    opted_in = {"asset_classes": ["crypto"]}
+    assert "asset_class_not_applicable" not in _codes(
+        run_preflight(ds, BuyAndHold, params=opted_in)
+    )

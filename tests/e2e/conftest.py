@@ -41,6 +41,7 @@ from playwright.sync_api import (
     expect,
 )
 
+from tests.e2e.a11y import AXE_OPTIONS
 from tests.e2e.stack import DEFAULT_DIST, Person, Stack, build_stack, start_server, stop_server
 
 VIEWPORTS = {
@@ -343,20 +344,73 @@ class Visit:
         assert not violations, f"{name}: axe violations {[v['id'] for v in violations]}"
 
 
+def filter_long_table(page: Page, text: str) -> None:
+    """Type ``text`` in the table's filter when the table is long enough to have one.
+
+    A table shows its filter only past 20 rows, and other tests add rows too,
+    so a journey cannot know which it gets.
+    """
+    expect(page.locator("main tbody tr").first).to_be_visible()
+    box = page.get_by_role("searchbox")
+    if box.count():
+        box.first.fill(text)
+
+
 _AXE = Axe()
 
 
 def run_axe(page: Page) -> list[dict[str, Any]]:
-    results = _AXE.run(page)
-    return [
-        {
-            "id": v["id"],
-            "impact": v.get("impact"),
-            "help": v["help"],
-            "nodes": [n.get("target") for n in v.get("nodes", [])][:5],
-        }
-        for v in results.response.get("violations", [])
-    ]
+    """The WCAG 2.2 AA rules, target size included, by name (REQ-UX-A11Y-2)."""
+    violations = _AXE.run(page, options=AXE_OPTIONS).response.get("violations", [])
+    found = []
+    for v in violations:
+        nodes = v.get("nodes", [])
+        if v["id"] == "target-size":
+            # The second look's reason is the one to report.
+            looks = [(n, _small_in_view(page, n.get("target"))) for n in nodes]
+            nodes = [{**n, "failureSummary": why} for n, why in looks if why]
+            if not nodes:
+                continue
+        found.append(
+            {
+                "id": v["id"],
+                "impact": v.get("impact"),
+                "help": v["help"],
+                "nodes": [n.get("target") for n in nodes][:5],
+                "why": [n.get("failureSummary") for n in nodes][:5],
+            }
+        )
+    return found
+
+
+def _small_in_view(page: Page, target: list[Any]) -> str | None:
+    """axe measures the part of a control it can see, so a full-size button
+    half under the sticky bar reads as a small one, and so does the bar's own
+    button. Ask axe again from the top of the page, with that control scrolled
+    to the middle when it can be: still small means small, and the answer says why, with
+    the scroll position. The page is put back where it was."""
+    if len(target) != 1 or not isinstance(target[0], str):
+        return f"not measured again: {target}"
+    # "instant": the console scrolls smoothly otherwise, and axe would run mid-scroll.
+    was = page.evaluate(
+        """(selector) => {
+          const was = [scrollX, scrollY];
+          scrollTo({ left: 0, top: 0, behavior: 'instant' });
+          document.querySelector(selector)
+            ?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+          return was;
+        }""",
+        target[0],
+    )
+    again = _AXE.run(
+        page,
+        context=target[0],
+        options={"runOnly": {"type": "rule", "values": ["target-size"]}},
+    )
+    at = page.evaluate("() => [scrollX, scrollY]")
+    page.evaluate("([x, y]) => scrollTo({ left: x, top: y, behavior: 'instant' })", was)
+    reasons = [n.get("failureSummary") for v in again.response["violations"] for n in v["nodes"]]
+    return f"scrolled from {was} to {at}: {' '.join(map(str, reasons))}" if reasons else None
 
 
 def record_axe(page: Page, name: str, viewport: str) -> list[dict[str, Any]]:

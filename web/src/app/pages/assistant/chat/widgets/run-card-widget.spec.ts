@@ -2,11 +2,18 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { JobsApiService } from '../../../../api/jobs-api.service';
+import { LabService } from '../../../../api/lab.service';
 import { JobsService } from '../../../../core/jobs/jobs.service';
 import { widget } from '../testing';
 import { RunCardWidget, finishedLines, progressLine } from './run-card-widget';
 
-function mount(data: Record<string, unknown>, cancel = vi.fn(async () => ({}))) {
+function mount(
+  data: Record<string, unknown>,
+  cancel = vi.fn(async () => ({})),
+  labRunResult = vi.fn(async (): Promise<unknown> => {
+    throw new Error('not asked');
+  }),
+) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
@@ -19,6 +26,7 @@ function mount(data: Record<string, unknown>, cancel = vi.fn(async () => ({}))) 
         },
       },
       { provide: JobsApiService, useValue: { cancel } },
+      { provide: LabService, useValue: { labRunResult } },
     ],
   });
   const f = TestBed.createComponent(RunCardWidget);
@@ -80,5 +88,32 @@ describe('RunCardWidget', () => {
     await (f.componentInstance as RunCardWidget).cancel();
     f.detectChanges();
     expect(el.textContent).toContain('Cannot cancel right now');
+  });
+
+  it('CHAT-GENUI-13: a lab run that finished after the card was made loads its verdict', async () => {
+    const labRunResult = vi.fn(async () => ({
+      verdict: 'pass',
+      best_score: 1.1,
+      run_id: 'run_7',
+      n_trials_run: 40,
+      survival_reports: [
+        { test_id: 'deflated_sharpe', passed: true, metrics: { dsr: 0.97 }, notes: '' },
+        { test_id: 'pbo', passed: true, metrics: { pbo: 0.12 }, notes: '' },
+      ],
+    }));
+    const { f, el } = mount(
+      { jobId: 'job_7', kind: 'lab_run', strategy: 'momentum', status: 'succeeded' },
+      undefined,
+      labRunResult,
+    );
+    await vi.waitFor(() => expect(labRunResult).toHaveBeenCalledWith('job_7'));
+    await Promise.resolve();
+    f.detectChanges();
+    expect(el.textContent).toContain('Survival tests passed');
+    expect(el.textContent).toContain('Deflated Sharpe 0.97');
+    expect(el.textContent).toContain('PBO 0.12');
+    expect(el.textContent).toContain('40 trials');
+    expect(el.querySelector('a')?.getAttribute('href')).toBe('/lab/ledger/run_7');
+    expect(labRunResult).toHaveBeenCalledTimes(1);
   });
 });

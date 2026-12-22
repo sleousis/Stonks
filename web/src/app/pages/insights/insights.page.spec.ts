@@ -172,8 +172,18 @@ describe('InsightsPage', () => {
     expect(asOf).toContain(`Exchange rates of ${start}.`);
     expect(returns).toContain('+8.5%');
     expect(returns).toContain('+$5,000.00');
-    expect(returns).toContain('Record a deposit or withdrawal');
+    // This person may not write, so the link offers only the reading (REQ-BOOKS-ROLE-2).
+    expect(returns).toContain('See deposits and withdrawals');
+    expect(returns).not.toContain('Record a deposit or withdrawal');
     expect(el.textContent).not.toContain('Value in');
+  });
+
+  it('offers to record a deposit to someone who may write', async () => {
+    admin = true;
+    setup();
+    await flushAll();
+    const returns = el.querySelector('section[aria-labelledby="returns-title"]')!.textContent!;
+    expect(returns).toContain('Record a deposit or withdrawal');
   });
 
   it('names a money-weighted return under a year as since the start (REQ-BOOKS-PNL-8)', async () => {

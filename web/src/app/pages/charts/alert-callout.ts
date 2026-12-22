@@ -7,6 +7,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { AlertPrices } from '../../shared/ui/alert-prices';
+import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { type AlertCondition, conditionText } from '../notifications/price-alert-text';
 
@@ -23,6 +24,7 @@ export function ruleText(a: AlertTriggerView): string {
     level: a.level ?? null,
     pct: a.pct ?? null,
     window_days: a.window_days ?? null,
+    currency: a.currency ?? null,
   });
   return a.rule_name ? `${a.rule_name}: ${rule}` : rule;
 }
@@ -36,7 +38,7 @@ export function ruleText(a: AlertTriggerView): string {
 @Component({
   selector: 'app-alert-callout',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TranslatePipe, AlertPrices, ErrorState, LoadingState],
+  imports: [RouterLink, TranslatePipe, AlertPrices, PermissionNote, ErrorState, LoadingState],
   template: `
     @if (trigger.error(); as err) {
       <app-error-state
@@ -81,6 +83,7 @@ export function ruleText(a: AlertTriggerView): string {
               >{{ 'Place order' | t }}</a
             >
           }
+          <app-permission-note permission="portfolio.trade" />
           @switch (a.kind) {
             @case ('price') {
               <a class="btn" routerLink="/notifications/price-alerts">{{

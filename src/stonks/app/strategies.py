@@ -114,6 +114,9 @@ class SurvivalReportView(BaseModel):
     notes: str
     #: The threshold and options the test ran with (REQ-LAB-SURV-16).
     options: dict[str, Any] = Field(default_factory=dict)
+    #: The test had no question to answer (REQ-FLOW-HONEST-17): show "Not
+    #: needed", never a pass or a fail, and leave it out of every count.
+    not_needed: bool = False
 
 
 class StrategyMetadataView(BaseModel):
@@ -329,7 +332,7 @@ class StrategyService:
             review = self._reviews(state, [strategy_id]).get(strategy_id)
             quit_view = self._quit_view(state, strategy_id, reports)
             can_manage = manages(state, principal, strategy_id)
-            people = actor_names(state, (c.actor for c in history))
+            names = actor_names(state, (c.actor for c in history))
             n_trials = strategy_trials(state, strategy_id, handle.class_path)
         return StrategyDetail(
             **self._summary(handle, draft, review).model_dump(),
@@ -342,10 +345,11 @@ class StrategyService:
                     metrics={k: finite(v) for k, v in dict(r.metrics).items()},
                     notes=r.notes,
                     options=dict(r.options),
+                    not_needed=r.not_needed,
                 )
                 for r in reports
             ],
-            status_history=[_change_view(c, people) for c in history],
+            status_history=[_change_view(c, names) for c in history],
             quit_rule=quit_view,
             provenance=load_provenance(handle.artifact_path),
             can_manage=can_manage,
@@ -702,14 +706,14 @@ def _is_automatic(actor: str) -> bool:
     return actor == "system" or (actor.startswith("service:") and actor != "service:cli")
 
 
-def _change_view(c: StatusChange, people: dict[str, str]) -> StatusChangeView:
+def _change_view(c: StatusChange, names: dict[str, str]) -> StatusChangeView:
     return StatusChangeView(
         id=c.id,
         kind=c.kind,
         from_status=c.from_status,
         to_status=c.to_status,
         actor=c.actor,
-        actor_name=people.get(c.actor),
+        actor_name=names.get(c.actor),
         automatic=_is_automatic(c.actor),
         reason=c.reason,
         override=c.override,

@@ -16,6 +16,7 @@ from stonks.autodeploy.app_client import AppRefused, AppUnavailable
 from stonks.autodeploy.contract import RESTORE_PHRASE, ReleasePointer
 from stonks.autodeploy.gate import GateResult, HealthGate
 from stonks.autodeploy.rehearsal import venv_exe
+from stonks.autodeploy.runner import RunnerError
 from stonks.autodeploy.snapshot import (
     SnapshotFailed,
     is_state_snapshot,
@@ -91,6 +92,34 @@ class Rollback:
         swapper.hold_off()
         swapper.start_if_needed()
         return self.gate.run(previous, None, baseline_starts=before.start_count if before else None)
+
+    def to_checkout(self, deploy_id: str) -> GateResult:
+        """The first release failed its gate and changed no database: the
+        dev checkout it replaced serves again (CD-36). The failed release
+        leaves through its own drain first, so two apps never share the
+        stores. The app's old task comes back before the pointers go."""
+        swapper = self.swapper
+        swapper.hold_on()
+        try:
+            stopped = self._stop_failed_release(deploy_id)
+            if not stopped.stopped or not swapper.process_gone():
+                why = stopped.reason or "its process still runs"
+                return GateResult(False, f"could not stop the failed release: {why}")
+            try:
+                swapper.runner.restore_original()
+                swapper.pointers.clear()
+                swapper.runner.start()
+            except RunnerError as exc:
+                return GateResult(False, str(exc))
+        finally:
+            swapper.hold_off()
+        waited, limit = 0.0, self.gate.db_init_timeout + self.gate.health_timeout
+        while not swapper.app.health():
+            if waited >= limit:
+                return GateResult(False, f"the dev checkout did not answer within {limit} s")
+            swapper.clock.sleep(2)
+            waited += 2
+        return GateResult(True, healthy_at=swapper.clock.now())
 
     def again(self, failed: ReleasePointer, previous: ReleasePointer, deploy_id: str) -> GateResult:
         """Another try after a rollback whose previous release failed its
