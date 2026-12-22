@@ -16,6 +16,7 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
+from stonks.accounts import Role
 from stonks.accounts.audit import AuditLog
 from stonks.app.context import AppContext
 from stonks.app.ensure_parts import ensure_in_parts
@@ -25,7 +26,8 @@ from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.pagination import Page
 from stonks.app.part_cursor import park_asked
 from stonks.app.serialize import UtcDatetime
-from stonks.app.universe_access import SYSTEM_ACTOR, UniverseAccess, actor_of
+from stonks.app.universe_access import MIN_REASON, SYSTEM_ACTOR, UniverseAccess, actor_of
+from stonks.auth.errors import PermissionDenied
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.core.interval import Interval
@@ -39,7 +41,8 @@ from stonks.universes import (
     UniverseStore,
     refresh_universe,
 )
-from stonks.universes.base import EARLIEST, UNIVERSE_ID_PATTERN
+from stonks.universes.base import EARLIEST, UNIVERSE_ID_PATTERN, IndexHistory
+from stonks.universes.index_catalog import index_offers
 from stonks.universes.index_import import parse_index_history
 from stonks.universes.membership_audit import MemberDiff, membership_details
 from stonks.universes.providers.static_list import parse_list_csv
@@ -500,10 +503,14 @@ class UniverseService:
         _check_size(request.content, MAX_INDEX_IMPORT_MB, "an index history file")
         try:
             history = parse_index_history(
-                request.content, request.format, index_id=request.index_id
+                request.content,
+                request.format,
+                index_id=request.index_id,
+                today=today(SYSTEM_CLOCK),
             )
         except ValueError as exc:
             raise ValidationError(str(exc)) from None
+        self._check_index_owner(principal, request.index_id)
 
         def write() -> MemberDiff:
             with self._ctx.lake() as lake:
@@ -528,6 +535,84 @@ class UniverseService:
             as_of=history.as_of,
             constituents=len(history.constituents),
             changes=len(history.changes),
+        )
+
+    def _check_index_owner(self, principal: Principal | None, index_id: str) -> None:
+        """A trader may import only an index that is theirs alone: no index
+        source offers it, nobody else imported it first, and every universe
+        that follows it is theirs. Any other index is shared, so changing it
+        is admin work (``universe.admin``)."""
+        if principal is None or principal.role == Role.ADMIN:
+            return
+        offered = {offer.index_id for offer in index_offers()}
+        with self._ctx.lake() as lake:
+            store = UniverseStore(lake)
+            stored = store.index_history(index_id) is not None
+            followers = [
+                d.id
+                for d in store.list()
+                if d.kind == "index" and d.spec.get("index_id") == index_id
+            ]
+        owners = self.access.rows()
+        foreign = any(owners.get(u, ("", True))[0] != principal.user_id for u in followers)
+        first = self._first_importer(index_id) if stored else principal.actor
+        if index_id in offered or foreign or first != principal.actor:
+            raise PermissionDenied(
+                f"the index {index_id!r} is shared with other people; only an admin may "
+                "import it. Import your own list under a new index id."
+            )
+
+    def _first_importer(self, index_id: str) -> str | None:
+        """Who imported ``index_id`` first, from the audit log (``None``
+        when a source stored it)."""
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT actor FROM audit_log WHERE action = 'universe.index_imported'"
+                " AND target_kind = 'universe' AND target_id = ? ORDER BY id LIMIT 1",
+                [index_id],
+            )
+        return str(rows[0]["actor"]) if rows else None
+
+    def delete_index_day(
+        self,
+        index_id: str,
+        day: date,
+        principal: Principal | None = None,
+        *,
+        reason: str | None = None,
+    ) -> IndexHistoryView:
+        """Remove what an import stored for ``index_id`` on ``day`` (the
+        snapshot and the changes of that day) and return what is left. 404
+        when nothing is stored for that day. Needs a reason."""
+        why = (reason or "").strip()
+        if len(why) < MIN_REASON:
+            raise ValidationError("say why you delete this day of the index history")
+
+        def write() -> tuple[int, MemberDiff, IndexHistory | None]:
+            with self._ctx.lake() as lake:
+                store = UniverseStore(lake)
+                before = store.index_history(index_id)
+                gone = store.delete_index_day(index_id, day)
+                after = store.index_history(index_id)
+            diff = MemberDiff.between(
+                before.constituents if before else (), after.constituents if after else ()
+            )
+            return gone, diff, after
+
+        gone, diff, after = self._runner.run_in_lane(LAKE_WRITE_LANE, write)
+        if not gone:
+            raise NotFoundError(f"no history of the index {index_id!r} on {day.isoformat()}")
+        self.access.record(
+            principal,
+            "universe.index_day_deleted",
+            index_id,
+            membership_details(diff, reason=why, extra={"day": day.isoformat(), "rows": gone}),
+        )
+        return IndexHistoryView(
+            index_id=index_id,
+            as_of=after.as_of if after else None,
+            constituents=len(after.constituents) if after else 0,
+            changes=len(after.changes) if after else 0,
         )
 
     # ---- refresh -------------------------------------------------------------------
