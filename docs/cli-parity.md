@@ -119,6 +119,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks backup restore-snapshot` | It fills a new data folder on the server before an app runs there. |
 | `stonks db init` | The app migrates both databases itself when it starts. |
 | `stonks factors bench` | It only counts its trials in the ledger. The app has no bench job yet. |
+| `stonks factors ranktest` | It only counts its trial in the ledger. The app has no rank test job yet. |
 | `stonks halts drill` | It works on a scratch copy and a simulated broker, so nothing real stops. |
 | `stonks live reconcile` | The app does it by itself before it sends orders. |
 | `stonks mcp` | It is a client of the app. |
@@ -170,6 +171,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `DELETE /api/assistant/freeze` | - |
 | `POST /api/assistant/messages/{message_id}/branch-to-new` | - |
 | `PUT /api/assistant/messages/{message_id}/feedback` | - |
+| `POST /api/assistant/messages/{message_id}/journal` | - |
 | `POST /api/assistant/messages/{message_id}/regenerate` | - |
 | `POST /api/assistant/model/admin` | - |
 | `POST /api/assistant/model/switches` | - |
@@ -177,6 +179,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/assistant/model/switches/{switch_id}/retry` | - |
 | `POST /api/assistant/model/warm` | - |
 | `PUT /api/assistant/prefs` | - |
+| `PUT /api/assistant/presence` | - |
 | `POST /api/assistant/research` | - |
 | `POST /api/assistant/skills` | - |
 | `POST /api/assistant/skills/import` | - |
@@ -276,6 +279,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/jobs/{job_id}/stream-token` | - |
 | `PUT /api/journal/days/{day}` | - |
 | `DELETE /api/journal/images/{image_id}` | - |
+| `DELETE /api/journal/notes/{note_id}` | - |
 | `POST /api/journal/playbooks` | `stonks journal playbook-add` |
 | `PATCH /api/journal/playbooks/{playbook_id}` | `stonks journal playbook-edit` |
 | `POST /api/journal/trades/{trade_id}/images` | - |
@@ -394,10 +398,13 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/studio/drafts/{draft_id}/backtests` | - |
 | `POST /api/studio/drafts/{draft_id}/disable` | - |
 | `POST /api/studio/drafts/{draft_id}/enable` | - |
+| `POST /api/studio/drafts/{draft_id}/flow/edits` | - |
 | `POST /api/studio/drafts/{draft_id}/lab-runs` | - |
 | `POST /api/studio/drafts/{draft_id}/practice-end` | - |
 | `POST /api/studio/drafts/{draft_id}/register` | - |
 | `POST /api/studio/drafts/{draft_id}/validate` | - |
+| `POST /api/studio/first-visit` | - |
+| `POST /api/studio/flow/check` | - |
 | `POST /api/studio/spec/validate` | - |
 | `POST /api/subscriptions` | - |
 | `PATCH /api/subscriptions/{subscription_id}` | - |

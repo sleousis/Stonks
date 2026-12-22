@@ -147,6 +147,7 @@ SHELL_ONLY: dict[str, str] = {
     "live reconcile": "The app does it by itself before it sends orders.",
     "reconcile settle-stop": "A rare repair from the drift runbook. A person types what they read at the broker.",
     "factors bench": "It only counts its trials in the ledger. The app has no bench job yet.",
+    "factors ranktest": "It only counts its trial in the ledger. The app has no rank test job yet.",
     "assistant eval": "It is a developer check. `--record` writes a file of the source code.",
     "serve": "It is the app.",
     "mcp": "It is a client of the app.",
@@ -175,7 +176,7 @@ READS: frozenset[str] = frozenset({
     "tax lots", "tax pack", "cash-flows list", "imports preview", "imports presets",
     "imports list", "imports mappings", "live soak-report", "live journal", "live preview",
     "live stage show", "live stage report", "live stage path", "settings list", "starter list",
-    "ops status", "retention show", "data quarantine list",
+    "ops status", "retention show", "data quarantine list", "audit filed-facts",
 })  # fmt: skip
 
 
