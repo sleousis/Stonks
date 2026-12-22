@@ -41,7 +41,8 @@ export function toSummary(v: ConversationView): ChatSummary {
     model: v.model ?? null,
     askBeforeChange: v.askBeforeChange ?? false,
     toolCategories: v.toolCategories ?? null,
-    contextPct: null,
+    contextPct: v.contextPct ?? null,
+    memoryOff: v.memoryOff ?? false,
     deletedAt: v.deleted ? (v.purgeAfter ?? v.updatedAt) : null,
   };
 }
@@ -56,6 +57,8 @@ export interface ChatPatch {
   askBeforeChange?: boolean;
   /** null: every category the role allows (the default). */
   toolCategories?: readonly string[] | null;
+  /** Leave your saved memories out of this chat (CHAT-MEM-12). */
+  memoryOff?: boolean;
 }
 
 /**
@@ -110,6 +113,7 @@ export class AssistantConversationsService {
     }
     if (patch.thinking !== undefined) body.thinking = patch.thinking;
     if (patch.askBeforeChange !== undefined) body.askBeforeChange = patch.askBeforeChange;
+    if (patch.memoryOff !== undefined) body.memoryOff = patch.memoryOff;
     if (patch.toolCategories !== undefined)
       body.toolCategories = patch.toolCategories === null ? null : [...patch.toolCategories];
     return toSummary(

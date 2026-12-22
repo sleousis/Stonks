@@ -521,6 +521,7 @@ class AssistantRuntime:
                 "regenerate": plan.kind == "regenerate",
                 "edit": plan.kind == "edit",
                 "context_dropped": state.context_dropped,
+                "context_truncated": state.context_truncated,
                 "attachment_hashes": self._attachment_hashes(plan),
                 **({"after_update": after_update} if after_update is not None else {}),
             },
