@@ -20,6 +20,7 @@ from stonks import cli_app_writes as app_writes
 from stonks import cli_common
 from stonks.cli_common import check_tickers, parse_day, split_csv
 from stonks.cli_forward import through_app
+from stonks.core.progress import counted
 
 
 class _LazyConsole:
@@ -76,7 +77,7 @@ def register(app: typer.Typer) -> None:
 
     @app.command("versions")
     def versions(strategy_id: str) -> None:
-        """A strategy's model versions: live, candidates, archived, rejected, failed."""
+        """A strategy's model versions: in use, candidates, archived, rejected, failed."""
         rows = _run(lambda: _service().list(strategy_id))
         table = Table(title=f"model versions: {strategy_id}")
         for col in ("version", "status", "train window", "created", "by", "note"):
@@ -111,7 +112,7 @@ def register(app: typer.Typer) -> None:
 
     @app.command("candidates")
     def candidates() -> None:
-        """Every candidate version running as a model book."""
+        """Every candidate version running as a test book."""
         rows = _run(lambda: _service().candidates())
         if not rows:
             console.print("no candidate versions")
@@ -164,14 +165,14 @@ def register(app: typer.Typer) -> None:
             )
         console.print(table)
         console.print(
-            f"{result.candidates} candidate(s), {result.failed} failed, {result.skipped} skipped"
+            f"{counted(result.candidates, 'candidate')}, {result.failed} failed, {result.skipped} skipped"
         )
         if result.failed:
             raise typer.Exit(code=1)
 
     @app.command("swap-check")
     def swap_check(strategy_id: str, version: int) -> None:
-        """The swap check of a candidate against the live version."""
+        """The swap check of a candidate against the version in use."""
         report = _run(lambda: _service().check(strategy_id, version))
         verdict = "[green]PASS[/green]" if report.passed else "[red]FAIL[/red]"
         console.print(
@@ -187,11 +188,11 @@ def register(app: typer.Typer) -> None:
 
     @app.command("calibration")
     def calibration(strategy_id: str, version: int) -> None:
-        """Live calibration of a classifier version: Brier score and reliability."""
+        """Calibration of a classifier version since its swap: Brier score and reliability."""
         view = _run(lambda: _service().calibration(strategy_id, version))
         if not view.n_resolved:
             console.print(
-                f"{strategy_id} v{version}: {view.n_forecasts} forecast(s), none resolved yet"
+                f"{strategy_id} v{version}: {counted(view.n_forecasts, 'forecast')}, none resolved yet"
             )
             return
         console.print(
@@ -219,7 +220,7 @@ def register(app: typer.Typer) -> None:
             False, "--override", help="swap without a passing check (needs --reason, >= 20 chars)"
         ),
     ) -> None:
-        """Make a candidate version live: the next tick trades it. Audited."""
+        """Put a candidate version in use: the next trading run trades it. Audited."""
         view = _run(
             lambda: _service().swap(
                 strategy_id, version, actor=_actor(), reason=reason, override=override
@@ -233,6 +234,6 @@ def register(app: typer.Typer) -> None:
         version: int,
         reason: str | None = typer.Option(None, "--reason", help="why (logged, required)"),
     ) -> None:
-        """Drop a candidate version. Its model book stops."""
+        """Drop a candidate version. Its test book stops."""
         _run(lambda: _service().reject(strategy_id, version, actor=_actor(), reason=reason))
         console.print(f"[yellow]{strategy_id} v{version} rejected[/yellow]")

@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { COPY } from './copy';
 import { dayKey, dayMonth } from './message-time';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { personZone } from '../../../core/format/format';
 
 /** A chat whose figures were read on an earlier day than today is stale (CHAT-STATE-4). */
 export function isStale(lastDataAt: number | null, now: number, timeZone: string): boolean {
@@ -63,7 +64,7 @@ export function isStale(lastDataAt: number | null, now: number, timeZone: string
 export class StaleLine {
   readonly lastDataAt = input<number | null>(null);
   readonly now = input.required<number>();
-  readonly timeZone = input('Europe/Berlin');
+  readonly timeZone = input(personZone());
   readonly refresh = output<void>();
   protected readonly show = computed(() => isStale(this.lastDataAt(), this.now(), this.timeZone()));
   protected readonly text = computed(() =>

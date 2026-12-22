@@ -320,13 +320,15 @@ Owner decision, 2026-12-05 ("Exchange Board"). Archivo and Martian Mono, both OF
 - **Stamp** (mono 600, 11px, 0.12em, capitals): PAPER, LIVE, READ ONLY, SAMPLE DAY. The compact row stamp keeps 11px and only tightens its box.
 
 ### Named Rules
+**The Figure Rules.** Currency, rounding and signs follow `docs/design/figures.md`: every amount names its currency, rounding is for display only, and a gain has a plus.
+
 **The Mono Figure Rule.** Every number a trader reads (price, quantity, percent, time, countdown) is Martian Mono with tabular digits. A proportional figure in a column is a defect. The one exception is the headline figure, set in the condensed face (`--font-figure`), still tabular.
 
 **The One Condensed Face Rule.** Archivo Condensed appears only on the headline figure. Never on headings, labels, buttons or table figures.
 
 **The Stamp Is The Only Capital Rule.** Uppercase belongs to stamps alone. Headings, labels and buttons are sentence case.
 
-**The Eleven Pixel Floor Rule.** No text is smaller than 11px (`--text-2xs`), the smallest step of the scale. Stamps, count badges and the field error mark sit on that floor; nothing goes below it.
+**The Eleven Pixel Floor Rule.** No text is smaller than 11px (`--text-2xs`), the smallest step of the scale. Stamps, count badges and the field error mark sit on that floor; nothing goes below it. A size in em from 0.85 up is fine, a smaller one is held with `max(var(--text-2xs), ...)`. `npm run lint` checks it (`web/scripts/check-tokens.mjs`).
 
 ## Layout
 
@@ -334,7 +336,7 @@ Mobile first, on breakpoints at 768 (tablet), 1100 (desktop), 1280 (wide) and 14
 
 The shell owns the frame: a sticky 56px ink chrome bar and a 48px session rail, then `main`, at most 1440px wide with a 32px gutter (24 on tablet, 16 on phones). On phones the bar is 52px, the rail scrolls away and a 64px bottom nav takes over; `main` clears it. Pages do not add their own horizontal padding or max width.
 
-Every page opens with one page header (H1, one standfirst, actions: one primary, then secondary, then ghost; on phones the actions become a two-column grid with the primary spanning). Below it the body is a stack of sections 40px apart (28 on phones). From 1100px bodies can split into a 12-column grid with 56px column gaps, a content column plus a 380px side column, or a content column plus a 320px facts column; below 1100 everything is one column. Summary strips are 3 to 4 figure cells under an ink rule with hairlines between them, 2 by 2 on phones.
+Every page opens with one page header (H1, one standfirst, actions: one primary, then secondary, then ghost; on phones the actions become a two-column grid with the primary spanning). `web/scripts/check-page-headers.mjs` checks it for every route in `npm run lint`; the exceptions are the landing page, the sign-in and sign-up cards and the chat. Below it the body is a stack of sections 40px apart (28 on phones). From 1100px bodies can split into a 12-column grid with 56px column gaps, a content column plus a 380px side column, or a content column plus a 320px facts column; below 1100 everything is one column. Summary strips are 3 to 4 figure cells under an ink rule with hairlines between them, 2 by 2 on phones.
 
 Spacing runs on a 4px base (4, 8, 12, 16, 20, 24, 32, 40, 48, 64). Tables are 36px headers over 52px rows; on phones they become cards, or scroll inside a fading region, never the page.
 
@@ -425,13 +427,16 @@ Every list of checks uses `<app-check-list>` over `shared/check-status`: each ch
 ### Resume Ticket
 `<app-resume-sheet>` is the one ticket for resuming a kill switch (`resume`) and clearing a breaker (`clear`), from the red bar for every role and from Stop and resume. A paper resume goes in one tap with the reason filled in. A live book gets the LIVE stamp, the 2px brass frame and the brass button, never red, and asks for a reason, the typed words RESUME TRADING and the resume checks above them. A stale code is asked inside the ticket, which sends itself at the sixth digit. A clear asks for a reason only. From the red bar it also links "See all halts".
 
+### Block and Step List
+A block of a strategy (`<app-flow-steps>` rows and `<app-flow-map>` blocks) is a raised sheet with a hairline edge, no shadow and the 10px corner. Its name in Archivo semibold, one plain sentence of what it does under it in ink-2, and its state at the right as a word and a 12px glyph: Ready a filled dot in gain green, Needs setup an open ring in cobalt, Not used a dashed ring, Check this an amber triangle, Failed a red cross. Check this never looks like Failed. Cobalt marks only the block whose settings are open: its whole edge in cobalt on a soft cobalt ground, never a bar down one side. A block that does not reach Holdings is greyed on the sunk ground. Never brass: nothing here is real money. The lanes (Choose from, Measure, Decide, How much, Holdings) are numbered circles on one hairline spine down the list, not cards, and conditions inside a block nest with a 2px rule and an indent, never a box in a box. Settings open beside the list from 1100px and in a sheet below it. The Add list opens in place under the lane's Add button, on the sunk ground, grouped by question in sentence case. Undo and Redo sit in the page header; below 1100px the test button is fixed at the bottom. From 1100px a strategy opens on the map, with Map and Steps as a segmented choice above it: the five lanes run left to right as ruled columns on the sunk ground, each headed by its numbered circle, name and one line of what it is for. Every block on the map is the same size (its name clamps at two lines, its sentence at two, and its state stands at its foot), so the layout is worked out from the strategy alone and nothing overlaps; a lane wraps into another column after 8 blocks. Connections are hairlines in the control grey under the blocks, meeting a block's left edge at evenly spread points, and one that passes over a column runs along a track above the blocks. The open block, and the block under the pointer or the focus, light their connections in cobalt and dim the rest. Each lane ends in one dashed Add button in cobalt type; its list or the fitting rules open beside the map, where the settings open.
+
 ### Toasts
 `success`, `info` and `error` take one optional action (a label plus a link or a function, such as "View halts", "Undo", "Reload"). A toast with an action stays at least 10 seconds. A small leading icon marks the tone, never a bar down one side.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** read tokens only: no raw hex, pixel font sizes, shadows or z-index values in a page.
+- **Do** read tokens only: no raw hex, pixel font sizes, shadows or z-index values in a page. `npm run lint` fails on one. A ring or a line drawn as a box-shadow with no blur, in a token colour, is a border and passes.
 - **Do** set every price, quantity, percent, time and countdown in Martian Mono with tabular digits.
 - **Do** set every ticker with the shared `.ticker` class, and keep words (headers, "1h ago", "2 of 3 done") in Archivo with tabular figures.
 - **Do** open every section with a title on a 2px ink rule and separate rows with 1px hairlines.

@@ -48,6 +48,13 @@ export function dayBefore(day: string): string {
   return isoDay(d);
 }
 
+export function dayAfter(day: string): string {
+  if (!day) return '';
+  const d = parseDay(day);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return isoDay(d);
+}
+
 /** The last day a lab run may read without opening the lockbox, or null when it is off. */
 export function lockboxSafeEnd(lockboxStart: string | null): string | null {
   return lockboxStart ? dayBefore(lockboxStart) : null;

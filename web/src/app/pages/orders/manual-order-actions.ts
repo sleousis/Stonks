@@ -10,7 +10,7 @@ import {
 import { ManualOrdersService } from '../../api/manual-orders.service';
 import type { OrderView } from '../../api/models';
 import { StepUpService } from '../../core/auth/step-up.service';
-import { formatNumber } from '../../core/format/format';
+import { formatQuantity } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -93,7 +93,7 @@ export class ManualOrderActions {
     this.toasts.success(
       t('Changed the order for {ticker}: {quantity} now.', {
         ticker: order.ticker,
-        quantity: formatNumber(result.quantity),
+        quantity: formatQuantity(result.quantity),
       }),
     );
   }
@@ -101,7 +101,7 @@ export class ManualOrderActions {
   async cancel(order: OrderView): Promise<void> {
     const body = await this.dialog().open({
       title: t('Cancel the order for {quantity} {ticker}?', {
-        quantity: formatNumber(order.quantity),
+        quantity: formatQuantity(order.quantity),
         ticker: order.ticker,
       }),
       message: t('What has filled stays filled. The rest of the order stops.'),

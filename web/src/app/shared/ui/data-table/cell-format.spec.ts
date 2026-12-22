@@ -9,7 +9,7 @@ interface Row {
 }
 
 const col = (format?: TableColumn<Row>['format'], extra: Partial<TableColumn<Row>> = {}) =>
-  ({ key: 'v', label: 'V', format, ...extra }) as TableColumn<Row>;
+  ({ key: 'v', label: 'V', format, currency: () => 'USD', ...extra }) as TableColumn<Row>;
 const cell = (value: unknown, c: TableColumn<Row>, ctx = {}) =>
   formatCell(value as never, c, { v: value }, ctx);
 
@@ -64,6 +64,25 @@ describe('formatCell', () => {
     expect(cell(0.25, col('percent')).text).toBe('25.00%');
   });
 
+  it('signs a coloured figure, so colour is never alone (REQ-UX-DS-8)', () => {
+    expect(cell(4.11, col('money', { tone: true }))).toEqual(
+      expect.objectContaining({ text: '+$4.11', tone: 'gain' }),
+    );
+    expect(cell(0.25, col('percent', { tone: true })).text).toBe('+25.00%');
+    expect(cell(0, col('money', { tone: true }))).toEqual(
+      expect.objectContaining({ text: '$0.00', tone: '' }),
+    );
+  });
+
+  it('writes prices and quantities without losing figures (REQ-UX-DATA-2)', () => {
+    expect(cell(0.00001234, col('price')).text).toBe('$0.00001234');
+    expect(cell(97.5, col('price'), { headerCurrency: 'USD' }).text).toBe('97.50');
+    expect(cell(1234.5, col('money', { currency: () => 'JPY' })).text).toBe('¥1,235');
+    expect(cell(1234.5, col('money'), { headerCurrency: 'USD' }).text).toBe('1,234.50');
+    expect(cell(0.0001234, col('quantity')).text).toBe('0.0001234');
+    expect(cell(1200, col('quantity')).text).toBe('1,200');
+  });
+
   it('reads booleans as On and Off, or Yes and No', () => {
     expect(cell(true, col('onOff')).text).toBe('On');
     expect(cell(false, col('onOff')).text).toBe('Off');
@@ -112,7 +131,13 @@ describe('columnDigitsFor and headerCurrency', () => {
 
   it('puts the currency in the header when every row shares one', () => {
     const c = col('money', { currency: (r) => r.ccy });
-    expect(headerCurrency([{ v: 1, ccy: 'USD' }, { v: 2 }], c)).toBe('USD');
+    const both = [
+      { v: 1, ccy: 'USD' },
+      { v: 2, ccy: 'usd' },
+    ];
+    expect(headerCurrency(both, c)).toBe('USD');
+    // one row's currency is unknown: the header claims nothing
+    expect(headerCurrency([{ v: 1, ccy: 'USD' }, { v: 2 }], c)).toBeNull();
     expect(
       headerCurrency(
         [

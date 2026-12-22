@@ -207,15 +207,18 @@ export function simpleTestErrors(f: SimpleTestForm): Record<string, string> {
             />
           }
         </div>
-        <button
-          type="submit"
-          class="btn btn-primary"
-          [disabled]="busy() || !canRun()"
-          [attr.aria-busy]="busy()"
-        >
-          {{ busy() ? ('Starting…' | t) : ('Test it' | t) }}
-        </button>
-        <app-permission-note permission="lab.run" />
+        @if (canRun()) {
+          <button
+            type="submit"
+            class="btn btn-primary"
+            [disabled]="busy()"
+            [attr.aria-busy]="busy()"
+          >
+            {{ busy() ? ('Starting…' | t) : ('Test it' | t) }}
+          </button>
+        } @else {
+          <app-permission-note permission="lab.run" instead />
+        }
       </div>
     </form>
   `,

@@ -10,6 +10,8 @@ import type { DividendYearView, TaxSettingsView, TaxYearView } from '../../api/m
 import { provideApi } from '../../api/provide-api';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { SessionService } from '../../core/auth/session.service';
+import { formatDate } from '../../core/format/format';
+import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { TaxPage, localDay, taxYears } from './tax.page';
@@ -61,13 +63,21 @@ describe('TaxPage', () => {
   let allowed: boolean;
   let settings: TaxSettingsView;
   let dividends: DividendYearView;
+  let year: TaxYearView;
+  const reads: string[] = [];
+  const reloadPortfolios = vi.fn().mockResolvedValue(undefined);
   let current: { kind: string; trading: string; live_stage?: string } | null;
+  let selected: string | null;
 
   beforeEach(() => {
     allowed = true;
     settings = SETTINGS;
     dividends = DIVIDENDS;
+    year = YEAR;
+    reads.length = 0;
+    reloadPortfolios.mockClear();
     current = null;
+    selected = 'pf_1';
     TestBed.configureTestingModule({
       providers: [
         ...provideApi(),
@@ -76,12 +86,13 @@ describe('TaxPage', () => {
         {
           provide: PortfolioContextService,
           useValue: {
-            selectedId: () => 'pf_1',
+            selectedId: () => selected,
             current: () => current,
             live: () => false,
             state: () => 'ready',
             noBook: () => false,
             query: () => ({ portfolio_id: 'pf_1' }),
+            load: reloadPortfolios,
           },
         },
         {
@@ -97,9 +108,10 @@ describe('TaxPage', () => {
 
   function respond(req: TestRequest): void {
     const path = new URL(req.request.urlWithParams, 'http://x').pathname;
+    reads.push(path);
     if (path === '/api/tax/settings') return req.flush(settings);
     if (path === '/api/orders/fills') return req.flush(page([]));
-    if (path === '/api/tax/year') return req.flush(YEAR);
+    if (path === '/api/tax/year') return req.flush(year);
     if (path === '/api/tax/dividends') return req.flush(dividends);
     throw new Error(`unexpected ${path}`);
   }
@@ -328,11 +340,18 @@ describe('TaxPage', () => {
     expect(localDay(new Date(2026, 0, 5))).toBe('2026-01-05');
   });
 
-  it('disables changes for people who may not manage the portfolio', async () => {
+  it('shows a viewer the settings as text, with no control (REQ-BOOKS-ROLE-2)', async () => {
     allowed = false;
     await render();
-    expect(el.querySelector<HTMLInputElement>('#tax-base')!.disabled).toBe(true);
-    expect(saveButton().disabled).toBe(true);
+    expect(el.querySelector('form')).toBeNull();
+    expect(saveButton()).toBeUndefined();
+    const facts = el.querySelector('app-tax-settings-view')!.textContent ?? '';
+    expect(facts).toContain('USD');
+    expect(facts).toContain('United States');
+    expect(facts).toContain('Oldest first (FIFO)');
+    expect(facts).toContain('Wash sale adjustment');
+    // The yearly files are reading, so they stay.
+    expect(el.textContent).toContain('Realized gains CSV');
   });
 
   it('offers this year and the five before it', () => {
@@ -340,6 +359,15 @@ describe('TaxPage', () => {
       2026, 2025, 2024, 2023, 2022, 2021,
     ]);
   });
+  it('asks for no estimate before a portfolio is known', async () => {
+    selected = null;
+    fixture = TestBed.createComponent(TaxPage);
+    fixture.detectChanges();
+    await tick(5);
+    const asked = http.match(() => true).map((r) => r.request.url.split('?')[0]);
+    expect(asked).not.toContain('/api/tax/year');
+  });
+
   it('shows the tax owed this year', async () => {
     await render();
     const card = el.querySelector('app-tax-year-card')!;
@@ -382,5 +410,98 @@ describe('TaxPage', () => {
     const card = el.querySelector('app-tax-year-card')!;
     expect(card.textContent).toContain('Tax if this were real');
     expect(card.textContent).not.toContain('Tax owed this year');
+  });
+
+  function save(): void {
+    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+  }
+
+  it('reads the estimate and the dividends again after a save (REQ-BOOKS-ST-4)', async () => {
+    await render();
+    radio('European Union').click();
+    fixture.detectChanges();
+    save();
+    const put = await nextRequest(http, '/api/tax/settings', 'PUT');
+    reads.length = 0;
+    settings = { ...SETTINGS, jurisdiction: 'eu' };
+    year = { ...YEAR, estimated_tax: 77 };
+    put.flush(settings);
+    await flushAll();
+    expect(reads).toEqual(
+      expect.arrayContaining(['/api/tax/settings', '/api/tax/year', '/api/tax/dividends']),
+    );
+    expect(el.querySelector('app-tax-year-card')!.textContent).toContain('$77.00');
+    // Same currency: the portfolio list did not change.
+    expect(reloadPortfolios).not.toHaveBeenCalled();
+  });
+
+  it('reads the portfolio again when its base currency changed (REQ-BOOKS-ST-4)', async () => {
+    vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
+    await render();
+    const base = el.querySelector<HTMLSelectElement>('select#tax-base')!;
+    base.value = 'EUR';
+    base.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    save();
+    settings = { ...SETTINGS, base_currency: 'EUR' };
+    (await nextRequest(http, '/api/tax/settings', 'PUT')).flush(settings);
+    await flushAll();
+    expect(reloadPortfolios).toHaveBeenCalledWith(true);
+  });
+
+  it('keeps the typed settings and says why a save failed (REQ-BOOKS-ST-5)', async () => {
+    await render();
+    radio('Specific lots').click();
+    fixture.detectChanges();
+    save();
+    (await nextRequest(http, '/api/tax/settings', 'PUT')).flush(
+      { title: 'x', status: 422, detail: 'No rate for CHF.' },
+      { status: 422, statusText: 'Unprocessable' },
+    );
+    await flushAll();
+    expect(el.querySelector('app-write-error [role=alert]')?.textContent).toBe(
+      'No rate for CHF. Check the form and try again.',
+    );
+    expect(radio('Specific lots').getAttribute('aria-checked')).toBe('true');
+    expect(saveButton().disabled).toBe(false);
+    // Once, beside the button: no toast repeats it.
+    expect(TestBed.inject(ToastService).toasts()).toEqual([]);
+  });
+
+  it('marks partial and stale tax figures (REQ-BOOKS-ST-2, REQ-BOOKS-ST-3)', async () => {
+    settings = { ...SETTINGS, base_currency: 'EUR', jurisdiction: 'cy' };
+    year = { ...YEAR, unconverted: 3, fx_stale_day: '2026-10-01' };
+    dividends = { ...DIVIDENDS, jurisdiction: 'cy', unconverted: 1, fx_stale_day: '2026-10-02' };
+    await render();
+    const partial = [...el.querySelectorAll('app-left-out-note')].map((n) => n.textContent);
+    expect(partial[0]).toContain('3 sales are left out: no exchange rate converts them.');
+    expect(partial[1]).toContain('1 dividend is left out: no exchange rate converts it.');
+    const stale = [...el.querySelectorAll('app-stale-note')].map((n) => n.textContent);
+    expect(stale[0]).toContain(`As of ${formatDate('2026-10-01')}`);
+    expect(stale[1]).toContain(`As of ${formatDate('2026-10-02')}`);
+  });
+
+  it('retries only the dividends when they fail (REQ-BOOKS-X-5)', async () => {
+    fixture = TestBed.createComponent(TaxPage);
+    el = fixture.nativeElement;
+    fixture.detectChanges();
+    expect(el.querySelector('app-loading-state')).not.toBeNull();
+    const path = (r: TestRequest) => new URL(r.request.urlWithParams, 'http://x').pathname;
+    for (let i = 0; i < 5; i++) {
+      for (const r of http.match(() => true))
+        if (path(r) === '/api/tax/dividends')
+          r.flush({ detail: 'busy' }, { status: 503, statusText: 'Unavailable' });
+        else respond(r);
+      await tick(5);
+      fixture.detectChanges();
+    }
+    expect(el.querySelector('app-tax-year-card')!.textContent).toContain('$139.00');
+    const failed = el.querySelectorAll<HTMLElement>('app-error-state');
+    expect(failed).toHaveLength(1);
+    reads.length = 0;
+    failed[0].querySelector('button')!.click();
+    await flushAll();
+    expect(reads).toEqual(['/api/tax/dividends']);
+    expect(el.querySelector('app-error-state')).toBeNull();
   });
 });

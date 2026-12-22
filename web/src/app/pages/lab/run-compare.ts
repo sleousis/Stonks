@@ -11,7 +11,7 @@ import {
 import { benchmarkName, pctOrNa } from '../../shared/lab-results/result-figures';
 import { robustnessWords } from '../../shared/lab-results/robustness';
 import { testLabel } from '../../shared/lab-results/survival-tests';
-import { scoreText, settingLabel, settingText } from '../../shared/lab-results/trial-settings';
+import { settingLabel, settingText } from '../../shared/lab-results/trial-settings';
 import { zipLines } from '../studio/backtest-compare';
 import { intervalWord } from '../studio/rule-spec';
 import { type SpecLine, specLines } from '../studio/spec-words';
@@ -47,7 +47,7 @@ function settingLines(run: LedgerRunDetail): SpecLine[] {
 }
 
 function setupLines({ strategy, run }: NamedRun, scoredBy: (name: string) => string): SpecLine[] {
-  const count = t('{n} tickers', { n: run.tickers ?? 0 });
+  const count = run.tickers === 1 ? t('1 ticker') : t('{n} tickers', { n: run.tickers ?? 0 });
   return [
     { label: msg('Strategy'), text: strategy },
     { label: msg('Tickers'), text: run.universe_id ? `${run.universe_id}, ${count}` : count },
@@ -67,7 +67,9 @@ function testRows(a: LedgerRunDetail, b: LedgerRunDetail): CompareRow[] {
   const result = (run: LedgerRunDetail, id: string) => {
     if (!run.outcome) return '';
     const report = reports(run).find((r) => r.test_id === id);
-    return report ? (report.passed ? t('Passed') : t('Failed')) : t('Not run');
+    if (!report) return t('Not run');
+    if (report.not_needed) return t('Not needed');
+    return report.passed ? t('Passed') : t('Failed');
   };
   return ids.map((id) => ({
     label: testLabel(id),
@@ -100,7 +102,7 @@ export function runGroups(
         row(msg('Status'), (r) => robustnessWords(r.robustness).label, 'lab_verdict'),
         row(msg('Settings tried'), (r) => whole(r.n_trials)),
         row(msg('Settings tried in all runs of the strategy'), (r) => whole(r.n_trials_class)),
-        row(msg('Best score on past data'), (r) => scoreText(r.best_score)),
+        row(msg('Best score on past data'), (r) => sharpeWithTries(r.best_score, r.n_trials_class)),
       ],
     },
     {

@@ -159,7 +159,11 @@ app-public-sheet {
     padding-top: var(--space-2);
     border-top: 1px solid var(--rule);
 
+    // Rows wrap: without the shared touch margin, or one link covers the next.
     .text-link {
+      margin-block: 0;
+      padding-block: 0;
+      min-width: var(--touch-min);
       min-height: var(--touch-min);
       font-size: var(--text-sm);
     }
@@ -176,6 +180,11 @@ app-public-sheet {
     font-size: var(--text-sm);
     text-align: center;
 
+    a {
+      display: inline-block;
+      min-width: var(--touch-min);
+    }
+
     &:empty {
       display: none;
     }
@@ -187,6 +196,8 @@ app-public-sheet {
     a {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
+      min-width: var(--touch-min);
       min-height: var(--touch-min);
       color: var(--accent);
       font-weight: var(--weight-label);

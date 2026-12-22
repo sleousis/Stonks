@@ -71,9 +71,10 @@ class SignupSettings(BaseModel):
     recovery_wait_hours: float = Field(default=72.0, ge=24, le=24 * 30)
     #: Accounts whose email was never confirmed are deleted after this.
     unverified_days: int = Field(default=7, ge=1, le=365)
-    #: ``none``, ``turnstile`` (Cloudflare) or ``hcaptcha``. The secret is
-    #: ``STONKS_CAPTCHA_SECRET`` in the environment.
-    captcha: Literal["none", "turnstile", "hcaptcha"] = "none"
+    #: ``none`` or ``turnstile`` (Cloudflare). The secret is
+    #: ``STONKS_CAPTCHA_SECRET`` in the environment. Only a provider that
+    #: never shows a puzzle belongs here (REQ-QUAL-A11Y-7, WCAG 3.3.8).
+    captcha: Literal["none", "turnstile"] = "none"
     #: The provider's public site key, shown to the browser.
     captcha_site_key: str = Field(default="", max_length=200)
     #: Tell admins about accounts waiting for approval only, or every new one.
@@ -83,6 +84,11 @@ class SignupSettings(BaseModel):
     terms_version: int = Field(default=1, ge=1)
     privacy_version: int = Field(default=1, ge=1)
     risk_version: int = Field(default=1, ge=1)
+    #: Who to write to about Stonks or personal data, shown on the public
+    #: contact page (REQ-QUAL-COMP-7, REQ-QUAL-PRIV-1). Private to each
+    #: install (Owner QUAL9): set it in System settings, never in the
+    #: repository. Empty: the page says none is set.
+    contact_email: str | None = Field(default=None, max_length=254)
     #: Also ask Have I Been Pwned's range API (k-anonymity, sends the first
     #: five characters of the SHA-1). Off: the bundled list only.
     password_screen_online: bool = False
@@ -93,6 +99,18 @@ class SignupSettings(BaseModel):
         if isinstance(value, str) and value.strip().lower() == "admin":
             raise ValueError("sign-up can never grant the admin role; use viewer or trader")
         return value
+
+    @field_validator("contact_email")
+    @classmethod
+    def _contact(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        from email_validator import EmailNotValidError, validate_email
+
+        try:
+            return validate_email(value.strip(), check_deliverability=False).normalized
+        except EmailNotValidError:
+            raise ValueError("enter an email address like name@example.com") from None
 
     @field_validator("blocked_domains", "allowed_domains")
     @classmethod

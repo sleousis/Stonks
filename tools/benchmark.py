@@ -14,10 +14,13 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark tickets [--batch 50]
     uv run python -m tools.benchmark registry [--count 10000 --versions 100]
     uv run python -m tools.benchmark imports [--count 20000]
+    uv run python -m tools.benchmark books [--count 5000]
     uv run python -m tools.benchmark preview [--positions 100]
+    uv run python -m tools.benchmark rules [--count 10]
     uv run python -m tools.benchmark tick-full
     uv run python -m tools.benchmark reads [--clients 20 --seconds 30]
     uv run python -m tools.benchmark actions [--samples 40 --broker-seconds 0.25]
+    uv run python -m tools.benchmark startup
 
 Sections:
 
@@ -45,14 +48,23 @@ Sections:
 - ``imports``: seconds to preview and to commit one CSV statement of N rows,
   and to undo it, against a 10 s and a 30 s budget (REQ-BOOKS-IMP-17). Over
   budget prints a warning and still exits 0.
+- ``books``: seconds of every read behind the journal, insights, tax and
+  trade cost pages for one portfolio with N fills, against a 2 s budget
+  (REQ-BOOKS-X-4). Over budget prints a warning and still exits 0.
 - ``preview``: p50 and p95 seconds of a manual order preview, on a paper
   book and at a fake broker with a simulated what-if (REQ-EXEC-MAN-19).
+- ``rules``: seconds of one backtest of each rule template over N tickers and
+  252 daily bars, the best of three (REQ-FLOW-SPEED-1).
 - ``tick-full``: one tick of 20 strategies, 50 portfolios and 500 tickers
   (REQ-QUAL-PERF-5).
 - ``reads``: read latency with 20 signed-in people at once
   (REQ-QUAL-PERF-1, ``tools/bench_api.py``).
 - ``actions``: kill switch, ticket approval and order preview over HTTP
   (REQ-QUAL-PERF-2, ``tools/bench_api.py``).
+- ``startup``: seconds and resident memory of a fresh interpreter that
+  imports ``stonks.config``, ``stonks.cli`` and ``stonks.api.app``, the best
+  of three, and the heavy libraries each one loads (performance plan rows 4
+  and 15). Over budget prints a warning and still exits 0.
 
 ``tools/benchmark_gate.py`` runs most of these in CI, some of them smaller,
 and compares them with a stored baseline (REQ-OPS-PERF-7, REQ-OPS-PERF-2).
@@ -613,6 +625,7 @@ ALL_RULES_POLICY: dict[str, Any] = {
         "intraday_order_rate": {"max_orders_per_minute": 1000},
         "intraday_stale_data": {"max_bar_age_seconds": 3600},
         "manual_discipline": {"enabled": True},
+        "tradable_scope": {"asset_classes": ["equity", "crypto", "commodity", "bond"]},
     },
 }
 
@@ -910,6 +923,54 @@ def bench_preview(
     }
 
 
+# ---- rule backtests --------------------------------------------------------------------
+
+
+def bench_rules(
+    n_tickers: int = 10,
+    *,
+    templates: Sequence[str] = ("sma_trend_following", "rsi_mean_reversion"),
+    repeats: int = 3,
+    keep: Path | None = None,
+) -> dict[str, Any]:
+    """Seconds of one backtest of a Studio template over 252 daily bars, the
+    best of ``repeats`` (REQ-FLOW-SPEED-1)."""
+    from stonks.app.lab import BacktestRequest, backtest_report
+    from stonks.app.strategies import StrategyRef
+    from stonks.store.lake import DuckDBLake
+    from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH, RuleStrategy
+    from stonks.strategies.rules import TEMPLATES
+
+    names = tickers(n_tickers)
+    out: dict[str, Any] = {"tickers": n_tickers, "bars": TRADING_DAYS}
+    with workdir(keep) as root:
+        seed_lake(root / "lake.duckdb", names, TRADING_DAYS * 2)
+        days = pd.bdate_range(end=date(2026, 9, 25), periods=TRADING_DAYS)
+        settings = settings_for(root, names)
+        lake = DuckDBLake(root / "lake.duckdb")
+        try:
+            for name in templates:
+                spec = TEMPLATES[name].spec
+                request = BacktestRequest(
+                    strategy=StrategyRef(
+                        class_path=RULE_STRATEGY_CLASS_PATH, params={"spec": spec}
+                    ),
+                    universe=names,
+                    start=days[0].date(),
+                    end=days[-1].date(),
+                )
+                took = []
+                for _ in range(repeats):
+                    strategy = RuleStrategy({"spec": spec})
+                    started = time.perf_counter()
+                    backtest_report(settings, strategy, request, lake)
+                    took.append(time.perf_counter() - started)
+                out[name] = round(min(took), 3)
+        finally:
+            lake.close()
+    return out
+
+
 def _quantile(values: Sequence[float], q: float) -> float:
     return float(np.quantile(np.asarray(values, dtype=float), q)) if values else 0.0
 
@@ -1002,6 +1063,123 @@ def bench_imports(rows: int = 20_000, *, keep: Path | None = None) -> dict[str, 
         "preview_again_seconds": preview_again,
         "commit_seconds": commit,
         "undo_seconds": undo,
+        "over_budget": over,
+    }
+
+
+# ---- books reads ------------------------------------------------------------------------
+
+#: The budget of REQ-BOOKS-X-4 for one read of the books, in seconds.
+BOOKS_READ_BUDGET = 2.0
+#: Tickers the fills of the books section are spread over.
+BOOKS_TICKERS = 100
+BOOKS_YEARS = 3
+
+
+def seed_books(settings: Any, fills: int, *, end: date) -> None:
+    """The default portfolio with ``fills`` filled manual orders up to
+    ``end`` (each ticker bought, then mostly sold, again and again), a daily
+    snapshot and a deposit a month."""
+    from stonks.accounts import DEFAULT_PORTFOLIO_ID
+    from stonks.store.state import SqliteState
+
+    names = tickers(BOOKS_TICKERS)
+    days = [d.date() for d in pd.bdate_range(end=end, periods=BOOKS_YEARS * TRADING_DAYS)]
+    orders, filled = [], []
+    held: dict[str, float] = {}
+    for i in range(fills):
+        ticker, buy = names[i % BOOKS_TICKERS], (i // BOOKS_TICKERS) % 2 == 0
+        at = f"{days[i * (len(days) - 1) // fills]}T15:{i % 60:02d}:00+00:00"
+        price, qty = 50.0 + (i * 7 % 40), 10.0 if buy else 8.0
+        side = "buy" if buy else "sell"
+        held[ticker] = held.get(ticker, 0.0) + (qty if buy else -qty)
+        cid = f"manual:bench:{i}"
+        orders.append((cid, ticker, side, qty, at, at, DEFAULT_PORTFOLIO_ID, price))
+        filled.append((cid, ticker, qty, price, 1.0, at, DEFAULT_PORTFOLIO_ID))
+    positions = json.dumps(held)
+    with SqliteState(settings.state.path) as state:
+        state.migrate()
+        state.con.executemany(
+            "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status,"
+            " created_at, updated_at, portfolio_id, origin, decision_price)"
+            " VALUES (?, ?, ?, ?, 'market', 'filled', ?, ?, ?, 'manual', ?)",
+            orders,
+        )
+        state.con.executemany(
+            "INSERT INTO fills (order_client_id, ticker, quantity, price, fee, filled_at,"
+            " portfolio_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            filled,
+        )
+        state.con.executemany(
+            "INSERT INTO portfolio_snapshots (taken_at, as_of, cash, positions_json, total_value,"
+            " portfolio_id, source) VALUES (?, ?, 10000, ?, ?, ?, 'tick')",
+            [
+                (f"{d}T21:00:00+00:00", f"{d}", positions, 100_000.0 + i, DEFAULT_PORTFOLIO_ID)
+                for i, d in enumerate(days)
+            ],
+        )
+        state.con.commit()
+
+
+def bench_books(fills: int = 5000, *, keep: Path | None = None) -> dict[str, Any]:
+    """Seconds of each read the books pages make, through the services the
+    API calls (REQ-BOOKS-X-4). The journal's first read pairs every fill and
+    is timed cold; the ones after it read the same pairs from memory."""
+    from stonks.accounts import DEFAULT_PORTFOLIO_ID as PF
+    from stonks.app.books_history import BooksHistoryService
+    from stonks.app.context import AppContext
+    from stonks.app.insights import InsightsService
+    from stonks.app.journal import JournalService
+    from stonks.app.operations import OperationsService
+    from stonks.app.period_report import PeriodReportService
+    from stonks.app.portfolio import PortfolioService
+    from stonks.app.tax import TaxService
+    from stonks.app.tca import TcaService
+
+    end = datetime.now(UTC).date()
+    names = tickers(BOOKS_TICKERS)
+    with workdir(keep) as root:
+        settings = settings_for(root, names)
+        seed_lake(root / "lake.duckdb", names, (BOOKS_YEARS + 1) * TRADING_DAYS, end=end)
+        seed_books(settings, fills, end=end)
+        ctx = AppContext(settings)
+        insights = InsightsService(ctx, PortfolioService(ctx))
+        journal, tax, tca = JournalService(ctx), TaxService(ctx), TcaService(ctx)
+        reads: dict[str, Any] = {
+            "journal_trades": lambda: journal.trades(PF),
+            "journal_calendar": lambda: journal.calendar(PF),
+            "journal_results": lambda: journal.breakdown(PF, by="plan"),
+            "journal_mistakes": lambda: journal.mistake_flags(PF),
+            "journal_orphans": lambda: journal.orphaned_reviews(PF),
+            "insights": lambda: insights.insights(PF),
+            "agreement": lambda: insights.agreement(PF),
+            "look_through": lambda: insights.look_through(PF),
+            "behaviour": lambda: insights.behaviour(PF),
+            "pnl": lambda: OperationsService(ctx).pnl(portfolio_id=PF),
+            "period_report": lambda: PeriodReportService(ctx).report(PF, str(end.year)),
+            "tax_year": lambda: tax.year(PF),
+            "dividend_year": lambda: tax.dividend_year(PF),
+            "trade_costs": lambda: tca.summary(PF),
+            "trade_journal": lambda: tca.journal(PF),
+            "books_history": lambda: BooksHistoryService(ctx).list(PF, limit=50, offset=0),
+        }
+        seconds: dict[str, float] = {}
+        results: dict[str, Any] = {}
+        for name, read in reads.items():
+            started = time.perf_counter()
+            results[name] = read()
+            seconds[name] = round(time.perf_counter() - started, 3)
+        closed = results["behaviour"].trades
+    over = [
+        f"{name} took {took:g} s, over {BOOKS_READ_BUDGET:g} s"
+        for name, took in seconds.items()
+        if took > BOOKS_READ_BUDGET
+    ]
+    return {
+        "fills": fills,
+        "orders_costed": results["trade_costs"].groups[0].orders,
+        "trades_closed": closed,
+        "seconds": seconds,
         "over_budget": over,
     }
 
@@ -1296,6 +1474,69 @@ def _mb(value: int | None) -> float | None:
     return None if value is None else round(value / MB, 1)
 
 
+# ---- startup ---------------------------------------------------------------------------
+
+#: Performance plan rows 4 and 15: start-up budgets, warm bytecode.
+STARTUP_MODULES = ("stonks.config", "stonks.cli", "stonks.api.app")
+STARTUP_SECONDS_BUDGET = {"stonks.config": 0.5}
+STARTUP_MB_BUDGET = {"stonks.api.app": 250.0}
+HEAVY_LIBRARIES = ("scipy", "alpaca", "mcp", "optuna")
+
+_STARTUP_PROBE = """
+import json, sys, time
+t = time.perf_counter()
+import {module}
+dt = time.perf_counter() - t
+heavy = sorted({{m.split('.')[0] for m in sys.modules}} & set({heavy!r}))
+print(json.dumps({{"seconds": dt, "heavy": heavy}}), flush=True)
+sys.stdin.read()
+"""
+
+
+def _startup_once(module: str) -> tuple[float, float | None, list[str]]:
+    code = _STARTUP_PROBE.format(module=module, heavy=HEAVY_LIBRARIES)
+    proc = subprocess.Popen(
+        [sys.executable, "-c", code],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    try:
+        assert proc.stdout is not None and proc.stdin is not None
+        line = proc.stdout.readline()
+        rss = rss_bytes(proc.pid)
+        proc.stdin.close()
+        proc.wait(timeout=60)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+    if not line:
+        raise RuntimeError(f"importing {module} failed")
+    data = json.loads(line)
+    return float(data["seconds"]), _mb(rss), list(data["heavy"])
+
+
+def bench_startup(modules: Sequence[str] = STARTUP_MODULES, *, repeats: int = 3) -> dict[str, Any]:
+    """Fresh-interpreter import of each module: the best time of ``repeats``
+    runs (the first run also warms the bytecode cache), its resident memory
+    and the heavy libraries it pulled in."""
+    out: dict[str, Any] = {}
+    over: list[str] = []
+    for module in modules:
+        runs = [_startup_once(module) for _ in range(max(1, repeats))]
+        seconds, mb, heavy = min(runs, key=lambda r: r[0])
+        out[module] = {"seconds": round(seconds, 3), "mb": mb, "heavy": heavy}
+        budget = STARTUP_SECONDS_BUDGET.get(module)
+        if budget is not None and seconds > budget:
+            over.append(f"{module} imports in {seconds:.2f} s, budget {budget} s")
+        mb_budget = STARTUP_MB_BUDGET.get(module)
+        if mb_budget is not None and mb is not None and mb > mb_budget:
+            over.append(f"{module} holds {mb} MB after import, budget {mb_budget} MB")
+    out["over_budget"] = over
+    return out
+
+
 # ---- entry point ----------------------------------------------------------------------
 
 
@@ -1325,10 +1566,13 @@ SECTIONS = (
     "tickets",
     "registry",
     "imports",
+    "books",
     "preview",
+    "rules",
     "tick-full",
     "reads",
     "actions",
+    "startup",
 )
 
 
@@ -1364,7 +1608,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="ingest: tickers (5000); bars: tickers (50); registry: strategies (10000); "
-        "imports: rows (20000)",
+        "imports: rows (20000); books: fills (5000); rules: tickers (10)",
     )
     return parser
 
@@ -1404,8 +1648,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["imports"] = bench_imports(args.count or 20_000)
         for warning in report["imports"]["over_budget"]:
             print(f"warning: {warning}", file=sys.stderr)
+    if "books" in wanted:
+        report["books"] = bench_books(args.count or 5000)
+        for warning in report["books"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
     if "preview" in wanted:
         report["preview"] = bench_preview(args.positions)
+    if "rules" in wanted:
+        report["rules"] = bench_rules(args.count or 10)
     if "tick-full" in wanted:
         report["tick_full"] = bench_tick_full()
     if "reads" in wanted:
@@ -1418,6 +1668,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["actions"] = bench_actions(
             args.samples, batch=args.batch, broker_seconds=args.broker_seconds
         )
+    if "startup" in wanted:
+        report["startup"] = bench_startup()
+        for warning in report["startup"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
     text = json.dumps(report, indent=2)
     print(text)
     if args.out is not None:

@@ -220,6 +220,8 @@ def test_a_research_write_runs_at_once(tmp_path):
     )
     h = harness(tmp_path, model)
     cid = h.conversation(categories=["alerts"])
+    # the person said "don't ask again": an alert otherwise waits (CHAT-GENUI-15)
+    h.store.allow_tool(cid, "create_price_alert")
 
     async def go():
         async with h.runtime.serve():
@@ -426,6 +428,8 @@ def test_stop_during_a_write_lets_the_write_finish(tmp_path):
     bridge = FakeBridge(write_delay=0.6)
     h = harness(tmp_path, model, bridge=bridge)
     cid = h.conversation(categories=["alerts"])
+    # the person said "don't ask again": an alert otherwise waits (CHAT-GENUI-15)
+    h.store.allow_tool(cid, "create_price_alert")
 
     async def go():
         async with h.runtime.serve():

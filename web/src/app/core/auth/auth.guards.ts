@@ -7,6 +7,7 @@ import {
   type Routes,
 } from '@angular/router';
 
+import { TimeZoneService } from '../format/time-zone.service';
 import { LanguageService } from '../i18n/language.service';
 import { SessionService } from './session.service';
 
@@ -33,10 +34,12 @@ export const authGuard: CanActivateFn = async (_route, state) => {
   const session = inject(SessionService);
   const router = inject(Router);
   const language = inject(LanguageService);
+  const zone = inject(TimeZoneService);
   const status = await session.load();
   switch (status) {
     case 'signed-in':
       // The account's language and its text first: pages read it when built.
+      zone.followAccount();
       await language.followAccount();
       return true;
     case 'open':
@@ -86,12 +89,16 @@ export function leaveLostAdminPage(router: Router, session: SessionService): voi
   }
 }
 
-/** The sign-in page: someone already signed in goes where they were heading. */
+/**
+ * The sign-in page: someone already signed in goes where they were heading.
+ * Not from the consent step: `consentGuard` sends signed-in people there, so
+ * sending them back would loop. The page itself moves on when nothing is due.
+ */
 export const guestGuard: CanActivateFn = async (route) => {
   const session = inject(SessionService);
   const router = inject(Router);
   const status = await session.load();
-  if (status !== 'signed-in') return true;
+  if (status !== 'signed-in' || route.queryParamMap.get('step') === 'consent') return true;
   return router.parseUrl(safeNext(route.queryParamMap.get('next')));
 };
 

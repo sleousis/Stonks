@@ -1,0 +1,10 @@
+kind = "new"
+link = "/insights"
+
+[title]
+en = "Record a deposit in another currency"
+el = "Καταγράψτε μια κατάθεση σε άλλο νόμισμα"
+
+[body]
+en = "For a paper portfolio, the Cash flows page now lets you choose the currency you paid in or took out. Stonks converts it with that day's exchange rate and keeps the rate next to the entry. If it has no rate for that currency, it tells you and records nothing."
+el = "Για ένα εικονικό χαρτοφυλάκιο, στη σελίδα Ταμειακές ροές μπορείτε πλέον να διαλέξετε σε ποιο νόμισμα βάλατε ή βγάλατε χρήματα. Το Stonks κάνει τη μετατροπή με την ισοτιμία εκείνης της ημέρας και την κρατά δίπλα στην εγγραφή. Αν δεν έχει ισοτιμία για το νόμισμα, σας το λέει και δεν καταγράφει τίποτα."

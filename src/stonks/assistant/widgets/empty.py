@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from stonks.assistant.widgets._base import Shaped
+from stonks.assistant.widgets._base import Shaped, open_in
 
 KIND = "empty"
 TOOLS: tuple[str, ...] = ()
@@ -12,11 +12,11 @@ ORDER = 70
 
 _NEXT: dict[str, tuple[str, str, str | None]] = {
     "get_bars": ("bars", "Fetch prices for it in Data.", "/data"),
-    "get_portfolio": ("positions", "Positions appear after the first fill.", "/portfolio"),
+    "get_portfolio": ("positions", "Positions appear after the first fill.", "/insights"),
     "list_orders": ("orders", "Orders appear when a strategy or you place one.", "/orders"),
     "list_fills": ("fills", "Fills appear after an order executes.", "/orders"),
     "list_strategies": ("strategies", "Create one in the Studio.", "/studio"),
-    "list_portfolios": ("portfolios", "Create one in Portfolio.", "/portfolio"),
+    "list_portfolios": ("portfolios", "Create one in Portfolios.", "/portfolios"),
 }
 #: Arguments that narrow a search: only then is a wider search the next step.
 _SEARCH_ARGS = ("q", "query", "start", "end", "since", "until")
@@ -46,4 +46,5 @@ def shape(tool: str, arguments: dict[str, Any], result: Any, rows: int) -> Shape
         markdown=f"No {thing}{' for ' + subject if subject else ''}. {step}",
         total_rows=0,
         shown_rows=0,
+        open_in={"path": link, "query": {}} if link else open_in(tool, arguments, result),
     )

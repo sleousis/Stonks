@@ -31,9 +31,11 @@ import {
   type IngestSource,
   buildIngestRequest,
   describeIngest,
+  failingField,
   ingestProblems,
   parseTickers,
 } from './ingest-request';
+import { FormFocusService } from '../../core/forms/form-focus.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -183,6 +185,7 @@ export class IngestPanel {
   private readonly jobs = inject(JobsService);
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
+  private readonly formFocus = inject(FormFocusService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly session = inject(SessionService);
   /** POST /api/ingest/runs needs operations.run. */
@@ -277,22 +280,25 @@ export class IngestPanel {
       ...ingestProblems(value),
     ];
     this.problems.set(problems);
+    if (problems.length)
+      this.formFocus.fail(unknown.length ? 'ingest-tickers-input' : failingField(value));
     if (problems.length || this.busy() || !this.allowed()) return;
 
     const request = buildIngestRequest(value);
     const found = INGEST_KINDS.find((k) => k.value === request.kind)?.label;
     const kindLabel = found ? t(found) : request.kind;
-    const ok = await this.confirm.confirm({
+    const reason = await this.confirm.confirmWithReason({
       title: t('Update {what}?', { what: kindLabel.toLowerCase() }),
       message: describeIngest(request),
       confirmLabel: t('Update data'),
+      reason: { hint: t('Kept in the audit log.') },
     });
-    if (!ok) return;
+    if (reason === null) return;
 
     this.starting.set(true);
     this.resultRead.reset();
     try {
-      const started = await this.ingestApi.start(request);
+      const started = await this.ingestApi.start({ ...request, reason });
       const handle = this.jobs.track(started.id, this.destroyRef);
       this.job.set(handle);
       this.starting.set(false);

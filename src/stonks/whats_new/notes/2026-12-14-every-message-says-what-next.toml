@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "When something fails, you see what to do next"
+el = "Όταν κάτι δεν πετύχει, βλέπετε τι να κάνετε"
+
+[body]
+en = "Messages about a problem now also say what you can do, such as try again, wait five minutes or ask an admin. If a form has a mistake, Stonks takes you to the first field to fix and keeps what you typed."
+el = "Τα μηνύματα για ένα πρόβλημα λένε πλέον και τι μπορείτε να κάνετε, για παράδειγμα να δοκιμάσετε ξανά, να περιμένετε πέντε λεπτά ή να ρωτήσετε έναν διαχειριστή. Αν μια φόρμα έχει λάθος, το Stonks σας πηγαίνει στο πρώτο πεδίο που χρειάζεται διόρθωση και κρατά ό,τι γράψατε."

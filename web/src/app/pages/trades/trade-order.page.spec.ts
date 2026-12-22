@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 
 import type { JournalNoteView, MeView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
+import { moneyHidden } from '../../core/format/format';
 import { SessionService } from '../../core/auth/session.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { TRADER } from '../../../testing/auth-fixtures';
@@ -166,6 +167,18 @@ describe('TradeOrderPage', () => {
     expect(el.querySelector('.note-list')?.textContent).toContain('(edited)');
   });
 
+  it('masks an amount written in a note while money is hidden (REQ-BOOKS-X-10)', async () => {
+    moneyHidden.set(true);
+    try {
+      setup(VIEWER);
+      await load([{ ...note(), note: 'Paid $1,250.00 too much.' }]);
+      expect(el.textContent).not.toContain('1,250');
+      expect(el.textContent).toContain('too much');
+    } finally {
+      moneyHidden.set(false);
+    }
+  });
+
   it('shows a viewer the notes but no Add note', async () => {
     setup(VIEWER);
     await load([note()]);
@@ -184,6 +197,7 @@ describe('TradeOrderPage', () => {
       { status: 404, statusText: 'Not Found' },
     );
     await settle();
+    expect(el.textContent).toContain('No access');
     expect(el.textContent).toContain('We could not find this order');
     expect(el.querySelector('app-error-state')).toBeNull();
     expect(el.querySelector('app-empty-state a')?.getAttribute('href')).toBe('/orders');
@@ -191,5 +205,26 @@ describe('TradeOrderPage', () => {
     const back = el.querySelector('app-page-header a.back');
     expect(back?.getAttribute('href')).toBe('/orders');
     expect(back?.textContent).toContain('Orders');
+  });
+
+  it('keeps the typed note and says why it was not added (REQ-BOOKS-ST-5)', async () => {
+    setup(TRADER);
+    await load();
+    const area = el.querySelector<HTMLTextAreaElement>('#new-note')!;
+    area.value = 'Filled late.';
+    area.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('.add-note button[type=submit]')!.click();
+    const url = `/api/tca/orders/${encodeURIComponent(CLIENT_ID)}/notes`;
+    (await nextRequest(controller, url, 'POST')).flush(
+      { title: 'x', status: 422, detail: 'A note is at most 4000 letters.' },
+      { status: 422, statusText: 'Unprocessable' },
+    );
+    await settle();
+    expect(el.querySelector('.add-note [role=alert]')?.textContent).toBe(
+      'A note is at most 4000 letters. Check the form and try again.',
+    );
+    expect(el.querySelector<HTMLTextAreaElement>('#new-note')!.value).toBe('Filled late.');
+    expect(TestBed.inject(ToastService).toasts()).toEqual([]);
   });
 });

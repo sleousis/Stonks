@@ -26,6 +26,7 @@ from stonks import cli_common
 from stonks.cli_common import ExitCode, bar_interval, check_tickers, json_object, typed_phrase
 from stonks.cli_forward import RunningApp, through_app
 from stonks.config import Settings, configured_secrets, load_settings
+from stonks.core.progress import counted
 from stonks.core.types import AssetClass
 from stonks.ingest.pipeline import IngestRunResult
 from stonks.ingest.sources.base import DataSource, DataSourceError
@@ -93,7 +94,7 @@ app = typer.Typer(add_completion=False, help="Stonks CLI")
 
 
 db_app = typer.Typer(help="Database / lake operations")
-ingest_app = typer.Typer(help="Data ingestion")
+ingest_app = typer.Typer(help="Update the market data")
 registry_app = typer.Typer(help="Strategy registry operations")
 app.add_typer(db_app, name="db")
 app.add_typer(ingest_app, name="ingest")
@@ -292,10 +293,21 @@ def metadata_tickers(
 # ---- db ---------------------------------------------------------------------
 
 
+def _refuse_retired(settings: Settings) -> None:
+    """Stop on a data folder that moved to Docker Compose (REQ-OPS-DEP-28)."""
+    from stonks.ops.retired import refusal, retired_marker
+
+    marker = retired_marker(settings.state.path)
+    if marker is not None:
+        console.print(f"[red]refusing:[/red] {refusal(marker)}")
+        raise typer.Exit(code=2)
+
+
 @db_app.command("init")
 def db_init() -> None:
     """Create the lake + state files and apply pending migrations to each."""
     settings = _settings()
+    _refuse_retired(settings)
     with _open_lake(settings.lake.path) as lake:
         lake.migrate()
         lake_versions = lake.applied_migrations()
@@ -333,7 +345,7 @@ def db_info() -> None:
     """Print tables and row counts for both the lake and the state DB."""
     settings = _settings()
 
-    lake_table = Table(title=f"lake — {settings.lake.path}")
+    lake_table = Table(title=f"lake: {settings.lake.path}")
     lake_table.add_column("table")
     lake_table.add_column("rows", justify="right")
     with _open_lake(settings.lake.path) as lake:
@@ -344,7 +356,7 @@ def db_info() -> None:
     if option_rows:
         console.print(option_rows)
 
-    state_table = Table(title=f"state — {settings.state.path}")
+    state_table = Table(title=f"state: {settings.state.path}")
     state_table.add_column("table")
     state_table.add_column("rows", justify="right")
     with SqliteState(settings.state.path) as state:
@@ -354,6 +366,15 @@ def db_info() -> None:
 
 
 # ---- ingest -----------------------------------------------------------------
+
+
+@ingest_app.callback()
+def _ingest(
+    reason: str | None = typer.Option(
+        None, "--reason", help="why, kept in the audit log: stonks ingest --reason WHY prices ..."
+    ),
+) -> None:
+    cli_common.set_shell_reason(reason)
 
 
 @ingest_app.command("exchanges")
@@ -372,7 +393,7 @@ def ingest_exchanges(source_id: str = _source_option()) -> None:
         console.print(f"[red]exchanges fetch failed:[/red] {exc}")
         raise typer.Exit(code=1) from exc
 
-    table = Table(title=f"exchanges — {source.source_id}")
+    table = Table(title=f"exchanges: {source.source_id}")
     table.add_column("code")
     table.add_column("name")
     table.add_column("country")
@@ -391,7 +412,7 @@ def ingest_exchanges(source_id: str = _source_option()) -> None:
 
 
 @ingest_app.command("prices")
-@through_app(app_writes.ingest_prices)
+@through_app(app_writes.ingest_prices, audit="ingest.start")
 def ingest_prices(
     tickers: str | None = typer.Option(
         None,
@@ -446,7 +467,7 @@ def ingest_prices(
 
 
 @ingest_app.command("fundamentals")
-@through_app(app_writes.ingest_fundamentals)
+@through_app(app_writes.ingest_fundamentals, audit="ingest.start")
 def ingest_fundamentals(
     tickers: str = typer.Option(
         ..., "--tickers", callback=check_tickers, help="comma-separated tickers"
@@ -514,7 +535,7 @@ def _print_audit(report: Any) -> None:
     if not report.counts:
         console.print("statement audit: [green]no flags[/green]")
         return
-    table = Table(title=f"statement audit: {report.n_flags} flag(s)")
+    table = Table(title=f"statement audit: {counted(report.n_flags, 'flag')}")
     for col in ("check", "flags"):
         table.add_column(col)
     for check_id, n in sorted(report.counts.items()):
@@ -523,7 +544,7 @@ def _print_audit(report: Any) -> None:
 
 
 @ingest_app.command("metadata")
-@through_app(app_writes.ingest_metadata)
+@through_app(app_writes.ingest_metadata, audit="ingest.start")
 def ingest_metadata(
     tickers: str | None = typer.Option(
         None, "--tickers", callback=check_tickers, help="comma-separated tickers"
@@ -562,7 +583,7 @@ def ingest_metadata(
 
 
 @ingest_app.command("intraday")
-@through_app(app_writes.ingest_intraday)
+@through_app(app_writes.ingest_intraday, audit="ingest.start")
 def ingest_intraday(
     tickers: str = typer.Option(
         ..., "--tickers", callback=check_tickers, help="comma-separated tickers"
@@ -603,7 +624,7 @@ def ingest_intraday(
 
 
 @ingest_app.command("macro")
-@through_app(app_writes.ingest_macro)
+@through_app(app_writes.ingest_macro, audit="ingest.start")
 def ingest_macro(
     countries: str = typer.Option(
         ...,
@@ -616,7 +637,7 @@ def ingest_macro(
         help=(
             "comma-separated macro indicator keys (snake_case). "
             "Omit to fall back to EODHD's default ('gdp_current_usd'); "
-            "pass 'all' to ingest the full vendor catalog. "
+            "pass 'all' to load the full vendor catalog. "
             "Reference list: https://eodhd.com/financial-apis/macroeconomics-data-api/"
         ),
     ),
@@ -666,7 +687,7 @@ def ingest_macro(
 
 
 @ingest_app.command("tvl")
-@through_app(app_writes.ingest_tvl)
+@through_app(app_writes.ingest_tvl, audit="ingest.start")
 def ingest_tvl(
     chains: str = typer.Option(
         ...,
@@ -709,7 +730,7 @@ def ingest_tvl(
 
 
 @ingest_app.command("fx")
-@through_app(app_writes.ingest_fx)
+@through_app(app_writes.ingest_fx, audit="ingest.start")
 def ingest_fx(
     pairs: str = typer.Option(
         ..., "--pairs", help="comma-separated currency pairs, e.g. EURUSD,GBPUSD (base then quote)"
@@ -745,7 +766,7 @@ def ingest_fx(
 
 
 @ingest_app.command("borrow")
-@through_app(app_writes.ingest_borrow)
+@through_app(app_writes.ingest_borrow, audit="ingest.start")
 def ingest_borrow(
     markets: str | None = typer.Option(
         None,
@@ -776,7 +797,7 @@ def ingest_borrow(
 
 
 @ingest_app.command("funds")
-@through_app(app_writes.ingest_funds)
+@through_app(app_writes.ingest_funds, audit="ingest.start")
 def ingest_funds(
     tickers: str = typer.Option(
         ..., "--tickers", callback=check_tickers, help="comma-separated funds, e.g. SPY.US,QQQ.US"
@@ -802,7 +823,7 @@ def ingest_funds(
 
 
 @ingest_app.command("edgar")
-@through_app(app_writes.ingest_edgar)
+@through_app(app_writes.ingest_edgar, audit="ingest.start")
 def ingest_edgar(
     tickers: str | None = typer.Option(
         None,
@@ -814,7 +835,9 @@ def ingest_edgar(
         None, "--filers", help="manager CIKs for 13F holdings, e.g. 1067983"
     ),
     kinds: str = typer.Option(
-        "filings,insiders", "--kinds", help="comma-separated: filings, insiders, holdings"
+        "filings,insiders",
+        "--kinds",
+        help="comma-separated: filings, insiders, holdings, facts (statement figures as filed)",
     ),
     since: str | None = typer.Option(
         None, "--since", help="earliest acceptance day (YYYY-MM-DD)", callback=_validate_iso_date
@@ -824,21 +847,24 @@ def ingest_edgar(
     ),
 ) -> None:
     """Pull SEC EDGAR filings into the lake: filings with
-    their acceptance time and 8-K items, Form 4 insider trades and 13F
-    holdings. Needs \\[sources.edgar] user_agent (a name and an email)."""
+    their acceptance time and 8-K items, Form 4 insider trades, 13F
+    holdings and statement figures as filed, each correction a new version.
+    Needs \\[sources.edgar] user_agent (a name and an email)."""
     from stonks.ingest.sources.base import DataSourceError
     from stonks.ingest.sources.edgar import EdgarDataSource
 
     chosen = {k.strip() for k in kinds.split(",") if k.strip()}
-    unknown = chosen - {"filings", "insiders", "holdings"}
+    unknown = chosen - {"filings", "insiders", "holdings", "facts"}
     if unknown or not chosen:
         raise typer.BadParameter(
-            "--kinds takes filings, insiders and holdings", param_hint="--kinds"
+            "--kinds takes filings, insiders, holdings and facts", param_hint="--kinds"
         )
     names = _parse_tickers(tickers) if tickers else []
     ciks = [c.strip() for c in (filers or "").split(",") if c.strip()]
-    if chosen & {"filings", "insiders"} and not names:
-        raise typer.BadParameter("name --tickers for filings or insiders", param_hint="--tickers")
+    if chosen & {"filings", "insiders", "facts"} and not names:
+        raise typer.BadParameter(
+            "name --tickers for filings, insiders or facts", param_hint="--tickers"
+        )
     if "holdings" in chosen and not ciks:
         raise typer.BadParameter("name --filers for holdings", param_hint="--filers")
     if not all(c.isdigit() for c in ciks):
@@ -860,10 +886,12 @@ def ingest_edgar(
             _print_result(pipeline.run_insider_filings(names, since=since_d, until=until_d))
         if "holdings" in chosen:
             _print_result(pipeline.run_institutional_holdings(ciks, since=since_d, until=until_d))
+        if "facts" in chosen:
+            _print_result(pipeline.run_filed_facts(names))
 
 
 @ingest_app.command("aggregate")
-@through_app(app_writes.ingest_aggregate)
+@through_app(app_writes.ingest_aggregate, audit="ingest.start")
 def ingest_aggregate(
     tickers: str = typer.Option(
         ..., "--tickers", callback=check_tickers, help="comma-separated tickers"
@@ -879,7 +907,7 @@ def ingest_aggregate(
     ),
 ) -> None:
     """Derive coarser-interval bars by time-bucketing stored source bars.
-    Source bars must already be ingested (via ``ingest prices`` or
+    Source bars must already be in the lake (from ``ingest prices`` or
     ``ingest intraday``)."""
     from stonks.core.interval import Interval
 
@@ -900,7 +928,7 @@ def ingest_aggregate(
 
 
 @ingest_app.command("all-intervals")
-@through_app(app_writes.ingest_all_intervals)
+@through_app(app_writes.ingest_all_intervals, audit="ingest.start")
 def ingest_all_intervals(
     tickers: str = typer.Option(
         ..., "--tickers", callback=check_tickers, help="comma-separated tickers"
@@ -1034,7 +1062,7 @@ def registry_show(strategy_id: str) -> None:
         for col in ("test_id", "passed", "metrics"):
             rtable.add_column(col)
         for r in reports:
-            rtable.add_row(r.test_id, "yes" if r.passed else "no", str(dict(r.metrics)))
+            rtable.add_row(r.test_id, _passed_word(r), str(dict(r.metrics)))
         console.print(rtable)
     finally:
         state.close()
@@ -1082,7 +1110,7 @@ def _change_status_or_exit(
     except PromotionRefusedError as exc:
         console.print(f"[red]promotion refused: {exc}[/red]")
         if exc.failures:
-            console.print("failing go-live checks:")
+            console.print("failing approval checks:")
             for line in exc.failures:
                 console.print(f"  - {line}")
         console.print(
@@ -1107,17 +1135,17 @@ def registry_promote(
     override: bool = typer.Option(
         False,
         "--override",
-        help="promote without a passing go-live check (needs --reason, >= 20 chars)",
+        help="approve without a passing approval check (needs --reason, >= 20 chars)",
     ),
 ) -> None:
-    """Move a strategy to active. Needs a passing go-live check, or
+    """Approve a strategy. Needs a passing approval check, or
     --override with a reason; every change is audited."""
     _change_status_or_exit(_settings(), strategy_id, "active", reason=reason, override=override)
 
 
 @registry_app.command("shadow")
 def registry_shadow(strategy_id: str, reason: str | None = _reason_option()) -> None:
-    """Move a strategy back to shadow (paper-traded on a virtual portfolio)."""
+    """Put a strategy back on trial (it runs on its own test book)."""
     _change_status_or_exit(_settings(), strategy_id, "shadow", reason=reason)
 
 
@@ -1209,17 +1237,17 @@ def tick(
     scoped: bool | None = typer.Option(
         None,
         "--scoped/--full",
-        help="trade only the tick's tickers and leave other holdings alone (--scoped), or "
+        help="trade only the run's tickers and leave other holdings alone (--scoped), or "
         "trade the whole book (--full); default: scoped when --tickers or --asset-class "
         "narrow the universe",
     ),
 ) -> None:
-    """One-shot production tick. Score every active strategy on the
+    """One trading run. Score every active strategy on the
     universe, build each portfolio's orders with its constructor (the
     default single_winner lets the top strategy decide), execute them
     idempotently through the broker, and record everything in state.
     Designed to be invoked by cron or systemd. Runs the same code path as
-    the API's tick job."""
+    the API's job."""
     from stonks.app.errors import ConflictError, ValidationError
     from stonks.app.ticks import TickRequest, execute_tick
 
@@ -1319,6 +1347,7 @@ def health(
                 lake_problem=problem,
             )
         report = _with_deploy_check(report, settings)
+        report = _with_assistant_check(report, settings)
         if notify:
             # Alerts only on a change, a daily reminder or the recovery.
             notify_health_change(report, notifier_from_settings(settings), state)
@@ -1343,7 +1372,7 @@ def health(
     if report.healthy:
         console.print("[green]healthy[/green]")
         return
-    console.print(f"[red]UNHEALTHY[/red]: {len(report.failures)} check(s) failed")
+    console.print(f"[red]UNHEALTHY[/red]: {counted(len(report.failures), 'check')} failed")
     raise typer.Exit(code=1)
 
 
@@ -1360,6 +1389,24 @@ def _with_deploy_check(report: Any, settings: Settings) -> Any:
     return HealthReport(checks=[*report.checks, check], checked_at=report.checked_at)
 
 
+def _with_assistant_check(report: Any, settings: Settings) -> Any:
+    """The report plus the assistant's model line (CHAT-OBS-12): reachable,
+    loaded, GPU share and effective context. Unchanged with no model set."""
+    import anyio
+
+    from stonks.assistant.health import probe_check
+    from stonks.production.health import HealthReport
+
+    try:
+        check = anyio.run(probe_check, settings.assistant)
+    except Exception as exc:  # the assistant is optional: never break health
+        log.warning("health.assistant_check_failed", error_type=type(exc).__name__)
+        return report
+    if check is None:
+        return report
+    return HealthReport(checks=[*report.checks, check], checked_at=report.checked_at)
+
+
 @app.command("pnl")
 def pnl(
     since: str | None = typer.Option(
@@ -1369,13 +1416,13 @@ def pnl(
         callback=_validate_iso_date,
     ),
     strategy: str | None = typer.Option(
-        None, "--strategy", help="show a shadow strategy's virtual P&L instead of the real one"
+        None, "--strategy", help="show the test book of a strategy on trial instead of the real one"
     ),
     portfolio: str = typer.Option(
         "pf_default", "--portfolio", help="which portfolio (any, the shell is admin)"
     ),
 ) -> None:
-    """Daily P&L from portfolio snapshots, one row per tick as_of: value,
+    """Daily P&L from portfolio snapshots, one row per trading day: value,
     change since the previous row (blank when more than 4 days apart, see
     ``days``), cumulative return and drawdown from the running peak."""
     from stonks.insights.flows import flows_or_missing, lake_fx_loader
@@ -1404,7 +1451,7 @@ def pnl(
     def pct(x: float | None) -> str:
         return "-" if x is None else f"{x:+.2%}"
 
-    title = f"P&L ({'shadow ' + strategy if strategy else 'portfolio ' + portfolio})"
+    title = f"P&L ({'paper test book of ' + strategy if strategy else 'portfolio ' + portfolio})"
     table = Table(title=title)
     for col in ("date", "days", "value", "change", "daily", "cumulative", "drawdown"):
         table.add_column(col, justify="right")
@@ -1466,6 +1513,7 @@ def serve(
 
     _require_config()
     settings = _settings()
+    _refuse_retired(settings)
     bind_host = host or settings.api.host
     bind_port = port or settings.api.port
     loopback = _is_loopback_bind(bind_host)
@@ -1746,7 +1794,7 @@ def users_list() -> None:
     for info in people:
         if info.stale_tokens:
             console.print(
-                f"{info.user.email or info.user.id}: {info.stale_tokens} API token(s)"
+                f"{info.user.email or info.user.id}: {counted(info.stale_tokens, 'API token')}"
                 " not used for 90 days"
             )
 
@@ -1934,6 +1982,63 @@ def audit_statements_cmd(
     _print_audit(report)
 
 
+_DATA_SET_OPT = typer.Option(
+    ...,
+    "--data-set",
+    exists=True,
+    help="an SEC financial statement data set: its zip or a folder with sub.txt and num.txt",
+)
+_LAKE_COPY_OPT = typer.Option(
+    None,
+    "--lake",
+    help="the lake file to read (default the \\[lake] path, a backup copy works too)",
+)
+_MISSES_CSV_OPT = typer.Option(None, "--misses-csv", help="write every miss here")
+
+
+@audit_app.command("filed-facts")
+def audit_filed_facts_cmd(
+    data_set: Path = _DATA_SET_OPT,
+    tickers: str | None = typer.Option(
+        None, "--tickers", callback=check_tickers, help="comma-separated tickers, default all"
+    ),
+    lake_path: Path | None = _LAKE_COPY_OPT,
+    tolerance: float = typer.Option(0.005, "--tolerance", min=0.0, help="0.005 is 0.5%"),
+    min_match_rate: float = typer.Option(0.99, "--min-match-rate", min=0.0, max=1.0),
+    misses_csv: Path | None = _MISSES_CSV_OPT,
+) -> None:
+    """Check the statement figures stored as filed against the SEC's own
+    data set for the same filings (REQ-LEAD-HIST-10). Reads the lake only.
+    Exits 1 when fewer than --min-match-rate are within --tolerance."""
+    from stonks.ingest.sources.sec_data_sets import read_financial_statement_data_set
+    from stonks.store.filed_facts_check import check_filed_facts
+    from stonks.store.lake import DuckDBLake
+
+    reference = read_financial_statement_data_set(data_set)
+    lake = DuckDBLake(lake_path or _settings().lake.path, read_only=True)
+    try:
+        stored = lake.get_filed_facts(_parse_tickers(tickers) if tickers else None)
+    finally:
+        lake.close()
+    result = check_filed_facts(
+        stored, reference, tolerance=tolerance, min_match_rate=min_match_rate
+    )
+    if misses_csv is not None:
+        result.misses.to_csv(misses_csv, index=False)
+    colour = "green" if result.passed else "red"
+    console.print(
+        f"filed figures: [{colour}]{result.matched} of {result.compared}[/{colour}]"
+        f" within {tolerance:.1%} ({result.match_rate:.2%}, needs {min_match_rate:.0%})"
+    )
+    for miss in result.misses.head(20).to_dict("records"):
+        console.print(
+            f"  {miss['reason']}: {miss['ticker']} {miss['concept']} {miss['period_end']}"
+            f" {miss['accession_number']} stored {miss['value']} SEC {miss['reference_value']}"
+        )
+    if not result.passed:
+        raise typer.Exit(code=1)
+
+
 lab_app = typer.Typer(help="Strategy lab: tune, fit and run survival tests")
 app.add_typer(lab_app, name="lab")
 
@@ -2117,6 +2222,26 @@ _BENCHMARK = typer.Option(
     "--benchmark",
     help="auto|EW|<ticker>|none; default \\[lab] benchmark",
 )
+
+
+def _passed_word(report: Any) -> str:
+    """The "passed" cell of a survival report."""
+    return "not needed" if report.not_needed else "yes" if report.passed else "no"
+
+
+def _print_check(check: Any) -> None:
+    """Say where a rule strategy's window was cut and how often it was
+    checked (REQ-FLOW-HONEST-7, -14)."""
+    if check is None:
+        return
+    if check.asked_end is not None:
+        console.print(
+            f"[yellow]The window ends on {check.practice_end}, not {check.asked_end}: "
+            "later months are kept back for the final check.[/yellow]"
+        )
+    if check.data_changed:
+        console.print("Data changed since you last saw this test.")
+    console.print(f"checks of this strategy so far: {check.n_checks}")
 
 
 def _validated_strategy(strategy: str, params: str) -> tuple[type, dict]:
@@ -2344,8 +2469,8 @@ def lab_run(
         False,
         "--register-if-passes",
         "--register",
-        help="register the strategy in shadow only if every survival test passes "
-        "(default suite: promotion)",
+        help="put the strategy on trial only if every survival test passes "
+        "(default suite: `promotion`)",
     ),
     test_option: list[str] | None = _TEST_OPTION,
     benchmark: str | None = _BENCHMARK,
@@ -2377,6 +2502,8 @@ def lab_run(
     from stonks.app.serialize import to_jsonable
     from stonks.app.strategies import StrategyRef
     from stonks.core.interval import Interval
+    from stonks.lab.trials import starter
+    from stonks.strategies.rules.meaning import rule_inside
 
     # -- validate everything before touching the lake ------------------------
     strategy_cls, pinned = _validated_strategy(strategy, params)
@@ -2473,7 +2600,12 @@ def lab_run(
     except ValueError as exc:  # pydantic ValidationError is a ValueError
         raise typer.BadParameter(str(exc)) from None
 
-    opening = _cli_lockbox(settings, end_d, open_lockbox)
+    if open_lockbox is not None:
+        request = request.model_copy(update={"open_lockbox_reason": open_lockbox})
+    # A rule strategy's window is cut at its practice end, not refused
+    # (REQ-FLOW-HONEST-7).
+    cuts = open_lockbox is None and rule_inside(strategy_cls, pinned) is not None
+    opening = None if cuts else _cli_lockbox(settings, end_d, open_lockbox)
     ensure_source = None
     if ensure_data:
         from stonks.universes import commands as universe_commands
@@ -2490,8 +2622,6 @@ def lab_run(
                 running.refuse(f"it fetches missing bars from {DEFAULT_SOURCE_ID}: omit --source")
             body = request.model_dump(mode="json", exclude_none=True)
             body["strategy"]["params"] = pinned
-            if open_lockbox is not None:
-                body["open_lockbox_reason"] = open_lockbox
             running.job("/api/lab/runs", body, what="lab run")
         return
     _record_cli_lockbox(settings, opening, [class_path], start_d, end_d)
@@ -2511,6 +2641,7 @@ def lab_run(
             lake=lake,
             state=state,
             fixed_params=pinned,
+            started_by=starter("cli"),
             parallel=_parallel_settings(settings, workers),
             data_ensurer=(
                 build_data_ensurer(settings, lake, ensure_source)
@@ -2524,6 +2655,7 @@ def lab_run(
         lake.close()
         state.close()
     result, registered_id = execution.result, execution.registered_id
+    _print_check(execution.check)
     preflight = execution.view().preflight
     for issue in preflight.issues if preflight else []:
         console.print(f"[yellow]preflight {issue.severity} [{issue.code}][/yellow] {issue.message}")
@@ -2533,15 +2665,19 @@ def lab_run(
         table.add_column(col)
     for rep in result.survival_reports:
         metrics = ", ".join(f"{k}={v:.4g}" for k, v in sorted(rep.metrics.items()))
-        table.add_row(rep.test_id, "yes" if rep.passed else "no", metrics)
+        table.add_row(rep.test_id, _passed_word(rep), metrics)
     console.print(f"run: {result.run_id}")
     console.print(f"best params: {dict(result.best_params)}")
+    if result.search_note:
+        console.print(f"[yellow]search[/yellow] {result.search_note}")
     console.print(
         f"best {objective} (train): {result.best_score:.4g}  "
         f"[{result.n_trials_run} trials, {result.n_trials_class} for this class]"
     )
     console.print(table)
-    if execution.benchmark is not None:
+    if execution.summary is not None:
+        console.print(execution.summary.verdict.message, markup=False, highlight=False)
+    if execution.benchmark is not None and (execution.summary is None or execution.summary.judged):
         s = execution.benchmark.stats
         console.print(
             f"vs {execution.benchmark.curve.name} (validation): "
@@ -2578,6 +2714,7 @@ def lab_run(
                 {
                     "test_id": rep.test_id,
                     "passed": rep.passed,
+                    "not_needed": rep.not_needed,
                     "metrics": dict(rep.metrics),
                     "notes": rep.notes,
                 }
@@ -2673,9 +2810,19 @@ def lab_sweep(
     """
     from stonks.app.lab import LabRunRequest
     from stonks.app.strategies import StrategyRef
-    from stonks.app.sweep import plan_sweep, run_sweep, write_csv, write_json
+    from stonks.app.sweep import (
+        class_trial_counts,
+        objective_direction,
+        plan_sweep,
+        rank_rows,
+        run_sweep,
+        with_class_counts,
+        write_csv,
+        write_json,
+    )
     from stonks.core.interval import Interval
     from stonks.lab.governance import check_sweep_limits, hypothesis_problem
+    from stonks.lab.trials import starter
 
     start_d, end_d = date.fromisoformat(start), date.fromisoformat(end)
     if start_d >= end_d:
@@ -2735,6 +2882,8 @@ def lab_sweep(
         )
     except ValueError as exc:  # pydantic ValidationError is a ValueError
         raise typer.BadParameter(str(exc)) from None
+    if open_lockbox is not None:
+        request = request.model_copy(update={"open_lockbox_reason": open_lockbox})
     parallel = _parallel_settings(settings, workers)
     try:
         lake = _open_lake(settings.lake.path)
@@ -2747,31 +2896,38 @@ def lab_sweep(
                 )
             body = request.model_dump(mode="json", exclude_none=True, exclude={"strategy"})
             body["strategies"] = sorted({t.strategy_id for t in tasks})
-            if open_lockbox is not None:
-                body["open_lockbox_reason"] = open_lockbox
             running.job("/api/lab/sweeps", body, what="lab sweep")
         return
     console.print(
         f"sweeping {len(tasks)} lab runs ({len({t.strategy_id for t in tasks})} strategies, "
-        f"{len(basket)} tickers) on {parallel.resolved_workers()} worker(s)"
+        f"{len(basket)} tickers) on {counted(parallel.resolved_workers(), 'worker')}"
     )
     _record_cli_lockbox(settings, opening, classes, start_d, end_d)
     try:
-        rows = run_sweep(settings, tasks, request, lake=lake, parallel=parallel)
+        rows = run_sweep(
+            settings, tasks, request, lake=lake, parallel=parallel, started_by=starter("cli")
+        )
+        rows = with_class_counts(rows, class_trial_counts(settings, tasks))
+        rows = rank_rows(rows, objective_direction(request.objective))
     finally:
         lake.close()
 
-    table = Table(title=f"lab sweep: {len(rows)} runs")
-    for col in ("strategy", "ticker", "verdict", "score", "failed tests", "best params"):
+    table = Table(title=f"lab sweep: {len(rows)} runs, best deflated Sharpe first")
+    columns = ("rank", "strategy", "ticker", "verdict", "deflated", "raw rank", "score")
+    for col in (*columns, "tried", "failed tests", "best params"):
         table.add_column(col)
-    for row in rows:
+    for row in sorted(rows, key=lambda r: (r.rank is None, r.rank or 0)):
         colour = {"pass": "green", "fail": "red"}.get(row.verdict, "yellow")
         failed = [t for t, rep in row.survival.items() if not rep["passed"]]
         table.add_row(
+            "-" if row.rank is None else str(row.rank),
             row.strategy,
             row.ticker or "*",
             f"[{colour}]{row.verdict}[/{colour}]",
+            "-" if row.adjusted_score is None else f"{row.adjusted_score:.2f}",
+            "-" if row.raw_rank is None else str(row.raw_rank),
             "-" if row.best_score is None else f"{row.best_score:.3g}",
+            f"{row.n_trials} of {row.n_trials_class}",
             ",".join(failed) if row.verdict != "error" else (row.error or "")[:60],
             ",".join(f"{k}={v}" for k, v in sorted(row.best_params.items()) if k != "ticker"),
         )
@@ -2904,7 +3060,7 @@ def halts_kill(
     reason: str = typer.Option(..., "--reason", help="why (audited)"),
     user: str | None = _HALT_USER,
 ) -> None:
-    """Engage the kill switch: no new orders. With --buys-only it only stops
+    """Stop trading: no new orders. With --buys-only it only stops
     buys and leaves open positions as they are."""
     from stonks.app.halts import KillSwitchRequest
 
@@ -2933,7 +3089,7 @@ def halts_resume(
         False, "--override-checks", help="resume although a resume check failed (audited)"
     ),
 ) -> None:
-    """Turn a kill switch off. Shows the resume checks; when the switch covers
+    """Turn Stop trading off. Shows the resume checks; when the halt covers
     a book that trades real money, asks you to type RESUME TRADING."""
     from stonks.app.halts import RESUME_PHRASE, ResumeRequest
 
@@ -3022,7 +3178,7 @@ from stonks.cli_screener import app as screener_app  # noqa: E402
 
 app.add_typer(screener_app, name="screener")
 
-golive_app = typer.Typer(help="Go-live gate for paper-traded strategies")
+golive_app = typer.Typer(help="The approval check for strategies on trial")
 app.add_typer(golive_app, name="golive")
 
 
@@ -3051,7 +3207,7 @@ def golive_check(
     finally:
         state.close()
 
-    table = Table(title=f"go-live gate: {strategy_id} ({report.status}, {report.source} P&L)")
+    table = Table(title=f"approval check: {strategy_id} ({report.status}, {report.source} P&L)")
     for col in ("check", "status", "detail"):
         table.add_column(col)
     for c in report.checks:
@@ -3064,7 +3220,7 @@ def golive_check(
     if report.costs:
         c = report.costs
         console.print(
-            f"live costs (TCA): {c['orders']} order(s), shortfall "
+            f"live costs (TCA): {counted(c['orders'], 'order')}, shortfall "
             + " vs model ".join(
                 "-" if v is None else f"{v:.1f} bps" for v in (c["live_is_bps"], c["modelled_bps"])
             ),
@@ -3073,7 +3229,7 @@ def golive_check(
     if report.passed:
         console.print("[green]PASS[/green]: ready for a human to promote")
         return
-    console.print(f"[red]FAIL[/red]: {len(report.failures)} check(s) failed")
+    console.print(f"[red]FAIL[/red]: {counted(len(report.failures), 'check')} failed")
     raise typer.Exit(code=1)
 
 
@@ -3107,6 +3263,7 @@ def _write_tear_sheet(
         TearSheetWindow,
         render_backtest_tear_sheet,
         tear_sheet_request,
+        tear_sheet_sender,
     )
 
     try:
@@ -3126,7 +3283,10 @@ def _write_tear_sheet(
     try:
         request = tear_sheet_request(context, target, window)
         html = render_backtest_tear_sheet(
-            context, request, CatalogService(default_strategy_sources())
+            context,
+            request,
+            CatalogService(default_strategy_sources()),
+            sender=tear_sheet_sender(context, target),
         )
     except AppError as exc:
         raise typer.BadParameter(str(exc), param_hint="--backtest") from None
@@ -3172,7 +3332,7 @@ def report(
     benchmark: str | None = _BENCHMARK,
 ) -> None:
     """Write a self-contained static HTML report: equity curve, drawdown,
-    positions, orders/fills, and per-strategy verdicts, shadow P&L and drift.
+    positions, orders/fills, and per-strategy verdicts, test book P&L and drift.
 
     With --backtest, write a backtest tear sheet (strategy vs benchmark,
     drawdowns, rolling Sharpe, monthly returns, trade and benchmark stats)."""

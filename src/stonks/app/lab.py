@@ -19,6 +19,7 @@ from datetime import date, datetime
 from types import SimpleNamespace
 from typing import Annotated, Any, Literal, Self
 
+import numpy as np
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchema, model_validator
 
 from stonks.app.catalog import class_path_of
@@ -26,11 +27,27 @@ from stonks.app.context import AppContext
 from stonks.app.deprecation import NotesDeprecatedFields
 from stonks.app.ensure_parts import ensure_in_parts
 from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
+from stonks.app.fair_tests import ASKED_END, FairTests, Flow, Sender, TestCheck, Watch
+from stonks.app.flow_result import (
+    FlowResultView,
+    flow_result,
+    holding_curves,
+    report_judged,
+    unjudged,
+    unjudged_benchmark,
+)
 from stonks.app.heatmap import HeatmapView, check_heatmap_axes
 from stonks.app.jobs import Job, JobContext, JobParked, JobRunner
 from stonks.app.lab_fairness import fairness_for
 from stonks.app.lab_lockbox import LabLockbox, LockboxOpening
 from stonks.app.lab_outcome import outcome_of, price_currency, save_outcome
+from stonks.app.lab_register import (
+    LAB_ACTOR,
+    keep_fitted,
+    register_run,
+    registered_by_run,
+    registration_reason,
+)
 from stonks.app.lab_views import BenchmarkStatsView, EquityPoint
 from stonks.app.part_cursor import park_asked
 from stonks.app.run_limits import code_run_limit
@@ -39,7 +56,12 @@ from stonks.app.strategies import StrategyRef, StrategyService, SurvivalReportVi
 from stonks.app.strategy_access import record_job_author
 from stonks.app.universe_access import UniverseAccess
 from stonks.backtest import metrics as bt_metrics
-from stonks.backtest.benchmark import BenchmarkResult, benchmark_curve, with_benchmark
+from stonks.backtest.benchmark import (
+    DEFAULT_BENCHMARK,
+    BenchmarkResult,
+    benchmark_curve,
+    with_benchmark,
+)
 from stonks.backtest.costs import CostModel, CostModelSettings
 from stonks.backtest.engine import BacktestConfig, Backtester
 from stonks.backtest.no_trades import NoTradeCode, explain_no_trades, refusal
@@ -57,6 +79,7 @@ from stonks.lab.dataset import LabDataset, data_tickers, scoring_window
 from stonks.lab.ensure_shortfall import EnsureShortfall
 from stonks.lab.governance import check_request_limits, check_sweep_limits, hypothesis_problem
 from stonks.lab.heatmap import HeatmapOptions
+from stonks.lab.manifest import backtest_fingerprint
 from stonks.lab.objectives import (
     describe_objective,
     objective_factories,
@@ -82,14 +105,17 @@ from stonks.lab.survival.registry import (
 )
 from stonks.lab.survival.walk_forward import WalkForwardConfig
 from stonks.lab.trial_memory import RunParking
-from stonks.lab.trials import TrialLedger
+from stonks.lab.trials import TrialLedger, starter
 from stonks.lab.tuning import registry as tuner_registry
+from stonks.lab.tuning.base import fix_params, fixed_params_of
 from stonks.lab.universe_data import prepare_dataset
 from stonks.logging import get_logger
 from stonks.registry.store import StrategyRegistry
+from stonks.stats.sharpe import ReturnMoments, return_moments
 from stonks.strategies._wrapping import runs_user_code
 from stonks.strategies.base import strategy_data_tickers
 from stonks.strategies.costs import bind_costs
+from stonks.strategies.rules.meaning import rule_inside
 from stonks.universes.base import UNIVERSE_ID_PATTERN
 
 BACKTEST_JOB = "backtest"
@@ -274,9 +300,6 @@ _log = get_logger("stonks.app.lab")
 #: :meth:`~stonks.registry.store.StrategyRegistry.register`.
 RegisterFn = Callable[..., str]
 
-#: The actor of the ``status_changes`` row a lab registration writes.
-LAB_ACTOR = "lab"
-
 
 class LabRegisterFailed(AppError):
     """A finished run whose strategy could not be registered
@@ -285,11 +308,6 @@ class LabRegisterFailed(AppError):
 
     title = "Registration failed"
     code = "lab_register_failed"
-
-
-def registration_reason(run_id: str) -> str:
-    """The ``status_changes`` reason of a lab registration (REQ-LAB-XAREA-1)."""
-    return f"registered by lab run {run_id}"
 
 
 class _WindowRequest(BaseModel):
@@ -436,6 +454,9 @@ class NoTradesView(BaseModel):
 
 class BacktestResult(BaseModel):
     strategy_id: str
+    #: The currency of every amount here: the one the basket is priced in
+    #: (``GBX`` for pence), null when it mixes currencies or one is unknown.
+    currency: str | None = None
     interval: str
     start: date
     end: date
@@ -474,6 +495,14 @@ class BacktestResult(BaseModel):
     #: Why nothing filled, when nothing did (REQ-LAB-RUN-20). ``None`` once
     #: any order filled.
     no_trades: NoTradesView | None = None
+    #: How this result counts (REQ-FLOW-HONEST-2, -7): the practice end its
+    #: window was cut at, and whether the same result was seen before.
+    #: ``None`` for a strategy that is not built from rules.
+    checks: TestCheck | None = None
+    #: What the result says in one sentence, beside holding the same stocks,
+    #: with one next step (:mod:`stonks.app.flow_result`). ``None`` for a
+    #: strategy that is not built from rules and in results made before it.
+    summary: FlowResultView | None = None
 
 
 class LabRunOptions(NotesDeprecatedFields):
@@ -793,6 +822,16 @@ class LabRunView(BaseModel):
     robustness: Literal["survived", "did_not_survive"] = "did_not_survive"
     survival_reports: list[SurvivalReportView]
     registered_strategy_id: str | None
+    #: Set when the run passed and kept its fitted strategy (the hash of its
+    #: files), so ``POST /api/lab/runs/{job_id}/register`` can put it on
+    #: trial without a new run. Null once it is registered.
+    fitted_sha256: str | None = None
+    #: The days the run read, the ones the search tuned on, and the later
+    #: ones the benchmark comparison and the validation tests read.
+    start: date | None = None
+    end: date | None = None
+    validation_start: date | None = None
+    validation_end: date | None = None
     #: The run's id in the trial ledger (``lab_runs``).
     run_id: str = ""
     #: Tuning trials this run evaluated.
@@ -811,6 +850,14 @@ class LabRunView(BaseModel):
     ensure_job_id: str | None = None
     #: The parameter heatmap around the tuned set (``heatmap`` option).
     heatmap: HeatmapView | None = None
+    #: What the tuner did with a search larger than the budget, in plain
+    #: words (a grid it sampled, REQ-LAB-TUNE-10), else ``None``.
+    search_note: str | None = None
+    #: How this result counts, as on a backtest's result.
+    checks: TestCheck | None = None
+    #: A rule strategy's summary, as on a backtest's result, over the
+    #: validation window.
+    summary: FlowResultView | None = None
 
 
 @dataclass(frozen=True)
@@ -821,10 +868,27 @@ class LabExecution:
     registered_id: str | None
     #: The fitted strategy's validation-window benchmark comparison.
     benchmark: BenchmarkResult | None = None
+    #: How the result counts (:mod:`stonks.app.fair_tests`).
+    check: TestCheck | None = None
+    #: The hash of the fitted strategy kept for a later registration.
+    fitted_sha256: str | None = None
+    #: The validation window (embargo applied).
+    validation: tuple[date, date] | None = None
+    #: The whole window.
+    window: tuple[date, date] | None = None
+    #: The validation returns' per-bar Sharpe, skew, kurtosis and
+    #: autocorrelation, for a sweep's deflated ranking (REQ-LAB-SWEEP-4).
+    #: ``None`` when they could not be read.
+    validation_moments: ReturnMoments | None = None
+    #: A rule strategy's summary over the validation window.
+    summary: FlowResultView | None = None
 
     def view(self) -> LabRunView:
         result = self.result
         strategy_cls = type(result.strategy)
+        benchmark = BenchmarkStatsView.of(self.benchmark) if self.benchmark else None
+        if self.summary is not None and not self.summary.judged:
+            benchmark = unjudged_benchmark(benchmark)
         return LabRunView(
             class_path=f"{strategy_cls.__module__}:{strategy_cls.__name__}",
             best_params=to_jsonable(result.best_params),
@@ -838,17 +902,26 @@ class LabExecution:
                     metrics={k: finite(v) for k, v in dict(r.metrics).items()},
                     notes=r.notes,
                     options=dict(r.options),
+                    not_needed=r.not_needed,
                 )
                 for r in result.survival_reports
             ],
             registered_strategy_id=self.registered_id,
+            fitted_sha256=self.fitted_sha256,
+            start=self.window[0] if self.window else None,
+            end=self.window[1] if self.window else None,
+            validation_start=self.validation[0] if self.validation else None,
+            validation_end=self.validation[1] if self.validation else None,
             run_id=result.run_id,
             n_trials_run=result.n_trials_run,
             n_trials_class=result.n_trials_class,
             n_trials_family=result.n_trials_family,
-            benchmark=BenchmarkStatsView.of(self.benchmark) if self.benchmark else None,
+            benchmark=benchmark,
             preflight=PreflightView.of(result.preflight) if result.preflight else None,
             heatmap=HeatmapView.of(result.heatmap) if result.heatmap is not None else None,
+            search_note=result.search_note,
+            checks=self.check,
+            summary=self.summary,
         )
 
 
@@ -876,6 +949,43 @@ def pinned_params(cls: type[Strategy], ref: StrategyRef) -> dict[str, Any] | Non
     return dict(ref.params)
 
 
+def check_search_size(
+    cls: type[Strategy], request: LabRunOptions, pinned: Mapping[str, Any] | None
+) -> None:
+    """``ValidationError`` when the request's tuner refuses its search at
+    the request's budget (a grid larger than the budget with ``oversize =
+    "refuse"``, REQ-LAB-TUNE-10), so it fails before it is queued."""
+    refusal = getattr(build_tuner(request), "refusal", None)
+    if not callable(refusal):
+        return
+    try:
+        space = fix_params(cls.parameter_spec(), dict(pinned or {}))
+    except ValueError:  # the run reports a bad pin in its own words
+        return
+    reason = refusal(space, request.budget)
+    if reason:
+        raise ValidationError(f"tuner {request.tuner}: {reason}")
+
+
+def job_started_by(state: Any, job_id: str) -> str | None:
+    """Who started job ``job_id`` (REQ-LAB-LEDG-10): its owner, else the lab
+    worker that runs it, else the scheduler (a job nobody owns). ``None``
+    when the job is not in this state store."""
+    try:
+        rows = state.sql("SELECT owner_id, worker_id FROM jobs WHERE id = ?", [job_id])
+    except Exception as exc:  # the record must never stop a run
+        _log.warning("lab.started_by.unknown", job_id=job_id, error=str(exc))
+        return None
+    if not rows:
+        return None
+    owner, worker = rows[0]["owner_id"], rows[0]["worker_id"]
+    if owner:
+        return starter("user", str(owner))
+    if worker:
+        return starter("worker", str(worker))
+    return starter("scheduler")
+
+
 def lab_costs(settings: Any, option: CostModelOption | None) -> CostModelSettings:
     """The request's cost model, else the configured ``[backtest.costs]``."""
     return _cost_settings(option) if option is not None else settings.backtest.costs
@@ -896,6 +1006,80 @@ def execute_lab_run(
     shortfall: EnsureShortfall | None = None,
     family: str | None = None,
     job_id: str | None = None,
+    keep: bool = False,
+    sender: Sender | None = None,
+    started_by: str | None = None,
+) -> LabExecution:
+    """Count the run, then :func:`_execute_lab_run` (all arguments are there).
+
+    Every route that runs a rule strategy through the lab comes here, so this
+    is where its window stops at the practice end and its look is counted
+    (:mod:`stonks.app.fair_tests`). ``sender`` defaults to the owner of
+    ``progress``'s job, else to the shell. ``started_by`` names who or what
+    started it on the ledger row (REQ-LAB-LEDG-10): by default the owner of
+    ``progress``'s job (:func:`job_started_by`). Without a ``state`` there is
+    nobody to count for."""
+
+    def run(request: LabRunRequest, watch: Watch) -> LabExecution:
+        return _execute_lab_run(
+            settings,
+            cls,
+            request,
+            lake=lake,
+            state=state,
+            progress=progress,
+            register=register,
+            fixed_params=fixed_params,
+            parallel=parallel,
+            data_ensurer=data_ensurer,
+            shortfall=shortfall,
+            family=family,
+            job_id=job_id,
+            keep=keep,
+            watch=watch,
+            flow=flow,
+            started_by=started_by,
+        )
+
+    flow: Flow | None = None
+    if state is None:
+        return run(request, Watch())
+    fair = FairTests(settings, state)
+    if sender is None:
+        sender = fair.sender_of_job(getattr(progress, "job_id", None))
+    flow = fair.flow(cls, fixed_params, sender=sender, strategy_id=request.strategy.strategy_id)
+    request, sender = fair.cut(flow, request, sender)
+    with fair.looking(
+        flow,
+        request,
+        kind="lab_run",
+        costs=lab_costs(settings, request.cost_model),
+        sender=sender,
+        keep_open=(JobParked,),
+    ) as watch:
+        execution = run(request, watch)
+    return replace(execution, check=watch.check)
+
+
+def _execute_lab_run(
+    settings: Any,
+    cls: type[Strategy],
+    request: LabRunRequest,
+    *,
+    lake: Any,
+    state: Any,
+    progress: JobContext | None,
+    register: RegisterFn | None,
+    fixed_params: Mapping[str, Any] | None,
+    parallel: ParallelSettings | None,
+    data_ensurer: Any,
+    shortfall: EnsureShortfall | None,
+    family: str | None,
+    job_id: str | None,
+    keep: bool,
+    watch: Watch,
+    flow: Flow | None,
+    started_by: str | None,
 ) -> LabExecution:
     """Tune ``cls`` on ``lake`` and run the survival suite; the one lab-run
     code path (see the module doc).
@@ -915,11 +1099,17 @@ def execute_lab_run(
     missing bars before the preflight (``stonks lab run --ensure-data``).
     ``shortfall`` is what a fetch that already ran could not get
     (REQ-DATA-ENS-10).
+    ``keep`` keeps the fitted strategy of a passing run that was not asked
+    to register, so it can go on trial later (REQ-LAB-XAREA-7).
     ``job_id`` (default: ``progress``'s job) links the ledger run to its
     job, so the trials so far can be read while it runs. The run reports
-    its stages to the ambient progress tracker (``lab_run_stages``)."""
+    its stages to the ambient progress tracker (``lab_run_stages``).
+    ``watch`` carries the earlier looks at the strategy to the luck bar and
+    gets the result to count. ``flow`` is the rule and its lineage, for the
+    summary of the result."""
     interval = _parse_interval(request.interval)
     check_heatmap_axes(cls, request.heatmap, set(fixed_params or {}))
+    check_search_size(cls, request, fixed_params)
     workers = parallel or settings.lab.parallel
     tuner = build_tuner(request, workers)
     objective: Objective = lab_objectives()[request.objective]()
@@ -931,6 +1121,9 @@ def execute_lab_run(
         objective = _CancellableObjective(objective, progress)
         tests = [_CancellableTest(t, progress) for t in tests]
     ledger = TrialLedger(state, settings.registry.artifacts_dir) if state is not None else None
+    run_job = job_id if job_id is not None else getattr(progress, "job_id", None)
+    if started_by is None and state is not None and isinstance(run_job, str):
+        started_by = job_started_by(state, run_job)
     runner = LabRunner(
         tuner=tuner,
         objective=objective,
@@ -948,8 +1141,10 @@ def execute_lab_run(
         shortfall=shortfall,
         heatmap=request.heatmap,
         parallel=workers,
-        job_id=job_id if job_id is not None else getattr(progress, "job_id", None),
+        job_id=run_job,
         parking=_run_parking(progress),
+        started_by=started_by,
+        lineage=watch.evidence,
     )
     stages = current()
     plan(
@@ -974,8 +1169,21 @@ def execute_lab_run(
         dataset = with_strategy_references(prepare_dataset(dataset)[0], cls, fixed_params)
         validation = _validation_report(result, dataset)
         benchmark = getattr(validation, "benchmark", None)
+        moments = _validation_moments(validation)
     if state is not None:
-        _keep_outcome(state, result, validation, dataset)
+        _keep_outcome(
+            state, result, validation, dataset, judged=flow is None or report_judged(validation)
+        )
+    check = watch.show(
+        report=validation,
+        # the backtest's fingerprint: the two are one look at one set
+        fingerprint=(
+            backtest_fingerprint(lake, result.strategy, request, _requested_universe(request, lake))
+            if watch.evidence is not None
+            else None
+        ),
+        n_trials=result.n_trials_run,
+    )
 
     registered: str | None = None
     if request.register_if_passes and result.verdict != "pass":
@@ -991,7 +1199,54 @@ def execute_lab_run(
         _log.info(
             "lab.registered", run_id=result.run_id, strategy_id=registered, verdict=result.verdict
         )
-    return LabExecution(result=result, registered_id=registered, benchmark=benchmark)
+    fitted: str | None = None
+    if keep and state is not None and registered is None:
+        artifacts = settings.registry.artifacts_dir
+        fitted = keep_fitted(StrategyRegistry(state=state, artifacts_dir=artifacts), result)
+    summary: FlowResultView | None = None
+    if flow is not None and check is not None:
+        names = _requested_universe(request, lake)
+        summary = flow_result(
+            validation,
+            flow=flow,
+            check=check,
+            holding=holding_curves(
+                dataset.lake,
+                validation,
+                universe=names,
+                interval=interval,
+                market=DEFAULT_BENCHMARK,
+            ),
+            costs_off=costs_are_zero(lab_costs(settings, request.cost_model)),
+            survived=result.verdict == "pass",
+            on_trial=registered is not None,
+            currency=price_currency(dataset.lake, names),
+        )
+    return LabExecution(
+        result=result,
+        registered_id=registered,
+        benchmark=benchmark,
+        summary=summary,
+        fitted_sha256=fitted,
+        validation=_window_or_none(scoring_window(dataset, result.strategy)),
+        window=dataset.full_window,
+        validation_moments=moments,
+    )
+
+
+def _validation_moments(report: BacktestReport) -> ReturnMoments | None:
+    """The moments of ``report``'s per-bar returns, or ``None``."""
+    try:
+        return return_moments(np.asarray(report.returns, dtype=float))
+    except Exception as exc:  # a ranking input, never a reason to fail the run
+        _log.warning("lab.validation_moments.failed", error=str(exc))
+        return None
+
+
+def _window_or_none(window: tuple[date, date]) -> tuple[date, date] | None:
+    """``window``, or ``None`` for an empty one (no session after the
+    embargo)."""
+    return window if window[0] <= window[1] else None
 
 
 def _run_parking(job: Any) -> RunParking | None:
@@ -1164,16 +1419,28 @@ def _validation_report(result: LabRunResult, dataset: LabDataset) -> BacktestRep
 
 
 def _keep_outcome(
-    state: Any, result: LabRunResult, validation: BacktestReport, dataset: LabDataset
+    state: Any,
+    result: LabRunResult,
+    validation: BacktestReport,
+    dataset: LabDataset,
+    *,
+    judged: bool,
 ) -> None:
     """Store what the run found beside its ledger row, for the run compare
     (REQ-LAB-UI-7). The verdict is recorded already, so a failed write
-    costs the stored curves, never the run."""
+    costs the stored curves, never the run. A rule strategy with too few
+    trades to judge keeps no yearly or ratio figure (REQ-FLOW-HONEST-10)."""
     try:
         currency = price_currency(dataset.lake, dataset.universe)
-        save_outcome(
-            state, result.run_id, outcome_of(result.survival_reports, validation, currency)
-        )
+        outcome = outcome_of(result.survival_reports, validation, currency)
+        if not judged:
+            outcome = outcome.model_copy(
+                update={
+                    "validation_sharpe": None,
+                    "benchmark": unjudged_benchmark(outcome.benchmark),
+                }
+            )
+        save_outcome(state, result.run_id, outcome)
     except Exception as exc:
         _log.warning("lab.outcome.not_saved", run_id=result.run_id, error=str(exc))
 
@@ -1219,6 +1486,15 @@ def _listed_tickers(strategy: Strategy, universe: list[str], benchmark: str) -> 
     return tuple(data_tickers(context, strategy_data_tickers(strategy)))
 
 
+def _requested_universe(request: Any, lake: Any) -> list[str]:
+    """The request's tickers, or its stored universe's members over the window."""
+    tickers = list(request.universe)
+    universe_id = getattr(request, "universe_id", None)
+    if tickers or not universe_id:
+        return tickers
+    return list(lake.members_between(universe_id, request.start, request.end))
+
+
 def backtest_report(
     settings: Any, strategy: Strategy, request: Any, lake: Any
 ) -> tuple[BacktestReport, Interval]:
@@ -1243,12 +1519,10 @@ def backtest_report(
         fill_model=execution.fill_model(),
         settlement_days=execution.settlement_days,
     )
-    universe = list(request.universe)
+    universe = _requested_universe(request, lake)
     universe_id = getattr(request, "universe_id", None)
     if not universe and universe_id:
-        universe = lake.members_between(universe_id, request.start, request.end)
-        if not universe:
-            raise ValidationError(f"universe {universe_id!r} has no members in the window")
+        raise ValidationError(f"universe {universe_id!r} has no members in the window")
     benchmark = lab_benchmark(settings, getattr(request, "benchmark", None))
     config = BacktestConfig(
         start=request.start,
@@ -1296,6 +1570,65 @@ def backtest_report(
     return with_benchmark(report, curve), interval
 
 
+@dataclass(frozen=True)
+class CountedBacktest:
+    """A backtest's report, the request it really ran (its window cut at the
+    practice end) and how it counts."""
+
+    report: BacktestReport
+    interval: Interval
+    request: Any
+    check: TestCheck | None
+    #: What a rule strategy's result says (:mod:`stonks.app.flow_result`).
+    summary: FlowResultView | None = None
+
+
+def counted_backtest(
+    settings: Any,
+    strategy: Strategy,
+    request: Any,
+    lake: Any,
+    state: Any,
+    *,
+    sender: Sender,
+    strategy_id: str | None = None,
+) -> CountedBacktest:
+    """:func:`backtest_report` for a person: every route that backtests a
+    strategy comes here, so a rule strategy's window stops at its practice
+    end and its look is counted (:mod:`stonks.app.fair_tests`)."""
+    fair = FairTests(settings, state)
+    flow = fair.flow(strategy, sender=sender, strategy_id=strategy_id)
+    request, sender = fair.cut(flow, request, sender)
+    with fair.looking(
+        flow,
+        request,
+        kind="backtest",
+        costs=lab_costs(settings, request.cost_model),
+        sender=sender,
+        keep_open=(JobParked,),
+    ) as watch:
+        report, interval = backtest_report(settings, strategy, request, lake)
+        summary: FlowResultView | None = None
+        if flow is not None:
+            names = _requested_universe(request, lake)
+            holding = holding_curves(
+                lake, report, universe=names, interval=interval, market=DEFAULT_BENCHMARK
+            )
+            check = watch.show(
+                report=report, fingerprint=backtest_fingerprint(lake, strategy, request, names)
+            )
+            assert check is not None  # a flow always counts
+            summary = flow_result(
+                report,
+                flow=flow,
+                check=check,
+                holding=holding,
+                costs_off=_backtest_costs_zero(settings, request),
+                currency=price_currency(lake, names),
+            )
+    return CountedBacktest(report, interval, request, watch.check, summary)
+
+
 def _as_day(value: date | datetime) -> date:
     return value.date() if isinstance(value, datetime) else value
 
@@ -1304,10 +1637,7 @@ def refuse_untradeable(strategy: Strategy, request: Any, lake: Any) -> None:
     """REQ-LAB-RUN-21: refuse, before a job starts, a backtest that can
     never trade: a model never fitted, or a strategy whose fixed names are
     all outside the universe over the window (``ValidationError``)."""
-    universe = list(request.universe)
-    universe_id = getattr(request, "universe_id", None)
-    if not universe and universe_id:
-        universe = lake.members_between(universe_id, request.start, request.end)
+    universe = _requested_universe(request, lake)
     reason = refusal(strategy, universe)
     if reason is not None:
         raise ValidationError(reason.message)
@@ -1494,6 +1824,40 @@ class LabService:
             owner_id=owner_id,
         )
 
+    def cut_to_practice(
+        self,
+        strategy: Any,
+        fixed_params: Mapping[str, Any] | None,
+        request: Any,
+        *,
+        owner_id: str | None,
+        draft_id: str | None = None,
+    ) -> tuple[Any, dict[str, str]]:
+        """REQ-FLOW-HONEST-7: ``request`` as it will run, its window cut at
+        the practice end of the rules it tests, and the job parameters that
+        remember the end that was asked for. The run checks it again."""
+        with self._ctx.state() as state:
+            fair = FairTests(self._ctx.settings, state)
+            sender = Sender(owner_id=owner_id, draft_id=draft_id)
+            ref = getattr(request, "strategy", None)
+            flow = fair.flow(
+                strategy,
+                fixed_params,
+                sender=sender,
+                strategy_id=None if ref is None else ref.strategy_id,
+            )
+            request, sender = fair.cut(flow, request, sender)
+        asked = sender.asked_end
+        return request, {} if asked is None else {ASKED_END: asked.isoformat()}
+
+    def _lab_params(self, cls: type[Strategy], ref: StrategyRef) -> dict[str, Any] | None:
+        """What the run holds fixed. A registered rule strategy keeps its
+        rules: without them the lab would test the class's example rules."""
+        if ref.strategy_id is None:
+            return pinned_params(cls, ref)
+        strategy = self._strategies.resolve(ref)
+        return fixed_params_of(strategy) if rule_inside(strategy) is not None else None
+
     def submit_backtest(
         self,
         request: BacktestRequest,
@@ -1506,10 +1870,13 @@ class LabService:
         self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
         strategy = self._strategies.resolve(request.strategy)  # validate before queueing
+        request, asked = self.cut_to_practice(
+            strategy, None, request, owner_id=owner_id, draft_id=draft_id
+        )
         self.check_request_limits(request, owner_id=owner_id)
         with self._ctx.lake() as lake:
             refuse_untradeable(strategy, request, lake)
-        params = request.model_dump(mode="json")
+        params = request.model_dump(mode="json") | asked
         if draft_id is not None:
             params["draft_id"] = draft_id
         return self._runner.submit(BACKTEST_JOB, params, owner_id=owner_id)
@@ -1518,11 +1885,19 @@ class LabService:
         self, request: BacktestRequest, *, job: JobContext | None = None
     ) -> BacktestResult:
         return self.run_backtest_strategy(
-            self._strategies.resolve(request.strategy), request, job=job
+            self._strategies.resolve(request.strategy),
+            request,
+            job=job,
+            strategy_id=request.strategy.strategy_id,
         )
 
     def run_backtest_strategy(
-        self, strategy: Strategy, request: Any, *, job: JobContext | None = None
+        self,
+        strategy: Strategy,
+        request: Any,
+        *,
+        job: JobContext | None = None,
+        strategy_id: str | None = None,
     ) -> BacktestResult:
         """Backtest an already-built strategy (the Studio's code drafts) with
         a request's window and :class:`BacktestOptions`. Under a ``job``, a
@@ -1534,11 +1909,27 @@ class LabService:
             if runs_user_code(strategy)
             else nullcontext()
         )
-        with limit, self._ctx.lake() as lake:
+        with limit, self._ctx.lake() as lake, self._ctx.state() as state:
             interrupt = job.interrupting(lake.interrupt) if job is not None else nullcontext()
             with interrupt:
-                report, interval = backtest_report(self._ctx.settings, strategy, request, lake)
-        return backtest_result(report, interval, request)
+                ran = counted_backtest(
+                    self._ctx.settings,
+                    strategy,
+                    request,
+                    lake,
+                    state,
+                    sender=FairTests(self._ctx.settings, state).sender_of_job(
+                        job.job_id if job is not None else None
+                    ),
+                    strategy_id=strategy_id,
+                )
+                currency = price_currency(lake, _requested_universe(ran.request, lake))
+        result = backtest_result(ran.report, ran.interval, ran.request)
+        if ran.summary is not None and not ran.summary.judged:
+            result = unjudged(result)
+        return result.model_copy(
+            update={"checks": ran.check, "currency": currency, "summary": ran.summary}
+        )
 
     def cost_models(self) -> list[CostModelPreset]:
         return [
@@ -1552,8 +1943,10 @@ class LabService:
         self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
         cls = self._strategies.strategy_class(request.strategy)
-        pinned = pinned_params(cls, request.strategy)
+        pinned = self._lab_params(cls, request.strategy)
         check_heatmap_axes(cls, request.heatmap, set(pinned or {}))
+        check_search_size(cls, request, pinned)
+        request, asked = self.cut_to_practice(cls, pinned, request, owner_id=owner_id)
         self.check_request_limits(request, owner_id=owner_id)
         self.check_window(request)
         opening = self.check_lockbox(request, owner_id=owner_id)
@@ -1572,7 +1965,8 @@ class LabService:
             quotas_for(self._ctx).charge(
                 owner_id, "vendor_credits_per_day", estimate_credits(request.interval, tickers)
             )
-        job = self._runner.submit(LAB_RUN_JOB, request.model_dump(mode="json"), owner_id=owner_id)
+        params = request.model_dump(mode="json") | asked
+        job = self._runner.submit(LAB_RUN_JOB, params, owner_id=owner_id)
         if opening is not None:
             self.lockbox.record(
                 opening,
@@ -1595,8 +1989,37 @@ class LabService:
             cls,
             request,
             progress=progress,
-            fixed_params=pinned_params(cls, request.strategy),
+            fixed_params=self._lab_params(cls, request.strategy),
             shortfall=shortfall,
+            keep=progress is not None,
+        )
+
+    def lab_run_result(self, view: LabRunView) -> LabRunView:
+        """A finished run's stored result with the strategy it put on trial
+        since, if somebody registered it later (REQ-LAB-XAREA-7)."""
+        if view.registered_strategy_id is not None or view.verdict != "pass":
+            return view
+        with self._ctx.state() as state:
+            registered = registered_by_run(state, view.run_id)
+        if registered is None:
+            return view
+        return view.model_copy(update={"registered_strategy_id": registered, "fitted_sha256": None})
+
+    def register_run(self, job_id: str, view: LabRunView) -> LabRunView:
+        """Put the strategy a finished, passing run fitted on trial. The
+        job's owner becomes its author. Asking twice changes nothing."""
+        if view.registered_strategy_id is not None:
+            return view
+        strategy_id = register_run(
+            self._ctx,
+            job_id=job_id,
+            run_id=view.run_id,
+            class_path=view.class_path,
+            verdict=view.verdict,
+            sha256=view.fitted_sha256,
+        )
+        return view.model_copy(
+            update={"registered_strategy_id": strategy_id, "fitted_sha256": None}
         )
 
     def ensure_lab_data(
@@ -1651,6 +2074,12 @@ class LabService:
                 mirror_job_progress(ensure, final, f"Data job {job.id}")
                 if final.is_terminal:
                     break
+                # one job writes at a time: the run waits its turn (REQ-LAB-XAREA-5)
+                ensure.detail(
+                    "Waiting for the data writer"
+                    if final.status == "queued"
+                    else f"Data job {job.id}"
+                )
                 ctx.check_cancelled()
                 if not self._runner.is_tracked(job.id):
                     # read again: it may have ended since the wait gave up
@@ -1690,10 +2119,12 @@ class LabService:
         family: str | None = None,
         fixed_params: Mapping[str, Any] | None = None,
         shortfall: EnsureShortfall | None = None,
+        keep: bool = False,
+        started_by: str | None = None,
     ) -> LabRunView:
         """Run :func:`execute_lab_run` for ``cls`` (``request.strategy`` is
         not resolved here) on this context's lake and state. ``family`` and
-        ``fixed_params`` and ``shortfall``: see :func:`execute_lab_run`. A
+        ``fixed_params``, ``shortfall`` and ``keep``: see :func:`execute_lab_run`. A
         code strategy has ``[sandbox] lab_run_timeout_seconds`` for the whole
         run (REQ-STRAT-CODE-6)."""
         limit = (
@@ -1717,6 +2148,8 @@ class LabService:
                     fixed_params=fixed_params,
                     family=family,
                     shortfall=shortfall,
+                    keep=keep,
+                    started_by=started_by,
                 )
         return execution.view()
 
@@ -1794,6 +2227,7 @@ class LabService:
         done, and the next start runs the combinations left."""
         from stonks.app.sweep import SweepRow, execute_sweep
 
+        owner = self._runner.store.get(job.job_id).owner_id if job is not None else None
         rows: list[Any] = list(_cursor(job).get(SWEEP_CURSOR) or [])
         parts: dict[str, Any] = {}
         if job is not None:
@@ -1802,17 +2236,26 @@ class LabService:
                 rows.append(to_jsonable(asdict(row)))
                 job.cursor = {**_cursor(job), SWEEP_CURSOR: rows}
 
+            def planned(stopped: Callable[[list[SweepRow]], Any]) -> None:
+                # a cancel, or a stop by the app, keeps the finished rows
+                job.partial = lambda: stopped([SweepRow(**row) for row in rows])
+
             parts = {
                 "done": [SweepRow(**row) for row in rows],
                 "on_row": keep,
                 "checkpoint": lambda: _between_units(job),
                 "whole_rows": job.whole_units,
+                "on_plan": planned,
             }
+            with self._ctx.state() as state:
+                parts["started_by"] = job_started_by(state, job.job_id)
         with self._ctx.lake() as lake:
             interrupt = job.interrupting(lake.interrupt) if job is not None else nullcontext()
             try:
                 with interrupt:
-                    return execute_sweep(self._ctx.settings, request, lake=lake, **parts)
+                    return execute_sweep(
+                        self._ctx.settings, request, lake=lake, owner_id=owner, **parts
+                    )
             except ValueError as exc:  # empty basket, nothing to sweep
                 raise ValidationError(str(exc)) from None
 

@@ -25,6 +25,7 @@ import { StrategiesService } from '../../api/strategies.service';
 import { SubscriptionsService } from '../../api/subscriptions.service';
 import { WatchlistsService } from '../../api/watchlists.service';
 import { SessionService } from '../../core/auth/session.service';
+import { FormFocusService } from '../../core/forms/form-focus.service';
 import { ApiError } from '../../core/http/api-error';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -51,9 +52,12 @@ import { strategyDisplayName } from '../../shared/strategy-names';
 import { TelegramLink } from '../notifications/telegram-link';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { COPY } from '../signup/signup-copy';
+import { PermissionNote } from '../../shared/ui/permission-note';
 
 /** The starting cash of a paper portfolio the guide opens. */
 const DEFAULT_PAPER_CASH = 100000;
+/** Strategies the follow step lists before Show all. */
+const SHORT_LIST = 6;
 
 /**
  * The first-run guide: up to five plain steps, each can be skipped, progress
@@ -68,6 +72,7 @@ const DEFAULT_PAPER_CASH = 100000;
   selector: 'app-welcome-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    PermissionNote,
     RouterLink,
     PageHeader,
     ModeStamp,
@@ -98,6 +103,7 @@ export class WelcomePage {
   private readonly subscriptionsApi = inject(SubscriptionsService);
   private readonly market = inject(MarketService);
   private readonly toasts = inject(ToastService);
+  private readonly formFocus = inject(FormFocusService);
   private readonly router = inject(Router);
   protected readonly session = inject(SessionService);
   protected readonly portfolios = inject(PortfolioContextService);
@@ -181,8 +187,21 @@ export class WelcomePage {
   protected readonly listUnknown = signal<string[]>([]);
   /** D19: paper is for everyone, live stays with traders. */
   protected readonly liveNeedsTrader = COPY.D19;
-  protected readonly followStrategy = signal('');
-  protected readonly followMode = signal<'notify' | 'paper'>('notify');
+  private readonly pickedMode = signal<'notify' | 'paper' | null>(null);
+  /**
+   * How a follow starts until the person picks: on Paper for someone with no
+   * portfolio yet, since the guide opens one and no money moves. Anyone with
+   * a portfolio starts on alerts, so a follow never trades it unasked.
+   */
+  protected readonly followMode = computed<'notify' | 'paper'>(
+    () => this.pickedMode() ?? (this.portfolios.noBook() ? 'paper' : 'notify'),
+  );
+  /** One tap follows a strategy, so a long catalog folds behind Show all. */
+  protected readonly allStrategies = signal(false);
+  protected readonly strategyRows = computed(() => {
+    const rows = this.strategies.hasValue() ? this.strategies.value() : [];
+    return this.allStrategies() ? rows : rows.slice(0, SHORT_LIST);
+  });
   protected readonly followPortfolio = signal('');
   /** The portfolio a Paper follow goes to: the one picked here, else the current one. */
   protected readonly followBook = computed(
@@ -212,13 +231,19 @@ export class WelcomePage {
     });
   }
 
+  /** Say what is wrong by the form, and go to the field. */
+  private fail(id: string, message: string): void {
+    this.formError.set(message);
+    this.formFocus.fail(id);
+  }
+
   protected async createPortfolio(event: Event): Promise<void> {
     event.preventDefault();
     const name = this.portfolioName().trim();
     const cash = Number(this.portfolioCash());
-    if (!name) return this.formError.set(t('Give the portfolio a name.'));
+    if (!name) return this.fail('wp-name', t('Give the portfolio a name.'));
     if (!Number.isFinite(cash) || cash <= 0) {
-      return this.formError.set(t('Starting cash must be a positive amount.'));
+      return this.fail('wp-cash', t('Starting cash must be a positive amount.'));
     }
     await this.run('portfolio', async () => {
       const made = await this.portfoliosApi.create({ name, initial_cash: cash });
@@ -238,9 +263,10 @@ export class WelcomePage {
     const name = this.listName().trim();
     const tickers = this.listTickers();
     const unknown = this.listUnknown();
-    if (!name) return this.formError.set(t('Give the list a name.'));
+    if (!name) return this.fail('wd-name', t('Give the list a name.'));
     if (unknown.length) {
-      return this.formError.set(
+      return this.fail(
+        'wd-tickers-input',
         unknown.length === 1
           ? t('No instrument matches {what}. Fix the spelling or remove it.', { what: unknown[0] })
           : t('No instrument matches {what}. Fix the spelling or remove them.', {
@@ -248,7 +274,8 @@ export class WelcomePage {
             }),
       );
     }
-    if (!tickers.length) return this.formError.set(t('Add at least one ticker, like AAPL.US.'));
+    if (!tickers.length)
+      return this.fail('wd-tickers-input', t('Add at least one ticker, like AAPL.US.'));
     await this.run('data', async () => {
       const made = await this.watchlistsApi.create({ name, tickers });
       await this.watchlists.load(true);
@@ -259,13 +286,14 @@ export class WelcomePage {
     });
   }
 
-  protected async follow(event: Event): Promise<void> {
-    event.preventDefault();
-    const strategy = this.followStrategy();
+  protected pickMode(mode: 'notify' | 'paper'): void {
+    this.pickedMode.set(mode);
+  }
+
+  protected async follow(st: StrategySummary): Promise<void> {
+    if (this.busy()) return;
     const mode = this.followMode();
-    if (!strategy) return this.formError.set(t('Pick a strategy to follow.'));
-    const st = this.strategies.value()?.find((x) => x.id === strategy);
-    const name = st ? this.strategyName(st) : strategyDisplayName(strategy);
+    const name = this.strategyName(st);
     await this.run('follow', async () => {
       let portfolio = this.followBook();
       // Paper with no portfolio yet: open one with the default cash (FR-01).
@@ -279,10 +307,12 @@ export class WelcomePage {
         portfolio = made.id;
       }
       await this.subscriptionsApi.subscribe({
-        strategy_id: strategy,
+        strategy_id: st.id,
         mode,
         portfolio_id: mode === 'paper' ? portfolio : null,
       });
+      // The portfolio just opened must not flip the choice for the next one.
+      this.pickedMode.set(mode);
       this.toasts.success(
         mode === 'paper'
           ? t('Paper trading {name}.', { name })

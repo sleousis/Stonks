@@ -233,7 +233,7 @@
 .draft-status,
 .draft-actions {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-raised);
 }
 
 .draft-actions {
@@ -356,4 +356,9 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.start-fails {
+  color: var(--muted);
+  font-size: var(--text-xs);
 }

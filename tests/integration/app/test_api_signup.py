@@ -140,6 +140,54 @@ def test_the_public_config_needs_no_sign_in(client):
     assert legal["kind"] == "terms" and legal["version"] == 1 and legal["text"]
 
 
+def test_the_contact_address_is_public_and_comes_from_the_setting(client, cfg):
+    """REQ-QUAL-COMP-7: no sign-in, and never an address from the repository."""
+    resp = client.get("/api/auth/contact")
+    assert resp.status_code == 200 and resp.json() == {"email": None}
+    cfg.contact_email = "help@example.com"
+    assert client.get("/api/auth/contact").json() == {"email": "help@example.com"}
+
+
+@pytest.mark.parametrize("kind", ["terms", "privacy", "risk"])
+def test_every_notice_is_readable_without_signing_in(client, kind):
+    resp = client.get(f"/api/auth/legal/{kind}")
+    assert resp.status_code == 200 and resp.json()["text"]
+
+
+def test_the_privacy_notice_says_what_the_law_asks_for(client, cfg):
+    """REQ-QUAL-PRIV-1: basis, retention, processors, rights, controller."""
+    text = client.get("/api/auth/legal/privacy").json()["text"]
+    for heading in (
+        "Who is responsible",
+        "What we keep",
+        "Why, and the legal basis",
+        "How long we keep it",
+        "Who else gets data",
+        "Your rights",
+    ):
+        assert f"## {heading}\n" in text
+    for word in ("data controller", "Article 6(1)(b)", "Article 6(1)(f)", "90 days", "10 years"):
+        assert word in text
+    for processor in ("Email provider", "Push service", "Telegram", "broker", "Data vendors"):
+        assert processor in text
+    assert "{contact}" not in text and "@" not in text
+    cfg.contact_email = "help@example.com"
+    named = client.get("/api/auth/legal/privacy").json()["text"]
+    assert "Write to them at help@example.com." in named
+
+
+def test_the_notice_names_the_retention_periods_in_the_settings():
+    from stonks.retention.settings import RetentionSettings
+    from stonks.signup.legal import legal_text
+
+    keep, text = RetentionSettings(), legal_text("privacy")
+    assert f"for {keep.dormant_months} months gets a warning" in text
+    assert f"deleted {keep.dormant_grace_days} days later" in text
+    assert f"log files: {keep.log_days} days" in text
+    assert f"ended sessions: {keep.sign_in_days} days" in text
+    assert f"at least {keep.records_years} years" in text
+
+
 def test_sign_up_confirm_then_sign_in(client, mailer):
     resp = client.post("/api/auth/signup", json=_body())
     assert resp.status_code == 202 and resp.json() == {"status": "check_email"}
@@ -345,6 +393,14 @@ def test_deleting_my_account_signs_me_out_and_revokes_every_way_in(client, setti
             " totp_last_step = NULL WHERE id = ?",
             [uid],
         )
+        due = row["deletion_due_at"]
+    # REQ-UX-STATE-5: the password alone keeps nothing. It says the day, so
+    # the sign-in page can ask before the second factor keeps the account.
+    asked = client.post("/api/auth/login", json={"email": "gone@example.com", "password": PASSWORD})
+    assert asked.status_code == 200, asked.text
+    assert datetime.fromisoformat(asked.json()["deletion_due_at"]) == datetime.fromisoformat(due)
+    with SqliteState(settings.state.path) as state:
+        assert state.sql("SELECT deletion_due_at FROM users WHERE id = ?", [uid])[0][0] == due
     _sign_in(client, "gone@example.com")
     with SqliteState(settings.state.path) as state:
         assert state.sql("SELECT deletion_due_at FROM users WHERE id = ?", [uid])[0][0] is None

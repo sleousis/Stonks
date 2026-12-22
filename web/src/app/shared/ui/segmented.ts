@@ -120,6 +120,7 @@ export interface SegmentOption<T extends string = string> {
         display: block;
       }
       .segment {
+        min-width: var(--touch-min);
         min-height: var(--touch-min);
       }
       .segmented[data-many] {
@@ -135,6 +136,7 @@ export interface SegmentOption<T extends string = string> {
     }
     @include bp.coarse {
       .segment {
+        min-width: var(--touch-min);
         min-height: var(--touch-min);
       }
     }

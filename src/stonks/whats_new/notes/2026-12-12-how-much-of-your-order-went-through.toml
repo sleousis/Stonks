@@ -1,0 +1,10 @@
+kind = "better"
+link = "/orders"
+
+[title]
+en = "See how much of your order went through"
+el = "Δείτε πόσο από την εντολή σας εκτελέστηκε"
+
+[body]
+en = "Sometimes only part of an order is bought or sold. Open the order to see how many shares went through, at what average price, and whether the rest is still waiting or was cancelled."
+el = "Μερικές φορές αγοράζεται ή πωλείται μόνο ένα μέρος μιας εντολής. Ανοίξτε την εντολή για να δείτε πόσες μετοχές εκτελέστηκαν, σε ποια μέση τιμή, και αν οι υπόλοιπες περιμένουν ακόμη ή ακυρώθηκαν."

@@ -10,7 +10,7 @@ import {
 
 import { InsightsService } from '../../api/insights.service';
 import type { PeriodReportView } from '../../api/models';
-import { MISSING, formatDate, formatMoney, formatPercent } from '../../core/format/format';
+import { MISSING, formatDate, formatMoney, formatPercent, isoDay } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -18,12 +18,14 @@ import { PrintService } from '../../shared/print.service';
 import { ratesLine, returnCovers } from '../../shared/returns';
 import { BookStamp } from '../../shared/ui/book-stamp';
 import { ExportButton } from '../../shared/ui/export-button';
+import { LeftOutNote, STALE_RATE, StaleNote } from '../../shared/ui/figure-notes';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { monthName } from '../journal/journal-format';
 import { InsightsNav } from './insights-nav';
+import { unpricedText } from './unpriced';
 
 type Kind = PeriodReportView['kind'];
 
@@ -40,8 +42,8 @@ const YEARS_BACK = 8;
 
 /** The periods of one kind as the API names them, the running one first. */
 export function periodKeys(kind: Kind, now = new Date()): string[] {
-  const year = now.getFullYear();
-  const month = now.getMonth();
+  const [year, monthNumber] = isoDay(now).split('-').map(Number);
+  const month = monthNumber - 1;
   const pad = (n: number) => String(n).padStart(2, '0');
   if (kind === 'year') return Array.from({ length: YEARS_BACK }, (_, i) => String(year - i));
   if (kind === 'quarter') {
@@ -161,6 +163,8 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
   selector: 'app-period-report-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    LeftOutNote,
+    StaleNote,
     BookStamp,
     TranslatePipe,
     PageHeader,
@@ -177,27 +181,30 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
       [description]="'One month, quarter or year of this portfolio, to keep, print or send.' | t"
     >
       <app-book-stamp stamp />
-      <app-export-button
-        actions
-        kind="period-report"
-        [period]="period()"
-        [label]="'Report CSV' | t"
-        [ghost]="true"
-      />
-      <button
-        actions
-        type="button"
-        class="btn"
-        [disabled]="!report.hasValue() || report.isLoading()"
-        (click)="print()"
-      >
-        {{ 'Print or save as PDF' | t }}
-      </button>
+      <!-- Also while the portfolio loads, so the header keeps its height. -->
+      @if (book() !== 'none') {
+        <ng-container ngProjectAs="[actions]">
+          <app-export-button
+            kind="period-report"
+            [period]="period()"
+            [label]="'Report CSV' | t"
+            [ghost]="true"
+          />
+          <button
+            type="button"
+            class="btn"
+            [disabled]="!report.hasValue() || report.isLoading()"
+            (click)="print()"
+          >
+            {{ 'Print or save as PDF' | t }}
+          </button>
+        </ng-container>
+      }
     </app-page-header>
     <app-insights-nav class="print-hide" />
 
     @if (book() === 'none') {
-      <app-no-book [message]="'Reports show here once you have a portfolio.' | t" />
+      <app-no-book importCsv [message]="'Reports show here once you have a portfolio.' | t" />
     } @else {
       <div class="pick print-hide">
         <app-segmented [label]="'Report length' | t" [options]="kinds" [(value)]="kind" />
@@ -253,7 +260,7 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
                 @for (row of rows(); track row.key) {
                   <tr>
                     <th scope="row">{{ row.label }}</th>
-                    <td class="num">{{ row.value }}</td>
+                    <td class="num card-money">{{ row.value }}</td>
                     <td class="covers">{{ row.covers }}</td>
                   </tr>
                 }
@@ -262,9 +269,15 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
             @if (rates(r.fx_first_day, r.fx_last_day); as line) {
               <p class="hint">{{ line }}</p>
             }
-            @if (r.notes?.length) {
+            @if (r.fx_stale_day; as old) {
+              <app-stale-note [day]="old" [text]="staleRate | t" />
+            }
+            @if (unpriced(); as text) {
+              <app-left-out-note [text]="text" />
+            }
+            @if (notes().length) {
               <ul class="callout notes" [attr.aria-label]="'About these numbers' | t">
-                @for (note of r.notes; track note) {
+                @for (note of notes(); track note) {
                   <li>{{ note }}</li>
                 }
               </ul>
@@ -278,6 +291,11 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
     }
   `,
   styles: `
+    @use 'money-cards' as cards;
+
+    .report {
+      @include cards.stack;
+    }
     .pick {
       display: flex;
       flex-wrap: wrap;
@@ -306,6 +324,16 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
       color: var(--muted);
       font-size: var(--text-sm);
       overflow-wrap: anywhere;
+    }
+    /* At 320px (a zoomed page too) the three columns still fit. */
+    @media (max-width: 359.98px) {
+      .report th,
+      .report td {
+        padding-inline: var(--space-1);
+      }
+      .report th {
+        overflow-wrap: anywhere;
+      }
     }
     .notes {
       margin: 0 0 var(--space-4);
@@ -343,6 +371,18 @@ export class PeriodReportPage {
   });
   protected readonly name = periodName;
   protected readonly rates = ratesLine;
+  protected readonly staleRate = STALE_RATE;
+  /** Positions left out for want of a price (REQ-BOOKS-ST-2). */
+  protected readonly unpriced = computed(() =>
+    this.report.hasValue() ? unpricedText(this.report.value().unpriced ?? []) : null,
+  );
+  /** The server's notes, less the one the partial line already says. */
+  protected readonly notes = computed(() => {
+    if (!this.report.hasValue()) return [];
+    const r = this.report.value();
+    const said = r.unpriced?.length ? `${r.unpriced.join(', ')}: no close` : null;
+    return (r.notes ?? []).filter((n) => !said || !n.startsWith(said));
+  });
   protected readonly today = formatDate(new Date().toISOString());
 
   protected print(): void {

@@ -12,6 +12,7 @@ import {
 import type { MeView } from '../../api/models';
 import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { LanguageService } from '../i18n/language.service';
+import { TimeZoneService } from '../format/time-zone.service';
 import { adminGuard, authGuard, guestGuard, protectRoutes, safeNext } from './auth.guards';
 import { type SessionStatus, SessionService } from './session.service';
 
@@ -27,17 +28,29 @@ function fakeSession(status: SessionStatus, me: MeView | null = null) {
 
 describe('auth guards', () => {
   const language = { followAccount: vi.fn(async () => undefined) };
-  beforeEach(() => language.followAccount.mockClear());
+  const zone = { followAccount: vi.fn() };
+  beforeEach(() => {
+    language.followAccount.mockClear();
+    zone.followAccount.mockClear();
+  });
 
-  function run(guard: CanActivateFn, session: ReturnType<typeof fakeSession>, url = '/lab') {
+  function run(
+    guard: CanActivateFn,
+    session: ReturnType<typeof fakeSession>,
+    url = '/lab',
+    query: Record<string, string> = {},
+  ) {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: SessionService, useValue: session },
         { provide: LanguageService, useValue: language },
+        { provide: TimeZoneService, useValue: zone },
       ],
     });
-    const route = { queryParamMap: new Map() } as unknown as ActivatedRouteSnapshot;
+    const route = {
+      queryParamMap: new Map(Object.entries(query)),
+    } as unknown as ActivatedRouteSnapshot;
     return TestBed.runInInjectionContext(() => guard(route, { url } as RouterStateSnapshot));
   }
 
@@ -51,9 +64,10 @@ describe('auth guards', () => {
       expect(await run(authGuard, fakeSession('signed-in', TRADER))).toBe(true);
     });
 
-    it('builds the page only once the account language is in place', async () => {
+    it('builds the page only once the account language and zone are in place', async () => {
       expect(await run(authGuard, fakeSession('signed-in', TRADER))).toBe(true);
       expect(language.followAccount).toHaveBeenCalledTimes(1);
+      expect(zone.followAccount).toHaveBeenCalledTimes(1);
     });
 
     it('lets people through when reads are open (dev) or the API is down', async () => {
@@ -98,6 +112,12 @@ describe('auth guards', () => {
 
     it('sends signed-in people home', async () => {
       expect(serialize(await run(guestGuard, fakeSession('signed-in', TRADER)))).toBe('/');
+    });
+
+    it('opens the consent step to signed-in people, or the two guards loop for ever', async () => {
+      const query = { step: 'consent', next: '/lab' };
+      const session = fakeSession('signed-in', TRADER);
+      expect(await run(guestGuard, session, '/login?step=consent&next=%2Flab', query)).toBe(true);
     });
   });
 });

@@ -20,7 +20,7 @@ def register(t: ToolContext) -> None:
         strategy_id: Annotated[
             str | None, Field(max_length=200, description="rows this strategy owned or scored")
         ] = None,
-        tick_id: Annotated[str | None, Field(max_length=64, description="one tick")] = None,
+        tick_id: Annotated[str | None, Field(max_length=64, description="one trading run")] = None,
         since: Annotated[str | None, Field(description="YYYY-MM-DD")] = None,
         limit: Annotated[int, Field(ge=1, le=200)] = 20,
         offset: Annotated[int, Field(ge=0)] = 0,
