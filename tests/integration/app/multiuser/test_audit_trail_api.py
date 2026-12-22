@@ -139,6 +139,8 @@ _NO_REASON = {
     ("POST", "/api/orders/drafts/{draft_id}/approve"): "the draft carries its required reason,"
     " and the order it places records it",
     ("POST", "/api/orders/drafts/{draft_id}/reject"): "a draft is not an order yet",
+    ("POST", "/api/orders/drafts/{draft_id}/recheck"): "drafts again with the old draft's"
+    " reason, places nothing, and the new draft needs its own review",
     ("POST", "/api/retirement-choices/{choice_id}/answer"): "the answer to a question the"
     " system asked is the record: exit or keep",
     ("PUT", "/api/portfolios/{portfolio_id}/live/account-profile"): "describes the broker"

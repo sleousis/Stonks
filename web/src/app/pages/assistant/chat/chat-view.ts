@@ -20,8 +20,10 @@ import { ChatSession } from './chat-session';
 import { Composer } from './composer';
 import { composerKeyAction } from './composer-keys';
 import { COPY } from './copy';
+import { highlightMatch } from './search-highlight';
 import { focusAfterStop, focusOnSuggestedOrder } from './focus';
 import { FollowScroll } from './follow-scroll';
+import { ReadingAnchor } from './reading-anchor';
 import { HistoryDivider } from './history-divider';
 import { QueuePanel } from './queue-panel';
 import { StaleLine } from './stale-line';
@@ -34,6 +36,7 @@ import { SwitchStrip } from './switch-strip';
 import { ConfirmCard } from './tools/confirm-card';
 import { type QuestionAnswer, QuestionCard } from './tools/question-card';
 import { Transcript } from './transcript';
+import { ApiError } from '../../../core/http/api-error';
 import { markSeen, unreadAnswer } from './seen-answers';
 import { answerSelection } from './ask-about';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
@@ -81,7 +84,13 @@ export function recallScroll(key: string): number | null {
   providers: [ChatSession, LiveClock],
   host: { '(document:keydown)': 'onKey($event)' },
   template: `
-    <div #scroller class="scroller" [class.caret-rest]="caretRest()" (scroll)="onScroll()">
+    <div
+      #scroller
+      class="scroller"
+      data-region="transcript"
+      [class.caret-rest]="caretRest()"
+      (scroll)="onScroll()"
+    >
       <div class="column">
         @if (session.loading() && !session.messages().length) {
           <p class="loading" aria-hidden="true">{{ 'Loading the chat' | t }}</p>
@@ -107,6 +116,7 @@ export function recallScroll(key: string): number | null {
           [timeZone]="timeZone()"
           [(editingId)]="editingId"
           (discardOrder)="discard($event)"
+          (recheckOrder)="recheck($event)"
           (focusComposer)="composer()?.focus()"
         />
         @if (session.pendingInterrupt(); as it) {
@@ -152,7 +162,10 @@ export function recallScroll(key: string): number | null {
         <app-switch-strip [now]="now()" />
         <app-plan-card />
         @if (recap(); as r) {
-          <p class="recap">{{ r }}</p>
+          @if (!session.away()) {
+            <!-- the return lines in the transcript say it already (CHAT-FAIL-25) -->
+            <p class="recap">{{ r }}</p>
+          }
         }
         <app-queue-panel
           #queue
@@ -161,6 +174,7 @@ export function recallScroll(key: string): number | null {
           (focusComposer)="composer()?.focus()"
         />
         <app-composer
+          data-region="composer"
           [draftKey]="draftKey()"
           [conversationId]="conversationId()"
           [editing]="editingId() !== null || queueEditId() !== null"
@@ -209,6 +223,9 @@ export function recallScroll(key: string): number | null {
       overflow-y: auto;
       overscroll-behavior: contain;
       scrollbar-gutter: stable;
+      /* The Jump to latest pill floats over the scroller's foot: an element
+         scrolled into view for focus stops above it (CHAT-A11Y-10, WCAG 2.4.11). */
+      scroll-padding-bottom: calc(var(--space-10) + var(--space-3));
     }
     .column {
       width: 100%;
@@ -301,6 +318,8 @@ export class ChatView {
   readonly conversationId = input<string | null>(null);
   readonly draftKey = input<string>('new');
   readonly focusMessageId = input<number | null>(null);
+  /** The search words that opened this chat at a message: the match is marked (CHAT-LIST-6). */
+  readonly focusQuery = input<string | null>(null);
   readonly conversationCreated = output<string>();
   readonly titleChanged = output<string>();
   /** Chat settings the server confirmed (Thinking), for the header chip and the Tools sheet (CHAT-CONV-10). */
@@ -325,6 +344,7 @@ export class ChatView {
   protected readonly now = signal(0);
   protected readonly timeZone = computed(() => this.status.prefs().timeZone);
   protected readonly follow = new FollowScroll(() => this.scroller()?.nativeElement ?? null);
+  private readonly anchor = new ReadingAnchor(() => this.scroller()?.nativeElement ?? null);
   protected readonly dropped = computed(() =>
     this.session
       .state()
@@ -526,6 +546,27 @@ export class ChatView {
       const el = this.scroller()?.nativeElement;
       for (const ev of intentEvents) el?.removeEventListener(ev, intent);
     });
+    // Rotation, split screen and the keyboard resize the transcript: keep the
+    // end while following, else the message the reader was on (CHAT-PHONE-15).
+    // Nothing is re-created, so the composer text and open sheets stay too.
+    afterNextRender(() => {
+      const el = this.scroller()?.nativeElement;
+      if (!el || typeof ResizeObserver === 'undefined') return;
+      let last: string | null = null;
+      const ro = new ResizeObserver((entries) => {
+        const r = entries[entries.length - 1]?.contentRect;
+        if (!r) return;
+        const size = `${Math.round(r.width)}x${Math.round(r.height)}`;
+        const first = last === null;
+        if (size === last) return;
+        last = size;
+        if (first) return;
+        if (this.follow.following()) this.follow.toEnd(false);
+        else this.anchor.restore();
+      });
+      ro.observe(el);
+      destroyRef.onDestroy(() => ro.disconnect());
+    });
     destroyRef.onDestroy(() => {
       clearInterval(tick);
       this.clock.setLive(false);
@@ -562,6 +603,8 @@ export class ChatView {
       if (focus !== null) {
         const msg = el.querySelector<HTMLElement>(`[data-message-id="${focus}"]`);
         if (msg) {
+          const q = this.focusQuery();
+          if (q) highlightMatch(msg, q);
           msg.scrollIntoView({ block: 'start' });
           msg.focus();
           return;
@@ -605,6 +648,7 @@ export class ChatView {
     // The Ask about this button follows its selection.
     if (this.askAbout()) this.readSelection();
     this.follow.onScroll(this.session.isRunning());
+    this.anchor.note();
   }
 
   protected onSent(): void {
@@ -656,6 +700,26 @@ export class ChatView {
     for (let i = ms.length - 1; i >= 0; i--)
       if (ms[i].role === 'assistant' && ms[i].runId) return ms[i].runId;
     return null;
+  }
+
+  /**
+   * Re-check price (CHAT-GENUI-10): the server drafts it again at a fresh
+   * quote, and the new card arrives on the chat's event stream under the old
+   * one. A refusal (the price left the band, a cap) is said, not hidden.
+   */
+  protected async recheck(draftId: string): Promise<void> {
+    if (!this.drafts) return;
+    try {
+      await this.drafts.recheck(draftId);
+      this.announcer.announce(t('Checked again at a fresh price. Review the new card.'));
+    } catch (err) {
+      const detail = err instanceof ApiError && err.status === 409 ? err.message : '';
+      this.announcer.announce(
+        detail
+          ? t('Cannot check it again: {reason}', { reason: detail })
+          : t('Cannot check it again right now. Try again.'),
+      );
+    }
   }
 
   protected async discard(draftId: string): Promise<void> {

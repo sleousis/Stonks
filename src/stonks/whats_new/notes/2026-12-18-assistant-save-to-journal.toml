@@ -1,0 +1,10 @@
+kind = "new"
+link = "/journal"
+
+[title]
+en = "Keep a good answer in your journal"
+el = "Κρατήστε μια καλή απάντηση στο ημερολόγιό σας"
+
+[body]
+en = "Under an answer, More now has Save to journal. Pick a ticker or one of your playbooks and the answer is kept there, with the time of the data it used and what its figures were checked against. Find your saved answers under Notes in the journal, and open the chat they came from at any time."
+el = "Κάτω από μια απάντηση, το Περισσότερα έχει πλέον Αποθήκευση στο ημερολόγιο. Διαλέξτε ένα σύμβολο ή ένα από τα σενάριά σας και η απάντηση φυλάγεται εκεί, μαζί με την ώρα των δεδομένων που χρησιμοποίησε και με τι ελέγχθηκαν οι αριθμοί της. Θα βρείτε τις απαντήσεις σας στις Σημειώσεις του ημερολογίου και μπορείτε να ανοίξετε τη συνομιλία από την οποία ήρθαν όποτε θέλετε."

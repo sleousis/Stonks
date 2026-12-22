@@ -249,7 +249,7 @@ describe('BacktestResultView with Phase 9 figures', () => {
     expect(why?.getAttribute('role')).toBe('status');
     expect(why?.textContent).toContain('Why nothing traded');
     expect(why?.textContent).toContain(
-      "dual_momentum trades only SPY.US, AGG.US, and none of them is in this backtest's universe.",
+      "Dual momentum trades only SPY.US, AGG.US, and none of them is in this backtest's universe.",
     );
   });
 });
@@ -344,6 +344,17 @@ describe('LabRunResultView', () => {
     expect(issue.textContent).toContain('The list has no dated spans.');
     expect(issue.textContent).toContain('Tickers: AAPL.US, MSFT.US');
     expect(issue.querySelector('app-status-pill')!.textContent!.trim()).toBe('Warning');
+  });
+
+  it('says when the search sampled a grid larger than its budget (REQ-LAB-TUNE-10)', () => {
+    expect(render().querySelector('.search-note')).toBeNull();
+    TestBed.resetTestingModule();
+    const note =
+      'The grid has 625 settings, more than the budget of 20, so the search tried a seeded sample of 20 of them.';
+    const el = render({ ...LAB_RUN_VIEW, search_note: note });
+    const shown = el.querySelector('.search-note')!.textContent!;
+    expect(shown).toContain('How the search ran:');
+    expect(shown).toContain(note);
   });
 
   it('renders one pass/fail row per survival test with a plain reason and figures', () => {

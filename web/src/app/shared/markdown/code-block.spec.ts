@@ -11,7 +11,7 @@ describe('CodeBlock', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     const fixture = TestBed.createComponent(CodeBlock);
     fixture.componentRef.setInput('text', text);
-    fixture.componentRef.setInput('lang', lang);
+    fixture.componentRef.setInput('language', lang);
     fixture.componentRef.setInput('closed', closed);
     fixture.detectChanges();
     return { fixture, el: fixture.nativeElement as HTMLElement };
@@ -24,6 +24,21 @@ describe('CodeBlock', () => {
     fixture.detectChanges();
     expect(writeText).toHaveBeenCalledWith('print(1)');
     expect(el.querySelector('.copy')!.textContent).toContain('Copied');
+  });
+
+  it('CHAT-A11Y-21: Copy is always shown, never hover-only, and comes before the code in Tab order', () => {
+    const { el } = render('print(1)', 'python', true);
+    const focusable = Array.from(el.querySelectorAll<HTMLElement>('button, [tabindex]')).filter(
+      (n) => n.getAttribute('tabindex') !== '-1',
+    );
+    expect(focusable.map((n) => n.tagName)).toEqual(['BUTTON', 'PRE']);
+    const css = Array.from(document.querySelectorAll('style'))
+      .map((s) => s.textContent ?? '')
+      .join('\n');
+    expect(css).not.toMatch(
+      /\.copy[^{]*\{[^}]*(opacity:\s*0[;\s]|visibility:\s*hidden|display:\s*none)/,
+    );
+    expect(css).not.toMatch(/:hover[^{]*\.copy/);
   });
 
   it('CHAT-MSG-14: Copied lasts 2 s and is announced', async () => {
@@ -61,11 +76,11 @@ describe('CodeBlock', () => {
     expect(el.querySelector('code .hljs-keyword')?.textContent).toBe('const');
   });
 
-  it('CHAT-A11Y-9, CHAT-PHONE-2, CHAT-A11Y-11: the body is a focusable, named, ltr region that scrolls itself', () => {
+  it('CHAT-A11Y-9, CHAT-PHONE-2, CHAT-A11Y-11: the body is a focusable, named, ltr group that scrolls itself', () => {
     const { el } = render('x', 'bash', true);
     const pre = el.querySelector('pre')!;
     expect(pre.getAttribute('tabindex')).toBe('0');
-    expect(pre.getAttribute('role')).toBe('region');
+    expect(pre.getAttribute('role')).toBe('group');
     expect(pre.getAttribute('aria-label')).toBe('Code, bash');
     expect(pre.getAttribute('dir')).toBe('ltr');
   });
