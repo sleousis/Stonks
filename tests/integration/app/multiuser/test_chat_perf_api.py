@@ -173,6 +173,7 @@ def test_the_market_state_goes_in_the_per_turn_tail(app, people, monkeypatch):
     assert "NYSE is open." not in stable and "Today is" not in stable
     assert tail.startswith("Today is") and tail.endswith("NYSE is open.")
 
+
 # ---- CHAT-PERF-14: the status line within 300 ms of send ---------------------------------
 
 STATUS_WITHIN_MS = 300
