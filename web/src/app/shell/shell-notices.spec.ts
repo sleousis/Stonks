@@ -5,6 +5,7 @@ import type { BannerView, OutageView } from '../api/models';
 import { RELOAD_PAGE } from '../core/pwa/app-update.service';
 import { type ApiState, ConnectivityService } from '../core/pwa/connectivity.service';
 import { OutagesService } from '../core/status/outages.service';
+import { PRESS_TAIL_MS } from '../core/status/press.service';
 import { UpdateBannerService } from '../core/status/update-banner.service';
 import { ShellNotices, outageText, sinceText } from './shell-notices';
 
@@ -105,6 +106,32 @@ describe('ShellNotices', () => {
       expect(line).toContain(`Down since ${sinceText(Date.parse(since))}.`);
     }
     expect(outageText({ key: 'new', message: 'It is down.', since })).toContain('It is down.');
+  });
+
+  it('waits for a press to end, so it never moves the button from under it (REQ-UX-PAGE-8)', () => {
+    vi.useFakeTimers();
+    try {
+      const { fixture, text } = render();
+      const down = { key: 'broker', name: 'Broker', message: 'x', since: '2026-12-13T13:02:00Z' };
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      outages.set([down]);
+      fixture.detectChanges();
+      expect(text()).toBe('');
+      document.body.dispatchEvent(new Event('pointerup', { bubbles: true }));
+      fixture.detectChanges();
+      // The click of a tap comes after the finger lifts.
+      expect(text()).toBe('');
+      vi.advanceTimersByTime(PRESS_TAIL_MS);
+      fixture.detectChanges();
+      expect(text()).toContain('The broker does not answer');
+
+      // It goes away the same way, and a press before the change does not count.
+      outages.set([]);
+      fixture.detectChanges();
+      expect(text()).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('offers Reload when the page was kept for someone typing', () => {
