@@ -208,7 +208,7 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Review the new price and make a new draft."),
     _E("would_short", 409, "The suggested sell is larger than the free position, so it would "
        "open a short.",
-       "Sell at most what the portfolio holds.", refusal=True),
+       "Lower the quantity to at most what the portfolio holds.", refusal=True),
     _E("draft_voided", 409, "This order draft is no longer valid.",
        "Make a new draft."),
     _E("draft_not_recheckable", 409, "Only an expired draft, or one whose price moved, can "

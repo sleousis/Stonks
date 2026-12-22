@@ -128526,7 +128526,7 @@
       "status": 409
     },
     {
-      "action": "Sell at most what the portfolio holds.",
+      "action": "Lower the quantity to at most what the portfolio holds.",
       "code": "would_short",
       "generic": false,
       "meaning": "The suggested sell is larger than the free position, so it would open a short.",

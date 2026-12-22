@@ -1259,7 +1259,7 @@ it leaves a `request.refused` row in the audit log.
 | `upstream_unavailable` | 503 | A broker or data vendor did not answer in time. | Try again in a minute. The provider field names who did not answer. |
 | `validation_failed` | 422 | The request does not match its schema. | Fix the fields listed in errors and send it again. |
 | `window_closed` | 409 | The live book's submit window is closed. | Approve the draft again after the window opens at opens_at. |
-| `would_short` | 409 | The suggested sell is larger than the free position, so it would open a short. | Sell at most what the portfolio holds. Audited. |
+| `would_short` | 409 | The suggested sell is larger than the free position, so it would open a short. | Lower the quantity to at most what the portfolio holds. Audited. |
 | `wrong_password` | 422 | Your password is wrong. | Type your current password again. |
 
 ## Schemas

@@ -786,7 +786,7 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
   would_short: {
     status: 409,
     meaning: 'The suggested sell is larger than the free position, so it would open a short.',
-    action: 'Sell at most what the portfolio holds.',
+    action: 'Lower the quantity to at most what the portfolio holds.',
     refusal: true,
     generic: false,
   },
