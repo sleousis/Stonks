@@ -24,13 +24,13 @@ def test_list_data_sources(client):
 def test_ingest_request_accepts_source(client):
     resp = client.post(
         "/api/ingest/runs",
-        json={"kind": "prices", "tickers": ["NEW.US"], "source": "yahoo"},
+        json={"reason": "a test", "kind": "prices", "tickers": ["NEW.US"], "source": "yahoo"},
         headers=AUTH,
     )
     assert resp.status_code == 202
     bad = client.post(
         "/api/ingest/runs",
-        json={"kind": "prices", "tickers": ["NEW.US"], "source": "bogus"},
+        json={"reason": "a test", "kind": "prices", "tickers": ["NEW.US"], "source": "bogus"},
         headers=AUTH,
     )
     assert bad.status_code == 422
@@ -78,7 +78,9 @@ def test_typed_result_of_unfinished_job_is_conflict(client, app):
 
 def test_typed_ingest_and_tick_result_routes(client):
     ingest = client.post(
-        "/api/ingest/runs", json={"kind": "prices", "tickers": ["NEW.US"]}, headers=AUTH
+        "/api/ingest/runs",
+        json={"reason": "a test", "kind": "prices", "tickers": ["NEW.US"]},
+        headers=AUTH,
     ).json()
     assert _done(client, ingest["id"])["status"] == "succeeded"
     body = client.get(f"/api/ingest/jobs/{ingest['id']}/result").json()

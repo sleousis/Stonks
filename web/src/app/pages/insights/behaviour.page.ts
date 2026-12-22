@@ -4,12 +4,14 @@ import { RouterLink } from '@angular/router';
 
 import { InsightsService } from '../../api/insights.service';
 import type { BehaviourBucketView, BehaviourView } from '../../api/models';
+import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, formatNumber, formatPercent, toneClass } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { LeftOutNote } from '../../shared/ui/figure-notes';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
+import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { InsightsNav } from './insights-nav';
 import { msg, t } from '../../core/i18n/translate';
@@ -85,6 +87,7 @@ export function findings(r: BehaviourView, currency: string | null): string[] {
     ErrorState,
     EmptyState,
     LeftOutNote,
+    PermissionNote,
   ],
   template: `
     <app-page-header [title]="'Behaviour' | t" [description]="standfirst()">
@@ -93,7 +96,10 @@ export function findings(r: BehaviourView, currency: string | null): string[] {
     <app-insights-nav />
 
     @if (book() === 'none') {
-      <app-no-book [message]="'Your trading habits show here once you have a portfolio.' | t" />
+      <app-no-book
+        importCsv
+        [message]="'Your trading habits show here once you have a portfolio.' | t"
+      />
     } @else if (report.error(); as err) {
       <app-error-state
         [title]="'Could not load the behaviour report' | t"
@@ -113,7 +119,11 @@ export function findings(r: BehaviourView, currency: string | null): string[] {
             | t
         "
       >
-        <a class="btn" routerLink="/orders/new">{{ 'Place an order' | t }}</a>
+        @if (canOrder()) {
+          <a class="btn" routerLink="/orders/new">{{ 'Place an order' | t }}</a>
+        } @else {
+          <app-permission-note permission="portfolio.manage" [action]="orderAction" />
+        }
       </app-empty-state>
     } @else {
       @let r = report.value();
@@ -271,7 +281,7 @@ export function findings(r: BehaviourView, currency: string | null): string[] {
               <th scope="row">{{ b.label }}</th>
               <td [attr.data-label]="'Trades' | t" class="num">{{ num(b.trades) }}</td>
               <td [attr.data-label]="'Win rate' | t" class="num">{{ pct(b.win_rate) }}</td>
-              <td [attr.data-label]="'P&L' | t" class="num" [class]="tone(b.pnl)">
+              <td class="num card-money" [class]="tone(b.pnl)">
                 {{ money(b.pnl) }}
               </td>
             </tr>
@@ -282,6 +292,7 @@ export function findings(r: BehaviourView, currency: string | null): string[] {
   `,
   styles: `
     @use 'breakpoints' as bp;
+    @use 'money-cards' as cards;
 
     /* The summary: label over a mono figure, hairlines between the cells. */
     .strip {
@@ -356,6 +367,9 @@ export function findings(r: BehaviourView, currency: string | null): string[] {
       border-bottom: 1px solid var(--rule);
       font-size: var(--text-sm);
     }
+    .grid {
+      @include cards.stack;
+    }
     .grid tbody th {
       font-weight: var(--weight-semibold);
       text-align: left;
@@ -368,47 +382,17 @@ export function findings(r: BehaviourView, currency: string | null): string[] {
       .strip > div:nth-child(even) {
         padding-left: var(--space-3);
       }
-      .grid thead {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip: rect(0 0 0 0);
-      }
-      .grid tr {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: var(--space-1) var(--space-3);
-        padding: var(--space-3) 0;
-        border-bottom: 1px solid var(--rule);
-      }
-      .grid th[scope='row'] {
-        grid-column: 1 / -1;
-      }
-      .grid th,
-      .grid td {
-        height: auto;
-        padding: 0;
-        border: 0;
-      }
-      .grid td {
-        display: grid;
-        gap: 2px;
-        text-align: left;
-      }
-      .grid td::before {
-        content: attr(data-label);
-        color: var(--muted);
-        font-family: var(--font-sans);
-        font-size: var(--text-xs);
-      }
     }
   `,
 })
 export class BehaviourPage {
   private readonly api = inject(InsightsService);
   private readonly ctx = inject(PortfolioContextService);
+  private readonly session = inject(SessionService);
 
+  /** A viewer places no orders, so the empty page offers none (REQ-BOOKS-ROLE-2). */
+  protected readonly canOrder = computed(() => this.session.can('portfolio.manage'));
+  protected readonly orderAction = msg('Place an order');
   protected readonly book = computed(() => bookState(this.ctx));
 
   protected readonly report = resource({

@@ -95,7 +95,8 @@ def test_new_names_notify_the_owner_once(state, owner):
     assert event.category == "screen_alert"
     assert event.audience.user_ids == (owner,)
     assert "2 new" in event.title and "Cheap" in event.title
-    assert "CCC.US" in event.body and event.deep_link == "/screener?screen=scr_1"
+    [row] = state.sql("SELECT id FROM screen_alert_events")
+    assert "CCC.US" in event.body and event.deep_link == f"/charts/CCC.US?alert=screen.{row['id']}"
     # The same day again does nothing: the alert already ran on it.
     again = run_screen_alerts(state, as_of=MONDAY, run=runner, publish=sent.append, now=NOW)
     assert again.ran == 0 and len(sent) == 1
@@ -171,7 +172,7 @@ def test_the_event_names_at_most_a_few_tickers():
         new=tuple(f"T{i}.US" for i in range(9)),
         matched=20,
     )
-    event = finding_event(finding)
+    event = finding_event(finding, 3)
     assert event.title == "9 new names in Momentum"
     assert event.body.startswith("T0.US, T1.US, T2.US, T3.US, T4.US and 4 more")
     assert event.dedupe_key == "screen:scr_1:2026-09-28"
@@ -182,15 +183,16 @@ def test_the_event_names_at_most_a_few_tickers():
 
 def test_the_text_says_research_match_and_never_nudges():
     event = finding_event(
-        ScreenAlertFinding("scr_1", "usr_1", "Cheap", MONDAY, ("AAA.US", "BBB.US"), 7)
+        ScreenAlertFinding("scr_1", "usr_1", "Cheap", MONDAY, ("AAA.US", "BBB.US"), 7),
+        3,
     )
     assert event.body == (
         "AAA.US, BBB.US now match. 7 match in all. This is a research match, not a signal to trade."
     )
     words = set(f"{event.title} {event.body}".lower().replace(".", " ").split())
     assert not words & {"buy", "sell", "order", "orders", "now!", "opportunity", "recommend"}
-    # It opens the screen, never an order ticket.
-    assert event.deep_link == "/screener?screen=scr_1"
+    # It opens the first name's page (REQ-UX-XAREA-5), never an order ticket.
+    assert event.deep_link == "/charts/AAA.US?alert=screen.3"
 
 
 class Clock:

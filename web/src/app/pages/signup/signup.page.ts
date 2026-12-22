@@ -27,20 +27,22 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { COPY, fieldCodes, fieldMessage, formMessage, problemCode } from './signup-copy';
 import { SignupState } from './signup-state';
 
-type Field = 'email' | 'display_name' | 'password' | 'accept_terms' | 'accept_risk';
-const ORDER: readonly Field[] = [
-  'email',
-  'display_name',
-  'password',
-  'accept_terms',
-  'accept_risk',
-];
+type Field = 'email' | 'display_name' | 'password' | 'accept';
+const ORDER: readonly Field[] = ['email', 'display_name', 'password', 'accept'];
 const IDS: Record<Field, string> = {
   email: 'su-email',
   display_name: 'su-name',
   password: 'su-password',
-  accept_terms: 'su-terms',
-  accept_risk: 'su-risk',
+  accept: 'su-accept',
+};
+/** The server names the terms and the risk notice apart; the form has one box for both. */
+const FIELD_OF_SERVER: Readonly<Record<string, Field | 'captcha_token'>> = {
+  email: 'email',
+  display_name: 'display_name',
+  password: 'password',
+  accept_terms: 'accept',
+  accept_risk: 'accept',
+  captcha_token: 'captcha_token',
 };
 
 /**
@@ -91,8 +93,8 @@ export class SignupPage {
       [Validators.required, Validators.maxLength(80), notBlank],
     ],
     password: ['', [Validators.required, passwordPolicy(PASSWORD_MIN, PASSWORD_MAX)]],
-    accept_terms: [false, Validators.requiredTrue],
-    accept_risk: [false, Validators.requiredTrue],
+    /** The terms, the privacy notice and the risk notice, in one box (REQ-ACCT-REG-6). */
+    accept: [false, Validators.requiredTrue],
     /** The honeypot: hidden from people and screen readers, left empty by them. */
     website: [''],
   });
@@ -169,8 +171,8 @@ export class SignupPage {
         email,
         display_name: name,
         password: v.password,
-        accept_terms: v.accept_terms,
-        accept_risk: v.accept_risk,
+        accept_terms: v.accept,
+        accept_risk: v.accept,
         website: v.website,
         captcha_token: this.captchaToken(),
         timezone: this.zone,
@@ -201,11 +203,10 @@ export class SignupPage {
   private showProblem(err: unknown): void {
     const fields = fieldCodes(err);
     const errors: Partial<Record<Field | 'captcha_token', string>> = {};
-    for (const [field, code] of Object.entries(fields)) {
+    for (const [name, code] of Object.entries(fields)) {
+      const field = FIELD_OF_SERVER[name];
       const words = fieldMessage(code);
-      if (words && (ORDER.includes(field as Field) || field === 'captcha_token')) {
-        errors[field as Field] = words;
-      }
+      if (words && field) errors[field] = words;
     }
     const code = problemCode(err);
     if (code === 'captcha_failed') {

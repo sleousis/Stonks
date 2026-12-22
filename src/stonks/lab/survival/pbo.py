@@ -12,6 +12,10 @@ search, not the selected strategy. Without enough trial data (no matrix,
 fewer than ``min_trials`` usable trials, fewer than 2 bars per block) it
 fails with an "insufficient data" note rather than passing.
 
+A strategy with one setting was never searched, so there is nothing to
+overfit: the test says "Not needed: one setting" and leaves the question to
+the luck bar of the deflated Sharpe (REQ-FLOW-HONEST-17).
+
 The combinations are capped at ``max_combinations`` (seeded sampling) and
 evaluated vectorised in-process; at that size no worker pool is needed.
 """
@@ -23,7 +27,11 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from stonks.core.protocols import Strategy, SurvivalReport
-from stonks.lab.survival.deflated_sharpe import bound_trial_matrix, usable_trial_columns
+from stonks.lab.survival.deflated_sharpe import (
+    ONE_SETTING_NOTE,
+    bound_trial_matrix,
+    usable_trial_columns,
+)
 from stonks.lab.trials import LabRunContext
 from stonks.stats.pbo import cscv
 
@@ -101,6 +109,14 @@ class PBOTest:
         if ctx is None:
             return self._fail(metrics, "no trial data (bind_run was not called)")
         metrics["n_trials"] = float(ctx.n_trials_run)
+        if ctx.one_setting:
+            return SurvivalReport(
+                test_id=self.id,
+                passed=True,
+                metrics=metrics,
+                notes=ONE_SETTING_NOTE,
+                not_needed=True,
+            )
         matrix = bound_trial_matrix(ctx)
         if matrix is None:
             return self._fail(metrics, "the tuner reported no per-bar trial returns")

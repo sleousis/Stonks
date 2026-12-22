@@ -13,6 +13,7 @@ import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
 import { LoadingState } from '../../shared/ui/states';
 import { OrdersTabs } from './orders-tabs';
+import { PermissionNote } from '../../shared/ui/permission-note';
 
 /** Which Orders view an address shows. */
 export type OrdersView =
@@ -57,6 +58,7 @@ const STANDFIRST: Record<OrdersView, string> = {
   selector: 'app-orders-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    PermissionNote,
     RouterOutlet,
     RouterLink,
     PageHeader,
@@ -109,12 +111,14 @@ const STANDFIRST: Record<OrdersView, string> = {
             | t
         "
       />
+      <app-permission-note permission="portfolio.trade" [action]="orderAction" />
     } @else {
       <app-loading-state [label]="'Loading your portfolios' | t" [rows]="4" />
     }
   `,
 })
 export class OrdersPage {
+  protected readonly orderAction = msg('Place, change or cancel an order');
   protected readonly status = inject(RefreshStatus);
   private readonly portfolioCtx = inject(PortfolioContextService);
   /** Orders and fills belong to a portfolio: with none, point at opening one (UX-13). */

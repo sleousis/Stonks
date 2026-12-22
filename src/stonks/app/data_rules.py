@@ -22,6 +22,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.pagination import Page
 from stonks.app.price_currency import Priced, quoted_currencies
+from stonks.app.reasons import PersonReason, person_reason
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -34,6 +35,8 @@ RELEASE_HINT = (
     " (Data quality, or `stonks data quarantine release`)"
 )
 
+RETENTION_ACTION = "data.retention_run"
+
 
 # ---- retention --------------------------------------------------------------------
 
@@ -41,6 +44,7 @@ RELEASE_HINT = (
 class RetentionRequest(BaseModel):
     #: Count what would go and change nothing.
     dry_run: bool = False
+    reason: PersonReason = None
 
 
 class RetentionRuleView(BaseModel):
@@ -85,13 +89,31 @@ class RetentionService:
         settings = self._ctx.settings
         if not settings.retention.enabled and not request.dry_run:
             return RetentionRunView(dry_run=False, enabled=False, rules=[])
+        reason = None
+        if principal is not None and not request.dry_run:
+            reason = person_reason(principal, request.reason)
         with self._ctx.lake() as lake:
             report = run_retention_job(settings, lake=lake, dry_run=request.dry_run)
+        if principal is not None and not report.dry_run:
+            # Rows went away: who asked and why (REQ-QUAL-LIFT-2).
+            details = retention_details(report)
+            with self._ctx.state() as state:
+                AuditLog(state).record(
+                    principal.actor,
+                    RETENTION_ACTION,
+                    "retention",
+                    details={**details, **({"reason": reason} if reason else {})},
+                )
         return RetentionRunView(
             dry_run=report.dry_run,
             enabled=settings.retention.enabled,
             rules=[RetentionRuleView(**o.as_dict()) for o in report.outcomes],
         )
+
+
+def retention_details(report: Any) -> dict[str, Any]:
+    """What a run removed, for its audit row: the counts per rule."""
+    return {"rules": {o.rule: dict(o.counts) for o in report.outcomes if o.status == "done"}}
 
 
 def retention_table(settings: Any) -> list[RetentionTableRow]:
