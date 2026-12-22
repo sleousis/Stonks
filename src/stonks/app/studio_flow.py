@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterable, Mapping
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, Self
 
@@ -382,9 +383,12 @@ class StudioFlow:
 
     # ---- a draft ---------------------------------------------------------------
 
-    def get(self, draft_id: str, principal: Principal | None = None) -> DraftFlow:
-        with self._ctx.state() as state:
-            row = _rule_row(state, draft_id, principal)
+    def get(
+        self, draft_id: str, principal: Principal | None = None, *, state: Any = None
+    ) -> DraftFlow:
+        """The draft as blocks, read through ``state`` when the caller has one open."""
+        with nullcontext(state) if state is not None else self._ctx.state() as opened:
+            row = _rule_row(opened, draft_id, principal)
         return DraftFlow(**_draft_flow(row, self._fills()))
 
     def edit(

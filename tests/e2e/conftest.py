@@ -328,18 +328,7 @@ class Visit:
                 "() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]"
             )
             assert widths[0] <= widths[1], f"{name}: page scrolls sideways on phone {widths}"
-        # Axe reads colours as painted: a toast or panel still fading in has
-        # opacity below 1 and fails contrast it passes at rest. Let finite
-        # animations settle first (endless ones such as the loader are fine,
-        # and so are scroll-driven ones such as a table's edge fade, which
-        # follow the scroll and never end).
-        page.wait_for_function(
-            """() => document.getAnimations().every(
-                a => a.playState !== 'running'
-                  || a.effect?.getComputedTiming().iterations === Infinity
-                  || !(a.timeline instanceof DocumentTimeline))""",
-            timeout=5_000,
-        )
+        settle(page)
         violations = new_axe_violations(page, record_axe(page, name, self.viewport))
         assert not violations, f"{name}: axe violations {[v['id'] for v in violations]}"
 
@@ -356,6 +345,21 @@ def filter_long_table(page: Page, text: str) -> None:
         box.first.fill(text)
 
 
+def settle(page: Page) -> None:
+    """Wait for finite motion to end. Axe reads colours as painted: a toast
+    or panel still fading in has opacity below 1 and fails contrast it passes
+    at rest. Endless animations such as the loader are fine, and so are
+    scroll-driven ones such as a table's edge fade, which follow the scroll
+    and never end."""
+    page.wait_for_function(
+        """() => document.getAnimations().every(
+            a => a.playState !== 'running'
+              || a.effect?.getComputedTiming().iterations === Infinity
+              || !(a.timeline instanceof DocumentTimeline))""",
+        timeout=5_000,
+    )
+
+
 _AXE = Axe()
 
 
@@ -369,8 +373,10 @@ def run_axe(page: Page) -> list[dict[str, Any]]:
             # The second look's reason is the one to report.
             looks = [(n, _small_in_view(page, n.get("target"))) for n in nodes]
             nodes = [{**n, "failureSummary": why} for n, why in looks if why]
-            if not nodes:
-                continue
+        elif v["id"] == "color-contrast":
+            nodes = _faint_at_rest(page, nodes)
+        if not nodes:
+            continue
         found.append(
             {
                 "id": v["id"],
@@ -381,6 +387,19 @@ def run_axe(page: Page) -> list[dict[str, Any]]:
             }
         )
     return found
+
+
+def _faint_at_rest(page: Page, nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The nodes that still fail contrast once motion has settled. A value
+    that arrives after the first wait flashes from a low opacity, and axe may
+    read that frame."""
+    settle(page)
+    again = _AXE.run(
+        page, options={"runOnly": {"type": "rule", "values": ["color-contrast"]}}
+    ).response["violations"]
+    faint = {json.dumps(n.get("target")): n for v in again for n in v["nodes"]}
+    # The second look's reason is the one to report.
+    return [faint[key] for n in nodes if (key := json.dumps(n.get("target"))) in faint]
 
 
 def _small_in_view(page: Page, target: list[Any]) -> str | None:

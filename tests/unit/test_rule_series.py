@@ -32,6 +32,8 @@ from stonks.strategies.rules.sample import SampleLake, synthetic_bars
 from stonks.strategies.rules.series import (
     WIDE_FORMS,
     NameBars,
+    _rolling,
+    _smoothed,
     has_whole_series,
     measure_series,
     rule_series,
@@ -114,13 +116,8 @@ def _indicator(block: Measure, **settings: Any) -> Any:
 
 
 @pytest.mark.parametrize("block", _measure_blocks(), ids=lambda b: b.kind)
-def test_every_measure_block_has_a_whole_series_form_or_is_a_company_figure(block: Measure) -> None:
-    ind = _indicator(block)
-    if isinstance(ind, FundamentalIndicator):
-        # REQ-FLOW-LIVE-13 gap: company figures come from the lake bar by bar
-        assert not has_whole_series(ind)
-        return
-    assert has_whole_series(ind), f"{block.kind} ships without a whole-series form"
+def test_every_measure_block_has_a_whole_series_form(block: Measure) -> None:
+    assert has_whole_series(_indicator(block)), f"{block.kind} ships without a whole-series form"
 
 
 @pytest.mark.parametrize("block", _measure_blocks(), ids=lambda b: b.kind)
@@ -130,7 +127,7 @@ def test_a_measure_gives_the_backtests_value_at_every_bar(
 ) -> None:
     ind = _indicator(block)
     if isinstance(ind, FundamentalIndicator):
-        pytest.skip("company figures have no whole-series form yet")
+        pytest.skip("tests/unit/test_company_series.py proves the company figures")
     frame, events = _bars(260, seed=len(block.kind) + window_extra)
     window = required_bars(ind) + 1 + window_extra
     pair = measure_series(ind, NameBars.of("X", frame, events), window)
@@ -181,6 +178,43 @@ def _indicator_from(raw: dict[str, Any]) -> Any:
     ).indicators[0]
 
 
+@pytest.mark.parametrize("how", ["mean", "std", "max", "min"])
+def test_one_rolling_pass_gives_the_numbers_of_a_pass_per_column(how: Any) -> None:
+    rng = np.random.default_rng(3)
+    for trial in range(25):
+        rows, cols = int(rng.integers(2, 200)), int(rng.integers(1, 120))
+        steps = np.cumsum(rng.normal(0, 0.02, (rows, cols)), axis=0)
+        values = 50 * np.exp(steps) * rng.choice([1.0, 1e-3, 1e6])
+        if trial % 3 == 0:
+            values[rng.random(values.shape) < 0.05] = np.nan
+        if trial % 4 == 0:  # windows shorter than the others are padded at the top
+            values[: rows // 2, : cols // 2] = np.nan
+        if trial % 5 == 0:
+            values[:, 0] = 7.0
+        frame, period = pd.DataFrame(values), int(rng.integers(1, rows + 1))
+        each = getattr(frame.rolling(period, min_periods=period), how)()
+        np.testing.assert_array_equal(_rolling(frame, period, how).to_numpy(), each.to_numpy())
+
+
+def test_one_smoothing_pass_gives_the_numbers_of_pandas() -> None:
+    rng = np.random.default_rng(4)
+    for trial in range(40):
+        rows, cols = int(rng.integers(1, 200)), int(rng.integers(1, 80))
+        values = np.abs(rng.normal(0, 1, (rows, cols))) * rng.choice([1.0, 1e-3, 1e6])
+        if trial % 2 == 0:  # many zeros, as gains and losses have
+            values = np.where(rng.random(values.shape) < 0.5, 0.0, values)
+        if trial % 3 == 0:  # windows that start at different rows
+            values[np.arange(rows)[:, None] < rng.integers(0, rows + 1, cols)] = np.nan
+        if trial % 7 == 0:  # gaps between numbers
+            values[rng.random(values.shape) < 0.05] = np.nan
+        if trial % 5 == 0:
+            values[:, 0] = 7.0
+        frame, period = pd.DataFrame(values), int(rng.integers(1, 60))
+        for com in ((period - 1) / 2, (1 - 1 / period) / (1 / period)):
+            pandas = frame.ewm(com=com, adjust=False, min_periods=period).mean()
+            np.testing.assert_array_equal(_smoothed(values, period, com=com), pandas.to_numpy())
+
+
 def test_every_whole_series_form_belongs_to_a_block() -> None:
     kinds = set()
     for block in _measure_blocks():
@@ -217,7 +251,8 @@ def test_a_rule_says_buy_exactly_where_the_backtest_does(index: int, seed: int) 
         assert bool(series.buy[i]) == (entry and not exit_ and not math.isnan(rank)), i
 
 
-def test_a_rule_reading_a_company_figure_is_never_ready_here() -> None:
+def test_a_rule_without_the_company_reports_never_buys() -> None:
+    """The figure is unknown, so the rule is, and an unknown never buys."""
     spec = validate_spec(
         {
             "version": 1,
@@ -233,8 +268,8 @@ def test_a_rule_reading_a_company_figure_is_never_ready_here() -> None:
     )
     frame, events = _bars(60, seed=1)
     series = rule_series(spec, NameBars.of("X", frame, events))
-    assert series.missing == {"ey"}
-    assert not series.ready.any()
+    assert np.isnan(series.values["ey"].current).all()
+    assert np.isnan(series.entry).all()
     assert not series.buy.any()
 
 

@@ -165,12 +165,12 @@ def test_a_stock_without_bars_says_missing() -> None:
     assert _block(answer, "rsi")["reason"] == "missing"
 
 
-def test_company_figures_say_they_show_in_a_test() -> None:
+def test_a_company_figure_with_no_report_is_not_published() -> None:
     doc = dip()
     doc["blocks"].insert(
         1, {"id": "ey", "kind": "measure.earnings_yield", "v": 1, "in": {"prices": "names"}}
     )
-    assert _block(_values(doc), "ey")["reason"] == "no_series"
+    assert _block(_values(doc), "ey")["reason"] == "not_published"
 
 
 def test_measure_and_decide_values_of_20_names_and_500_bars_are_fast() -> None:

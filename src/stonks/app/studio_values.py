@@ -21,11 +21,14 @@ import random
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
+import numpy as np
+import pandas as pd
 from pydantic import BaseModel, Field
 
 from stonks.app.context import AppContext
@@ -37,6 +40,7 @@ from stonks.core.interval import Interval
 from stonks.logging import get_logger
 from stonks.strategies.flow.values import REASONS, ValuesRequest
 from stonks.strategies.flow.words import Words
+from stonks.strategies.rules.company import CompanyReports
 from stonks.strategies.rules.series import NameBars
 from stonks.values import Ticket, ValuesSettings, ValuesWorker
 
@@ -45,6 +49,9 @@ _log = get_logger(__name__)
 #: Bars kept per name in the app between previews.
 _KEEP_SECONDS = 300.0
 _KEEP_NAMES = 400
+_KEEP_UNIVERSES = 32
+#: Seconds a name asked for with Fetch data is read again at each ask.
+_EXPECT_SECONDS = 3600.0
 _HISTORY_START = datetime(1900, 1, 1)
 _TICKER = r"^[A-Za-z0-9][A-Za-z0-9.\-_=^]{0,31}$"
 
@@ -166,8 +173,8 @@ class BlockValue(BaseModel):
     reason: str | None = Field(
         default=None,
         description="Why there is no value. About the stock and the day: warming_up, "
-        "not_published, stale, missing, not_member. About the flow: unfinished, upstream, error, "
-        "no_series.",
+        "not_published, stale, missing, not_member. About the flow: unfinished, upstream or "
+        "error.",
     )
     reason_text: Text | None = None
     current: float | bool | None = Field(
@@ -286,6 +293,10 @@ class StudioValues:
         self._worker: ValuesWorker | None = None
         self._guard = threading.Lock()
         self._bars: OrderedDict[tuple[str, str], tuple[float, NameBars | None]] = OrderedDict()
+        self._reports: OrderedDict[str, tuple[float, CompanyReports]] = OrderedDict()
+        self._names: OrderedDict[str, tuple[float, ChoosableNames]] = OrderedDict()
+        #: when Fetch data asked for a name, and the bars it had then
+        self._expected: dict[tuple[str, str], tuple[float, int | None]] = {}
 
     @property
     def settings(self) -> ValuesSettings:
@@ -306,7 +317,6 @@ class StudioValues:
     def values(
         self, draft_id: str, request: FlowValuesRequest, principal: Principal | None = None
     ) -> FlowValues:
-        flow = self._flow.get(draft_id, principal)
         settings = self.settings
         own = list(dict.fromkeys(t.strip() for t in request.own if t.strip()))
         if len(own) > settings.own_names:
@@ -315,8 +325,10 @@ class StudioValues:
             )
         paused = self._paused()
         if paused is not None:
-            # Answer at once and read nothing: a console asking again and again
-            # during a trading run adds no lake reads to it (REQ-FLOW-LIVE-7).
+            # Answer at once and read nothing more: a console asking again and
+            # again during a trading run adds no lake reads to it
+            # (REQ-FLOW-LIVE-7).
+            flow = self._flow.get(draft_id, principal)
             return FlowValues(
                 status="waiting",
                 revision=flow.revision,
@@ -324,6 +336,7 @@ class StudioValues:
                 message=Text.of(_waiting_words(paused)),
             )
         with self._ctx.state() as state:
+            flow = self._flow.get(draft_id, principal, state=state)
             fair = FairTests(self._ctx.settings, state)
             end = fair.practice_end_of(draft_id) or fair.latest_practice_end()
         today = datetime.now(UTC).date()
@@ -332,8 +345,8 @@ class StudioValues:
         document = flow.document.as_json()
         interval = Interval.parse(flow.document.decides.interval)
         tested = self._test(draft_id, request, principal)
-        with self._ctx.lake() as lake:
-            universe = self._universe(lake, document, day)
+        with self._lake_if_needed() as lake:
+            universe = self._choosable(document).on(day, lake)
             if tested is not None and len(tested.names) <= settings.trace_names:
                 sample = sorted(tested.names)
             else:
@@ -343,11 +356,14 @@ class StudioValues:
             # Up to the practice end: the worker cuts every name at the day,
             # and a step to another day reads the same bars (REQ-FLOW-TRACE-4).
             bars = {t: self._name_bars(lake, t, interval, latest) for t in tickers}
-        ticker = request.ticker or (own[0] if own else (sample[0] if sample else None))
-        if ticker is not None and ticker not in bars:
-            with self._ctx.lake() as lake:
+            ticker = request.ticker or (own[0] if own else (sample[0] if sample else None))
+            if ticker is not None and ticker not in bars:
                 bars[ticker] = self._name_bars(lake, ticker, interval, latest)
-            chosen.append(ticker)
+                chosen.append(ticker)
+            present = [b for b in bars.values() if b is not None]
+            reports: dict[str, CompanyReports] = {}
+            if _reads_figures(document):
+                reports = {b.ticker: self._company_reports(lake, b.ticker) for b in present}
         if tested is not None and request.bought is not None and ticker is not None:
             day = _decided(bars.get(ticker), request.bought) or day
         names = [
@@ -372,11 +388,6 @@ class StudioValues:
         )
         if ticker is None:
             return base.model_copy(update={"status": "ready", "day": day})
-        present = [b for b in bars.values() if b is not None]
-        figures = None
-        if _reads_figures(document):
-            with self._ctx.lake() as lake:
-                figures = self._figures(lake, ticker, day)
         job = ValuesRequest(
             document,
             present,
@@ -384,14 +395,14 @@ class StudioValues:
             settings.shown_bars,
             day=day.isoformat(),
             members=frozenset(universe) if universe else None,
-            figures=figures,
+            reports=reports,
             later=request.later or tested is not None,
         )
         owner = principal.user_id if principal is not None else "local"
         ticket = self.worker().submit(
             owner or "local",
             draft_id,
-            _fingerprint(flow.revision, ticker, day, names, job.later),
+            _fingerprint(flow.revision, ticker, day, names, present, job.later),
             job,
         )
         return _answer(base, ticket, settings.wait_seconds)
@@ -409,44 +420,74 @@ class StudioValues:
 
     def universe_on(self, lake: Any, document: dict[str, Any], day: date) -> list[str]:
         """The names the strategy could choose on ``day``."""
-        return self._universe(lake, document, day)
+        names = ChoosableNames(document, self._ctx.settings.production.universe)
+        return names.on(day, lambda: lake)
 
-    def _universe(self, lake: Any, document: dict[str, Any], day: date) -> list[str]:
-        """The names the strategy could choose on ``day`` (REQ-FLOW-LIVE-9)."""
-        choose = next(
-            (b for b in document.get("blocks", []) if str(b.get("kind", "")).startswith("names.")),
-            None,
-        )
-        if choose is None:
-            return []
-        settings = choose.get("set") or {}
-        if choose["kind"] == "names.typed":
-            return [str(t) for t in settings.get("tickers") or []]
-        classes = list(settings.get("asset_classes") or ["equity"])
-        from stonks.production.universe import EmptyUniverseError, production_tickers
+    def _choosable(self, document: dict[str, Any]) -> ChoosableNames:
+        """:class:`ChoosableNames` of the document, kept between previews."""
+        fresh = ChoosableNames(document, self._ctx.settings.production.universe)
+        now = time.monotonic()
+        with self._guard:
+            kept = self._names.get(fresh.key)
+            if kept is not None and now - kept[0] < _KEEP_SECONDS:
+                self._names.move_to_end(fresh.key)
+                return kept[1]
+            self._names[fresh.key] = (now, fresh)
+            while len(self._names) > _KEEP_UNIVERSES:
+                self._names.popitem(last=False)
+        return fresh
 
+    @contextmanager
+    def _lake_if_needed(self) -> Iterator[Callable[[], Any]]:
+        """The lake, opened at the first call and closed at the end. A preview
+        whose names and bars are in memory never opens it: opening one takes
+        longer than the rest of the request (REQ-FLOW-LIVE-7)."""
+        with ExitStack() as stack:
+            opened: list[Any] = []
+
+            def lake() -> Any:
+                if not opened:
+                    opened.append(stack.enter_context(self._ctx.lake()))
+                return opened[0]
+
+            yield lake
+
+    def expect(self, tickers: Iterable[str], interval: Interval) -> None:
+        """Bars of these names are on their way (Fetch data), so a preview
+        reads them from the lake until they changed (REQ-FLOW-LIVE-8)."""
+        now = time.monotonic()
+        with self._guard:
+            waiting = {k: v for k, v in self._expected.items() if now - v[0] < _EXPECT_SECONDS}
+            for ticker in tickers:
+                kept = self._bars.pop((ticker, interval.code), None)
+                had = None if kept is None else len(kept[1] or ())
+                waiting[ticker, interval.code] = (now, had)
+            self._expected = waiting
+
+    def _company_reports(self, lake: Callable[[], Any], ticker: str) -> CompanyReports:
+        """Every version of ``ticker``'s reports. The worker shows each day
+        what was known on it, as a test does (P12, REQ-FLOW-LIVE-4). Empty
+        when the read fails, so each figure says why it has no value."""
+        now = time.monotonic()
+        with self._guard:
+            kept = self._reports.get(ticker)
+            if kept is not None and now - kept[0] < _KEEP_SECONDS:
+                self._reports.move_to_end(ticker)
+                return kept[1]
         try:
-            names = production_tickers(lake, self._ctx.settings.production.universe, day)
-        except (EmptyUniverseError, KeyError):
-            names = []
-        if names:
-            known = lake.get_asset_classes(names)
-            return [t for t in names if (known.get(t) or "equity") in classes]
-        interval = Interval.parse(str(document.get("decides", {}).get("interval") or "1d"))
-        return known_names(lake, classes, day, interval)
+            reports = CompanyReports.read(lake(), ticker)
+        except Exception:
+            _log.warning("flow_values_reports_failed", ticker=ticker, exc_info=True)
+            return CompanyReports(ticker)
+        with self._guard:
+            self._reports[ticker] = (now, reports)
+            while len(self._reports) > _KEEP_NAMES:
+                self._reports.popitem(last=False)
+        return reports
 
-    def _figures(self, lake: Any, ticker: str, day: date) -> dict[str, float | None]:
-        """The company figures of ``ticker`` as known on ``day`` (P12). Empty
-        when no report was out yet, so each figure says "not published yet"."""
-        from stonks.strategies._fundamentals import FundamentalsReader
-
-        try:
-            return dict(FundamentalsReader().metrics(ticker, day, lake))
-        except Exception:  # a soft fail: the figure says why it has no value
-            _log.warning("flow_values_figures_failed", ticker=ticker, exc_info=True)
-            return {}
-
-    def _name_bars(self, lake: Any, ticker: str, interval: Interval, day: date) -> NameBars | None:
+    def _name_bars(
+        self, lake: Callable[[], Any], ticker: str, interval: Interval, day: date
+    ) -> NameBars | None:
         """``ticker``'s bars up to ``day``, adjusted exactly as a backtest's bar
         cache adjusts them: the whole history with its corporate actions, then
         cut. ``None`` when there is none."""
@@ -456,39 +497,115 @@ class StudioValues:
         end = whole.count_upto(day.isoformat())
         return whole.upto(end) if end else None
 
-    def _history(self, lake: Any, ticker: str, interval: Interval) -> NameBars | None:
+    def _history(self, lake: Callable[[], Any], ticker: str, interval: Interval) -> NameBars | None:
         key = (ticker, interval.code)
         now = time.monotonic()
         with self._guard:
             kept = self._bars.get(key)
-            if kept is not None and now - kept[0] < _KEEP_SECONDS:
+            expected = self._expected.get(key)
+            if kept is not None and expected is None and now - kept[0] < _KEEP_SECONDS:
                 self._bars.move_to_end(key)
                 return kept[1]
-        frame = lake.get_bars(ticker, interval, start=_HISTORY_START, end=datetime(2200, 1, 1))
+        store = lake()
+        frame = store.get_bars(ticker, interval, start=_HISTORY_START, end=datetime(2200, 1, 1))
         if frame is None or frame.empty:
             bars = None
         else:
             from stonks.store.corporate_actions import LakeCorporateActions
 
-            events = LakeCorporateActions(lake).load([ticker]).for_ticker(ticker)
+            events = LakeCorporateActions(store).load([ticker]).for_ticker(ticker)
             bars = NameBars.of(ticker, frame, events)
         with self._guard:
+            if expected is not None:
+                since, had = expected
+                count = len(bars or ())
+                if now - since >= _EXPECT_SECONDS or (had is not None and count > had):
+                    self._expected.pop(key, None)
+                elif had is None:
+                    self._expected[key] = (since, count)
             self._bars[key] = (now, bars)
             while len(self._bars) > _KEEP_NAMES:
                 self._bars.popitem(last=False)
         return bars
 
 
+class ChoosableNames:
+    """The names a strategy could choose, on any day (REQ-FLOW-LIVE-9): the
+    typed list, or what the daily run reads on that day
+    (:func:`stonks.production.universe.production_tickers`), later leavers
+    included. What the lake says is read once, when a day first needs it, so
+    a step to another day reads nothing (REQ-FLOW-TRACE-4)."""
+
+    def __init__(self, document: Mapping[str, Any], production: str | Sequence[str]) -> None:
+        choose = next(
+            (b for b in document.get("blocks", []) if str(b.get("kind", "")).startswith("names.")),
+            None,
+        )
+        settings = (choose or {}).get("set") or {}
+        self._typed: list[str] | None = None
+        if choose is None:
+            self._typed = []
+        elif choose["kind"] == "names.typed":
+            self._typed = [str(t) for t in settings.get("tickers") or []]
+        self._classes = sorted(settings.get("asset_classes") or ["equity"])
+        self._interval = str((document.get("decides") or {}).get("interval") or "1d")
+        self._stored = production if isinstance(production, str) else tuple(production)
+        self.key = json.dumps([self._typed, self._classes, self._interval, self._stored])
+        #: ``(names sorted, first day in, first day out)`` of the stored universe
+        self._spans: tuple[list[str], np.ndarray, np.ndarray] | None = None
+        self._allowed: set[str] = set()
+        self._first: dict[str, date] | None = None
+
+    def on(self, day: date, lake: Callable[[], Any]) -> list[str]:
+        """The names of ``day``. ``lake`` opens the lake, and is called only
+        when something was not read yet."""
+        if self._typed is not None:
+            return list(self._typed)
+        if self._spans is None:
+            self._spans = self._read_spans(lake())
+        names, since, until = self._spans
+        at = np.datetime64(day, "D")
+        members = [names[i] for i in np.flatnonzero((since <= at) & (at < until))]
+        if members:
+            allowed = self._allowed
+            return [t for t in dict.fromkeys(members) if t in allowed]
+        if self._first is None:
+            self._first = first_days(lake(), self._classes, Interval.parse(self._interval))
+        return [t for t, first in self._first.items() if first <= day]
+
+    def _read_spans(self, lake: Any) -> tuple[list[str], np.ndarray, np.ndarray]:
+        always, never = np.datetime64("0001-01-01", "D"), np.datetime64("9999-12-31", "D")
+        if isinstance(self._stored, str):
+            frame = lake.get_universe_membership(self._stored)
+            frame = frame.sort_values(["ticker", "start_date"], kind="stable")
+            names = [str(t) for t in frame["ticker"]]
+            since = np.array(pd.to_datetime(frame["start_date"]), dtype="datetime64[D]")
+            until = np.array(pd.to_datetime(frame["end_date"]), dtype="datetime64[D]")
+            until = np.where(np.isnat(until), never, until)
+        else:
+            names = list(dict.fromkeys(t for t in self._stored if t))
+            since, until = np.full(len(names), always), np.full(len(names), never)
+        unique = sorted(set(names))
+        known = lake.get_asset_classes(unique) if unique else {}
+        self._allowed = {t for t in unique if (known.get(t) or "equity") in self._classes}
+        return names, since, until
+
+
+def first_days(lake: Any, classes: list[str], interval: Interval) -> dict[str, date]:
+    """The day of the first ``interval`` bar of every name of ``classes``."""
+    frame = lake.sql("SELECT id FROM instruments WHERE asset_class = ANY(?) ORDER BY id", [classes])
+    if frame.empty:
+        return {}
+    names = [str(t) for t in frame["id"].tolist()]
+    first = lake.bar_first_stamps(interval, tickers=names)
+    return {t: first[t].date() for t in names if t in first}
+
+
 def known_names(lake: Any, classes: list[str], day: date, interval: Interval) -> list[str]:
     """The names of ``classes`` known on ``day``: those with a bar of
     ``interval`` on or before it, names that left later included
     (REQ-FLOW-LIVE-9, P12). The fallback when no universe is stored."""
-    frame = lake.sql("SELECT id FROM instruments WHERE asset_class = ANY(?) ORDER BY id", [classes])
-    if frame.empty:
-        return []
-    names = [str(t) for t in frame["id"].tolist()]
-    first = lake.bar_first_stamps(interval, tickers=names)
-    return [t for t in names if t in first and first[t].date() <= day]
+    return [t for t, first in first_days(lake, classes, interval).items() if first <= day]
 
 
 def _has_upto(bars: NameBars | None, day: date) -> bool:
@@ -535,9 +652,16 @@ def sample_names(universe: list[str], seed: str, most: int) -> list[str]:
 
 
 def _fingerprint(
-    revision: str, ticker: str, day: date, names: list[ValueName], later: bool = False
+    revision: str,
+    ticker: str,
+    day: date,
+    names: list[ValueName],
+    bars: list[NameBars],
+    later: bool = False,
 ) -> str:
-    raw = json.dumps([revision, ticker, day.isoformat(), [n.ticker for n in names], later])
+    """The same question on the same bars: bars that came since make a new one."""
+    seen = [[b.ticker, len(b), str(b.timestamps[-1])] for b in bars if len(b)]
+    raw = json.dumps([revision, ticker, day.isoformat(), [n.ticker for n in names], seen, later])
     return hashlib.sha256(raw.encode()).hexdigest()[:24]
 
 

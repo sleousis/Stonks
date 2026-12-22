@@ -2044,7 +2044,7 @@ Everything a client needs to draw, label and check blocks.
 | `id` | string | yes |  |
 | `kind` | "number" \| "yes_no" \| "picks" \| "holdings" \| "names" \| null | no |  |
 | `not_used` | boolean | no |  |
-| `reason` | string \| null | no | Why there is no value. About the stock and the day: warming_up, not_published, stale, missing, not_member. About the flow: unfinished, upstream, error, no_series. |
+| `reason` | string \| null | no | Why there is no value. About the stock and the day: warming_up, not_published, stale, missing, not_member. About the flow: unfinished, upstream or error. |
 | `reason_text` | [Text](#text) \| null | no |  |
 | `rows` | list[[LimitRow](#limitrow)] \| null | no |  |
 | `scope` | [Text](#text) \| null | no | Said with a value that compares the names shown. |

@@ -57,6 +57,7 @@ from stonks.core.params import ParameterSpec, Params, ParamSpace
 from stonks.core.types import AssetClass, Order, Portfolio
 from stonks.features.volatility import periods_per_year
 from stonks.store.corporate_actions import LakeCorporateActions
+from stonks.store.pit import PointInTimeLake
 from stonks.strategies._common import LakeBarCaches, as_datetime, iso, memo_scope
 from stonks.strategies._fundamentals import (
     FUNDAMENTAL_TABLES,
@@ -64,6 +65,7 @@ from stonks.strategies._fundamentals import (
     FundamentalsReader,
 )
 from stonks.strategies.base import BaseStrategy
+from stonks.strategies.rules.company import CompanyFigures, CompanyReports
 from stonks.strategies.rules.interpreter import (
     FundamentalLookup,
     evaluate,
@@ -203,7 +205,7 @@ class RuleStrategy(BaseStrategy):
             self._last_lake = None
         cache = self._bar_caches.for_lake(lake)
         if self._whole_series:
-            found = self._series_at(cache, ticker, as_of)
+            found = self._series_at(cache, ticker, as_of, lake)
             if found is not None:
                 return self._estimate_from_series(ticker, as_of, lake, cache, *found)
         bars = cache.last_n_bars(ticker, self._interval, as_of, self._window)
@@ -309,7 +311,9 @@ class RuleStrategy(BaseStrategy):
             return None
         return _rank_score(rank, self.spec.rank.order)
 
-    def _series_at(self, cache: Any, ticker: str, as_of: Any) -> tuple[RuleSeries, int] | None:
+    def _series_at(
+        self, cache: Any, ticker: str, as_of: Any, lake: Any
+    ) -> tuple[RuleSeries, int] | None:
         """The whole series of ``ticker`` and the position of the last bar a
         decision on ``as_of`` reads, or ``None`` to read the window instead.
 
@@ -318,10 +322,19 @@ class RuleStrategy(BaseStrategy):
         cost hundreds of times more. The second builds the series from the
         first decision's bar to the end of the history, so a backtest never
         works out the bars before it starts. A day before that bar reads
-        its window too. Both ways give the same values bit for bit."""
+        its window too. Both ways give the same values bit for bit.
+
+        Company figures need the reports as known at each decision, so a
+        rule that reads them asks a point-in-time view, and only on a bar of
+        its own: on a day without one the reports may be newer than the bar."""
         n = cache.visible_count(ticker, self._interval, as_of)
         if n == 0:
             return None
+        figures = self.spec.uses_fundamentals
+        if figures:
+            stamp = cache.unclamped.history(ticker, self._interval)[0]["timestamp"].iloc[n - 1]
+            if not isinstance(lake, PointInTimeLake) or as_datetime(stamp) != as_datetime(as_of):
+                return None
         root = cache.unclamped
         try:
             memo = self._series.setdefault(root, {})
@@ -334,7 +347,11 @@ class RuleStrategy(BaseStrategy):
         if isinstance(found, int):
             frame, adjustment = root.history(ticker, self._interval)
             bars = NameBars.of_parts(ticker, frame, adjustment)
-            found = rule_series(self.spec, bars, start=min(found, n - 1))
+            company = None
+            if figures:
+                reports = CompanyReports.read(lake.pit_session.lake, ticker)
+                company = CompanyFigures(reports, lake.decision_interval)
+            found = rule_series(self.spec, bars, start=min(found, n - 1), company=company)
             memo[ticker] = found
         i = n - 1 - found.start
         if i < 0 or i >= len(found.ready):

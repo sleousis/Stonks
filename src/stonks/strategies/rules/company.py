@@ -1,0 +1,289 @@
+"""The whole-series form of the company figures (REQ-FLOW-LIVE-13).
+
+A backtest reads a company figure one decision at a time: a point-in-time
+view of the lake (:mod:`stonks.store.pit`) gives the reports known then, and
+:class:`~stonks.strategies._fundamentals.FundamentalsReader` works the
+figure out. Between two reports nothing but the price moves, so this module
+works the reports' part (:class:`~stonks.strategies._fundamentals.CompanyFacts`)
+out once for each stretch of days on which it cannot change, with the same
+reader, and puts the price of every bar in.
+
+:class:`CompanyReports` holds what the lake knows of one company, every
+version of every report with the time Stonks first saw it. It is plain data:
+the app reads it and the preview worker gets it with the bars.
+
+``tests/unit/test_company_series.py`` proves every value equal, bit for bit,
+to the one the backtest reads through its views.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from functools import cached_property
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+import pandas as pd
+
+from stonks.core.corporate_actions import Split
+from stonks.core.interval import Interval, decision_reach, known_through
+from stonks.store.corporate_actions import LakeCorporateActions
+from stonks.store.pit import SHARE_COUNT_LAG_DAYS
+from stonks.store.statement_versions import KNOWN_AT, STATEMENT_KEY
+from stonks.strategies._fundamentals import (
+    DEFAULT_FILING_LAG_DAYS,
+    DEFAULT_MAX_AGE_DAYS,
+    CompanyFacts,
+    FundamentalsReader,
+    _finite,
+    _History,
+)
+
+if TYPE_CHECKING:
+    from stonks.strategies.rules.series import NameBars, Pair
+
+STATEMENTS = ("income_statement", "balance_sheet", "cash_flow_statement")
+_AVAILABLE = "available_date"
+_ONE_DAY = timedelta(days=1)
+_US = "datetime64[us]"
+#: The figures that divide by the market cap, so they move with the price.
+_PRICED = frozenset({"earnings_yield", "fcf_yield"})
+
+
+@dataclass(frozen=True)
+class CompanyReports:
+    """Every report, share count and split of one company in the lake."""
+
+    ticker: str
+    #: statement -> every version of its rows, oldest period first and per
+    #: period oldest version first, with ``known_at`` and ``available_date``
+    statements: Mapping[str, pd.DataFrame] = field(default_factory=dict)
+    #: ``(day the count describes, shares)``, oldest first
+    shares: tuple[tuple[date, float | None], ...] = ()
+    #: oldest first
+    splits: tuple[Split, ...] = ()
+
+    @classmethod
+    def read(cls, lake: Any, ticker: str) -> CompanyReports:
+        """From the lake itself, not from a view: each value is cut to its
+        own decision when it is worked out."""
+        statements = {}
+        versions = getattr(lake, "get_statement_versions", None)
+        history = getattr(lake, "get_statement_history", None)
+        for table in STATEMENTS:
+            if callable(versions):
+                frame = versions(table, ticker, missing_filing_lag_days=DEFAULT_FILING_LAG_DAYS)
+            elif callable(history):  # a lake that keeps no versions
+                frame = history(table, ticker, missing_filing_lag_days=DEFAULT_FILING_LAG_DAYS)
+            else:
+                continue
+            if frame is not None and len(frame):
+                statements[table] = frame.reset_index(drop=True)
+        counts: tuple[tuple[date, float | None], ...] = ()
+        read = getattr(lake, "get_shares_outstanding", None)
+        if callable(read):
+            frame = read(ticker)
+            counts = tuple(
+                (pd.Timestamp(d).date(), _finite(s))
+                for d, s in zip(frame["date"], frame["shares"], strict=True)
+            )
+        events = LakeCorporateActions(lake).load([ticker]).for_ticker(ticker)
+        splits = tuple(e for e in events if isinstance(e, Split))
+        return cls(ticker, statements, counts, splits)
+
+    @property
+    def empty(self) -> bool:
+        return not self.statements
+
+    @cached_property
+    def fingerprint(self) -> str:
+        """A name for this content, for a memo of what was worked out from it."""
+        digest = hashlib.blake2b(digest_size=16)
+        for table in sorted(self.statements):
+            frame = self.statements[table]
+            digest.update(f"{table}:{','.join(map(str, frame.columns))}".encode())
+            digest.update(frame.astype(str).to_csv(index=False).encode())
+        digest.update(repr((self.shares, self.splits)).encode())
+        return digest.hexdigest()
+
+
+class _Table:
+    """One statement's versions, ready to pick those known at a decision
+    exactly as :func:`stonks.store.statement_versions.known_versions` does."""
+
+    def __init__(self, frame: pd.DataFrame) -> None:
+        self.frame = frame.drop(columns=[KNOWN_AT], errors="ignore")
+        n = len(frame)
+        self.available = _stamps(frame[_AVAILABLE])
+        self.known = _stamps(frame[KNOWN_AT]) if KNOWN_AT in frame else None
+        keys = [c for c in STATEMENT_KEY if c in frame.columns]
+        group = frame.groupby(keys, sort=False).ngroup().to_numpy()
+        self.group = group
+        self.period_end = [pd.Timestamp(d).date() for d in frame["period_end"]]
+        if self.known is None:
+            self.first = np.ones(n, dtype=bool)
+            self.order = np.arange(n)
+            return
+        earliest = np.full(int(group.max()) + 1, np.datetime64("9999-12-31", "us"))
+        np.fmin.at(earliest, group, self.known)
+        self.first = self.known == earliest[group]
+        #: by the time seen, rows seen together in the order they came
+        self.order = np.argsort(self.known, kind="stable")
+
+    def picked(self, reach: np.datetime64, filed_by: np.datetime64) -> np.ndarray:
+        """The rows a decision may read, in their input order."""
+        may = self.available <= filed_by
+        if self.known is not None:
+            may &= self.first | (self.known <= reach)
+        rows = self.order[may[self.order]]
+        latest = np.full(int(self.group.max()) + 1, -1)
+        latest[self.group[rows]] = rows  # the last one written is the latest seen
+        return np.sort(latest[latest >= 0])
+
+
+def _stamps(column: Any) -> np.ndarray:
+    return pd.to_datetime(pd.Series(column), errors="coerce").to_numpy(dtype=_US)
+
+
+@dataclass(frozen=True, eq=False)
+class _Decision:
+    """What a point-in-time view lets a decision see (:mod:`stonks.store.pit`)."""
+
+    reach: np.datetime64
+    filed_by: np.datetime64
+    known: date
+
+    @classmethod
+    def at(cls, as_of: datetime, interval: Interval | None) -> _Decision:
+        return cls(
+            reach=np.datetime64(decision_reach(as_of, interval), "us"),
+            filed_by=np.datetime64(as_of.date(), "us"),
+            known=known_through(as_of, interval),
+        )
+
+
+class _Reader(FundamentalsReader):
+    """The reader of the backtest over :class:`CompanyReports`. Only where
+    the rows come from differs: a statement known unchanged at two decisions
+    is one object, so its sums are worked out once."""
+
+    def __init__(self, reports: CompanyReports) -> None:
+        super().__init__()
+        self._reports = reports
+        self.tables = {name: _Table(frame) for name, frame in reports.statements.items()}
+        self._picks: dict[tuple[str, bytes], _History] = {}
+        self._none = _History(pd.DataFrame())
+
+    def history(self, lake: _Decision, table: str, ticker: str) -> _History:
+        found = self.tables.get(table)
+        if found is None:
+            return self._none
+        rows = found.picked(lake.reach, lake.filed_by)
+        key = (table, rows.tobytes())
+        if key not in self._picks:
+            self._picks[key] = _History(found.frame.iloc[rows])
+        return self._picks[key]
+
+    def _splits(self, lake: _Decision, ticker: str) -> list[Split]:
+        return [s for s in self._reports.splits if s.ex_date <= lake.known]
+
+    def _history_shares(self, lake: _Decision, ticker: str) -> list[tuple[date, float | None]]:
+        last = lake.known - timedelta(days=SHARE_COUNT_LAG_DAYS)
+        return [(d, s) for d, s in self._reports.shares if d <= last]
+
+
+class CompanyFigures:
+    """The figures of one company at every bar of a strategy that decides on
+    ``interval`` bars."""
+
+    def __init__(self, reports: CompanyReports, interval: Interval | None = None) -> None:
+        self.reports = reports
+        self.interval = interval
+        self._reader = _Reader(reports)
+        self._turns = self._turning_points()
+        #: what the reports say, by the stretch the bar read and the decision
+        #: stand in: shared by every figure of a strategy
+        self._facts: dict[tuple[int, int], CompanyFacts | None] = {}
+
+    def _turning_points(self) -> np.ndarray:
+        """Every moment from which a decision may read something else. One
+        too many costs a little time. One missing would be a wrong value, so
+        a rule that compares a day lists the day it turns true, for a
+        decision at the close (``- length``) and by the calendar day."""
+        # the reach of a decision is its bar's start plus a constant
+        somewhere = datetime(2024, 1, 2, 12)
+        length = decision_reach(somewhere, self.interval) - somewhere
+        lengths = {length, _ONE_DAY} if self.interval is None else {length}
+        turns: list[datetime] = []
+
+        def day(value: date, *more: int) -> None:
+            at = datetime(value.year, value.month, value.day)
+            for days in (0, *more):
+                start = at + timedelta(days=days)
+                turns.extend((start, start + _ONE_DAY))
+                turns.extend(start + _ONE_DAY - x for x in lengths)
+
+        age = DEFAULT_MAX_AGE_DAYS + 1
+        for table in self._reader.tables.values():
+            for stamp in table.available[~np.isnat(table.available)]:
+                day(stamp.item().date())
+            for end in set(table.period_end):
+                day(end, age)
+            if table.known is not None:
+                seen = np.unique(table.known[~table.first & ~np.isnat(table.known)])
+                turns.extend(s.item() - x for s in seen for x in lengths)
+        for counted, _ in self.reports.shares:
+            day(counted, SHARE_COUNT_LAG_DAYS, DEFAULT_FILING_LAG_DAYS, age)
+        for split in self.reports.splits:
+            day(split.ex_date)
+        return np.unique(np.array(turns, dtype=_US))
+
+    def pair(self, kind: str, bars: NameBars, start: int, stop: int) -> Pair:
+        """The ``(previous, current)`` figure at the bars ``start`` to
+        ``stop``: the current one as known at the bar, the previous one as
+        known on the bar before, in the shares of the bar decided on."""
+        from stonks.strategies.rules.series import Pair
+
+        count = max(0, stop - start)
+        current, previous = np.full(count, np.nan), np.full(count, np.nan)
+        if count == 0 or self.reports.empty:
+            return Pair(previous, current)
+        first = max(0, start - 1)
+        stamps = bars.timestamps[first:stop]
+        # A midnight bar reads as a day and any other as mid-session, so the
+        # two never share a stretch.
+        midnight = stamps == stamps.astype("datetime64[D]")
+        stretch = (2 * np.searchsorted(self._turns, stamps, side="right") + midnight).tolist()
+        closes = bars.windows("close", 2, start, stop)
+        for k in range(count):
+            i = start + k - first
+            here = stretch[i]
+            current[k] = _value(kind, self._at((here, here), stamps[i], stamps[i]), closes[k, 1])
+            if i:
+                known = self._at((stretch[i - 1], here), stamps[i - 1], stamps[i])
+                previous[k] = _value(kind, known, closes[k, 0])
+        return Pair(previous, current)
+
+    def _at(
+        self, key: tuple[int, int], read: np.datetime64, decided: np.datetime64
+    ) -> CompanyFacts | None:
+        """What the reports say of the bar ``read`` at the decision on ``decided``."""
+        if key not in self._facts:
+            when: datetime = decided.item()
+            self._facts[key] = self._reader.facts(
+                self.reports.ticker,
+                read.item(),
+                _Decision.at(when, self.interval),
+                priced_on=when.date(),
+            )
+        return self._facts[key]
+
+
+def _value(kind: str, facts: CompanyFacts | None, price: float) -> float:
+    if facts is None:
+        return np.nan
+    found = facts.at_price(float(price))[kind] if kind in _PRICED else getattr(facts, kind)
+    return np.nan if found is None else found

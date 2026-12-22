@@ -4,14 +4,17 @@
 from __future__ import annotations
 
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
+import pandas as pd
 import pytest
 
 from stonks.core.interval import Interval
+from stonks.store.lake import DuckDBLake
 from tests.integration.app.multiuser.test_studio_flow_api import DRAFTS, WINDOW, _Caller
 
+DAY = Interval.parse("1d")
 PERFORMANCE = ("return", "sharpe", "drawdown", "profit", "pnl", "equity", "cagr")
 
 
@@ -68,15 +71,92 @@ def test_a_name_without_bars_is_listed_and_nothing_is_fetched(alice, settings):
     draft_id = alice.draft()
     answer = _values(alice, draft_id, own=["NOPE.US"], ticker="UP.US")
     assert "NOPE.US" in answer["missing"]
-    from stonks.store.lake import DuckDBLake
-
     lake = DuckDBLake(settings.lake.path)
     try:
-        day = Interval.parse("1d")
-        bars = lake.get_bars("NOPE.US", day, start=datetime(1900, 1, 1), end=datetime(2200, 1, 1))
+        bars = lake.get_bars("NOPE.US", DAY, start=datetime(1900, 1, 1), end=datetime(2200, 1, 1))
         assert bars.empty
     finally:
         lake.close()
+
+
+def test_fetched_prices_show_at_the_next_ask(alice, settings):
+    """The console asks again when Fetch data is done: the same question must
+    not get the answer from before the prices came (REQ-FLOW-LIVE-8)."""
+    draft_id = alice.draft()
+    ask = {"own": ["NEW.US"], "ticker": "NEW.US", "day": "2026-03-31"}
+    before = _values(alice, draft_id, **ask)
+    assert before["missing"] == ["NEW.US"]
+    fetch = {"tickers": ["NEW.US"], "day": "2026-03-31"}
+    alice.send("POST", f"{DRAFTS}/{draft_id}/flow/values/fetch", 202, **fetch)
+    assert _values(alice, draft_id, **ask)["missing"] == ["NEW.US"], "asked while it runs"
+    lake = DuckDBLake(settings.lake.path)
+    try:
+        bars = lake.get_bars("UP.US", DAY, start=datetime(1900, 1, 1), end=datetime(2200, 1, 1))
+        lake.upsert_bars(bars.assign(ticker="NEW.US"), DAY)
+    finally:
+        lake.close()
+    after = _values(alice, draft_id, **ask)
+    assert after["missing"] == []
+    assert any(b["current"] is not None for b in after["blocks"] if b["kind"] == "number")
+
+
+def test_a_day_step_reads_no_lake_once_the_names_are_known(alice, client, monkeypatch):
+    """Stepping through days and changing a setting ask again and again: what
+    the app holds in memory answers them, so other requests keep their time
+    (REQ-FLOW-LIVE-7, REQ-FLOW-TRACE-4)."""
+    draft_id = alice.draft()
+    days = _values(alice, draft_id, ticker="UP.US", day="2026-03-31")["days"]
+    context = client.app.state.services.context
+    opened: list[int] = []
+    real = context.lake
+    monkeypatch.setattr(context, "lake", lambda: (opened.append(1), real())[1])
+    for day in days[-6:-1]:
+        answer = _values(alice, draft_id, ticker="UP.US", day=day)
+        assert answer["status"] == "ready" and answer["day"] == day
+    assert opened == []
+
+
+def test_a_restated_company_figure_shows_from_the_day_stonks_saw_it(alice, settings):
+    """The value on a day is the one a backtest reads on it (REQ-FLOW-LIVE-4,
+    P12): the report as filed until its restatement was seen."""
+    days = _values(alice, alice.draft(), ticker="UP.US", day="2026-03-31")["days"]
+    filed, seen = date.fromisoformat(days[-60]), datetime.fromisoformat(days[-30])
+    ends = [filed - timedelta(days=30 + 91 * k) for k in range(4)]
+    keys = {"ticker": "UP.US", "period_end": ends, "frequency": "Q", "filing_date": filed}
+    income = pd.DataFrame({**keys, "net_income": 10.0, "revenue": 100.0})
+    lake = DuckDBLake(settings.lake.path)
+    try:
+        lake.upsert_income_statement(income, known_at=datetime.fromisoformat(days[-60]))
+        lake.upsert_balance_sheet(pd.DataFrame({**keys, "total_stockholder_equity": 200.0}))
+        lake.upsert_income_statement(income.assign(net_income=-10.0), known_at=seen)
+    finally:
+        lake.close()
+    roe = {
+        "type": "compare",
+        "left": {"type": "indicator", "id": "roe"},
+        "op": ">",
+        "right": {"type": "constant", "value": 0.1},
+    }
+    figures = [{"id": "roe", "kind": "roe"}, {"id": "close", "kind": "close"}]
+    spec = {"version": 1, "indicators": figures, "entry": roe, "rank": {"by": "close"}}
+    draft_id = alice.draft(name="Good business", spec=spec)
+
+    def on(day: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        answer = _values(alice, draft_id, ticker="UP.US", day=day)
+        assert answer["status"] == "ready", answer.get("message")
+        blocks = {b["id"]: b for b in answer["blocks"]}
+        chart = dict(zip(answer["days"], blocks["roe"]["chart"], strict=True))
+        buy = next(b for b in answer["blocks"] if b["kind"] == "yes_no")
+        assert blocks["roe"]["current"] == chart[day]
+        return {**blocks["roe"], "by_day": chart}, buy
+
+    early, unknown = on(days[-60])
+    assert early["reason"] == "not_published" and unknown["reason"] == "not_published"
+    before, buy = on(days[-31])
+    assert before["current"] == pytest.approx(0.2) and buy["current"] is True
+    after, buy = on(days[-1])
+    assert after["current"] == pytest.approx(-0.2) and buy["current"] is False
+    assert after["by_day"][days[-31]] == pytest.approx(0.2)
 
 
 def test_another_persons_values_are_not_found(alice, bob):

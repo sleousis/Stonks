@@ -11,7 +11,7 @@ Block values need every bar at once, in milliseconds. So this module builds
 every window side by side, one window per column, and runs the same pandas
 maths over all the columns in one call. pandas works each column with the
 kernel it uses for a single series, so the value of every bar is the value
-the backtest sees, bit for bit. ``tests/unit/flow/test_flow_series.py``
+the backtest sees, bit for bit. ``tests/unit/test_rule_series.py``
 proves it for every Measure block at every bar, with splits, gaps and
 missing values, and a block without a whole-series form fails that test.
 
@@ -19,8 +19,9 @@ Windows shorter than ``window`` (the first bars of a name's history) are
 padded at the top with NaN, which every form here skips, so they too give
 the value of the short window the backtest reads.
 
-Company figures come from the lake one bar at a time and have no
-whole-series form yet: :func:`measure_series` gives ``None`` for them.
+Company figures read the company's reports, not only its bars: their form is
+:mod:`stonks.strategies.rules.company`, and :func:`measure_series` takes the
+reports as ``company``.
 """
 
 from __future__ import annotations
@@ -28,16 +29,17 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import numpy as np
 import pandas as pd
 from numpy.lib.stride_tricks import sliding_window_view
+from pandas.api.indexers import BaseIndexer
 
 from stonks.core.corporate_actions import CorporateAction
 from stonks.features.indicators import efficiency_ratio
-from stonks.features.library import rsi
 from stonks.features.price_adjustment import PRICE_COLUMNS, SeriesAdjustment
+from stonks.strategies.rules.company import CompanyFigures
 from stonks.strategies.rules.indicators import required_bars
 from stonks.strategies.rules.interpreter import used_indicators, window_size
 from stonks.strategies.rules.spec import (
@@ -159,19 +161,88 @@ class Pair:
 Wide = Callable[[Any, Callable[[str], pd.DataFrame]], pd.DataFrame]
 
 
+class _EndToEnd(BaseIndexer):
+    """Rolling bounds over columns laid end to end, each ``height`` rows: a
+    window never reaches above the top of its own column, and the running
+    sums start over there."""
+
+    height: int
+
+    def get_window_bounds(
+        self,
+        num_values: int = 0,
+        min_periods: int | None = None,
+        center: bool | None = None,
+        closed: str | None = None,
+        step: int | None = None,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        end = np.arange(1, num_values + 1, dtype=np.int64)
+        top = (end - 1) // self.height * self.height
+        return np.maximum(end - self.window_size, top), end
+
+
+def _rolling(
+    frame: pd.DataFrame, period: int, how: Literal["mean", "std", "max", "min"]
+) -> pd.DataFrame:
+    """``frame.rolling(period, min_periods=period).<how>()``, the same number
+    bit for bit, in one call instead of one per column: about 15 times faster
+    over the hundreds of columns here (``test_rule_series.py`` compares them)."""
+    rows, cols = frame.shape
+    laid = pd.Series(frame.to_numpy().T.ravel())
+    windows = laid.rolling(_EndToEnd(window_size=period, height=rows), min_periods=period)
+    return pd.DataFrame(getattr(windows, how)().to_numpy().reshape(cols, rows).T)
+
+
+def _smoothed(values: np.ndarray, period: int, *, com: float) -> np.ndarray:
+    """``ewm(com=com, adjust=False, min_periods=period).mean()`` of every
+    column, the same number bit for bit, one row at a time over all of them.
+    A gap between two numbers goes to pandas, prices have gaps at the start
+    only."""
+    values = np.ascontiguousarray(values, dtype=float)
+    there = ~np.isnan(values)
+    if (there[:-1] & ~there[1:]).any():
+        windows = pd.DataFrame(values).ewm(com=com, adjust=False, min_periods=period)
+        return cast(pd.DataFrame, windows.mean()).to_numpy()
+    alpha = 1.0 / (1.0 + com)
+    keep = 1.0 - alpha
+    out = np.empty_like(values)
+    out[0] = values[0]
+    fresh = np.empty(values.shape[1])
+    for i in range(1, len(values)):
+        before, now, at = out[i - 1], values[i], out[i]
+        np.multiply(before, keep, out=at)
+        np.multiply(now, alpha, out=fresh)
+        np.add(at, fresh, out=at)
+        np.divide(at, keep + alpha, out=at)
+        np.copyto(at, before, where=before == now)  # a flat line stays flat
+        np.copyto(at, now, where=~there[i - 1])  # the first number of a column
+    out[np.cumsum(there, axis=0) < period] = np.nan
+    return out
+
+
 def _sma(ind: SmaIndicator, col: Callable[[str], pd.DataFrame]) -> pd.DataFrame:
-    return cast(pd.DataFrame, col(ind.source).rolling(ind.period, min_periods=ind.period).mean())
+    return _rolling(col(ind.source), ind.period, "mean")
 
 
 def _ema(ind: EmaIndicator, col: Callable[[str], pd.DataFrame]) -> pd.DataFrame:
-    frame = col(ind.source)
-    return cast(
-        pd.DataFrame, frame.ewm(span=ind.period, adjust=False, min_periods=ind.period).mean()
-    )
+    values = col(ind.source).to_numpy()
+    return pd.DataFrame(_smoothed(values, ind.period, com=(ind.period - 1) / 2))
 
 
 def _rsi(ind: RsiIndicator, col: Callable[[str], pd.DataFrame]) -> pd.DataFrame:
-    return cast(pd.DataFrame, rsi(cast(pd.Series, col("close")), ind.period))
+    # stonks.features.library.rsi over every window at once: the gains and
+    # the losses side by side, so one pass smooths both
+    close = np.ascontiguousarray(col("close").to_numpy())
+    rows, cols = close.shape
+    moves = np.full((rows, 2 * cols), np.nan)
+    delta = close[1:] - close[:-1]
+    moves[1:, :cols] = np.where(delta < 0, 0.0, delta)
+    moves[1:, cols:] = -np.where(delta > 0, 0.0, delta)
+    alpha = 1 / ind.period
+    both = _smoothed(moves, ind.period, com=(1 - alpha) / alpha)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rs = both[:, :cols] / both[:, cols:]
+    return pd.DataFrame(100.0 - 100.0 / (1.0 + rs))
 
 
 def _roc(ind: RocIndicator, col: Callable[[str], pd.DataFrame]) -> pd.DataFrame:
@@ -180,8 +251,8 @@ def _roc(ind: RocIndicator, col: Callable[[str], pd.DataFrame]) -> pd.DataFrame:
 
 def _zscore(ind: ZScoreIndicator, col: Callable[[str], pd.DataFrame]) -> pd.DataFrame:
     series = col(ind.source)
-    mean = series.rolling(window=ind.period, min_periods=ind.period).mean()
-    std = series.rolling(window=ind.period, min_periods=ind.period).std()
+    mean = _rolling(series, ind.period, "mean")
+    std = _rolling(series, ind.period, "std")
     # rolling_zscore divides by std with 0 as unknown: NaN here
     return (series - mean) / std.where(std != 0)
 
@@ -193,18 +264,15 @@ def _atr(ind: AtrIndicator, col: Callable[[str], pd.DataFrame]) -> pd.DataFrame:
     # DataFrame.max(axis=1) skips NaN: so does fmax, and a max is exact
     with np.errstate(invalid="ignore"):
         true_range = np.fmax(np.fmax(parts[0], parts[1]), parts[2])
-    frame = pd.DataFrame(true_range)
-    return cast(pd.DataFrame, frame.rolling(ind.period, min_periods=ind.period).mean())
+    return _rolling(pd.DataFrame(true_range), ind.period, "mean")
 
 
 def _donchian_high(ind: DonchianHighIndicator, col: Callable[[str], pd.DataFrame]) -> pd.DataFrame:
-    return cast(
-        pd.DataFrame, col("high").rolling(ind.period, min_periods=ind.period).max().shift(1)
-    )
+    return _rolling(col("high"), ind.period, "max").shift(1)
 
 
 def _donchian_low(ind: DonchianLowIndicator, col: Callable[[str], pd.DataFrame]) -> pd.DataFrame:
-    return cast(pd.DataFrame, col("low").rolling(ind.period, min_periods=ind.period).min().shift(1))
+    return _rolling(col("low"), ind.period, "min").shift(1)
 
 
 def _efficiency_ratio(
@@ -257,7 +325,7 @@ _PLAIN: dict[type, str] = {CloseIndicator: "close", VolumeIndicator: "volume"}
 
 
 def has_whole_series(ind: object) -> bool:
-    return type(ind) in WIDE_FORMS or type(ind) in _PLAIN
+    return type(ind) in WIDE_FORMS or type(ind) in _PLAIN or isinstance(ind, FundamentalIndicator)
 
 
 def _inputs(ind: object) -> tuple[str, ...]:
@@ -274,21 +342,29 @@ def _inputs(ind: object) -> tuple[str, ...]:
 
 
 def measure_series(
-    ind: object, bars: NameBars, window: int, *, start: int = 0, stop: int | None = None
-) -> Pair | None:
+    ind: object,
+    bars: NameBars,
+    window: int,
+    *,
+    start: int = 0,
+    stop: int | None = None,
+    company: CompanyFigures | None = None,
+) -> Pair:
     """The indicator at every bar from ``start`` up to ``stop`` (default: the
     last bar): what a rule with this ``window`` (:func:`window_size`) reads on
     that bar. A value never reads a bar after its own, so the bars after
-    ``stop`` change nothing. ``None`` for a company figure, which has no
-    whole-series form yet."""
-    if isinstance(ind, FundamentalIndicator):
-        return None
+    ``stop`` change nothing. A company figure reads ``company``, and is
+    unknown at every bar without it."""
     n = len(bars) if stop is None else min(len(bars), stop)
     count = max(0, n - start)
     current = np.full(count, np.nan)
     previous = np.full(count, np.nan)
     if count == 0:
         return Pair(previous, current)
+    if isinstance(ind, FundamentalIndicator):
+        return (
+            Pair(previous, current) if company is None else company.pair(ind.kind, bars, start, n)
+        )
     plain = _PLAIN.get(type(ind))
     form = WIDE_FORMS.get(type(ind))
     if plain is None and form is None:
@@ -386,8 +462,6 @@ class RuleSeries:
 
     start: int
     values: Mapping[str, Pair]
-    #: Indicators with no whole-series form (company figures).
-    missing: frozenset[str]
     #: ``snapshot`` gives values: every used price indicator is warm.
     ready: np.ndarray
     entry: Truth
@@ -401,29 +475,22 @@ def rule_series(
     bars: NameBars,
     *,
     start: int = 0,
-    measure: Callable[[Any, NameBars, int, int], Pair | None] | None = None,
+    measure: Callable[[Any, NameBars, int, int], Pair] | None = None,
+    company: CompanyFigures | None = None,
 ) -> RuleSeries:
     """Every indicator, the entry and exit truth and the buy signal of one
     name at every bar from ``start``, as the backtest works them out.
     ``measure`` stands in for :func:`measure_series` (block values pass one
-    that keeps series between previews).
-
-    A rule that reads a company figure is never ready here, since the figure
-    has no whole-series form: its block values say so instead."""
+    that keeps series between previews), and ``company`` holds the reports a
+    company figure reads."""
     window = window_size(spec)
     values: dict[str, Pair] = {}
-    missing: set[str] = set()
     for ind in spec.indicators:
-        pair = (
+        values[ind.id] = (
             measure(ind, bars, window, start)
             if measure is not None
-            else measure_series(ind, bars, window, start=start)
+            else measure_series(ind, bars, window, start=start, company=company)
         )
-        if pair is None:
-            missing.add(ind.id)
-            n = max(0, len(bars) - start)
-            pair = Pair(np.full(n, np.nan), np.full(n, np.nan))
-        values[ind.id] = pair
     count = max(0, len(bars) - start)
     used = used_indicators(spec)
     ready = np.ones(count, dtype=bool)
@@ -432,9 +499,8 @@ def rule_series(
         if ind.id not in used:
             continue
         ready &= length >= required_bars(ind)
-        if ind.id in missing:
-            ready &= False
-        elif not isinstance(ind, FundamentalIndicator):
+        # an unknown company figure is unknown in the rule, not a warm-up
+        if not isinstance(ind, FundamentalIndicator):
             ready &= ~np.isnan(values[ind.id].current)
     entry = truth_series(spec.entry, values)
     exit_ = truth_series(spec.exit, values) if spec.exit is not None else None
@@ -445,7 +511,6 @@ def rule_series(
     return RuleSeries(
         start=start,
         values=values,
-        missing=frozenset(missing),
         ready=ready,
         entry=np.where(ready, entry, np.nan),
         exit=None if exit_ is None else np.where(ready, exit_, np.nan),

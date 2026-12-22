@@ -388,14 +388,14 @@ Values on the map must equal what the backtest and the trading run use. Indicato
 
 ### How it is built (stage 2)
 
-- `src/stonks/strategies/rules/series.py` holds the whole-series form of every measure. It puts every window a backtest would read side by side and runs the same pandas code once over all of them, so each value is the backtest's own to the last bit. The backtest uses the same forms, so `RuleStrategy` scores a name from one pass instead of one pass per bar.
+- `src/stonks/strategies/rules/series.py` holds the whole-series form of every measure. It puts every window a backtest would read side by side and works all of them out in one pass, so each value is the backtest's own to the last bit. `company.py` beside it does the same for company figures: at each bar it reads only the reports known on that day. The backtest uses the same forms, so `RuleStrategy` scores a name from one pass instead of one pass per bar.
 - `src/stonks/strategies/flow/values.py` works out every block for the chosen stock and day and counts the names shown. A block that fails says "error" and the rest keep their values. Holdings are a day by day replay among the names shown, and say so.
 - `src/stonks/values/worker.py` is the warm worker process with its fair queue, and `src/stonks/app/studio_values.py` picks the names, reads their bars and asks it. Settings live in `[studio.values]`.
 - `src/stonks/strategies/rules/cost.py` estimates a test before it starts with the rates in `[studio.tests]`. Over the limit the Studio offers fewer names or a lab run.
 - The console asks again after each edit (`web/src/app/pages/studio/flow/flow-live.ts`), keeps only the newest answer and greys the values while a newer one is on its way. A limit row is a line on its measure's chart in the block form (`limit-line.ts`), with a minus and a plus that stay in view in a phone's sheet.
 - When values settle, the blocks whose value changed flash once in opacity (`flash.ts`), and a screen reader hears one summary of the change.
 - In words (`flow-words.ts`) reads the flow as sentences. The view a person picks is kept per device size and person, and the phone map is for reading.
-- A value with no number says one of five reasons (`DATA_REASONS` in `values.py`): warming up, not published yet, stale, missing or not a member. Company figures show the value known on the day of the stock shown.
+- A value with no number says one of five reasons (`DATA_REASONS` in `values.py`): warming up, not published yet, stale, missing or not a member. Company figures have a value, a chart and a count like any other measure, each day with the reports known on that day.
 - Every flow carries its clock (`src/stonks/strategies/flow/clock.py`), worked out from its interval and how paper portfolios fill.
 - Every block declares the tables it reads (`Block.reads`), and `tests/unit/flow/test_flow_time.py` cuts off and scrambles later data for each one.
 

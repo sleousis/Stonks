@@ -839,9 +839,11 @@ class StudioService:
             ensure_data=True,
         )
         self._runner.check_submit(LAB_ENSURE_JOB, owner_id)
-        return self._runner.submit(
+        job = self._runner.submit(
             LAB_ENSURE_JOB, lab_request.model_dump(mode="json"), owner_id=owner_id
         )
+        self.values.expect(lab_request.universe, Interval.parse(lab_request.interval))
+        return job
 
     def estimate_test(
         self, draft_id: str, request: DraftBacktestRequest, principal: Principal | None = None

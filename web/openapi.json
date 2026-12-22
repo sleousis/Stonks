@@ -4026,7 +4026,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why there is no value. About the stock and the day: warming_up, not_published, stale, missing, not_member. About the flow: unfinished, upstream, error, no_series.",
+            "description": "Why there is no value. About the stock and the day: warming_up, not_published, stale, missing, not_member. About the flow: unfinished, upstream or error.",
             "title": "Reason"
           },
           "reason_text": {

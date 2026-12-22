@@ -29,6 +29,7 @@ from stonks.strategies.flow.values import (
     _replay,
     block_values,
 )
+from stonks.strategies.rules.company import CompanyReports
 from stonks.strategies.rules.sample import synthetic_bars
 from stonks.strategies.rules.series import (
     NameBars,
@@ -38,7 +39,7 @@ from stonks.strategies.rules.series import (
     measure_series,
     rule_series,
 )
-from stonks.strategies.rules.spec import FundamentalIndicator, Indicator, validate_spec
+from stonks.strategies.rules.spec import Indicator, validate_spec
 from tests.unit.flow.kit import DIP_RULES, dip
 
 _INDICATOR: TypeAdapter[Any] = TypeAdapter(Indicator)
@@ -74,7 +75,7 @@ def _measures() -> list[tuple[str, Any]]:
     out = []
     for kind, block in block_registry().items():
         if not isinstance(block, Measure) or isinstance(block, CompanyFigure):
-            continue
+            continue  # a figure reads reports: tests/unit/test_company_series.py cuts those
         raw = block.indicator(block.Settings())
         assert raw is not None, kind
         out.append((kind, _INDICATOR.validate_python({"id": "m", **raw})))
@@ -165,17 +166,59 @@ def test_a_whole_flow_shows_the_same_earlier_values_after_later_data_changes() -
             assert scrambled[block_id][day] == value, (block_id, day)
 
 
-def test_a_company_figure_is_read_as_known_on_the_day() -> None:
-    """Company figures have no whole-series form yet: the value is the one
-    known on the day (FundamentalsReader, P12), or "not published yet"."""
-    doc = _with_figure()
+def _reports(ticker: str = "N0.US", *, filed: str = "2024-02-01", restated: str = "2024-06-03"):
+    """Four quarters filed on one day (return on equity 0.2), whose profit
+    was restated to a loss that Stonks saw later."""
+    ends = [date(2023, 3, 31), date(2023, 6, 30), date(2023, 9, 30), date(2023, 12, 31)]
+    first = {
+        "ticker": ticker,
+        "period_end": ends,
+        "frequency": "Q",
+        "available_date": pd.Timestamp(filed).date() + pd.Timedelta(days=1),
+        "known_at": pd.Timestamp(filed),
+    }
+    income = pd.DataFrame({**first, "net_income": 10.0, "revenue": 100.0, "gross_profit": 40.0})
+    again = income.assign(net_income=-10.0, known_at=pd.Timestamp(restated))
+    both = pd.concat([income, again]).sort_values(["period_end", "known_at"], ignore_index=True)
+    balance = pd.DataFrame({**first, "total_stockholder_equity": 200.0})
+    return CompanyReports(ticker, {"income_statement": both, "balance_sheet": balance})
+
+
+def test_a_company_figure_is_read_as_known_on_each_day() -> None:
+    """The chart and the value show what was known on each day (P12): not
+    published, then the report as filed, then its restatement once seen."""
     names = [NameBars.of("N0.US", _frame(), ())]
-    request = ValuesRequest(doc, names, "N0.US", figures={"roe": 0.21})
-    roe = _value(block_values(request), "roe")
-    assert roe["value"] == pytest.approx(0.21) and roe["reason"] is None
-    assert "chart" not in roe or roe["chart"] is None
-    without = ValuesRequest(doc, names, "N0.US")
-    assert _value(block_values(without), "roe")["reason"] == "no_series"
+    reports = {"N0.US": _reports()}
+    answer = block_values(ValuesRequest(_with_figure(), names, "N0.US", BARS, reports=reports))
+    chart = dict(zip(answer["days"], _value(answer, "roe")["chart"], strict=True))
+    assert chart["2024-02-01"] is None, "filed that day: used from the next one"
+    assert chart["2024-02-02"] == pytest.approx(0.2)
+    assert chart["2024-05-31"] == pytest.approx(0.2)
+    assert chart["2024-06-03"] == pytest.approx(-0.2)
+    for day, value in (("2024-05-31", 0.2), ("2024-06-04", -0.2)):
+        request = ValuesRequest(_with_figure(), names, "N0.US", day=day, reports=reports)
+        roe = _value(block_values(request), "roe")
+        assert roe["value"] == pytest.approx(value) and roe["reason"] is None
+
+
+def test_a_rule_on_a_company_figure_has_its_values_too() -> None:
+    """Conditions, picks and holdings read the figure of every name shown."""
+    doc = _with_figure()
+    rule = next(b for b in doc["blocks"] if b["id"] == "buy")
+    rule["in"], rule["set"] = {"a": "roe"}, {"all": [["a", ">", 0.1]]}
+    names = [NameBars.of(f"N{i}.US", _frame(seed=i + 1), ()) for i in range(3)]
+    reports = {t: _reports(t) for t in ("N0.US", "N1.US")}
+
+    def buy(day: str) -> dict[str, Any]:
+        request = ValuesRequest(doc, names, "N0.US", day=day, reports=reports)
+        return _value(block_values(request), "buy")
+
+    known = buy("2024-05-31")
+    assert known["value"] is True and known["reason"] is None
+    assert known["count"] == {"yes": 2, "unknown": 1, "of": 3}
+    assert buy("2024-06-04")["value"] is False
+    early = buy("2024-01-31")
+    assert early["value"] is None and early["reason"] == "not_published"
 
 
 # ---- REQ-FLOW-TIME-3: unknown stays unknown -------------------------------------------
@@ -233,7 +276,6 @@ def test_a_held_name_with_no_price_keeps_its_stop_armed_and_says_so() -> None:
     series = RuleSeries(
         start=0,
         values={ind.id: flat for ind in rules.indicators},
-        missing=frozenset(),
         ready=np.ones(n, dtype=bool),
         entry=np.where(buy, 1.0, 0.0),
         exit=np.full(n, np.nan),
@@ -291,15 +333,8 @@ def test_not_a_member_when_the_strategy_could_not_choose_the_stock() -> None:
 
 def test_not_published_when_no_report_was_out_by_the_day() -> None:
     names = [NameBars.of("N0.US", _frame(), ())]
-    answer = block_values(ValuesRequest(_with_figure(), names, "N0.US", figures={}))
+    answer = block_values(ValuesRequest(_with_figure(), names, "N0.US"))
     assert _value(answer, "roe")["reason"] == "not_published"
-
-
-def test_a_figure_block_never_takes_a_value_from_a_later_report() -> None:
-    """The figure is the one the app read as known on the day: the request
-    carries nothing later, so the value is that one and no other."""
-    ind = FundamentalIndicator(id="roe", kind="roe")
-    assert measure_series(ind, NameBars.of("N0.US", _frame(), ()), WINDOW) is None
 
 
 # ---- REQ-FLOW-TIME-5: when it decides and when it trades -----------------------------

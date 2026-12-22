@@ -30,16 +30,17 @@ from typing import Any, Literal
 import numpy as np
 from pydantic import TypeAdapter
 
+from stonks.core.interval import Interval
 from stonks.strategies.flow.base import Node
 from stonks.strategies.flow.checking import Check, check
 from stonks.strategies.flow.rules_v1 import nodes_of
 from stonks.strategies.flow.trace import Day, Decision, Pairs, SoldWhy, Tracer
 from stonks.strategies.flow.words import Words
+from stonks.strategies.rules.company import CompanyFigures, CompanyReports
 from stonks.strategies.rules.indicators import required_bars
 from stonks.strategies.rules.series import (
     NameBars,
     Pair,
-    has_whole_series,
     measure_series,
     rule_series,
     truth_series,
@@ -59,7 +60,6 @@ Reason = Literal[
     "unfinished",
     "upstream",
     "error",
-    "no_series",
     "not_used",
 ]
 
@@ -72,7 +72,9 @@ STALE_DAYS = 7
 
 #: Bars a measure series is kept in. A step to the day before or after reads
 #: the same kept pieces, so it works out almost nothing (REQ-FLOW-TRACE-4).
-CHUNK = 512
+#: Half the bars shown: a longer piece works out bars nobody sees, a shorter
+#: one makes more calls (REQ-FLOW-SPEED-2).
+CHUNK = 256
 
 REASONS: dict[str, Words] = {
     "warming_up": Words(
@@ -80,8 +82,8 @@ REASONS: dict[str, Words] = {
         "Προθέρμανση: δεν υπάρχουν ακόμη αρκετά κεριά αυτή την ημέρα.",
     ),
     "not_published": Words(
-        "Not published yet: no report of this company was out by this day.",
-        "Δεν έχει δημοσιευτεί ακόμη: καμία έκθεση αυτής της εταιρείας δεν είχε βγει ως αυτή την ημέρα.",
+        "Not published yet: no report out by this day gives this figure.",
+        "Δεν έχει δημοσιευτεί ακόμη: καμία έκθεση που είχε βγει ως αυτή την ημέρα δεν δίνει αυτό το στοιχείο.",
     ),
     "stale": Words(
         "Stale: the last price of this stock is more than a week older than this day.",
@@ -106,10 +108,6 @@ REASONS: dict[str, Words] = {
     "error": Words(
         "Stonks could not work this step out. The other steps keep their values.",
         "Το Stonks δεν μπόρεσε να υπολογίσει αυτό το βήμα. Τα άλλα βήματα κρατούν τις τιμές τους.",
-    ),
-    "no_series": Words(
-        "Company figures show in a test, not here yet.",
-        "Τα στοιχεία εταιρειών φαίνονται σε μια δοκιμή, όχι ακόμη εδώ.",
     ),
     "not_used": Words(
         "Not used: this step does not reach Holdings.",
@@ -143,9 +141,9 @@ class ValuesRequest:
     day: str | None = None
     #: The names the strategy could choose on the day, or ``None`` when not known.
     members: frozenset[str] | None = None
-    #: The company figures of ``ticker`` as known on the day, by figure, when
-    #: the flow reads any. A figure that is ``None`` or absent is not published.
-    figures: Mapping[str, float | None] | None = None
+    #: The reports of the names, by ticker, when the flow reads a company
+    #: figure. A name without any has published nothing.
+    reports: Mapping[str, CompanyReports] = field(default_factory=dict)
     #: Give the prices of ``ticker`` after the day ("Show what happened
     #: next", REQ-FLOW-TRACE-5). Values never read them.
     later: bool = False
@@ -158,7 +156,7 @@ class SeriesCache:
     fingerprint of the bars up to the last day a preview may read, the
     indicator, the window and the first bar of a piece of ``CHUNK`` bars."""
 
-    most: int = 4096
+    most: int = 8192
     items: OrderedDict[tuple[str, str, int, int], Pair] = field(default_factory=OrderedDict)
     fingerprints: dict[int, str] = field(default_factory=dict)
 
@@ -245,6 +243,7 @@ class _Work:
         self.day: Day | None = None
         #: ticker -> its rule at every bar shown, from the holdings replay.
         self.rules: dict[str, Any] = {}
+        self.companies: dict[str, CompanyFigures] = {}
         self.nodes: Mapping[str, Node] = {}
 
     # ---- the whole preview -----------------------------------------------------
@@ -327,36 +326,42 @@ class _Work:
         need = max((required_bars(i) for i in indicators.values()), default=1)
         return need + 1
 
-    def _series(
-        self, ind: Any, bars: NameBars, window: int, start: int
-    ) -> tuple[Pair | None, bool]:
+    def _series(self, ind: Any, bars: NameBars, window: int, start: int) -> tuple[Pair, bool]:
         """A measure's series over ``bars`` from ``start``, put together from
         pieces of ``CHUNK`` bars kept in the cache, or worked out and kept;
         and whether any piece was worked out now. A piece is worked out on
         the bars up to the last day a preview may read: a value never reads
         a later bar, so it is the value at the day."""
-        if isinstance(ind, FundamentalIndicator) or not has_whole_series(ind):
-            return None, False
+        company = None
+        if isinstance(ind, FundamentalIndicator):
+            company = self._company(bars.ticker)
         whole = self.full.get(bars.ticker)
         if whole is None or len(whole) < len(bars):
             whole = bars
         end = len(bars)
         if end <= start:
-            return measure_series(ind, bars, window, start=start), False
+            return measure_series(ind, bars, window, start=start, company=company), False
         spelled = json.dumps(ind.model_dump(mode="json", exclude={"id"}), sort_keys=True)
         print_ = self.cache.fingerprint(whole)
+        if company is not None:
+            print_ = f"{print_}:{company.reports.fingerprint}"
+            window = 0  # a report's figure is the same in every window
         first = (start // CHUNK) * CHUNK
-        pieces: list[Pair] = []
-        fresh = False
-        for lo in range(first, end, CHUNK):
-            key = (print_, spelled, window, lo)
-            pair = self.cache.get(key)
-            if pair is None:
-                pair = measure_series(ind, whole, window, start=lo, stop=lo + CHUNK)
-                assert pair is not None
-                self.cache.put(key, pair)
-                fresh = True
-            pieces.append(pair)
+        starts = list(range(first, end, CHUNK))
+        kept = {lo: self.cache.get((print_, spelled, window, lo)) for lo in starts}
+        absent = [lo for lo in starts if kept[lo] is None]
+        fresh = bool(absent)
+        if absent:
+            # one call from the first piece missing to the last: calls cost
+            # more than bars
+            since, until = absent[0], absent[-1] + CHUNK
+            run = measure_series(ind, whole, window, start=since, stop=until, company=company)
+            for lo in range(since, until, CHUNK):
+                part = slice(lo - since, lo - since + CHUNK)
+                pair = Pair(run.previous[part].copy(), run.current[part].copy())
+                self.cache.put((print_, spelled, window, lo), pair)
+                kept[lo] = pair
+        pieces = [pair for lo in starts if (pair := kept[lo]) is not None]
         if len(pieces) == 1:
             current, previous = pieces[0].current, pieces[0].previous
         else:
@@ -365,19 +370,21 @@ class _Work:
         lo, hi = start - first, end - first
         return Pair(previous[lo:hi], current[lo:hi]), fresh
 
+    def _company(self, ticker: str) -> CompanyFigures:
+        """The reports of ``ticker``, shared by the figures of this preview."""
+        if ticker not in self.companies:
+            reports = self.request.reports.get(ticker) or CompanyReports(ticker)
+            document = self.result.document
+            every = None if document is None else Interval.parse(document.decides.interval)
+            self.companies[ticker] = CompanyFigures(reports, every)
+        return self.companies[ticker]
+
     def _measure(self, node: Node, ind: Any, window: int) -> None:
-        if isinstance(ind, FundamentalIndicator) and self.request.figures is not None:
-            self.values[node.id] = self._figure(node, ind)
-            return
-        if isinstance(ind, FundamentalIndicator) or not has_whole_series(ind):
-            self.values[node.id] = _empty(node.id, "no_series", kind="number")
-            return
         per_name: dict[str, Pair] = {}
         fresh = False
         for bars in self.names:
             self._check_cancel()
             pair, new = self._series(ind, bars, window, self._start(bars))
-            assert pair is not None
             fresh = fresh or new
             per_name[bars.ticker] = pair
         if fresh:
@@ -392,27 +399,12 @@ class _Work:
             current = _number(pair.current[-1]) if len(pair.current) else None
             value["value"] = current
             if current is None:
-                value["reason"] = "warming_up"
+                figure = isinstance(ind, FundamentalIndicator)
+                value["reason"] = "not_published" if figure else "warming_up"
             elif self._stale():
                 value["reason"] = "stale"
             value["rows"] = []
         self.values[node.id] = value
-
-    def _figure(self, node: Node, ind: Any) -> dict[str, Any]:
-        """A company figure of the stock shown, as known on the day. It has no
-        chart here: only the day's value, or "not published yet"."""
-        value = _empty(node.id, None, kind="number")
-        if self.chosen is None:
-            value["reason"] = "missing"
-            return value
-        figures = self.request.figures or {}
-        raw = figures.get(ind.kind)
-        number = _number(float(raw)) if raw is not None else None
-        value["value"] = number
-        if number is None:
-            value["reason"] = "not_published"
-        value["rows"] = []
-        return value
 
     def _stale(self) -> bool:
         """The stock shown has no price within ``STALE_DAYS`` of the day asked for."""
@@ -435,12 +427,7 @@ class _Work:
         reads = {n.id for n in node.inputs.values()}
         missing = [i for i in reads if i not in self.measures]
         if missing:
-            reason: Reason = (
-                "no_series"
-                if all(self.values.get(i, {}).get("reason") == "no_series" for i in missing)
-                else "upstream"
-            )
-            self.values[node.id] = _empty(node.id, reason, kind="yes_no")
+            self.values[node.id] = _empty(node.id, "upstream", kind="yes_no")
             return
         per_name: dict[str, np.ndarray] = {}
         for bars in self.names:
@@ -459,7 +446,9 @@ class _Work:
             if self._outside():
                 value["reason"] = "not_member"
             elif value["value"] is None:
-                value["reason"] = "warming_up"
+                unknown = {self.values.get(i, {}).get("reason") for i in reads}
+                published = "not_published" not in unknown or "warming_up" in unknown
+                value["reason"] = "warming_up" if published else "not_published"
             elif self._stale():
                 value["reason"] = "stale"
         value["rows"] = _limit_rows(node)
@@ -578,12 +567,6 @@ class _Work:
                 continue
             current[block_id] = _number(float(pair.current[-1]))
             previous[block_id] = _number(float(pair.previous[-1]))
-        for block_id, value in self.values.items():
-            number = value.get("value")
-            if block_id not in current and isinstance(number, int | float):
-                if isinstance(number, bool):
-                    continue
-                current[block_id] = float(number)
         return Pairs(previous, current)
 
     def _trace(self, days: list[str]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
