@@ -3,6 +3,7 @@ book prove was held that none of its trades explain."""
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import date
 
 import pytest
@@ -190,6 +191,34 @@ def test_an_export_that_names_another_listing_meets_the_same_trades(book):
     assert _got(book) == [("A.XETRA", "2026-01-02", 40.0, 40.0)]
 
 
+def test_a_new_isin_of_the_same_ticker_meets_the_same_trades(book):
+    _trade(book, 1, "2025-12-01", 100, 20.0)
+    _export(book, "h1", "2026-01-02", [("US0000000009", "A.US", 100, 40.0, "EUR")])
+    assert _got(book) == []
+
+
+def test_a_rounded_fraction_is_no_missing_trade(book):
+    """The export says 12.35, the trades add up to 12.3456."""
+    _trade(book, 1, "2025-12-01", 12.3456, 20.0)
+    _export(book, "h1", "2026-01-02", [_line(12.35)])
+    assert _got(book) == []
+
+
+def test_one_missing_share_of_many_is_not_rounding(book):
+    _trade(book, 1, "2025-12-01", 4999, 20.0)
+    _export(book, "h1", "2026-01-02", [_line(5000)])
+    assert _got(book) == [("A.US", "2026-01-02", 1.0, 40.0)]
+
+
+def test_mapping_the_symbol_keeps_the_id(book):
+    _export(book, "h1", "2026-01-02", [_line(100, ticker=None)])
+    [before] = opening_holdings(book, PF)
+    book.execute("UPDATE statement_import_holdings SET ticker = 'A.US'")
+    [after] = opening_holdings(book, PF)
+    assert (before.symbol, after.symbol) == (ISIN, "A.US")
+    assert after.ledger_id == before.ledger_id
+
+
 def test_an_undone_export_opens_nothing(book):
     _export(book, "h1", "2026-01-02", [_line(100)])
     assert opening_holdings(book, PF, without="h1") == []
@@ -216,3 +245,21 @@ def test_the_shares_are_held_from_the_end_of_the_day(book):
     [o] = opening_holdings(book, PF)
     assert o.as_of == date(2026, 1, 2)
     assert (o.opened_at.hour, o.opened_at.minute) == (23, 59)
+
+
+def test_a_review_needs_a_portfolio_with_an_export(book):
+    """Migration 127: an opening's id is in no table, so the check asks for
+    the portfolio's holdings export."""
+    review = (
+        "INSERT INTO trade_annotations (portfolio_id, trade_id, review, updated_by, updated_at)"
+        " VALUES (?, ?, 'held for years', 'user:u', '2026-06-01')"
+    )
+    with pytest.raises(sqlite3.IntegrityError, match="its trade's portfolio"):
+        book.execute(review, [PF, HOLDING_ID_BASE + 7])
+    _export(book, "h1", "2026-01-02", [_line(100)])
+    [o] = opening_holdings(book, PF)
+    book.execute(review, [PF, o.ledger_id])
+    # the other two ranges still name their row
+    for trade_id in (1, ACTIVITY_ID_BASE + 1):
+        with pytest.raises(sqlite3.IntegrityError, match="its trade's portfolio"):
+            book.execute(review, [PF, trade_id])

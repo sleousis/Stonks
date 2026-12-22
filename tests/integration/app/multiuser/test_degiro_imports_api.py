@@ -198,9 +198,7 @@ def test_undoing_a_portfolio_export_names_the_reviews_it_orphans(client, people,
     assert client.post(f"{url}/undo", headers=alice).status_code == 409
     done = client.post(f"{url}/undo", params={"confirm": True}, headers=alice)
     assert done.status_code == 200, done.text
-    again = client.post(
-        "/api/statement-imports", json={**body, "portfolio_id": pid}, headers=alice
-    )
+    again = client.post("/api/statement-imports", json={**body, "portfolio_id": pid}, headers=alice)
     assert again.status_code == 201, again.text
     assert apple() == trade
 

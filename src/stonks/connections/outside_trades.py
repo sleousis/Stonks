@@ -46,6 +46,10 @@ HOLDING_ID_BASE = 2 * ACTIVITY_ID_BASE
 _HOLDING_IDS = 4 * 10**15
 
 _EPS = 1e-9
+#: An export rounds fractional shares: a difference of up to this share of
+#: the line, and never more than this many shares, is no missing trade.
+_ROUNDING = 0.001
+_MAX_ROUNDING = 0.01
 
 OutsideSource = Literal["broker", "import"]
 
@@ -211,11 +215,12 @@ def opening_holdings(
     left the book without an imported trade, so it leaves the openings.
     A holding the trades explain adds nothing. ``without`` reads the books
     as if that import was undone."""
-    days = _export_days(state, portfolio_id, without)
+    name = _instrument_names(state, portfolio_id)
+    days = _export_days(state, portfolio_id, without, name)
     if not days:
         return []
     trades = outside if outside is not None else outside_trades(state, portfolio_id)
-    moves = _moves(state, portfolio_id, trades)
+    moves = _moves(state, portfolio_id, trades, name)
     openings: dict[str, list[OpeningHolding]] = {}
     for day in sorted(days):
         lines = days[day]
@@ -239,7 +244,10 @@ def _reconcile(
         *((o.as_of, o.quantity * moves.factor(o.as_of, day), None) for o in found),
         *((d, q * moves.factor(d, day), t) for d, q, t in moves.trades if d <= day),
     ]
-    gap = (line.quantity if line is not None else 0.0) - sum(q for _, q, _ in events)
+    listed = line.quantity if line is not None else 0.0
+    gap = listed - sum(q for _, q, _ in events)
+    if abs(gap) <= min(abs(listed) * _ROUNDING, _MAX_ROUNDING):
+        return found
     if gap < -_EPS:
         return _give_up(found, -gap, lambda o: moves.factor(o.as_of, day))
     if gap <= _EPS:
@@ -304,12 +312,40 @@ def _holding_ledger_id(key: str, day: date) -> int:
     return HOLDING_ID_BASE + int.from_bytes(digest[:8], "big") % _HOLDING_IDS
 
 
+def _instrument_names(state: Any, portfolio_id: str) -> Callable[[str], str]:
+    """One name per instrument for the tickers and raw symbols of the
+    book's imported rows. A broker may trade one ISIN under two listings,
+    and one ticker may get a new ISIN, so names that share a row are one
+    instrument, called by its first raw symbol. A symbol mapped to a ticker
+    later keeps its name."""
+    group: dict[str, set[str]] = {}
+    raws: set[str] = set()
+    for r in state.sql(
+        "SELECT raw_symbol, ticker FROM broker_activities WHERE portfolio_id = ?"
+        " AND kind = 'trade' AND raw_symbol IS NOT NULL AND ticker IS NOT NULL"
+        " UNION SELECT h.raw_symbol, h.ticker FROM statement_import_holdings h"
+        " JOIN statement_imports i ON i.id = h.import_id"
+        " WHERE i.portfolio_id = ? AND h.is_cash = 0 AND h.ticker IS NOT NULL",
+        [portfolio_id, portfolio_id],
+    ):
+        raw, ticker = str(r["raw_symbol"]), str(r["ticker"])
+        raws.add(raw)
+        joined = group.get(raw, {raw}) | group.get(ticker, {ticker})
+        for member in joined:
+            group[member] = joined
+
+    def name(symbol: str) -> str:
+        return min(group.get(symbol, {symbol}) & raws, default=symbol)
+
+    return name
+
+
 def _export_days(
-    state: Any, portfolio_id: str, without: str | None
+    state: Any, portfolio_id: str, without: str | None, name: Callable[[str], str]
 ) -> dict[date, dict[str, _Line]]:
-    """What the exports of each day list, by raw symbol. A second file of
+    """What the exports of each day list, by instrument. A second file of
     one day keeps only its new lines, so its lines replace the first's
-    symbol by symbol."""
+    instrument by instrument."""
     out: dict[date, dict[str, _Line]] = {}
     for export in state.sql(
         "SELECT id, as_of FROM statement_imports WHERE portfolio_id = ? AND kind = 'holdings'"
@@ -325,7 +361,7 @@ def _export_days(
             [export["id"]],
         ):
             raw = str(h["raw_symbol"])
-            line = lines.setdefault(raw, _Line(str(h["ticker"] or raw)))
+            line = lines.setdefault(name(raw), _Line(str(h["ticker"] or raw)))
             quantity = float(h["quantity"] or 0.0)
             line.quantity += quantity
             price = h["price"]
@@ -338,28 +374,14 @@ def _export_days(
     return out
 
 
-def _moves(state: Any, portfolio_id: str, trades: list[OutsideTrade]) -> dict[str, _Moves]:
-    """The own fills, outside trades and splits of every instrument, by the
-    raw symbol (an ISIN) its imported rows carry, else by its ticker. A
-    broker may name one instrument by several listings, its raw symbol is
-    the one name an export shares."""
-    raw_of: dict[str, str] = {}
-    for source in ("broker_activities", "statement_import_holdings"):
-        owned = (
-            "portfolio_id = ? AND kind = 'trade'"
-            if source == "broker_activities"
-            else "import_id IN (SELECT id FROM statement_imports WHERE portfolio_id = ?)"
-        )
-        for r in state.sql(
-            f"SELECT DISTINCT raw_symbol, ticker FROM {source} WHERE {owned}"
-            " AND raw_symbol IS NOT NULL AND ticker IS NOT NULL ORDER BY raw_symbol",
-            [portfolio_id],
-        ):
-            raw_of.setdefault(str(r["ticker"]), str(r["raw_symbol"]))
+def _moves(
+    state: Any, portfolio_id: str, trades: list[OutsideTrade], name: Callable[[str], str]
+) -> dict[str, _Moves]:
+    """The own fills, outside trades and splits of every instrument."""
     out: dict[str, _Moves] = {}
 
     def of(symbol: str) -> _Moves:
-        return out.setdefault(raw_of.get(symbol, symbol), _Moves())
+        return out.setdefault(name(symbol), _Moves())
 
     for f in state.sql(
         "SELECT f.ticker, f.quantity, f.price, substr(f.filled_at, 1, 10) AS day, o.side"
@@ -384,7 +406,7 @@ def _moves(state: Any, portfolio_id: str, trades: list[OutsideTrade]) -> dict[st
         symbol = str(s["ticker"])
         # one split, also when two listings of the instrument carry it
         split = (
-            raw_of.get(symbol, symbol),
+            name(symbol),
             date.fromisoformat(str(s["ex_date"])[:10]),
             float(s["value"]),
         )
