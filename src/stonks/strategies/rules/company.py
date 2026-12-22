@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
+from pandas import util as pd_util
 
 from stonks.core.corporate_actions import Split
 from stonks.core.interval import Interval, decision_reach, known_through
@@ -72,14 +73,14 @@ class CompanyReports:
         """From the lake itself, not from a view: each value is cut to its
         own decision when it is worked out."""
         statements = {}
-        versions = getattr(lake, "get_statement_versions", None)
-        history = getattr(lake, "get_statement_history", None)
+        versions: Any = getattr(lake, "get_statement_versions", None)
+        history: Any = getattr(lake, "get_statement_history", None)
         for table, items in STATEMENT_ITEMS.items():
-            if callable(versions):
+            if versions is not None:
                 frame = versions(
                     table, ticker, missing_filing_lag_days=DEFAULT_FILING_LAG_DAYS, columns=items
                 )
-            elif callable(history):  # a lake that keeps no versions
+            elif history is not None:  # a lake that keeps no versions
                 frame = history(table, ticker, missing_filing_lag_days=DEFAULT_FILING_LAG_DAYS)
             else:
                 continue
@@ -88,12 +89,11 @@ class CompanyReports:
                 frame = frame[[c for c in frame.columns if c in kept]]
                 statements[table] = frame.reset_index(drop=True)
         counts: tuple[tuple[date, float | None], ...] = ()
-        read = getattr(lake, "get_shares_outstanding", None)
-        if callable(read):
+        read: Any = getattr(lake, "get_shares_outstanding", None)
+        if read is not None:
             frame = read(ticker)
             counts = tuple(
-                (pd.Timestamp(d).date(), _finite(s))
-                for d, s in zip(frame["date"], frame["shares"], strict=True)
+                (_day(d), _finite(s)) for d, s in zip(frame["date"], frame["shares"], strict=True)
             )
         events = LakeCorporateActions(lake).load([ticker]).for_ticker(ticker)
         splits = tuple(e for e in events if isinstance(e, Split))
@@ -108,11 +108,12 @@ class CompanyReports:
     @cached_property
     def fingerprint(self) -> str:
         """A name for this content, for a memo of what was worked out from it."""
+        row_hashes: Any = pd_util.hash_pandas_object
         digest = hashlib.blake2b(digest_size=16)
         for table in sorted(self.statements):
             frame = self.statements[table]
             digest.update(f"{table}:{','.join(map(str, frame.columns))}".encode())
-            digest.update(pd.util.hash_pandas_object(frame.astype(str), index=False).to_numpy())
+            digest.update(row_hashes(frame.astype(str), index=False).to_numpy())
         digest.update(repr((self.shares, self.splits)).encode())
         return digest.hexdigest()
 
@@ -129,7 +130,7 @@ class _Table:
         keys = [c for c in STATEMENT_KEY if c in frame.columns]
         group = frame.groupby(keys, sort=False).ngroup().to_numpy()
         self.group = group
-        self.period_end = [pd.Timestamp(d).date() for d in frame["period_end"]]
+        self.period_end = [_day(d) for d in frame["period_end"]]
         if self.known is None:
             self.first = np.ones(n, dtype=bool)
             self.order = np.arange(n)
@@ -149,6 +150,11 @@ class _Table:
         latest = np.full(int(self.group.max()) + 1, -1)
         latest[self.group[rows]] = rows  # the last one written is the latest seen
         return np.sort(latest[latest >= 0])
+
+
+def _day(value: Any) -> date:
+    stamp: Any = pd.Timestamp(value)
+    return stamp.date()
 
 
 def _stamps(column: Any) -> np.ndarray:
@@ -242,7 +248,7 @@ class CompanyFigures:
         age = DEFAULT_MAX_AGE_DAYS + 1
         for table in self._reader.tables.values():
             for stamp in table.available[~np.isnat(table.available)]:
-                day(stamp.item().date())
+                day(_day(stamp))
             for end in set(table.period_end):
                 day(end, age)
             if table.known is not None:
@@ -285,7 +291,7 @@ class CompanyFigures:
     ) -> CompanyFacts | None:
         """What the reports say of the bar ``read`` at the decision on ``decided``."""
         if key not in self._facts:
-            when: datetime = decided.item()
+            when: Any = decided.item()
             self._facts[key] = self._reader.facts(
                 self.reports.ticker,
                 read.item(),

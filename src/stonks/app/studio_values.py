@@ -402,7 +402,7 @@ class StudioValues:
         ticket = self.worker().submit(
             owner or "local",
             draft_id,
-            _fingerprint(revision, ticker, day, names, present, job.later),
+            _fingerprint(revision, ticker, day, names, present, reports, job.later),
             job,
         )
         return _answer(base, ticket, settings.wait_seconds)
@@ -657,11 +657,15 @@ def _fingerprint(
     day: date,
     names: list[ValueName],
     bars: list[NameBars],
+    reports: Mapping[str, CompanyReports],
     later: bool = False,
 ) -> str:
-    """The same question on the same bars: bars that came since make a new one."""
+    """The same question on the same bars and reports: any that came since make
+    a new one."""
     seen = [[b.ticker, len(b), str(b.timestamps[-1])] for b in bars if len(b)]
-    raw = json.dumps([revision, ticker, day.isoformat(), [n.ticker for n in names], seen, later])
+    filed = [[t, r.fingerprint] for t, r in reports.items()]
+    asked = [revision, ticker, day.isoformat(), [n.ticker for n in names], later]
+    raw = json.dumps([*asked, seen, filed])
     return hashlib.sha256(raw.encode()).hexdigest()[:24]
 
 
