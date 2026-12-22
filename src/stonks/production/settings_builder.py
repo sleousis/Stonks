@@ -133,6 +133,7 @@ def build_tick_settings(
         universe_id=p.universe if isinstance(p.universe, str) and not scoped else None,
         live=p.live,
         paper_fills=p.paper_fills,
+        paper_controls=p.paper_controls,
         execution=settings.backtest.execution,
         lots=settings.backtest.lots,
         engine_sleeves=engine_sleeves(settings.engine),
