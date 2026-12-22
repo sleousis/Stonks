@@ -233,7 +233,7 @@ class IngestPipeline:
             """,
             [names],
         ).fetchall()
-        last = {str(t): pd.Timestamp(ts).date() for t, ts in rows}
+        last = {str(t): cast(date, pd.Timestamp(ts).date()) for t, ts in rows}
         return {t: day for t, day in last.items() if day < since}
 
     def run_intraday_bars(
@@ -826,7 +826,8 @@ class IngestPipeline:
             side="right",
         )
         scale = factors[np.maximum(nearest - 1, 0)]
-        rest = rest.assign(adj_close=rest["adj_close"] * scale)[scale != 1.0]
+        rest = rest.assign(adj_close=rest["adj_close"] * scale)
+        rest = cast(pd.DataFrame, rest[scale != 1.0])
         moved = factors[factors != 1.0]
         quality.readjusted[ticker] = float(moved[0])
         if rest.empty:
@@ -1277,7 +1278,7 @@ def _unit_detail(context: dict[str, Any], failed: int) -> str | None:
 
 def _ranged(
     fetch: Callable[[DataSource, str, date | None, date | None], Iterable[Any]],
-    ranges: DateRanges | None,
+    ranges: Mapping[str, Sequence[tuple[date, date | None]]] | None,
     since: date | None,
     until: date | None,
 ) -> Callable[[DataSource, str], Iterable[Any]]:

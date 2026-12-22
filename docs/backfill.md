@@ -216,7 +216,7 @@ Say the app stood still for 14 days. On the first start:
 4. **Each series ends on one adjustment basis.** Every day is stored together with an earlier day that is already in the lake. If a share split or paid a dividend during the stop, the two disagree and all other stored bars are scaled once. The earlier day is fetched again only every ten minutes.
 5. **Old gaps are filled too.** When a missing day lies behind days stored earlier, the next stored day after it is fetched as well, so the bars on both sides of the gap end on the same basis.
 
-It costs about 100 calls for each exchange and missed day, and 100 for the earlier day. With 70 exchanges, 14 days take about 77,000 calls, inside one day's budget of 95,000. The `backfill_topup` job stops at its own cap (`max_calls`, 20,000 a run), so it needs four or five runs, one a day. To do it in one go, start the backfill once. Exchanges go in alphabetical order, so the US comes late.
+It costs about 100 calls for each exchange and missed day, and 100 for the earlier day. The largest exchanges cost up to twice that, because storing one of their days takes longer than ten minutes. With 70 exchanges, 14 days take roughly 80,000 calls, inside one day's budget of 95,000. The `backfill_topup` job stops at its own cap (`max_calls`, 20,000 a run), so it needs four or five runs, one a day. To do it in one go, start the backfill once. Exchanges go in alphabetical order, so the US comes late.
 
 Prices for trading do not wait for this. The daily `ingest_prices` job looks back 7 days, and asks from a ticker's last stored bar when that is older. So the universe has no missing days after its first run, also without the paid plan and the backfill.
 
