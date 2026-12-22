@@ -45,7 +45,7 @@ export function shareLine(s: ChatShare): string {
     <app-panel-sheet [open]="open()" [title]="'Share a read-only link' | t" (dismiss)="close()">
       <p class="intro">
         {{
-          'People signed in to this Stonks can read the chat as it is now. Later messages stay private, and account numbers are masked.'
+          'People signed in to this Stonks can read the chat as it is now. Later messages and your files stay private, and account numbers are masked.'
             | t
         }}
       </p>
@@ -181,15 +181,17 @@ export class ShareSheet {
     if (!id) return;
     this.failed.set(null);
     this.link.set(null);
+    this.share.set(null);
     this.loading.set(true);
     try {
       const s = await this.api.shareState(id);
+      if (id !== this.conversationId()) return;
       this.share.set(s);
       this.withTools.set(s?.showToolData ?? false);
     } catch (err) {
-      this.failed.set(errorMessage(err));
+      if (id === this.conversationId()) this.failed.set(errorMessage(err));
     } finally {
-      this.loading.set(false);
+      if (id === this.conversationId()) this.loading.set(false);
     }
   }
 
@@ -199,6 +201,7 @@ export class ShareSheet {
     this.busy.set(true);
     try {
       const made = await this.api.share(id, this.withTools());
+      if (id !== this.conversationId()) return;
       this.share.set({ ...made, path: undefined });
       this.link.set(made.path ? this.absolute(made.path) : null);
     } catch (err) {
@@ -214,8 +217,10 @@ export class ShareSheet {
     this.busy.set(true);
     try {
       await this.api.unshare(id);
-      this.share.set(null);
-      this.link.set(null);
+      if (id === this.conversationId()) {
+        this.share.set(null);
+        this.link.set(null);
+      }
       this.toasts.success(t('The link no longer works.'));
     } catch (err) {
       this.toasts.error(errorMessage(err), t('Could not stop sharing'));

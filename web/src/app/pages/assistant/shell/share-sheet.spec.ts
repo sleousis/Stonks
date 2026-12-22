@@ -76,6 +76,25 @@ describe('ShareSheet', () => {
     expect(el.querySelector('app-one-time-secret')).toBeNull();
   });
 
+  it('CHAT-LIST-9: a slow answer about one chat never shows on the next', async () => {
+    let first!: (v: unknown) => void;
+    const shareState = vi
+      .fn()
+      .mockReturnValueOnce(new Promise((done) => (first = done)))
+      .mockResolvedValueOnce(null);
+    const fixture = setup({ shareState });
+    fixture.detectChanges();
+    fixture.componentRef.setInput('conversationId', 'c2');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    first({ ...MADE, path: undefined });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(shareState).toHaveBeenLastCalledWith('c2');
+    expect(fixture.componentInstance.share()).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Stop sharing');
+  });
+
   it('CHAT-LIST-9: a failed read offers Retry', async () => {
     const shareState = vi
       .fn()

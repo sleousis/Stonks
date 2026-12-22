@@ -9,6 +9,7 @@ Deleting the chat, stopping the share or making a new link closes the old one.
 from __future__ import annotations
 
 from stonks.assistant.model import ToolCall
+from stonks.store.state import SqliteState
 from tests.integration.app.multiuser.test_assistant_chat_api import API, _chat
 
 SHARED = "/api/assistant/shared"
@@ -136,8 +137,6 @@ def test_deleting_the_chat_closes_its_link_and_a_purge_removes_it(app, client, p
     assert client.get(f"{SHARED}/{token}", headers=vic).status_code == 200
     assert client.delete(f"{API}/{cid}", headers=alice).status_code == 204
     assert client.post(f"{API}/{cid}/purge", headers=alice).status_code == 204
-    from stonks.store.state import SqliteState
-
     with SqliteState(settings.state.path) as state:
         left = state.sql("SELECT COUNT(*) FROM assistant_chat_shares")[0][0]
     assert left == 0
@@ -149,3 +148,33 @@ def test_an_empty_chat_cannot_be_shared(client, people):
     resp = client.post(f"{API}/{cid}/share", json={}, headers=alice)
     assert resp.status_code == 409
     assert resp.json()["code"] == "empty_chat"
+
+
+def test_a_disabled_owner_closes_the_link(app, client, people, settings):
+    alice, vic = people["alice"], people["vic"]["headers"]
+    cid = _chat(client, alice["headers"])
+    _seed(app, cid)
+    token = _share(client, alice["headers"], cid)["token"]
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE users SET status = 'disabled' WHERE id = ?", [alice["id"]])
+    assert client.get(f"{SHARED}/{token}", headers=vic).status_code == 404
+
+
+def test_sharing_and_stopping_write_audit_rows_without_the_token(app, client, people, settings):
+    alice = people["alice"]["headers"]
+    cid = _chat(client, alice)
+    _seed(app, cid)
+    token = _share(client, alice, cid, showToolData=True)["token"]
+    assert client.delete(f"{API}/{cid}/share", headers=alice).status_code == 204
+    # Stopping again changes nothing, so it adds no row.
+    assert client.delete(f"{API}/{cid}/share", headers=alice).status_code == 204
+    with SqliteState(settings.state.path) as state:
+        rows = state.sql(
+            "SELECT action, target_kind, details_json FROM audit_log"
+            " WHERE target_id = ? ORDER BY id",
+            [cid],
+        )
+    assert [r["action"] for r in rows] == ["assistant.share", "assistant.unshare"]
+    assert {r["target_kind"] for r in rows} == {"assistant_conversation"}
+    assert rows[0]["details_json"] == '{"tool_data": true}'
+    assert token not in str([tuple(r) for r in rows])

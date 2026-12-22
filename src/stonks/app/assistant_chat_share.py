@@ -9,7 +9,11 @@ always show, tool arguments and results only when the owner included them.
 
 One link per chat: a new link replaces the old one, Stop sharing removes it,
 and a chat in Recently deleted, or whose owner is disabled, opens no link.
-Purging the chat deletes the row. Only the token's SHA-256 is stored."""
+Purging the chat deletes the row, and a restored backup closes every link
+(:mod:`stonks.ops.after_restore`). The row holds only the token's SHA-256.
+(The answer that carries the token is kept with its ``Idempotency-Key`` for a
+day, like every POST answer: :mod:`stonks.app.idempotency`.) Making and
+stopping a link each write an ``audit_log`` row, without the token."""
 
 from __future__ import annotations
 
@@ -19,6 +23,7 @@ import secrets
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from stonks.accounts.audit import AuditLog
 from stonks.app.assistant_chat_admin import _masked, mask_accounts
 from stonks.app.assistant_views import (
     ChatError,
@@ -123,6 +128,13 @@ class ChatShareMixin:
                     created,
                 ],
             )
+            AuditLog(state).record(
+                principal.actor,
+                "assistant.share",
+                "assistant_conversation",
+                conv.id,
+                details={"tool_data": body.show_tool_data},
+            )
         return ChatShareCreated(
             token=token,
             path=SHARE_PATH + token,
@@ -152,8 +164,14 @@ class ChatShareMixin:
     def unshare(self, principal: Principal, conversation_id: str) -> None:
         """Stop sharing: the link stops working at once. Idempotent."""
         conv = self._owned(principal, conversation_id, live=False)
-        with self._ctx.state() as state:
-            state.execute("DELETE FROM assistant_chat_shares WHERE conversation_id = ?", [conv.id])
+        with self._ctx.state() as state, state.transaction():
+            gone = state.execute(
+                "DELETE FROM assistant_chat_shares WHERE conversation_id = ?", [conv.id]
+            )
+            if gone.rowcount:
+                AuditLog(state).record(
+                    principal.actor, "assistant.unshare", "assistant_conversation", conv.id
+                )
 
     def shared(self, principal: Principal, token: str) -> SharedChatView:
         """A chat someone shared, read only. Anyone signed in may open it;

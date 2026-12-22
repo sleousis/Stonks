@@ -13,10 +13,12 @@ import { AssistantConversationsService } from '../../../api/assistant-conversati
 import type { SharedChatView, SharedMessageView } from '../../../api/generated/types.gen';
 import { formatDateTime } from '../../../core/format/format';
 import { ApiError, errorMessage } from '../../../core/http/api-error';
+import { activeLanguage } from '../../../core/i18n/language';
 import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { MarkdownView } from '../../../shared/markdown/markdown-view';
 import { PageHeader } from '../../../shared/ui/page-header';
+import { answerLang } from '../chat/answer-lang';
 import { toolWords } from '../shell/trace-sheet';
 
 /** The tool names a message used, in words. */
@@ -62,13 +64,18 @@ export function toolArgs(m: SharedMessageView): string | null {
             } @else {
               @if (m.content.trim()) {
                 @if (m.role === 'assistant') {
-                  <app-markdown class="text" [markdown]="m.content" />
+                  <app-markdown
+                    class="text"
+                    dir="auto"
+                    [markdown]="m.content"
+                    [attr.lang]="langOf(m)"
+                  />
                 } @else {
-                  <p class="text">{{ m.content }}</p>
+                  <p class="text" dir="auto">{{ m.content }}</p>
                 }
               }
               @if (usedTools(m); as used) {
-                <p class="used">{{ 'Looked up: {tools}' | t: { tools: used } }}</p>
+                <p class="used">{{ 'Used: {tools}' | t: { tools: used } }}</p>
               }
               @if (toolArgs(m); as args) {
                 <details class="tool">
@@ -191,22 +198,34 @@ export class SharedChatPage {
   constructor() {
     effect(() => {
       this.token();
-      untracked(() => void this.load());
+      // Another link: nothing of the last chat stays on the page.
+      untracked(() => {
+        this.chat.set(null);
+        void this.load();
+      });
     });
   }
 
   async load(): Promise<void> {
+    const token = this.token();
     this.failed.set(null);
     this.gone.set(false);
     try {
-      this.chat.set(await this.api.shared(this.token()));
+      const chat = await this.api.shared(token);
+      if (token === this.token()) this.chat.set(chat);
     } catch (err) {
+      if (token !== this.token()) return;
       if (err instanceof ApiError && (err.status === 404 || err.status === 422)) {
         this.gone.set(true);
       } else {
         this.failed.set(errorMessage(err));
       }
     }
+  }
+
+  /** The answer's own language, when it is not the console's (CHAT-A11Y-20). */
+  protected langOf(m: SharedMessageView): string | null {
+    return answerLang(m.content, activeLanguage());
   }
 
   protected who(m: SharedMessageView): string {

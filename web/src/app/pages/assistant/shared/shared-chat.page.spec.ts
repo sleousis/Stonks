@@ -58,6 +58,39 @@ describe('SharedChatPage', () => {
     expect(el.textContent).toContain('Get positions');
     expect(el.querySelector('.tool-data')?.textContent).toContain('*****4567');
     expect(el.querySelector('textarea, input')).toBeNull();
+    // The tools are named for what they are, not only as look-ups.
+    expect(el.textContent).toContain('Used: Get positions');
+    // Right-to-left words read right to left (CHAT-A11Y-11).
+    expect(el.querySelectorAll('.text:not([dir="auto"])').length).toBe(0);
+  });
+
+  it('CHAT-LIST-9: a dead link opened after a working one leaves nothing of the first chat', async () => {
+    const shared = vi
+      .fn()
+      .mockResolvedValueOnce(VIEW)
+      .mockRejectedValueOnce(new ApiError(404, 'Gone', 'gone'));
+    const fixture = setup(shared);
+    let el = await render(fixture);
+    expect(el.textContent).toContain('Why did it drop?');
+    fixture.componentRef.setInput('token', 'dead1234');
+    el = await render(fixture);
+    expect(el.textContent).toContain('This link no longer works');
+    expect(el.textContent).not.toContain('Why did it drop?');
+  });
+
+  it('CHAT-LIST-9: a slow first link never replaces the one opened after it', async () => {
+    let first!: (v: typeof VIEW) => void;
+    const shared = vi
+      .fn()
+      .mockReturnValueOnce(new Promise((done) => (first = done)))
+      .mockResolvedValueOnce({ ...VIEW, title: 'Second chat' });
+    const fixture = setup(shared);
+    fixture.detectChanges();
+    fixture.componentRef.setInput('token', 'tok67890');
+    await render(fixture);
+    first(VIEW);
+    const el = await render(fixture);
+    expect(el.querySelector('h1')?.textContent).toContain('Second chat');
   });
 
   it('CHAT-LIST-9: hidden tool details show the tool names only', async () => {

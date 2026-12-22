@@ -1,8 +1,8 @@
 -- Read-only share links for one assistant chat (CHAT-LIST-9).
 --
--- assistant_chat_shares   one link per chat at most. The link's token is
---                         never stored, only its SHA-256, so the state file
---                         alone cannot open a link. frozen_json is the chat's
+-- assistant_chat_shares   one link per chat at most. The row holds only the
+--                         SHA-256 of the link's token, so it cannot open the
+--                         link by itself. frozen_json is the chat's
 --                         active path as it was when the link was made, with
 --                         account numbers and IBANs masked (CHAT-PRIV-12) and
 --                         tool arguments and results left out unless

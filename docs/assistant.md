@@ -206,7 +206,9 @@ covers you. The chat counts as seen while it is open in a visible tab.
   shows the chat as it was when you made it, masked like an export. Tool
   names show, but what the tools were asked and returned shows only when
   you switch on Include tool details. The link is shown once. A new link
-  stops the old one, and so do Stop sharing and deleting the chat.
+  stops the old one, and so do Stop sharing, deleting the chat (restoring
+  it opens the link again) and restoring a backup. Files you attached are
+  never in it.
 - Chat text never reaches the logs.
 
 ## When the model runs elsewhere
