@@ -1,0 +1,10 @@
+kind = "better"
+link = "/lab"
+
+[title]
+en = "Fairer comparisons in the Lab"
+el = "Πιο δίκαιες συγκρίσεις στο Εργαστήριο"
+
+[body]
+en = "When you compare many strategies, the ones that still look good after allowing for luck now come first. A test that breaks counts as failed and the others still report. The Lab also stops a test that mixes currencies, and warns when you keep judging a strategy on the same dates."
+el = "Όταν συγκρίνετε πολλές στρατηγικές, πρώτες έρχονται πλέον όσες δείχνουν καλές και αφού λάβουμε υπόψη την τύχη. Ένας έλεγχος που χαλάει μετράει ως αποτυχημένος και οι άλλοι δίνουν κανονικά αποτέλεσμα. Το Εργαστήριο σταματά επίσης μια δοκιμή που ανακατεύει νομίσματα και σας προειδοποιεί όταν κρίνετε ξανά μια στρατηγική στις ίδιες ημερομηνίες."
