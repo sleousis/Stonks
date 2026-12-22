@@ -150,6 +150,11 @@ def evaluate_swap(
     )
 
 
+def trial_days(state: SqliteState, strategy_id: str, version: int) -> int:
+    """Days in the test book of ``version``, as the ``min_days`` check counts them."""
+    return len(daily_pnl(version_book_curve(state, strategy_id, version)))
+
+
 def _status_check(version_status: str, strategy_status: str) -> SwapCheck:
     ok = version_status == "candidate" and strategy_status != "retired"
     detail = (
