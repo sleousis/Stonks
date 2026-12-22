@@ -39,6 +39,9 @@ export type StatTone = 'gain' | 'loss' | '';
  *   <div class="summary-strip"><app-stat-tile label="Cash" [value]="cash" /> ...</div>
  *
  *   <app-stat-tile label="Value" featured [live]="isLive()" [amount]="total" [format]="money" />
+ *
+ * A tile whose detail comes with its figure takes a `sample` of that line:
+ * it holds the room while loading, so the page under it does not jump.
  */
 @Component({
   selector: 'app-stat-tile',
@@ -59,7 +62,12 @@ export type StatTone = 'gain' | 'loss' | '';
       }
     </p>
     @if (loading()) {
-      <p class="value skeleton" aria-hidden="true">&nbsp;</p>
+      <div class="figure-line" aria-hidden="true">
+        <p class="value skeleton">&nbsp;</p>
+        @if (sample(); as line) {
+          <p class="detail sample">{{ line }}</p>
+        }
+      </div>
       <span class="visually-hidden">{{ 'Loading {name}' | t: { name: label() | t } }}</span>
     } @else {
       <div class="figure-line">
@@ -143,6 +151,10 @@ export type StatTone = 'gain' | 'loss' | '';
       letter-spacing: var(--tracking-figure-condensed);
       line-height: 1.08;
     }
+    /* As tall as the board cells that replace it. */
+    :host(.featured) .skeleton {
+      height: 1.2em;
+    }
     /* Cents are smaller in the same ink, so brass stays brass. */
     .minor {
       font-size: max(var(--text-2xs), 0.6em);
@@ -176,6 +188,9 @@ export type StatTone = 'gain' | 'loss' | '';
     .detail.loss {
       color: var(--down);
     }
+    .sample {
+      visibility: hidden;
+    }
     .skeleton {
       width: 60%;
       border-radius: var(--r-tag);
@@ -189,6 +204,8 @@ export class StatTile {
   readonly detail = input<string | null>(null);
   readonly detailTone = input<StatTone>('');
   readonly loading = input(false);
+  /** A typical detail line, never shown: it keeps the tile's height while loading. */
+  readonly sample = input<string | null>(null);
   /** The page's headline figure: display face, larger, with a rule. One per page. */
   readonly featured = input(false, { transform: booleanAttribute });
   /** Real money: the headline figure and its frame turn brass. */

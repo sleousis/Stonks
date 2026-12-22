@@ -46,6 +46,8 @@ export class ChatListStore {
 
   readonly deleted = signal<readonly ChatSummary[]>([]);
   readonly deletedState = signal<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  /** The latest delete sent to the server. It never rejects. */
+  private deleting: Promise<unknown> = Promise.resolve();
 
   readonly archivedRows = signal<readonly ChatSummary[]>([]);
   readonly archivedState = signal<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -198,14 +200,17 @@ export class ChatListStore {
     }
     const before = this.rows();
     this.rows.update((rows) => rows.filter((r) => r.id !== c.id));
+    const sent = this.api.delete(c.id, discard);
+    this.deleting = Promise.allSettled([this.deleting, sent]);
     try {
-      await this.api.delete(c.id, discard);
+      await sent;
     } catch (err) {
       this.rows.set(before);
       this.toasts.error(errorMessage(err), t('Could not delete the chat'));
       return false;
     }
     this.tell('deleted', c.id);
+    this.deleted.update((list) => [c, ...list.filter((d) => d.id !== c.id)]);
     const text = c.sharedCase ? `${COPY['C-LIST-6']} ${COPY['C-DEL-2']}` : COPY['C-LIST-6'];
     this.toasts.success(text, undefined, { label: t('Undo'), run: () => this.restore(c.id) });
     return true;
@@ -251,10 +256,18 @@ export class ChatListStore {
     return true;
   }
 
+  /** Reads Recently deleted once every delete is saved, and again when one
+   * was made during the read: an older answer would miss that chat. */
   async loadDeleted(): Promise<void> {
     this.deletedState.set('loading');
     try {
-      const page = await this.api.page(0, { deleted: true });
+      let page: Awaited<ReturnType<AssistantConversationsService['page']>>;
+      let seen: Promise<unknown>;
+      do {
+        seen = this.deleting;
+        await seen;
+        page = await this.api.page(0, { deleted: true });
+      } while (seen !== this.deleting);
       this.deleted.set(page.items);
       this.deletedState.set('ready');
     } catch {

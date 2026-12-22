@@ -95,9 +95,16 @@ export class FlowEditor {
 
   /** Changes wait for the one before, so each goes on the newest revision. */
   private queue: Promise<unknown> = Promise.resolve();
+  /** The read of the draft on its way. It never rejects. */
+  private opening: Promise<void> = Promise.resolve();
 
   /** Opens a draft, or reads it again. The undo history stays with its draft. */
-  async open(draftId: string): Promise<void> {
+  open(draftId: string): Promise<void> {
+    this.opening = this.read(draftId);
+    return this.opening;
+  }
+
+  private async read(draftId: string): Promise<void> {
     if (this.draftId() !== draftId) {
       this.undoStack.set([]);
       this.redoStack.set([]);
@@ -171,9 +178,10 @@ export class FlowEditor {
     return this.apply(again.edits, again.options);
   }
 
-  /** Waits for every change sent so far. */
-  settled(): Promise<unknown> {
-    return this.queue;
+  /** Waits for the draft to be read and for every change sent so far. */
+  async settled(): Promise<void> {
+    await this.opening;
+    await this.queue;
   }
 
   private async step(way: 'undo' | 'redo'): Promise<boolean> {

@@ -210,6 +210,39 @@ describe('ChatListStore', () => {
     expect(store.chats().map((c) => c.id)).toEqual(['a', 'b']);
   });
 
+  it('CHAT-LIST-3: Recently deleted opened before the delete is saved still shows the chat', async () => {
+    const gone = new Set<string>();
+    let save = () => {};
+    api['delete'].mockImplementation(
+      (id: string) =>
+        new Promise<void>((done) => {
+          save = () => {
+            gone.add(id);
+            done();
+          };
+        }),
+    );
+    await store.load();
+    // The server answers with what it has when it is asked.
+    api['page'].mockImplementation(async () => ({
+      items: [...gone].map((id) => chat(id, '2026-12-06T08:00:00Z')),
+      nextCursor: null,
+    }));
+    const removing = store.remove(store.chats()[0]);
+    const loading = store.loadDeleted();
+    await flush();
+    save();
+    await removing;
+    await loading;
+    expect(store.deleted().map((c) => c.id)).toEqual(['a']);
+
+    // With the list open, the next one deleted joins it.
+    const next = store.remove(store.chats()[0]);
+    save();
+    await next;
+    expect(store.deleted().map((c) => c.id)).toEqual(['b', 'a']);
+  });
+
   it('CHAT-LIST-3: Recently deleted lists deleted chats and Restore brings one back', async () => {
     api['page'].mockResolvedValueOnce({
       items: [chat('z', '2026-12-01T08:00:00Z', { deletedAt: '2026-12-08T08:00:00Z' })],

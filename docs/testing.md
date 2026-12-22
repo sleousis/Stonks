@@ -140,6 +140,17 @@ Traces, the axe report and the server log land in `test-results/`. Under xdist t
 uv run playwright show-trace test-results/<test>/trace-0.zip
 ```
 
+A test also keeps its trace when only the final check failed, the one for console errors and refused requests.
+
+## Keeping the journeys steady
+
+A journey that fails by chance blocks every pull request. Before you run it again, read the trace and find out why.
+
+- A CI runner shares its CPU and disk between three stacks. A time in milliseconds is a measurement there, not a limit. Compare it with something measured on the same runner, record it, and warn when it misses the product's goal. `test_chat_perf.py` shows how.
+- The second factor goes stale after 15 seconds on this stack. After any admin action wait with `answer_step_up_if_asked`, which gives a fresh code when the console asks.
+- A control that does nothing, a page that jumps or a read that comes back 401 is usually the app's fault. Fix it there and add a spec.
+- A test that drains the app uses the `no_trading_due` fixture, because a drain is refused shortly before a trading run by the real clock.
+
 ## Known app issues
 
 None today. The suite fails on any console error, any refused request a journey does not expect and any axe violation.
