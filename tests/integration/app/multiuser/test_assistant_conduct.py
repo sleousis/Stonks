@@ -115,6 +115,17 @@ def test_mcp_drafts_are_held_to_the_same_rule(drafting):
     assert made.status == "pending"
 
 
+def test_a_buy_the_book_cannot_pay_for_shows_a_failed_check(drafting, settings):
+    # the card's cross in tests/e2e/test_chat_forced_colors.py rests on this
+    drafts, principal, pid = drafting
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE portfolios SET initial_cash = 10 WHERE id = ?", [pid])
+    made = drafts.create(principal, OrderDraftCreate(**_body(pid, side="buy", quantity=1)))
+    risk = drafts.risk_check(principal, made.id)
+    assert risk is not None and risk["passed"] is False
+    assert [c["reason"] for c in risk["checks"] if not c["ok"]]
+
+
 # ---- CHAT-SAFE-30 -------------------------------------------------------------------------
 
 
