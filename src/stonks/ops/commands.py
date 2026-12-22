@@ -274,7 +274,7 @@ def restore(
     for aside in result.moved_aside:
         typer.echo(f"previous data kept at {aside}")
     for warning in result.warnings:
-        typer.echo(f"warning: {warning}")
+        typer.echo(f"warning: {warning}", err=True)
     secured = result.secured
     typer.echo(f"sessions ended: {secured.sessions_ended} (everyone signs in again)")
     if secured.deletions_replayed:

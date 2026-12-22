@@ -194,12 +194,11 @@ def _print_resumed(report: dict[str, Any] | None) -> None:
 def away(
     start: str = typer.Option(..., "--from", help="the first day away (YYYY-MM-DD)"),
     end: str = typer.Option(..., "--to", help="the last day away (YYYY-MM-DD)"),
-    as_json: bool = typer.Option(False, "--json", help="print the list as JSON"),
+    as_json: bool = JSON_FLAG,
 ) -> None:
     """What will need you from --from to --to: the weekly broker login,
     orders waiting for approval, a data plan that ends, and reviews that fall
     due. It only reads."""
-    import json
     from datetime import date
 
     from stonks.cli import _settings
@@ -221,7 +220,7 @@ def away(
     finally:
         state.close()
     if as_json:
-        typer.echo(json.dumps([i.as_dict() for i in items], indent=2))
+        print_json([i.as_dict() for i in items])
         return
     if not items:
         typer.echo(f"nothing needs you from {first} to {last}")
