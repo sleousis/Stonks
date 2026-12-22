@@ -46,6 +46,19 @@ describe('AssistantConversationsService', () => {
     });
   });
 
+  it('CHAT-SKILL-12: a deleted pinned skill reads as deleted, with no skill to use', async () => {
+    const page = svc.page(0);
+    const req = await nextRequest(controller, '/api/assistant/conversations');
+    req.flush({
+      items: [{ ...VIEW, skill: { id: 'review', name: 'review', deleted: true } }],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    });
+    const got = (await page).items[0];
+    expect(got).toMatchObject({ skillId: null, skillName: null, skillDeleted: true });
+  });
+
   it('CHAT-LIST-2: rename sends only the title', async () => {
     const done = svc.update('c1', { title: 'New name' });
     const req = await nextRequest(controller, '/api/assistant/conversations/c1', 'PATCH');
