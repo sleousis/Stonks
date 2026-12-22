@@ -14823,6 +14823,120 @@
         "title": "ExecAlgoAssumption",
         "type": "object"
       },
+      "ExpectationView": {
+        "description": "What the tests expected at the move to real money, frozen then.",
+        "properties": {
+          "cost_annual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Annual"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "first_day": {
+            "format": "date",
+            "title": "First Day",
+            "type": "string"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "settings": {
+            "additionalProperties": true,
+            "title": "Settings",
+            "type": "object"
+          },
+          "strategies": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Strategies",
+            "type": "array"
+          },
+          "turnover_annual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turnover Annual"
+          },
+          "worst_drop": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Drop"
+          },
+          "yearly_return_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yearly Return High"
+          },
+          "yearly_return_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yearly Return Low"
+          },
+          "yearly_return_mid": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yearly Return Mid"
+          }
+        },
+        "required": [
+          "first_day",
+          "created_at",
+          "strategies",
+          "settings",
+          "yearly_return_low",
+          "yearly_return_mid",
+          "yearly_return_high",
+          "worst_drop",
+          "turnover_annual",
+          "cost_annual"
+        ],
+        "title": "ExpectationView",
+        "type": "object"
+      },
       "ExportView": {
         "properties": {
           "created_at": {
@@ -25617,6 +25731,93 @@
         "title": "LivePreviewView",
         "type": "object"
       },
+      "LiveRecordView": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/RecordEventView"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "expectation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExpectationView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "first_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Day"
+          },
+          "gap_sentence": {
+            "title": "Gap Sentence",
+            "type": "string"
+          },
+          "phrase": {
+            "enum": [
+              "on_track",
+              "below_test",
+              "too_early"
+            ],
+            "title": "Phrase",
+            "type": "string"
+          },
+          "phrase_reason": {
+            "title": "Phrase Reason",
+            "type": "string"
+          },
+          "phrase_words": {
+            "title": "Phrase Words",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/RecordPointView"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "proof": {
+            "$ref": "#/components/schemas/ProofView"
+          },
+          "sessions": {
+            "title": "Sessions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "first_day",
+          "sessions",
+          "points",
+          "gap_sentence",
+          "phrase",
+          "phrase_words",
+          "phrase_reason",
+          "proof",
+          "expectation",
+          "events"
+        ],
+        "title": "LiveRecordView",
+        "type": "object"
+      },
       "LiveRuleView": {
         "properties": {
           "name": {
@@ -32218,6 +32419,65 @@
         "title": "OvertradingView",
         "type": "object"
       },
+      "OwnerStepBody": {
+        "properties": {
+          "done": {
+            "title": "Done",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "done"
+        ],
+        "title": "OwnerStepBody",
+        "type": "object"
+      },
+      "OwnerStepView": {
+        "description": "A step Stonks cannot see, ticked by the portfolio's owner\n(REQ-LEAD-START-2).",
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "done": {
+            "title": "Done",
+            "type": "boolean"
+          },
+          "guide": {
+            "title": "Guide",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "detail",
+          "guide",
+          "done"
+        ],
+        "title": "OwnerStepView",
+        "type": "object"
+      },
       "Page_AlertView_": {
         "properties": {
           "items": {
@@ -34998,6 +35258,18 @@
           "detail": {
             "title": "Detail",
             "type": "string"
+          },
+          "due": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due"
           },
           "key": {
             "title": "Key",
@@ -41290,6 +41562,28 @@
               }
             ],
             "title": "Premortem"
+          },
+          "track": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track"
+          },
+          "track_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Reason"
           }
         },
         "title": "PromotionChecklistView",
@@ -41364,6 +41658,53 @@
           "sentAt"
         ],
         "title": "PromptHistoryItem",
+        "type": "object"
+      },
+      "ProofView": {
+        "properties": {
+          "needed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Needed"
+          },
+          "proven": {
+            "title": "Proven",
+            "type": "boolean"
+          },
+          "sessions": {
+            "title": "Sessions",
+            "type": "integer"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe"
+          },
+          "words": {
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessions",
+          "needed",
+          "sharpe",
+          "proven",
+          "words"
+        ],
+        "title": "ProofView",
         "type": "object"
       },
       "ProtectiveStopSettings": {
@@ -42669,6 +43010,40 @@
       "RealMoneyPathView": {
         "description": "Every gate left between paper and live for one portfolio, in order.",
         "properties": {
+          "calendar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendar"
+          },
+          "first_real_order": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Real Order"
+          },
+          "first_real_order_sessions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Real Order Sessions"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/PathItemView"
@@ -42686,6 +43061,13 @@
               }
             ],
             "title": "Next Key"
+          },
+          "owner_steps": {
+            "items": {
+              "$ref": "#/components/schemas/OwnerStepView"
+            },
+            "title": "Owner Steps",
+            "type": "array"
           },
           "portfolio_id": {
             "title": "Portfolio Id",
@@ -42979,6 +43361,149 @@
           "paused"
         ],
         "title": "ReconcileReportView",
+        "type": "object"
+      },
+      "RecordEventView": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "strategy",
+              "model_version",
+              "weight",
+              "limit",
+              "amount",
+              "deposit",
+              "withdrawal",
+              "manual_order",
+              "halt",
+              "stage"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "kind",
+          "title",
+          "reason"
+        ],
+        "title": "RecordEventView",
+        "type": "object"
+      },
+      "RecordPointView": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "live": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live"
+          },
+          "live_missing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Missing"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "model_missing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Missing"
+          },
+          "replay": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay"
+          },
+          "replay_missing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Missing"
+          },
+          "test_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test High"
+          },
+          "test_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Low"
+          }
+        },
+        "required": [
+          "day"
+        ],
+        "title": "RecordPointView",
         "type": "object"
       },
       "RecoveryCodesView": {
@@ -50103,6 +50628,36 @@
           "summary"
         ],
         "title": "StarterLabelView",
+        "type": "object"
+      },
+      "StarterSetView": {
+        "properties": {
+          "id": {
+            "enum": [
+              "us",
+              "eu"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "universe": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Universe",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "universe"
+        ],
+        "title": "StarterSetView",
         "type": "object"
       },
       "StarterStrategyView": {
@@ -61364,6 +61919,22 @@
             "description": "Every starter is registered (in any status).",
             "title": "Installed",
             "type": "boolean"
+          },
+          "set": {
+            "default": "us",
+            "enum": [
+              "us",
+              "eu"
+            ],
+            "title": "Set",
+            "type": "string"
+          },
+          "sets": {
+            "items": {
+              "$ref": "#/components/schemas/StarterSetView"
+            },
+            "title": "Sets",
+            "type": "array"
           },
           "strategies": {
             "items": {
@@ -107043,6 +107614,116 @@
         "x-permission": "data.read"
       }
     },
+    "/api/portfolios/{portfolio_id}/live/path/steps/{step}": {
+      "put": {
+        "description": "Tick (or untick) a step on the path that Stonks cannot see, such as\nthe account approved and funded or the broker's own order limits. The\ntick is stored with its date and never changed: a new tick adds a row.\nOnly the portfolio's owner. It opens no gate.",
+        "operationId": "tickLivePathStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "title": "Step",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerStepBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RealMoneyPathView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Tick Live Path Step",
+        "tags": [
+          "live"
+        ],
+        "x-permission": "portfolio.trade"
+      }
+    },
     "/api/portfolios/{portfolio_id}/live/preview": {
       "post": {
         "description": "The orders the live book would send now: a dry run through every\nrule and the broker's what-if. It never transmits an order.",
@@ -107131,6 +107812,96 @@
           "live"
         ],
         "x-permission": "portfolio.trade"
+      }
+    },
+    "/api/portfolios/{portfolio_id}/live/record": {
+      "get": {
+        "description": "The portfolio's real-money record: for each session since its first\nlive day its own return, its model book's and the replayed backtest's,\nas growth of 1 with the test's range, a missing value kept with its\nreason. With it: the total gap in one sentence, one phrase (On track,\nBelow what its test suggested or Too early to tell), whether it is\nproof yet, the expectation frozen at the move to real money, and every\nchange, deposit, order by hand and halt with its date and reason.\nEmpty for a portfolio that never traded real money.",
+        "operationId": "getLiveRecord",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveRecordView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Live Record",
+        "tags": [
+          "live"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/portfolios/{portfolio_id}/live/rules": {
@@ -113404,8 +114175,24 @@
     },
     "/api/starter": {
       "get": {
-        "description": "The starter strategies, whether each is registered, and the starter\ntrading universe.",
+        "description": "The starter strategies of a set (``us``, or ``eu`` for funds an EU\nretail client may buy), whether each is registered, the set's trading\nuniverse and the sets to choose from.",
         "operationId": "getStarterSet",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "set",
+            "required": false,
+            "schema": {
+              "default": "us",
+              "enum": [
+                "us",
+                "eu"
+              ],
+              "title": "Set",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -113481,8 +114268,24 @@
     },
     "/api/starter/install": {
       "post": {
-        "description": "Register the missing starters On trial (never approved: they go\nthrough the go-live check like any strategy). An admin's install also\nsets the trading universe when none is configured. Safe to call again.",
+        "description": "Register the missing starters of the chosen set On trial (never\napproved: they go through the go-live check like any strategy). The\n``eu`` set holds only funds an EU retail client may buy. An admin's\ninstall also sets the trading universe when none is configured. Safe\nto call again.",
         "operationId": "installStarterSet",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "set",
+            "required": false,
+            "schema": {
+              "default": "us",
+              "enum": [
+                "us",
+                "eu"
+              ],
+              "title": "Set",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

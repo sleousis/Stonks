@@ -1635,6 +1635,11 @@ def users_bootstrap(
     starter: bool = typer.Option(
         True, "--starter/--no-starter", help="install the starter strategies (On trial)"
     ),
+    starter_set: str = typer.Option(
+        "us",
+        "--starter-set",
+        help="us (US funds) or eu (European funds an EU retail client may buy)",
+    ),
 ) -> None:
     """Give the bootstrap admin an email and a password so the first sign-in
     works. The second factor is set up at that sign-in. Also installs the
@@ -1649,7 +1654,7 @@ def users_bootstrap(
     if starter:
         from stonks.cli_starter import install_and_print
 
-        install_and_print(settings)
+        install_and_print(settings, starter_set)
 
 
 @users_app.command("reset-password")

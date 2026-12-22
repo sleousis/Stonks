@@ -982,6 +982,11 @@ CASES: dict[str, Case] = {
         "/api/portfolios/{portfolio_id}/live/path",
         lambda i: {"portfolio_id": i["portfolio"]},
     ),
+    "get_live_record": _c(
+        "GET",
+        "/api/portfolios/{portfolio_id}/live/record",
+        lambda i: {"portfolio_id": i["portfolio"]},
+    ),
     "get_live_allocation": _c(
         "GET",
         "/api/portfolios/{portfolio_id}/live/allocation",

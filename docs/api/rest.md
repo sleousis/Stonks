@@ -591,7 +591,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/portfolios/{portfolio_id}/live/options` | Get Options Live | `data.read` |  | [OptionsLiveView](#optionsliveview) |
 | PUT | `/api/portfolios/{portfolio_id}/live/options/approval` | Set Options Approval | `live.manage` | [OptionsApprovalUpdate](#optionsapprovalupdate) | [OptionsLiveView](#optionsliveview) |
 | GET | `/api/portfolios/{portfolio_id}/live/path` | Get Live Path | `data.read` |  | [RealMoneyPathView](#realmoneypathview) |
+| PUT | `/api/portfolios/{portfolio_id}/live/path/steps/{step}` | Tick Live Path Step | `portfolio.trade` | [OwnerStepBody](#ownerstepbody) | [RealMoneyPathView](#realmoneypathview) |
 | POST | `/api/portfolios/{portfolio_id}/live/preview` | Preview Live Orders | `portfolio.trade` |  | [LivePreviewView](#livepreviewview) |
+| GET | `/api/portfolios/{portfolio_id}/live/record` | Get Live Record | `data.read` |  | [LiveRecordView](#liverecordview) |
 | GET | `/api/portfolios/{portfolio_id}/live/rules` | Get Live Rules | `data.read` |  | [LiveRulesView](#liverulesview) |
 | GET | `/api/portfolios/{portfolio_id}/live/stage` | Get Live Stage | `data.read` |  | [LiveStageView](#livestageview) |
 | POST | `/api/portfolios/{portfolio_id}/live/stage/demote` | Demote Live Stage | `portfolio.trade` | [StageDemoteBody](#stagedemotebody) | [LiveStageView](#livestageview) |
@@ -4207,6 +4209,24 @@ An exchange our instruments name, for the exchange picker.
 | `name` | string | yes |  |
 | `params` | object | no |  |
 
+### ExpectationView
+
+What the tests expected at the move to real money, frozen then.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cost_annual` | number \| null | yes |  |
+| `created_at` | string | yes |  |
+| `first_day` | date | yes |  |
+| `missing` | list[string] | no |  |
+| `settings` | object | yes |  |
+| `strategies` | list[object] | yes |  |
+| `turnover_annual` | number \| null | yes |  |
+| `worst_drop` | number \| null | yes |  |
+| `yearly_return_high` | number \| null | yes |  |
+| `yearly_return_low` | number \| null | yes |  |
+| `yearly_return_mid` | number \| null | yes |  |
+
 ### ExportView
 
 | Field | Type | Required | Description |
@@ -6143,6 +6163,22 @@ One page of the instruments listed on ``as_of``.
 | `transmitted` | boolean | yes |  |
 | `what_if_available` | boolean | yes |  |
 
+### LiveRecordView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `events` | list[[RecordEventView](#recordeventview)] | yes |  |
+| `expectation` | [ExpectationView](#expectationview) \| null | yes |  |
+| `first_day` | date \| null | yes |  |
+| `gap_sentence` | string | yes |  |
+| `phrase` | "on_track" \| "below_test" \| "too_early" | yes |  |
+| `phrase_reason` | string | yes |  |
+| `phrase_words` | string | yes |  |
+| `points` | list[[RecordPointView](#recordpointview)] | yes |  |
+| `portfolio_id` | string | yes |  |
+| `proof` | [ProofView](#proofview) | yes |  |
+| `sessions` | integer | yes |  |
+
 ### LiveRuleView
 
 | Field | Type | Required | Description |
@@ -7458,6 +7494,25 @@ What is down now that a signed-in person should know about.
 | `max_entries_in_a_day` | integer | yes |  |
 | `other_day_pnl` | number | yes |  |
 
+### OwnerStepBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `done` | boolean | yes |  |
+
+### OwnerStepView
+
+A step Stonks cannot see, ticked by the portfolio's owner (REQ-LEAD-START-2).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `at` | date-time \| null | no |  |
+| `detail` | string | yes |  |
+| `done` | boolean | yes |  |
+| `guide` | string | yes |  |
+| `key` | string | yes |  |
+| `title` | string | yes |  |
+
 ### Page_AlertView_
 
 | Field | Type | Required | Description |
@@ -8226,6 +8281,7 @@ An earlier return series of the portfolio, kept readable after a move between pa
 |-------|------|----------|-------------|
 | `action` | string \| null | yes |  |
 | `detail` | string | yes |  |
+| `due` | date \| null | no |  |
 | `key` | string | yes |  |
 | `place` | "follows" \| "strategies" \| "connections" \| "profile" \| "stage" \| "allocation" \| "admin" \| null | yes |  |
 | `required` | any | no |  |
@@ -9340,6 +9396,8 @@ What a reviewer reads before promoting; it doesn't change the verdict. ``None`` 
 | `n_trials_class` | integer \| null | no |  |
 | `pbo` | number \| null | no |  |
 | `premortem` | string \| null | no |  |
+| `track` | string \| null | no |  |
+| `track_reason` | string \| null | no |  |
 
 ### PromotionPreviewView
 
@@ -9362,6 +9420,16 @@ One prompt you sent, for Up and the history search.
 | `sentAt` | date-time | yes |  |
 | `text` | string | yes |  |
 | `title` | string | yes |  |
+
+### ProofView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `needed` | integer \| null | yes |  |
+| `proven` | boolean | yes |  |
+| `sessions` | integer | yes |  |
+| `sharpe` | number \| null | yes |  |
+| `words` | string | yes |  |
 
 ### ProtectiveStopSettings
 
@@ -9676,8 +9744,12 @@ Every gate left between paper and live for one portfolio, in order.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `calendar` | string \| null | no |  |
+| `first_real_order` | date \| null | no |  |
+| `first_real_order_sessions` | integer \| null | no |  |
 | `items` | list[[PathItemView](#pathitemview)] | yes |  |
 | `next_key` | string \| null | yes |  |
+| `owner_steps` | list[[OwnerStepView](#ownerstepview)] | no |  |
 | `portfolio_id` | string | yes |  |
 | `ready` | boolean | yes |  |
 | `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
@@ -9731,6 +9803,29 @@ Where one person stands on the way to real money.
 | `status` | "clean" \| "warn" \| "drift" \| "outage" \| "fault" | yes |  |
 | `summary` | object | yes |  |
 | `taken_at` | string | yes |  |
+
+### RecordEventView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `day` | date | yes |  |
+| `kind` | "strategy" \| "model_version" \| "weight" \| "limit" \| "amount" \| "deposit" \| "withdrawal" \| "manual_order" \| "halt" \| "stage" | yes |  |
+| `reason` | string | yes |  |
+| `title` | string | yes |  |
+
+### RecordPointView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `day` | date | yes |  |
+| `live` | number \| null | no |  |
+| `live_missing` | string \| null | no |  |
+| `model` | number \| null | no |  |
+| `model_missing` | string \| null | no |  |
+| `replay` | number \| null | no |  |
+| `replay_missing` | string \| null | no |  |
+| `test_high` | number \| null | no |  |
+| `test_low` | number \| null | no |  |
 
 ### RecoveryCodesView
 
@@ -11200,6 +11295,14 @@ Set on a strategy of the starter set (``stonks starter install``): a simple refe
 |-------|------|----------|-------------|
 | `summary` | string | yes |  |
 | `title` | string | yes |  |
+
+### StarterSetView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | "us" \| "eu" | yes |  |
+| `title` | string | yes |  |
+| `universe` | list[string] | yes |  |
 
 ### StarterStrategyView
 
@@ -13416,5 +13519,7 @@ The server's ``[lab.offload]`` timing, which the worker follows.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `installed` | boolean | yes | Every starter is registered (in any status). |
+| `set` | "us" \| "eu" | no |  |
+| `sets` | list[[StarterSetView](#startersetview)] | no |  |
 | `strategies` | list[[StarterStrategyView](#starterstrategyview)] | yes |  |
 | `universe` | list[string] | yes | The starter trading universe. |

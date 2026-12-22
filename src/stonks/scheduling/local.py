@@ -1378,6 +1378,8 @@ def live_gate_days_action(ctx: RunContext) -> JobOutcome:
             # a deposit in another currency is converted for the book return
             fx_loader=lake_fx_loader(lambda: DuckDBLake(ctx.settings.lake.path, read_only=True)),
         )
+        # REQ-LEAD-GAP-1: the three returns of each real-money portfolio
+        records = _record_real_money(ctx, state, run.day)
     finally:
         state.close()
     return JobOutcome(
@@ -1387,8 +1389,50 @@ def live_gate_days_action(ctx: RunContext) -> JobOutcome:
             "recorded": len(run.recorded),
             "clean": sum(1 for g in run.recorded if g.clean),
             "dirty_weeks": list(run.dirty_weeks),
+            "real_money_records": records,
         },
     )
+
+
+def _record_real_money(ctx: RunContext, state: Any, day: Any) -> int:
+    """Store the session of every real-money portfolio's record: its own,
+    its model book's and the replayed backtest's return (REQ-LEAD-GAP-1).
+    No lake is opened while no portfolio trades real money."""
+    from pathlib import Path
+
+    from stonks.core.clock import FixedClock
+    from stonks.production.live.record import (
+        BacktestReplay,
+        lake_backtest_runner,
+        real_money_portfolios,
+        record_days,
+    )
+    from stonks.production.universe import EmptyUniverseError, production_tickers
+    from stonks.registry.store import StrategyRegistry
+    from stonks.registry.versions import ModelVersionRegistry
+    from stonks.store.lake import DuckDBLake
+
+    if not real_money_portfolios(state):
+        return 0
+    registry = StrategyRegistry(
+        state=state, artifacts_dir=Path(ctx.settings.registry.artifacts_dir)
+    )
+
+    def load(s: Any) -> Any:
+        if s.version is not None:
+            return ModelVersionRegistry.on(registry).load(s.strategy_id, s.version)
+        return registry.load(s.strategy_id)
+
+    lake = DuckDBLake(ctx.settings.lake.path, read_only=True)
+    try:
+        try:
+            universe = production_tickers(lake, ctx.settings.production.universe, day)
+        except EmptyUniverseError:
+            universe = []
+        replay = BacktestReplay(load, lake_backtest_runner(lake, universe))
+        return len(record_days(state, day, replay=replay, clock=FixedClock(ctx.now)))
+    finally:
+        lake.close()
 
 
 @register_action("engine_start")

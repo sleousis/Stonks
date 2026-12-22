@@ -102,6 +102,22 @@ A **clean week** is five sessions with zero unresolved drift at every end-of-day
 - `stonks live stage show|promote|demote <portfolio> --reason "..."`, the same in the API (step-up) and on the go-live page. MCP can read stages but not promote.
 - A promote needs a gate report computed at that moment, not a cached one.
 
+### Dates on the path
+
+`stonks live stage path` and the going-live page give each gate left its earliest date, and the earliest day of the first real order (REQ-LEAD-START-1). The count is in sessions of the submit calendar, from today's progress. The paper count is the go-live check's own: the longer of 63 days and the minimum track record at the strategy's Sharpe ratio, at most 252. The dates are worked out on each read, so a restarted clean count moves them the same day.
+
+The steps Stonks cannot see (section 10) are listed with their guide. The portfolio's owner marks each one done. Each mark is a new row of `live_path_steps` with its date, and a mark opens no gate (REQ-LEAD-START-2).
+
+The gate into broker paper also fails while a followed strategy can choose an instrument the account may not buy, by the instrument rules of section 5, and names each one (REQ-LEAD-START-3).
+
+### The real-money record
+
+From the first day at `live_small`, each session stores three returns in `live_record_days`: the portfolio's own, its model book's, and a backtest of the same strategy versions that starts from the portfolio's holdings on its first live day. A missing one is stored as missing with its reason, never as zero (REQ-LEAD-GAP-1). The gate days job writes them.
+
+The move to `live_small` freezes the expectation in `live_expectations`: the strategy versions, the settings, the yearly return range, the worst drop, turnover and cost from the survival reports. Nobody can change it (REQ-LEAD-GAP-5).
+
+`stonks live record <portfolio>`, `GET /api/portfolios/{id}/live/record` and the going-live page show the three lines from the same start with the test's range, the gap in one sentence, one phrase (On track, Below what its test suggested, Too early to tell), whether the result is proof yet, the frozen expectation, and every change, deposit, manual order and halt with its date and reason. None of these restarts the record.
+
 ## 2. The IBKR broker adapter
 
 ### Why ib_async and IB Gateway

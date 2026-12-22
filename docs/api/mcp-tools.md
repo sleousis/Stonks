@@ -74,6 +74,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_live_gate_report`](#get_live_gate_report) | read | no |
 | [`get_live_margin`](#get_live_margin) | read | no |
 | [`get_live_path`](#get_live_path) | read | no |
+| [`get_live_record`](#get_live_record) | read | no |
 | [`get_live_risk`](#get_live_risk) | read | no |
 | [`get_live_rules`](#get_live_rules) | read | no |
 | [`get_live_stage`](#get_live_stage) | read | no |
@@ -740,6 +741,22 @@ Every gate left between paper and real money for a portfolio, in order
 owner's account checks, each stage gate, broker paper sessions, the
 Stop trading drill, the allocation), each with its state and the one
 action that clears it. Checked now, read only.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `portfolio_id` | string | yes |  | a portfolio id of yours (pf_...) |
+
+### `get_live_record`
+
+A portfolio's real-money record since its first day at live_small:
+per session its own return, its test book's and a replayed test's
+(a missing one with its reason), the test's range, the gap in one
+sentence, one phrase (On track, Below what its test suggested, Too
+early to tell), whether it is proof yet, the expectation frozen at
+the move to real money, and every change, deposit, manual order and
+halt with its date and reason.
 
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 

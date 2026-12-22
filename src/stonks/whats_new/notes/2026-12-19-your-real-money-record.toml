@@ -1,0 +1,10 @@
+kind = "new"
+link = "/going-live"
+
+[title]
+en = "See your real-money record next to its test"
+el = "Δείτε το ιστορικό σας με πραγματικά χρήματα δίπλα στη δοκιμή του"
+
+[body]
+en = "Going live now shows the earliest day of your first real order and the broker steps you mark done. Once real money trades, it shows how the portfolio did next to its test in one phrase, with every change, deposit and halt numbered on the chart and listed by date."
+el = "Η σελίδα για πραγματικά χρήματα δείχνει την πιο κοντινή μέρα της πρώτης σας εντολής και τα βήματα στον χρηματιστή που σημειώνετε εσείς. Μετά δείχνει πώς πήγε το χαρτοφυλάκιο δίπλα στη δοκιμή του, με κάθε αλλαγή, κατάθεση και διακοπή αριθμημένη πάνω στο γράφημα και ανά ημερομηνία."
