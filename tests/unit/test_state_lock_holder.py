@@ -4,6 +4,7 @@ progress is written at most once a second per job."""
 
 from __future__ import annotations
 
+import contextvars
 import threading
 import time
 from typing import Any
@@ -166,3 +167,61 @@ def test_progress_is_written_at_most_once_a_second_by_default(tmp_path):
         assert runner._writer.interval == 1.0
     finally:
         runner.shutdown()
+
+
+# ---- reads that agree, and one connection for many reads --------------------
+
+
+def test_a_snapshot_sees_one_state_and_never_waits_for_a_writer(tmp_path):
+    path = tmp_path / "s.sqlite"
+    with SqliteState(path) as writer, SqliteState(path) as reader:
+        writer.execute("CREATE TABLE t (x INTEGER)")
+        writer.execute("INSERT INTO t VALUES (1)")
+        count = "SELECT COUNT(*) AS n FROM t"
+        with writer.transaction():
+            started = time.monotonic()
+            with reader.snapshot():
+                assert reader.sql(count)[0]["n"] == 1
+            assert time.monotonic() - started < state_mod.BUSY_TIMEOUT_SECONDS / 2
+        with reader.snapshot():
+            assert reader.sql(count)[0]["n"] == 1
+            writer.execute("INSERT INTO t VALUES (2)")
+            assert reader.sql(count)[0]["n"] == 1
+        assert reader.sql(count)[0]["n"] == 2
+        assert not reader.con.in_transaction
+
+
+def _context(tmp_path) -> AppContext:
+    base = Settings()
+    return AppContext(
+        base.model_copy(
+            update={
+                "lake": base.lake.model_copy(update={"path": tmp_path / "lake.duckdb"}),
+                "state": base.state.model_copy(update={"path": tmp_path / "state.sqlite"}),
+            }
+        )
+    )
+
+
+def test_one_state_shares_the_connection_with_this_thread_only(tmp_path):
+    ctx = _context(tmp_path)
+    other: list[SqliteState] = []
+
+    def elsewhere() -> None:
+        with ctx.state() as state:
+            other.append(state)
+
+    with ctx.one_state():
+        with ctx.state() as first, ctx.state() as second:
+            assert first is second
+        with ctx.state() as again:  # leaving one use does not close it
+            assert again is first
+            assert again.sql("SELECT 1 AS one")[0]["one"] == 1
+        with ctx.state(durability="normal") as background:
+            assert background is not first and _sync(background) == NORMAL
+        thread = threading.Thread(target=contextvars.copy_context().run, args=(elsewhere,))
+        thread.start()
+        thread.join()
+        assert other and other[0] is not first
+    with ctx.state() as after:
+        assert after is not first

@@ -75,6 +75,34 @@ def test_a_daily_run_with_a_matching_overlap_leaves_older_bars_alone(lake):
     assert set(_adj(lake).round(6)) == {100.0}
 
 
+def test_a_batch_that_fills_a_hole_moves_the_newer_bars_too(lake):
+    """Stored: two weeks with 06-10 missing. The batch is that day and the
+    day before it, on the basis of a dividend paid after the last bar."""
+    seed_daily_bars(lake, "A.US", date(2025, 6, 2), date(2025, 6, 13), close=100.0)
+    lake.con.execute("DELETE FROM bars WHERE CAST(timestamp AS DATE) = DATE '2025-06-10'")
+    served = [_bar(d, 100.0, 98.0) for d in (date(2025, 6, 9), date(2025, 6, 10))]
+    IngestPipeline(FakeListingSource(prices={"A.US": served}), lake, clock=_clock).run_prices(
+        ["A.US"], until=date(2025, 6, 10)
+    )
+    assert set(_adj(lake).round(6)) == {98.0}
+    assert len(_adj(lake)) == 10
+
+
+def test_each_bar_follows_the_overlap_next_to_it(lake):
+    """The bars after the hole are on the new basis already, and the batch
+    shows it with a day from their side."""
+    seed_daily_bars(lake, "A.US", date(2025, 6, 2), date(2025, 6, 9), close=100.0)
+    newer = [_bar(d, 100.0, 98.0) for d in _days(date(2025, 6, 11), date(2025, 6, 13))]
+    IngestPipeline(FakeListingSource(prices={"A.US": newer}), lake, clock=_clock).run_prices(
+        ["A.US"]
+    )
+    served = [_bar(date(2025, 6, d), 100.0, 98.0) for d in (9, 10, 11)]
+    IngestPipeline(FakeListingSource(prices={"A.US": served}), lake, clock=_clock).run_prices(
+        ["A.US"]
+    )
+    assert set(_adj(lake).round(6)) == {98.0}
+
+
 def test_readjust_can_be_turned_off(lake):
     seed_daily_bars(lake, "A.US", date(2025, 6, 2), date(2025, 6, 13), close=100.0)
     IngestPipeline(_dividend_source(), lake, clock=_clock, adjustment_tolerance=None).run_prices(

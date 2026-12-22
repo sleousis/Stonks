@@ -136,6 +136,8 @@ export interface Returned {
   attachmentIds: string[];
   /** A quoted block from "Ask about this" (CHAT-CONV-18): it goes above what you typed. */
   quote?: boolean;
+  /** A follow-up chip (CHAT-CONV-17): it goes after what you typed. */
+  suggestion?: boolean;
 }
 
 interface Pending {
@@ -1010,6 +1012,18 @@ export class ChatSession {
       prev
         ? { ...prev, text: [q, prev.text].filter(Boolean).join('\n\n') }
         : { text: q, attachmentIds: [], quote: true },
+    );
+  }
+
+  /** A follow-up chip (CHAT-CONV-17): its text goes in the composer and is never sent. */
+  suggest(text: string): void {
+    const clean = text.trim();
+    if (!clean) return;
+    const prev = this.returned();
+    this.returned.set(
+      prev
+        ? { ...prev, text: [prev.text, clean].filter(Boolean).join('\n\n') }
+        : { text: clean, attachmentIds: [], suggestion: true },
     );
   }
 
