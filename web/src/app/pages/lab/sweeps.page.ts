@@ -17,7 +17,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { JobsService } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
-import { t } from '../../core/i18n/translate';
+import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { SweepResult } from '../../shared/lab-results/sweep-result';
 import { GuardedSection } from '../../shared/ui/guarded-section';
@@ -29,6 +29,7 @@ import { strategyTitle } from './lab-requests';
 import { LabNav } from './lab-nav';
 import { LabLockboxState } from './lockbox-state.service';
 import { SweepFormView } from './sweep-form';
+import { PermissionNote } from '../../shared/ui/permission-note';
 
 /**
  * Sweep: every catalogued strategy (or a few) through the lab on one
@@ -38,6 +39,7 @@ import { SweepFormView } from './sweep-form';
   selector: 'app-sweeps-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    PermissionNote,
     GuardedSection,
     TranslatePipe,
     PageHeader,
@@ -110,6 +112,7 @@ import { SweepFormView } from './sweep-form';
                 {{ cancelling() ? ('Cancelling…' | t) : ('Cancel sweep' | t) }}
               </button>
             }
+            <app-permission-note permission="lab.run" [action]="cancelAction" />
             @if (run.error(); as err) {
               <app-error-state
                 [title]="'Could not load the sweep result' | t"
@@ -156,6 +159,7 @@ export class SweepsPage {
   private readonly session = inject(SessionService);
   private readonly lockbox = inject(LabLockboxState);
 
+  protected readonly cancelAction = msg('Cancel sweep');
   protected readonly canRun = computed(() => this.session.can('lab.run'));
   protected readonly classes = resource({ loader: () => this.system.strategyClasses() });
   /** Strategy id to its plain name, for the result rows. */

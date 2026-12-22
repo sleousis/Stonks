@@ -286,6 +286,12 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
       'Scheduled runs start on time. A late one usually means the computer slept or the app was down.',
     ),
   },
+  outside_watch: {
+    title: msg('Outside check'),
+    meaning: msg(
+      'Another service watches this computer from outside and tells you when it goes silent. Without it nobody notices when the computer is off.',
+    ),
+  },
   access_rates: {
     title: msg('Sign-ups and failed sign-ins'),
     meaning: msg(
@@ -308,6 +314,18 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
     title: msg('Automatic updates'),
     meaning: msg(
       'Whether automatic updates of the app work: none failed, waited too long or went silent.',
+    ),
+  },
+  mail_domain: {
+    title: msg('Mail address setup'),
+    meaning: msg(
+      'Whether the domain that account emails come from is set up so mail providers trust it (SPF, DKIM and DMARC).',
+    ),
+  },
+  power: {
+    title: msg('Power'),
+    meaning: msg(
+      'Whether the computer runs on mains power, and has a battery or UPS for a power cut.',
     ),
   },
   notification_backlog: {

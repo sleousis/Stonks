@@ -24,7 +24,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import ConfigurationError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobParked, JobRunner
+from stonks.app.reasons import PersonReason, person_reason
 from stonks.app.universes import LAKE_WRITE_LANE
+from stonks.auth.principal import Principal
 from stonks.config import Settings
 from stonks.core.progress import step
 from stonks.ingest.sources.base import DataSource
@@ -44,6 +46,12 @@ class BackfillTopupRequest(BaseModel):
     exchanges: list[str] | None = None
     #: Stop after this many API calls in this run.
     max_calls: int | None = Field(default=None, ge=1)
+
+
+class BackfillTopupStart(BackfillTopupRequest):
+    """``POST /api/ingest/backfill/topup``: what to top up, and why."""
+
+    reason: PersonReason = None
 
 
 class BackfillTopupView(BaseModel):
@@ -230,6 +238,23 @@ class BackfillTopupService:
         return self._runner.submit(
             BACKFILL_TOPUP_JOB, request.model_dump(mode="json"), owner_id=owner_id
         )
+
+    def submit_as(self, body: BackfillTopupStart, principal: Principal) -> Job:
+        """Queue it for ``principal``, with one audit row. A person says why
+        (REQ-QUAL-LIFT-2)."""
+        from stonks.accounts.audit import AuditLog
+
+        reason = person_reason(principal, body.reason)
+        request = BackfillTopupRequest.model_validate(body.model_dump(exclude={"reason"}))
+        job = self.submit(request, owner_id=principal.user_id)
+        details = request.model_dump(mode="json", exclude_none=True)
+        if reason:
+            details["reason"] = reason
+        with self._ctx.state() as state:
+            AuditLog(state).record(
+                principal.actor, "backfill.topup", "job", job.id, details=details
+            )
+        return job
 
     def run(
         self, request: BackfillTopupRequest, progress: JobContext | None = None

@@ -49,6 +49,7 @@ from stonks.production.rules.short_caps import ShortCapsSettings
 from stonks.production.rules.short_option_guard import ShortOptionGuardSettings
 from stonks.production.rules.squeeze_guard import SqueezeGuardSettings
 from stonks.production.rules.style_exposure import StyleExposureSettings, union_styles
+from stonks.production.rules.tradable_scope import TradableScopeSettings, both_allow
 
 __all__ = [
     "AccountRulesSettings",
@@ -86,6 +87,7 @@ __all__ = [
     "StopCooldownSettings",
     "StopGuardSettings",
     "StyleExposureSettings",
+    "TradableScopeSettings",
     "merge_schedules",
     "tighter_rule_settings",
 ]
@@ -142,6 +144,9 @@ class RuleSettings(BaseModel):
     # Limits a person sets on their own manual orders (roadmap 23.4), off
     # by default.
     manual_discipline: ManualDisciplineSettings = ManualDisciplineSettings()
+    # What a book may trade, by asset class and market (REQ-EXEC-MAN-16),
+    # everything by default.
+    tradable_scope: TradableScopeSettings = TradableScopeSettings()
 
 
 def _min_optional(a: float | None, b: float | None) -> float | None:
@@ -336,6 +341,7 @@ MERGE_RULES: dict[str, dict[str, Callable[[Any, Any], Any]]] = {
         "max_entries_per_day": _min_optional,
         "max_daily_loss": _min_optional,
     },
+    "tradable_scope": {"asset_classes": both_allow, "markets": both_allow},
 }
 
 

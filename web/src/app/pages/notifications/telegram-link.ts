@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
@@ -29,8 +30,17 @@ export function botLink(username: string | null | undefined): string | null {
 }
 
 /**
+ * The bot's link with the code in it: Telegram opens the chat with a Start
+ * button that sends `/start CODE`, so nobody copies or types the code.
+ */
+export function startLink(bot: string | null, code: string | null | undefined): string | null {
+  return bot && code ? `${bot}?start=${encodeURIComponent(code)}` : null;
+}
+
+/**
  * Alert settings, Telegram: whether your chat is linked, a one-time code to link
- * it (shown once, sent to the bot as `/link CODE`), and unlinking. A linked
+ * it (shown once; one tap opens the bot with it, or it goes to the bot as
+ * `/link CODE`), and unlinking. Coming back from Telegram reads the link again. A linked
  * chat gets your notifications and can ask the bot for status, positions and
  * signals, and stop trading.
  */
@@ -118,23 +128,34 @@ export function botLink(username: string | null | undefined): string | null {
                     | t: { time: time(c.expires_at) }
                 "
               />
-              <ol class="steps">
-                <li>
-                  @if (bot(); as href) {
-                    {{ 'Open' | t }}
-                    <a [href]="href" target="_blank" rel="noopener noreferrer">{{
-                      '@' + botName()
-                    }}</a>
-                    {{ 'in Telegram.' | t }}
-                  } @else {
-                    {{ "Ask your admin for the bot's name." | t }}
-                  }
-                </li>
-                <li>{{ 'Send the message above in a private chat.' | t }}</li>
-                <li>{{ 'Come back and check the link.' | t }}</li>
-              </ol>
+              @if (start(); as href) {
+                <a
+                  class="btn btn-primary open-bot"
+                  [href]="href"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >{{ 'Open Telegram' | t }}</a
+                >
+                <p class="hint">
+                  {{
+                    'Tap Start in the chat with {bot}, then come back here. Telegram on another device? Send it the message above.'
+                      | t: { bot: '@' + botName() }
+                  }}
+                </p>
+              } @else {
+                <ol class="steps">
+                  <li>{{ "Ask your admin for the bot's name." | t }}</li>
+                  <li>{{ 'Send the message above in a private chat.' | t }}</li>
+                  <li>{{ 'Come back and check the link.' | t }}</li>
+                </ol>
+              }
               <div class="actions">
-                <button type="button" class="btn btn-primary" (click)="checkLink()">
+                <button
+                  type="button"
+                  class="btn"
+                  [class.btn-primary]="!start()"
+                  (click)="checkLink()"
+                >
                   {{ 'Check the link' | t }}
                 </button>
                 <button type="button" class="btn" [disabled]="busy()" (click)="makeCode()">
@@ -190,6 +211,10 @@ export function botLink(username: string | null | undefined): string | null {
       padding-left: var(--space-5);
       font-size: var(--text-sm);
     }
+    .open-bot {
+      justify-self: start;
+      min-height: var(--touch-min);
+    }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -218,7 +243,7 @@ export class TelegramLink {
     const fromLink = this.link.hasValue() ? this.link.value().bot_username : null;
     return (fromCode ?? fromLink ?? '').replace(/^@/, '');
   });
-  protected readonly bot = computed(() => botLink(this.botName()));
+  protected readonly start = computed(() => startLink(botLink(this.botName()), this.code()?.code));
 
   constructor() {
     let before: boolean | null = null;
@@ -228,6 +253,22 @@ export class TelegramLink {
       if (now && before === false) this.linked.emit();
       before = now;
     });
+    // Back from Telegram (another app on a phone, another window on a
+    // computer): see whether the chat got linked, without asking for a tap.
+    const back = () => {
+      if (document.visibilityState === 'visible' && this.waiting()) this.link.reload();
+    };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('focus', back);
+    inject(DestroyRef).onDestroy(() => {
+      document.removeEventListener('visibilitychange', back);
+      window.removeEventListener('focus', back);
+    });
+  }
+
+  /** A code is out and the chat is not linked yet. */
+  private waiting(): boolean {
+    return !!this.code() && this.link.hasValue() && !this.link.value().linked;
   }
 
   protected day(v: string): string {

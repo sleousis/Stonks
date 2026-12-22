@@ -9,7 +9,9 @@ strategy class, who, why, the window and the job (plus an ``audit_log``
 row). The validation window inside a run is unchanged: it stays the
 tuning holdout.
 
-Backtests are not lab runs and are not refused.
+Backtests are not lab runs and are not refused here. Backtests and lab runs
+of a rule strategy stop at its practice end (:mod:`stonks.app.fair_tests`),
+which is never later than the day before this lockbox.
 """
 
 from __future__ import annotations

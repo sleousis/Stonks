@@ -213,7 +213,12 @@ class FxFunding(AccountRule):
             allowed = min(qty, max(most, 0.0))
         if allowed <= EPS:
             return self.verdict(
-                view, "drop", 0.0, f"{base} cash cannot pay a conversion to {view.currency}"
+                view,
+                "drop",
+                0.0,
+                f"{base} cash cannot pay a conversion to {view.currency}",
+                limit=max(allowed, 0.0),
+                observed=qty,
             )
         plan = plan_conversion(
             allowed * view.price - held,
@@ -224,5 +229,12 @@ class FxFunding(AccountRule):
         )
         note = conversion_note(plan)
         if allowed < qty - EPS:
-            return self.verdict(view, "clip", allowed, f"{base} cash covers only this much; {note}")
+            return self.verdict(
+                view,
+                "clip",
+                allowed,
+                f"{base} cash covers only this much; {note}",
+                limit=allowed,
+                observed=qty,
+            )
         return self.verdict(view, "note", qty, note)

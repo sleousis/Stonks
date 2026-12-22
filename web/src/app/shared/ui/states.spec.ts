@@ -1,7 +1,8 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
-import { ApiError } from '../../core/http/api-error';
+import { ApiError, toApiError } from '../../core/http/api-error';
 import { LoadRetryService } from '../../core/http/load-watch';
 import { StaleReasonService } from '../../core/status/stale-reason.service';
 import { AsOf, EmptyState, ErrorState, LoadingState, PartialNote } from './states';
@@ -217,5 +218,27 @@ describe('PartialNote (REQ-UX-PAGE-10)', () => {
     (fixture.nativeElement as HTMLElement).querySelector('button')!.click();
     expect(retried).toBe(1);
     expect((render([], 5).nativeElement as HTMLElement).textContent?.trim()).toBe('');
+  });
+});
+
+describe('ErrorState for one linked item (REQ-UX-NAV-13)', () => {
+  function text(status: number, item: boolean): string {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(ErrorState);
+    fixture.componentRef.setInput('error', toApiError({ detail: 'why' }, { status }));
+    fixture.componentRef.setInput('item', item);
+    fixture.detectChanges();
+    return (fixture.nativeElement as HTMLElement).textContent!;
+  }
+
+  it.each([403, 404])('says the same No access for %i', (status) => {
+    expect(text(status, true)).toContain('No access');
+    expect(text(status, true)).not.toContain('Try again');
+  });
+
+  it('keeps the error for a failed read and for a list', () => {
+    expect(text(500, true)).toContain('Try again');
+    expect(text(404, false)).toContain('Try again');
   });
 });

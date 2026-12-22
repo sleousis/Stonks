@@ -32,13 +32,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date, timedelta
+from itertools import takewhile
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.core.types import Order
 from stonks.production.live.trades import ClosedTrade
-from stonks.production.rules import RiskAdjustment, RiskContext, RiskRule, register_rule
+from stonks.production.rules import Breach, RiskAdjustment, RiskContext, RiskRule, register_rule
 from stonks.production.rules._common import adjustment, is_opening_order, settings_of
 from stonks.production.rules._shorts import decision_day
 
@@ -116,7 +117,7 @@ class _Protection(RiskRule):
 
     def blocked(
         self, order: Order, trades: list[ClosedTrade], settings: Any, ctx: RiskContext
-    ) -> str | None:
+    ) -> Breach | None:
         raise NotImplementedError
 
     def apply(
@@ -128,13 +129,22 @@ class _Protection(RiskRule):
         kept: list[Order] = []
         adjustments: list[RiskAdjustment] = []
         for order in orders:
-            reason = None
+            breach = None
             if is_opening_order(order, ctx):
-                reason = self.blocked(order, _trades_for(order, ctx), settings, ctx)
-            if reason is None:
+                breach = self.blocked(order, _trades_for(order, ctx), settings, ctx)
+            if breach is None:
                 kept.append(order)
             else:
-                adjustments.append(adjustment(order, self.name, 0.0, reason))
+                adjustments.append(
+                    adjustment(
+                        order,
+                        self.name,
+                        0.0,
+                        breach.reason,
+                        limit=breach.limit,
+                        observed=breach.observed,
+                    )
+                )
         return kept, adjustments
 
 
@@ -148,9 +158,10 @@ class StopCooldown(_Protection):
         trades: list[ClosedTrade],
         settings: StopCooldownSettings,
         ctx: RiskContext,
-    ) -> str | None:
+    ) -> Breach | None:
         assert settings.cooldown_days is not None
-        since = decision_day(ctx) - timedelta(days=settings.cooldown_days)
+        today = decision_day(ctx)
+        since = today - timedelta(days=settings.cooldown_days)
         losses = _counts_losses(settings.count_losses, ctx)
         stops = [
             t
@@ -160,8 +171,10 @@ class StopCooldown(_Protection):
         if not stops:
             return None
         last = max(t.exit_day for t in stops)
-        return (
-            f"cooling down after a stop-out on {last.isoformat()} ({settings.cooldown_days} days)"
+        return Breach(
+            f"cooling down after a stop-out on {last.isoformat()} ({settings.cooldown_days} days)",
+            limit=float(settings.cooldown_days),
+            observed=float((today - last).days),
         )
 
 
@@ -171,7 +184,7 @@ class StopGuard(_Protection):
 
     def blocked(
         self, order: Order, trades: list[ClosedTrade], settings: StopGuardSettings, ctx: RiskContext
-    ) -> str | None:
+    ) -> Breach | None:
         assert settings.max_stops is not None
         since = decision_day(ctx) - timedelta(days=settings.window_days)
         losses = _counts_losses(settings.count_losses, ctx)
@@ -179,9 +192,11 @@ class StopGuard(_Protection):
         if count < settings.max_stops:
             return None
         who = order.strategy_id if order.strategy_id not in _WHOLE_BOOK else "the book"
-        return (
+        return Breach(
             f"{who} paused: {count} stop-outs in {settings.window_days} days "
-            f"(limit {settings.max_stops})"
+            f"(limit {settings.max_stops})",
+            limit=float(settings.max_stops),
+            observed=float(count),
         )
 
 
@@ -195,7 +210,7 @@ class LosingLock(_Protection):
         trades: list[ClosedTrade],
         settings: LosingLockSettings,
         ctx: RiskContext,
-    ) -> str | None:
+    ) -> Breach | None:
         mine = sorted((t for t in trades if t.ticker == order.ticker), key=lambda t: t.exit_day)
         today = decision_day(ctx)
         n = settings.max_consecutive_losses
@@ -204,18 +219,25 @@ class LosingLock(_Protection):
             if len(recent) == n and all(t.loss for t in recent):
                 last = recent[-1].exit_day
                 if today - last <= timedelta(days=settings.lock_days):
-                    return (
+                    return Breach(
                         f"{order.ticker} locked: its last {n} trades lost"
-                        f" (until {settings.lock_days} days after {last.isoformat()})"
+                        f" (until {settings.lock_days} days after {last.isoformat()})",
+                        limit=float(n),
+                        observed=float(_losing_streak(mine)),
                     )
         if settings.max_loss_pct is not None:
             return _loss_breaker(order, mine, settings, today)
         return None
 
 
+def _losing_streak(trades: list[ClosedTrade]) -> int:
+    """How many of the latest trades (oldest first) lost in a row."""
+    return sum(1 for _ in takewhile(lambda t: t.loss, reversed(trades)))
+
+
 def _loss_breaker(
     order: Order, trades: list[ClosedTrade], settings: LosingLockSettings, today: date
-) -> str | None:
+) -> Breach | None:
     """The per-ticker loss breaker: realised P&L over the entry notional of
     the trades closed in the window (``trades`` oldest first)."""
     limit = settings.max_loss_pct
@@ -231,8 +253,10 @@ def _loss_breaker(
     last = window[-1].exit_day
     if today - last > timedelta(days=settings.lock_days):
         return None
-    return (
+    return Breach(
         f"{order.ticker} locked: realised loss {lost:.1%} of notional in"
         f" {settings.loss_window_days} days (limit {limit:.1%}, until"
-        f" {settings.lock_days} days after {last.isoformat()})"
+        f" {settings.lock_days} days after {last.isoformat()})",
+        limit=limit,
+        observed=lost,
     )

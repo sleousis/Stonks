@@ -714,7 +714,7 @@ def _diff(
     portfolios on the same account (a shared gateway). What their ledgers
     hold and their working orders are theirs, never this portfolio's drift
     or external holdings."""
-    held = _without_siblings(state, broker.fetch_portfolio().positions, siblings, actions)
+    held = without_siblings(state, broker.fetch_portfolio().positions, siblings, actions)
     owned = owned_positions(state, portfolio_id, actions)
     items, external_positions = position_drift(owned, held, allow_manual=allow_manual)
     external: dict[str, Any] = {"positions": external_positions, "orders": []}
@@ -750,7 +750,7 @@ def _served(broker: Broker) -> tuple[str, ...]:
     return ()
 
 
-def _without_siblings(
+def without_siblings(
     state: SqliteState,
     held: Mapping[str, float],
     siblings: Sequence[str],

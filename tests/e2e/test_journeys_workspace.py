@@ -16,7 +16,6 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.e2e.conftest import Visit
-from tests.e2e.stack import ACTIVE_IDS
 from tests.e2e.test_journeys import enrol
 from tests.e2e.ticker_field import add_tickers, ticker_field
 
@@ -41,10 +40,8 @@ def test_a_new_trader_walks_the_first_run_guide(browse, stack, viewport):
     v.check_page("welcome")
 
     # Follow an approved strategy for signals.
-    sid = ACTIVE_IDS["AAA.US"]
-    step.get_by_label("Strategy").select_option(sid)
     step.get_by_label("Alerts only").check()
-    step.get_by_role("button", name="Follow", exact=True).click()
+    step.locator(".follow-list button").first.click()
     expect(page.locator(".step.open")).to_contain_text("Turn on alerts")
 
     # Skip alerts: the steps that matter are handled, the optional ones wait.

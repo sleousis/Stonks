@@ -18,10 +18,14 @@ import duckdb
 import pytest
 
 import tests.integration.test_tick_modes as modes
-from stonks.accounts import PortfolioRepository, Scope
+from stonks.accounts import Mode, PortfolioRepository, Scope
 from stonks.accounts.portfolios import ArchiveRefused
+from stonks.core.protocols import SurvivalReport
+from stonks.core.types import Order
 from stonks.production import tick as tick_mod
+from stonks.production.demotions import demoted_in_portfolio, demoted_strategies
 from stonks.production.prices_job import prices_job_note
+from stonks.production.strategy_stops import gate_stopped
 from stonks.production.tick import NOTHING_TO_TRADE, load_tick_plan, run_tick
 from stonks.production.tick_deadline import TickTimeoutError
 from stonks.production.tick_lock import TickRunningError, tick_lock
@@ -138,9 +142,67 @@ def _tick(world, as_of):
     return run_tick(world.state, world.lake, world.registry, modes.SETTINGS, as_of=as_of, plan=plan)
 
 
+def _side(world, side):
+    return [o for o in world.orders(world.sim) if o["side"] == side]
+
+
+def test_a_strategy_moved_back_on_trial_opens_nothing_but_its_exits_go_on(world):
+    """REQ-EXEC-X-11, REQ-PORT-CC-9: the follow ran on paper while the
+    strategy was approved, so it opens nothing from the next run."""
+    world.registry.set_status("bh_up", "shadow", actor="service:system", reason="quit rule")
+    result = _tick(world, modes.DAY1)
+    assert world.orders(world.sim) == []
+    assert result.status != "error"
+    [held] = world.state.sql(
+        "SELECT outcome, step, detail_json FROM trade_decisions WHERE portfolio_id = ? AND ticker = ?",
+        [world.sim, "UP.US"],
+    )
+    assert "strategy_demoted" in str(dict(held))
+
+
+def test_the_gate_keeps_the_exits_of_a_strategy_moved_back_on_trial():
+    buy = Order(client_id="b", ticker="UP.US", side="buy", quantity=1.0, strategy_id="s")
+    sell = Order(client_id="s", ticker="OLD.US", side="sell", quantity=1.0, strategy_id="s")
+    other = Order(client_id="o", ticker="UP.US", side="buy", quantity=1.0, strategy_id="t")
+    assert gate_stopped([buy, sell, other], {"s"}) == ([sell, other], [buy])
+
+
+def test_a_strategy_never_approved_is_a_paper_trial_and_trades(world):
+    # the starter set and fresh lab results: never active, so never demoted
+    world.registry.register(
+        BuyAndHold({"ticker": "UP.US", "allocation": 0.4}),
+        reports=[SurvivalReport(test_id="oos", passed=True, metrics={})],
+        strategy_id="trial",
+    )
+    world.subs.disable(world.alice, world.alice_paper, reason="swap")
+    world.subs.subscribe(world.alice, strategy_id="trial", mode=Mode.PAPER, portfolio_id=world.sim)
+    _tick(world, modes.DAY1)
+    [order] = _side(world, "buy")
+    assert order["strategy_id"] == "trial"
+
+
+def test_a_paper_follow_started_again_after_the_move_is_a_new_trial(world):
+    world.registry.set_status("bh_up", "shadow", actor="t", reason="quit rule")
+    world.state.execute("UPDATE subscriptions SET created_at = '2020-01-01T00:00:00+00:00'")
+    assert demoted_strategies(world.state, [world.alice_paper]) == {"bh_up"}
+    assert demoted_in_portfolio(world.state, world.sim) == {"bh_up"}
+    world.state.execute(
+        "UPDATE subscriptions SET paper_since = '2999-01-01T00:00:00+00:00' WHERE id = ?",
+        [world.alice_paper],
+    )
+    assert demoted_strategies(world.state, [world.alice_paper]) == set()
+    _tick(world, modes.DAY1)
+    assert len(_side(world, "buy")) == 1
+
+
+def test_an_approved_again_strategy_trades_in_the_old_paper_follow(world):
+    world.registry.set_status("bh_up", "shadow", actor="t", reason="quit rule")
+    why = "the quit rule fired on a data error, now fixed"
+    world.registry.set_status("bh_up", "active", actor="t", reason=why, override=True)
+    assert demoted_strategies(world.state, [world.alice_paper]) == set()
+
+
 def test_a_retired_strategy_opens_nothing_in_a_paper_book(world):
-    # a paper follow of a shadow strategy is a paper trial and still trades
-    # (the starter set); a retired one opens nothing anywhere
     world.registry.set_status("bh_up", "retired", actor="t", reason="moved off active")
     _tick(world, modes.DAY1)
     buys = [o for o in world.orders(world.sim) if o["side"] == "buy"]

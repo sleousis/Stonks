@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "Use the assistant chat from the keyboard"
+el = "Χρησιμοποιήστε τη συνομιλία με τον βοηθό από το πληκτρολόγιο"
+
+[body]
+en = "F6 now jumps between your chat list, the conversation and the message box. On a message you reached with Alt and the arrow keys, Enter takes you to its buttons, such as Copy. Ctrl+Shift+C copies only the words of the last answer."
+el = "Το F6 σας πηγαίνει πλέον από τη λίστα συνομιλιών στη συζήτηση και στο πλαίσιο μηνύματος. Σε ένα μήνυμα όπου φτάσατε με το Alt και τα βέλη, το Enter σας πηγαίνει στα κουμπιά του, όπως η Αντιγραφή. Το Ctrl+Shift+C αντιγράφει μόνο το κείμενο της τελευταίας απάντησης."
