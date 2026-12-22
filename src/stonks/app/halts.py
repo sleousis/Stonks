@@ -743,8 +743,34 @@ class HaltService:
                         details={"strategy_id": request.strategy_id, "reason": request.reason},
                         ip=ip,
                     )
+                self._stop_strategy_parents(state, portfolio_id, request.strategy_id)
                 out.append(self._stop_view(state, stop))
             return out
+
+    def _stop_strategy_parents(
+        self, state: SqliteState, portfolio_id: str, strategy_id: str
+    ) -> None:
+        """Stop the strategy's sliced parents in the portfolio at once, so
+        no further opening slice goes out. Never raises: the stop stands,
+        and the ``algo_slices`` job stops them on its next pass anyway."""
+        from stonks.execution.brokers.base import close_broker
+        from stonks.production.algo_slices import stop_strategy_parents
+
+        broker: object | None = None
+        try:
+            try:
+                broker = self._brokers(portfolio_id)
+            except Exception as exc:
+                _log.error(
+                    "strategy_stop.broker_unavailable", portfolio_id=portfolio_id, error=str(exc)
+                )
+            stop_strategy_parents(state, broker, portfolio_id, strategy_id)
+        except Exception as exc:
+            _log.error(
+                "strategy_stop.stop_parents_failed", portfolio_id=portfolio_id, error=str(exc)
+            )
+        finally:
+            close_broker(broker)
 
     def strategy_stops(self, who: Who, *, include_cleared: bool = False) -> list[StrategyStopView]:
         """The caller's strategy stops, newest first (a service sees all)."""
