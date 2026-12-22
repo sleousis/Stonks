@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, File, Form, Header, Query, Request, Response, UploadFile
+from fastapi import APIRouter, File, Form, Header, Path, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
@@ -33,6 +33,9 @@ from stonks.app.assistant_views import (
     BtwView,
     CaseDetailView,
     CaseView,
+    ChatShareCreate,
+    ChatShareCreated,
+    ChatShareView,
     ConversationCreate,
     ConversationDetailView,
     ConversationUpdate,
@@ -59,6 +62,7 @@ from stonks.app.assistant_views import (
     SearchPage,
     SeenSet,
     SendResult,
+    SharedChatView,
     SkillImport,
     SkillVersionView,
     SkillView,
@@ -288,6 +292,68 @@ async def purge_conversation(
     not in Recently deleted gets 409 ``not_deleted``."""
     services.assistant_chat.purge_now(principal, conversation_id)
     return Response(status_code=204)
+
+
+@router.post(
+    "/conversations/{conversation_id}/share",
+    response_model=ChatShareCreated,
+    status_code=201,
+    operation_id="shareAssistantConversation",
+    dependencies=READ,
+)
+async def share_conversation(
+    conversation_id: str, body: ChatShareCreate, services: ServicesDep, principal: PrincipalDep
+) -> ChatShareCreated:
+    """A read-only link to this chat as it is now (CHAT-LIST-9). It opens for
+    anyone signed in to this Stonks, with account numbers and IBANs masked
+    and tool data hidden unless ``showToolData``. An earlier link of the chat
+    stops working. The token is in this answer only. An empty chat gets 409
+    ``empty_chat``."""
+    return services.assistant_chat.share(principal, conversation_id, body)
+
+
+@router.get(
+    "/conversations/{conversation_id}/share",
+    response_model=ChatShareView | None,
+    operation_id="getAssistantConversationShare",
+    dependencies=READ,
+)
+async def conversation_share(
+    conversation_id: str, services: ServicesDep, principal: PrincipalDep
+) -> ChatShareView | None:
+    """This chat's working share link, without its token, or null."""
+    return services.assistant_chat.share_state(principal, conversation_id)
+
+
+@router.delete(
+    "/conversations/{conversation_id}/share",
+    status_code=204,
+    response_class=Response,
+    operation_id="unshareAssistantConversation",
+    dependencies=READ,
+)
+async def unshare_conversation(
+    conversation_id: str, services: ServicesDep, principal: PrincipalDep
+) -> Response:
+    """Stop sharing: the chat's link stops working at once."""
+    services.assistant_chat.unshare(principal, conversation_id)
+    return Response(status_code=204)
+
+
+@router.get(
+    "/shared/{token}",
+    response_model=SharedChatView,
+    operation_id="getSharedAssistantChat",
+    dependencies=READ,
+)
+async def shared_chat(
+    token: Annotated[str, Path(min_length=8, max_length=64)],
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> SharedChatView:
+    """A chat someone shared with a link, read only, as it was when they
+    made the link. A wrong or closed link answers 404."""
+    return services.assistant_chat.shared(principal, token)
 
 
 @router.put(

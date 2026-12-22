@@ -188,7 +188,8 @@ covers you. The chat counts as seen while it is open in a visible tab.
 ## Your data
 
 - Chats, skills, attachments and your instructions are yours. Other people,
-  admins included, never see them, unless you share an answer for review.
+  admins included, never see them, unless you share an answer for review
+  or make a share link.
 - Delete moves a chat to Recently deleted for 7 days, then the daily purge
   removes it with its files. Delete forever now, in Recently deleted,
   removes it at once. Chats older than the retention (180 days, or
@@ -200,6 +201,12 @@ covers you. The chat counts as seen while it is open in a visible tab.
   report says how many there were.
 - Export gives one chat as Markdown or JSON, or everything as a zip.
   Account-like numbers and IBANs keep only their last four characters.
+- Share a read-only link (This chat, then Share a read-only link) lets
+  people signed in to the same Stonks, any role, read one chat. The link
+  shows the chat as it was when you made it, masked like an export. Tool
+  names show, but what the tools were asked and returned shows only when
+  you switch on Include tool details. The link is shown once. A new link
+  stops the old one, and so do Stop sharing and deleting the chat.
 - Chat text never reaches the logs.
 
 ## When the model runs elsewhere

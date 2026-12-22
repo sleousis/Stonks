@@ -88,6 +88,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | DELETE | `/api/assistant/conversations/{conversation_id}/queue/{item_id}/hold` | Release Queue Item | `data.read` |  |  |
 | POST | `/api/assistant/conversations/{conversation_id}/restore` | Restore Conversation | `data.read` |  | [ConversationView](#conversationview) |
 | PUT | `/api/assistant/conversations/{conversation_id}/seen` | Mark Seen | `data.read` | [SeenSet](#seenset) |  |
+| GET | `/api/assistant/conversations/{conversation_id}/share` | Conversation Share | `data.read` |  | [ChatShareView](#chatshareview) \| null |
+| POST | `/api/assistant/conversations/{conversation_id}/share` | Share Conversation | `data.read` | [ChatShareCreate](#chatsharecreate) | [ChatShareCreated](#chatsharecreated) |
+| DELETE | `/api/assistant/conversations/{conversation_id}/share` | Unshare Conversation | `data.read` |  |  |
 | GET | `/api/assistant/conversations/{conversation_id}/suggested-orders` | Suggested Order Statuses | `data.read` |  | list[[SuggestedOrderStatusView](#suggestedorderstatusview)] |
 | POST | `/api/assistant/conversations/{conversation_id}/summarize` | Summarize | `data.read` | [SummarizeRequest](#summarizerequest) \| null |  |
 | GET | `/api/assistant/conversations/{conversation_id}/turns` | List Turns | sign-in |  | [Page_TurnView_](#page_turnview_) |
@@ -115,6 +118,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/assistant/research` | Start Research | `lab.run` | [ResearchStart](#researchstart) | [Job](#job) |
 | GET | `/api/assistant/research/{session_id}` | Get Research | sign-in |  | [ResearchSessionDetailView](#researchsessiondetailview) |
 | GET | `/api/assistant/search` | Search Messages | sign-in |  | [SearchPage](#searchpage) |
+| GET | `/api/assistant/shared/{token}` | Shared Chat | `data.read` |  | [SharedChatView](#sharedchatview) |
 | GET | `/api/assistant/skills` | List Skills | sign-in |  | list[[SkillView](#skillview)] |
 | POST | `/api/assistant/skills` | Create Skill | `data.read` | [SkillWrite](#skillwrite) | [SkillView](#skillview) |
 | POST | `/api/assistant/skills/import` | Import Skill | `data.read` | [SkillImport](#skillimport) | [SkillView](#skillview) |
@@ -2613,6 +2617,34 @@ A shared answer for review: the frozen path with personal data scrubbed, the mod
 | `signals` | list[[ChartSignalView](#chartsignalview)] | yes |  |
 | `ticker` | string | yes |  |
 | `truncated` | boolean | yes |  |
+
+### ChatShareCreate
+
+Make a read-only link to one chat (CHAT-LIST-9).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `showToolData` | boolean | no | Include tool arguments and results, masked. Tool names show either way. |
+
+### ChatShareCreated
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `createdAt` | date-time | yes |  |
+| `messages` | integer | yes | Messages the link shows. |
+| `path` | string | yes | The console path that opens the link. |
+| `showToolData` | boolean | yes |  |
+| `token` | string | yes |  |
+
+### ChatShareView
+
+The chat's share link, without its token: the token is shown once.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `createdAt` | date-time | yes |  |
+| `messages` | integer | yes | Messages the link shows. |
+| `showToolData` | boolean | yes |  |
 
 ### ChoiceOption
 
@@ -10669,6 +10701,34 @@ How one shadow strategy was evaluated during the tick.
 | `strategy_id` | string | yes |  |
 | `strategy_name` | string \| null | no | The strategy's plain title (a starter's), or null: the console names it from the id. |
 | `total_value` | number \| null | yes |  |
+
+### SharedChatView
+
+A shared chat as it was when the link was made, read only.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `messages` | list[[SharedMessageView](#sharedmessageview)] | yes |  |
+| `sharedAt` | date-time | yes |  |
+| `showToolData` | boolean | yes |  |
+| `title` | string | yes |  |
+
+### SharedMessageView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `content` | string | yes |  |
+| `createdAt` | date-time | yes |  |
+| `role` | "user" \| "assistant" \| "tool" | yes |  |
+| `toolCalls` | list[[SharedToolCallView](#sharedtoolcallview)] | no |  |
+| `toolName` | string \| null | no |  |
+
+### SharedToolCallView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `arguments` | object \| null | no | Masked arguments, or null when tool data is hidden. |
+| `name` | string | yes |  |
 
 ### ShortCapsSettings
 
