@@ -76,6 +76,35 @@ def test_no_wash_sale_is_worked_out_on_an_unknown_cost():
     assert d.wash_sale_disallowed == 0.0
 
 
+def test_an_opening_holding_is_no_replacement_purchase():
+    """A loss sold days before the export: its day is no buy, so no wash
+    sale takes the loss away."""
+    fills = [
+        fill(2, "buy", 50, 10.0, "2024-12-02"),
+        fill(3, "sell", 50, 6.0, "2025-01-05"),
+        BASELINE,
+    ]
+    [d] = realized_disposals(fills, US)
+    assert d.cost_known and d.wash_sale_disallowed == 0.0
+    assert d.gain == pytest.approx(-200)
+    [lot] = open_lots(fills, date(2025, 12, 31), US)
+    assert lot.wash_sale_adjustment == 0.0
+
+
+@pytest.mark.parametrize("sold", ["2025-01-05", "2025-01-10"], ids=["days_before", "same_day"])
+def test_the_uk_day_rules_never_match_an_opening_holding(sold):
+    """The export's day is no purchase: a sale the pool explains keeps its
+    cost."""
+    fills = [
+        fill(2, "buy", 50, 10.0, "2024-12-02"),
+        fill(3, "sell", 50, 16.0, sold),
+        fill(9, "buy", 100, 0.0, "2025-01-10", known=False),
+    ]
+    [d] = realized_disposals(fills, UK)
+    assert d.matching == "section_104" and d.cost_known
+    assert d.gain == pytest.approx(300)
+
+
 def test_files_leave_the_cost_and_gain_empty_and_say_why():
     fills = [BASELINE, fill(2, "sell", 40, 12.0, "2025-03-03")]
     fx = FxRates([])
@@ -83,6 +112,7 @@ def test_files_leave_the_cost_and_gain_empty_and_say_why():
     assert row["proceeds"] == "480.00"
     assert (row["cost_basis"], row["gain"], row["gain_base"]) == ("", "", "")
     assert row["gap"] == COST_UNKNOWN
+    assert row["holding_period"] == ""  # bought on a day nobody told us
     [lot] = open_lot_rows(
         open_lots(fills, date(2025, 12, 31), US),
         date(2025, 12, 31),
@@ -92,7 +122,7 @@ def test_files_leave_the_cost_and_gain_empty_and_say_why():
     )
     assert lot["market_value"] == "900.00"
     assert (lot["cost_basis"], lot["unrealized_gain"], lot["unrealized_gain_base"]) == ("", "", "")
-    assert lot["gap"] == COST_UNKNOWN
+    assert lot["gap"] == COST_UNKNOWN and lot["holding_period"] == ""
 
 
 def test_the_pack_names_the_tickers_of_unknown_cost():

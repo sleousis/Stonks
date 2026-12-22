@@ -29,8 +29,10 @@ flowchart LR
   broker sync also brought.
 - Shares a holdings export lists that no trade explains open a trade at the
   export's price at the end of its day (`source` is `import`). Selling them
-  closes that trade, so its P&L counts from the export's day. Tax never uses
-  that price: there the cost stays unknown (docs/tax.md).
+  closes that trade, so its P&L counts from the export's day. Shares sold
+  before the export that no trade bought open the day before that sale, at
+  the sale's price. Tax never uses these prices: there the cost stays unknown
+  (docs/tax.md).
 - Each closing fill is a leg. A partial exit is its own leg, and what you
   still hold is the last, open, leg.
 - Lots pair first in, first out per ticker, long and short. Splits and

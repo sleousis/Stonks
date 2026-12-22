@@ -545,6 +545,9 @@ def _wash(
             break
         if buy.id in sold_lots or buy.id == sale.id:
             continue
+        # an opening holding was held before, its day is no purchase
+        if not buy.cost_known:
+            continue
         if abs((buy.day - sale.day).days) > WASH_WINDOW.days:
             continue
         if buy.filled_at == sale.filled_at and buy.id < sale.id:

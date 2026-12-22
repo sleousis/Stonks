@@ -186,7 +186,10 @@ def gains_rows(
                 "acquired": "" if pooled else d.acquired.isoformat(),
                 "disposed": d.disposed.isoformat(),
                 # UK share matching has no holding period
-                "holding_period": d.holding_period if d.matching == "lot" else "",
+                # shares of unknown cost were bought on an unknown day
+                "holding_period": (
+                    d.holding_period if d.matching == "lot" and d.cost_known else ""
+                ),
                 "currency": ccy,
                 "proceeds": _money(d.proceeds),
                 "cost_basis": _money(None if no_cost else d.cost_basis),
@@ -257,7 +260,9 @@ def open_lot_rows(
                 "quantity": _qty(lot.quantity),
                 "acquired": "" if pooled else lot.acquired.isoformat(),
                 "days_held": "" if pooled else lot.days_held(as_of),
-                "holding_period": "" if pooled else lot.holding_period(as_of),
+                "holding_period": (
+                    "" if pooled or not lot.cost_known else lot.holding_period(as_of)
+                ),
                 "long_term_on": starts.isoformat() if starts else "",
                 "currency": ccy,
                 "cost_per_share": (

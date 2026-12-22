@@ -71,7 +71,7 @@ from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.connections.activity_match import CSV_PROVIDER, activity_key, synced_keys
 from stonks.connections.base import Activity
-from stonks.connections.outside_trades import ACTIVITY_ID_BASE
+from stonks.connections.outside_trades import ACTIVITY_ID_BASE, opening_holdings
 from stonks.connections.statement_csv import (
     ColumnMapping,
     ParsedRow,
@@ -1037,7 +1037,7 @@ def _record_duplicates(state: SqliteState, import_id: str, held_by: Sequence[str
 def _undo_effects(state: SqliteState, view: StatementImportView) -> list[UndoEffect]:
     """What undoing ``view`` changes besides its own rows (REQ-BOOKS-IMP-16):
     later live imports that skipped some of its rows as duplicates, and
-    journal reviews on trades its activities opened."""
+    journal reviews on trades its activities or its holdings opened."""
     effects: list[UndoEffect] = []
     for r in state.sql(
         "SELECT d.import_id, d.rows, i.filename, i.created_at FROM statement_import_duplicates d"
@@ -1063,6 +1063,8 @@ def _undo_effects(state: SqliteState, view: StatementImportView) -> list[UndoEff
         " (SELECT ? + id FROM broker_activities WHERE import_id = ?)",
         [view.portfolio_id, ACTIVITY_ID_BASE, view.id],
     )[0][0]
+    if view.kind == "holdings":
+        reviews = int(reviews) + _reviews_on_openings(state, view)
     if reviews:
         n = int(reviews)
         effects.append(
@@ -1074,6 +1076,21 @@ def _undo_effects(state: SqliteState, view: StatementImportView) -> list[UndoEff
             )
         )
     return effects
+
+
+def _reviews_on_openings(state: SqliteState, view: StatementImportView) -> int:
+    """Journal reviews on the opening holdings that go with this export."""
+    reviewed = {
+        int(r["trade_id"])
+        for r in state.sql(
+            "SELECT trade_id FROM trade_annotations WHERE portfolio_id = ?", [view.portfolio_id]
+        )
+    }
+    if not reviewed:
+        return 0
+    now = {o.ledger_id for o in opening_holdings(state, view.portfolio_id)}
+    kept = {o.ledger_id for o in opening_holdings(state, view.portfolio_id, without=view.id)}
+    return len(reviewed & (now - kept))
 
 
 def _holding_id(as_of: date, holding: ParsedHolding) -> str:

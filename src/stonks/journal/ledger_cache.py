@@ -32,7 +32,8 @@ _FINGERPRINT_SQL = (
     "SELECT"
     " (SELECT COUNT(*) || ':' || IFNULL(MAX(id), 0) FROM fills) AS fills,"
     " (SELECT COUNT(*) || ':' || IFNULL(MAX(updated_at), '') FROM orders) AS orders,"
-    " (SELECT COUNT(*) || ':' || IFNULL(MAX(id), 0) FROM broker_activities) AS outside,"
+    " (SELECT COUNT(*) || ':' || IFNULL(MAX(id), 0) || ':' || COUNT(ticker)"
+    "  FROM broker_activities) AS outside,"
     " (SELECT COUNT(*) FROM corporate_action_ledger) AS actions,"
     # a holdings export, its undo and a symbol mapped on its lines
     " (SELECT COUNT(*) || ':' || COUNT(undone_at) FROM statement_imports"

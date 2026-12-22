@@ -146,9 +146,10 @@ def test_run_topup_stores_the_recent_days(paid, vendor):
     assert isinstance(view, BackfillTopupView)
     assert view.stopped == "finished"
     assert view.phases == ["daily_topup"]
-    # one bulk call per exchange and weekday (US and CC, 9th to 14th)
+    # one bulk call per exchange and weekday (US and CC, 9th to 14th), plus
+    # the 8th once per exchange as the adjustment overlap
     assert view.units_done == 8 and view.units_failed == 0
-    assert vendor.requests.count("/eod-bulk-last-day/US") == 4
+    assert vendor.requests.count("/eod-bulk-last-day/US") == 5
     assert _aaa_days(paid) == 3
 
 
@@ -293,5 +294,6 @@ def test_a_topup_parks_after_its_batch_and_goes_on_after_the_restart(paid, vendo
         assert done.result["stopped"] == "finished"
     finally:
         fresh.shutdown()
-    assert vendor.requests.count("/eod-bulk-last-day/US") == 4
+    # the four US days and their overlap (CC comes first and parks)
+    assert vendor.requests.count("/eod-bulk-last-day/US") == 5
     assert _aaa_days(paid) == 3

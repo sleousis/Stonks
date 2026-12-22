@@ -26,7 +26,9 @@ are matched (REQ-ADV-OPTLIVE-19).
 
 Shares whose price paid is unknown (an opening holding from a holdings
 export) enter the pool with an unknown cost, and so does every sale that
-draws on them: their cost and gain stay empty, never guessed.
+draws on them: their cost and gain stay empty, never guessed. Their day is
+the day Stonks first knows of them, not a purchase, so the same day and 30
+day rules never match them.
 
 Only the fills given count. A report as of a day does not know the buys of
 the next 30 days, so a later report can move cost between a sale and the
@@ -199,12 +201,16 @@ def _match_ticker(
 
     for sale in sales:
         for buy in buys:
-            if buy.day == sale.day:
+            if buy.known and buy.day == sale.day:
                 match(sale, buy, "same_day")
     for sale in sales:
         for buy in buys:
             # an exercise is no sale, so a later buy never supplies its cost
-            if sale.settles_into is None and sale.day < buy.day <= sale.day + MATCH_WINDOW:
+            if (
+                buy.known
+                and sale.settles_into is None
+                and sale.day < buy.day <= sale.day + MATCH_WINDOW
+            ):
                 match(sale, buy, "thirty_days")
 
     pool = _Pool()

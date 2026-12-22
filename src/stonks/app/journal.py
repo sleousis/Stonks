@@ -81,6 +81,7 @@ from stonks.journal.trips import (
     Ledger,
     Source,
     build_trades,
+    openings_in_trade_currency,
 )
 
 if TYPE_CHECKING:
@@ -1301,7 +1302,9 @@ class JournalService:
             segments = return_segments(state, portfolio_id)
         tickers = sorted({f.ticker for f in ledger.fills})
         start = min((f.filled_at for f in ledger.fills), default=now)
-        bars, currencies, fx, marks = self._market(tickers, start, now, base)
+        reported = {f.currency for f in ledger.fills if f.currency}
+        bars, currencies, fx, marks = self._market(tickers, start, now, base, reported)
+        ledger = openings_in_trade_currency(ledger, fx)
         foreign = _foreign_priced(ledger, currencies)
         if bars is not None and foreign:
             bars = pd.DataFrame(bars[~bars["ticker"].isin(sorted(foreign))])
@@ -1342,10 +1345,16 @@ class JournalService:
         )
 
     def _market(
-        self, tickers: Sequence[str], start: datetime, now: datetime, base: str
+        self,
+        tickers: Sequence[str],
+        start: datetime,
+        now: datetime,
+        base: str,
+        reported: Iterable[str] = (),
     ) -> tuple[pd.DataFrame | None, dict[str, str], FxRates | None, dict[str, tuple[float, date]]]:
-        """Daily bars from the first entry day, instrument currencies, FX and
-        the latest quote mark (per share, with its day) of each option."""
+        """Daily bars from the first entry day, instrument currencies, FX
+        (also for the ``reported`` currencies of outside trades) and the
+        latest quote mark (per share, with its day) of each option."""
         from stonks.core.interval import Interval
         from stonks.fx import load_fx_rates
 
@@ -1365,8 +1374,9 @@ class JournalService:
                     frames.append(units.bars_in_major(df, ticker=ticker).assign(ticker=ticker))
             currencies = dict(units.currencies)
             marks = option_marks(lake, sorted(options)) if options else {}
-            if any(c != base for c in currencies.values()):
-                fx = load_fx_rates(lake, {*currencies.values(), base})
+            needed = {*currencies.values(), *reported, base}
+            if needed != {base}:
+                fx = load_fx_rates(lake, needed)
         bars = pd.concat(frames, ignore_index=True) if frames else None
         return bars, currencies, fx, marks
 

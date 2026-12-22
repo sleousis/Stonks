@@ -49,7 +49,7 @@ Existing fields keep their meaning: they are not converted.
 - **Base amounts**: the cost at the purchase day's rate, the proceeds at the sale day's rate.
 - **Options**: a contract's price is per share, so its cost and proceeds count the multiplier (100 for a standard contract).
 - **Assigned and exercised options**: the option is not a gain of its own. Its premium, fees included, moves into the shares it delivered, and those shares are acquired (or sold) on that day. See below.
-- **Holdings exports**: shares a holdings export (such as the DEGIRO Portfolio file) lists that no imported trade bought are held from the export's day, at an unknown cost. Selling them closes those shares, never opens a short. Their cost and gain cells stay empty and the gap column says why. The year's estimate and the trade preview leave them out and say so, and the tax pack README names the tickers. Import the trades that bought them to fill the cost.
+- **Holdings exports**: shares a holdings export (such as the DEGIRO Portfolio file) lists that no imported trade bought are held from the export's day, at an unknown cost. Shares sold before that day that no trade bought are held from the day before the sale. Selling them closes those shares on the sale's day, never opens a short. Every export counts: what a later one no longer lists has left the book. The export's day is no purchase, so wash sale, same day and 30 day rules never match it, and the holding period stays empty. Their cost and gain cells stay empty and the gap column says why. The year's estimate and the trade preview leave them out and say so, and the tax pack README names the tickers. Import the trades that bought them to fill the cost.
 
 ### Premiums and the shares they became
 

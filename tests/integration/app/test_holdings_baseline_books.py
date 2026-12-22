@@ -19,6 +19,7 @@ from stonks.app.errors import ValidationError
 from stonks.app.journal import JournalService
 from stonks.app.tax import TaxService
 from stonks.journal.ledger_cache import LEDGERS
+from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from stonks.tax.export import COST_UNKNOWN
 
@@ -132,3 +133,51 @@ def test_undoing_the_export_drops_the_opening(settings, baseline):
         state.execute("UPDATE statement_imports SET undone_at = '2026-03-02' WHERE id = 'imp_h'")
     # the cached ledger notices the undo: the sale is a short again
     assert [(t.side, t.is_open) for t in journal.trades(PF).items] == [("short", True)]
+
+
+def _in_dollars(settings) -> None:
+    """A DEGIRO export prices a US share in dollars, its trades in euros."""
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "UPDATE statement_import_holdings SET currency = 'USD' WHERE raw_symbol LIKE 'US%'"
+        )
+    LEDGERS.clear()
+
+
+def test_the_export_price_meets_the_trades_in_their_currency(settings, baseline):
+    _in_dollars(settings)
+    lake = DuckDBLake(settings.lake.path)
+    try:
+        lake.con.execute("INSERT INTO fx_rates VALUES ('EUR', 'USD', '2026-01-02', 1.25, 'test')")
+    finally:
+        lake.close()
+    [leg] = JournalService(AppContext(settings), now=NOW).trades(PF).items
+    # 40 USD is 32 EUR on the export's day
+    assert (leg.currency, leg.entry_price) == ("EUR", pytest.approx(32.0))
+    assert leg.pnl == pytest.approx(2300.0)
+
+
+def test_with_no_rate_the_first_sale_counts_no_profit(settings, baseline):
+    """Never a P&L of euros less dollars."""
+    _in_dollars(settings)
+    [leg] = JournalService(AppContext(settings), now=NOW).trades(PF).items
+    assert (leg.currency, leg.entry_price) == ("EUR", pytest.approx(55.0))
+    assert leg.pnl == pytest.approx(0.0)
+
+
+def test_shares_sold_before_the_export_are_a_disposal_of_that_day(settings, baseline):
+    """The trades begin with a sale of shares bought long before, in the
+    year before the export: the disposal stays in the sale's year."""
+    with SqliteState(settings.state.path) as state:
+        _activity(state, 9000, -50, 35.0, "2025-12-10")
+    tax = TaxService(AppContext(settings))
+    [before] = _rows(tax.gains_csv(PF, 2025))
+    assert (before["lot_kind"], before["quantity"]) == ("long", "50")
+    assert before["proceeds"] == "1750.00" and before["gap"] == COST_UNKNOWN
+    [after] = _rows(tax.gains_csv(PF, 2026))
+    assert (after["lot_kind"], after["quantity"]) == ("long", "100")
+    legs = JournalService(AppContext(settings), now=NOW).trades(PF).items
+    assert sorted((t.side, t.is_open, t.quantity) for t in legs) == [
+        ("long", False, pytest.approx(50)),
+        ("long", False, pytest.approx(100)),
+    ]
