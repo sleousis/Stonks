@@ -152,7 +152,8 @@ describe('WelcomePage', () => {
       [...el.querySelectorAll<HTMLLabelElement>('label.mode')]
         .find((l) => l.textContent?.includes(text))!
         .querySelector('input')!;
-    choose('#wf-strategy', 'momentum_3fa9c21b');
+    // With a portfolio already, a follow starts on alerts: it never trades one unasked.
+    expect(radio('Alerts only').checked).toBe(true);
     radio('Paper').click();
     fixture.detectChanges();
     choose('#wf-book', 'pf_b');
@@ -162,7 +163,7 @@ describe('WelcomePage', () => {
     fixture.detectChanges();
     const shown = el.querySelector<HTMLSelectElement>('#wf-book')!.value;
     const toast = vi.spyOn(TestBed.inject(ToastService), 'success');
-    el.querySelector<HTMLFormElement>('form.inline-form')!.dispatchEvent(new Event('submit'));
+    buttonNamed(el, 'Follow').click();
     const req = await nextRequest(http, '/api/subscriptions', 'POST');
     expect(req.request.body.portfolio_id).toBe(shown);
     req.flush({});
@@ -277,16 +278,11 @@ describe('WelcomePage', () => {
     const row = { id: 'momentum_3fa9c21b', status: 'active', class_path: 'x:Momentum' };
     const fixture = await render(TRADER, guide({ account: 'done' }), 'follow', [], [row]);
     const el: HTMLElement = fixture.nativeElement;
-    const select = el.querySelector<HTMLSelectElement>('#wf-strategy')!;
-    select.value = 'momentum_3fa9c21b';
-    select.dispatchEvent(new Event('change'));
-    expect(select.options[1].textContent?.trim()).toBe('Momentum 3fa9 (Approved)');
-    [...el.querySelectorAll<HTMLLabelElement>('label.mode')]
-      .find((l) => l.textContent?.includes('Paper'))!
-      .querySelector('input')!
-      .click();
-    fixture.detectChanges();
-    el.querySelector<HTMLFormElement>('form.inline-form')!.dispatchEvent(new Event('submit'));
+    const follow = buttonNamed(el, 'Follow');
+    expect(follow.getAttribute('aria-label')).toBe('Follow Momentum 3fa9');
+    expect(follow.closest('li')?.textContent).toContain('Approved');
+    // A new person starts on Paper, so one tap is enough (REQ-UX-HELP-12).
+    follow.click();
     const made = await nextRequest(http, '/api/portfolios', 'POST');
     expect(made.request.body).toEqual({ name: 'Paper portfolio', initial_cash: 100000 });
     made.flush(book({ id: 'pf_new', name: 'Paper portfolio' }));
@@ -302,6 +298,24 @@ describe('WelcomePage', () => {
     req.flush({});
     await tick(5);
     for (const r of http.match((x) => x.url.split('?')[0] === '/api/onboarding')) r.flush(guide());
+  });
+
+  it('lists a few strategies, then all of them on request', async () => {
+    const rows = Array.from({ length: 9 }, (_, i) => ({
+      id: `momentum_3fa9c21${i}`,
+      status: 'active',
+      class_path: 'x:Momentum',
+    }));
+    const fixture = await render(TRADER, guide({ account: 'done' }), 'follow', [], rows);
+    const el: HTMLElement = fixture.nativeElement;
+    const shown = () => el.querySelectorAll('.follow-list li').length;
+    expect(shown()).toBe(6);
+    buttonNamed(el, 'Show all 9').click();
+    fixture.detectChanges();
+    expect(shown()).toBe(9);
+    expect(
+      [...el.querySelectorAll('button')].some((b) => b.textContent?.includes('Show all')),
+    ).toBe(false);
   });
 
   const VIEWER = {
@@ -320,7 +334,7 @@ describe('WelcomePage', () => {
     const row = { id: 'momentum_3fa9c21b', status: 'active', class_path: 'x:Momentum' };
     const fixture = await render(VIEWER, guide({ account: 'done' }), 'follow', [], [row]);
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.querySelector('#wf-strategy')).not.toBeNull();
+    expect(buttonNamed(el, 'Follow')).toBeTruthy();
     expect(el.textContent).toContain('Live trading needs the Trader role. Ask an admin.');
   });
 

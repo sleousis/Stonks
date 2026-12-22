@@ -152,6 +152,7 @@ MEMORY_PAGED: dict[str, tuple[str, str]] = {
         "ORDER BY created_at DESC, id DESC",
     ),
     "services.portfolio.list_mine": ("accounts/portfolios.py", "ORDER BY p.created_at, p.id"),
+    "services.portfolio_access.shares": ("accounts/shares.py", "ORDER BY created_at, id"),
     "services.portfolio.trading_modes": ("accounts/portfolios.py", "ORDER BY p.created_at, p.id"),
     "services.subscriptions.list": ("accounts/subscriptions.py", "ORDER BY s.created_at, s.id"),
     "services.price_alerts.list": ("app/price_alerts.py", "ORDER BY created_at, id"),

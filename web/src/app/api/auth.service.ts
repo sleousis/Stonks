@@ -21,6 +21,7 @@ import {
   confirmMfaRecovery,
   createApiToken,
   forgotPassword,
+  getContact,
   getLegalDocument,
   getMe,
   getMfaRecovery,
@@ -41,6 +42,7 @@ import {
   resetPasswordByLink,
   revokeApiToken,
   setMyLanguage,
+  setMyTimezone,
   signOutOtherSessions,
   signOutSession,
   signUp,
@@ -99,6 +101,18 @@ export class AuthService {
    */
   setLanguage(language: 'en' | 'el' | null) {
     return unwrap(setMyLanguage({ body: { language }, headers: SILENT_HEADERS }));
+  }
+
+  /** Keep your time zone on the account (REQ-ACCT-ID-9). */
+  setTimezone(timezone: string) {
+    return unwrap(setMyTimezone({ body: { timezone } }));
+  }
+
+  /** Give an account with no time zone yet this device's. Silent: nobody asked for it. */
+  fillInTimezone(timezone: string) {
+    return unwrap(
+      setMyTimezone({ body: { timezone, only_if_unset: true }, headers: SILENT_HEADERS }),
+    );
   }
 
   /** Your own display name (REQ-ACCT-ID-10). */
@@ -256,6 +270,11 @@ export class AuthService {
 
   legal(kind: LegalKind): Promise<LegalText> {
     return unwrap(getLegalDocument({ path: { kind }, headers: SILENT_HEADERS }));
+  }
+
+  /** The contact address an admin set, or null (REQ-QUAL-COMP-7). */
+  contact() {
+    return unwrap(getContact({ headers: SILENT_HEADERS }));
   }
 
   /** Every notice with this account's acceptance; `due` marks what is still to accept. */

@@ -1,0 +1,10 @@
+kind = "new"
+link = "/assistant"
+
+[title]
+en = "Ask the assistant about part of an answer"
+el = "Ρωτήστε τον βοηθό για ένα κομμάτι της απάντησης"
+
+[body]
+en = "Select a few words in an answer and tap Ask about this, and they go into your message as a quote. A chat with a new answer now opens at the start of that answer. You can also remove the skill, the portfolio or Thinking from the top of a chat in one tap."
+el = "Επιλέξτε λίγες λέξεις σε μια απάντηση και πατήστε «Ρωτήστε γι' αυτό», και μπαίνουν στο μήνυμά σας ως παράθεση. Μια συζήτηση με νέα απάντηση ανοίγει πλέον στην αρχή αυτής της απάντησης. Μπορείτε επίσης να βγάλετε τη δεξιότητα, το χαρτοφυλάκιο ή τη Σκέψη από το πάνω μέρος μιας συζήτησης με ένα πάτημα."

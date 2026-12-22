@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-import type { OptionPayoffView } from '../../api/models';
-import { formatDate, formatMoney, formatNumber } from '../../core/format/format';
+import type { OptionPayoffView, PayoffLegView } from '../../api/models';
+import { formatDate, formatMoney } from '../../core/format/format';
 import {
   PAYOFF_BOX,
   boundText,
@@ -230,24 +230,26 @@ export class PayoffDiagram {
 
   protected readonly box = PAYOFF_BOX;
   protected readonly viewBox = `0 0 ${PAYOFF_BOX.width} ${PAYOFF_BOX.height}`;
-  protected readonly legLine = legText;
+  protected readonly legLine = (leg: PayoffLegView) => legText(leg, this.payoff().currency);
   protected readonly caption = msg(
     "Profit at expiry by the price of {underlying}. The dashed line is today's price, {spot}.",
   );
 
   protected readonly geometry = computed(() =>
-    payoffGeometry(this.payoff().points, this.payoff().spot),
+    payoffGeometry(this.payoff().points, this.payoff().spot, this.payoff().currency),
   );
-  protected readonly cost = computed(() => costText(this.payoff().cost));
-  protected readonly maxLoss = computed(() => boundText(this.payoff().max_loss));
-  protected readonly maxGain = computed(() => boundText(this.payoff().max_gain));
+  protected readonly cost = computed(() => costText(this.payoff().cost, this.payoff().currency));
+  protected readonly maxLoss = computed(() =>
+    boundText(this.payoff().max_loss, this.payoff().currency),
+  );
+  protected readonly maxGain = computed(() =>
+    boundText(this.payoff().max_gain, this.payoff().currency),
+  );
   protected readonly breakevens = computed(() => {
     const b = this.payoff().breakevens;
-    return b.length
-      ? b.map((x) => formatNumber(x, { digits: 2 })).join(` ${t('and')} `)
-      : t('None');
+    return b.length ? b.map((x) => this.price(x)).join(` ${t('and')} `) : t('None');
   });
-  protected readonly spot = computed(() => formatNumber(this.payoff().spot, { digits: 2 }));
+  protected readonly spot = computed(() => this.price(this.payoff().spot));
   protected readonly day = computed(() => formatDate(this.payoff().as_of));
   protected readonly summary = computed(() => {
     const p = this.payoff();
@@ -265,6 +267,6 @@ export class PayoffDiagram {
   });
 
   protected price(value: number): string {
-    return formatMoney(value);
+    return formatMoney(value, { currency: this.payoff().currency });
   }
 }

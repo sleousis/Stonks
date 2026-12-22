@@ -3,8 +3,11 @@ import {
   activeFormat,
   browserFormat,
   exchangeTime,
+  formatPoint,
   formatTime,
   formatWeekday,
+  marketTime,
+  zoneName,
 } from './format';
 
 describe('formatTime and formatWeekday', () => {
@@ -53,5 +56,38 @@ describe('exchangeTime (REQ-UX-DS-7)', () => {
     expect(exchangeTime('2026-09-28T13:30:00Z', null)).toBeNull();
     expect(exchangeTime(null, 'America/New_York')).toBeNull();
     expect(exchangeTime('2026-09-28T13:30:00Z', 'Not/AZone')).toBeNull();
+  });
+});
+
+describe('the zone named beside a time (REQ-QUAL-I18N-3)', () => {
+  afterEach(() => activeFormat.set(browserFormat()));
+  const zone = (timeZone: string) =>
+    activeFormat.set({ locale: 'en-GB', timeZone, dateStyle: 'iso' });
+
+  it('names the city and the offset, which follows the clock changes', () => {
+    zone('Europe/Berlin');
+    expect(zoneName(new Date('2026-12-14T12:00:00Z'))).toBe('Berlin (GMT+1)');
+    expect(zoneName(new Date('2026-07-14T12:00:00Z'))).toBe('Berlin (GMT+2)');
+    zone('UTC');
+    expect(zoneName()).toBe('UTC');
+  });
+
+  it('writes the exchange time next to the own time', () => {
+    zone('Europe/Berlin');
+    expect(marketTime('2026-12-14T21:00:00Z', 'America/New_York')).toBe(
+      '22:00 (Exchange time: 16:00 New York)',
+    );
+    expect(marketTime('2026-12-14T21:00:00Z', null)).toBe('22:00');
+  });
+
+  it('keeps a date as it is and shows a moment in the zone', () => {
+    for (const tz of ['Pacific/Kiritimati', 'Pacific/Pago_Pago', 'UTC']) {
+      zone(tz);
+      expect(formatPoint('2026-12-18')).toBe('2026-12-18');
+    }
+    zone('Asia/Tokyo');
+    expect(formatPoint('2026-12-14T21:00:00Z', 'America/New_York')).toBe(
+      '2026-12-15 06:00 (Exchange time: Mon 16:00 New York)',
+    );
   });
 });

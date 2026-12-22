@@ -495,3 +495,8 @@ blockquote {
   color: var(--muted);
   font-size: var(--text-sm);
 }
+
+// The simulated-results line above the figures (REQ-QUAL-COMP-2).
+.trial-note {
+  margin-bottom: var(--space-3);
+}

@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import type { BrokerInfo, LeaderboardRow, LeaderboardView } from '../../../api/models';
 import { provideApi } from '../../../api/provide-api';
 import { tick } from '../../../../testing/http';
-import { paper } from '../../../../testing/strategy-fixtures';
+import { figures, paper } from '../../../../testing/strategy-fixtures';
 import { auditTable } from '../../../shared/ui/data-table/table-audit';
 import { ReviewView, reviewOrder, reviewStandfirst } from './review-view';
 
@@ -17,6 +17,7 @@ function row(id: string, extra: Partial<LeaderboardRow> = {}): LeaderboardRow {
     class_path: 'stonks.strategies.examples.buy_and_hold:BuyAndHold',
     status: 'shadow',
     paper: paper(),
+    figures: figures(),
     book_trades: 0,
     live_since: null,
     survival_passed: 4,
@@ -27,7 +28,7 @@ function row(id: string, extra: Partial<LeaderboardRow> = {}): LeaderboardRow {
 }
 
 const BOARD: LeaderboardView = {
-  sort: 'return',
+  sort: 'verdict',
   as_of: '2026-09-25',
   rows: [
     row('momentum_0a1b2c3d', { status: 'active', golive_passed: true }),

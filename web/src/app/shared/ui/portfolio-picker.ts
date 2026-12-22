@@ -97,7 +97,7 @@ import { ModeStamp } from './mode-stamp';
       border: 1px solid var(--chrome-rule);
       border-radius: var(--r-ctl);
       color: var(--chrome-ink);
-      font-size: 0.8125rem;
+      font-size: var(--text-compact);
       font-weight: var(--weight-semibold);
     }
     .picker:not(.single):hover {

@@ -1,0 +1,11 @@
+kind = "better"
+link = "/ops/schedule"
+audience = "admins"
+
+[title]
+en = "The same job no longer starts twice"
+el = "Η ίδια εργασία δεν ξεκινά πια δύο φορές"
+
+[body]
+en = "If you press Run now while that job is already running, Stonks tells you when it started instead of starting it again. A backup also checks first that there is enough room on the disk, and tells you if there is not."
+el = "Αν πατήσετε Εκτέλεση τώρα ενώ η εργασία τρέχει ήδη, το Stonks σας λέει πότε ξεκίνησε και δεν την ξεκινά ξανά. Επίσης, ένα αντίγραφο ασφαλείας ελέγχει πρώτα αν υπάρχει αρκετός χώρος στον δίσκο και σας το λέει αν δεν υπάρχει."

@@ -34,7 +34,7 @@ from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.options import is_option_id, parse_contract_id
-from stonks.fx import day_range
+from stonks.fx import day_range, stale_rate_day
 from stonks.journal.analytics import (
     MISTAKE_DAYS,
     CalendarBucket,
@@ -50,17 +50,23 @@ from stonks.journal.store import (
     Annotation,
     DayNote,
     JournalStoreError,
+    NoteSubject,
     Playbook,
     ReviewImage,
+    SubjectNote,
     TradeSnapshot,
     add_review_image,
+    add_subject_note,
     create_playbook,
     delete_review_image,
+    delete_subject_note,
     get_playbook,
     list_playbooks,
     list_review_images,
+    list_subject_notes,
     load_annotations,
     load_day_notes,
+    normalize_ticker,
     review_history,
     review_image_data,
     save_annotation,
@@ -230,6 +236,52 @@ class PlaybookView(BaseModel):
             archived=p.archived,
             created_at=p.created_at,
             updated_at=p.updated_at,
+        )
+
+
+class SubjectNoteSourceView(BaseModel):
+    """Stonks data a figure in the saved answer was checked against."""
+
+    tool: str
+    key: str
+    as_of: str | None = Field(description="ISO UTC time of that data, when known")
+
+
+class SubjectNoteView(BaseModel):
+    """A note on a ticker or a playbook, such as an assistant answer saved
+    with Save to journal (CHAT-MSG-10)."""
+
+    id: str
+    subject_kind: NoteSubject
+    subject: str = Field(description="the ticker, or the playbook id")
+    subject_name: str = Field(description="the ticker, or the playbook's name")
+    body: str = Field(description="markdown, as the assistant wrote it")
+    sources: list[SubjectNoteSourceView]
+    as_of: str | None = Field(description="ISO UTC time of the newest data the note rests on")
+    conversation_id: str | None = None
+    message_id: int | None = None
+    created_at: UtcText
+
+    @classmethod
+    def of(cls, n: SubjectNote, subject_name: str) -> SubjectNoteView:
+        return cls(
+            id=n.id,
+            subject_kind=n.subject_kind,
+            subject=n.subject,
+            subject_name=subject_name,
+            body=n.body,
+            sources=[
+                SubjectNoteSourceView(
+                    tool=str(s.get("tool") or ""),
+                    key=str(s.get("key") or ""),
+                    as_of=None if s.get("as_of") is None else str(s.get("as_of")),
+                )
+                for s in n.sources
+            ],
+            as_of=n.as_of,
+            conversation_id=n.conversation_id,
+            message_id=n.message_id,
+            created_at=n.created_at,
         )
 
 
@@ -454,6 +506,11 @@ class BreakdownView(BaseModel):
         "null when no rate was needed (REQ-BOOKS-X-12).",
     )
     fx_last_day: date | None = Field(default=None, description="The newest one.")
+    fx_stale_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the amounts that is more than 7 days "
+        "older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+    )
 
 
 class CalendarBucketView(BaseModel):
@@ -494,6 +551,11 @@ class PnlCalendarView(BaseModel):
         "null when no rate was needed (REQ-BOOKS-X-12).",
     )
     fx_last_day: date | None = Field(default=None, description="The newest one.")
+    fx_stale_day: date | None = Field(
+        default=None,
+        description="The oldest exchange rate day behind the amounts that is more than 7 days "
+        "older than the day it converts; null when every rate is fresh (REQ-BOOKS-ST-3).",
+    )
 
 
 class MistakeFlagView(BaseModel):
@@ -559,6 +621,11 @@ class _Book:
     fx_days: dict[str, date | None] = field(default_factory=dict)
     #: Trade id -> paper or live, by the entry day.
     series: dict[int, Literal["paper", "live"]] = field(default_factory=dict)
+
+
+def _stale_rate_day(book: _Book, trades: Iterable[JournalTrade]) -> date | None:
+    """The oldest rate behind ``trades`` that is past its limit."""
+    return stale_rate_day((book.fx_days.get(t.leg_id), _day_of(t)) for t in trades)
 
 
 def _plan_key(annotation: Annotation | None) -> str:
@@ -726,6 +793,7 @@ class JournalService:
             day_notes=notes,
             fx_first_day=first_rate,
             fx_last_day=last_rate,
+            fx_stale_day=_stale_rate_day(book, chosen),
         )
 
     def day_notes(
@@ -884,6 +952,7 @@ class JournalService:
             fx_missing=book.fx_missing,
             fx_first_day=first_rate,
             fx_last_day=last_rate,
+            fx_stale_day=_stale_rate_day(book, chosen),
         )
 
     def mistake_flags(self, portfolio_id: str) -> MistakeFlagsView:
@@ -1096,6 +1165,104 @@ class JournalService:
             except JournalStoreError as exc:
                 raise ValidationError(str(exc)) from None
         return PlaybookView.of(updated)
+
+    # ---- notes on a ticker or a playbook (CHAT-MSG-10) --------------------------
+
+    def notes(
+        self, who: Who, *, ticker: str | None = None, playbook_id: str | None = None
+    ) -> list[SubjectNoteView]:
+        """Your notes, newest first; on one ticker or one playbook when given."""
+        owner = _owner(_scope(who))
+        kind: NoteSubject | None = None
+        subject: str | None = None
+        if ticker is not None:
+            kind, subject = "ticker", ticker.strip().upper()
+        elif playbook_id is not None:
+            kind, subject = "playbook", playbook_id
+        with self._context.state() as state:
+            found = list_subject_notes(state, owner, kind, subject)
+            names = {p.id: p.name for p in list_playbooks(state, owner, include_archived=True)}
+        return [SubjectNoteView.of(n, self._subject_name(n, names)) for n in found]
+
+    def add_note(
+        self,
+        who: Who,
+        *,
+        ticker: str | None,
+        playbook_id: str | None,
+        body: str,
+        sources: Sequence[dict[str, Any]] = (),
+        as_of: str | None = None,
+        conversation_id: str | None = None,
+        message_id: int | None = None,
+    ) -> SubjectNoteView:
+        """Add a note on one ticker or one of your playbooks."""
+        if (ticker is None) == (playbook_id is None):
+            raise ValidationError("a note is on one ticker or one playbook")
+        scope = _scope(who)
+        _check_write(who)
+        owner = _owner(scope)
+        with self._context.state() as state:
+            name: str
+            if playbook_id is not None:
+                playbook = get_playbook(state, playbook_id)
+                if playbook is None or playbook.owner_id != owner:
+                    raise NotFoundError(f"playbook {playbook_id!r} not found")
+                kind: NoteSubject = "playbook"
+                subject, name = playbook.id, playbook.name
+            else:
+                assert ticker is not None
+                try:
+                    subject = normalize_ticker(ticker)
+                except JournalStoreError as exc:
+                    raise ValidationError(str(exc)) from None
+                kind, name = "ticker", subject
+            try:
+                with state.transaction():
+                    made = add_subject_note(
+                        state,
+                        owner,
+                        kind,
+                        subject,
+                        body=body,
+                        sources=sources,
+                        as_of=as_of,
+                        conversation_id=conversation_id,
+                        message_id=message_id,
+                        actor=scope.actor,
+                    )
+                    _audit(
+                        state,
+                        scope,
+                        "journal.subject_note.add",
+                        ("journal_subject_note", made.id),
+                        old=None,
+                        new={"subject_kind": kind, "body_chars": text_length(made.body)},
+                    )
+            except JournalStoreError as exc:
+                raise ValidationError(str(exc)) from None
+        return SubjectNoteView.of(made, name)
+
+    def delete_note(self, who: Who, note_id: str) -> None:
+        scope = _scope(who)
+        _check_write(who)
+        with self._context.state() as state, state.transaction():
+            if not delete_subject_note(state, _owner(scope), note_id):
+                raise NotFoundError(f"note {note_id!r} not found")
+            _audit(
+                state,
+                scope,
+                "journal.subject_note.delete",
+                ("journal_subject_note", note_id),
+                old=None,
+                new=None,
+            )
+
+    @staticmethod
+    def _subject_name(n: SubjectNote, playbooks: dict[str, str]) -> str:
+        if n.subject_kind == "playbook":
+            return playbooks.get(n.subject, n.subject)
+        return n.subject
 
     # ---- helpers -----------------------------------------------------------------
 

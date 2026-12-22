@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 
 import type { BooksEntryView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
+import { MONEY_MASK, moneyHidden } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
@@ -72,6 +73,16 @@ describe('BooksHistoryPage (REQ-BOOKS-AUD-1)', () => {
     expect(rows[0]).toContain('Alice');
     expect(rows[1]).toContain('Deposit recorded');
     expect(rows[1]).toContain('Amount: 500');
+  });
+
+  it('masks an amount while money is hidden (REQ-BOOKS-X-10)', () => {
+    moneyHidden.set(true);
+    try {
+      expect(changeText({ field: 'amount', old: null, new: '500' })).toBe(`Amount: ${MONEY_MASK}`);
+      expect(changeText({ field: 'picks', old: null, new: '3' })).toBe('Lots: 3');
+    } finally {
+      moneyHidden.set(false);
+    }
   });
 
   it('says what will show before the first change', async () => {

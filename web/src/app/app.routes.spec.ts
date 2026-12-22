@@ -75,6 +75,24 @@ describe('app routes', () => {
     expect(routes.find((r) => r.path === 'admin/users')?.canActivate?.[0]).toBe(consentGuard);
   });
 
+  it('drops the not-advice line only from pages with no strategy, signal or result (REQ-QUAL-COMP-1)', () => {
+    const without = routes.filter((r) => r.data?.['disclaimer'] === false).map((r) => r.path);
+    expect(without.sort()).toEqual(
+      [
+        'admin/audit',
+        'admin/users',
+        'data',
+        'health',
+        'help',
+        'no-access',
+        'profile',
+        'settings',
+        'whats-new',
+        '**',
+      ].sort(),
+    );
+  });
+
   it('opens an order under Orders, after the Orders views', () => {
     const paths = ordersRoutes.map((r) => r.path);
     expect(paths.at(-1)).toBe(':clientId');

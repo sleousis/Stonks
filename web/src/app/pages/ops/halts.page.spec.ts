@@ -15,7 +15,8 @@ import { StopTradingService } from '../../core/halts/stop-trading.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
-import { HaltsPage, actorText, endedText, sortHalts } from './halts.page';
+import { actorText } from '../../core/halts/halt-view';
+import { HaltsPage, endedText, sortHalts } from './halts.page';
 import { book } from '../../../testing/portfolio-fixtures';
 import { DataHoldsPanel } from '../data/data-holds-panel';
 import { ControlsReviewCard } from './controls-review-card';
@@ -132,6 +133,7 @@ describe('HaltsPage', () => {
           useValue: {
             options,
             current: computed(() => options().find((p) => p.is_default) ?? options()[0] ?? null),
+            nameOf: (id: string) => options().find((p) => p.id === id)?.name ?? 'Portfolio',
             load: () => Promise.resolve(),
             state: () => 'ready',
             noBook: () => noBook,

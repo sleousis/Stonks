@@ -18,6 +18,7 @@ from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.orders import OrdersService, OrderView
 from stonks.app.pagination import Page
+from stonks.app.price_currency import model_book_currencies
 from stonks.app.serialize import UtcDatetime, UtcInput
 from stonks.app.strategy_names import strategy_title
 from stonks.app.universes import LAKE_WRITE_LANE
@@ -195,7 +196,21 @@ class TickService:
         orders = [o for pid in books for o in self._all_orders(tick_id, pid)]
         orders.sort(key=lambda o: str(o.created_at), reverse=True)
         view = _row_to_view(rows[0], visible, show_overrides=_reads_settings(who))
+        self._name_model_currencies(view)
         return TickRunDetail(**view.model_dump(), orders=orders)
+
+    def _name_model_currencies(self, view: TickRunView) -> None:
+        """Each model book's value in the run's summary with its currency."""
+        rows = (view.summary or {}).get("shadow")
+        books = [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+        if not books:
+            return
+        with self._ctx.state() as state:
+            found = model_book_currencies(
+                self._ctx, state, [str(b.get("strategy_id") or "") for b in books]
+            )
+        for book in books:
+            book["currency"] = found.get(str(book.get("strategy_id") or ""))
 
     def _all_orders(self, tick_id: str, portfolio_id: str) -> list[OrderView]:
         """Every order of the tick in one book, page by page (no hard cap)."""

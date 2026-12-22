@@ -43,6 +43,7 @@ import {
   parseCountries,
   parseTickers,
   relativeDay,
+  reportTiming,
   safeUrl,
   scopeQuery,
   timingLabel,
@@ -338,6 +339,7 @@ export class CalendarPage implements OnInit {
       key: 'when',
       label: msg('When'),
       value: (e) => timingLabel(e.before_after_market),
+      display: (e) => reportTiming(e),
       facet: true,
     },
     {

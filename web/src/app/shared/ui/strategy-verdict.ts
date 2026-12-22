@@ -58,7 +58,9 @@ export const REASONS_SHOWN = 4;
               {{ 'Details' | t }}
               @if (moreReasons().length) {
                 <span class="more">{{
-                  '({count} more reasons)' | t: { count: moreReasons().length }
+                  moreReasons().length === 1
+                    ? ('(1 more reason)' | t)
+                    : ('({count} more reasons)' | t: { count: moreReasons().length })
                 }}</span>
               }
             </summary>

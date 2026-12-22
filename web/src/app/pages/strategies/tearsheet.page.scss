@@ -117,3 +117,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+// The simulated-results line above the figures (REQ-QUAL-COMP-2).
+.trial-note {
+  margin-bottom: var(--space-3);
+}

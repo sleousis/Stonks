@@ -1,6 +1,6 @@
 import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 
@@ -13,6 +13,7 @@ import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { ADMIN, TRADER } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
+import { KeyLocationsCard } from './key-locations-card';
 import {
   DUE_GRACE_MS,
   MAX_TICK_MS,
@@ -24,6 +25,10 @@ import {
   nextTickDelay,
   schedulerState,
 } from './schedule.page';
+
+/** The card has its own spec: stubbed here, so this one reads only the schedule and backups. */
+@Component({ selector: 'app-key-locations-card', template: '' })
+class KeysStub {}
 
 const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
 
@@ -213,6 +218,10 @@ describe('SchedulePage', () => {
         { provide: JobsService, useValue: { track } },
         { provide: StepUpService, useValue: { ensure: stepUp } },
       ],
+    });
+    TestBed.overrideComponent(SchedulePage, {
+      remove: { imports: [KeyLocationsCard] },
+      add: { imports: [KeysStub] },
     });
     http = TestBed.inject(HttpTestingController);
     const signingIn = TestBed.inject(SessionService).load();
@@ -591,7 +600,7 @@ describe('SchedulePage', () => {
       expect(el.querySelector('.outcome')!.textContent).toContain('/data/restores/r1');
     });
 
-    it('restores only after the typed words and a step-up, and never touches live data', async () => {
+    it('restores only after the typed words and a step-up, and never touches the data in use', async () => {
       const success = vi.spyOn(TestBed.inject(ToastService), 'success');
       el.querySelector<HTMLButtonElement>('button[aria-label^="Restore the backup from"]')!.click();
       const post = await nextRequest(http, `/api/backups/${BACKUP.id}/restore`, 'POST');
@@ -599,7 +608,7 @@ describe('SchedulePage', () => {
         expect.objectContaining({
           tone: 'danger',
           typedConfirmation: `RESTORE ${BACKUP.id}`,
-          message: expect.stringContaining('The live data is never touched.'),
+          message: expect.stringContaining('The data in use is never touched.'),
         }),
       );
       expect(stepUp).toHaveBeenCalledWith('Restore a backup');
@@ -619,7 +628,7 @@ describe('SchedulePage', () => {
       expect(track).toHaveBeenCalledWith('job_r', expect.anything());
       const outcome = el.querySelector('.outcome')!;
       expect(outcome.textContent).toContain('/data/restores/r1');
-      expect(outcome.textContent).toContain('The live data was not touched.');
+      expect(outcome.textContent).toContain('The data in use was not touched.');
       expect(outcome.querySelectorAll('ol li').length).toBe(2);
       expect(success).toHaveBeenCalledWith('Restored the backup into a new folder.');
     });

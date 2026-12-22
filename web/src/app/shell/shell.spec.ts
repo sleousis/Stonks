@@ -71,6 +71,7 @@ function configureShell(): void {
         { path: 'orders', component: OrdersPage },
         { path: 'filled', component: FilledPage },
         { path: 'chat', component: OrdersPage, data: { worksOffline: true } },
+        { path: 'plain', component: OrdersPage, data: { disclaimer: false } },
         { path: 'broken', component: BrokenPage },
         { path: 'login', component: LoginPage, data: { bare: true } },
         {
@@ -163,6 +164,22 @@ describe('Shell', () => {
     void router.navigateByUrl('/filled');
     await activated;
     expect(el.querySelector('main#main h1')!.textContent).toBe('Filled in');
+  });
+
+  it('says under every page that it is not advice, unless the page has nothing to say it about (REQ-QUAL-COMP-1)', async () => {
+    const router = TestBed.inject(Router);
+    const line = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('footer app-disclaimer');
+    for (const [url, shown] of [
+      ['/orders', true],
+      ['/plain', false],
+      ['/filled', true],
+    ] as const) {
+      await router.navigateByUrl(url);
+      fixture.detectChanges();
+      expect(line() !== null, url).toBe(shown);
+    }
+    expect(line()!.textContent).toContain('Not financial advice.');
   });
 
   it('offline, a page shows the offline notice instead of failing reads', async () => {

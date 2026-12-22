@@ -101,6 +101,6 @@ describe('OrderChangeSheet', () => {
     );
     await tick();
     fixture.detectChanges();
-    expect(form().querySelector('.failure')?.textContent).toContain('only a working order');
+    expect(form().querySelector('.failure')?.textContent).toContain('Only a working order');
   });
 });

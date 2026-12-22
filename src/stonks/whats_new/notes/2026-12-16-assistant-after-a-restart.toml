@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "Your chats come first"
+el = "Οι συνομιλίες σας προηγούνται"
+
+[body]
+en = "When you ask the assistant something, it answers you before it works on scheduled briefings. If Stonks restarts in the middle of an answer, the chat says so and offers Retry, even after you reload the page. On a slow computer the assistant waits longer before it gives up."
+el = "Όταν ρωτάτε κάτι τον βοηθό, σας απαντά πριν ασχοληθεί με τις προγραμματισμένες ενημερώσεις. Αν το Stonks επανεκκινήσει στη μέση μιας απάντησης, η συνομιλία το λέει και σας προσφέρει Δοκιμή ξανά, ακόμη κι αφού ανανεώσετε τη σελίδα. Σε αργό υπολογιστή ο βοηθός περιμένει περισσότερο πριν τα παρατήσει."

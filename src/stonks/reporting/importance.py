@@ -7,7 +7,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from stonks.reporting.html import CSS, e, table, tile
+from stonks.reporting.html import CSS, disclaimer_footer, e, table, tile
 
 _TITLES = {"mda": "MDA", "sfi": "SFI", "clustered_mda": "Clustered MDA"}
 _NOTES = {
@@ -61,5 +61,5 @@ def render_importance_page(report: Any) -> str:
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>Feature importance · {e(report.strategy_id)}</title><style>{CSS}</style></head>"
         "<body><header><h1>Feature importance</h1></header>"
-        f"<main>{render_importance_section(report)}</main></body></html>"
+        f"<main>{render_importance_section(report)}</main>{disclaimer_footer()}</body></html>"
     )

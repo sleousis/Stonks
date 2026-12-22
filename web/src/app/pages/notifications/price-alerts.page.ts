@@ -15,7 +15,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
-import { formatAgoFull, formatDate, formatNumber } from '../../core/format/format';
+import { formatAgoFull, formatDate, formatNumber, formatPrice } from '../../core/format/format';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { type DetailGroup, DetailGroups, RowDetail } from '../../shared/ui/data-table/row-detail';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -62,7 +62,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
     <app-page-header
       [title]="'Price alerts' | t"
       [description]="
-        'Get told when a price crosses a level or moves fast. Alerts read daily closing prices, not live ones.'
+        'Get told when a price crosses a level or moves fast. Alerts read daily closing prices, not the prices during the day.'
           | t
       "
     />
@@ -296,8 +296,8 @@ export class PriceAlertsPage {
       key: 'last_price',
       label: msg('Last price'),
       value: (a) => lastPrice(a),
-      format: 'number',
-      digits: 2,
+      format: 'price',
+      currency: (a) => a.currency,
       mobile: 'figure',
       help: false,
       missing: t('No price yet'),
@@ -344,7 +344,7 @@ export class PriceAlertsPage {
           { label: t('Watches'), text: this.target(a) },
           { label: t('Fires when'), text: this.condition(a) },
           { label: t('Checked'), text: checkTimeText(a) },
-          { label: t('Made'), text: formatDate(a.created_at), figure: true },
+          { label: t('Created'), text: formatDate(a.created_at), figure: true },
           { label: t('Times fired'), text: formatNumber(a.times_fired ?? 0), figure: true },
           {
             label: t('Last fired'),
@@ -354,7 +354,7 @@ export class PriceAlertsPage {
           ...seen.map(([ticker, s]) => ({
             label: t('Last price of {ticker}', { ticker }),
             text: t('{price} on {date}', {
-              price: formatNumber(s.price ?? null, { digits: 2, fixed: true }),
+              price: formatPrice(s.price ?? null, a.currency),
               date: formatDate(s.observed_at ?? null),
             }),
             figure: true,

@@ -25,7 +25,7 @@ def _console() -> Console:
 
 
 @app.command("ingest")
-@through_app(app_writes.options_ingest)
+@through_app(app_writes.options_ingest, audit="ingest.start")
 def ingest(
     underlyings: str = typer.Option(
         ..., "--underlyings", callback=check_tickers, help="comma-separated, e.g. AAPL.US"

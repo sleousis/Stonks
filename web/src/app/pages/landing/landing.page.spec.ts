@@ -100,6 +100,13 @@ describe('LandingPage', () => {
     expect(el.querySelectorAll('.stamp[data-mode="live"]')).toHaveLength(1);
   });
 
+  it('ends with the not-advice line, the notices and the contact page (REQ-QUAL-COMP-1, -7)', () => {
+    const foot = render().querySelector('footer')!;
+    expect(foot.textContent).toContain('Not financial advice.');
+    const links = [...foot.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual(['/legal/terms', '/legal/privacy', '/legal/risk', '/legal/contact']);
+  });
+
   it('stamps the sign-in ticket as an account door, not as paper or live money (F27, F104)', () => {
     const el = render();
     const ticket = el.querySelector('.signin')!;

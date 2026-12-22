@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  booleanAttribute,
+  computed,
+  inject,
+  input,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { SessionService } from '../../core/auth/session.service';
@@ -13,6 +20,13 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
  *
  *   <button class="btn" [disabled]="!session.can('operations.run')">Run tick</button>
  *   <app-permission-note permission="operations.run" />
+ *
+ * `instead` is for a note that takes the button's place: it names the role
+ * the action needs and says how to ask for it (REQ-LAB-ROLE-12).
+ *
+ *   @if (canRun()) { <button>Run</button> } @else {
+ *     <app-permission-note permission="lab.run" instead />
+ *   }
  *
  * `action` names a control that is hidden, since the line then stands alone.
  *
@@ -90,11 +104,16 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 })
 export class PermissionNote {
   readonly permission = input.required<Permission>();
+  readonly instead = input(false, { transform: booleanAttribute });
   /** The hidden action's name, marked with msg() by the caller. */
   readonly action = input<string | null>(null);
   private readonly session = inject(SessionService);
   protected readonly access = inject(TraderAccessService);
-  protected readonly reason = computed(() => this.session.whyNot(this.permission()));
+  protected readonly reason = computed(() =>
+    this.instead()
+      ? this.session.howToGet(this.permission())
+      : this.session.whyNot(this.permission()),
+  );
   /** A viewer is stopped by their role, and a trader would not be. */
   protected readonly traderWould = computed(
     () => this.access.applies() && traderMay(this.permission()),

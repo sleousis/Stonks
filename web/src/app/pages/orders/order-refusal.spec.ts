@@ -88,7 +88,7 @@ describe('plainRefusal (PO-03)', () => {
 
   it('writes a smaller allowed order and a wrong-side stop in words', () => {
     expect(plainRefusal('the risk rules allow 4.0 of the 10.0 asked for: x', [], ctx).message).toBe(
-      'The risk limits allow 4 of the 10 you asked for.',
+      'The risk limits allow 4 of the 10 you asked for. Accept the smaller order, or change yours.',
     );
     expect(plainRefusal('the stop of a buy must be below the entry 187', [], ctx).message).toBe(
       'For a buy, the stop goes below the price.',
@@ -153,6 +153,18 @@ describe('OrderRefusalPanel', () => {
     const link = (fixture.nativeElement as HTMLElement).querySelector('a')!;
     expect(link.getAttribute('href')).toBe('/ops/halts');
     expect(link.textContent).toContain('Resume trading');
+  });
+
+  it('shows the limit and what the rule measured (REQ-EXEC-SAFE-15)', () => {
+    const fixture = TestBed.createComponent(OrderRefusalPanel);
+    fixture.componentRef.setInput(
+      'refusal',
+      refusalOf(refusedError([adj({ limit: 0.1, observed: 0.25 })])),
+    );
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'Limit 0.1, measured 0.25',
+    );
   });
 
   it('has no choice when nothing smaller would pass', () => {

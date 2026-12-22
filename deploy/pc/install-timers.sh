@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Install the nightly backup and monthly restore test as systemd timers in
-# the WSL distro "stonks" (cron is not running in WSL by default).
+# Install the nightly backup, the monthly restore test and the daily log
+# pruning as systemd timers in the WSL distro "stonks" (cron is not running
+# in WSL by default).
 #
 # Usage, from Windows (root inside the distro, no Windows admin prompt):
 #   wsl -d stonks -u root -- /opt/stonks/deploy/pc/install-timers.sh <user>
@@ -22,6 +23,6 @@ done
 
 if [ -z "${STONKS_UNIT_DIR:-}" ]; then
 	systemctl daemon-reload
-	systemctl enable --now stonks-backup.timer stonks-restore-test.timer
+	systemctl enable --now stonks-backup.timer stonks-restore-test.timer stonks-log-prune.timer
 	systemctl list-timers 'stonks-*' --no-pager
 fi

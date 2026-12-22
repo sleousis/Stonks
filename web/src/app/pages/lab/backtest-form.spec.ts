@@ -127,8 +127,9 @@ describe('BacktestFormView', () => {
 
   it('shows a note instead of Run to someone without lab access', async () => {
     await create({ ...TRADER, role: 'viewer', scopes: ['read'] });
-    const run = submitButton(el);
-    expect(run.disabled).toBe(true);
-    expect(el.querySelector('.permission-note')?.textContent).toContain('Traders and admins only.');
+    expect(() => submitButton(el)).toThrow('No submit button');
+    expect(el.querySelector('.permission-note')?.textContent).toContain(
+      'This needs the Trader role. Ask an admin to give it to you.',
+    );
   });
 });

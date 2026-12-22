@@ -82,6 +82,7 @@ export const MACRO: StrategyClassInfo = {
 export const CATALOG: StrategyClassInfo[] = [MOMENTUM, MACRO, BUY_AND_HOLD];
 
 export const BACKTEST_RESULT: BacktestResult = {
+  currency: 'USD',
   strategy_id: 'momentum',
   interval: '1d',
   start: '2026-01-02',

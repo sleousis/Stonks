@@ -8,9 +8,11 @@ when the card is made, so Approvals can quote the request and open the chat.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
+from stonks.production.order_drafts import expire_drafts
 from stonks.store.state import SqliteState
 
 #: Draft statuses as the card names them.
@@ -24,6 +26,41 @@ CARD_STATUS = {
     "withdrawn": "withdrawn",
     "voided": "voided",
 }
+
+
+#: The card's risk line when the pre-trade checks could not run: a red
+#: line that says so, never a pass (CHAT-GENUI-8, CHAT-GENUI-9).
+NOT_CHECKED: dict[str, Any] = {
+    "passed": False,
+    "checks": [
+        {
+            "name": "risk_checks",
+            "ok": False,
+            "reason": "The risk checks could not run now. They run again when you approve.",
+        }
+    ],
+}
+
+
+#: Session phases a card warns about (CHAT-MKT-6).
+SESSION_WARNINGS = ("opening_auction", "close")
+
+
+def _halt(value: str | None) -> str:
+    """The exchange halt status kept on the draft (CHAT-MKT-5): unknown
+    unless a halt feed answered."""
+    return value if value in ("halted", "none") else "unknown"
+
+
+def _first_execution(iso: str | None, ticker: str, user_zone: str | None) -> dict[str, Any] | None:
+    """When a draft made outside the session can first execute (CHAT-MKT-1)."""
+    if not iso:
+        return None
+    from stonks.production.trading_moments import describe_open
+    from stonks.scheduling.calendar import exchange_zone
+
+    opens = datetime.fromisoformat(iso)
+    return describe_open(opens, exchange_zone(ticker), user_zone).as_card()
 
 
 def _ms(iso: str | None) -> int | None:
@@ -57,7 +94,16 @@ def card(
     tool_call_id: str,
     max_order_notional: float | None,
     max_day_notional: float | None,
+    risk: dict[str, Any] | None = None,
+    sources: list[str] | None = None,
+    user_zone: str | None = None,
+    submit_window: Callable[[datetime], datetime | None] | None = None,
 ) -> dict[str, Any] | None:
+    """The card of one stored draft. ``risk`` is the pre-trade check result
+    (CHAT-GENUI-8): every rule run as a preview, nothing placed. Without it
+    the card says the checks have not run, never that they passed.
+    ``submit_window`` says when a live book's submit window opens next after
+    a moment (CHAT-MKT-9)."""
     rows = state.sql(
         "SELECT d.*, p.name AS portfolio_name, p.base_currency AS pf_currency,"
         " p.live_stage AS live_stage FROM order_drafts d"
@@ -79,13 +125,17 @@ def card(
         " LIMIT 1",
         [d["portfolio_id"], d["owner_id"]],
     )
+    running = state.sql("SELECT 1 FROM tick_runs WHERE status = 'running' LIMIT 1")
+    made = datetime.fromisoformat(d["created_at"])
+    mode = stamp(d["live_stage"])
+    opens_at = submit_window(made) if submit_window is not None and mode == "LIVE" else None
     limit = d["limit_price"]
     last = float(d["reference_price"])
     base = d["base_currency"] or d["pf_currency"] or "USD"
     return {
         "draftId": d["id"],
         "toolCallId": tool_call_id,
-        "stamp": stamp(d["live_stage"]),
+        "stamp": mode,
         "side": d["side"],
         "quantity": d["quantity"],
         "ticker": d["ticker"],
@@ -108,17 +158,48 @@ def card(
         "portfolioId": d["portfolio_id"],
         "portfolioName": d["portfolio_name"],
         "expiresAt": _ms(d["expires_at"]),
-        "firstExecution": None,
-        # the full check runs again on approval; the card shows the draft-time checks
-        "risk": {"passed": True, "checks": [{"name": "envelope", "ok": True}]},
-        "haltStatus": "halted" if halted else "none",
-        "sessionWarning": None,
-        "waitingForTradingRun": False,
-        "submitWindowOpensAt": None,
+        "firstExecution": _first_execution(d["first_execution_at"], d["ticker"], user_zone),
+        # the full check runs again on approval; the card shows the draft-time result
+        "risk": risk if risk is not None else NOT_CHECKED,
+        "haltStatus": "halted" if halted else _halt(d["halt_status"]),
+        "sessionWarning": d["session_note"] if d["session_note"] in SESSION_WARNINGS else None,
+        "waitingForTradingRun": bool(running),
+        "submitWindowOpensAt": int(opens_at.timestamp() * 1000) if opens_at else None,
         "status": CARD_STATUS.get(d["status"], "pending"),
         **({"voidReason": d["void_reason"]} if d["void_reason"] else {}),
-        "sources": [tool_call_id],
+        "sources": list(sources) if sources else [tool_call_id],
     }
+
+
+#: An order's status as the card names it once the draft was placed.
+ORDER_STATUS = {
+    "pending": "submitted",
+    "partially_filled": "working",
+    "filled": "filled",
+    "cancelled": "cancelled",
+    "rejected": "rejected",
+}
+
+
+def live_statuses(state: SqliteState, owner_id: str, conversation_id: str) -> list[dict[str, Any]]:
+    """Every suggested order of one chat with the status its card shows now:
+    the draft's, or once placed its order's (CHAT-GENUI-19). Expiry is
+    applied first, so a draft past its time reads expired without anyone
+    acting on it."""
+    expire_drafts(state)
+    rows = state.sql(
+        "SELECT d.id, d.status, d.client_id, o.status AS order_status FROM order_drafts d"
+        " LEFT JOIN orders o ON o.client_id = d.client_id"
+        " WHERE d.owner_id = ? AND d.conversation_id = ? ORDER BY d.created_at",
+        [owner_id, conversation_id],
+    )
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        status = CARD_STATUS.get(r["status"], r["status"])
+        if r["status"] == "placed" and r["order_status"]:
+            status = ORDER_STATUS.get(r["order_status"], status)
+        out.append({"draftId": r["id"], "status": status})
+    return out
 
 
 def status_event(draft_id: str, status: str, *, reason: str | None = None) -> dict[str, Any]:

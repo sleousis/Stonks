@@ -17,9 +17,15 @@ from stonks.mcp.toolsets import group_name
 from tests.integration.app.multiuser.test_mcp_permissions import CASES
 from tests.integration.auth.helpers import session_principal
 
-EVERYTHING = catalog.offered(catalog.CATEGORIES, order_tools=True)
+EVERYTHING = catalog.offered(catalog.categories(), order_tools=True, budget=None)
 #: Tools whose route only computes or checks, though it is a POST.
-COMPUTE = {"validate_rule_spec", "get_option_payoff"}
+COMPUTE = {
+    "validate_rule_spec",
+    "get_option_payoff",
+    "check_factor_expression",
+    "get_factor_values",
+    "run_screen",
+}
 
 
 @pytest.fixture(scope="module")

@@ -92,9 +92,9 @@ import { PermissionNote } from '../../shared/ui/permission-note';
               <p class="muted small">
                 {{
                   f.last_read_at
-                    ? ('A feed URL is live; a calendar app last read it {ago}.'
+                    ? ('A feed URL is active; a calendar app last read it {ago}.'
                       | t: { ago: ago(f.last_read_at) })
-                    : ('A feed URL is live.' | t)
+                    : ('A feed URL is active.' | t)
                 }}
               </p>
             }

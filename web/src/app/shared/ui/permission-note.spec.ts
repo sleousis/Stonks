@@ -20,6 +20,12 @@ import { PermissionNote } from './permission-note';
 })
 class Host {}
 
+@Component({
+  imports: [PermissionNote],
+  template: `<app-permission-note permission="lab.run" instead />`,
+})
+class InsteadHost {}
+
 const DAY = 86_400_000;
 const at = (days: number) => new Date(Date.now() + days * DAY).toISOString();
 
@@ -36,9 +42,9 @@ function asked(over: Partial<AccessRequestView>): AccessRequestView {
 
 describe('PermissionNote', () => {
   let controller: HttpTestingController;
-  let fixture: ComponentFixture<Host>;
+  let fixture: ComponentFixture<Host | InsteadHost>;
 
-  async function render(me: MeView) {
+  async function render(me: MeView, host: typeof Host | typeof InsteadHost = Host) {
     TestBed.configureTestingModule({
       providers: [provideRouter([]), ...provideApi(), provideHttpClientTesting()],
     });
@@ -46,7 +52,7 @@ describe('PermissionNote', () => {
     const loading = TestBed.inject(SessionService).load();
     (await nextRequest(controller, '/api/auth/me')).flush(me);
     await loading;
-    fixture = TestBed.createComponent(Host);
+    fixture = TestBed.createComponent<Host | InsteadHost>(host);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
@@ -58,6 +64,17 @@ describe('PermissionNote', () => {
     expect(notes(el)).toHaveLength(1);
     expect(el.textContent?.replace(/\s+/g, ' ')).toContain('Run it: Admins only.');
     expect(el.querySelector('button')).toBeNull();
+  });
+
+  it("names the role and how to ask for it in a button's place (REQ-LAB-ROLE-12)", async () => {
+    const el = await render(VIEWER, InsteadHost);
+    expect(el.textContent).toContain('This needs the Trader role. Ask an admin to give it to you.');
+    expect(el.querySelector('button')!.textContent).toContain('Request trader access');
+  });
+
+  it("renders nothing in a button's place for a trader", async () => {
+    const el = await render(TRADER, InsteadHost);
+    expect(el.querySelector('.permission-note')).toBeNull();
   });
 
   it('renders nothing for an admin', async () => {
