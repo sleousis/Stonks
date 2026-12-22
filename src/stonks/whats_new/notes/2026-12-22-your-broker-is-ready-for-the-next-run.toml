@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/orders"
+
+[title]
+en = "Your broker is ready for the next run"
+el = "Ο χρηματιστής σας είναι έτοιμος για την επόμενη φορά"
+
+[body]
+en = "After Stonks sends orders to your broker, sends the next part of a large order or checks your stop orders there, it now always closes its connection to the broker. Before, a connection left open could stop the next run from reaching your broker."
+el = "Αφού το Stonks στείλει εντολές στον χρηματιστή σας, στείλει το επόμενο κομμάτι μιας μεγάλης εντολής ή ελέγξει εκεί τις εντολές stop σας, κλείνει πλέον πάντα τη σύνδεσή του με τον χρηματιστή. Πριν, μια σύνδεση που έμενε ανοιχτή μπορούσε να εμποδίσει την επόμενη φορά να φτάσει στον χρηματιστή σας."
