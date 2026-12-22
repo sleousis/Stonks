@@ -80,6 +80,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'DELETE /api/symbol-changes': 'operations.run',
   'DELETE /api/telegram/link': 'notifications.self',
   'DELETE /api/universes/{universe_id}': 'universe.admin',
+  'DELETE /api/universes/index-history/{index_id}/{day}': 'universe.admin',
   'DELETE /api/watchlists/{watchlist_id}': 'portfolio.manage',
   'GET /api/access-requests': 'users.read',
   'GET /api/account/deletion': 'account.self',

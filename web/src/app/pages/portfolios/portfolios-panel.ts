@@ -42,7 +42,7 @@ const STATUS_ACTIONS: Record<
     label: msg('Pause {name}'),
     title: msg('Pause {name}?'),
     message: msg(
-      'It places no new orders until you resume it. Holdings stay and are still valued, and orders already at a broker stay open until you cancel them. Strategies that trade it for you stop and wait for you.',
+      'It places no new orders until you resume it. Holdings stay and are still valued, and orders already at a broker stay open until you cancel them. A buy sent in parts is cancelled. Strategies that trade it for you stop and wait for you.',
     ),
     done: msg('Paused {name}. It places no orders until you resume it.'),
   },
