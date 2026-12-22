@@ -127,7 +127,7 @@ Phases run in this order. Each is one module in `src/stonks/ingest/backfill/phas
 |---|---|---|---|
 | `symbols` | each exchange | `instruments`: asset class, equity kind, ISIN, delisted flag | 2 |
 | `daily` | each instrument | full daily history in `bars` | 1 |
-| `daily_topup` | each exchange and weekday | recent days by one bulk call, for tickers fetched before that day | 100 |
+| `daily_topup` | each exchange and weekday | recent days by one bulk call, for tickers fetched before that day. The weekday before is fetched too, once per exchange and run, so a split or dividend since the last fetch rescales the older bars and a series keeps one adjustment basis | 100, or 200 with the day before |
 | `actions` | each equity | `dividends`, `stock_splits` | 2 |
 | `fundamentals` | each common stock, ETF and fund | profile, analysts, holders, officers, shares outstanding, ESG, statements with versions (stocks), fund holdings (ETFs, funds), market cap (active stocks), insider trades (only on `insider_exchanges`) | 10 to 30 |
 | `index_constituents` | each index on `INDX` (about 1,700) | `index_constituent_snapshots` and `index_constituent_changes`: members today and every past member with its dates, delisted names too | 10 |
