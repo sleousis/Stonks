@@ -142,14 +142,15 @@ def _filled(app, client, headers) -> str:
     for i in range(6):
         parent = store.add_message(cid, "user", f"Question {i}", parent_id=parent)
         parent = store.add_message(cid, "assistant", f"Answer {i}", parent_id=parent)
-    client.post(f"{API}/conversations/{cid}/seen", json={"seq": 0}, headers=headers)
+    client.put(f"{API}/conversations/{cid}/seen", json={"seq": 0}, headers=headers)
     return cid
 
 
 def _open_chat(app, person, cid):
-    from stonks.auth.principal import Principal, Role
+    from stonks.auth.principal import ROLE_SCOPES, Principal, Role
 
-    me = Principal(person["id"], "human", Role.TRADER, frozenset(), mfa_fresh=True, via="session")
+    scopes = ROLE_SCOPES[Role.TRADER]
+    me = Principal(person["id"], "human", Role.TRADER, scopes, mfa_fresh=True, via="session")
     return app.state.services.assistant_chat.detail(
         me, cid, before_id=None, limit=40, focus_message_id=None
     )
