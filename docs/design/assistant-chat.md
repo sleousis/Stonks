@@ -61,6 +61,7 @@ new field is optional, so an older page keeps working.
 | `STEP_STARTED`, `STEP_FINISHED` | Each step of the turn | `step:<n>` |
 | `stonks.stop_ack` | Stop is pressed | `writeRunning` |
 | `stonks.grounding` | The answer is written | Each figure with its status and source, `asOf`, `stale`, `asKnownOn`, `notChecked`, `memoryClaims` |
+| `stonks.follow_ups` | An answer ends well | `messageId` and up to 3 `items`, each `kind` (`check` first, then `topic`) and its English `text`. Also kept as `followUps` in the answer's meta (CHAT-CONV-17) |
 | `RUN_FINISHED`, `RUN_ERROR` | The turn ends | `usage` for the whole turn |
 
 Phases:

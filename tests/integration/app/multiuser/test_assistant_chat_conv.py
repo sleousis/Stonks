@@ -1,7 +1,8 @@
 """Conversation and composer rows of the agentic chat (CHAT-CONV-9,
-CHAT-CONV-11, CHAT-CONV-16): starters from the person's own state, @ refs
-resolved on the server with an owner check, and a chat pinned to one
-portfolio. Scripted model, fake bridge, no network."""
+CHAT-CONV-11, CHAT-CONV-16, CHAT-CONV-17): starters from the person's own
+state, @ refs resolved on the server with an owner check, a chat pinned to
+one portfolio, and follow-up chips after an answer. Scripted model, fake
+bridge, no network."""
 
 from __future__ import annotations
 
@@ -14,7 +15,13 @@ import pytest
 from stonks.assistant.fake import FakeChatModel, Script, call
 from stonks.assistant.tools import ToolInfo
 from stonks.store.state import SqliteState
-from tests.integration.app.multiuser.test_assistant_chat_api import _chat, _send, _wait
+from tests.integration.app.multiuser.test_assistant_chat_api import (
+    _chat,
+    _names,
+    _send,
+    _wait,
+    _wire,
+)
 from tests.unit.assistant.chat_support import FakeBridge
 
 API = "/api/assistant"
@@ -232,3 +239,49 @@ def test_a_switch_mid_chat_is_written_into_the_transcript(app, client, people, m
     again = client.get(f"{CHATS}/{cid}", headers=alice).json()
     answer = [m for m in again["messages"] if m["role"] == "assistant"][-1]
     assert len(answer["meta"]["notices"]) == len(notices)
+
+
+# ---- CHAT-CONV-17: follow-up chips after an answer ------------------------------------
+
+
+def _answers(client, headers, cid: str) -> list[dict[str, Any]]:
+    detail = client.get(f"{CHATS}/{cid}", headers=headers).json()
+    return [m for m in detail["messages"] if m["role"] == "assistant" and m["content"]]
+
+
+def test_an_answer_gets_follow_up_chips_that_never_repeat(app, client, people, model):
+    alice = people["alice"]["headers"]
+    _portfolio(client, alice, "Growth")
+    cid = _chat(client, alice)
+    model.turns = [
+        Script(calls=(call("get_portfolio", {}, id="c1"),)),
+        Script(text="Growth is up 2% this month."),
+        Script(text="Mostly two holdings."),
+    ]
+    first = _send(client, alice, cid, "how is Growth", "c-00000017")
+    _wait(app, first.json()["turn"]["id"])
+    chips = _answers(client, alice, cid)[-1]["meta"]["followUps"]
+    assert 1 <= len(chips) <= 3
+    assert chips[0]["kind"] == "check" and chips[0]["text"] == "Show the data behind this."
+    assert "What drove the change in this portfolio?" in [c["text"] for c in chips]
+    for c in chips:
+        assert not NUDGE.search(c["text"]), c
+    # Sent live too, so the chips show without a reload.
+    assert "stonks.follow_ups" in _names(_wire(app, cid))
+    # The next answer offers none of the chips shown before.
+    second = _send(client, alice, cid, "why", "c-00000018")
+    _wait(app, second.json()["turn"]["id"])
+    again = _answers(client, alice, cid)[-1]["meta"]["followUps"]
+    assert again and again[0]["kind"] == "check"
+    assert not {c["text"] for c in chips} & {c["text"] for c in again}
+
+
+def test_a_failed_answer_gets_no_chips(app, client, people, model):
+    alice = people["alice"]["headers"]
+    cid = _chat(client, alice)
+    model.turns = [Script(text="")]
+    resp = _send(client, alice, cid, "hello", "c-00000019")
+    _wait(app, resp.json()["turn"]["id"])
+    detail = client.get(f"{CHATS}/{cid}", headers=alice).json()
+    for m in detail["messages"]:
+        assert "followUps" not in (m.get("meta") or {})
