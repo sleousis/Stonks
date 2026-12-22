@@ -71,11 +71,11 @@ def test_a_turn_records_its_speed_versions_and_flags(tmp_path):
     )
     assert x["flags"]["regenerate"] is True and x["flags"]["edit"] is False
     assert x["flags"]["stopped"] is False
-    # 1000 came from the tool: checked, nothing unverified
+    # 1000 came from the tool: ok, nothing unverified
     assert x["grounding_outcome"] == "ok" and x["unverified_share"] == 0.0
 
 
-def test_a_figure_no_tool_returned_is_recorded_as_ungrounded(tmp_path):
+def test_a_figure_no_tool_returned_is_recorded_as_flagged(tmp_path):
     h = harness(tmp_path, FakeChatModel([Script(text="It will be worth 4321.5 next year.")]))
     turn = _finished(h, h.conversation(), "Guess", kind="edit")
     assert turn.extra["grounding_outcome"] == "flagged"

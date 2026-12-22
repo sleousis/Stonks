@@ -633,6 +633,8 @@ class ActiveVersionSet(CamelIn):
 class RegenerateRequest(CamelIn):
     client_message_id: str = Field(min_length=8, max_length=64)
     withdraw_draft_ids: list[str] = Field(default_factory=list[str], max_length=20)
+    #: Another installed model for this one version (CHAT-MSG-9). None: the chat's own.
+    model: str | None = Field(default=None, max_length=120)
 
 
 class RetryRequest(CamelIn):
@@ -654,6 +656,20 @@ class FeedbackSet(CamelIn):
     rating: Literal["up", "down"] | None
     note: str | None = Field(default=None, max_length=2000)
     share_for_review: bool = False
+
+
+class JournalSave(CamelIn):
+    """Save an answer to the journal on one ticker or one of your playbooks (CHAT-MSG-10)."""
+
+    ticker: str | None = Field(default=None, min_length=1, max_length=64)
+    playbook_id: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class JournalSavedView(Camel):
+    note_id: str
+    subject_kind: Literal["ticker", "playbook"]
+    subject: str
+    subject_name: str
 
 
 class ToolResultView(Camel):
@@ -689,7 +705,7 @@ class TurnTraceView(Camel):
         default=None, description="The version of the person's own instructions the turn used."
     )
     grounding_outcome: str | None = Field(
-        default=None, description="ok, flagged or timed_out (CHAT-OBS-2)."
+        default=None, description="ok, flagged, timed_out or no_figures (CHAT-OBS-2)."
     )
     unverified_share: float | None = Field(
         default=None, description="Share of the answer's figures no tool returned."
@@ -776,6 +792,13 @@ class PrefsUpdate(CamelIn):
     notify_on_ready: bool | None = None
     retention_days: int | None = Field(default=None, ge=0, le=3650)
     time_zone: str | None = Field(default=None, max_length=64)
+
+
+class PresenceSet(CamelIn):
+    """One tab of the console came into sight or left it (CHAT-PHONE-10)."""
+
+    client_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    visible: bool
 
 
 class RemoteModelAccept(CamelIn):

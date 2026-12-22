@@ -3370,8 +3370,10 @@ export type CashFlowView = {
     reverses_id?: number | null;
     /**
      * Source
+     *
+     * manual: typed by a person. broker: from the broker sync. plan: made by a regular investing plan on its date.
      */
-    source: 'manual' | 'broker';
+    source: 'manual' | 'broker' | 'plan';
 };
 
 /**
@@ -11864,6 +11866,44 @@ export type JournalNoteView = {
      * Updated At
      */
     updated_at: string;
+};
+
+/**
+ * JournalSave
+ *
+ * Save an answer to the journal on one ticker or one of your playbooks (CHAT-MSG-10).
+ */
+export type JournalSave = {
+    /**
+     * Playbookid
+     */
+    playbookId?: string | null;
+    /**
+     * Ticker
+     */
+    ticker?: string | null;
+};
+
+/**
+ * JournalSavedView
+ */
+export type JournalSavedView = {
+    /**
+     * Noteid
+     */
+    noteId: string;
+    /**
+     * Subject
+     */
+    subject: string;
+    /**
+     * Subjectkind
+     */
+    subjectKind: 'ticker' | 'playbook';
+    /**
+     * Subjectname
+     */
+    subjectName: string;
 };
 
 /**
@@ -21536,6 +21576,22 @@ export type PrefsView = {
 };
 
 /**
+ * PresenceSet
+ *
+ * One tab of the console came into sight or left it (CHAT-PHONE-10).
+ */
+export type PresenceSet = {
+    /**
+     * Clientid
+     */
+    clientId: string;
+    /**
+     * Visible
+     */
+    visible: boolean;
+};
+
+/**
  * PreviewAccountView
  */
 export type PreviewAccountView = {
@@ -23228,6 +23284,10 @@ export type RegenerateRequest = {
      */
     clientMessageId: string;
     /**
+     * Model
+     */
+    model?: string | null;
+    /**
      * Withdrawdraftids
      */
     withdrawDraftIds?: Array<string>;
@@ -23711,6 +23771,10 @@ export type RestoreRequest = {
      */
     confirmation: string;
     /**
+     * Keep Purged Chats
+     */
+    keep_purged_chats?: boolean;
+    /**
      * Reason
      *
      * Why, kept in the audit log.
@@ -23746,6 +23810,14 @@ export type RestoreResultView = {
      * Next Steps
      */
     next_steps: Array<string>;
+    /**
+     * Purged Chats Back
+     */
+    purged_chats_back?: number;
+    /**
+     * Purged Chats Kept
+     */
+    purged_chats_kept?: boolean;
     /**
      * Sessions Ended
      */
@@ -28230,6 +28302,85 @@ export type StyleExposureSettings = {
 };
 
 /**
+ * SubjectNoteSourceView
+ *
+ * Stonks data a figure in the saved answer was checked against.
+ */
+export type SubjectNoteSourceView = {
+    /**
+     * As Of
+     *
+     * ISO UTC time of that data, when known
+     */
+    as_of: string | null;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Tool
+     */
+    tool: string;
+};
+
+/**
+ * SubjectNoteView
+ *
+ * A note on a ticker or a playbook, such as an assistant answer saved
+ * with Save to journal (CHAT-MSG-10).
+ */
+export type SubjectNoteView = {
+    /**
+     * As Of
+     *
+     * ISO UTC time of the newest data the note rests on
+     */
+    as_of: string | null;
+    /**
+     * Body
+     *
+     * markdown, as the assistant wrote it
+     */
+    body: string;
+    /**
+     * Conversation Id
+     */
+    conversation_id?: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Message Id
+     */
+    message_id?: number | null;
+    /**
+     * Sources
+     */
+    sources: Array<SubjectNoteSourceView>;
+    /**
+     * Subject
+     *
+     * the ticker, or the playbook id
+     */
+    subject: string;
+    /**
+     * Subject Kind
+     */
+    subject_kind: 'ticker' | 'playbook';
+    /**
+     * Subject Name
+     *
+     * the ticker, or the playbook's name
+     */
+    subject_name: string;
+};
+
+/**
  * SubscribeRequest
  */
 export type SubscribeRequest = {
@@ -31439,7 +31590,7 @@ export type TurnTraceView = {
     /**
      * Groundingoutcome
      *
-     * ok, flagged or timed_out (CHAT-OBS-2).
+     * ok, flagged, timed_out or no_figures (CHAT-OBS-2).
      */
     groundingOutcome?: string | null;
     /**
@@ -31574,7 +31725,7 @@ export type TurnView = {
     /**
      * Grounding Outcome
      *
-     * ok, flagged or timed_out.
+     * ok, flagged, timed_out or no_figures.
      */
     grounding_outcome?: string | null;
     /**
@@ -36522,6 +36673,52 @@ export type SetAssistantFeedbackResponses = {
 
 export type SetAssistantFeedbackResponse = SetAssistantFeedbackResponses[keyof SetAssistantFeedbackResponses];
 
+export type SaveAssistantAnswerToJournalData = {
+    body: JournalSave;
+    path: {
+        /**
+         * Message Id
+         */
+        message_id: number;
+    };
+    query?: never;
+    url: '/api/assistant/messages/{message_id}/journal';
+};
+
+export type SaveAssistantAnswerToJournalErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SaveAssistantAnswerToJournalError = SaveAssistantAnswerToJournalErrors[keyof SaveAssistantAnswerToJournalErrors];
+
+export type SaveAssistantAnswerToJournalResponses = {
+    /**
+     * Successful Response
+     */
+    201: JournalSavedView;
+};
+
+export type SaveAssistantAnswerToJournalResponse = SaveAssistantAnswerToJournalResponses[keyof SaveAssistantAnswerToJournalResponses];
+
 export type RegenerateAssistantAnswerData = {
     body: RegenerateRequest;
     path: {
@@ -37050,6 +37247,47 @@ export type UpdateAssistantPrefsResponses = {
 };
 
 export type UpdateAssistantPrefsResponse = UpdateAssistantPrefsResponses[keyof UpdateAssistantPrefsResponses];
+
+export type SetAssistantPresenceData = {
+    body: PresenceSet;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/presence';
+};
+
+export type SetAssistantPresenceErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetAssistantPresenceError = SetAssistantPresenceErrors[keyof SetAssistantPresenceErrors];
+
+export type SetAssistantPresenceResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SetAssistantPresenceResponse = SetAssistantPresenceResponses[keyof SetAssistantPresenceResponses];
 
 export type ListAssistantPromptHistoryData = {
     body?: never;
@@ -47817,6 +48055,104 @@ export type ListCostlyMistakesResponses = {
 };
 
 export type ListCostlyMistakesResponse = ListCostlyMistakesResponses[keyof ListCostlyMistakesResponses];
+
+export type ListJournalNotesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Ticker
+         */
+        ticker?: string | null;
+        /**
+         * Playbook Id
+         */
+        playbook_id?: string | null;
+    };
+    url: '/api/journal/notes';
+};
+
+export type ListJournalNotesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListJournalNotesError = ListJournalNotesErrors[keyof ListJournalNotesErrors];
+
+export type ListJournalNotesResponses = {
+    /**
+     * Response Listjournalnotes
+     *
+     * Successful Response
+     */
+    200: Array<SubjectNoteView>;
+};
+
+export type ListJournalNotesResponse = ListJournalNotesResponses[keyof ListJournalNotesResponses];
+
+export type DeleteJournalNoteData = {
+    body?: never;
+    path: {
+        /**
+         * Note Id
+         */
+        note_id: string;
+    };
+    query?: never;
+    url: '/api/journal/notes/{note_id}';
+};
+
+export type DeleteJournalNoteErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DeleteJournalNoteError = DeleteJournalNoteErrors[keyof DeleteJournalNoteErrors];
+
+export type DeleteJournalNoteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteJournalNoteResponse = DeleteJournalNoteResponses[keyof DeleteJournalNoteResponses];
 
 export type ListOrphanedJournalReviewsData = {
     body?: never;

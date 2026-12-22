@@ -45,11 +45,29 @@ METRICS_DAYS = 30
 BASELINE_FILE = Path(__file__).resolve().parents[1] / "assistant" / "eval_baseline.json"
 
 _ACCOUNT = re.compile(r"\b([A-Z]{0,3}\d{2,})(\d{4})\b")
+#: An IBAN: country, check digits, then 11 to 30 letters or digits, written
+#: in one piece or in groups of four.
+_IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b")
+#: Digits an IBAN's account part holds at least (keeps words like AB12 CDEF out).
+_IBAN_MIN_DIGITS = 8
+
+
+def _mask_iban(match: re.Match[str]) -> str:
+    compact = match.group(0).replace(" ", "")
+    if sum(c.isdigit() for c in compact[4:]) < _IBAN_MIN_DIGITS:
+        return match.group(0)
+    return "*" * (len(compact) - 4) + compact[-4:]
 
 
 def mask_accounts(text: str) -> str:
-    """Account-like numbers (six or more digits) keep their last four."""
-    return _ACCOUNT.sub(lambda m: "*" * len(m.group(1)) + m.group(2), text)
+    """IBANs and account-like numbers (six or more digits) keep their last
+    four (CHAT-PRIV-12)."""
+    return _ACCOUNT.sub(lambda m: "*" * len(m.group(1)) + m.group(2), _IBAN.sub(_mask_iban, text))
+
+
+def _masked(value: Any) -> Any:
+    """``value`` (plain JSON) with its account numbers and IBANs masked."""
+    return json.loads(mask_accounts(json.dumps(value)))
 
 
 @functools.lru_cache(maxsize=32)
@@ -202,13 +220,15 @@ class ChatAdminMixin:
                 "content": mask_accounts(m.content),
                 "createdAt": m.created_at,
                 "toolCalls": [
-                    {"id": c.id, "name": c.name, "arguments": c.arguments} for c in m.tool_calls
+                    {"id": c.id, "name": c.name, "arguments": _masked(c.arguments)}
+                    for c in m.tool_calls
                 ],
                 "attachments": list(m.attachments),
             }
             for m in self.store.all_messages(conversation_id)
         ]
-        return {"id": conv.id, "title": conv.title, "messages": messages}
+        title = mask_accounts(conv.title) if conv.title else conv.title
+        return {"id": conv.id, "title": title, "messages": messages}
 
     @staticmethod
     def _markdown(dump: dict[str, Any]) -> str:

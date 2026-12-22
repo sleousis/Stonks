@@ -55,6 +55,7 @@ const GROUNDING_WORDS: Readonly<Record<string, string>> = {
   ok: msg('every figure matched Stonks data'),
   flagged: msg('some figures did not match Stonks data'),
   timed_out: msg('the figure check did not finish'),
+  no_figures: msg('no figures to check'),
 };
 
 /**
