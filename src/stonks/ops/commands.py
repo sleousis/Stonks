@@ -22,6 +22,7 @@ from stonks.ops.backup import (
     configured_target,
     expired_backups,
     run_configured_backup,
+    sweep_deleted,
     verify_backup,
 )
 from stonks.ops.restore import RestoreError, restore_backup
@@ -91,6 +92,11 @@ def _audit(
 _REASON = typer.Option(
     None, "--reason", help="why, kept in the audit log (asked for at a terminal)"
 )
+_KEEP_PURGED_CHATS = typer.Option(
+    False,
+    "--keep-purged-chats",
+    help="bring back assistant chats purged after the backup (they are purged again otherwise)",
+)
 
 
 def _restore_reason(reason: str | None) -> str:
@@ -126,7 +132,7 @@ def _server_client(url: str, token: str | None):
     return SchedulerApiClient(url, token=token)
 
 
-def _server_backup(url: str) -> None:
+def _server_backup(url: str, reason: str) -> None:
     from stonks.auth.client_token import client_token
     from stonks.ops.server_backup import request_server_backup
 
@@ -138,7 +144,7 @@ def _server_backup(url: str) -> None:
     except ValueError as exc:
         _fail(f"backup failed: {exc}")
     try:
-        result = request_server_backup(client)
+        result = request_server_backup(client, reason=reason)
     except BackupError as exc:
         _fail(f"backup failed: {exc}")
     finally:
@@ -153,6 +159,7 @@ def backup(
     dest: Path | None = _DEST,
     no_prune: bool = typer.Option(False, "--no-prune", help="keep every older backup"),
     server: str | None = _SERVER,
+    reason: str | None = typer.Option(None, "--reason", help="why, kept in the audit log"),
     config: Path | None = _CONFIG,
 ) -> None:
     """Take a consistent backup, verify it, then apply the retention policy.
@@ -160,23 +167,36 @@ def backup(
     With ``--server`` the running API takes it through its own lake
     connection (``[backup]`` settings of the server apply), so nothing has
     to stop."""
+    from stonks.cli_common import NO_REASON
+
+    why = (reason or "").strip() or NO_REASON
     if server:
         if dest is not None or no_prune:
             _fail("--dest and --no-prune apply to a local backup only, not with --server")
-        _server_backup(server)
+        _server_backup(server, why)
         return
     settings = _settings(config)
     target = _target(settings, dest)
     try:
         result = run_configured_backup(settings, dest=dest, prune=not no_prune)
     except BackupError as exc:
-        _audit(settings, "backup.create", None, "failed", error=str(exc))
+        _audit(settings, "backup.create", None, "failed", error=str(exc), reason=why)
         _fail(f"backup failed: {exc}")
-    _audit(settings, "backup.create", result.ref.id, "succeeded", pruned=result.pruned)
+    _audit(
+        settings,
+        "backup.create",
+        result.ref.id,
+        "succeeded",
+        pruned=result.pruned,
+        reason=why,
+    )
     typer.echo(f"backup {result.ref.id} written to {target.root / result.ref.id}")
     for old in result.pruned:
         _audit(settings, "backup.prune", old, "succeeded", kept=result.ref.id, reason=PRUNE_REASON)
         typer.echo(f"pruned {old}")
+    if not no_prune:
+        # The backup is done. This process ends now, so it removes the files itself.
+        sweep_deleted(target.root)
 
 
 @app.command()
@@ -208,6 +228,7 @@ def restore(
     reason: str | None = _REASON,
     dest: Path | None = _DEST,
     config: Path | None = _CONFIG,
+    keep_purged_chats: bool = _KEEP_PURGED_CHATS,
 ) -> None:
     """Restore a backup into an empty data dir, then run migrations."""
     settings = _settings(config)
@@ -221,7 +242,12 @@ def restore(
     where = str(target.lake.parent)
     try:
         result = restore_backup(
-            path, target, force=force, deletions_from=Path(settings.state.path), settings=settings
+            path,
+            target,
+            force=force,
+            deletions_from=Path(settings.state.path),
+            settings=settings,
+            keep_purged_chats=keep_purged_chats,
         )
     except RestoreError as exc:
         _audit(
@@ -250,6 +276,9 @@ def restore(
     typer.echo(f"sessions ended: {secured.sessions_ended} (everyone signs in again)")
     if secured.deletions_replayed:
         typer.echo(f"account deletions replayed: {len(secured.deletions_replayed)}")
+    if secured.purged_chats_back:
+        done = "kept" if secured.purged_chats_kept else "purged again"
+        typer.echo(f"assistant chats purged after the backup: {secured.purged_chats_back} ({done})")
     typer.echo(
         f"API tokens still working: {secured.tokens_working}"
         f" ({secured.tokens_revoked} revoked again, {secured.people_told} people told)"
@@ -332,6 +361,9 @@ def restore_snapshot_cmd(
     typer.echo(f"sessions ended: {secured.sessions_ended} (everyone signs in again)")
     if secured.deletions_replayed:
         typer.echo(f"account deletions replayed: {len(secured.deletions_replayed)}")
+    if secured.purged_chats_back:
+        done = "kept" if secured.purged_chats_kept else "purged again"
+        typer.echo(f"assistant chats purged after the backup: {secured.purged_chats_back} ({done})")
     typer.echo(
         f"API tokens still working: {secured.tokens_working}"
         f" ({secured.tokens_revoked} revoked again, {secured.people_told} people told)"
@@ -489,8 +521,8 @@ def offsite_drill(
 ) -> None:
     """Restore drill: fetch a copy from the bucket (or with --local the
     newest local backup), verify it, restore it into a scratch folder and
-    check it, timed against the RTO. Never touches the live data. The
-    result goes to <backups>/offsite/drills.jsonl."""
+    check it, timed against the RTO. Never touches the data in use.
+    The result goes to <backups>/offsite/drills.jsonl."""
     from stonks.ops.offsite.service import run_local_restore_drill, run_restore_drill
 
     drill = run_local_restore_drill if local else run_restore_drill

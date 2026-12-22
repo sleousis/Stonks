@@ -31,6 +31,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
+from stonks.core.progress import counted
 from stonks.logging import get_logger
 from stonks.ops.after_restore import AfterRestore, secure_restored_state
 from stonks.ops.backup import _ID_RE, MANIFEST, DataPaths, backup_id_order, read_manifest
@@ -167,7 +168,7 @@ def check_restored(data_dir: str | Path, expected: Mapping[str, int]) -> list[st
         for table, want in expected.items():
             got = counts.get(table)
             if got is not None and got < want:
-                problems.append(f"{table}: {got} row(s), the snapshot has {want}")
+                problems.append(f"{table}: {counted(got, 'row')}, the snapshot has {want}")
         if counts.get("strategies", 0) > 0 and not _has_files(paths.artifacts):
             problems.append(f"artifacts folder {paths.artifacts} is missing or empty")
     if not paths.lake.is_file() or paths.lake.stat().st_size == 0:

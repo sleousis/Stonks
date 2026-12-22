@@ -28,7 +28,7 @@ export interface PathLink {
 const PATH_TITLES: Record<string, string> = {
   paper_days: msg('Paper days'),
   recent_replay: msg('Recent sessions replay cleanly'),
-  go_live: msg('Go-live check'),
+  go_live: msg('Approval check'),
   broker: msg('Broker connected'),
   account_checks: msg('Your account checks'),
   stage_gateway_readonly: msg('Read-only gateway stage'),

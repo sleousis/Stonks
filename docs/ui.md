@@ -92,7 +92,7 @@ web/src/
       theme/                  ThemeService
       storage/                stored.ts: readStored / writeStored with codecs, the one way
                               to keep a choice in localStorage or sessionStorage
-      format/                 money / percent / date formatting; FormatService (locale, time zone)
+      format/                 money / percent / date formatting; FormatService (locale, time zone), TimeZoneService (the zone on the account)
       pwa/                    ConnectivityService (offline, updates), NotificationPermissionService,
                               PushSubscriptionApi (Web Push seam, HTTP implementation)
     shared/
@@ -311,7 +311,7 @@ outside `shared/chart/lightweight-chart-engine.ts`.
 Series: `{ id, label, kind: 'line' | 'area', color: 'brass' | 'primary' | 'gain' | 'loss' | 'muted' | 'violet', pane?: 0 | 1, format?: 'money' | 'percent' | 'number', points: { time, value }[] }`.
 `time` is `YYYY-MM-DD` for daily data or an ISO timestamp. Equity is a
 `primary` line in pane 0 (`brass` only for a live portfolio); drawdown is a `loss` area in pane 1. Comparison lines (other strategies on the shadow chart) use `violet`, never amber or brass. Always pass a one or two
-sentence `summary` (the canvas is invisible to screen readers). Tests use
+sentence `summary` with the key figures (the canvas is invisible to screen readers). The input is required. Tests use
 `provideFakeChart()` from `src/testing/fake-chart.ts`.
 
 With a benchmark, the strategy and the benchmark share pane 0, both rebased
@@ -324,6 +324,31 @@ The result views live in `shared/lab-results/`: `<app-backtest-result>`,
 `<app-lab-run-result>` (with `<app-preflight-issues>`, the run's data
 checks) and `<app-figure-grid>`. The Lab page and Studio's backtest and lab
 panels both use them.
+
+A rule strategy's result carries a `summary` from the server
+(`stonks.app.flow_result`), and both views then show it with
+`<app-flow-result>`. Use that component for every result of a rule strategy
+or a flow. It has one order on every screen size:
+
+1. One verdict sentence (`flow-words.ts` has the English and Greek for each
+   code, and the API's own sentence stands in for a code it does not know).
+2. One chart: the strategy, holding the same stocks, and the benchmark, all
+   from 100.
+3. Three figures: made, worst drop, finished trades. The first two name what
+   holding did.
+4. The newest trades, 5 at first.
+5. How often it was checked, how many numbers can be tuned, the last day of
+   data, each with a help tip, and the line that says it is simulated.
+6. One next step with its reason. The page passes the steps it has a button
+   for (`[actions]`) and gets the tapped one (`(act)`). A page with a step of
+   its own projects it as `next-step` and sets `[ownNext]`, so there is never a
+   second one.
+7. More figures: each yearly figure beside both ways of holding, then what
+   the page projects as `more`.
+
+Under 30 finished trades or under a year the yearly return, the Sharpe and
+the win rate read "Too few trades to judge". The server leaves them out of
+every result, so an older page or a script never shows them either.
 
 The API sends non-finite figures (a Sharpe with no variance, a payoff ratio
 with no losing trades) as `null`. Show them as **n/a**, never 0 or a dash:
@@ -367,10 +392,14 @@ from sending one (REQ-LAB-DATA-17):
   window that ends the day before the lockbox: the simple test, the Lab run
   tab, Sweeps, a factor's lab run and Studio's Test tab. The start comes
   from `GET /api/lab/lockbox`. Until it answers, 12 months stand in.
-- Studio's Test tab has one window for the backtest and the lab run. The
-  backtest reads up to today. The lab run ends the day before the lockbox,
-  and the setup says so. One window keeps the form short, and the backtest
-  still sees the recent months.
+- Studio's Test tab has one window for the backtest and the lab run. Both end
+  at the strategy's practice end (REQ-FLOW-HONEST-7), and the setup says so.
+  `<app-practice-note>` (`pages/studio/practice-note.ts`) shows that day, how
+  often the strategy was checked, and moves the day forward. A draft in
+  Python has no practice end: its backtest reads up to today and its lab run
+  ends the day before the lockbox.
+- A result of a rule strategy says where it stopped and how often the
+  strategy was checked (`<app-flow-result>` in `shared/lab-results`).
 - A window that reaches into the lockbox shows a note next to the window
   (`<app-lockbox-note>`, `pages/lab/lockbox-note.ts`) with an
   **End on** button that names the day before the lockbox. The run is held
@@ -424,7 +453,9 @@ check links straight to a prefilled run. `/lab?universe=` opens both forms
 with that stored universe picked. A universe's page (Test in the lab) and a
 screen saved as a universe link there. A backtest or plain lab run starts with
 no confirm; a run that may put a strategy on trial asks once, plainly. A
-finished run shows a next step: Put it on trial (a prefilled re-run),
+finished run shows a next step: Put it on trial (the finished run itself, no
+new run, when its hypothesis and premortem were written before it, else a
+prefilled re-run),
 what failed and "Change and run again", or Open strategy and Follow. Costs
 use the shared `<app-cost-field>` (`pages/lab/cost-field.ts`), and
 Studio's backtests default to the configured costs and run the same suites. Walk-forward,
@@ -562,7 +593,10 @@ writeStored(KEY, mode, CODEC, 'local', { removeWhen: (m) => m === 'system' });
 ### Formatting and copy
 
 - Numbers through `formatMoney/formatPercent/...` or the `money`, `pct`, `num`,
-  `day`, `dateTime`, `ago` pipes; percentages are fractions from the API.
+  `qty`, `day`, `dateTime`, `ago` pipes; percentages are fractions from the API.
+  Money always takes its currency, prices use `formatPrice` and quantities
+  `formatQuantity`. Currency, rounding and signs:
+  [How figures are shown](design/figures.md).
   Numeric cells get `.num` (mono tabular figures). Never call `Intl` or
   `toLocaleString` yourself: the formatters follow the trader's locale, time
   zone and date style from Settings (`FormatService`, kept in `localStorage`)
@@ -807,6 +841,11 @@ top of Settings, System. It reads `GET /api/settings/system` through
   single ticket or a whole run. Approve all shows one ticket for the run
   (orders, notional, send by) before the code. Reject opens a sheet that
   asks for a reason, kept in the audit log.
+- **Shared with you** lists the tickets of portfolios other people share
+  with you (REQ-EXEC-TKT-18), read only: no Approve or Reject, and none
+  counts as waiting. The owner shares from Portfolios, Share approvals in
+  the row's detail, by the email the person signs in with. The API is
+  `GET /api/tickets?shared=true` and `/api/portfolios/{id}/shares`.
 - The push that tickets wait is high urgency and names only the count and
   the portfolio. It opens `/tickets`. Approvals sits in the More group of
   the menu, for people who may trade. It has no `g` shortcut because every
@@ -857,22 +896,62 @@ top of Settings, System. It reads `GET /api/settings/system` through
   Results and Playbooks. The calendar is a month grid of radius 4 squares,
   Monday first, tinted up soft or down soft by the day's realised P&L, with
   the week's total at the end of each row and the months listed beside it.
+  A day opens its closed trades in a sheet (`journal-day-sheet.ts`). On a
+  phone the week column goes, so each day is at least 44px, and the week
+  totals are a list under the grid.
   Results group by filter pills, and playbooks show as chips. A review (tags, mistakes, playbook,
-  followed or broke the plan, a note) needs `portfolio.manage`. See
+  followed or broke the plan, a note) needs `portfolio.manage`. Tags and
+  mistakes used before are pills to tap (`label-picks.ts`), the review field
+  grows with its text (`appGrowText`), and on a phone Save stays above the
+  bottom nav or the keyboard. With no trade yet, every view shows
+  `<app-first-trade>` with the next step. See
   [the journal](journal.md).
 - **Order tickets.** `ConfirmService.confirm({ ticket: { lines, side, live } })`
   shows a confirmation as an order ticket: `<app-side-tag>` (solid B, outlined
   S), mono figures and `<app-mode-stamp>` (grey PAPER, brass LIVE). A real
   trading run confirms this way. Brass means real money only.
+- **Viewers on the books pages.** Someone without `portfolio.manage` reads
+  every books page and its exports. Controls that write are left out, not
+  switched off: the day note, the review, the tax settings
+  (`tax-settings-view.ts`) and the lot picks show as text, and
+  `/connections/import` says why it is closed (`import-gate.page.ts`).
+- **Hidden money on the books pages.** Hide money amounts masks the calendar's
+  short figures, the axis of money and candle charts, the first stop on a
+  chart, amounts in the books history and amounts written in notes and
+  reviews. Percentages and R stay.
+- **Small tables on a phone.** A hand-built table uses `cards.stack`
+  (`styles/_money-cards.scss`): the name and the `.card-money` cell on the
+  first line, the rest below with their labels.
 - **Stamps on money pages.** Every books page (Journal, Insights, Risk, Cash
   flows, Behaviour, Tax) puts `<app-book-stamp stamp />` in its page header,
   beside the H1. It shows the shown portfolio's PAPER, BROKER PAPER, LIVE or
   READ ONLY stamp. The approval ticket lists each of your portfolios that
   will trade the strategy with its own stamp and follow mode.
 - **Research, never money.** Lab and backtest results, the forecast fan and
-  generated option chains carry one muted line from `<app-research-only>`
-  ("Simulated research on past prices, nothing trades."). They never carry a
+  generated option chains carry one muted line from `<app-research-only>`.
+  A result with returns uses `kind="hypothetical"`: nothing trades, the
+  figures come from past prices with estimated costs, and they do not promise
+  future returns. A signal check uses `kind="simulated"`. They never carry a
   PAPER or LIVE stamp and never use brass.
+- **Scores carry their count.** A lab Sharpe or score always shows how many
+  settings were tried for that strategy (`scoreWithTries`, or a "Settings
+  tried" column or tile beside it). Every figure shows its unit or period
+  under it, and a missing one shows why (`figureNote`), never 0.
+- **Stopped runs.** A cancelled or timed-out lab run shows
+  `<app-lab-partial-result>`: "Stopped before the verdict", the stages that
+  finished and the settings it tried. A cancelled sweep keeps its finished
+  rows and marks the rest Cancelled.
+- **Buttons a role cannot use.** In the lab, `<app-permission-note instead>`
+  takes the button's place. It names the role and how to get it.
+- **Not advice, and simulated.** `<app-disclaimer>` reads one copy deck,
+  `shared/ui/disclaimer-copy.ts`. The shell shows its `advice` line under
+  every page (not advice, past results, you can lose money, backtest and
+  paper results are simulated). It is on by default: only a page that never
+  shows a strategy, signal, backtest or result says
+  `data: { disclaimer: false }` in `app.routes.ts`. A strategy's trial
+  results carry the `paper` line beside them, also under a LIVE stamp. The
+  downloadable reports end with the same `advice` line
+  (`src/stonks/reporting/html.py`), and a test holds the two together.
 - **Strategy status.** One vocabulary in `shared/governance-labels.ts`
   (`docs/design/vocabulary.md`): Put on trial, Approve, Back on trial,
   Retire, and the ladder Draft, On trial, Approved, Retired. A strategy is
@@ -960,6 +1039,13 @@ flowchart LR
   Saving or Saved. A save that fails keeps your edits on the page, says why
   and offers Retry. It also tries again at the next edit. Rename changes the
   name.
+- **Two places at once.** Each save names the revision it started from
+  (`base_revision`). When the draft was changed somewhere else since, nothing
+  is saved (409 `draft_moved`), your edits stay on the page, and you pick
+  **Keep mine as a copy** (a new draft that keeps the count of checks) or
+  **Open the newer one**.
+- **No figures while editing.** An edit never starts a test. A result on the
+  Test tab that ran on older rules says so above it.
 - **Why it should work.** The first lab run of a draft asks for a hypothesis
   of at least 20 characters (P1, `#t-hypothesis` on the Test tab). It is
   saved with the rules (`RuleSpec.hypothesis`), recorded with each lab run and
@@ -976,13 +1062,19 @@ flowchart LR
 - **Keyboard.** An edit that swaps or removes the control in use moves focus
   to the nearest one. Dialogs give focus back to the button that opened them,
   also when it was switched off while the go-live check loaded.
-- **No trades.** A backtest whose buy rule was never true says so in one
-  line and what to try: more tickers, a longer window or a looser rule.
+- **No trades.** A backtest whose buy rule was never true says why, and
+  its next step is to loosen the strictest buy rule.
 - **Ship.** The owner of a draft puts it on trial (`strategy.trial`, paper
   only), after a confirm that says three things: later edits do not change the
   strategy, everyone on this install will see its name, rules and results, and
   approval will need a lab run with the Full tests (the promotion suite),
-  because it starts with no robustness reports.
+  because it starts with no robustness reports. Before that the tab names up
+  to 5 stocks the daily trading run does not trade
+  (`GET /api/studio/drafts/{id}/trial-check`). On trial it says when the next
+  trading run is, where its trades show and how to get its signals as alerts.
+- **Follow.** The follow panel says when the picked portfolio ignores the
+  strategy's own stops and sizing, and when its score is not on one scale with
+  the other strategies there (`GET /api/subscriptions/notes`).
   The tab then says it is on trial and offers Approve, Open the strategy and
   See its trial results. The owner approves it and steps it back there, as on
   the strategy page (a reason, the go-live check, a hold to confirm).
@@ -993,9 +1085,9 @@ The research pages follow the page pattern: a title with a standfirst built
 from the data, a summary strip, then sections on ink rules.
 
 - **Strategies** (`/strategies`). Actions: New strategy, Test a strategy,
-  Leaderboard. A summary strip (Approved, On trial, Best trial return, Worst
-  drop), filter pills with a count each (All, Approved, On trial, Retired,
-  filtered in the browser), a labelled search and a Refresh icon button.
+  Ranked. A standfirst with the counts (no best return, no leader), filter
+  pills with a count each (All, Approved, On trial, Retired, filtered in the
+  browser) and a labelled search.
   Each row: the name and kind, a status chip, the trial return, a 60-day
   trend line of its test book, the worst drop, days on trial beside a ring
   (filling toward the 63 days the go-live check asks for by default), how
@@ -1021,8 +1113,9 @@ from the data, a summary strip, then sections on ink rules.
   Columns menu instead of scrolling sideways, remembered in this browser.
   Robustness tests are rows with a chip. The parameter heatmap mixes up and
   down into the page colour.
-- **Trial results** (`/paper`). A summary strip, the comparison chart, and
-  the strategies with a trial-day meter (20 ticks toward the go-live days).
+- **Trial results** (`/strategies?view=on-trial`). The comparison chart (the
+  six strategies longest on trial, never the best returns), and the strategies
+  with a trial-day meter (20 ticks toward the go-live days).
 - **Strategy review** (`/go-live`, traders and admins). A summary strip (Ready to approve, On
   trial, Approved), the queue with the go-live check as a pass, fail or
   warning chip, days on trial with a ring, and the broker in a side column.
@@ -1039,10 +1132,27 @@ from the data, a summary strip, then sections on ink rules.
 One strategy page judges a strategy, and the Leaderboard compares them.
 Every other page links there.
 
+### How a strategy return is shown
+
+Every strategy return goes through `<app-strategy-return>` or sits above
+`<app-figures-note>` (`shared/ui/figures-note.ts`), fed by the `figures` the
+API sends with it (`src/stonks/app/strategy_figures.py`). So each one says the
+same things on every page:
+
+| What is true | What the page shows |
+|---|---|
+| Always | Backtest, Paper or Live, and the first and last day: "Paper, 2026-08-01 to 2026-09-25" |
+| On trial for fewer days than the approval check needs | "Day 12 of at least 63" in place of the return and the Sharpe ratio |
+| A whole trading day passed with no new value | A Stale tag, with the reason when it is known |
+| The figures cannot be worked out | "Figures unavailable", with the reason for admins. Other rows are not affected |
+
+A page keeps what it shows when a refresh fails: read the resource through
+`keepLoaded(res, of)` and put `<app-refresh-note>` above it.
+
 | Page | Route | What it does |
 |---|---|---|
 | Strategy page | `/strategies/:id?tab=` | Tabs: Overview (verdict, follow, trial results, orders in this portfolio), Results (the tear sheet's figures), Review (the go-live check, Change its status, status history), Details (why it should work, parameters, robustness tests, technical details), Model versions |
-| Leaderboard | `/leaderboard` | Every strategy side by side with its verdict, status and trial figures |
+| Ranked | `/strategies?view=ranked` | Every strategy side by side, by verdict: approved and passing, ready to approve, needs more data, approved by override, failed tests. Also by Sharpe, smallest drop or trades, never by return |
 | Trial results | `/paper` (`/shadow` redirects) | Each test book against your portfolio over the same days, with a Review link |
 | Strategy review | `/go-live` | Admins: strategies on trial, the ready ones first, each linking to its Review tab, and the broker an approval sends orders to. `?strategy=<id>` opens that Review tab |
 
@@ -1119,6 +1229,15 @@ flowchart LR
   `GET /api/insights/totals`: sums only, never holdings. While the sums are
   held back (fewer than three people with real money) it is one quiet line.
   The headline value is brass only for a live portfolio.
+- **Partial, stale and failed figures look the same on every books page**
+  (`shared/ui/figure-notes.ts`). `<app-left-out-note>` is a "Partial" tag with
+  how many items are left out and why. `<app-stale-note>` says "As of" and
+  the day in the warning tone. The server decides when an input is old
+  (`stale_day`, `fx_stale_day`): a run, sync or price over one trading day, or
+  an exchange rate over 7 days older than the day it converts.
+  `<app-write-error>` shows the server's sentence beside the button of a write
+  that failed. What was typed stays, and no toast repeats it. A panel that
+  fails to load has its own Retry and leaves the others alone.
 - **Risk** puts each reading next to its limit in `limitRows()`
   (`pages/insights/limit-rows.ts`): largest holding, open positions,
   largest sector, asset-class weights, gross and net exposure, volatility
@@ -1430,9 +1549,14 @@ flowchart LR
   (`todo` clears it), `PUT /api/onboarding` closes or reopens the guide.
   A step the role cannot do is left out: a viewer gets no watchlist step
   (`STEP_PERMISSIONS` in `app/onboarding.py`).
+  The first sign-in ends on this page. Follow a strategy lists the
+  strategies with one Follow button each, on a new paper portfolio.
   The portfolio and watchlist steps are optional: `complete` and the
   progress ("2 of 3 done") count only the other three (FR-01).
-  `<app-setup-card>` shows on Today while `show` is true. Admins read
+  `<app-setup-card>` shows on Today while `show` is true, except on a first
+  visit (no portfolio, no follow, nothing waiting): then `<app-first-use>`
+  takes the place of every card with one sentence and one action, and an
+  admin of an install with no prices is sent to load them first. Admins read
   `GET /api/onboarding/system` (`operations.run`): data source key, first
   data load, a backup on disk, a running scheduler, each with a link to fix it.
   Profile links back to the guide. The page is a checklist of big step
@@ -1527,7 +1651,7 @@ flowchart LR
 - **Suggested orders.** The Approvals page reads `GET /api/orders/drafts` once: pending ones under Waiting for you, the rest under History. `pages/tickets/suggested-orders.ts` shows them. **Approve** asks for a fresh code, shows the order ticket (the ticker typed for real money), then calls `.../approve`. A refused approval shows its reason on the card, and the order turns rejected. **Reject** takes an optional note.
 - **Notifications.** `<app-notifications-tabs>` is an underline tab row: Inbox, Price alerts and Settings (the Alert settings page). The standfirst counts the unread items. Each inbox row has its category's glyph in a sunk squircle, the title and message, and the time with Mark read and Open on the right. Unread rows carry a 3px accent edge and the word Unread.
 - **Price alerts.** The page says alerts read daily closing prices, and each alert's detail says when it is checked ("On daily closes, 40 min after the session close"). Alerts check each day's closing price after the evening data update, not live prices. The editor watches one ticker or a watchlist and fires when the price rises above or falls below a level, or moves by a percent either way over some days (`pct` is in percent, 8 means 8%). Changing an alert keeps its target and condition and starts it fresh. Firings are a server-paged table filtered by alert, with the ticker linking to its chart.
-- **Telegram.** `<app-telegram-link>` (`pages/notifications/telegram-link.ts`) reads `GET /api/telegram/link`. **Get a link code** shows `/link CODE` once in `<app-one-time-secret>`, with the bot's `t.me` link and the time it runs out. **Check the link** reads the status again. **Unlink** asks first. Without a bot on the server the panel says so and offers nothing, and an admin also gets the next step (the operations guide's Telegram section).
+- **Telegram.** `<app-telegram-link>` (`pages/notifications/telegram-link.ts`) reads `GET /api/telegram/link`. **Get a link code** shows `/link CODE` once in `<app-one-time-secret>`, with **Open Telegram** (the bot's `t.me` link with the code in it, so Start links the chat) and the time it runs out. The panel reads the status again when the person comes back to the page. **Check the link** does it by hand. **Unlink** asks first. Without a bot on the server the panel says so and offers nothing, and an admin also gets the next step (the operations guide's Telegram section).
 - **Alert settings** (`pages/notifications/alert-settings.page.ts`) is its own page and the one home of every alert setting, the third tab of Notifications. Two groups, in this order: "Where alerts reach you" (`<app-telegram-link>` first, the main channel without a broker, then `<app-notification-settings>` (Push on this device), `<app-push-devices>` (Your devices), and More channels: Email and the webhook through `[only]="['webhook']"`), then "What reaches you, and when" (`<app-notification-prefs [only]="['channels', 'events', 'quiet']">`: Which alerts go where with a one-line hint per alert on wider screens and Send a test notification, upcoming events and economic releases with the countries folded, quiet hours, Hide money amounts in Telegram answers too, Briefings while the server has them on, and a Price alerts panel that links to the tab). The grid shows a column only for a channel that is set up: Push, Telegram once linked, Email and Webhook once added under More channels. The server's own `log` channel is never offered. Two columns on a desktop, one on a phone. Settings has no alerts section, and the Inbox no longer carries the devices list.
 - **Daily summary** (`pages/notifications/daily-summary.ts`) lists every category with its count of the last 7 days and a switch to get it once a day, plus the time. **Not delivered** (`failed-deliveries.ts`) lists messages no retry could deliver, with Send again. It shows only while there are some.
 - **Opened from outside.** Links in push, email and Telegram messages carry `?notice=<feed row>`. `OpenedNoticeService` (`core/notify/`) marks that row read after the navigation and takes the parameter off the address.
@@ -1606,7 +1730,8 @@ each of your portfolios with its PAPER or LIVE stamp (`GET /api/data/holds`,
 your live portfolios holds. An empty page names one step, by role
 (`pages/data/empty-data.ts`): an admin adds a key and loads prices, anyone
 else asks an admin. Raw errors sit in `<app-admin-detail>`, which shows only
-when the API sent `error_detail`, so only admins see it.
+when the API sent `error_detail` and the person is an admin. It is closed
+at first and has a Copy button. Never print a raw error another way.
 
 Admins find Universes in the System group of the menu. The Data page links
 to it, and so do the screener and the lab forms. Anyone signed in can open
@@ -1680,7 +1805,12 @@ flowchart LR
 | `RUN_WORDS`, `runWords()` | `shared/status-words.ts` | Done, Partly done, Failed for a trading run |
 | `FeatureFlagsService` | `core/features/` | Hide a page whose feature is off (the assistant) |
 | `<app-segmented>` | `shared/ui/segmented.ts` | One choice out of a few: a radio group with arrow keys, 44px on phones |
-| `<app-no-book>`, `bookState()` | `shared/ui/no-book.ts` | A money page for someone with no portfolio |
+| `<app-as-of>` | `shared/ui/states.ts` | The date a figure is as of. Orange with the reason once it is older than the last session (`isStaleDay()`, the server's `stale_as_of` rule) or the server says stale. The stale mark for dates |
+| `<app-partial-note>` | `shared/ui/states.ts` | "2 of 5 did not load: AAA.US, BBB.US." with Try again: a short result is never silent |
+| `<app-halt-note>`, `HaltStateService.holding()`, `haltBlockedText()` | `shared/ui/halt-note.ts`, `core/halts/` | The halt at the top of a page that can act on the portfolio, and the same words beside an action it turns off |
+| `firstRunText()` | `core/schedule/first-run.ts` | When a portfolio with no P&L gets its first figures |
+| `<app-no-book>`, `bookState()` | `shared/ui/no-book.ts` | A money page for someone with no portfolio. `importCsv` adds Import a CSV, as the books pages do |
+| `<app-first-trade>` | `shared/ui/first-trade.ts` | A page that fills in with the first trade: follow a strategy, place an order or import a CSV |
 | `<app-orders-tabs>` | `pages/orders/orders-tabs.ts` | Three tabs that fit a phone: Orders, New order and Fills. Rebalance is a header button, See trading runs a link above the list, status filters are pills, and Trade costs and Journal are tabs of the Trade workspace |
 | `<app-segmented>` | `shared/ui/segmented.ts` | One choice out of a few. `emphasis="strong"` fills the picked option solid, for Buy or Sell and the order type on the manual ticket |
 | `<app-copy-button>`, `copyText()`, `downloadText()` | `shared/ui/copy-button.ts` | Copy with a visible message when the clipboard is blocked |
@@ -1705,7 +1835,16 @@ fills in a form that ends in a 403. The server still decides.
   code when the API wants one.
 - `SessionService.can('strategy.go_live')` and `whyNot(...)`. Put
   `<app-permission-note permission="...">` after a disabled action: it
-  prints "Admins only." and renders nothing when allowed.
+  prints "Admins only." and renders nothing when allowed. When the action is
+  hidden instead, name it: `[action]="exportAction"` prints "Full history as
+  a file: Admins only.".
+- A viewer gets "Request trader access" in the note when a trader may do the
+  action (`core/auth/trader-access.service.ts`). Once asked, the note links to
+  Trader access in the profile (`/profile#access`), which shows the state:
+  Sent, Granted, or Declined with the admin's reason. People lists who waits
+  on top, with Make trader and Decline. See [people.md](people.md).
+- `tests/unit/test_console_permission_notes.py` fails when a component gates
+  by role and has no note, unless it is on the list there with a reason.
   `route-permissions.gen.ts` supplies the permission names, and
   `permissions.spec.ts` fails if a route's permission has no rule.
 - The account menu behind the avatar shows the user's name and role.
@@ -1717,12 +1856,13 @@ sit outside the app frame on one ticket, `app-public-sheet`:
 
 | Page | Address | What it does |
 | --- | --- | --- |
-| Create account | `/signup` | One form: email, name, password, the two notices. Closed mode shows "Ask an admin". |
+| Create account | `/signup` | One form: email, name, password, one box for the terms and the risk. Closed mode shows "Ask an admin". |
 | Check your email | `/signup/sent` | Says where the link went, with Send it again after 60 s. |
-| Confirm your email | `/signup/verify#t=...` | Reads the token from the fragment, removes it from the address, spends it on a button press. |
+| Confirm your email | `/signup/verify#t=...` | Reads the token from the fragment, removes it from the address, spends it on a button press. Then the sign-in page says the email is confirmed. |
 | Waiting for approval | `/signup/waiting` | Approval mode, after the email is confirmed. |
 | Forgot, reset password | `/password/forgot`, `/password/reset#t=...` | Reset by email link. No email on the server: ask an admin. |
 | Terms, Privacy, Risk | `/legal/:kind` | The notices, also opened in a sheet from the forms. |
+| Contact | `/legal/contact` | The contact address from System settings, or a line that says none is set. Linked from the landing page and every notice. |
 
 - All words come from one copy deck, `pages/signup/signup-copy.ts`.
 - Sign-in has a consent step (`/login?step=consent`): `consentGuard` sends a
@@ -1763,7 +1903,8 @@ never says "ask your admin".
 ## Copy rule
 
 No CLI commands, config keys, environment variables, raw ids or system
-words in trader copy. `npm run lint` runs `scripts/check-copy.mjs`, which
+words in trader copy, "live" only for real money, sentence case, no em dash
+and no "order(s)". `npm run lint` runs `scripts/check-copy.mjs`, which
 fails on `stonks <command>`, `STONKS_*`, `[section]` config keys and
 "command line" anywhere, and on the system words tick, ingest, shadow,
 promote, register, `class_path`, `python -m`, model book, kill switch,
@@ -1774,6 +1915,13 @@ skipped. The glossary is allowlisted, since it explains the system names on
 purpose, and so are the nav and command search keywords, where people may
 still type "kill switch". `node scripts/check-copy.mjs src/app/pages/lab`
 checks one folder. The rule's own specs are `scripts/check-copy.test.mjs`.
+The words are in `scripts/copy-words.json`, shared with
+`tools/copy_check.py`, which reads the CLI help, alerts, Telegram, the
+assistant, the MCP tools and the guides for traders.
+
+`scripts/check-tokens.mjs` runs in the same lint. It fails on a raw colour,
+a pixel font size, a shadow or a layer number outside
+`src/styles/_tokens.scss`, and on text under 11 px.
 
 Names, not ids: `strategyDisplayName()` (`shared/strategy-names.ts`)
 turns `stocks_on_the_move_3fa9c21b` into "Stocks on the move 3fa9" (a
@@ -1881,6 +2029,18 @@ which admins also see without a single recipient.
   `{"notification": {"title": "...", "body": "...", "icon": "icons/icon-192.png",
   "data": {"onActionClick": {"default": {"operation": "navigateLastFocusedOrOpen",
   "url": "/strategies/momentum-v3"}}}}}`.
+- A link names its item. A price alert, a screen alert and a signal open
+  `/charts/{ticker}?alert=<kind>.<id>`: `pages/charts/alert-callout.ts` shows
+  what was sent, the rule that fired and the price then and now
+  (`GET /api/alert-triggers/{ref}`), and Place order opens a ticket with no
+  side and no quantity. Any other link carries `?notice=<id>`, and
+  `shell/opened-notice-strip.ts` keeps the notification's words above the page
+  until it is closed.
+- A linked item that is missing or someone else's says "No access" in the same
+  words: give `app-error-state` the `item` attribute.
+- `app-change-history` lists what changed on a portfolio, who, when and why,
+  from the audit log. `shared/actor-name.ts` turns an actor into "You", a name
+  or "Stonks".
 - Every deep link a notification carries must open a console page.
   `tests/unit/test_notify_deep_links.py` reads the links the backend writes
   and checks them against `app.routes.ts`. Old links (`/alerts`,
@@ -2182,13 +2342,17 @@ Use the mixins (`@use 'breakpoints' as bp;` then `@include bp.phone { … }`,
   so set a sensible `initialSort`.
 - **Charts** size to their container (plot height is 80% on phones); the legend
   shows values at the crosshair (tap and hold), and vertical swipes scroll the
-  page, not the chart.
+  page, not the chart. Under the plot, Earlier, Later, Zoom in, Zoom out and Show
+  all do what a drag or a pinch does (`shared/chart/chart-view.ts`).
 - **Touch:** every control is at least 44×44px on phones and coarse pointers
   (`.btn`, `.input`, `.check` do this already; custom controls use
   `--touch-min`). No hover-only information: anything in a hover state must
-  also be visible or reachable by tap and keyboard.
+  also be visible or reachable by tap and keyboard. `scripts/check-pointer.mjs`
+  in the lint lists every drag and hover with its other way, and fails a new
+  one that is not listed.
 - **Dialogs** (confirm) become full-screen sheets with the actions at the
-  bottom; the More sheet is a modal `<dialog>`. Content clears the bottom nav
+  bottom. A sheet with one short question (`docked`, such as the reason for a
+  reject) is a bottom sheet as tall as its content; the More sheet is a modal `<dialog>`. Content clears the bottom nav
   (`--bottom-nav-h` plus the safe area).
 - **Safe areas:** the chrome bar, main padding, bottom nav, sheets and toasts add
   `env(safe-area-inset-*)`; do the same for anything fixed to a screen edge.
@@ -2201,8 +2365,7 @@ Checked by hand in Chromium (Playwright) at 375×812, 390×844, 820×1000 and
 scroll) and every visible button and link at least 44px tall on phones:
 
 
-Repeat the check for every new page. Playwright smoke tests (WP 5.4) will
-automate it.
+The browser tests measure this on every page ([testing](testing.md)).
 
 ## Accessibility
 

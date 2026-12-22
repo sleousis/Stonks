@@ -233,7 +233,7 @@ def test_api_refuses_the_free_plan_before_queueing(settings, vendor, monkeypatch
     with TestClient(app, client=("127.0.0.1", 50000)) as tc:
         resp = tc.post(
             "/api/ingest/backfill/topup",
-            json={},
+            json={"reason": "a test"},
             headers={"Authorization": f"Bearer {API_TOKEN}"},
         )
     assert resp.status_code in (409, 422, 503), resp.text

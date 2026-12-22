@@ -11,7 +11,8 @@ model makes the server unload one and load the other, which takes about
   first-out queue (CHAT-MODEL-25). Turns on the loaded model run side by
   side; a switch waits until the running turns end, so it never cuts
   another person's answer (CHAT-MODEL-9). Scheduled work (briefings, the
-  research loop) never starts a switch while a person waits (CHAT-MODEL-28).
+  research loop) never starts a switch while a person waits (CHAT-MODEL-28),
+  and its calls wait while a person's call runs or waits (CHAT-FAIL-10).
 - A switch is a record with an id and the time of each phase (waiting,
   unloading, loading, warming, then ready, failed, cancelled or
   interrupted), stored in ``assistant_model_switches`` and published to
@@ -32,6 +33,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import ipaddress
+import math
 import secrets
 import statistics
 import threading
@@ -44,6 +46,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
+from stonks.assistant.gpu import others_mb
 from stonks.assistant.memory import free_ram_bytes
 from stonks.assistant.model_server import (
     InstalledModel,
@@ -204,6 +207,8 @@ class ModelSlot:
         *,
         server_factory: ServerFactory | None = None,
         free_ram: Callable[[], int | None] = free_ram_bytes,
+        free_gpu: Callable[[], int | None] | None = None,
+        gpu_used: Callable[[], int | None] | None = None,
         notify: Notify | None = None,
         monotonic: Callable[[], float] = time.monotonic,
         now: Callable[[], datetime] | None = None,
@@ -212,6 +217,10 @@ class ModelSlot:
         self._store = store
         self._server_factory: ServerFactory = server_factory or _ollama_server
         self._free_ram = free_ram
+        #: Bytes of GPU memory free now (CHAT-MODEL-16); None: never asked.
+        self._free_gpu = free_gpu
+        #: MiB of GPU memory in use (CHAT-FAIL-22); None: never asked.
+        self._gpu_used = gpu_used
         self._notify = notify
         self._mono = monotonic
         self._now = now or (lambda: datetime.now(UTC))
@@ -647,6 +656,12 @@ class ModelSlot:
             + 60.0
         )
 
+    def loaded_model(self) -> str | None:
+        """The model the server holds now, as the slot last read it, or None
+        when nothing is loaded or the slot does not know yet."""
+        with self._lock:
+            return self._loaded if self._known else None
+
     def estimate(self, model: str) -> float | None:
         """Median of the last loads of ``model``, None with too few (CHAT-MODEL-4)."""
         with self._lock:
@@ -780,8 +795,8 @@ class ModelSlot:
             out.append(
                 (
                     "paused",
-                    "Model switching is paused after repeated failed loads until "
-                    f"{_clock(snap['paused_until'])}.",
+                    "Model switching is paused after repeated failed loads for "
+                    f"{_wait_text(snap['paused_until'], self._now())} more.",
                 )
             )
         for m in snap["models"]:
@@ -947,6 +962,17 @@ class ModelSlot:
                     self._refreshing = True
                     loop.create_task(self._refresh_then_pump())
                     break
+                if entry.kind == "background":
+                    waiting = any(e.interactive for e in list(self._queue)[1:])
+                    if waiting and id(entry) not in moved:
+                        # a person's call goes first (CHAT-FAIL-10, CHAT-MODEL-28)
+                        self._queue.popleft()
+                        last = max(i for i, e in enumerate(self._queue) if e.interactive)
+                        self._queue.insert(last + 1, entry)
+                        moved.add(id(entry))
+                        continue
+                    if waiting or any(t.interactive for t in self._leases.values()):
+                        break  # scheduled work waits while a person's call runs
                 if entry.model == "":  # unload everything
                     needs = not (self._known and self._loaded is None)
                 else:
@@ -958,17 +984,6 @@ class ModelSlot:
                         self._end(entry.switch, "ready")
                     else:
                         self._grant(entry)
-                    continue
-                if (
-                    entry.kind == "background"
-                    and id(entry) not in moved
-                    and any(e.interactive for e in list(self._queue)[1:])
-                ):
-                    # scheduled work never starts a switch while a person waits
-                    self._queue.popleft()
-                    last = max(i for i, e in enumerate(self._queue) if e.interactive)
-                    self._queue.insert(last + 1, entry)
-                    moved.add(id(entry))
                     continue
                 if self._leases:
                     break  # the switch waits for the running turns (CHAT-MODEL-9)
@@ -1355,7 +1370,7 @@ class ModelSlot:
                 rec,
                 "paused",
                 "Model switching is paused after repeated failures. "
-                f"Try again at {_clock(self._paused_until)}",
+                f"Try again in {_wait_text(self._paused_until, now)}",
             )
             return
         until = self._cooldown.get(target)
@@ -1364,7 +1379,7 @@ class ModelSlot:
                 entry,
                 rec,
                 "load_failed_recently",
-                f"{label} could not load a few minutes ago. Try again at {_clock(until)}",
+                f"{label} could not load a few minutes ago. Try again in {_wait_text(until, now)}",
             )
             return
         # 4. installed? (CHAT-MODEL-14), with its size for the memory check
@@ -1387,18 +1402,35 @@ class ModelSlot:
                 return
             size = found.size
             # 5. memory (CHAT-MODEL-16): never unload for a load that cannot fit
-            free = self._free_ram() if self._check_memory() else None
+            check = self._check_memory()
+            free = self._free_ram() if check else None
+            gpu = await self._gpu_after_unload(target, s.probe_timeout_seconds) if check else None
             need = size + int(s.memory_margin_gb * _GB)
             if free is not None and size and free < need:
+                detail = f"free {free / _GB:.1f} GB, needs {need / _GB:.1f} GB"
+                if gpu is not None:
+                    detail += f", GPU free after the unload {gpu / _GB:.1f} GB"
                 self._fail(
                     entry,
                     rec,
                     "low_memory",
                     f"Not enough free memory on the server to load {label}. "
                     "Try again in a few minutes",
-                    f"free {free / _GB:.1f} GB, needs {need / _GB:.1f} GB",
+                    detail,
                 )
                 return
+            if gpu is not None and size > gpu:
+                # it loads, partly on the processor: say so before it starts
+                _log.info(
+                    "assistant.model_spills_to_cpu",
+                    model=target,
+                    size_gb=round(size / _GB, 1),
+                    gpu_free_gb=round(gpu / _GB, 1),
+                )
+                rec.notice = (
+                    f"{label} does not fit in the free GPU memory, "
+                    "so part of it runs on the processor and answers more slowly"
+                )
         # 6. what is loaded now. Ollama answers /api/ps only once a load
         # another client started (a warm-up) ends: wait for it like our own
         # load, within the load bound, before calling the server stuck (P49)
@@ -1622,6 +1654,23 @@ class ModelSlot:
 
         loop.call_later(threshold, again)
 
+    async def _gpu_after_unload(self, target: str, bound: float) -> int | None:
+        """GPU memory free once the other models are unloaded: free now plus
+        what they hold on the GPU, or None when no reading came in time."""
+        reader = self._free_gpu
+        if reader is None:
+            return None
+        try:
+            free = await asyncio.wait_for(asyncio.to_thread(reader), max(bound, 3.0))
+        except Exception as exc:  # no reading never blocks a switch (P49)
+            _log.info("assistant.gpu_reading_failed", error=type(exc).__name__)
+            return None
+        if free is None:
+            return None
+        with self._lock:
+            held = sum(m.size_vram for n, m in self._placement.items() if n != target)
+        return free + held
+
     def _check_memory(self) -> bool:
         mode = self._settings().memory_check
         if mode == "off":
@@ -1722,17 +1771,33 @@ class ModelSlot:
 
     async def _out_of_memory(self, entry: _Entry, rec: SwitchRecord, detail: str) -> None:
         """Out of memory (CHAT-MODEL-17): unload everything, wait, then load
-        the server default once."""
+        the server default once. When another program holds the GPU
+        (CHAT-FAIL-22) the turn hears so with a retry time, and nothing loads
+        until then: the default would not fit either."""
         s = self._settings()
-        self._count_failure()
-        self._fail(
-            entry,
-            rec,
-            "out_of_memory",
-            f"The server ran out of memory while loading {self._label(rec.to_model)}",
-            detail,
-        )
         server = self._server()
+        busy = await self._gpu_busy(server, s)
+        self._count_failure()
+        if busy:
+            until = self._now() + timedelta(seconds=s.gpu_busy_retry_seconds)
+            with self._lock:
+                self._cooldown[rec.to_model] = until
+            self._fail(
+                entry,
+                rec,
+                "gpu_busy",
+                "The GPU is busy with another program",
+                detail,
+                retry_in=s.gpu_busy_retry_seconds,
+            )
+        else:
+            self._fail(
+                entry,
+                rec,
+                "out_of_memory",
+                f"The server ran out of memory while loading {self._label(rec.to_model)}",
+                detail,
+            )
         with contextlib.suppress(Exception):
             loaded = await self._bounded(
                 server.loaded(bound=s.probe_timeout_seconds), s.probe_timeout_seconds
@@ -1744,7 +1809,24 @@ class ModelSlot:
                         s.unload_timeout_seconds,
                     )
         await self._refresh(bound=s.probe_timeout_seconds)
-        self._fallback(entry, rec, settle=s.oom_settle_seconds)
+        if not busy:
+            self._fallback(entry, rec, settle=s.oom_settle_seconds)
+
+    async def _gpu_busy(self, server: ModelServer, s: ModelSlotSettings) -> bool:
+        """Other programs than the model server hold at least
+        ``gpu_busy_mb`` of GPU memory (CHAT-FAIL-22). Unknown is not busy."""
+        if self._gpu_used is None or not self._check_memory():
+            return False  # no reading, or a model server on another machine
+        try:
+            used = await asyncio.to_thread(self._gpu_used)
+            loaded = await self._bounded(
+                server.loaded(bound=s.probe_timeout_seconds), s.probe_timeout_seconds
+            )
+        except Exception:  # no reading: the out of memory answer stands
+            return False
+        held = sum(m.size_vram for m in loaded)
+        others = others_mb(used, held)
+        return others is not None and others >= s.gpu_busy_mb
 
     def _fallback(self, entry: _Entry, rec: SwitchRecord, *, settle: float = 0.0) -> None:
         """Load the server default once after a failed load. A fallback that
@@ -1794,9 +1876,11 @@ def _slow_after(estimate: float | None) -> float:
     return max(_SLOW_FLOOR_SECONDS, 2 * estimate)
 
 
-def _clock(at: datetime) -> str:
-    """``15:42`` in the server's local time."""
-    return at.astimezone().strftime("%H:%M")
+def _wait_text(until: datetime, now: datetime) -> str:
+    """``4 minutes``: how long until ``until``. Everyone shares the slot, so
+    its messages name a wait and never a clock time in one zone."""
+    minutes = max(1, math.ceil((until - now).total_seconds() / 60))
+    return "1 minute" if minutes == 1 else f"{minutes} minutes"
 
 
 def _is_loopback(base_url: str) -> bool:

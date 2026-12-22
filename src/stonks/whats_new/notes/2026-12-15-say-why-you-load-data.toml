@@ -1,0 +1,11 @@
+kind = "better"
+link = "/data"
+audience = "admins"
+
+[title]
+en = "Say why you load data or back up"
+el = "Πείτε γιατί φορτώνετε δεδομένα ή παίρνετε αντίγραφο"
+
+[body]
+en = "When you update data or start a backup yourself, Stonks now asks for a short reason. It is kept with your name in the history, so later everyone can see why it happened."
+el = "Όταν ενημερώνετε δεδομένα ή ξεκινάτε εσείς ένα αντίγραφο ασφαλείας, το Stonks ζητά πλέον έναν σύντομο λόγο. Μένει μαζί με το όνομά σας στο ιστορικό, ώστε αργότερα να φαίνεται γιατί έγινε."

@@ -101,7 +101,8 @@ def test_prune_keeps_the_newest(tmp_path: Path) -> None:
 
 def test_an_upgrade_pauses_backs_up_then_starts_the_new_version(tmp_path: Path) -> None:
     """REQ-OPS-DEP-16: the drain (it parks the backfill), then the verified
-    backup, then the exit and the new version, in that order."""
+    backup, then the exit and the new version, in that order. Only the links
+    the backup starts from are made before it, while the app works."""
     from stonks.autodeploy.pipeline import DeployRequest, Done
 
     from .harness import NEW, make_harness
@@ -111,7 +112,7 @@ def test_an_upgrade_pauses_backs_up_then_starts_the_new_version(tmp_path: Path) 
     done = h.pipeline.deploy(DeployRequest(sha=NEW))
     assert isinstance(done, Done) and done.record.result == "deployed"
     steps = [e.split()[0] for e in h.app.events if not e.startswith("banner")]
-    assert steps == ["drain", "backup", "exit", "start", "release"]
+    assert steps == ["prepare", "drain", "backup", "exit", "start", "release"]
     assert [b.backup_id for b in held_backups(h.home)] == [done.record.backup_id]
 
 

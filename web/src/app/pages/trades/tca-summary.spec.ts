@@ -72,7 +72,8 @@ describe('TcaSummary', () => {
     expect(text).toContain('+12.3 bps');
     expect(text).toContain('3 of 4');
     expect(text).toContain('75% filled');
-    expect(text).toContain('$14.84'); // 12.34 shortfall + 2.50 missed fills
+    expect(text).toContain('14.84'); // 12.34 shortfall + 2.50 missed fills
+    expect(text).not.toContain('$14.84'); // not converted: no currency is claimed
     expect(el.querySelector('table')?.textContent).toContain('momentum-v3');
   });
 
@@ -146,10 +147,28 @@ describe('TcaSummary', () => {
     // One empty state for the page: it names the journal too and links to orders.
     expect(el.textContent).toContain('Costs show here after the first filled order.');
     expect(el.querySelectorAll('app-empty-state').length).toBe(1);
-    expect(el.querySelector('a[href="/orders"]')?.textContent).toContain('See orders');
+    expect(el.querySelector('a[href="/strategies"]')?.textContent).toContain('Follow a strategy');
     expect(fixture.componentInstance.noTrades()).toBe(true);
     expect(el.querySelector('table')).toBeNull();
     // What shortfall means shows before the first trade too.
     expect(el.textContent).toContain('Shortfall is the gap between the price');
+  });
+
+  it('marks totals with a missing or old rate (REQ-BOOKS-ST-2, REQ-BOOKS-ST-3)', async () => {
+    expect(el.querySelector('app-loading-state')).not.toBeNull();
+    for (const r of await both())
+      r.flush(
+        summary({
+          by: byOf(r) as 'strategy',
+          base_currency: 'EUR',
+          fx_missing: ['CHF'],
+          fx_stale_day: '2026-10-01',
+        }),
+      );
+    await settle();
+    expect(el.querySelector('app-left-out-note')?.textContent).toContain(
+      'Orders in CHF have no exchange rate, so there is no total in EUR.',
+    );
+    expect(el.querySelector('app-stale-note')?.textContent).toContain('more than a week old');
   });
 });

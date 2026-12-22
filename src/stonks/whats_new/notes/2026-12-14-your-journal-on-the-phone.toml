@@ -1,0 +1,10 @@
+kind = "better"
+link = "/journal"
+
+[title]
+en = "Your journal is easier on a phone"
+el = "Το ημερολόγιό σας είναι πιο εύκολο στο κινητό"
+
+[body]
+en = "Tap a day in the profit calendar to see the trades that closed on it. When you review a trade, pick your tags with a tap, and the Save button stays in view. Hide money amounts now also covers the calendar, the charts and the amounts in your notes."
+el = "Πατήστε μια ημέρα στο ημερολόγιο κερδών για να δείτε τις συναλλαγές που έκλεισαν τότε. Όταν σχολιάζετε μια συναλλαγή, επιλέξτε ετικέτες με ένα πάτημα, και το κουμπί αποθήκευσης μένει πάντα ορατό. Η απόκρυψη ποσών καλύπτει πλέον και το ημερολόγιο, τα γραφήματα και τα ποσά στις σημειώσεις σας."

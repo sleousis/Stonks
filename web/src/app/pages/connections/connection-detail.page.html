@@ -44,6 +44,9 @@
                     [label]="syncLabel[c.last_sync_status] | t"
                   />
                 }
+                @if (late(c); as why) {
+                  <app-as-of [day]="c.last_sync_at" time [stale]="true" [why]="why" />
+                }
               } @else {
                 {{ 'Not yet' | t }}
               }

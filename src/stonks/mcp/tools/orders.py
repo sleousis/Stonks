@@ -42,7 +42,7 @@ ClientKey = Annotated[
 ]
 DRAFT_HINTS = {409: "The draft was refused by a check (price band, caps or an unknown ticker)"}
 ORDER_HINTS = {
-    409: "The order was refused by a check (the kill switch, a halt or a risk rule)",
+    409: "The order was refused by a check (Stop trading, a halt or a risk rule)",
 }
 
 
@@ -64,8 +64,8 @@ def register(t: ToolContext) -> None:
         ] = False,
         confirm: Confirm = False,
     ) -> dict[str, Any]:
-        """Place a manual order on one of your portfolios. It goes through the
-        kill switch, every halt and every risk rule, like a strategy's order.
+        """Place a manual order on one of your portfolios. It goes through
+        Stop trading, every halt and every risk rule, like a strategy's order.
         Without confirm=true returns the preview (what would be placed, the
         risk rules' adjustments) and places nothing. Real-money books are
         refused here: place those in the web app with a fresh second factor."""

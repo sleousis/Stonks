@@ -8,6 +8,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
+import { SessionService } from '../../core/auth/session.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { tick } from '../../../testing/http';
@@ -42,7 +43,10 @@ describe('RiskPage', () => {
   const selected = signal<string | null>('pf_2');
   const seen: string[] = [];
 
+  const canManage = signal(true);
+
   beforeEach(() => {
+    canManage.set(true);
     live = LIVE;
     insights = INSIGHTS;
     mine = {};
@@ -57,11 +61,21 @@ describe('RiskPage', () => {
         provideRouter([]),
         provideFakeChart(chart),
         {
+          provide: SessionService,
+          useValue: { can: () => canManage(), whyNot: () => null, csrfToken: () => null },
+        },
+        {
           provide: PortfolioContextService,
           useValue: {
             selectedId: selected,
             live: signal(false),
-            current: () => ({ id: 'pf_1', name: 'Main', kind: 'simulated', trading: 'paper' }),
+            current: () => ({
+              id: 'pf_1',
+              name: 'Main',
+              kind: 'simulated',
+              trading: 'paper',
+              base_currency: 'USD',
+            }),
             state: () => 'ready',
             noBook: () => false,
             query: () => (selected() ? { portfolio_id: selected() } : {}),
@@ -260,5 +274,36 @@ describe('RiskPage', () => {
     expect(violationText(9, 3, 0.01)).toBe(
       '9 days were worse than expected (about 1 in 20 is normal). That is more often than chance explains.',
     );
+  });
+
+  it('offers a viewer no link to change limits (REQ-BOOKS-ROLE-2)', async () => {
+    canManage.set(false);
+    await flushAll();
+    expect(el.textContent).toContain('You have set none of your own.');
+    expect(el.querySelector('a[href^="/going-live"]')).toBeNull();
+  });
+
+  it('dates old readings and retries one failed panel (REQ-BOOKS-ST-3, REQ-BOOKS-X-5)', async () => {
+    insights = { ...INSIGHTS, stale_day: '2026-11-30' };
+    const path = (r: TestRequest) => new URL(r.request.urlWithParams, 'http://x').pathname;
+    expect(el.querySelector('app-loading-state')).not.toBeNull();
+    for (let i = 0; i < 6; i++) {
+      for (const r of http.match(() => true))
+        if (path(r) === '/api/risk/limits')
+          r.flush({ detail: 'busy' }, { status: 503, statusText: 'Unavailable' });
+        else respond(r);
+      await tick(5);
+      fixture.detectChanges();
+    }
+    expect(el.querySelector('app-stale-note')?.textContent).toContain('As of');
+    const failed = el.querySelectorAll<HTMLElement>('app-error-state');
+    expect(failed).toHaveLength(1);
+    expect(failed[0].textContent).toContain('Your own limits could not load');
+    seen.length = 0;
+    failed[0].querySelector('button')!.click();
+    await flushAll();
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toContain('/api/risk/limits');
+    expect(el.querySelector('app-error-state')).toBeNull();
   });
 });

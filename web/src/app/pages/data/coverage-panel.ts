@@ -218,9 +218,6 @@ const FRESHNESS: readonly Freshness[] = ['fresh', 'stale', 'old'];
                   <dt>{{ 'Last written by' | t }}</dt>
                   <dd>
                     {{ writer(row.source) }}
-                    @if (row.run_id) {
-                      <span class="num">({{ 'update {id}' | t: { id: row.run_id } }})</span>
-                    }
                   </dd>
                 </div>
               }

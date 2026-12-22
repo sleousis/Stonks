@@ -1,0 +1,10 @@
+kind = "better"
+link = "/insights"
+
+[title]
+en = "Know how fresh your numbers are"
+el = "Δείτε πόσο πρόσφατα είναι τα νούμερά σας"
+
+[body]
+en = "Today, Insights and the strategy pages now show the date behind their numbers. If the numbers are old, the date turns orange and says why. If something did not load, you see how many and which."
+el = "Το Σήμερα, οι Αναλύσεις και οι σελίδες στρατηγικών δείχνουν πλέον την ημερομηνία των αριθμών τους. Αν τα νούμερα είναι παλιά, η ημερομηνία γίνεται πορτοκαλί και εξηγεί το γιατί. Αν κάτι δεν φορτώθηκε, βλέπετε πόσα και ποια."

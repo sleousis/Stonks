@@ -11,19 +11,22 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { AuthService } from '../../api/auth.service';
+import { SessionService } from '../../core/auth/session.service';
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PublicSheet } from './public-sheet';
 import { ResendButton } from './resend-button';
 import { COPY, formMessage, problemCode, tokenFromFragment } from './signup-copy';
 
-export type VerifyStep = 'ready' | 'verified' | 'used' | 'invalid';
+export type VerifyStep = 'ready' | 'used' | 'used_signed_in' | 'invalid';
 
 /**
  * Confirm email (`/signup/verify#t=...`, section 5.5). The token rides in
  * the fragment, so no server log sees it, and is spent only on the tap:
  * a mail scanner that opens the link spends nothing. Confirming never
- * signs anyone in.
+ * signs anyone in: it goes to the sign-in form, which says the email is
+ * confirmed. A used link leads on: to Today for someone signed in, else to
+ * sign-in (REQ-UX-STATE-5).
  */
 @Component({
   selector: 'app-signup-verify-page',
@@ -47,9 +50,9 @@ export type VerifyStep = 'ready' | 'verified' | 'used' | 'invalid';
             {{ (busy() ? copy.D12.busy : copy.D12.action) | t }}
           </button>
         }
-        @case ('verified') {
-          <p class="lead" role="status">{{ copy.D12a.body | t }}</p>
-          <a class="btn btn-primary wide" routerLink="/login">{{ copy.D12a.action | t }}</a>
+        @case ('used_signed_in') {
+          <p class="lead">{{ copy.D13a.body | t }}</p>
+          <a class="btn btn-primary wide" routerLink="/">{{ copy.D13a.action | t }}</a>
         }
         @case ('used') {
           <p class="lead">{{ copy.D13 | t }}</p>
@@ -73,14 +76,17 @@ export type VerifyStep = 'ready' | 'verified' | 'used' | 'invalid';
           <app-resend-button [email]="typed() || null" [text]="copy.D14.action" />
         }
       }
-      <div class="links">
-        <a class="text-link quiet" routerLink="/login">{{ 'Back to sign-in' | t }}</a>
-      </div>
+      @if (step() !== 'used_signed_in') {
+        <div class="links">
+          <a class="text-link quiet" routerLink="/login">{{ 'Back to sign-in' | t }}</a>
+        </div>
+      }
     </app-public-sheet>
   `,
 })
 export class SignupVerifyPage implements OnInit {
   private readonly auth = inject(AuthService);
+  private readonly session = inject(SessionService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
@@ -95,9 +101,8 @@ export class SignupVerifyPage implements OnInit {
 
   protected heading(): string {
     switch (this.step()) {
-      case 'verified':
-        return msg('Email confirmed');
       case 'used':
+      case 'used_signed_in':
         return msg('Link already used');
       case 'invalid':
         return msg('Link expired');
@@ -123,11 +128,13 @@ export class SignupVerifyPage implements OnInit {
         await this.router.navigate(['/signup/waiting']);
         return;
       }
-      this.go('verified');
+      await this.router.navigate(['/login'], { queryParams: { confirmed: 1 } });
     } catch (err) {
       const code = problemCode(err);
-      if (code === 'link_used') this.go('used');
-      else if (code === 'link_invalid') this.go('invalid');
+      if (code === 'link_used') {
+        const status = await this.session.load();
+        this.go(status === 'signed-in' ? 'used_signed_in' : 'used');
+      } else if (code === 'link_invalid') this.go('invalid');
       else this.problem.set(formMessage(err));
     } finally {
       this.busy.set(false);

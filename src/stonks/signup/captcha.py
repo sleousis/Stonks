@@ -1,8 +1,9 @@
 """``CaptchaVerifier``: is the sign-up from a person? (REQ-ACCT-SIGNUP-22).
 
 Off by default (:class:`NoCaptcha`). :class:`TurnstileVerifier` (Cloudflare)
-and :class:`HCaptchaVerifier` post the browser's token to the provider's
-``siteverify`` endpoint with the secret from ``STONKS_CAPTCHA_SECRET``.
+posts the browser's token to the provider's ``siteverify`` endpoint with the
+secret from ``STONKS_CAPTCHA_SECRET``. A provider that can show a puzzle
+never belongs here (REQ-QUAL-A11Y-7, WCAG 3.3.8): Turnstile shows none.
 The HTTP call is a seam (``http_post``) so default test runs stay offline.
 A provider that can't be reached fails closed: the sign-up is refused with
 ``captcha_failed`` and the person tries again.
@@ -26,7 +27,6 @@ HttpPost = Callable[[str, Mapping[str, str]], Mapping[str, Any]]
 #: ``script-src`` and ``frame-src`` while the provider is on).
 PROVIDER_ORIGINS: dict[str, tuple[str, ...]] = {
     "turnstile": ("https://challenges.cloudflare.com",),
-    "hcaptcha": ("https://hcaptcha.com", "https://*.hcaptcha.com"),
 }
 
 
@@ -82,11 +82,6 @@ class TurnstileVerifier(_SiteVerify):
     url = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
 
 
-class HCaptchaVerifier(_SiteVerify):
-    provider = "hcaptcha"
-    url = "https://api.hcaptcha.com/siteverify"
-
-
 def captcha_secret(environ: Mapping[str, str] | None = None) -> str:
     env = os.environ if environ is None else environ
     return env.get("STONKS_CAPTCHA_SECRET", "")
@@ -102,12 +97,11 @@ def build_verifier(
     every check (sign-up refused), never silently passes."""
     if settings.captcha == "none":
         return NoCaptcha()
-    cls = TurnstileVerifier if settings.captcha == "turnstile" else HCaptchaVerifier
     secret = captcha_secret(environ)
     if not secret:
         _log.error("signup.captcha_secret_missing", provider=settings.captcha)
         return _Refuse(settings.captcha)
-    return cls(secret, http_post=http_post)
+    return TurnstileVerifier(secret, http_post=http_post)
 
 
 class _Refuse(CaptchaVerifier):

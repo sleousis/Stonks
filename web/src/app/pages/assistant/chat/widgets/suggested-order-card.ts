@@ -2,11 +2,18 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { RouterLink } from '@angular/router';
 
 import type { SuggestedOrder, SuggestedOrderStatus } from '../../../../api/assistant-events';
-import { formatMoney, formatNumber, formatPercent } from '../../../../core/format/format';
+import {
+  formatMoney,
+  formatNumber,
+  formatPercent,
+  formatQuantity,
+  personZone,
+  wordsLocale,
+} from '../../../../core/format/format';
 import { ModeStamp } from '../../../../shared/ui/mode-stamp';
 import { SideTag } from '../../../../shared/ui/side-tag';
 import { COPY } from '../copy';
-import { DEFAULT_ZONE, dayMonth, shortTime } from '../message-time';
+import { dayMonth, shortTime } from '../message-time';
 import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
 import { msg, t } from '../../../../core/i18n/translate';
 
@@ -35,7 +42,7 @@ const VOID_REASON: Record<string, string> = {
 /** "PAPER buy 10 AAPL.US", the card's accessible name, stamp first (CHAT-A11Y-16). */
 export function orderName(o: SuggestedOrder): string {
   const side = o.side === 'sell' ? msg('sell') : msg('buy');
-  return COPY['C-ORD-1'](t(o.stamp), t(side), formatNumber(o.quantity), o.ticker);
+  return COPY['C-ORD-1'](t(o.stamp), t(side), formatQuantity(o.quantity), o.ticker);
 }
 
 /** The approvals deep link for one draft (CHAT-GENUI-1). */
@@ -70,7 +77,7 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
         <span class="status">{{ statusText() }}</span>
       </header>
       <p class="instrument">
-        <app-side-tag [side]="o.side" />
+        <app-side-tag [side]="o.side" [even]="true" />
         <span class="qty num">{{ qty() }}</span>
         <span class="ticker num">{{ o.ticker }}</span>
         @if (o.instrumentName) {
@@ -113,7 +120,10 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
         </div>
       </dl>
       @for (c of failedChecks(); track c.name) {
-        <p class="warn" data-failed-check>{{ c.reason || c.name }}</p>
+        <p class="warn failed">
+          <span class="mark" aria-hidden="true">✕</span>
+          <span data-failed-check>{{ c.reason || c.name }}</span>
+        </p>
       }
       @if (o.sources.length) {
         <p class="note sources">
@@ -129,7 +139,13 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
         <p class="note">{{ firstExec() }}</p>
       }
       @if (o.haltStatus !== 'none') {
-        <p class="warn">{{ o.haltStatus === 'halted' ? halted : haltUnknown }}</p>
+        <p
+          [class.warn]="o.haltStatus === 'halted'"
+          [class.note]="o.haltStatus !== 'halted'"
+          data-halt
+        >
+          {{ o.haltStatus === 'halted' ? halted : haltUnknown }}
+        </p>
       }
       @if (o.sessionWarning) {
         <p class="note">{{ spreads }}</p>
@@ -144,16 +160,34 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
         <p class="note">{{ replaced() }}</p>
       }
       <p class="expiry num">{{ expiry() }}</p>
-      @if (actionable()) {
+      @if (o.replacedBy) {
+        <p class="note" data-replaced>{{ replacedNote }}</p>
+      } @else if (stale()) {
+        <p class="note">{{ o.status === 'needs_recheck' ? movedNote : expiredNote }}</p>
+        <div class="actions">
+          <button
+            type="button"
+            class="btn"
+            [class.span]="o.status !== 'needs_recheck'"
+            [disabled]="busy()"
+            (click)="recheck.emit(o.draftId)"
+            data-recheck
+          >
+            {{ recheckWord }}
+          </button>
+          @if (o.status === 'needs_recheck') {
+            <button type="button" class="btn" [disabled]="busy()" (click)="discard.emit(o.draftId)">
+              {{ discardWord }}
+            </button>
+          }
+        </div>
+      } @else if (actionable()) {
         <div class="actions">
           <a class="btn" [routerLink]="link().path" [queryParams]="link().query">{{ review }}</a>
           <button type="button" class="btn" [disabled]="busy()" (click)="discard.emit(o.draftId)">
             {{ discardWord }}
           </button>
         </div>
-        @if (o.status === 'needs_recheck') {
-          <p class="note">{{ recheckNote }}</p>
-        }
       } @else {
         <a class="ghost" [routerLink]="link().path" [queryParams]="link().query">{{
           'Open in Approvals' | t
@@ -256,6 +290,13 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
       color: var(--down);
       font-weight: var(--weight-label);
     }
+    /* A mark and an edge as well as red, so forced colours keep a failed check (CHAT-A11Y-17). */
+    .failed {
+      display: flex;
+      gap: var(--space-1);
+      padding-left: var(--space-2);
+      border-left: 3px solid var(--down);
+    }
     .actions {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -280,6 +321,9 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
     }
     .btn:hover:not(:disabled) {
       border-color: var(--rule-control);
+    }
+    .btn.span {
+      grid-column: 1 / -1;
     }
     .btn:disabled {
       opacity: 0.5;
@@ -317,16 +361,21 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
 export class SuggestedOrderCard {
   readonly order = input.required<SuggestedOrder>();
   readonly now = input(0);
-  readonly timeZone = input(DEFAULT_ZONE);
+  readonly timeZone = input(personZone());
   readonly busy = input(false);
   readonly discard = output<string>();
   /** Show the tool step a figure came from (CHAT-GENUI-9). */
   readonly source = output<string>();
+  /** Draft it again at a fresh quote (CHAT-GENUI-10). */
+  readonly recheck = output<string>();
 
   protected readonly head = COPY['C-ORD-head'];
   protected readonly review = COPY['C-ORD-2-review'];
   protected readonly discardWord = COPY['C-ORD-2-discard'];
-  protected readonly recheckNote = t('The price moved. Re-check it in Approvals.');
+  protected readonly recheckWord = COPY['C-ORD-4-button'];
+  protected readonly movedNote = t('The price moved since this suggestion.');
+  protected readonly expiredNote = t('This suggestion expired. Re-check it for a fresh price.');
+  protected readonly replacedNote = t('Checked again at a fresh price: see the new card below.');
   protected readonly halted = COPY['C-ORD-20-halted'];
   protected readonly haltUnknown = COPY['C-ORD-20-unknown'];
   protected readonly spreads = COPY['C-ORD-21'];
@@ -340,10 +389,13 @@ export class SuggestedOrderCard {
       this.order().status === 'expired' || (this.now() > 0 && this.now() > this.order().expiresAt),
   );
   protected readonly actionable = computed(
-    () =>
-      LIVE_STATES.includes(this.order().status) ||
-      (this.expired() && this.order().status === 'expired'),
+    () => LIVE_STATES.includes(this.order().status) && !this.expired(),
   );
+  /** Past its expiry or its price band: the primary action is Re-check price (CHAT-GENUI-10). */
+  protected readonly stale = computed(() => {
+    const s = this.order().status;
+    return s === 'needs_recheck' || (this.expired() && (s === 'pending' || s === 'expired'));
+  });
   protected readonly statusText = computed(() =>
     t(
       this.expired()
@@ -362,7 +414,7 @@ export class SuggestedOrderCard {
       : ` (${t('limit {pct}', { pct: formatPercent(d / 100, { signed: true }) })})`;
   });
   protected readonly quoteAge = computed(() =>
-    dayMonth(this.order().quoteAsOf, this.timeZone(), 'en-GB', true),
+    dayMonth(this.order().quoteAsOf, this.timeZone(), wordsLocale(), true),
   );
   protected readonly notional = computed(() => {
     const o = this.order();
@@ -407,7 +459,7 @@ export class SuggestedOrderCard {
     if (this.expired()) return COPY['C-ORD-4'](hhmm);
     if (o.submitWindowOpensAt)
       return COPY['C-ORD-22'](
-        dayMonth(o.submitWindowOpensAt, this.timeZone(), 'en-GB', true),
+        dayMonth(o.submitWindowOpensAt, this.timeZone(), wordsLocale(), true),
         hhmm,
       );
     return COPY['C-ORD-17'](hhmm);

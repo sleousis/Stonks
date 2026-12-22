@@ -132,7 +132,7 @@
       } @else {
         <p class="warn-text callout" data-tone="warn" data-testid="margin-read-error">
           {{
-            'Could not read the account from the broker: {why}.'
+            'Could not read the account from the broker: {why}. Check the connection to your broker, then reload the page.'
               | t: { why: v.read_error ?? ('no broker linked' | t) }
           }}
         </p>

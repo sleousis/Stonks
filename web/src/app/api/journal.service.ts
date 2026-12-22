@@ -8,6 +8,7 @@ import {
   addJournalTradeImage,
   createPlaybook,
   deleteJournalImage,
+  deleteJournalNote,
   getJournalBreakdown,
   getJournalImage,
   getJournalTrade,
@@ -15,6 +16,7 @@ import {
   listCostlyMistakes,
   listJournalDayNotes,
   listJournalLabels,
+  listJournalNotes,
   listJournalReviewHistory,
   listJournalTradeImages,
   listJournalTrades,
@@ -29,6 +31,7 @@ import type {
   DayNoteRequest,
   GetJournalBreakdownData,
   GetPnlCalendarData,
+  ListJournalNotesData,
   ListJournalTradesData,
   PlaybookCreate,
   PlaybookUpdate,
@@ -50,9 +53,15 @@ export class JournalService {
     return unwrap(getJournalTrade({ path: { trade_id: tradeId }, query: this.ctx.query() }));
   }
 
+  // The writes are silent: the form shows the message itself (REQ-BOOKS-ST-5).
   review(tradeId: number, body: AnnotationRequest) {
     return unwrap(
-      reviewJournalTrade({ path: { trade_id: tradeId }, query: this.ctx.query(), body }),
+      reviewJournalTrade({
+        path: { trade_id: tradeId },
+        query: this.ctx.query(),
+        body,
+        headers: SILENT_HEADERS,
+      }),
     );
   }
 
@@ -80,7 +89,9 @@ export class JournalService {
 
   /** Replace one day's note; both empty remove it (the answer is null). */
   saveDayNote(day: string, body: DayNoteRequest) {
-    return unwrap(saveJournalDayNote({ path: { day }, query: this.ctx.query(), body }));
+    return unwrap(
+      saveJournalDayNote({ path: { day }, query: this.ctx.query(), body, headers: SILENT_HEADERS }),
+    );
   }
 
   images(tradeId: number) {
@@ -94,6 +105,7 @@ export class JournalService {
         path: { trade_id: tradeId },
         query: this.ctx.query(),
         body: { data },
+        headers: SILENT_HEADERS,
       }),
     );
   }
@@ -106,7 +118,13 @@ export class JournalService {
   }
 
   deleteImage(imageId: string) {
-    return unwrap(deleteJournalImage({ path: { image_id: imageId }, query: this.ctx.query() }));
+    return unwrap(
+      deleteJournalImage({
+        path: { image_id: imageId },
+        query: this.ctx.query(),
+        headers: SILENT_HEADERS,
+      }),
+    );
   }
 
   /** Every saved version of a trade's review, newest first (REQ-BOOKS-JRN-22). */
@@ -136,11 +154,20 @@ export class JournalService {
     );
   }
 
+  /** Your notes on tickers and playbooks, newest first (CHAT-MSG-10). */
+  notes(query?: ListJournalNotesData['query']) {
+    return unwrap(listJournalNotes({ query }));
+  }
+
+  deleteNote(noteId: string) {
+    return unwrap(deleteJournalNote({ path: { note_id: noteId }, headers: SILENT_HEADERS }));
+  }
+
   createPlaybook(body: PlaybookCreate) {
-    return unwrap(createPlaybook({ body }));
+    return unwrap(createPlaybook({ body, headers: SILENT_HEADERS }));
   }
 
   updatePlaybook(id: string, body: PlaybookUpdate) {
-    return unwrap(updatePlaybook({ path: { playbook_id: id }, body }));
+    return unwrap(updatePlaybook({ path: { playbook_id: id }, body, headers: SILENT_HEADERS }));
   }
 }

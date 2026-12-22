@@ -19,12 +19,17 @@ import { runWord } from '../../core/schedule/run-status';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { autoRefresh } from '../../shared/auto-refresh';
 import { GuardedSection } from '../../shared/ui/guarded-section';
+import { HaltNote } from '../../shared/ui/halt-note';
 import { PageHeader } from '../../shared/ui/page-header';
+import { PartialNote } from '../../shared/ui/states';
 import { WatchlistFilter } from '../../shared/ui/watchlist-filter';
 import { BreadthCard } from './breadth-card';
+import { FirstUse } from './first-use';
 import { HoldingsSection } from './holdings-section';
 import { HomeStore } from './home-store';
+import { LastRunNote, type LastRunProblem } from './last-run-note';
 import { PortfolioCard } from './portfolio-card';
+import { runProblem } from './run-problem';
 import { SetupCard } from './setup-card';
 import { SignalsCard } from './signals-card';
 import { StrategiesCard } from './strategies-card';
@@ -41,7 +46,10 @@ export interface StandfirstFacts {
   dayReturn: number | null;
   /** The last session by day ("Friday 4 Dec"), or null when it was today. */
   sessionDay: string | null;
-  /** The last trading run: "Fri 22:15" and its status word, or null when none yet. */
+  /**
+   * The last trading run: "Fri 22:15" and its status word, or null when none
+   * yet or when it went wrong (then `<app-last-run-note>` says it).
+   */
   lastRun: { at: string; word: string } | null;
   /** "22:45" or "Mon 22:45", or null when nothing is scheduled. */
   nextRun: string | null;
@@ -165,7 +173,8 @@ function runTime(at: string, now: number): string {
  * your paper days), Waiting for you while tickets wait (F1), then the day as
  * one clock-ordered tape: price check, signals, runs, waiting tickets,
  * fills, halts, Now and the next run. Holdings and the strategies I follow
- * come after, and the market's breadth last. Admins get the totals across
+ * come after, and the market's breadth last. Someone with nothing yet sees
+ * their next step instead of empty cards. Admins get the totals across
  * traders under their own portfolio (M3). Phones read the same order (F38).
  */
 @Component({
@@ -177,6 +186,10 @@ function runTime(at: string, now: number): string {
     TranslatePipe,
     RouterLink,
     PageHeader,
+    HaltNote,
+    PartialNote,
+    LastRunNote,
+    FirstUse,
     WaitingBlock,
     RetiredHoldingsCard,
     PortfolioCard,
@@ -190,14 +203,31 @@ function runTime(at: string, now: number): string {
   ],
   template: `
     <app-page-header [title]="'Today' | t" [description]="dateLine()" [phoneLines]="4">
-      <app-watchlist-filter actions class="show" ariaLabel="Show fills and signals for" />
+      <app-last-run-note [run]="lastRunProblem()" />
+      @if (!store.firstUse()) {
+        <app-watchlist-filter actions class="show" ariaLabel="Show fills and signals for" />
+      }
     </app-page-header>
+
+    <app-halt-note />
+
+    @if (session.canRead()) {
+      <app-partial-note
+        class="partial"
+        [missing]="missing()"
+        [total]="store.askedFor()"
+        canRetry
+        (retry)="store.retryMissing()"
+      />
+    }
 
     <app-waiting-block *appSection class="waiting" />
 
     <app-retired-holdings-card *appSection class="retired" />
 
-    <app-setup-card class="setup" />
+    @if (!store.firstUse()) {
+      <app-setup-card class="setup" />
+    }
 
     @if (session.status() === 'open') {
       <p class="banner callout" data-tone="info">
@@ -209,26 +239,30 @@ function runTime(at: string, now: number): string {
       </p>
     }
 
-    <div class="today">
-      <app-portfolio-card *appSection />
-      <app-setup-card place="line" class="setup-line" />
-      @if (session.isAdmin()) {
-        <app-totals-card *appSection />
-      }
-      <app-signals-card *appSection />
-      <div class="cols">
-        <div class="section-stack">
-          <app-holdings-section *appSection />
-          <app-strategies-card *appSection />
-        </div>
-        <!-- Context only, nothing trades on it: below the day, and late to load. -->
-        @defer (on idle) {
-          <app-breadth-card *appSection />
-        } @placeholder {
-          <div class="breadth-space" aria-hidden="true"></div>
+    @if (store.firstUse()) {
+      <app-first-use />
+    } @else {
+      <div class="today">
+        <app-portfolio-card *appSection />
+        <app-setup-card place="line" class="setup-line" />
+        @if (session.isAdmin()) {
+          <app-totals-card *appSection />
         }
+        <app-signals-card *appSection />
+        <div class="cols">
+          <div class="section-stack">
+            <app-holdings-section *appSection />
+            <app-strategies-card *appSection />
+          </div>
+          <!-- Context only, nothing trades on it: below the day, and late to load. -->
+          @defer (on idle) {
+            <app-breadth-card *appSection />
+          } @placeholder {
+            <div class="breadth-space" aria-hidden="true"></div>
+          }
+        </div>
       </div>
-    </div>
+    }
   `,
   styles: `
     @use 'breakpoints' as bp;
@@ -255,6 +289,7 @@ function runTime(at: string, now: number): string {
     .waiting:not(:empty),
     .retired:not(:empty),
     .setup:not(:empty),
+    .partial:not(:empty),
     .banner {
       display: block;
       margin-bottom: var(--space-7);
@@ -274,12 +309,12 @@ function runTime(at: string, now: number): string {
 })
 export class HomePage {
   protected readonly session = inject(SessionService);
-  private readonly store = inject(HomeStore);
+  protected readonly store = inject(HomeStore);
   private readonly ctx = inject(PortfolioContextService);
   private readonly day = inject(TradingDayService);
 
   constructor() {
-    this.store.need('portfolio', 'follows', 'runs');
+    this.store.need('portfolio', 'follows', 'runs', 'waiting');
   }
 
   /** The strategy switches stay fresh too (UX-12). */
@@ -287,17 +322,35 @@ export class HomePage {
     triggers: [this.day.runsPassed],
   });
 
+  private readonly lastRun = computed(() => {
+    const runs = this.store.runs.hasValue() ? this.store.runs.value() : [];
+    return runs.reduce<(typeof runs)[number] | null>(
+      (a, r) => (!a || Date.parse(r.started_at) > Date.parse(a.started_at) ? r : a),
+      null,
+    );
+  });
+  /** The last run when it failed or was only partly done (REQ-UX-TODAY-11). */
+  protected readonly lastRunProblem = computed<LastRunProblem | null>(() => {
+    const run = this.lastRun();
+    const reason = run && runProblem(run);
+    if (!run || !reason) return null;
+    return {
+      id: run.id,
+      at: runTime(run.started_at, Date.now()),
+      word: runWord(run.status),
+      reason,
+    };
+  });
+  /** The parts of Today that did not load, in the reader's language. */
+  protected readonly missing = computed(() => this.store.missing().map((name) => t(name)));
+
   protected readonly standfirst = computed(() => {
     const book = this.store.portfolio.hasValue() ? this.store.portfolio.value() : null;
     const series = this.store.pnl.hasValue() ? this.store.pnl.value() : null;
     const change = dayChangeFrom(series?.day_change, series?.rows.at(-1) ?? null);
     const now = Date.now();
     const job = nextTradingRun(this.day.jobs(), now);
-    const runs = this.store.runs.hasValue() ? this.store.runs.value() : [];
-    const last = runs.reduce<(typeof runs)[number] | null>(
-      (a, r) => (!a || Date.parse(r.started_at) > Date.parse(a.started_at) ? r : a),
-      null,
-    );
+    const last = this.lastRunProblem() ? null : this.lastRun();
     return standfirst({
       mode: book ? (this.ctx.current()?.trading ?? 'paper') : null,
       dayReturn: change?.pct ?? null,

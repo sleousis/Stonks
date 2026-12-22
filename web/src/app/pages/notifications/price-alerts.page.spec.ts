@@ -20,6 +20,7 @@ function alert(over: Partial<PriceAlertView> = {}): PriceAlertView {
     watchlist_id: null,
     condition: 'crosses_above',
     level: 250,
+    currency: 'USD',
     pct: null,
     window_days: null,
     enabled: true,
@@ -35,6 +36,7 @@ function firing(over: Partial<PriceAlertEventView> = {}): PriceAlertEventView {
     rule_id: 'pa_2',
     ticker: 'BBB.US',
     price: 51.5,
+    currency: 'USD',
     detail: 'BBB.US moved 9% in 5 days',
     observed_at: '2026-09-25',
     created_at: '2026-09-25T22:00:00Z',
@@ -52,6 +54,7 @@ const RULES = [
     watchlist_id: 'wl_1',
     condition: 'moves_pct',
     level: null,
+    currency: null,
     pct: 8,
     window_days: 5,
     enabled: false,
@@ -132,7 +135,7 @@ describe('PriceAlertsPage', () => {
     expect(el.querySelector('app-notifications-tabs')).not.toBeNull();
     const [first, second] = rows(el);
     expect(first.textContent).toContain('AAA.US');
-    expect(first.textContent).toContain('Rises above 250');
+    expect(first.textContent).toMatch(/Rises above (US)?\$250\.00/);
     expect(second.textContent).toContain('Tech swings');
     expect(second.textContent).toContain('Every ticker in Tech');
     expect(second.textContent).toContain('Moves 8% either way in 5 days');

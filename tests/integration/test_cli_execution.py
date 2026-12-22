@@ -86,7 +86,7 @@ def test_plan_preview_and_confirm(runner, workdir):
          "--yes"],
     )  # fmt: skip
     assert confirmed.exit_code == 0, confirmed.output
-    assert "1 ticket(s) written" in confirmed.output
+    assert "1 ticket written" in confirmed.output
     with SqliteState(tmp / "data" / "state.sqlite") as state:
         [row] = state.sql("SELECT status, hold FROM order_tickets")
     assert tuple(row) == ("awaiting_approval", "approve_mode")

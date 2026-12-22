@@ -19,7 +19,7 @@ describe('OperationsService', () => {
   afterEach(() => controller.verify());
 
   it('starts a backup and reads its result', async () => {
-    const started = ops.startBackup();
+    const started = ops.startBackup('before the move');
     (await nextRequest(controller, '/api/backups', 'POST')).flush({ id: 'job_b' });
     expect((await started).id).toBe('job_b');
 

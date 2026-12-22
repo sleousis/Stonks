@@ -416,6 +416,7 @@ def _signal_event(router: NotificationRouter, notice: SignalNotice) -> Event:
     standing = SIGNAL_STANDING.get(status or "", "")
     tail = f"{' ' + standing if standing else ''} Decided on {notice.as_of}."
     body = clean_text(reason or f"{action}.", BODY_MAX - len(tail)) + tail
+    event_id = _signal_event_id(router, notice)
     return Event(
         category="signal",
         title=f"{name}: {action[:1].lower()}{action[1:]}",
@@ -423,11 +424,25 @@ def _signal_event(router: NotificationRouter, notice: SignalNotice) -> Event:
         audience=Audience.subscribers(notice.strategy_id),
         urgency=notice.urgency,
         dedupe_key=(f"signal:{notice.strategy_id}:{notice.ticker}:{notice.kind}:{notice.as_of}"),
-        # The strategy's page: its signals and test book (the console has
-        # no page of its own for one signal).
-        deep_link=f"/strategies/{quote(notice.strategy_id, safe='')}",
+        # The ticker's page with the signal that fired (REQ-UX-XAREA-5). A
+        # pick with no stored signal opens the strategy's page.
+        deep_link=(
+            f"/charts/{quote(notice.ticker, safe='')}?alert=signal.{event_id}"
+            if event_id is not None
+            else f"/strategies/{quote(notice.strategy_id, safe='')}"
+        ),
         strategy_id=notice.strategy_id,
     )
+
+
+def _signal_event_id(router: NotificationRouter, notice: SignalNotice) -> int | None:
+    """The stored signal the notice is about, or None without one."""
+    rows = router.state.sql(
+        "SELECT id FROM signal_events"
+        " WHERE as_of = ? AND strategy_id = ? AND ticker = ? AND kind = ?",
+        [notice.as_of, notice.strategy_id, notice.ticker, notice.kind],
+    )
+    return int(rows[0]["id"]) if rows else None
 
 
 def notify_signal(

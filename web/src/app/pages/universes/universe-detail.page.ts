@@ -342,10 +342,14 @@ export class UniverseDetailPage {
         const report = await this.ensureResult.load(() => this.api.ensureResult(job.id));
         if (report) {
           this.toasts.success(
-            t('Fetched {n} tickers, {current} already up to date.', {
-              n: report.tickers_fetched ?? 0,
-              current: report.tickers_up_to_date ?? 0,
-            }),
+            report.tickers_fetched === 1
+              ? t('Fetched 1 ticker, {current} already up to date.', {
+                  current: report.tickers_up_to_date ?? 0,
+                })
+              : t('Fetched {n} tickers, {current} already up to date.', {
+                  n: report.tickers_fetched ?? 0,
+                  current: report.tickers_up_to_date ?? 0,
+                }),
           );
         }
       }

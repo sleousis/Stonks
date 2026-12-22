@@ -56,7 +56,12 @@ import pandas as pd
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.timeutil import day_start
 from stonks.core.types import Fill, Order, OrderSide, Portfolio
-from stonks.execution.brokers.base import OrderCanceller, OrderRejectedError, OrderStateSource
+from stonks.execution.brokers.base import (
+    OrderCanceller,
+    OrderRejectedError,
+    OrderStateSource,
+    close_broker,
+)
 from stonks.execution.order_state import (
     TERMINAL,
     can_transition,
@@ -405,10 +410,16 @@ def stops_recorded(state: SqliteState) -> bool:
     return "protective" in ledger_columns(state, "orders")
 
 
-def load_ledger_fills(state: SqliteState, portfolio_id: str) -> list[LedgerFill]:
-    """The book's own fills (manual orders are the person's), oldest first."""
+def load_ledger_fills(
+    state: SqliteState, portfolio_id: str, *, by_hand: bool = False
+) -> list[LedgerFill]:
+    """The book's own fills (manual orders are the person's), oldest first.
+    ``by_hand``: the person's instead."""
     cols = ledger_columns(state, "orders")
-    manual = " AND o.origin <> 'manual'" if "origin" in cols else ""
+    if "origin" not in cols:
+        manual = " AND 1 = 0" if by_hand else ""
+    else:
+        manual = f" AND o.origin {'=' if by_hand else '<>'} 'manual'"
     rows = state.sql(
         "SELECT f.order_client_id, o.strategy_id, f.ticker, o.side, f.quantity, f.price"
         " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
@@ -707,8 +718,9 @@ def sync_live_books(
         manual = awaiting_manual_stops(state, pid)
         if not book.enabled and not working and not manual:
             continue
+        broker: Any = None
         try:
-            broker: Any = open_broker(pid)
+            broker = open_broker(pid)
             if not isinstance(broker, OrderStateSource):
                 out[pid] = {"error": "the broker cannot look orders up by client id"}
                 continue
@@ -743,6 +755,9 @@ def sync_live_books(
         except Exception as exc:
             _log.warning("stops.book_failed", portfolio_id=pid, error=str(exc))
             out[pid] = {"error": f"{type(exc).__name__}: {exc}"}
+        finally:
+            # one gateway session per book and run
+            close_broker(broker)
     return out
 
 

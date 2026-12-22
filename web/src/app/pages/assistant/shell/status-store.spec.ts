@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
 import { AssistantService } from '../../../api/assistant.service';
+import { activeFormat, browserFormat } from '../../../core/format/format';
 import { StatusStore } from './status-store';
 import { status } from './testing';
 
@@ -151,5 +152,12 @@ describe('StatusStore', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     await flush();
     expect(shellStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps chat times in the zone of the person (REQ-ACCT-ID-9)', () => {
+    store.prefs.update((p) => ({ ...p, singleKeyShortcuts: false }));
+    activeFormat.set({ locale: 'en-GB', timeZone: 'Asia/Tokyo', dateStyle: 'iso' });
+    expect(store.prefs()).toMatchObject({ timeZone: 'Asia/Tokyo', singleKeyShortcuts: false });
+    activeFormat.set(browserFormat());
   });
 });
