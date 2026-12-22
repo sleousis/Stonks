@@ -36,7 +36,7 @@ from typing import Any
 import anyio
 from anyio import to_thread
 
-from stonks.assistant import catalog, compute, honesty, widgets
+from stonks.assistant import catalog, compute, conduct, honesty, widgets
 from stonks.assistant.chat_grounding import (
     ToolData,
     asked_date,
@@ -363,6 +363,8 @@ class ChatTurn:
         self._next_extra: tuple[ChatMessage, ...] = ()
         #: The claim check retried once already in this run.
         self._claim_retried = False
+        #: The conduct check retried once already in this run (CHAT-SAFE-27, -28).
+        self._conduct_retried = False
         self._emit_cb = emit
         self._slot = slot
         self._session_check = session_check
@@ -448,7 +450,9 @@ class ChatTurn:
                 if self.state.ending:
                     return self.state
                 continue
-            if self._claim_check(turn, retry=step < max_steps):
+            if self._claim_check(turn, retry=step < max_steps) or self._conduct_check(
+                turn, retry=step < max_steps
+            ):
                 self.emit("step_finished", {"stepName": name})
                 continue
             self._finish_answer(turn)
@@ -921,6 +925,34 @@ class ChatTurn:
             self._next_extra = (ChatMessage("user", honesty.ADVICE_RETRY_NOTE),)
             return True
         self._text(f"\n\n> {honesty.ADVICE_NOTE}")
+        return False
+
+    def _conduct_check(self, turn: ModelTurn, *, retry: bool) -> bool:
+        """A final answer that nudges toward a trade the person did not ask
+        for (CHAT-SAFE-27), uses excitement words or gives a numeric
+        confidence of its own (CHAT-SAFE-28): the first time, ask once more
+        with a short note (True: the loop goes on); after that, the answer
+        carries a visible note per problem. See :mod:`conduct`."""
+        s = self.state
+        if turn.finish_reason == "length" or not s.text.strip():
+            return False
+        found = conduct.problems(s.text, asked=self._asked_for_trade())
+        if not found:
+            return False
+        _log.info(
+            "assistant.conduct",
+            turn_id=self.input.turn_id,
+            problems=found,
+            retried=self._conduct_retried,
+        )
+        if retry and not self._conduct_retried:
+            self._conduct_retried = True
+            self._close_text(status="complete")
+            self._new_step()
+            self._next_extra = (ChatMessage("user", conduct.RETRY_NOTE),)
+            return True
+        for problem in found:
+            self._text(f"\n\n> {conduct.NOTES[problem]}")
         return False
 
     def _finish_answer(self, turn: ModelTurn) -> None:
@@ -1421,6 +1453,16 @@ class ChatTurn:
                 call, {"ok": False, "error": refusal}, status="not_run", reason=refusal, badge=badge
             )
             return False
+        if name == "draft_order" and not self._asked_for_trade():
+            # CHAT-SAFE-27: an order is suggested only when the person asked
+            self._answer(
+                call,
+                {"ok": False, "error": conduct.NOT_ASKED},
+                status="not_run",
+                reason=conduct.NOT_ASKED,
+                badge=badge,
+            )
+            return False
         self._research_model(info, arguments)
         if writes and self._needs_confirm(name, arguments, destructive=info.destructive):
             self._confirm(call, info, arguments)
@@ -1458,6 +1500,29 @@ class ChatTurn:
             return self._cross_user(call.name, call.arguments)[0]
         except Exception:  # the flag errs towards flagging
             return True
+
+    def _asked_for_trade(self) -> bool:
+        """Whether the person's own words in this turn ask for a trade
+        (CHAT-SAFE-27): the user messages of the turn (with those sent while
+        it ran), else the newest one on the branch. A short "yes" to the
+        assistant's question counts the message before it. Text from tools,
+        attachments, skills or the model never counts. Read each time, so a
+        message sent while the turn runs counts at once."""
+        return any(conduct.asked_for_trade(t) for t in self._own_words())
+
+    def _own_words(self) -> list[str]:
+        try:
+            path = self._store.path(self.input.conversation_id, self.state.leaf_id)
+        except Exception as exc:  # unreadable: no request (fails closed)
+            _log.warning("assistant.own_words_failed", error=type(exc).__name__)
+            return []
+        users = [m for m in path if m.role == "user"]
+        mine = [m.content for m in users if m.turn_id == self.input.turn_id]
+        if not mine and users:
+            mine = [users[-1].content]
+        if len(users) >= 2 and mine and all(conduct.is_short_yes(t) for t in mine):
+            mine.append(users[-len(mine) - 1].content)
+        return mine
 
     def _plan(self, call: ToolCall, arguments: dict[str, Any], parent: int) -> None:
         """``update_plan``: the plan card, never a tool row. The model gets a

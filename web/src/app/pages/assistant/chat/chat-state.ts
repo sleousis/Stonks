@@ -96,6 +96,8 @@ export interface AnswerInfo {
   skillVersion?: number;
   instructionsVersion?: number;
   attachments?: string[];
+  /** The saved memories the turn read (CHAT-SAFE-30, CHAT-MEM-12). */
+  memories?: string[];
   tools?: string[];
   tokensPerSecond?: number;
   firstTokenMs?: number;

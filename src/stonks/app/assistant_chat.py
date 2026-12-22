@@ -40,6 +40,7 @@ from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
 from stonks.app.assistant_chat_update import ChatUpdateMixin
 from stonks.app.assistant_refs import gone_refs, mark_gone
 from stonks.app.assistant_safety import across_users, chat_halts
+from stonks.app.assistant_shaped import shaped_by
 from stonks.app.assistant_starters import GENERIC, MAX_STARTERS, build_starters
 from stonks.app.assistant_views import (
     AssistantResumeRequest,
@@ -2041,6 +2042,12 @@ class AssistantChatService(
             self.store.update(plan.conversation_id, context_pct=pct)
         if state.context_truncated:
             meta["info"]["contextTruncated"] = True
+        # what shaped the answer, for its info popover (CHAT-SAFE-30): the
+        # skill's name replaces its id, the versions the turn ran with stay
+        for key, value in shaped_by(self, plan, state).items():
+            if key in ("skillVersion", "instructionsVersion") and key in meta["info"]:
+                continue
+            meta["info"][key] = value
         if state.changes or state.draft_ids:
             outcome = {
                 "runId": plan.turn_id,

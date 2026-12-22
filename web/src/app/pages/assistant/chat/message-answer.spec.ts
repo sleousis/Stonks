@@ -197,6 +197,7 @@ describe('MessageAnswer', () => {
         skill: 'Risk check',
         skillVersion: 3,
         tools: ['get_prices'],
+        memories: ['I hold EUR.'],
         tokensPerSecond: 14,
         firstTokenMs: 1900,
         totalTokens: 1240,
@@ -209,6 +210,7 @@ describe('MessageAnswer', () => {
     expect(pop).toContain('Model: qwen3:14b');
     expect(pop).toContain('Skill: Risk check, version 3');
     expect(pop).toContain('Tools: get_prices');
+    expect(pop).toContain('Memories used: I hold EUR.');
     expect(pop).toContain('14 tok/s, first token 1.9 s, 1,240 tokens');
   });
 
