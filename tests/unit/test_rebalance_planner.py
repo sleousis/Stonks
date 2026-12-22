@@ -110,3 +110,80 @@ def test_a_sell_line_carries_its_tax_preview():
     [line] = plan.trades
     assert line.tax is not None and line.tax.gain == pytest.approx(200.0)
     assert plan.tax_total == pytest.approx(50.0)
+
+
+# ---- lots per asset class (the book's lot rule) ---------------------------------------
+
+
+def _rule(profile: str):
+    from stonks.portfolio.lots import LotSettings
+
+    return LotSettings().rule(profile)
+
+
+def test_a_positive_target_never_becomes_a_full_exit():
+    """1.2 BTC with half the book as its target keeps a position: crypto is
+    fractional under whole_shares, so the plan sells to the target."""
+    plan = plan_rebalance(as_of=DAY, cash=0, positions={"BTC": 1.2}, prices={"BTC": 1_000.0},
+                          targets={"BTC": 0.5}, asset_classes={"BTC": "crypto"},
+                          lot_rule=_rule("whole_shares"))  # fmt: skip
+    [line] = plan.trades
+    assert (line.side, line.quantity) == ("sell", pytest.approx(0.6))
+    assert line.target_quantity == pytest.approx(0.6)
+
+
+def test_a_positive_target_that_rounds_to_no_lot_keeps_the_holding():
+    """Whole lots everywhere: 1.2 coins with a 0.5 target floor to no coin.
+    The plan keeps the holding and says why, it never sells it all."""
+    plan = plan_rebalance(as_of=DAY, cash=0, positions={"BTC": 1.2}, prices={"BTC": 1_000.0},
+                          targets={"BTC": 0.5}, asset_classes={"BTC": "crypto"},
+                          lot_rule=_rule("whole"))  # fmt: skip
+    [line] = plan.lines
+    assert plan.trades == ()
+    assert line.skipped == "below_one_share"
+
+
+def test_a_crypto_buy_below_one_coin_is_planned():
+    plan = plan_rebalance(as_of=DAY, cash=5_000, positions={}, prices={"BTC": 60_000.0},
+                          targets={"BTC": 0.5}, asset_classes={"BTC": "crypto"},
+                          lot_rule=_rule("whole_shares"))  # fmt: skip
+    [line] = plan.trades
+    assert (line.side, line.quantity) == ("buy", pytest.approx(2_500 / 60_000))
+    assert plan.cash_after == pytest.approx(2_500)
+
+
+def test_fractional_buys_are_cut_to_fit_the_cash():
+    costs = FixedCostModel(fee_per_trade=5.0)
+    plan = plan_rebalance(as_of=DAY, cash=1_000, positions={}, prices={"A": 100.0},
+                          targets={"A": 1.0}, cost_model=costs,
+                          lot_rule=_rule("fractional"))  # fmt: skip
+    [line] = plan.trades
+    assert line.quantity == pytest.approx(9.95, abs=1e-6)
+    assert plan.cash_after >= -1e-9
+
+
+def test_whole_lot_cuts_take_big_steps():
+    """A large shortfall is cut in one step, not one share at a time."""
+    costs = FixedCostModel(fee_per_trade=50_000.0)
+    plan = plan_rebalance(as_of=DAY, cash=1_000_000, positions={}, prices={"A": 0.01},
+                          targets={"A": 1.0}, cost_model=costs)  # fmt: skip
+    [line] = plan.trades
+    assert line.quantity * 0.01 + 50_000 <= 1_000_000 + 1e-6
+    assert line.quantity > 90_000_000
+
+
+def test_a_board_lot_rounds_the_target_down():
+    from stonks.portfolio.lots import LotSettings
+
+    rule = LotSettings(lot_sizes={"J": 100.0}).rule("whole_shares")
+    plan = plan_rebalance(as_of=DAY, cash=100_000, positions={}, prices={"J": 30.0},
+                          targets={"J": 0.5}, lot_rule=rule)  # fmt: skip
+    [line] = plan.trades
+    assert line.quantity == 1_600  # 1,666 shares round down to 16 lots of 100
+
+
+def test_a_tiny_positive_target_keeps_one_lot_of_a_large_holding():
+    plan = plan_rebalance(as_of=DAY, cash=0, positions={"A": 50}, prices={"A": 100.0},
+                          targets={"A": 0.001})  # fmt: skip
+    [line] = plan.trades
+    assert (line.side, line.quantity) == ("sell", 49.0)
