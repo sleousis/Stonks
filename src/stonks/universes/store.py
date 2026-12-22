@@ -287,6 +287,28 @@ class UniverseStore:
             before.constituents if before else (), after.constituents if after else ()
         )
 
+    def delete_index_day(self, index_id: str, day: date) -> int:
+        """Remove the snapshot dated ``day`` and the changes dated ``day``
+        of ``index_id``. Returns how many rows went."""
+        con = self._lake.con
+        with self._lake.transaction():
+            gone = 0
+            for table, column in (
+                ("index_constituent_snapshots", "as_of"),
+                ("index_constituent_changes", "change_date"),
+            ):
+                found = fetch_scalar(
+                    con,
+                    f"SELECT count(*) FROM {table} WHERE index_id = ? AND {column} = ?",
+                    [index_id, day],
+                )
+                if found:
+                    con.execute(
+                        f"DELETE FROM {table} WHERE index_id = ? AND {column} = ?", [index_id, day]
+                    )
+                    gone += int(found)
+        return gone
+
     def index_history(self, index_id: str) -> IndexHistory | None:
         """The latest snapshot plus every change of ``index_id``; ``None``
         when nothing is stored."""

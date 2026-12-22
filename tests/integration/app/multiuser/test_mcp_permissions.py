@@ -282,6 +282,11 @@ def _make_people(services: Services, settings: Settings, auth: AuthService) -> d
             session_principal(uid, Role.TRADER), name=name, scopes=["read", "trade", "lab"]
         )
         out[name] = Person(name, uid, Role.TRADER, ["read", "trade", "lab"], token, {})
+    # Alice owns the shared universe the tools change: one nobody owns is
+    # the admins' (platform review item 13).
+    services.universes.access.claim(
+        session_principal(users["alice"], Role.TRADER), "u_perm", shared=True
+    )
     for owner, uid in users.items():
         ids = _seed_own_rows(services, path, uid, out[owner].role, owner.upper())
         for p in out.values():
@@ -1138,7 +1143,7 @@ async def test_every_tool_enforces_its_routes_permission(
                 # The permission passed. ``u_perm`` has no owner on record,
                 # so only an admin may change it (REQ-UNIV-SET-17).
                 assert principal.role != Role.ADMIN
-                assert "has no owner on record" in result.content[0].text
+                assert "has no owner" in result.content[0].text
                 continue
             if ok and req.status in (401, 403):
                 failures.append(f"{name} as {who}: {req.method} {template} got {req.status}")

@@ -19,6 +19,7 @@ from datetime import UTC, date, datetime
 from functools import partial
 from typing import Any, Literal, cast
 
+import numpy as np
 import pandas as pd
 import pydantic
 import requests
@@ -89,6 +90,9 @@ _SOFT_FAIL_EXCEPTIONS = (
 #: often (seconds), so the stuck check sees a hang, not a long run.
 HEARTBEAT_SECONDS = 60.0
 
+#: Past every stored bar, to read a whole series.
+_FAR = datetime(9999, 1, 1)
+
 DateRanges = Mapping[str, Sequence[tuple[date, date]]]
 
 _PRICE_COLUMNS = ("open", "high", "low", "close")
@@ -148,8 +152,8 @@ class IngestPipeline:
     - for daily bars, compare the batch's ``adj_close / close`` with the
       stored bars it overlaps. When the vendor restated it (a split or
       dividend since the last fetch, beyond ``adjustment_tolerance``), the
-      stored bars older than the batch are scaled onto the new basis, so
-      the series never mixes two bases (BE-09). ``None`` turns it off.
+      stored bars the batch does not replace are scaled onto the new basis,
+      so the series never mixes two bases (BE-09). ``None`` turns it off.
       On a day the ticker's splits and dividends could not be fetched the
       rescale waits: the batch is stored on the old basis, so the next run
       still sees the move and brings the whole series over (REQ-DATA-ADJ-6).
@@ -198,7 +202,15 @@ class IngestPipeline:
     ) -> IngestRunResult:
         """Daily bars of ``tickers`` over ``[since, until]``. ``ranges``
         (ticker to date ranges) narrows what a fallback source is asked
-        for when the primary fails."""
+        for when the primary fails.
+
+        A ticker whose last stored bar is older than ``since`` (the app was
+        stopped longer than a job looks back) is asked from that bar on.
+        Otherwise the days between would stay a hole for good, since a
+        series counts as covered from its first bar to its last, and the
+        drift check would have no bar to compare. ``ranges`` come from a
+        caller that planned its gaps itself, so they are left alone."""
+        starts = {} if since is None or ranges else self._starts_at_last_bar(tickers, since)
 
         def fetch(src: DataSource, t: str, s: date | None, u: date | None) -> Iterable[Any]:
             return src.fetch_prices(t, since=s, until=u)
@@ -207,12 +219,30 @@ class IngestPipeline:
             kind="prices",
             tickers=tickers,
             interval=Interval.DAY_1,
-            fetch=lambda src, t: fetch(src, t, since, until),
-            fallback_fetch=_ranged(fetch, ranges, since, until),
+            fetch=lambda src, t: fetch(src, t, starts.get(t, since), until),
+            fallback_fetch=_ranged(
+                fetch, ranges or {t: [(s, until)] for t, s in starts.items()}, since, until
+            ),
             to_df=_prices_to_df,
             upsert=self._lake.upsert_prices,
             as_of=until,
         )
+
+    def _starts_at_last_bar(self, tickers: Sequence[str], since: date) -> dict[str, date]:
+        """``ticker -> day of its last daily bar`` for the tickers whose
+        last bar is older than ``since``."""
+        if not tickers:
+            return {}
+        names = list(dict.fromkeys(tickers))
+        rows = self._lake.con.execute(
+            f"""
+            SELECT ticker, MAX(timestamp) FROM {self._lake.bars_for(names, Interval.DAY_1)}
+             WHERE ticker = ANY(?) AND interval = '1d' GROUP BY ticker
+            """,
+            [names],
+        ).fetchall()
+        last = {str(t): cast(date, pd.Timestamp(ts).date()) for t, ts in rows}
+        return {t: day for t, day in last.items() if day < since}
 
     def run_intraday_bars(
         self,
@@ -791,11 +821,17 @@ class IngestPipeline:
         return replace(result, quality=summary)
 
     def _readjust(self, ticker: str, clean: pd.DataFrame, quality: RunQuality) -> pd.DataFrame:
-        """Scale the stored daily bars older than ``clean`` onto the
-        vendor's new adjustment basis when the overlap shows it moved.
+        """Bring the stored daily bars that ``clean`` does not replace onto
+        the vendor's new adjustment basis, when the days both hold show it
+        moved. The older bars, and any newer ones too: a batch may fill a
+        hole behind them. Each bar follows the last common day at or before
+        it (the oldest one for the bars before them all), so a dividend the
+        vendor restated inside the batch never moves the bars after it.
+
         Returns the batch to store: ``clean``, or ``clean`` on the old basis
         when the rescale has to wait for the splits and dividends."""
-        if self._adjustment_tolerance is None or clean.empty:
+        tolerance = self._adjustment_tolerance
+        if tolerance is None or clean.empty:
             return clean
         days = pd.to_datetime(clean["date"])
         first, last = days.min(), days.max()
@@ -804,35 +840,34 @@ class IngestPipeline:
         )
         if stored.empty:
             return clean
-        factor = adjustment_drift(
-            _ratios(pd.to_datetime(stored["timestamp"]), stored),
-            _ratios(days, clean),
-            self._adjustment_tolerance,
-        )
-        if factor is None:
+        old, new = _ratios(pd.to_datetime(stored["timestamp"]), stored), _ratios(days, clean)
+        common = sorted(old.keys() & new.keys())
+        if adjustment_drift({d: old[d] for d in common}, new, tolerance) is None:
             return clean
-        older = self._lake.get_bars(
-            ticker,
-            Interval.DAY_1,
-            datetime(1900, 1, 1),
-            (first - pd.Timedelta(microseconds=1)).to_pydatetime(),
-        )
-        if not older.empty and actions_failed_on(
+        factors = np.array([new[d] / old[d] for d in common])
+        factors[np.abs(factors - 1.0) <= tolerance] = 1.0
+        rest = self._lake.get_bars(ticker, Interval.DAY_1, datetime(1900, 1, 1), _FAR)
+        rest = rest[~pd.to_datetime(rest["timestamp"]).dt.normalize().isin(days.dt.normalize())]
+        scale = _scale_at(pd.to_datetime(rest["timestamp"]), common, factors)
+        rest = rest.assign(adj_close=rest["adj_close"] * scale)
+        rest = cast(pd.DataFrame, rest[scale != 1.0])
+        factor = float(factors[factors != 1.0][0])
+        if not rest.empty and actions_failed_on(
             self._lake, ticker, self._clock().astimezone(UTC).date()
         ):
             quality.adjustment_held[ticker] = factor
             self._log.warning("bars.readjust_held", ticker=ticker, factor=factor)
-            return clean.assign(adj_close=clean["adj_close"] / factor)
+            return clean.assign(adj_close=clean["adj_close"] / _scale_at(days, common, factors))
         quality.readjusted[ticker] = factor
-        if older.empty:
+        if rest.empty:
             return clean
-        older["adj_close"] = older["adj_close"] * factor
-        self._lake.upsert_bars(older, interval=Interval.DAY_1)
+        self._lake.upsert_bars(rest, interval=Interval.DAY_1)
         self._log.warning(
             "bars.readjusted",
             ticker=ticker,
-            before=str(first.date()),
-            bars=len(older),
+            batch_from=str(first.date()),
+            batch_to=str(last.date()),
+            bars=len(rest),
             factor=factor,
         )
         return clean
@@ -1273,7 +1308,7 @@ def _unit_detail(context: dict[str, Any], failed: int) -> str | None:
 
 def _ranged(
     fetch: Callable[[DataSource, str, date | None, date | None], Iterable[Any]],
-    ranges: DateRanges | None,
+    ranges: Mapping[str, Sequence[tuple[date, date | None]]] | None,
     since: date | None,
     until: date | None,
 ) -> Callable[[DataSource, str], Iterable[Any]]:
@@ -1303,6 +1338,15 @@ def _ratios(days: pd.Series, frame: pd.DataFrame) -> dict[date, float]:
         if ratio is not None:
             out[cast(date, pd.Timestamp(day).date())] = ratio
     return out
+
+
+def _scale_at(days: pd.Series, common: Sequence[date], factors: np.ndarray) -> np.ndarray:
+    """The factor of each of ``days``: the one of the last ``common`` day at
+    or before it, and the first one for the days before them all."""
+    nearest = np.searchsorted(
+        pd.DatetimeIndex(common).to_numpy(), pd.to_datetime(days).to_numpy(), side="right"
+    )
+    return factors[np.maximum(nearest - 1, 0)]
 
 
 def _prices_to_df(rows: Iterable[RawPriceBar]) -> pd.DataFrame:

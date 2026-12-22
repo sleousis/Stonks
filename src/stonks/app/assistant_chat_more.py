@@ -32,6 +32,7 @@ from stonks.app.assistant_views import (
 from stonks.assistant import skills as skills_mod
 from stonks.assistant.attachments import Attachment, AttachmentError, AttachmentStore
 from stonks.assistant.events import ChatEvent
+from stonks.assistant.follow_ups import build_follow_ups
 from stonks.assistant.markup import plain_label
 from stonks.assistant.skills import Skill, SkillError, SkillStore
 from stonks.auth.policy import Permission, require
@@ -127,6 +128,28 @@ class ChatExtrasMixin:
         # The host is AssistantChatService: its attributes, typed loosely here.
         def __getattr__(self, name: str) -> Any: ...
 
+    # ---- follow-up chips (CHAT-CONV-17) --------------------------------------------------
+
+    def _follow_ups(self, conversation_id: str, state: Any) -> list[dict[str, str]]:
+        """The chips under a finished answer, from the tools it called. Any chip
+        shown earlier in this chat is left out. A failure here never harms the
+        answer: it just has no chips."""
+        try:
+            shown = [
+                str(c.get("text", ""))
+                for m in self.store.all_messages(conversation_id)
+                for c in (m.meta.get("followUps") or [])
+                if isinstance(c, dict)
+            ]
+            # every tool the answer called, in order, even one that failed:
+            # the answer still speaks about that subject
+            tools = [str(t.get("tool", "")) for t in state.trace]
+            tools += [str(p.get("tool", "")) for p in state.tool_payloads]
+            return [c.as_dict() for c in build_follow_ups(tools=tools, shown=shown)]
+        except Exception as exc:
+            _log.warning("assistant.follow_ups_failed", error=type(exc).__name__)
+            return []
+
     # ---- skills -------------------------------------------------------------------------
 
     @property
@@ -214,7 +237,9 @@ class ChatExtrasMixin:
                 conv.tool_categories, order_tools=gate.order_tools
             )
             research_only = conv.research_only or conv.mode == "research"
-        research_only = research_only or gate.research_only
+        # a viewer's turn offers reads only (CHAT-SAFE-8)
+        viewer = principal.role.value == "viewer"
+        research_only = research_only or gate.research_only or viewer
         bridge = self._bridge(principal)
         try:
             import anyio

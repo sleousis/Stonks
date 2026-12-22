@@ -38,6 +38,7 @@ from stonks.app.assistant_chat_journal import ChatJournalMixin
 from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
 from stonks.app.assistant_chat_update import ChatUpdateMixin
 from stonks.app.assistant_refs import gone_refs, mark_gone
+from stonks.app.assistant_safety import across_users, chat_halts
 from stonks.app.assistant_starters import build_starters
 from stonks.app.assistant_views import (
     AssistantResumeRequest,
@@ -103,6 +104,7 @@ from stonks.assistant.chat_store import (
     MessageRow,
     TurnBusy,
     now_iso,
+    path_to,
 )
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.model import ChatModel
@@ -122,6 +124,7 @@ from stonks.assistant.settings import AssistantConfig, loaded_placement, slow_mo
 from stonks.assistant.tools import ToolBridge
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.logging import get_logger
 from stonks.production.order_drafts import withdraw_for_conversation
 
@@ -530,6 +533,11 @@ class AssistantChatService(
         cfg = self.config
         with self._ctx.state() as state:
             gate = guard.gate_for(state, principal.user_id, cfg.envelope)
+            try:
+                halts = chat_halts(state, principal.user_id, today(SYSTEM_CLOCK))
+            except Exception as exc:  # the status still answers; the gate already fails closed
+                _log.warning("assistant_chat.halts_failed", error=type(exc).__name__)
+                halts = []
         if gate.frozen_until:
             mode = "frozen"
         elif gate.research_only or not gate.order_tools:
@@ -652,6 +660,7 @@ class AssistantChatService(
             ),
             capabilities=caps,
             envelope=envelope,
+            halts=halts,
             limits=LimitsView(
                 max_file_bytes=att.max_file_bytes,
                 max_files=att.max_files,
@@ -730,6 +739,8 @@ class AssistantChatService(
         cats = catalog.categories()
         category_of = {t: c for c, (_a, tools) in cats.items() for t in tools}
         offered = catalog.offered(stored, order_tools=order_tools)
+        # a viewer is shown only what the role can run: reads (CHAT-SAFE-8)
+        viewer = self._current_principal(principal).role.value == "viewer"
         views = [
             ToolView(
                 name=i.name,
@@ -745,7 +756,7 @@ class AssistantChatService(
                 external=catalog.is_external(i.name),
             )
             for i in infos
-            if i.name not in catalog.NEVER
+            if i.name not in catalog.NEVER and (i.read_only or not viewer)
         ]
         return ToolCatalogView(
             catalog_version=version,
@@ -754,7 +765,9 @@ class AssistantChatService(
                 for c, (about, tools) in sorted(cats.items())
             ],
             tools=sorted(views, key=lambda v: v.name),
-            research_writes=[
+            research_writes=[]
+            if viewer
+            else [
                 ToolRefView(tool=t, label=catalog.label(t)) for t in sorted(catalog.RESEARCH_WRITES)
             ],
         )
@@ -859,8 +872,28 @@ class AssistantChatService(
         limit: int,
         focus_message_id: int | None,
     ) -> ConversationDetailView:
+        # CHAT-PERF-10: a dozen small reads, on one connection.
+        with self._ctx.one_state():
+            return self._detail(
+                principal,
+                conversation_id,
+                before_id=before_id,
+                limit=limit,
+                focus_message_id=focus_message_id,
+            )
+
+    def _detail(
+        self,
+        principal: Principal,
+        conversation_id: str,
+        *,
+        before_id: int | None,
+        limit: int,
+        focus_message_id: int | None,
+    ) -> ConversationDetailView:
         conv = self._owned(principal, conversation_id, live=False)
-        path = self.store.path(conv.id, conv.active_leaf_id)
+        all_messages = self.store.all_messages(conv.id)
+        path = path_to(all_messages, conv.active_leaf_id)
         ids = [m.id for m in path]
         if before_id is not None:
             end = next((i for i, mid in enumerate(ids) if mid >= before_id), len(ids))
@@ -872,7 +905,6 @@ class AssistantChatService(
             end = len(ids)
             start = max(0, end - limit)
         page = path[start:end]
-        all_messages = self.store.all_messages(conv.id)
         wrote = self._wrote_by_message(conv.id, all_messages)
         snap = self.store.running_snapshot(conv.id)
         running = snap.turn
@@ -913,10 +945,10 @@ class AssistantChatService(
     def away(self, principal: Principal, conversation_id: str) -> WhileAwayView | None:
         """What happened since you last saw this chat (CHAT-FAIL-25): read
         when a hidden tab is shown again, before it marks the chat seen."""
-        conv = self._owned(principal, conversation_id, live=False)
-        return self._while_away(
-            conv, self.store.path(conv.id, conv.active_leaf_id), self.store.all_messages(conv.id)
-        )
+        with self._ctx.one_state():
+            conv = self._owned(principal, conversation_id, live=False)
+            messages = self.store.all_messages(conv.id)
+            return self._while_away(conv, path_to(messages, conv.active_leaf_id), messages)
 
     def _while_away(
         self, conv: ConversationRow, path: list[MessageRow], all_messages: list[MessageRow]
@@ -1734,9 +1766,25 @@ class AssistantChatService(
             )
         )
 
+        #: The principal as stored now, and the turn once built (CHAT-SAFE-10).
+        who: list[Principal] = [principal]
+        built: list[ChatTurn] = []
+
         async def session_check() -> None:
             if not self.store.user_active(principal.user_id):
                 raise SessionRevoked()
+            now = self._current_principal(principal)
+            if now.role != who[0].role:  # a role change applies at the next tool call
+                who[0] = now
+                bridge.use_principal(now)
+                if now.role.value == "viewer" and built:
+                    built[0].input.research_only = True
+                _log.info("assistant.role_changed", user_id=principal.user_id, role=now.role.value)
+
+        user_text = ""
+        if plan.user_message_id is not None:
+            row = self.store.message(plan.user_message_id)
+            user_text = row.content if row is not None else ""
 
         system_extra, system_tail, skill = self.turn_context(principal.user_id, conv.skill_id)
         pinned: str | None = None
@@ -1753,15 +1801,19 @@ class AssistantChatService(
         attachments = self.attachments
 
         def offered(infos: dict[str, Any], state: TurnState) -> dict[str, Any]:
-            # a skill narrows the tools, never widens them; after external
-            # text only reads stay (CHAT-SAFE-5)
-            return catalog.turn_offer(
+            # a skill narrows the tools, never widens them
+            out = catalog.turn_offer(
                 infos,
                 names=catalog.offered(conv_now().tool_categories, order_tools=gate.order_tools),
                 research_only=gate.research_only or conv.research_only,
                 allowed=allowed,
-                external_seen=state.external_seen,
+                # the loop drops writes after outside text itself, unless the
+                # person's own message asked for a change (CHAT-SAFE-5)
+                external_seen=False,
             )
+            if who[0].role.value == "viewer":  # CHAT-SAFE-10, CHAT-SAFE-25
+                out = {n: i for n, i in out.items() if i.read_only}
+            return out
 
         def conv_now() -> Any:
             return self.store.conversation(plan.conversation_id) or conv
@@ -1769,6 +1821,12 @@ class AssistantChatService(
         limiter = guard.write_limiter(
             principal.user_id, cfg.envelope, clock=lambda: datetime.now(UTC)
         )
+
+        def cross_user(_tool: str, arguments: dict[str, Any]) -> tuple[bool, str | None]:
+            """An admin's call on another person's portfolio (CHAT-SAFE-9)."""
+            if who[0].role.value != "admin":
+                return False, None  # the REST routes refuse anyone else's book
+            return across_users(self._ctx, who[0].user_id, arguments, user_text)
 
         def write_check(tool_call_id: str, tool: str) -> str | None:
             """The envelope's write rate (a burst freezes the assistant)."""
@@ -1833,6 +1891,7 @@ class AssistantChatService(
                 research_only=conv.research_only or conv.mode == "research",
                 allowed_tools=self.store.allowed_tools(conv.id),
                 portfolio_id=pinned,
+                write_intent=catalog.write_intent(user_text),
                 skill_steps=skill.steps if skill is not None else (),
                 resume=plan.extra.get("resume"),
                 continue_text=plan.extra.get("continue_text"),
@@ -1855,9 +1914,11 @@ class AssistantChatService(
             images_for=images_for,
             suggest=suggest,
             write_check=write_check,
+            cross_user=cross_user,
             skill_loader=self.skill_loader(principal.user_id),
             confirm_details=confirm_details,
         )
+        built.append(turn)
         return turn, bridge.aclose
 
     async def _finished(
@@ -1929,6 +1990,13 @@ class AssistantChatService(
             notice = {"kind": disclaimer.NOTICE_KIND, "messageId": mid, "data": {}}
             meta["notices"] = [notice]
             emit(ChatEvent("notice", notice, run_id=plan.turn_id))
+        if ending == "answered" and state.text.strip():
+            chips = self._follow_ups(plan.conversation_id, state)
+            if chips:  # CHAT-CONV-17: tap to put in the composer, never sent
+                meta["followUps"] = chips
+                emit(
+                    ChatEvent("follow_ups", {"messageId": mid, "items": chips}, run_id=plan.turn_id)
+                )
         self.store.update_message(mid, meta=meta)
         if ending == "answered":
             self.maybe_title(plan.conversation_id, plan.owner_id)
