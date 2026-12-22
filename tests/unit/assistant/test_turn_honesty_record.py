@@ -48,8 +48,9 @@ def test_a_clean_answer_flags_nothing(tmp_path):
     h = harness(tmp_path, StreamModel(calls=[_answer("Your cash is in the portfolio page.")]))
     turn = _turn(h, h.conversation())
     assert turn.extra["claims_flagged"] == 0
-    assert turn.extra["grounding_outcome"] == "ok"
-    assert turn.extra["unverified_share"] == 0.0
+    # the answer holds no figure: nothing to check, so no share either
+    assert turn.extra["grounding_outcome"] == "no_figures"
+    assert turn.extra["unverified_share"] is None
 
 
 def test_the_share_of_unverified_numbers_is_stored(tmp_path):

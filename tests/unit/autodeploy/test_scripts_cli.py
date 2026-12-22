@@ -96,6 +96,14 @@ def test_install_registers_a_hidden_limited_task() -> None:
     assert "Remove-Item -Recurse" not in text
 
 
+def test_install_compiles_bytecode_when_it_syncs() -> None:
+    """Performance plan row 15: the first start after install is not slowed
+    by compiling every module."""
+    text = _text("install.ps1")
+    syncs = [line for line in text.splitlines() if "'sync'" in line]
+    assert syncs and all("'--compile-bytecode'" in line for line in syncs)
+
+
 def test_uninstall_keeps_the_deploy_home() -> None:
     text = _text("uninstall.ps1")
     assert "Remove-Item" not in text
