@@ -103,3 +103,24 @@ def test_a_changed_definition_is_evaluated_again_from_its_start(lake):
     store.save(current.model_copy(update={"spec": {**current.spec, "min_price": 2.0}}))
     refresh_universe(lake, "cheap", as_of=date(2024, 4, 2))
     assert ("LATE.US", date(2024, 2, 1), None) in _spans(lake, "cheap")
+
+
+def test_an_empty_rule_universe_is_evaluated_again_once_its_data_arrives(lake):
+    _rule(lake)
+    # refreshed before any candidate had bars: there is no past to keep
+    assert refresh_universe(lake, "cheap", as_of=date(2024, 3, 15)).member_count == 0
+    _seed(lake)
+    refresh_universe(lake, "cheap", as_of=date(2024, 3, 18))
+    assert ("KEEP.US", date(2024, 2, 1), None) in _spans(lake, "cheap")
+
+
+def test_a_new_name_keeps_the_members_already_picked(lake):
+    _seed(lake)
+    store = _rule(lake)
+    refresh_universe(lake, "cheap", as_of=date(2024, 3, 15))
+    _late(lake)
+    store.save(store.get("cheap").model_copy(update={"name": "Cheap names"}))
+    refresh_universe(lake, "cheap", as_of=date(2024, 4, 2))
+    spans = _spans(lake, "cheap")
+    assert ("LATE.US", date(2024, 4, 1), None) in spans
+    assert not any(t == "LATE.US" and start < date(2024, 4, 1) for t, start, _ in spans)
