@@ -403,6 +403,16 @@ class ChatStore:
             )
         return _conv(rows[0]) if rows else None
 
+    def pinned_to_skill(self, owner_id: str, skill_id: str) -> list[ConversationRow]:
+        """The owner's live conversations that pin this skill (CHAT-SKILL-12)."""
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT * FROM assistant_conversations WHERE owner_id = ? AND skill_id = ?"
+                " AND deleted_at IS NULL",
+                [owner_id, skill_id],
+            )
+        return [_conv(r) for r in rows]
+
     def list(
         self,
         owner_id: str,
