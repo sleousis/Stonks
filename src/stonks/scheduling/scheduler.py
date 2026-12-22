@@ -249,10 +249,15 @@ class Scheduler:
         self._stop.set()
 
     @property
+    def running_jobs(self) -> list[str]:
+        """The job each busy lane runs now, sorted by name."""
+        return sorted(n for n in list(self._running.values()) if n)
+
+    @property
     def running(self) -> str | None:
         """The jobs running now, comma separated, or None."""
-        names = [n for n in self._running.values() if n]
-        return ", ".join(sorted(names)) if names else None
+        names = self.running_jobs
+        return ", ".join(names) if names else None
 
     @property
     def pending(self) -> int:
