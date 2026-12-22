@@ -17,6 +17,8 @@ export const DRAGS = {
     'Pan and zoom: the Earlier, Later, Zoom in, Zoom out and Show all buttons (chart-view.ts). Values: the summary and the last values in the legend.',
   'src/app/pages/assistant/chat/composer.ts':
     'Drop a file: Add files in the attach menu, or paste.',
+  'src/app/pages/assistant/chat/long-press.ts':
+    'No drag: a finger that moves only cancels the long press. Its actions are the More button on every message (CHAT-PHONE-13).',
   'src/app/pages/connections/statement-import.page.ts':
     'Drop a CSV: the same box is a file field, so a press opens the file picker.',
   'src/app/pages/landing/order-flow/motion.ts':

@@ -45,7 +45,7 @@ class StoreNotifier(Notifier):
     def _send(self, notification: Notification) -> None:
         secrets = [s for s in self._secrets() if s]
         context = _redact_value(notification.json_fields(), secrets)
-        with SqliteState(self._path) as state:
+        with SqliteState(self._path, durability="normal") as state:
             state.execute(
                 "INSERT INTO alerts (level, title, message, context_json, created_at) "
                 "VALUES (?, ?, ?, ?, ?)",
