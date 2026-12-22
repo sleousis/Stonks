@@ -8,6 +8,7 @@ import {
   inject,
   input,
   output,
+  viewChild,
 } from '@angular/core';
 
 import type { Figure, SuggestedOrder } from '../../../api/assistant-events';
@@ -24,7 +25,13 @@ import {
   openingLines,
   quietLines,
 } from './grounding/figure-marks';
-import { type FeedbackChoice, type MessageAction, MessageActions } from './message-actions';
+import { LongPress } from './long-press';
+import {
+  type FeedbackChoice,
+  type MessageAction,
+  MessageActions,
+  type OtherModel,
+} from './message-actions';
 import { MessageTime, shortTime } from './message-time';
 import { NoticeLine } from './notice-line';
 import { OutcomeLine } from './outcome-line';
@@ -71,6 +78,7 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
     ToolGroup,
     VersionNav,
     WidgetHost,
+    LongPress,
   ],
   template: `
     @let m = message();
@@ -79,7 +87,7 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
       <!-- Stale data and a past day open the answer (CHAT-GRND-5, CHAT-GRND-9). -->
       <p class="opener">{{ line }}</p>
     }
-    <div class="answer" [attr.aria-busy]="m.streaming">
+    <div class="answer" [attr.aria-busy]="m.streaming" (appLongPress)="openActions()">
       @for (p of m.parts; track $index) {
         @if (p.kind === 'text') {
           <!-- dir="auto": a right-to-left answer reads right to left; code stays ltr (CHAT-A11Y-11). -->
@@ -171,7 +179,13 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
               [markdown]="markdown()"
               [rating]="m.feedback"
               [canRegenerate]="!running()"
+              [otherModels]="otherModels()"
+              [readKey]="m.key"
+              [lang]="voiceLang(markdown())"
+              [link]="link()"
+              [journalId]="canJournal() ? m.id : null"
               (act)="act.emit($event)"
+              (regenerateWith)="regenerateWith.emit($event)"
               (feedback)="feedback.emit($event)"
             />
           }
@@ -278,9 +292,17 @@ export class MessageAnswer {
   readonly fetchFull = input<((id: string) => Promise<string | null>) | null>(null);
   /** Earlier answers to the same question (CHAT-MSG-5): "< 1/2 >" in the foot. */
   readonly versions = input<VersionInfo | null>(null);
+  /** Installed models other than the chat's own, for Answer again with (CHAT-MSG-9). */
+  readonly otherModels = input<readonly OtherModel[]>([]);
+  /** A link that opens the chat at this answer (CHAT-MSG-15). */
+  readonly link = input<string | null>(null);
+  /** Save to journal shows under the answer (CHAT-MSG-10). */
+  readonly canJournal = input(false);
 
   readonly endingAct = output<Exclude<EndingAction, null>>();
   readonly act = output<MessageAction>();
+  /** Answer again with another model, for this one version (CHAT-MSG-9). */
+  readonly regenerateWith = output<string>();
   readonly feedback = output<FeedbackChoice>();
   readonly discardOrder = output<string>();
   /** Re-check price on an expired or moved draft (CHAT-GENUI-10). */
@@ -295,6 +317,12 @@ export class MessageAnswer {
   readonly versionBlocked = output<void>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly actions = viewChild(MessageActions);
+
+  /** A long press on the answer opens its actions sheet (CHAT-PHONE-8). */
+  protected openActions(): void {
+    this.actions()?.openSheet();
+  }
   /** Expiries and figure age move every 10 s, never on the live tick (F18). */
   protected readonly coarseNow = inject(LiveClock).coarse;
   /** "Answered in 1 m 3 s · 4 steps · 2.1k tokens · 38 tok/s" (C-LIVE-2). */
@@ -365,6 +393,11 @@ export class MessageAnswer {
 
   /** Detected languages of this answer's finished texts, so a check runs once per text. */
   private readonly langs = new Map<string, string | null>();
+
+  /** The voice for Read aloud: the answer's own language, else the console's (CHAT-MSG-11). */
+  protected voiceLang(text: string): string {
+    return this.langOf(text) ?? activeLanguage();
+  }
 
   /** The text's language when it differs from the console's (CHAT-A11Y-20). */
   protected langOf(text: string): string | null {
