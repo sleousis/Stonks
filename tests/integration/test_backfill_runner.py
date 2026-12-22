@@ -468,9 +468,10 @@ def test_topup_stores_recent_days_for_tickers_done_before_them(lake, state, vend
     clock.now = datetime(2026, 10, 15, 9, 0, tzinfo=UTC)  # Thursday
     report, bstate, _ = _run(lake, state, vendor, clock, phases=["daily_topup"], until_budget=True)
     assert report.stopped == "finished"
-    # Monday the 12th to Wednesday the 14th, one bulk call each for US and CC
-    assert vendor.requests.count("/eod-bulk-last-day/US") == 3
-    assert vendor.requests.count("/eod-bulk-last-day/CC") == 3
+    # Monday the 12th to Wednesday the 14th, one bulk call each for US and
+    # CC, plus Friday the 9th once per exchange as the adjustment overlap
+    assert vendor.requests.count("/eod-bulk-last-day/US") == 4
+    assert vendor.requests.count("/eod-bulk-last-day/CC") == 4
     assert bstate.summary()["daily_topup"].done == 6
     days = lake.con.execute(
         "SELECT COUNT(*) FROM bars WHERE ticker = 'AAA.US' AND timestamp >= '2026-10-12'"
@@ -691,16 +692,18 @@ def test_a_long_topup_write_gives_way_to_a_waiting_writer_and_goes_on(lake, stat
         assert in_flight == []  # a crash in the other write is never the unit's
         unit = name.split(": ")[0].removeprefix("storing ")
         assert cursors[unit] == "AAA.US"  # where the unit got to
-    # one more turn per split unit; each bulk day fetched once
+    # one more turn per split unit; each bulk day fetched once, plus one
+    # overlap day per exchange
     assert lane.turns == 6 + 6
     bulk = sum(r.startswith("/eod-bulk-last-day/") for r in vendor.requests) - bulk_before
-    assert bulk == 6
+    assert bulk == 6 + 2
     assert bstate.in_flight("daily_topup") == []
     rows = state.sql(
         "SELECT attempts, calls, cursor FROM backfill_units WHERE phase = 'daily_topup'"
     )
     assert len(rows) == 6
-    assert all(r["calls"] == 100 for r in rows), [dict(r) for r in rows]
+    # the first day of each exchange also fetched its overlap
+    assert sorted(r["calls"] for r in rows) == [100] * 4 + [200] * 2, [dict(r) for r in rows]
     for ticker in ("AAA.US", "BBB.US"):
         days = _count(
             lake,

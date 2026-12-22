@@ -52,6 +52,19 @@ describe('FlowEditor', () => {
     expect(editor.announcement()).toContain('Saved.');
   });
 
+  it('settles only once the draft is read, so a press right after a reload is not lost', async () => {
+    const opening = editor.open('draft_next');
+    let settled = false;
+    const waiting = editor.settled().then(() => (settled = true));
+    (await nextRequest(controller, '/api/studio/drafts/draft_next/flow')).flush(
+      dipFlow({ draft_id: 'draft_next' }),
+    );
+    expect(settled).toBe(false);
+    await opening;
+    await waiting;
+    expect(editor.flow()?.draft_id).toBe('draft_next');
+  });
+
   it('undoes with the server’s edits and does again with the edits it gives back (REQ-FLOW-MAP-6)', async () => {
     void editor.apply([SET], { label: 'length' });
     await answer([BACK]);

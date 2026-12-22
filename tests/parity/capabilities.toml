@@ -351,6 +351,15 @@ cli = "stonks universe import-index"
 mcp = "import_index_history"
 
 [[capability]]
+id = "universes.index_day_delete"
+domain = "universes"
+title = "Remove one day of an index history, such as a wrong import"
+routes = ["DELETE /api/universes/index-history/{index_id}/{day}"]
+console = { limited = "an admin repair, done from the shell or the API" }
+cli = "stonks universe delete-index-day"
+mcp = { limited = "an admin repair the assistant never makes" }
+
+[[capability]]
 id = "universes.symbol_changes"
 domain = "universes"
 title = "List, add and remove symbol change rows with a reason (admins)"
@@ -1143,6 +1152,15 @@ routes = ["POST /api/tca/orders/{client_id}/notes", "PUT /api/tca/notes/{note_id
 console = ["addJournalNote", "updateJournalNote"]
 cli = ["stonks tca note", "stonks tca edit-note"]
 mcp = ["add_journal_note", "edit_journal_note"]
+
+[[capability]]
+id = "journal.notes"
+domain = "journal"
+title = "List and delete journal notes, including answers saved from the chat"
+routes = ["GET /api/journal/notes", "DELETE /api/journal/notes/{note_id}"]
+console = ["listJournalNotes", "deleteJournalNote"]
+cli = { limited = "notes saved from the chat are read and tidied in the console" }
+mcp = { limited = "the assistant adds and edits notes, deleting stays a person's choice" }
 
 [[capability]]
 id = "tca.refresh"
@@ -2705,6 +2723,7 @@ routes = [
   "GET /api/assistant/skills",
   "POST /api/assistant/skills",
   "POST /api/assistant/skills/import",
+  "POST /api/assistant/skills/dry-run",
   "GET /api/assistant/skills/{skill_id}",
   "PUT /api/assistant/skills/{skill_id}",
   "DELETE /api/assistant/skills/{skill_id}",
@@ -2715,6 +2734,8 @@ routes = [
   "PUT /api/assistant/prefs",
   "POST /api/assistant/admin/remote-model/accept",
   "GET /api/assistant/admin/metrics",
+  "POST /api/assistant/messages/{message_id}/journal",
+  "PUT /api/assistant/presence",
 ]
 console = [
   "getAssistantStatus",
@@ -2754,6 +2775,7 @@ console = [
   "listAssistantSkills",
   "createAssistantSkill",
   "importAssistantSkill",
+  "dryRunAssistantSkill",
   "getAssistantSkill",
   "updateAssistantSkill",
   "deleteAssistantSkill",
@@ -2764,6 +2786,8 @@ console = [
   "updateAssistantPrefs",
   "acceptAssistantRemoteModel",
   "getAssistantMetrics",
+  "saveAssistantAnswerToJournal",
+  "setAssistantPresence",
 ]
 cli = { limited = "the assistant is an in-app chat, the CLI is already a direct tool" }
 mcp = { limited = "the assistant runs the MCP tools itself, an MCP client is already an assistant" }
@@ -2819,6 +2843,15 @@ domain = "assistant"
 title = "Shared bad answers for the eval set (admin)"
 routes = ["GET /api/assistant/admin/cases"]
 console = { limited = "admin review of shared cases" }
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "an MCP client is already an assistant" }
+
+[[capability]]
+id = "assistant.admin.cases.read"
+domain = "assistant"
+title = "Read one shared case and the eval candidates waiting for review (admin)"
+routes = ["GET /api/assistant/admin/cases/{case_id}", "GET /api/assistant/admin/eval-candidates"]
+console = ["getAssistantCase", "listAssistantEvalCandidates"]
 cli = { limited = "the assistant is an in-app chat" }
 mcp = { limited = "an MCP client is already an assistant" }
 

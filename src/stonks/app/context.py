@@ -25,6 +25,8 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
 
 from stonks.app.errors import ConfigurationError, LakeUnavailableError, ValidationError
 from stonks.config import Settings
@@ -39,11 +41,21 @@ from stonks.logging import get_logger
 from stonks.registry.store import StrategyRegistry
 from stonks.store.lake import DuckDBLake
 from stonks.store.lake_open import OPEN_ERRORS, is_file_problem, open_problem
-from stonks.store.state import SqliteState
+from stonks.store.state import Durability, SqliteState
 
 _log = get_logger("stonks.app.context")
 
 SourceFactory = Callable[[], DataSource]
+
+
+@dataclass(frozen=True)
+class _SharedState:
+    context: AppContext
+    thread: int
+    state: SqliteState
+
+
+_shared_state: ContextVar[_SharedState | None] = ContextVar("stonks_shared_state", default=None)
 
 #: Longest time a process keeps using settings before it re-reads the
 #: console overrides another process may have written.
@@ -232,12 +244,37 @@ class AppContext:
             lake.close()
 
     @contextmanager
-    def state(self) -> Iterator[SqliteState]:
-        state = SqliteState(self.settings.state.path)
+    def state(self, *, durability: Durability = "full") -> Iterator[SqliteState]:
+        """A state connection. ``durability="normal"`` only for background
+        bookkeeping (see :data:`stonks.store.state.Durability`). Inside
+        :meth:`one_state` it is the shared one."""
+        shared = _shared_state.get()
+        if (
+            shared is not None
+            and shared.context is self
+            and shared.thread == threading.get_ident()
+            and durability == "full"
+        ):
+            yield shared.state
+            return
+        state = SqliteState(self.settings.state.path, durability=durability)
         try:
             yield state
         finally:
             state.close()
+
+    @contextmanager
+    def one_state(self) -> Iterator[None]:
+        """Every :meth:`state` this thread opens inside the block is one
+        connection. Opening one costs milliseconds, and an answer put
+        together from many small reads would pay that for each. For reads
+        that do not wait on anything: never hold it across an ``await``."""
+        with self.state() as state:
+            token = _shared_state.set(_SharedState(self, threading.get_ident(), state))
+            try:
+                yield
+            finally:
+                _shared_state.reset(token)
 
     @contextmanager
     def registry(self) -> Iterator[StrategyRegistry]:

@@ -274,3 +274,182 @@ def test_open_orders_name_our_client_ids():
         ("MSFT.US", "sell", "c-sell"),
         ("MSFT.US", "buy", None),
     }
+
+
+def test_lot_specs_follow_etoros_trading_rules():
+    """REQ-LEAD-BUY-7: fractions where eToro takes them, whole units where it
+    does not, its minimum position as the smallest order, nothing for an
+    instrument it does not list (sizing then uses whole shares)."""
+    fake = FakeEtoro()
+    specs = broker(fake).lot_specs(["AAPL.US", "WHOLE.US", "ZZZZ.US"])
+    assert specs["AAPL.US"].fractional is True
+    assert specs["WHOLE.US"].fractional is False and specs["WHOLE.US"].step == 1.0
+    assert "ZZZZ.US" not in specs
+
+
+# ---- a close whose answer never came (platform review 173) ------------------------------
+
+
+CLOSE_PATH = "/api/v1/trading/execution/demo/market-close-orders/positions/"
+
+
+class Ledger:
+    """One ``orders`` row, as the state store keeps it."""
+
+    def __init__(self, fake: FakeEtoro, quantity: float = 4.0) -> None:
+        self.fake = fake
+        self.row = {"client_id": "c-sell", "ticker": "AAPL.US", "side": "sell",
+                    "quantity": quantity, "broker_order_id": None}  # fmt: skip
+        #: (broker_order_id written, eToro calls made before the write)
+        self.writes: list[tuple[str | None, int]] = []
+
+    def sql(self, query, params=()):
+        if "WHERE client_id" in query and params and params[0] != self.row["client_id"]:
+            return []
+        return [dict(self.row)]
+
+    def execute(self, query, params=()):
+        assert query.startswith("UPDATE orders SET broker_order_id")
+        ref, cid = params
+        if cid == self.row["client_id"]:
+            self.row["broker_order_id"] = ref
+            self.writes.append((ref, len(self.fake.calls)))
+
+        class _Cursor:
+            rowcount = 1
+
+        return _Cursor()
+
+
+class Clock:
+    def __init__(self) -> None:
+        from datetime import UTC, datetime
+
+        self.now = datetime(2026, 3, 3, 16, 0, tzinfo=UTC)
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, minutes: float) -> None:
+        from datetime import timedelta
+
+        self.now += timedelta(minutes=minutes)
+
+
+def ledger_broker(fake: FakeEtoro, ledger: Ledger | None, clock: Clock) -> EtoroBroker:
+    client = EtoroClient(EtoroConfig(), api_key=API_KEY, user_key=USER_KEY,
+                         transport=fake.transport(), sleep=lambda s: None)  # fmt: skip
+    return EtoroBroker(EtoroAccount(client, fake.env), InstrumentCatalog(), account_id="x",
+                       state=ledger, clock=clock)  # fmt: skip
+
+
+def execute_close_behind_our_back(fake: FakeEtoro, position_id: int) -> None:
+    """eToro ran the close although its answer was lost."""
+    import uuid
+
+    fake._close(position_id, {"InstrumentId": 1001}, str(uuid.uuid4()))
+    fake.close_orders.clear()  # Stonks never learnt the close order's id
+
+
+def test_a_close_with_no_answer_stays_unknown_not_rejected():
+    fake = FakeEtoro()
+    pid = fake.add_position(1001, 4, 150.0)
+    fake.queue(f"{CLOSE_PATH}{pid}", 504)
+    b = broker(fake)
+    with pytest.raises(OrderOutcomeUnknownError):
+        b.place_order(sell(qty=4))
+    state = b.get_order_state("c-sell")
+    assert state is not None and state.state == "unknown" and state.status == "pending"
+
+
+def test_a_lost_close_that_executed_is_booked_filled_from_the_account():
+    fake = FakeEtoro()
+    pid = fake.add_position(1001, 4, 150.0)
+    fake.queue(f"{CLOSE_PATH}{pid}", 504)
+    b = ledger_broker(fake, None, Clock())
+    with pytest.raises(OrderOutcomeUnknownError):
+        b.place_order(sell(qty=4))
+    execute_close_behind_our_back(fake, pid)
+    state = b.get_order_state("c-sell")
+    assert state is not None
+    assert (state.state, state.filled_quantity) == ("filled", 4.0)
+    assert state.avg_fill_price == pytest.approx(199.5)
+    # sent once only, and a repeat sends nothing
+    b.place_order(sell(qty=4))
+    assert fake.calls.count(("POST", f"{CLOSE_PATH}{pid}")) == 1
+
+
+def test_a_lost_close_that_waits_for_the_market_takes_its_order_id():
+    fake = FakeEtoro(fill_mode="wait")
+    pid = fake.add_position(1001, 4, 150.0)
+    fake.queue(f"{CLOSE_PATH}{pid}", 504)
+    b = broker(fake)
+    with pytest.raises(OrderOutcomeUnknownError):
+        b.place_order(sell(qty=4))
+    import uuid
+
+    fake._close(pid, {"InstrumentId": 1001}, str(uuid.uuid4()))  # it reached eToro
+    (order_id,) = fake.close_orders
+    state = b.get_order_state("c-sell")
+    assert state is not None and state.state == "accepted"
+    assert state.broker_order_id == f"close:{order_id}"
+
+
+def test_planned_legs_are_recorded_before_anything_is_posted():
+    fake = FakeEtoro()
+    fake.add_position(1001, 2, 150.0, opened="2026-01-02T15:00:00Z")
+    fake.add_position(1001, 5, 170.0, opened="2026-02-02T15:00:00Z")
+    ledger = Ledger(fake, quantity=3.0)
+    b = ledger_broker(fake, ledger, Clock())
+    b.place_order(sell(qty=3))
+    first_ref, calls_before = ledger.writes[0]
+    assert first_ref is not None and first_ref.startswith("close:?")
+    assert first_ref.count("?") == 2
+    posts = [i for i, (m, p) in enumerate(fake.calls) if m == "POST" and p.startswith(CLOSE_PATH)]
+    assert calls_before <= posts[0]
+    # once posted, the ledger holds the eToro ids only
+    ref = ledger.row["broker_order_id"]
+    assert ref == "close:" + ",".join(str(o) for o in sorted(fake.close_orders))
+
+
+def test_a_fresh_process_keeps_a_lost_close_unknown_then_settles_it():
+    fake = FakeEtoro()
+    pid = fake.add_position(1001, 4, 150.0)
+    fake.queue(f"{CLOSE_PATH}{pid}", 504)
+    ledger, clock = Ledger(fake), Clock()
+    with pytest.raises(OrderOutcomeUnknownError):
+        ledger_broker(fake, ledger, clock).place_order(sell(qty=4))
+    later = ledger_broker(fake, ledger, clock)  # the process restarted
+    state = later.get_order_state("c-sell")
+    assert state is not None and state.state == "unknown"
+    execute_close_behind_our_back(fake, pid)
+    again = ledger_broker(fake, ledger, clock)
+    again.place_order(sell(qty=4))  # a repeat in a fresh process sends nothing
+    assert fake.calls.count(("POST", f"{CLOSE_PATH}{pid}")) == 1
+    state = again.get_order_state("c-sell")
+    assert state is not None and (state.state, state.filled_quantity) == ("filled", 4.0)
+
+
+def test_a_planned_leg_that_never_reached_etoro_is_rejected_after_a_grace_period():
+    fake = FakeEtoro()
+    fake.add_position(1001, 4, 150.0)
+    ledger, clock = Ledger(fake), Clock()
+    b = ledger_broker(fake, ledger, clock)
+
+    class Died(BaseException):
+        pass
+
+    def die(*args, **kwargs):
+        raise Died
+
+    b._client.post = die  # the process died after recording the plan, before the post
+    with pytest.raises(Died):
+        b.place_order(sell(qty=4))
+    assert ledger.row["broker_order_id"].startswith("close:?")
+    state = ledger_broker(fake, ledger, clock).get_order_state("c-sell")
+    assert state is not None and state.state == "unknown"
+    clock.advance(30)
+    state = ledger_broker(fake, ledger, clock).get_order_state("c-sell")
+    assert state is not None and state.state == "rejected"
+    assert state.filled_quantity == 0
+    assert fake.positions[0]["units"] == 4

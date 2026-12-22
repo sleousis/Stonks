@@ -250,3 +250,100 @@ def test_work_parents_reports_a_broker_it_cannot_open(world):
 def test_nothing_to_work_is_a_no_op(world):
     assert work_parents(world.state, _open_broker(world),
                         clock=FakeClock(datetime(2026, 3, 18, tzinfo=UTC))).portfolios == ()  # fmt: skip
+
+
+# ---- a strategy stop or a paused follow (PORT5) ------------------------------------
+
+
+def _stop_bh_up(world, strategy_id: str = "bh_up"):
+    from stonks.production.strategy_stops import stop_strategy
+
+    stop_strategy(world.state, portfolio_id=world.live, strategy_id=strategy_id,
+                  user_id=world.bob.user_id, actor="user:bob", reason="done")  # fmt: skip
+
+
+def test_a_strategy_stop_stops_its_opening_parent(world):
+    """REQ-PORT-HALT-23: a strategy stopped in the portfolio sends no more
+    opening slices, and its parent ends with what it filled."""
+    ticket = _ticket_with(world, "vwap", {"end_minutes": 60, "slices": 3})
+    _submit(world, IN_WINDOW)
+    assert _work(world, OPEN + timedelta(minutes=1)).sent == 1
+    _stop_bh_up(world)
+    run = _work(world, OPEN + timedelta(minutes=30))
+    assert (run.sent, run.portfolios[0].held) == (0, 2)
+    parent = get_parent(world.state, ticket.client_id)
+    assert parent.state == "cancelled"
+    assert parent.state_reason is not None
+    assert parent.state_reason.startswith("stopped by strategy stop")
+    assert [s["status"] for s in parent.slices] == ["sent", "skipped", "skipped"]
+    assert list(world.book.orders) == [f"{ticket.client_id}.s01"]
+
+
+def test_a_stop_of_another_strategy_leaves_the_parent(world):
+    _ticket_with(world, "twap", {"end_minutes": 60, "slices": 2})
+    _submit(world, IN_WINDOW)
+    _stop_bh_up(world, "bh_down")
+    assert _work(world, OPEN + timedelta(minutes=1)).sent == 1
+
+
+def _exiting_parent(world):
+    """A parent of ``bh_up`` that closes, started by the submit job."""
+    from dataclasses import replace
+
+    from stonks.production.algo_slices import parent_order
+    from stonks.production.tickets import order_to_json
+
+    ticket = _ticket_with(world, "twap", {"end_minutes": 60, "slices": 2})
+    _submit(world, IN_WINDOW)
+    exit_ = replace(parent_order(world.state, ticket.client_id), side="sell",
+                    position_effect="close")  # fmt: skip
+    world.state.execute(
+        "UPDATE algo_parents SET side = 'sell', order_json = ? WHERE client_id = ?",
+        [order_to_json(exit_), ticket.client_id],
+    )
+    return ticket
+
+
+def test_a_strategy_stop_keeps_an_exiting_parent(world):
+    """A strategy stop keeps its exits: a parent that closes goes on."""
+    ticket = _exiting_parent(world)
+    _stop_bh_up(world)
+    _work(world, OPEN + timedelta(minutes=1))
+    parent = get_parent(world.state, ticket.client_id)
+    assert parent.state_reason is None
+    assert parent.slices[0]["status"] == "sent"
+
+
+#: What stops a follow from trading after the submit: the submit job reads
+#: the same states (REQ-EXEC-TKT-6).
+FOLLOW_ENDS = {
+    "paused": "UPDATE subscriptions SET paused_reason = 'broker_error' WHERE id = ?",
+    "turned off": "UPDATE subscriptions SET enabled = 0 WHERE id = ?",
+    "back on paper": "UPDATE subscriptions SET mode = 'paper' WHERE id = ?",
+}
+
+
+@pytest.mark.parametrize("change", FOLLOW_ENDS.values(), ids=FOLLOW_ENDS.keys())
+def test_a_follow_that_stopped_trading_stops_its_opening_parent(world, change):
+    ticket = _ticket_with(world, "twap", {"end_minutes": 60, "slices": 2})
+    _submit(world, IN_WINDOW)
+    world.state.execute(change, [world.bob_auto])
+    run = _work(world, OPEN + timedelta(minutes=1))
+    assert (run.sent, run.portfolios[0].held) == (0, 2)
+    parent = get_parent(world.state, ticket.client_id)
+    assert parent.state == "cancelled"
+    assert parent.state_reason is not None
+    assert parent.state_reason.startswith("stopped: strategy not trading here")
+    assert world.book.orders == {}
+
+
+@pytest.mark.parametrize("change", FOLLOW_ENDS.values(), ids=FOLLOW_ENDS.keys())
+def test_a_follow_that_stopped_trading_keeps_its_exiting_parent(world, change):
+    """As at submit, the exits of a paused or retired strategy go on (P28):
+    retiring one mid-window never leaves its position half sold."""
+    ticket = _exiting_parent(world)
+    world.state.execute(change, [world.bob_auto])
+    _work(world, OPEN + timedelta(minutes=1))
+    parent = get_parent(world.state, ticket.client_id)
+    assert parent.state_reason is None
+    assert [s["status"] for s in parent.slices] == ["sent", "planned"]
