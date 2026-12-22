@@ -37,16 +37,8 @@ import math
 import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
-import optuna
-from optuna.distributions import (
-    BaseDistribution,
-    CategoricalDistribution,
-    FloatDistribution,
-    IntDistribution,
-)
-from optuna.trial import TrialState
 from pydantic import BaseModel, ConfigDict
 
 from stonks.core.params import ParameterSpec, ParamSpace, tunable_only
@@ -60,6 +52,14 @@ from stonks.lab.tuning.base import (
 )
 from stonks.lab.tuning.registry import register_tuner
 from stonks.logging import get_logger
+
+if TYPE_CHECKING:  # pragma: no cover
+    import optuna
+    from optuna.distributions import BaseDistribution
+
+# optuna loads inside the functions that use it: tuner discovery imports
+# this module, and start-up should not pay for optuna (performance plan
+# row 4).
 
 _log = get_logger("stonks.lab.tuning.optuna")
 
@@ -93,6 +93,12 @@ class _Axis:
 
 
 def _axes(space: ParamSpace) -> list[_Axis]:
+    from optuna.distributions import (
+        CategoricalDistribution,
+        FloatDistribution,
+        IntDistribution,
+    )
+
     out: list[_Axis] = []
     for spec in tunable_only(space):
         if spec.kind == "bool":
@@ -190,6 +196,8 @@ class OptunaTuner:
             pareto=pareto,
             prune=screen is not None,
         )
+        import optuna
+
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", optuna.exceptions.ExperimentalWarning)
             optuna.logging.set_verbosity(optuna.logging.WARNING)
@@ -221,6 +229,8 @@ class OptunaTuner:
         return [str(n) for n in names]
 
     def _study(self, objective: Objective, pareto: list[str] | None) -> optuna.Study:
+        import optuna
+
         startup = self._n_startup if self._n_startup is not None else max(5, self._batch_size)
         sampler: optuna.samplers.BaseSampler
         if self._sampler == "tpe":
@@ -249,6 +259,8 @@ class OptunaTuner:
         pareto: list[str] | None,
         screen: _Screen | None,
     ) -> tuple[list[TrialOutcome], dict[int, int]]:
+        from optuna.trial import TrialState
+
         distributions = {a.spec.name: a.distribution for a in axes}
         sign = 1.0 if objective.direction == "maximize" else -1.0
         trials: list[TrialOutcome] = []
@@ -302,6 +314,8 @@ class OptunaTuner:
     def _tell(
         study: optuna.Study, trial: Any, outcome: TrialOutcome, pareto: list[str] | None
     ) -> None:
+        from optuna.trial import TrialState
+
         if outcome.status != "ok":
             study.tell(trial, state=TrialState.FAIL)
             return
