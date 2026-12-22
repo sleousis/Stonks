@@ -2884,8 +2884,11 @@ One quarter's controls review: what to check and whether it was signed off.
 | `due` | boolean | yes |  |
 | `ends` | date | yes |  |
 | `last_drill` | [DrillLineView](#drilllineview) \| null | no |  |
+| `last_restore` | [RestoreLineView](#restorelineview) \| null | no |  |
 | `limits` | list[[LimitLineView](#limitlineview)] | yes |  |
+| `live_books` | list[[SoakLineView](#soaklineview)] | yes | The soak summary of each portfolio that trades real money. |
 | `quarter` | string | yes | e.g. 2026-Q4 |
+| `restore_current` | boolean | yes | A restore test passed within about a quarter of the quarter's end. |
 | `risk_enabled` | boolean | yes |  |
 | `signed_off` | [SignOffView](#signoffview) \| null | no |  |
 | `starts` | date | yes |  |
@@ -9741,6 +9744,18 @@ A research session: what to look for, on which universe, and budgets that may on
 |-------|------|----------|-------------|
 | `deliveries` | integer | yes |  |
 
+### RestoreLineView
+
+The newest restore test (REQ-OPS-XC-11, REQ-OPS-BAK-12).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `duration_seconds` | number | yes |  |
+| `ok` | boolean | yes |  |
+| `ran_at` | string | yes |  |
+| `source` | string | yes | offsite (the bucket) or local (the newest local backup) |
+| `within_rto` | boolean | yes |  |
+
 ### RestoreRequest
 
 | Field | Type | Required | Description |
@@ -10928,6 +10943,20 @@ A lake snapshot by folder name; fetch it from ``GET /api/lab/worker/snapshots/{n
 | `taken_at` | date-time | yes |  |
 | `tick_id` | string \| null | yes |  |
 | `total_value` | number | yes |  |
+
+### SoakLineView
+
+One real-money portfolio's soak summary over the quarter.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `days_observed` | integer | yes |  |
+| `findings` | list[string] | yes |  |
+| `name` | string | yes |  |
+| `orders` | integer | yes |  |
+| `portfolio_id` | string | yes |  |
+| `rejected` | integer | yes |  |
+| `unknown` | integer | yes |  |
 
 ### SpecValidateRequest
 

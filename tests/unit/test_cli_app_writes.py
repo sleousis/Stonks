@@ -348,7 +348,7 @@ READS = {
     "report", "retention show", "screener list", "screener metrics", "screener run", "tax dividends",
     "tax gains", "tax lots", "tax pack", "tca calibrate", "tca intraday", "universe history",
     "universe list", "universe listed", "universe members", "universe show", "registry swap-check",
-    "registry calibration",
+    "registry calibration", "ops away",
 }  # fmt: skip
 #: Write the state database only, which takes many writers, so they work
 #: next to the running app.

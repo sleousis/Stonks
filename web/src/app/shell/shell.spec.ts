@@ -182,6 +182,18 @@ describe('Shell', () => {
     expect(line()!.textContent).toContain('Not financial advice.');
   });
 
+  it('links the notices and the contact page from the footer of every page (REQ-OPS-DEP-25)', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/orders');
+    fixture.detectChanges();
+    const links = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>(
+        'footer .legal-links a',
+      ),
+    ].map((a) => a.getAttribute('href'));
+    expect(links).toEqual(['/legal/terms', '/legal/privacy', '/legal/risk', '/legal/contact']);
+  });
+
   it('offline, a page shows the offline notice instead of failing reads', async () => {
     online.set(false);
     await settle();

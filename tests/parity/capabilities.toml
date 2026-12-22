@@ -1338,6 +1338,15 @@ cli = { limited = "a quarterly admin review signed off in the console" }
 mcp = { limited = "a quarterly admin review signed off in the console" }
 
 [[capability]]
+id = "ops.away"
+domain = "risk"
+title = "List what needs the owner during a planned absence: broker login, waiting tickets, data plan end, reviews due"
+routes = []
+console = { limited = "an owner's planning list read in the shell before a trip (REQ-OPS-ABS-7)" }
+cli = "stonks ops away"
+mcp = { limited = "an owner's planning list read in the shell before a trip (REQ-OPS-ABS-7)" }
+
+[[capability]]
 id = "reconcile.reports"
 domain = "risk"
 title = "Reconciliation reports: each check of a live portfolio against its broker"

@@ -8162,6 +8162,16 @@
               }
             ]
           },
+          "last_restore": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RestoreLineView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "limits": {
             "items": {
               "$ref": "#/components/schemas/LimitLineView"
@@ -8169,10 +8179,23 @@
             "title": "Limits",
             "type": "array"
           },
+          "live_books": {
+            "description": "The soak summary of each portfolio that trades real money.",
+            "items": {
+              "$ref": "#/components/schemas/SoakLineView"
+            },
+            "title": "Live Books",
+            "type": "array"
+          },
           "quarter": {
             "description": "e.g. 2026-Q4",
             "title": "Quarter",
             "type": "string"
+          },
+          "restore_current": {
+            "description": "A restore test passed within about a quarter of the quarter's end.",
+            "title": "Restore Current",
+            "type": "boolean"
           },
           "risk_enabled": {
             "title": "Risk Enabled",
@@ -8209,6 +8232,8 @@
           "limits",
           "trips",
           "drill_current",
+          "restore_current",
+          "live_books",
           "due"
         ],
         "title": "ControlsReviewView",
@@ -43286,6 +43311,41 @@
         "title": "ResendView",
         "type": "object"
       },
+      "RestoreLineView": {
+        "description": "The newest restore test (REQ-OPS-XC-11, REQ-OPS-BAK-12).",
+        "properties": {
+          "duration_seconds": {
+            "title": "Duration Seconds",
+            "type": "number"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "ran_at": {
+            "title": "Ran At",
+            "type": "string"
+          },
+          "source": {
+            "description": "offsite (the bucket) or local (the newest local backup)",
+            "title": "Source",
+            "type": "string"
+          },
+          "within_rto": {
+            "title": "Within Rto",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ran_at",
+          "ok",
+          "source",
+          "duration_seconds",
+          "within_rto"
+        ],
+        "title": "RestoreLineView",
+        "type": "object"
+      },
       "RestoreRequest": {
         "additionalProperties": false,
         "properties": {
@@ -49028,6 +49088,53 @@
           "total_value"
         ],
         "title": "SnapshotView",
+        "type": "object"
+      },
+      "SoakLineView": {
+        "description": "One real-money portfolio's soak summary over the quarter.",
+        "properties": {
+          "days_observed": {
+            "title": "Days Observed",
+            "type": "integer"
+          },
+          "findings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "rejected": {
+            "title": "Rejected",
+            "type": "integer"
+          },
+          "unknown": {
+            "title": "Unknown",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "name",
+          "days_observed",
+          "orders",
+          "rejected",
+          "unknown",
+          "findings"
+        ],
+        "title": "SoakLineView",
         "type": "object"
       },
       "SpecValidateRequest": {

@@ -322,7 +322,8 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | `ingest_failures` (Recent data update failures) | An ingest failed in the last N hours. | `ingest_failure_lookback_hours` (24) |
 | `var_violations` (Risk estimate accuracy) | A portfolio's rolling 95% VaR violation ratio is outside 0.5 to 1.5, after at least 60 scored days. It never opens a halt. | see Live risk below |
 | `lab_queue` (Lab workers) | Lab worker jobs waited more than N minutes with no live worker, or a running one lost its worker. It never opens a halt. | `stuck_lab_queue_minutes` (30) |
-| `signup_email` (Sign-up email) | Sign-up is not closed but this server can't send email, or an account waited more than 48 hours for approval. A warning (`warning: true`): it never makes the report unhealthy, fails the health job, sends an alert or opens a halt. | [signup.md](signup.md) |
+| `signup_email` (Sign-up email) | Fails when an admin set sign-up to Open (`[accounts.signup] mode = "open"`) and this server can't send the verification email, so `stonks health` exits 1 (REQ-OPS-DEP-24). With sign-up unset or Approval an admin approves every new account, so the same problem is only a warning. It is added after the operational halt is decided, so trading never stops for mail. | [signup.md](signup.md) |
+| `signup_waiting` (Accounts waiting) | A warning: an account waited more than 48 hours for approval, or the proxy setup looks wrong. | [signup.md](signup.md) |
 | `broker:<gateway>` (Broker gateway) | The IB Gateway did not answer the latest `broker_health` check. It never opens the operational halt. | `[brokers.ibkr.health]` |
 | `disk_space` (Disk space) | The disk that holds the lake has less than N percent or less than N GB free, on every install, Windows included. It never opens the operational halt. Free space with [runbooks/disk-full.md](runbooks/disk-full.md). | `min_free_disk_pct` (15), `min_free_disk_gb` (20) |
 | `scheduler_heartbeat` (Scheduler heartbeat) | A scheduler has run here and its heartbeat is older than N minutes, or it stopped. The heartbeat has its own thread, so a long job keeps it fresh. No check with `[scheduler] enabled = false`. It never opens the operational halt (REQ-OPS-HLT-14). | `scheduler_heartbeat_minutes` (5) |
@@ -339,6 +340,7 @@ A tick killed mid-run (container stop, out of memory, reboot) leaves its `tick_r
 | `lake_open` (Market data file) | DuckDB cannot open the lake file. The detail names the file and why: damaged, written by a newer DuckDB, or held by another process. It opens the operational halt, and while it fails no halt clears, since nobody can say the data is fresh. The checks that read the lake are left out until it opens. | none |
 | `backfill_stalled` (Backfill is moving) | A running backfill stored nothing for more than N minutes, waits on purpose (the budget reset) left out. It never opens the operational halt. See [backfill.md](backfill.md#when-it-stalls). | `stalled_backfill_minutes` (90) |
 | `data_job:<job>` (Scheduled update) | A scheduled data job (prices, metadata, universes, calendars, borrow) last succeeded more than N days ago, or its newest run failed. A warning: it never makes the report unhealthy. The watchdog sends the alert for a missed run. The Data page shows the same ages (`GET /api/data/jobs`). | `max_data_job_age_days` (4) |
+| `offsite_immutable` (Locked off-site copy) | A warning while `[backup.offsite]` is on and `lock_days` is 0: the copies in the bucket can be deleted with the app's key (REQ-OPS-BAK-15). See [Backups off the machine](#backups-off-the-machine). | `lock_days` (0) |
 | `key_locations` (Where the keys are kept) | A warning: nobody recorded where the keys are kept, or the last confirmation is older than N days. It never names the place. See [Where the keys are kept](#where-the-keys-are-kept). | `key_location_confirm_days` (365) |
 | `clock` (Server clock) | The server clock is more than N seconds off a time server (NTP). A time server that does not answer is a warning. `stonks serve` also asks once at start and logs a skew. It never opens the operational halt. Empty `clock_server` turns it off. See [runbooks/health-check-failed.md](runbooks/health-check-failed.md). | `clock_server` (`pool.ntp.org`), `max_clock_skew_seconds` (2) |
 
@@ -689,6 +691,7 @@ How it works:
 - The `restore_drill` job checks each Sunday and runs when the last drill is 30 days old (`drill_every_days`). It never touches the live data, and appends each result, passed or failed, with its time per step, to `<backups>/offsite/drills.jsonl`. A failed drill fails the job, which alerts.
 - To change the backup key, put the new one first in `STONKS_BACKUP_KEYS` and keep the old one after it until the old copies have aged out of the bucket.
 - On B2, set the bucket's lifecycle to keep only the last version of each file, or deleted copies keep costing space.
+- **A copy nobody can delete (REQ-OPS-BAK-15).** Create the bucket with Object Lock on (B2: "Object Lock" when you make the bucket, AWS S3: the same), then set `lock_days` in `[backup.offsite]`, for example `lock_days = 30`. Each upload is then locked for that many days in `compliance` mode (`lock_mode`), so even a stolen app or bucket key cannot delete it. A copy still under its lock is not pruned, and `push` lists it as kept. Once the lock ends, a prune removes every version of it, so nothing stays behind and costs space. A push refuses to upload to a bucket without Object Lock while `lock_days` is set, so a copy never looks safe when it is not. Until `lock_days` is set, health shows the warning `offsite_immutable`. Cloudflare R2 has no per-object lock through this API: use B2 or S3 for the locked copy.
 - The `folder` store (`store = "folder"`, `path = "E:/stonks-backups"`) writes the same encrypted copies to a USB disk or a network share instead.
 - The `sftp` store sends them to a server over SSH. Install its package first with `uv sync --extra sftp`. The password, or the passphrase of the key file, goes in `.env` as `STONKS_OFFSITE_SFTP_PASSWORD`, never in TOML. The server's host key must already be in `known_hosts` (connect once with `ssh` and check the fingerprint): an unknown or changed key is refused, never added. Each copy is written under a temporary name and renamed, so a dropped connection leaves nothing that looks like a backup.
 
@@ -1721,8 +1724,21 @@ A restore after a lost machine needs the backup keys (`STONKS_BACKUP_KEYS`), the
 Once a quarter the admins review the risk controls. Nothing blocks while it waits.
 
 - The Halts page shows the checklist to admins: every risk limit with its value and its last change, the halts that tripped this quarter, and the newest kill switch drill. A drill counts when one passed within 92 days of the quarter's end. Run it with `uv run stonks halts drill`.
+- The same checklist covers business continuity (REQ-OPS-XC-11): the newest restore test from `drills.jsonl` (it counts when one passed within 92 days of the quarter's end, and the `restore_drill` job runs one a month), and for each portfolio that trades real money its soak summary over the quarter, as `stonks live soak-report` gives it (orders, rejects and what it found).
+- The Q4 sign-off is the yearly record of the review of live controls, business continuity and the restore test. Read the year's [incident notes](incidents/README.md) before you sign it.
 - Sign off with the button, or `POST /api/controls-review/sign-off` (`operations.run`, audited as `controls_review.sign_off`). The sign-off keeps the checklist as it read then, in `controls_reviews` (append-only).
 - The `controls_review` job sends one `system` warning to every admin per quarter while the quarter is not signed off. `GET /api/controls-review?quarter=2026-Q4` reads any quarter.
+
+### Before you go away
+
+`uv run stonks ops away --from 2027-02-01 --to 2027-02-14` lists what will need you in those dates, each with its day (REQ-OPS-ABS-7):
+
+- Every Sunday while an IB Gateway is set, the weekly IBKR login that needs your phone.
+- Orders waiting for approval, by their deadline.
+- A paid data plan that ends, from `[ensure] plan_ends` in your local config, for example `plan_ends = { eodhd = 2027-03-01 }`.
+- A strategy review, the quarter's controls review and the yearly confirmation of where the keys are kept, when they fall due.
+
+Something already overdue is listed on the first day. Add `--json` for a list a script can read. It only reads, so it runs while the app runs. Then print the [owner-away page](runbooks/owner-away.md) for the person who stands in.
 
 ### Lab governance
 
@@ -2093,4 +2109,5 @@ The dump only reads the process. It does not pause or stop it, so take it before
 - [Gateway login expired](runbooks/gateway-reauth.md)
 - [Kill switch and drills](runbooks/kill-switch-drill.md)
 - [Lost device, leaked token or break-in](runbooks/security-incident.md)
+- After an incident that stopped trading or lost data: a short blameless note within 7 days, see [incidents/README.md](incidents/README.md)
 - IB Gateway set-up and the weekly login: `deploy/ibkr/README.md`

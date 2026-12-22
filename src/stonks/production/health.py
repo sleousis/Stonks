@@ -169,6 +169,7 @@ def check_health(
         checks.extend(_guard("local_backup", lambda: [local_backup_check(settings, now, state)]))
     if settings is not None and settings.backup.offsite.enabled:
         checks.extend(_guard("offsite_backup", lambda: [offsite_backup_check(settings, now)]))
+        checks.extend(_guard("offsite_immutable", lambda: [offsite_immutable_check(settings)]))
     if settings is not None:
         checks.extend(_guard("key_locations", lambda: [_key_locations(state, config, now)]))
     if settings is not None and config.clock_server:
@@ -435,6 +436,28 @@ def clock_health(config: HealthConfig, source: TimeSource | None = None) -> Heal
     if off <= limit:
         return HealthCheck(name="clock", ok=True, detail=detail)
     return HealthCheck(name="clock", ok=False, detail=detail, alert_key="skewed")
+
+
+def offsite_immutable_check(settings: Any) -> HealthCheck:
+    """``offsite_immutable`` (REQ-OPS-BAK-15): a warning while the copies in
+    the bucket carry no Object Lock, so a stolen app or bucket key could
+    delete them. Never a failure: the copy itself is still there."""
+    cfg = settings.backup.offsite
+    if cfg.lock_days:
+        return HealthCheck(
+            name="offsite_immutable",
+            ok=True,
+            detail=f"each copy is locked for {cfg.lock_days} days ({cfg.lock_mode} mode)",
+        )
+    return HealthCheck(
+        name="offsite_immutable",
+        ok=False,
+        warning=True,
+        detail=(
+            "the copies in the bucket can be deleted with the app's key: create a bucket with"
+            " Object Lock on and set [backup.offsite] lock_days (docs/operations.md)"
+        ),
+    )
 
 
 def _key_locations(state: SqliteState, config: HealthConfig, now: datetime) -> HealthCheck:

@@ -332,6 +332,22 @@ export const CHECKS: Readonly<Record<string, CheckInfo>> = {
       'Whether automatic updates of the app work: none failed, waited too long or went silent.',
     ),
   },
+  signup_email: {
+    title: msg('Sign-up email'),
+    meaning: msg(
+      'Whether this server can send the email that confirms a new account. When sign-up is open and it cannot, new accounts wait for an admin.',
+    ),
+  },
+  signup_waiting: {
+    title: msg('Accounts waiting'),
+    meaning: msg('New accounts that have waited more than two days for an admin to approve them.'),
+  },
+  offsite_immutable: {
+    title: msg('Locked off-site copy'),
+    meaning: msg(
+      'Whether the copy in the cloud is locked, so nobody can delete it before its time, not even with the key the app uses.',
+    ),
+  },
   mail_domain: {
     title: msg('Mail address setup'),
     meaning: msg(

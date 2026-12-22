@@ -274,3 +274,23 @@ def test_cli_push_list_status_fetch_drill(tmp_path, monkeypatch):
     assert r.exit_code == 0 and "restore drill passed" in r.output, r.output
     r = run("offsite", "status")
     assert r.exit_code == 0 and "drill" in r.output and "passed" in r.output
+
+
+def test_an_unlocked_bucket_copy_is_a_health_warning(tmp_path, monkeypatch):
+    """REQ-OPS-BAK-15: without ``lock_days`` the copy in the bucket can be
+    deleted with the app's key. Health warns, it never fails or halts."""
+    from stonks.production.health import offsite_immutable_check
+
+    settings = _settings(tmp_path, monkeypatch)
+    check = offsite_immutable_check(settings)
+    assert not check.ok and check.warning and "lock_days" in check.detail
+
+
+def test_a_locked_bucket_copy_passes_the_check(tmp_path, monkeypatch):
+    from stonks.production.health import offsite_immutable_check
+
+    settings = _settings(tmp_path, monkeypatch)
+    cfg = OffsiteConfig(enabled=True, store="s3", bucket="some-bucket", lock_days=60)
+    settings.backup = settings.backup.model_copy(update={"offsite": cfg})
+    check = offsite_immutable_check(settings)
+    assert check.ok and "60 days" in check.detail

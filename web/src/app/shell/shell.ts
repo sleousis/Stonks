@@ -65,6 +65,7 @@ import { WorkingLine } from './working-line';
 import { WorkspaceMenu } from './workspace-menu';
 import { WorkspaceTabs } from './workspace-tabs';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
+import { LEGAL_LINKS } from '../pages/legal/legal-links';
 
 /**
  * App frame: an ink chrome bar across the top (the brand, the workspace
@@ -147,6 +148,8 @@ export class Shell {
    * says `data: { disclaimer: false }`, so a new page has it without asking.
    */
   protected readonly disclaimer = signal(true);
+  /** The notices and the contact page, in the footer of every page (REQ-OPS-DEP-25). */
+  protected readonly legalLinks = LEGAL_LINKS;
   /** The page is being built anew, so every figure on it is read again. */
   protected readonly remounting = signal(false);
   /** Stonks came back, but the page was left as it is: someone was typing. */

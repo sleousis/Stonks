@@ -4426,16 +4426,29 @@ export type ControlsReviewView = {
      */
     ends: string;
     last_drill?: DrillLineView | null;
+    last_restore?: RestoreLineView | null;
     /**
      * Limits
      */
     limits: Array<LimitLineView>;
+    /**
+     * Live Books
+     *
+     * The soak summary of each portfolio that trades real money.
+     */
+    live_books: Array<SoakLineView>;
     /**
      * Quarter
      *
      * e.g. 2026-Q4
      */
     quarter: string;
+    /**
+     * Restore Current
+     *
+     * A restore test passed within about a quarter of the quarter's end.
+     */
+    restore_current: boolean;
     /**
      * Risk Enabled
      */
@@ -23801,6 +23814,36 @@ export type ResendView = {
 };
 
 /**
+ * RestoreLineView
+ *
+ * The newest restore test (REQ-OPS-XC-11, REQ-OPS-BAK-12).
+ */
+export type RestoreLineView = {
+    /**
+     * Duration Seconds
+     */
+    duration_seconds: number;
+    /**
+     * Ok
+     */
+    ok: boolean;
+    /**
+     * Ran At
+     */
+    ran_at: string;
+    /**
+     * Source
+     *
+     * offsite (the bucket) or local (the newest local backup)
+     */
+    source: string;
+    /**
+     * Within Rto
+     */
+    within_rto: boolean;
+};
+
+/**
  * RestoreRequest
  */
 export type RestoreRequest = {
@@ -26836,6 +26879,42 @@ export type SnapshotView = {
      * Total Value
      */
     total_value: number;
+};
+
+/**
+ * SoakLineView
+ *
+ * One real-money portfolio's soak summary over the quarter.
+ */
+export type SoakLineView = {
+    /**
+     * Days Observed
+     */
+    days_observed: number;
+    /**
+     * Findings
+     */
+    findings: Array<string>;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Orders
+     */
+    orders: number;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Rejected
+     */
+    rejected: number;
+    /**
+     * Unknown
+     */
+    unknown: number;
 };
 
 /**
