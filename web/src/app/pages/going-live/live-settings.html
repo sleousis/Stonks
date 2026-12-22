@@ -284,6 +284,9 @@
     <!-- What the broker offers (REQ-EXEC-BRK-18) ------------------------------>
     <app-live-capabilities-card class="span-12" id="capabilities" [portfolioId]="p.id" />
 
+    <!-- Protective stops, or the risk accepted (REQ-EXEC-DOWN-2) ------------->
+    <app-live-stops-card class="span-12" id="stops" [portfolioId]="p.id" (changed)="onStops()" />
+
     <!-- Safeguards (read only) ---------------------------------------------->
     <section
       *appSection

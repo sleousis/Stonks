@@ -181,27 +181,30 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
       [description]="'One month, quarter or year of this portfolio, to keep, print or send.' | t"
     >
       <app-book-stamp stamp />
-      <app-export-button
-        actions
-        kind="period-report"
-        [period]="period()"
-        [label]="'Report CSV' | t"
-        [ghost]="true"
-      />
-      <button
-        actions
-        type="button"
-        class="btn"
-        [disabled]="!report.hasValue() || report.isLoading()"
-        (click)="print()"
-      >
-        {{ 'Print or save as PDF' | t }}
-      </button>
+      <!-- Also while the portfolio loads, so the header keeps its height. -->
+      @if (book() !== 'none') {
+        <ng-container ngProjectAs="[actions]">
+          <app-export-button
+            kind="period-report"
+            [period]="period()"
+            [label]="'Report CSV' | t"
+            [ghost]="true"
+          />
+          <button
+            type="button"
+            class="btn"
+            [disabled]="!report.hasValue() || report.isLoading()"
+            (click)="print()"
+          >
+            {{ 'Print or save as PDF' | t }}
+          </button>
+        </ng-container>
+      }
     </app-page-header>
     <app-insights-nav class="print-hide" />
 
     @if (book() === 'none') {
-      <app-no-book [message]="'Reports show here once you have a portfolio.' | t" />
+      <app-no-book importCsv [message]="'Reports show here once you have a portfolio.' | t" />
     } @else {
       <div class="pick print-hide">
         <app-segmented [label]="'Report length' | t" [options]="kinds" [(value)]="kind" />
@@ -257,7 +260,7 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
                 @for (row of rows(); track row.key) {
                   <tr>
                     <th scope="row">{{ row.label }}</th>
-                    <td class="num">{{ row.value }}</td>
+                    <td class="num card-money">{{ row.value }}</td>
                     <td class="covers">{{ row.covers }}</td>
                   </tr>
                 }
@@ -288,6 +291,11 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
     }
   `,
   styles: `
+    @use 'money-cards' as cards;
+
+    .report {
+      @include cards.stack;
+    }
     .pick {
       display: flex;
       flex-wrap: wrap;
@@ -316,6 +324,16 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
       color: var(--muted);
       font-size: var(--text-sm);
       overflow-wrap: anywhere;
+    }
+    /* At 320px (a zoomed page too) the three columns still fit. */
+    @media (max-width: 359.98px) {
+      .report th,
+      .report td {
+        padding-inline: var(--space-1);
+      }
+      .report th {
+        overflow-wrap: anywhere;
+      }
     }
     .notes {
       margin: 0 0 var(--space-4);

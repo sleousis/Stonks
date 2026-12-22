@@ -8,17 +8,24 @@ import {
   type PriceChartData,
   type PriceChartHandle,
 } from '../app/shared/chart/chart-engine';
+import type { ChartMove, ChartViewState } from '../app/shared/chart/chart-view';
 
 /** Records what a TimeSeriesChart would draw; jsdom has no canvas. */
 export class FakeChartEngine implements ChartEngine {
   readonly series: (readonly ChartSeries[])[] = [];
   readonly prices: PriceChartData[] = [];
+  /** Moves the view buttons asked for. */
+  readonly moves: ChartMove[] = [];
+  /** Says what can move, as the engine does after a zoom. */
+  tellView: (state: ChartViewState | null) => void = () => undefined;
 
   create(): ChartHandle {
     return {
       setSeries: (s) => this.series.push(s),
       setTheme: () => undefined,
       onCrosshair: () => undefined,
+      move: (m) => this.moves.push(m),
+      onView: (tell) => (this.tellView = tell),
       destroy: () => undefined,
     };
   }
@@ -28,6 +35,8 @@ export class FakeChartEngine implements ChartEngine {
       setData: (d) => this.prices.push(d),
       setTheme: () => undefined,
       onCrosshair: () => undefined,
+      move: (m) => this.moves.push(m),
+      onView: (tell) => (this.tellView = tell),
       destroy: () => undefined,
     };
   }

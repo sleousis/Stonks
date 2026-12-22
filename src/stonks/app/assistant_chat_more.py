@@ -27,6 +27,7 @@ from stonks.app.assistant_views import (
 from stonks.assistant import skills as skills_mod
 from stonks.assistant.attachments import Attachment, AttachmentError, AttachmentStore
 from stonks.assistant.events import ChatEvent
+from stonks.assistant.markup import plain_label
 from stonks.assistant.skills import Skill, SkillError, SkillStore
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -352,28 +353,76 @@ class ChatExtrasMixin:
         self,
         owner_id: str,
         skill_id: str | None,
-    ) -> tuple[str, Skill | None]:
-        """The system prompt's per-turn part: date and time zone, the person's
-        instructions and the chat's skill, each marked as the person's words."""
+    ) -> tuple[str, str, Skill | None]:
+        """The system prompt's per-chat and per-turn parts: the person's
+        instructions and the chat's skill (each marked as the person's
+        words), then apart the date, time, time zone and market state. The per-turn part
+        goes after everything stable, so two turns share the prompt prefix
+        (CHAT-PERF-13, CHAT-MEM-9)."""
         prefs = self._prefs_view(owner_id)
         zone = prefs.time_zone
         try:
             now = datetime.now(ZoneInfo(zone))
         except (ZoneInfoNotFoundError, ValueError):
             now = datetime.now(UTC)
-        lines = [f"Today is {now:%A %Y-%m-%d}, {now:%H:%M} in {zone}."]
+        lines: list[str] = []
         if prefs.instructions.strip():
             body = prefs.instructions.replace("</instructions", "&lt;/instructions")
             lines.append(f'<instructions trust="user">\n{body}\n</instructions>')
         skill = self.skill_store.get(owner_id, skill_id) if skill_id else None
         if skill is not None:
             lines.append(skills_mod.prompt_block(skill))
-        return "\n".join(lines), skill
+        # the date, time and market state change every turn, so they go last
+        tail = [f"Today is {now:%A %Y-%m-%d}, {now:%H:%M} in {zone}."]
+        tail.extend(self.market_lines(owner_id, now, zone))
+        return "\n".join(lines), "\n".join(tail), skill
+
+    #: At most this many markets in the turn context.
+    MAX_MARKETS = 3
+
+    def market_lines(self, owner_id: str, now: datetime, zone: str) -> list[str]:
+        """The market's state today by its calendar, one line per market
+        (CHAT-MEM-9, CHAT-MKT-6, CHAT-MKT-8): the live books' submit
+        calendar, then the markets of the person's open suggestions. A
+        calendar that fails is left out, never the turn."""
+        from stonks.production import trading_moments as moments
+        from stonks.scheduling.calendar import UnknownCalendarError, get_calendar
+
+        calendars: dict[str, Any] = {}
+        try:
+            cal = get_calendar(self._ctx.settings.production.live.submit.calendar)
+            calendars[cal.name] = cal
+        except UnknownCalendarError:
+            pass
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT DISTINCT ticker FROM order_drafts WHERE owner_id = ?"
+                " AND status IN ('pending', 'needs_recheck') ORDER BY ticker LIMIT 20",
+                [owner_id],
+            )
+        for r in rows:
+            cal = moments.ticker_calendar(str(r["ticker"]))
+            if cal is not None:
+                calendars.setdefault(cal.name, cal)
+        lines: list[str] = []
+        for cal in list(calendars.values())[: self.MAX_MARKETS]:
+            try:
+                lines.append(moments.market_line(cal, now, zone))
+            except Exception as exc:
+                _log.warning("assistant_chat.market_line_failed", calendar=cal.name, error=str(exc))
+        if lines:
+            lines.append(
+                'Answer questions about "today" and the next session from these lines,'
+                " never from the weekday alone."
+            )
+        return lines
 
     # ---- titles ------------------------------------------------------------------------------
 
     def maybe_title(self, conversation_id: str, owner_id: str) -> None:
-        """After the first answer, a short model title (lowest priority)."""
+        """After the first answer, a short model title (lowest priority). It
+        gives way the moment a person's turn waits for the model, and the
+        first words of the first message stay the title (CHAT-FAIL-29)."""
         conv = self.store.conversation(conversation_id)
         if (
             not self.config.auto_titles
@@ -397,21 +446,39 @@ class ChatExtrasMixin:
             text = "\n".join(
                 f"{m.role}: {m.content[:500]}" for m in path if m.role in ("user", "assistant")
             )
-            model = await self._model(False)
+            model = await self._model(False, self.side_config(conv))
             parts: list[str] = []
+            scheduler = self.runtime.scheduler
+
+            async def write() -> None:
+                async for chunk in model.stream(
+                    [ChatMessage("system", TITLE_PROMPT), ChatMessage("user", text[:4000])],
+                    [],
+                    max_tokens=24,
+                    temperature=0.2,
+                ):
+                    if isinstance(chunk, str):
+                        parts.append(chunk)
+                    elif isinstance(chunk, ModelTurn) and not parts:
+                        parts.append(chunk.text)
+
             with anyio.fail_after(60):
-                async with slot():
-                    async for chunk in model.stream(
-                        [ChatMessage("system", TITLE_PROMPT), ChatMessage("user", text[:4000])],
-                        [],
-                        max_tokens=24,
-                        temperature=0.2,
-                    ):
-                        if isinstance(chunk, str):
-                            parts.append(chunk)
-                        elif isinstance(chunk, ModelTurn) and not parts:
-                            parts.append(chunk.text)
-            title = " ".join("".join(parts).replace('"', "").split())[:60].rstrip(".")
+                async with slot(), anyio.create_task_group() as tg:
+
+                    async def give_way() -> None:
+                        # a person's turn never waits for a title (CHAT-FAIL-29)
+                        await scheduler.until_interactive_waits()
+                        parts.clear()
+                        tg.cancel_scope.cancel()
+
+                    async def title_then_stop() -> None:
+                        await write()
+                        tg.cancel_scope.cancel()
+
+                    tg.start_soon(give_way)
+                    tg.start_soon(title_then_stop)
+            # plain words only, never markdown or HTML (CHAT-MSG-12)
+            title = plain_label("".join(parts), 60)
             fresh = self.store.conversation(conversation_id)
             if not title or fresh is None or fresh.title_source != "fallback":
                 return  # the person renamed it meanwhile: theirs wins

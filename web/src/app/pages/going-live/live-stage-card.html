@@ -281,7 +281,7 @@
                       : {
                           from: words(c.from_stage).label | t,
                           to: words(c.to_stage).label | t,
-                          who: c.actor,
+                          who: who(c),
                         }
                 }}
                 {{ c.reason }}

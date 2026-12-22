@@ -212,10 +212,10 @@ def test_a_strategy_page_and_its_tear_sheet(browse, stack, viewport):
     )
     v.check_page("strategy-tearsheet")
 
-    # A strategy that does not exist says so in words.
+    # A link to a strategy that does not exist says so in words (REQ-UX-NAV-13).
     page = v.go("/strategies/no_such_strategy_e2e")
     v.guard.expect_refusal(404, r"/api/strategies/no_such_strategy_e2e", "unknown strategy")
-    expect(page.locator("app-error-state")).to_contain_text("Could not load this strategy")
+    expect(page.locator("app-error-state")).to_contain_text("No access")
 
 
 # ---- approving ---------------------------------------------------------------------
