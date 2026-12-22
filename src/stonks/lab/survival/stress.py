@@ -62,7 +62,8 @@ from stonks.features.vol_forecast import GarchVol
 from stonks.lab.backtesting import run_backtest
 from stonks.lab.dataset import data_tickers, scoring_window
 from stonks.lab.parallel import PortableLake, PortableStrategy, run_tasks
-from stonks.lab.survival.permutation import _coarser_intervals, _history_bars, _modified_lake
+from stonks.lab.scratch_lake import ScratchLake
+from stonks.lab.survival.permutation import _coarser_intervals, _history_bars
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.lab.survival.stress")
@@ -204,13 +205,7 @@ def _score_path(run: _PathRun, path: _Path) -> tuple[float, float]:
         else bars
         for ticker, (bars, n_before) in run.history.items()
     }
-    with _modified_lake(
-        run.source.lake,
-        data_tickers(run.context),
-        bars_by_ticker,
-        run.interval,
-        run.coarser,
-    ) as lake:
+    with run.source.scratch().sample(bars_by_ticker, run.interval, run.coarser) as lake:
         dataset = dataclasses.replace(run.context, lake=lake)
         report = run_backtest(run.strategy.strategy, dataset, run.window, lake=lake)
     return float(report.sharpe), float(report.max_drawdown)
@@ -287,22 +282,26 @@ class StressTest:
                 metrics={"n_paths": 0.0},
                 notes="insufficient data: no bars in the validation window",
             )
-        results = run_tasks(
-            _score_path,
-            paths,
-            payload=_PathRun(
-                context=dataclasses.replace(context, lake=None),
-                source=PortableLake(context.lake, data_tickers(context)),
-                strategy=PortableStrategy(strategy),
-                history=history,
-                interval=interval,
-                coarser=_coarser_intervals(context, interval),
-                window=window,
-            ),
-            max_workers=o.max_workers,
-            label="Scenarios",
-            unit="scenario",
-        )
+        source = PortableLake(context.lake, data_tickers(context))
+        try:
+            results = run_tasks(
+                _score_path,
+                paths,
+                payload=_PathRun(
+                    context=dataclasses.replace(context, lake=None),
+                    source=source,
+                    strategy=PortableStrategy(strategy),
+                    history=history,
+                    interval=interval,
+                    coarser=_coarser_intervals(context, interval),
+                    window=window,
+                ),
+                max_workers=o.max_workers,
+                label="Scenarios",
+                unit="scenario",
+            )
+        finally:
+            source.close()  # the scratch lake of in-process runs
         sharpes = np.array([s for s, _ in results], dtype=float)
         drawdowns = np.array([d for _, d in results], dtype=float)
         finite = np.isfinite(sharpes)
@@ -346,16 +345,22 @@ class StressTest:
         history: dict[str, tuple[pd.DataFrame, int]],
     ) -> dict[str, float]:
         """Metrics of the short-squeeze scenario (see the module doc)."""
-        o = self.options
         coarser = _coarser_intervals(context, interval)
 
-        def backtest(frames: dict[str, pd.DataFrame]) -> Any:
-            # both runs read back-adjusted bars, so they differ only by the squeeze
-            tickers = data_tickers(context)
-            with _modified_lake(context.lake, tickers, frames, interval, coarser) as lake:
-                dataset = dataclasses.replace(context, lake=lake)
-                return run_backtest(_fresh(strategy), dataset, window, lake=lake)
+        with ScratchLake(context.lake, data_tickers(context)) as scratch:
 
+            def backtest(frames: dict[str, pd.DataFrame]) -> Any:
+                # both runs read back-adjusted bars, so they differ only by the squeeze
+                with scratch.sample(frames, interval, coarser) as lake:
+                    dataset = dataclasses.replace(context, lake=lake)
+                    return run_backtest(_fresh(strategy), dataset, window, lake=lake)
+
+            return self._squeeze_runs(backtest, history)
+
+    def _squeeze_runs(
+        self, backtest: Any, history: dict[str, tuple[pd.DataFrame, int]]
+    ) -> dict[str, float]:
+        o = self.options
         base = backtest({t: b for t, (b, _) in history.items()})
         shorts = [t for t in base.trades if t.side == "short" and t.ticker in history]
         if not shorts:
