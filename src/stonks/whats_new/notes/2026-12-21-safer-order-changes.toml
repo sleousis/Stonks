@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/orders"
+
+[title]
+en = "Changing an order at your broker is safer"
+el = "Η αλλαγή μιας εντολής στον χρηματιστή είναι πιο ασφαλής"
+
+[body]
+en = "A changed order now counts what already filled, so you never buy or sell more than you asked. If the broker is slow to cancel the old order, send the change again once it shows cancelled and the new order goes out."
+el = "Μια εντολή που αλλάζετε μετράει πλέον ό,τι έχει ήδη εκτελεστεί, ώστε να μην αγοράζετε ή πουλάτε ποτέ περισσότερα από όσα ζητήσατε. Αν ο χρηματιστής αργεί να ακυρώσει την παλιά εντολή, στείλτε ξανά την αλλαγή μόλις φανεί ακυρωμένη και η νέα εντολή θα σταλεί."
