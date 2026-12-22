@@ -188,6 +188,15 @@ PRODUCERS: tuple[Producer, ...] = (
         "none",
     ),
     _p(
+        "assistant/ready_notice.py",
+        "your assistant answer or drafted order is ready",
+        "briefing",
+        "info",
+        "default",
+        "users",
+        "`assistant-ready:{turn}`",
+    ),
+    _p(
         "auth/notices.py",
         "account security notices",
         "system",

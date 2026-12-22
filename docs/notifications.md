@@ -104,6 +104,7 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `app/pnl_agreement.py` | two P&L figures disagree | system | warning | default | admins | `pnl_agreement:{portfolio}:{day}` |
 | `app/services.py` | jobs stopped on low app memory | system | error | high | admins | none |
 | `app/system_settings.py` | a circuit breaker was loosened | risk | error | high | admins | none |
+| `assistant/ready_notice.py` | your assistant answer or drafted order is ready | briefing | info | default | users | `assistant-ready:{turn}` |
 | `auth/notices.py` | account security notices | system | warning | high | users | none |
 | `calendars/alerts.py` | earnings, dividends and economic releases | event_alert | info | low | users | `event:{kind}:{ticker}:{date}[:{event id}]` |
 | `engine/crash_guard.py` | the intraday engine crashed too often | risk | error | default | admins | `engine-crash-limit:{minute}` |

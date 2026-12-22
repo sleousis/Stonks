@@ -83,6 +83,9 @@ def test_build_makes_a_complete_release_folder(tmp_path: Path) -> None:
     assert not (folder / "web" / "node_modules").exists()
     heavy = [c for c in shell.calls if c["args"][0] in ("uv", "npm")]
     assert heavy and all(c["low_priority"] for c in heavy)
+    # Performance plan row 15: bytecode compiled at build, not at first start.
+    sync = next(c for c in heavy if c["args"][:2] == ["uv", "sync"])
+    assert "--compile-bytecode" in sync["args"]
     assert not (tmp_path / "heavy.lock").exists()
     # A finished build is reused.
     count = len(shell.calls)
