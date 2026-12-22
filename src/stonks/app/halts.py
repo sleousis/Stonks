@@ -746,12 +746,20 @@ class HaltService:
         Runs on every engage, so pressing again retries a cancel that
         failed. A broker that cannot be reached queues every working order
         of that portfolio for the ``halt_cancels`` job (REQ-EXEC-HALT-10).
+        A portfolio with a send in flight comes last, so waiting for it
+        never delays another one's cancels (REQ-EXEC-HALT-12).
         Never raises."""
         from stonks.execution.brokers.base import close_broker
-        from stonks.execution.cancel import cancel_working_orders, working_order_ids
+        from stonks.execution.cancel import (
+            cancel_working_orders,
+            sweep_after_sends,
+            working_order_ids,
+        )
+        from stonks.production.send_lock import sending_elsewhere
 
         reduce_only = halt.halt == "buys"
         covered = _covered_portfolios(state, halt)
+        covered.sort(key=lambda pid: sending_elsewhere(state, pid))
         for portfolio_id in covered:
             broker: object | None = None
             try:
@@ -767,14 +775,27 @@ class HaltService:
                     continue
                 if broker is None:
                     continue
+                fallback = _may_cancel_all(halt, covered, broker)
                 summary = cancel_working_orders(
                     broker,
                     state,
                     portfolio_id=portfolio_id,
                     openings_only=reduce_only,
-                    global_fallback=_may_cancel_all(halt, covered, broker),
+                    global_fallback=fallback,
                 )
                 _stop_parents(state, broker, portfolio_id, halt)
+                if not summary.unsupported:
+                    # a send in flight during the press: wait for it, sweep again
+                    summary = sweep_after_sends(
+                        broker,
+                        state,
+                        summary,
+                        portfolio_id=portfolio_id,
+                        openings_only=reduce_only,
+                        global_fallback=fallback,
+                    )
+                    # a parent that send started while the press waited
+                    _stop_parents(state, broker, portfolio_id, halt)
             except Exception as exc:
                 _log.error("kill_switch.cancel_failed", portfolio_id=portfolio_id, error=str(exc))
                 continue
