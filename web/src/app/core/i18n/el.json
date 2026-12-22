@@ -10128,5 +10128,7 @@
   "Pick a block to change it, or add one with a lane’s Add button.": "Διαλέξτε ένα μπλοκ για να το αλλάξετε ή προσθέστε ένα με το κουμπί Προσθήκη μιας στήλης.",
   "Map size": "Μέγεθος χάρτη",
   "Map of your strategy": "Χάρτης της στρατηγικής σας",
-  "Your strategy, lane by lane": "Η στρατηγική σας, στήλη στήλη"
+  "Your strategy, lane by lane": "Η στρατηγική σας, στήλη στήλη",
+  "1 sale is left out: its cost is unknown. Import the trade that bought it.": "1 πώληση μένει εκτός: το κόστος της είναι άγνωστο. Εισαγάγετε τη συναλλαγή αγοράς της.",
+  "{n} sales are left out: their cost is unknown. Import the trades that bought them.": "{n} πωλήσεις μένουν εκτός: το κόστος τους είναι άγνωστο. Εισαγάγετε τις συναλλαγές αγοράς τους."
 }

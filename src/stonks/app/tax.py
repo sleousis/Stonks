@@ -25,7 +25,7 @@ from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.connections.activity_match import matched_import_ids
-from stonks.connections.outside_trades import ACTIVITY_ID_BASE
+from stonks.connections.outside_trades import ACTIVITY_ID_BASE, opening_holdings
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.fx import FxRates, RatesUsed, load_fx_rates
 from stonks.fx.units import money_units
@@ -216,6 +216,11 @@ class TaxYearView(BaseModel):
     estimated_tax: float
     disposals: int
     unconverted: int = Field(description="Disposals left out for want of an FX rate.")
+    cost_unknown: int = Field(
+        default=0,
+        description="Disposals left out because their cost is unknown: the shares came from a "
+        "holdings export and no purchase trade of them is imported.",
+    )
     rates: TaxRatesView = Field(description="The rates of this year (rates carry their year).")
     exempt: bool = Field(
         default=False, description="The jurisdiction exempts these gains: the estimate is 0."
@@ -489,6 +494,11 @@ class TaxService:
             past_picks=inputs.picks,
             splits=inputs.splits,
         )
+        if any(not lot.cost_known for lot in got.lots):
+            raise ValidationError(
+                f"the cost of these {ticker} shares is unknown: they came from a holdings export"
+                " and no purchase trade of them is imported, so no gain can be worked out"
+            )
         return TaxPreviewView(
             portfolio_id=portfolio_id,
             ticker=ticker,
@@ -560,6 +570,7 @@ class TaxService:
             estimated_tax=got.estimated_tax,
             disposals=got.disposals,
             unconverted=got.unconverted,
+            cost_unknown=got.cost_unknown,
             rates=TaxRatesView(short_term=got.rates.short_term, long_term=got.rates.long_term),
             exempt=got.exempt,
             exemption=rules.exemption if got.exempt else None,
@@ -709,6 +720,7 @@ class TaxService:
             )
             imported = _imported(state, portfolio_id, "trade")
             settled = settled_fills(state, portfolio_id)
+            opening = opening_holdings(state, portfolio_id)
         splits = [
             TaxSplit(
                 ticker=r["ticker"],
@@ -759,6 +771,22 @@ class TaxService:
             for r in raw
         ]
         fills.extend(_imported_fills(imported))
+        # shares a holdings export lists that no trade explains: held, at an
+        # unknown cost (never the export's price, which is not what they cost)
+        fills.extend(
+            TaxFill(
+                id=h.ledger_id,
+                ticker=h.symbol,
+                side="buy",
+                quantity=h.quantity,
+                price=0.0,
+                fee=0.0,
+                filled_at=h.opened_at,
+                currency=h.currency,
+                cost_known=False,
+            )
+            for h in opening
+        )
         picks: dict[int, list[tuple[int, float]]] = {}
         for r in pick_rows:
             picks.setdefault(int(r["sell_fill_id"]), []).append(

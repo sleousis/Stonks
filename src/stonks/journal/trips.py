@@ -59,7 +59,7 @@ import pandas as pd
 
 from stonks.backtest.corporate_actions import CorporateActionRecord
 from stonks.backtest.trades import Excursions, RoundTrip, TradeSide, build_round_trips
-from stonks.connections.outside_trades import outside_trades
+from stonks.connections.outside_trades import opening_holdings, outside_trades
 from stonks.core.instruments import InstrumentBook
 from stonks.core.types import Fill, OrderSide
 from stonks.journal.stops import FoundStop, StopSource, find_stop
@@ -525,6 +525,7 @@ def load_ledger(state: SqliteState, portfolio_id: str) -> Ledger:
         )
         for r in fill_rows
     )
+    trades = outside_trades(state, portfolio_id)
     outside = tuple(
         LedgerFill(
             fill_id=t.ledger_id,
@@ -540,8 +541,30 @@ def load_ledger(state: SqliteState, portfolio_id: str) -> Ledger:
             source=t.source,
             currency=t.currency,
         )
-        for t in outside_trades(state, portfolio_id)
+        for t in trades
     )
+    # Shares a holdings export lists that no trade explains open on its
+    # day at its price, so selling them closes a trade instead of opening a
+    # short. Their P&L counts from that day (docs/journal.md).
+    opening = tuple(
+        LedgerFill(
+            fill_id=h.ledger_id,
+            client_id=f"holding:{h.line_id}",
+            ticker=h.symbol,
+            side="buy",
+            quantity=h.quantity,
+            price=h.price,
+            fee=0.0,
+            filled_at=h.opened_at,
+            strategy_id=None,
+            origin="manual",
+            source="import",
+            currency=h.currency,
+        )
+        for h in opening_holdings(state, portfolio_id, trades)
+        if h.price is not None
+    )
+    outside = (*outside, *opening)
     if outside:
         fills = tuple(sorted((*fills, *outside), key=lambda f: (f.filled_at, f.fill_id)))
     order_rows = state.sql(

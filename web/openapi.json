@@ -53834,6 +53834,12 @@
             "title": "Base Currency",
             "type": "string"
           },
+          "cost_unknown": {
+            "default": 0,
+            "description": "Disposals left out because their cost is unknown: the shares came from a holdings export and no purchase trade of them is imported.",
+            "title": "Cost Unknown",
+            "type": "integer"
+          },
           "disposals": {
             "title": "Disposals",
             "type": "integer"

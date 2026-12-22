@@ -528,6 +528,9 @@ class ExecutionService:
                 lots = {}
                 for lot in opened:
                     lots.setdefault(lot.ticker, []).append(lot)
+                # shares of unknown cost (a holdings export) have no gain to show
+                unknown = {lot.ticker for lot in opened if not lot.cost_known}
+                lots = {t: held for t, held in lots.items() if t not in unknown}
         rates = None
         if body.short_term_rate is not None or body.long_term_rate is not None:
             rates = {"short": body.short_term_rate or 0.0, "long": body.long_term_rate or 0.0}

@@ -264,8 +264,9 @@ def plan_rebalance(
                 sells_value += value
                 cash_after += value - cost
                 held_after[ticker] = held - qty
-                if lots is not None:
-                    tax = tax_preview(lots.get(ticker, ()), qty, float(price), as_of, tax_rates)  # type: ignore[arg-type]
+                # a ticker left out of ``lots`` (its cost is unknown) shows no tax
+                if lots is not None and ticker in lots:
+                    tax = tax_preview(lots[ticker], qty, float(price), as_of, tax_rates)  # type: ignore[arg-type]
         else:
             held_after[ticker] = held
         lines.append(

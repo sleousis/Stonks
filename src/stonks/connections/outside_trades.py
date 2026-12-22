@@ -16,19 +16,28 @@ can be equal. Readers that put both in one id space add
 :data:`ACTIVITY_ID_BASE` to the activity id. Fill ids never reach it, and
 both tables use AUTOINCREMENT, so an id is never given to another trade
 (REQ-BOOKS-JRN-23).
+
+A holdings export (a DEGIRO Portfolio file) says what the book held at the
+end of its day. Shares it lists that no earlier trade of the book explains
+are an opening holding (:func:`opening_holdings`): the books open them on
+that day, with the export's price as a mark and an unknown cost. Their
+ids are :data:`HOLDING_ID_BASE` plus the line's row number.
 """
 
 from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time
 from typing import Any, Literal
 
 from stonks.connections.activity_match import CSV_PROVIDER, matched_import_ids
+from stonks.fx.rates import normalize_currency
 
 #: Added to a ``broker_activities`` id where it shares an id space with fills.
 ACTIVITY_ID_BASE = 1_000_000_000_000
+#: Added to a holdings export line's row number in the same id space.
+HOLDING_ID_BASE = 2 * ACTIVITY_ID_BASE
 
 OutsideSource = Literal["broker", "import"]
 
@@ -110,6 +119,101 @@ def outside_trades(state: Any, portfolio_id: str) -> list[OutsideTrade]:
                 fee=abs(float(r["fee"] or 0.0)),
                 currency=str(r["currency"]).upper() if r["currency"] else None,
                 traded_at=_traded_at(r["trade_date"]),
+            )
+        )
+    return out
+
+
+@dataclass(frozen=True)
+class OpeningHolding:
+    """Shares the latest holdings export lists, beyond what the book's
+    trades up to its day add up to. What they cost is unknown."""
+
+    line_id: int
+    #: The mapped ticker, else the export's raw symbol (an ISIN).
+    symbol: str
+    quantity: float
+    #: The export's price per share in ``currency`` (major unit), or none.
+    price: float | None
+    currency: str | None
+    as_of: date
+
+    @property
+    def ledger_id(self) -> int:
+        return HOLDING_ID_BASE + self.line_id
+
+    @property
+    def opened_at(self) -> datetime:
+        """The end of the export's day: after that day's trades, before
+        any later one."""
+        return datetime.combine(self.as_of, time.max, UTC)
+
+
+def opening_holdings(
+    state: Any, portfolio_id: str, outside: list[OutsideTrade] | None = None
+) -> list[OpeningHolding]:
+    """The long holdings of the portfolio's latest holdings export (not
+    undone) that its own fills and outside trades up to the export's day do
+    not explain, one per symbol. A holding the trades already explain, or
+    one they show more of, adds nothing."""
+    base = state.sql(
+        "SELECT id, as_of FROM statement_imports WHERE portfolio_id = ? AND kind = 'holdings'"
+        " AND undone_at IS NULL AND as_of IS NOT NULL"
+        " ORDER BY as_of DESC, created_at DESC, id DESC LIMIT 1",
+        [portfolio_id],
+    )
+    if not base:
+        return []
+    as_of = date.fromisoformat(str(base[0]["as_of"])[:10])
+    lines: dict[str, dict[str, Any]] = {}
+    for h in state.sql(
+        "SELECT rowid AS line_id, raw_symbol, ticker, quantity, price, market_value, currency"
+        " FROM statement_import_holdings WHERE import_id = ? AND is_cash = 0 ORDER BY rowid",
+        [base[0]["id"]],
+    ):
+        symbol = str(h["ticker"] or h["raw_symbol"])
+        line = lines.setdefault(
+            symbol, {"id": int(h["line_id"]), "qty": 0.0, "price": None, "ccy": None}
+        )
+        qty = float(h["quantity"] or 0.0)
+        line["qty"] += qty
+        price = h["price"]
+        if price is None and h["market_value"] is not None and abs(qty) > 1e-9:
+            price = float(h["market_value"]) / qty
+        if price is not None and h["currency"]:
+            major, factor = normalize_currency(str(h["currency"]))
+            line["price"], line["ccy"] = float(price) * factor, major
+        elif price is not None:
+            line["price"] = float(price)
+    if not lines:
+        return []
+    held: dict[str, float] = {}
+    for r in state.sql(
+        "SELECT f.ticker, f.quantity, o.side FROM fills f"
+        " JOIN orders o ON o.client_id = f.order_client_id"
+        " WHERE COALESCE(f.portfolio_id, o.portfolio_id) = ? AND substr(f.filled_at, 1, 10) <= ?",
+        [portfolio_id, as_of.isoformat()],
+    ):
+        sign = 1.0 if r["side"] == "buy" else -1.0
+        ticker = str(r["ticker"])
+        held[ticker] = held.get(ticker, 0.0) + sign * float(r["quantity"])
+    for t in outside if outside is not None else outside_trades(state, portfolio_id):
+        if t.traded_at.date() <= as_of:
+            move = t.quantity if t.side == "buy" else -t.quantity
+            held[t.symbol] = held.get(t.symbol, 0.0) + move
+    out: list[OpeningHolding] = []
+    for symbol, line in sorted(lines.items()):
+        gap = float(line["qty"]) - held.get(symbol, 0.0)
+        if float(line["qty"]) <= 1e-9 or gap <= 1e-9:
+            continue
+        out.append(
+            OpeningHolding(
+                line_id=int(line["id"]),
+                symbol=symbol,
+                quantity=gap,
+                price=line["price"],
+                currency=line["ccy"],
+                as_of=as_of,
             )
         )
     return out
