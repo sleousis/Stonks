@@ -47,6 +47,9 @@ Three rules live elsewhere:
 - Accounts never confirmed are deleted after 7 days by the `account_cleanup`
   job ([signup.md](signup.md)).
 - Backups follow `[backup.retention]` (7 daily, 4 weekly, 12 monthly).
+  A backup keeps what was in the data when it was taken, deleted chats
+  included, until this rotation removes it. A restore purges again the
+  chats purged after the backup, unless the admin asks to keep them.
 
 ## What is never pruned
 
