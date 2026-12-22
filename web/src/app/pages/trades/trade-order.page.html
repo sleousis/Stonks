@@ -235,7 +235,7 @@
                   </div>
                   <app-write-error [message]="editFailed()" />
                 } @else {
-                  <p class="note-text">{{ n.note }}</p>
+                  <p class="note-text">{{ n.note | privateText }}</p>
                   @if (canWrite() && isMine(n)) {
                     <button type="button" class="btn btn-ghost" (click)="startEdit(n)">
                       {{ 'Edit note' | t }}

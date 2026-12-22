@@ -1,9 +1,9 @@
 """Journeys with the lockbox on (REQ-LAB-DATA-12): the last 12 months that
 lab runs and sweeps never read.
 
-- a trader tests a Studio draft with the default window: the backtest reads
-  up to today, the setup says the lab run ends the day before the lockbox,
-  and the server accepts the lab run;
+- a trader tests a Studio draft with the default window: the setup says every
+  test ends at the strategy's practice end, the server accepts the lab run,
+  and the result counts as one check (REQ-FLOW-HONEST-2, -7);
 - the Lab's first test, with the defaults, ends the day before the lockbox
   and is accepted; a window typed into the lockbox is said next to the
   window before anything is sent, and "End on <date>" fixes it.
@@ -52,8 +52,8 @@ def test_a_studio_lab_run_with_the_default_window_is_accepted(browse, stack: Sta
 
     v.go("/studio")
     page.get_by_role("button", name="New draft").click()
-    page.get_by_role("radio", name=re.compile(r"^SMA trend following")).check()
-    expect(page.locator("#new-name")).to_have_value(re.compile(r"^SMA trend following"))
+    page.get_by_role("radio", name=re.compile(r"^Ride the trend")).check()
+    expect(page.locator("#new-name")).to_have_value(re.compile(r"^Ride the trend"))
     page.locator("#new-name").fill(name)
     expect(page.locator("#new-name")).to_have_value(name)
     page.get_by_role("button", name="Create draft").click()
@@ -62,9 +62,13 @@ def test_a_studio_lab_run_with_the_default_window_is_accepted(browse, stack: Sta
     test.get_by_role("button", name="Clear all").click()
     add_tickers(page.locator("#t-tickers-input"), ["AAA.US", "BBB.US", "CCC.US"])
 
-    # The default window ends today: the lab run stops the day before the lockbox.
+    # The default window ends today: tests of a new strategy stop the day
+    # before the lockbox.
+    checks = test.locator("app-practice-note")
+    expect(checks).to_contain_text(f"Practice window ends on {safe_end}")
+    expect(checks).to_contain_text("Checks of this strategy so far: ")
     note = page.locator("#t-lockbox")
-    expect(note).to_contain_text(f"Lab runs end on {safe_end}")
+    expect(note).to_contain_text(f"Tests of this strategy end on {safe_end}")
     # Only admins can open the lockbox.
     expect(page.locator("#t-lockbox-reason")).to_have_count(0)
     v.check_page("lockbox-studio-setup")
@@ -82,6 +86,7 @@ def test_a_studio_lab_run_with_the_default_window_is_accepted(browse, stack: Sta
     result = test.locator("app-lab-run-result")
     expect(result).to_be_visible(timeout=LAB_TIMEOUT)
     expect(result).to_contain_text(re.compile(r"Held up\.|Did not hold up\."))
+    expect(result).to_contain_text("This strategy was checked")
     v.guard.assert_clean()
 
 

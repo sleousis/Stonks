@@ -211,6 +211,13 @@ def test_the_preview_section_times_a_paper_and_a_broker_book(tmp_path):
     assert out["live_p95_seconds"] < 5.0  # REQ-EXEC-MAN-19
 
 
+def test_the_rules_section_times_each_template(tmp_path):
+    """REQ-FLOW-SPEED-1."""
+    out = benchmark.bench_rules(2, templates=("sma_trend_following",), repeats=1, keep=tmp_path)
+    assert (out["tickers"], out["bars"]) == (2, 252)
+    assert out["sma_trend_following"] > 0
+
+
 def test_the_parser_knows_the_throughput_sections():
     sections = (
         "ingest",
@@ -340,3 +347,13 @@ def test_today_paths_are_real_routes():
     spec = json.loads(Path("web/openapi.json").read_text(encoding="utf-8"))
     for path in load_target.TODAY_PATHS:
         assert "get" in spec["paths"].get(path.split("?")[0], {}), path
+
+
+def test_the_startup_section_times_fresh_imports_and_their_memory():
+    """Performance plan rows 4 and 15: fresh-interpreter imports, timed."""
+    assert benchmark.build_parser().parse_args(["startup"]).section == "startup"
+    out = benchmark.bench_startup(modules=("stonks.core.types",), repeats=1)
+    case = out["stonks.core.types"]
+    assert case["seconds"] > 0
+    assert case["heavy"] == []
+    assert out["over_budget"] == []

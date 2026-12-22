@@ -504,6 +504,9 @@ embargo_bars = 0
 # result. `--no-preflight` / `--strict` and the API fields override these.
 preflight = true
 strict_preflight = false           # true: every warning is an error
+# A run warns when its strategy class was already scored this many times on
+# the same validation window, which has then become in-sample (P7). 0 = off.
+window_reuse_limit = 10
 
 [lab.walk_forward]
 # Defaults for `stonks lab run --walk-forward` (CLI flags override).
@@ -1089,8 +1092,11 @@ refresh_token_ttl_seconds = 2592000
 [assistant]
 # The in-app AI assistant (roadmap 20.4, agentic chat in
 # docs/assistant.md). Off until base_url names the model server: Ollama
-# "http://127.0.0.1:11434/v1", vLLM "http://127.0.0.1:8001/v1" or a llama.cpp
-# server "http://127.0.0.1:8080/v1". An optional key comes from
+# "http://127.0.0.1:11434/v1", Strata "http://127.0.0.1:8091/v1" (mixture of
+# experts models, docs/operations.md#strata), vLLM "http://127.0.0.1:8001/v1"
+# or a llama.cpp server "http://127.0.0.1:8080/v1". One server answers the
+# chat, so choose models from [[assistant.models]] that it serves. An
+# optional key comes from
 # STONKS_ASSISTANT_API_KEY (env only). The env vars STONKS_ASSISTANT_BASE_URL,
 # _MODEL, _MAX_TOKENS, _THINKING and _MODEL_CUTOFF override these. An admin
 # can also set base_url and model in the console (a remote host still needs
@@ -1107,6 +1113,7 @@ reasoning_budget = 4096           # extra tokens when Thinking is on
 connect_timeout_seconds = 3.0
 first_byte_timeout_seconds = 90.0 # includes a cold model load
 idle_timeout_seconds = 30.0       # between two tokens
+slow_mode_idle_factor = 3.0       # idle timeout times this while the model runs partly on the processor
 turn_deadline_seconds = 300.0     # one turn, from its first token
 tool_timeout_seconds = 30.0
 structured_wait_seconds = 600.0   # a confirm card or question waits this long
@@ -1120,7 +1127,7 @@ temperature = 0.2                 # used when no profile names the model
 vision = "auto"                   # auto | true | false (same for tools, thinking)
 tools = "auto"
 thinking = "auto"
-min_ollama_version = "0.12.6"
+min_ollama_version = "0.32.1"    # Qwen3.5 and Gemma 4 tool-call fixes
 queue_cap = 10
 max_streams_per_user = 8
 deleted_retention_days = 7        # Recently deleted
@@ -1164,6 +1171,17 @@ supports_thinking = true
 supports_vision = true
 # cutoff: Qwen states no official training cutoff, so no research with Qwen
 hint = "Lighter on the GPU and writes faster once it starts"
+
+# Served by Strata, not Ollama (docs/operations.md#strata): point base_url
+# at Strata to use it. A mixture of experts model, 35B in all, 3B active.
+[[assistant.models]]
+id = "qwen4"
+label = "Qwen4 35B-A3B"
+model = "qwen4-35b-a3b-compact"
+supports_thinking = true
+supports_vision = false           # Strata reads pictures with --vision on
+# cutoff: Qwen states no official training cutoff, so no research with it
+hint = "Mixture of experts on Strata, best with thinking on"
 
 [assistant.envelope]
 # Research only by default: no order tool at all. With order_tools = true the
@@ -1258,6 +1276,9 @@ ignore_years = true
 # 23.8), through the notification router and Telegram. Each person also
 # turns them on. Read tools only, never a write.
 enabled = false
+# Write with the model that is loaded when it is one of the assistant's
+# models, so a briefing starts no model switch (CHAT-MODEL-28).
+use_loaded_model = true
 
 [platform]
 # The console's Platform tab (admins, platform.read) reads the native platform

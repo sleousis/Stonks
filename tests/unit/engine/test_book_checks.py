@@ -299,3 +299,46 @@ def test_a_book_with_a_sleeve_trades_only_its_own_tickers(settings, tmp_path, ca
     with SqliteState(scratch) as st:
         tickers = {r["ticker"] for r in st.sql("SELECT DISTINCT ticker FROM orders")}
     assert tickers == {TICKERS[0]}
+
+
+def test_an_engine_book_takes_the_portfolio_owner_and_follow_limits(settings, tmp_path):
+    """An engine book is sized with the same limits the daily run uses for
+    its portfolio: the global caps tightened by the owner's, the
+    portfolio's and each followed strategy's own."""
+    with SqliteState(settings.state.path) as st:
+        st.execute(
+            "UPDATE portfolios SET risk_policy_json = ? WHERE id = ?",
+            ['{"max_weight_per_ticker": 0.05}', PF],
+        )
+        st.execute(
+            "UPDATE users SET risk_policy_json = ? WHERE id = (SELECT owner_id FROM portfolios"
+            " WHERE id = ?)",
+            ['{"max_open_positions": 4}', PF],
+        )
+        st.execute(
+            "INSERT INTO strategies (id, class_path, params_json, status, created_at, updated_at)"
+            " VALUES ('mm', 'x.Y', '{}', 'active', 'x', 'x')"
+        )
+        st.execute(
+            "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode, weight,"
+            " risk_overrides_json, created_at, updated_at) SELECT 'sub_mm', owner_id, 'mm', id,"
+            " 'paper', 1.0, '{\"max_weight_per_ticker\": 0.02}', 'x', 'x' FROM portfolios"
+            " WHERE id = ?",
+            [PF],
+        )
+    # the follow shares the portfolio with the daily run: the book owns its tickers
+    settings.engine.books[0].tickers = list(TICKERS)
+    engine = _build(settings, tmp_path)
+    spec = engine.books[0].spec
+    assert spec.risk is not None
+    assert spec.risk.max_weight_per_ticker == pytest.approx(0.05)
+    assert spec.risk.max_open_positions == 4
+    assert spec.risk_overrides["mm"].max_weight_per_ticker == pytest.approx(0.02)
+
+
+def test_an_engine_book_of_an_unknown_portfolio_keeps_the_global_limits(state):
+    from stonks.config import RiskPolicy
+    from stonks.engine.book_checks import book_risk
+
+    base = RiskPolicy(max_weight_per_ticker=0.3)
+    assert book_risk(state, "pf_nowhere", ["mm"], base) == (base, {})

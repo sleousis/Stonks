@@ -3,18 +3,28 @@ import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 
-import type { BacktestResult, CostModelPreset, DraftJobs, Job, LabRunView } from '../../api/models';
+import type {
+  BacktestResult,
+  CostModelPreset,
+  DraftJobs,
+  FlowChecksView,
+  Job,
+  LabRunView,
+} from '../../api/models';
 import { provideApi } from '../../api/provide-api';
+import { ConfirmService } from '../../core/confirm/confirm.service';
 import { SessionService } from '../../core/auth/session.service';
 import { type JobHandle, JobsService } from '../../core/jobs/jobs.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { FakeChartEngine, provideFakeChart } from '../../../testing/fake-chart';
 import { setTickers, tickerChips } from '../../../testing/ticker-field';
 import { nextRequest, tick } from '../../../testing/http';
-import { makeDraft } from '../../../testing/studio-fixtures';
+import { flowSummary } from '../../../testing/flow-fixtures';
+import { RSI_TEMPLATE_SPEC, makeDraft } from '../../../testing/studio-fixtures';
 import { defaultLabWindow, defaultWindow } from '../lab/lab-requests';
 import { dayBefore, fallbackLockboxStart } from '../lab/lockbox';
 import { DraftTest } from './draft-test';
+import { toDoc } from './rule-spec';
 
 const PRESETS: CostModelPreset[] = [
   { name: 'zero', description: 'No costs.', settings: {} },
@@ -150,6 +160,7 @@ describe('DraftTest', () => {
     admin.set(false);
     // The compare section loads its list: draft-compare.spec.ts covers it.
     controller.match((r) => r.method === 'GET' && r.url.includes('/backtests?'));
+    controller.match((r) => r.method === 'GET' && r.url.endsWith('/checks'));
     controller.verify();
   });
 
@@ -545,6 +556,190 @@ describe('DraftTest', () => {
       (await nextRequest(controller, '/api/jobs/job_new')).flush(job('job_new', RESULT));
       await settle();
       expect(el.querySelector('app-backtest-result')).not.toBeNull();
+    });
+  });
+
+  describe('a result and the rules on the page (REQ-FLOW-HONEST-1)', () => {
+    const request = { universe: ['AAPL.US'], start: '2025-01-01', end: '2025-06-30' };
+    const old = () => !!el.querySelector('.old');
+    const spec = (period: number) => {
+      const raw = structuredClone(RSI_TEMPLATE_SPEC);
+      raw.indicators[0].period = period;
+      return toDoc(raw);
+    };
+
+    async function reopen(rules_changed: boolean): Promise<void> {
+      fixture.componentRef.setInput('spec', spec(14));
+      fixture.componentRef.setInput('draft', makeDraft({ id: 'draft_2' }));
+      fixture.detectChanges();
+      (await nextRequest(controller, '/api/studio/drafts/draft_2/jobs')).flush({
+        backtest: { job: job('job_old', null), request, rules_changed },
+        lab_run: null,
+      });
+      await settle();
+      (await nextRequest(controller, '/api/jobs/job_old')).flush(job('job_old', RESULT));
+      await settle();
+    }
+
+    it('an edit starts no test and marks the result as from older rules', async () => {
+      await reopen(false);
+      expect(old()).toBe(false);
+      fixture.componentRef.setInput('spec', { ...spec(14), hypothesis: 'Why it works' });
+      fixture.detectChanges();
+      expect(old()).toBe(false); // the reason decides no trade
+      fixture.componentRef.setInput('spec', spec(10));
+      await settle();
+      expect(old()).toBe(true);
+      controller.expectNone((r) => r.method === 'POST');
+      fixture.componentRef.setInput('spec', spec(14));
+      fixture.detectChanges();
+      expect(old()).toBe(false); // the edit was taken back
+    });
+
+    it('a result the server knows as older stays marked', async () => {
+      await reopen(true);
+      expect(old()).toBe(true);
+    });
+  });
+
+  it('brings the trader to the next step a result asks for (REQ-FLOW-TEST-9)', async () => {
+    const went: string[] = [];
+    fixture.componentInstance.goTo.subscribe((tab) => went.push(tab));
+    buttonNamed('Run backtest').click();
+    const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123/backtests', 'POST');
+    req.flush({ ...job('job_bt', null), status: 'queued', progress: 0 });
+    (await nextRequest(controller, '/api/jobs/job_bt')).flush(
+      job('job_bt', { ...RESULT, trade_count: 0, summary: flowSummary() }),
+    );
+    await settle();
+    expect(el.querySelector('app-flow-result')).not.toBeNull();
+    buttonNamed('Change the rules').click();
+    expect(went).toEqual(['build']);
+
+    const act = (code: string) =>
+      (fixture.componentInstance as unknown as { act(c: string): void }).act(code);
+    document.body.append(el);
+    for (const [code, id] of [
+      ['longer', 't-start'],
+      ['prices', 't-tickers-input'],
+      ['costs_on', 't-run-backtest'],
+      ['write_why', 't-hypothesis'],
+      ['lab', 't-run-lab'],
+    ]) {
+      act(code);
+      expect(document.activeElement?.id, code).toBe(id);
+    }
+    act('trial');
+    expect(went).toEqual(['build', 'ship']);
+  });
+
+  describe('the practice end (REQ-FLOW-HONEST-7, -16)', () => {
+    const END = '2025-06-30';
+
+    /** The server's answer to every read of the checks so far. */
+    async function checks(view: Partial<FlowChecksView> = {}): Promise<void> {
+      for (const req of controller.match((r) => r.url.endsWith('/checks')))
+        req.flush({
+          n_checks: 3,
+          n_checks_person: 8,
+          practice_end: END,
+          practice_end_latest: dayBefore(LOCKBOX_START),
+          moves: [],
+          seen_until: null,
+          clean_from: null,
+          ...view,
+        });
+      await settle();
+    }
+
+    it('says where the tests stop and how often the strategy was checked', async () => {
+      await checks();
+      const note = el.querySelector('app-practice-note')!.textContent!;
+      expect(note).toContain(`Practice window ends on ${END}`);
+      expect(note).toContain('Checks of this strategy so far: 3.');
+      expect(note).toContain('Checks of all your strategies in the last 12 months: 8.');
+      expect(note).toContain('one number changed');
+      expect(note).not.toContain('Already looked');
+      expect(el.textContent).toContain(`Tests of this strategy end on ${END}`);
+      expect(el.textContent).not.toContain('Lab runs end on');
+    });
+
+    it('says which months an older test already saw (REQ-FLOW-MIG-5)', async () => {
+      await checks({ seen_until: '2026-05-01', clean_from: '2027-05-02' });
+      const note = el.querySelector('app-practice-note .seen')!.textContent!;
+      expect(note).toContain('Already looked at these months');
+      expect(note).toContain('read up to 2026-05-01');
+      expect(note).toContain('from 2027-05-02 on');
+    });
+
+    it('ends a lab run there and shows the check with its result', async () => {
+      await checks();
+      set('#t-start', '2024-01-01');
+      buttonNamed('Run lab').click();
+      const req = await nextRequest(controller, '/api/studio/drafts/draft_abc123/lab-runs', 'POST');
+      expect(req.request.body).toMatchObject({ start: '2024-01-01', end: END });
+      req.flush({ ...job('job_lab', null), status: 'queued', progress: 0 });
+      const result: LabRunView = {
+        ...LAB,
+        survival_reports: [
+          { test_id: 'oos', passed: true, notes: '', metrics: {} },
+          { test_id: 'pbo', passed: true, not_needed: true, notes: '', metrics: {} },
+        ],
+        verdict: 'pass',
+        checks: { practice_end: END, asked_end: '2026-04-01', n_checks: 4, data_changed: true },
+      };
+      (await nextRequest(controller, '/api/jobs/job_lab')).flush(job('job_lab', result));
+      await settle();
+      const text = el.querySelector('app-lab-run-result')!.textContent!;
+      expect(text).toContain(`It stopped on ${END}, not 2026-04-01.`);
+      expect(text).toContain('Data changed.');
+      expect(text).toContain('checked 4 times so far');
+      // the test that was not needed is no pass
+      expect(text).toContain('It passed the robustness test');
+      expect(text).toContain('Not needed: the strategy has one setting');
+      await checks({ n_checks: 4 });
+      expect(el.textContent).toContain('Checks of this strategy so far: 4.');
+    });
+
+    it('holds a window that starts after it, with a one-click fix', async () => {
+      await checks();
+      set('#t-start', '2025-08-01');
+      buttonNamed('Run backtest').click();
+      await settle();
+      controller.expectNone((r) => r.method === 'POST');
+      expect(el.textContent).toContain(`Tests of this strategy end on ${END}. Start the window`);
+      buttonNamed('Use the two years before it').click();
+      fixture.detectChanges();
+      expect(el.querySelector<HTMLInputElement>('#t-start')!.value).toBe('2023-06-30');
+      expect(el.querySelector<HTMLInputElement>('#t-end')!.value).toBe(END);
+    });
+
+    it('moves it forward after a confirm, never back', async () => {
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
+      await checks();
+      const input = el.querySelector<HTMLInputElement>('#t-practice-end')!;
+      expect([input.min, input.max]).toEqual(['2025-07-01', dayBefore(LOCKBOX_START)]);
+      set('#t-practice-end', '2025-06-01');
+      expect(buttonNamed('Move forward').disabled).toBe(true);
+      set('#t-practice-end', '2025-09-30');
+      buttonNamed('Move forward').click();
+      const url = '/api/studio/drafts/draft_abc123/practice-end';
+      const req = await nextRequest(controller, url, 'POST');
+      expect(req.request.body).toEqual({ practice_end: '2025-09-30' });
+      expect(ask).toHaveBeenCalledOnce();
+      req.flush({
+        n_checks: 3,
+        n_checks_person: 8,
+        practice_end: '2025-09-30',
+        practice_end_latest: '2025-09-30',
+        moves: [{ moved_at: '2026-12-14T10:00:00Z', from_day: END, to_day: '2025-09-30' }],
+        seen_until: null,
+        clean_from: null,
+      });
+      await settle();
+      const note = el.querySelector('app-practice-note')!;
+      expect(note.textContent).toContain(`2026-12-14: from ${END} to 2025-09-30`);
+      expect(note.querySelector('#t-practice-end')).toBeNull(); // nowhere left to go
     });
   });
 

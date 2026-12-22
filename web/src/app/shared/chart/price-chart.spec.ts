@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
+import { moneyHidden } from '../../core/format/format';
 import { tick } from '../../../testing/http';
 import {
   CHART_ENGINE,
@@ -62,6 +63,19 @@ describe('PriceChart', () => {
   it('lets the keyboard reach the legend, which scrolls sideways on phones', async () => {
     const { el } = await render();
     expect(el.querySelector('.legend')?.getAttribute('tabindex')).toBe('0');
+  });
+
+  it('masks a money line such as the first stop (REQ-BOOKS-X-10)', async () => {
+    const stop = { id: 'stop', label: 'First stop', kind: 'line', color: 'loss', format: 'money' };
+    const points = [{ time: '2026-12-02', value: 95 }];
+    const { fixture, el } = await render();
+    fixture.componentRef.setInput('data', { ...DATA, overlays: [{ ...stop, points }] });
+    fixture.detectChanges();
+    expect(el.querySelector('.legend')!.textContent).toContain('$95.00');
+    moneyHidden.set(true);
+    fixture.detectChanges();
+    expect(el.querySelector('.legend')!.textContent).not.toContain('95');
+    moneyHidden.set(false);
   });
 
   it('shows the OHLC readout under the pointer, beside it (F65)', async () => {

@@ -38,6 +38,16 @@ Which profile a book uses:
 Set ``[backtest.lots] profile = "whole_shares"`` to test a strategy the
 way an IBKR account will trade it.
 
+**Per instrument** (REQ-LEAD-BUY-7). A broker that knows its own trading
+rules answers per instrument (:class:`LotSource`): whether it takes
+fractions, the step a quantity rounds down to and the smallest order, in
+units or in money (:class:`InstrumentLot`). That answer wins over the
+profile for its instrument (:meth:`LotRule.with_instruments`). A live book
+asks its broker for every ticker it may trade (:func:`book_lot_rule`), and
+an instrument the broker gave no answer for trades in whole shares, as does
+every instrument when the broker fails to answer. eToro answers from its
+eligibility rules, so a live eToro book buys the fractions eToro accepts.
+
 :class:`LotStats` gathers what the rounding did over a backtest: orders
 rounded and skipped, the weight lost to rounding (drift), and the
 **minimum capital**: the book size at which a chosen share
@@ -51,15 +61,18 @@ even when the orders themselves stay fractional.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from typing import Protocol, runtime_checkable
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from stonks.core.options import is_option_id
 from stonks.core.types import Order
+from stonks.logging import get_logger
 
+_log = get_logger("stonks.portfolio.lots")
 #: Tolerance for float noise: 2.9999999999 shares is three shares.
 _EPS = 1e-9
 
@@ -101,6 +114,9 @@ register_profile(
 #: ``whole_shares``: every broker takes whole shares.
 BROKER_LOT_PROFILES: dict[str, str] = {
     "ibkr": "whole_shares",
+    # eToro answers per instrument (``EtoroBroker.lot_specs``); an
+    # instrument it gives no answer for trades in whole shares.
+    "etoro": "whole_shares",
     # Alpaca takes fractional shares (market and day orders) and crypto.
     "alpaca": "fractional",
 }
@@ -112,6 +128,72 @@ def broker_lot_profile(broker_kind: str) -> str | None:
     if broker_kind == "simulated":
         return None
     return BROKER_LOT_PROFILES.get(broker_kind, "whole_shares")
+
+
+@dataclass(frozen=True)
+class InstrumentLot:
+    """How one instrument trades at one broker (REQ-LEAD-BUY-7).
+
+    ``fractional``: parts of a unit trade. ``step``: a quantity rounds down
+    to a multiple of it (``None`` with fractions: any fraction; a whole
+    instrument's step is its lot, 1 by default). ``min_quantity`` and
+    ``min_notional`` are the smallest order in units and in money (the
+    instrument's own currency); a smaller order is skipped."""
+
+    fractional: bool
+    step: float | None = None
+    min_quantity: float | None = None
+    min_notional: float | None = None
+
+    def __post_init__(self) -> None:
+        for name in ("step", "min_quantity", "min_notional"):
+            value = getattr(self, name)
+            if value is not None and not (math.isfinite(value) and value > 0):
+                raise ValueError(f"{name} must be positive, got {value!r}")
+        if not self.fractional and self.step is None:
+            object.__setattr__(self, "step", 1.0)
+
+    @classmethod
+    def whole(cls, lot: float = 1.0) -> InstrumentLot:
+        return cls(fractional=False, step=lot)
+
+
+@runtime_checkable
+class LotSource(Protocol):
+    """A broker that says how each instrument trades. Tickers it knows
+    nothing about are left out of the answer (they trade whole)."""
+
+    def lot_specs(self, tickers: Sequence[str]) -> Mapping[str, InstrumentLot]: ...
+
+
+def _ask(
+    broker: LotSource, tickers: Sequence[str], lot_sizes: Mapping[str, float]
+) -> dict[str, InstrumentLot]:
+    """The broker's answers for ``tickers``, whole shares where it has none."""
+    try:
+        answers = dict(broker.lot_specs(list(tickers)))
+    except Exception as exc:  # a lookup failure must never stop a book
+        _log.warning("lots.broker_answer_failed", error=type(exc).__name__)
+        answers = {}
+    return {t: answers.get(t) or InstrumentLot.whole(lot_sizes.get(t, 1.0)) for t in tickers}
+
+
+def book_lot_rule(rule: LotRule, broker: object, tickers: Iterable[str] | None = None) -> LotRule:
+    """``rule`` with the per-instrument answers of ``broker``. With
+    ``tickers`` they are asked now; without, :meth:`LotRule.size` asks for
+    the tickers of the orders it sizes only, so a book with a wide universe
+    makes no call for tickers it does not trade. A broker that cannot
+    answer leaves ``rule`` as it is; a ticker it gives no answer for, or
+    every ticker when the answer fails, trades in whole shares (never more
+    than the broker takes)."""
+    if not isinstance(broker, LotSource):
+        return rule
+    if tickers is None:
+        return replace(rule, source=broker)
+    wanted = sorted(set(tickers))
+    if not wanted:
+        return rule
+    return rule.with_instruments(_ask(broker, wanted, rule.lot_sizes))
 
 
 def _known_profile(name: str) -> str:
@@ -208,16 +290,56 @@ class LotResult:
 class LotRule:
     profile: LotProfile
     lot_sizes: Mapping[str, float] = field(default_factory=dict)
+    #: A broker's answer per instrument; it wins over the profile.
+    instruments: Mapping[str, InstrumentLot] = field(default_factory=dict)
+    #: A broker asked for the tickers of the orders :meth:`size` sizes.
+    source: LotSource | None = None
 
     @property
     def rounds(self) -> bool:
-        return bool(self.profile.whole)
+        return bool(self.profile.whole) or bool(self.instruments) or self.source is not None
+
+    def with_instruments(self, specs: Mapping[str, InstrumentLot]) -> LotRule:
+        """This rule with a broker's answers for some instruments."""
+        return replace(self, instruments={**self.instruments, **specs})
+
+    def spec(self, ticker: str, asset_class: str | None) -> InstrumentLot:
+        """How ``ticker`` trades under this rule."""
+        if is_option_id(ticker):
+            return InstrumentLot(fractional=True)
+        known = self.instruments.get(ticker)
+        if known is not None:
+            return known
+        if (asset_class or "equity") not in self.profile.whole:
+            return InstrumentLot(fractional=True)
+        return InstrumentLot.whole(float(self.lot_sizes.get(ticker, 1.0)))
 
     def lot(self, ticker: str, asset_class: str | None) -> float | None:
         """The lot of ``ticker``; ``None`` when it trades in fractions."""
-        if is_option_id(ticker) or (asset_class or "equity") not in self.profile.whole:
-            return None
-        return float(self.lot_sizes.get(ticker, 1.0))
+        spec = self.spec(ticker, asset_class)
+        return None if spec.fractional else spec.step
+
+    def quantity(
+        self, ticker: str, asset_class: str | None, quantity: float, price: float | None
+    ) -> float:
+        """``quantity`` rounded down to what the broker takes; 0 when it is
+        below the smallest order."""
+        spec = self.spec(ticker, asset_class)
+        sized = quantity
+        if spec.step is not None:
+            sized = round(math.floor(quantity / spec.step + _EPS) * spec.step, 12)
+        if sized <= 0:
+            return 0.0
+        if spec.min_quantity is not None and sized < spec.min_quantity - _EPS:
+            return 0.0
+        if (
+            spec.min_notional is not None
+            and price is not None
+            and math.isfinite(price)
+            and sized * price < spec.min_notional - _EPS
+        ):
+            return 0.0
+        return sized
 
     def size(
         self,
@@ -230,19 +352,27 @@ class LotRule:
         requested = list(orders)
         if not self.rounds:
             return LotResult(orders=requested, requested=requested)
+        if self.source is not None:
+            missing = sorted({o.ticker for o in requested} - set(self.instruments))
+            answered = _ask(self.source, missing, self.lot_sizes) if missing else {}
+            rule = replace(self, instruments={**self.instruments, **answered}, source=None)
+            return rule.size(requested, positions, prices, asset_classes)
         out: list[Order] = []
         changes: list[LotChange] = []
         for order in requested:
-            lot = self.lot(order.ticker, asset_classes.get(order.ticker))
-            if lot is None or _closes_all(order, positions):
+            spec = self.spec(order.ticker, asset_classes.get(order.ticker))
+            plain = spec.step is None and spec.min_quantity is None and spec.min_notional is None
+            if plain or _closes_all(order, positions):
                 out.append(order)
                 continue
-            sized = math.floor(order.quantity / lot + _EPS) * lot
+            price = prices.get(order.ticker)
+            sized = self.quantity(
+                order.ticker, asset_classes.get(order.ticker), order.quantity, price
+            )
             if sized > 0 and abs(sized - order.quantity) <= _EPS * max(1.0, order.quantity):
                 # float noise, not a fraction: snap it to the lot silently
                 out.append(order if sized == order.quantity else replace(order, quantity=sized))
                 continue
-            price = prices.get(order.ticker)
             changes.append(
                 LotChange(
                     client_id=order.client_id,

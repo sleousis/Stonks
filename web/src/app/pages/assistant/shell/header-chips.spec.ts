@@ -63,6 +63,32 @@ describe('HeaderChips', () => {
     expect(seen).toEqual(['envelope', 'skill', 'model', 'more']);
   });
 
+  it('CHAT-CONV-23: the skill, portfolio and Thinking chips are removed in one tap', () => {
+    const { el, fixture } = render({
+      status: status(),
+      chat: chat('a', '2026-12-06T08:00:00Z', {
+        skillName: 'review',
+        portfolioName: 'Main',
+        thinking: true,
+      }),
+    });
+    const removed: string[] = [];
+    fixture.componentInstance.removed.subscribe((s) => removed.push(s));
+    const buttons = [...el.querySelectorAll<HTMLButtonElement>('button.remove')];
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Remove skill review',
+      'Unpin portfolio Main',
+      'Turn Thinking off',
+    ]);
+    for (const b of buttons) b.click();
+    expect(removed).toEqual(['skill', 'portfolio', 'thinking']);
+  });
+
+  it('CHAT-CONV-23: nothing to remove shows no remove buttons', () => {
+    const { el } = render({ status: status(), chat: chat('a', '2026-12-06T08:00:00Z') });
+    expect(el.querySelectorAll('button.remove')).toHaveLength(0);
+  });
+
   it('spec 9.8: with the keyboard open the row is one summary chip', () => {
     const { el } = render({
       status: status(),
@@ -109,5 +135,18 @@ describe('HeaderChips', () => {
     expect(visible).toBe('qwen3.5:9b-q4_K_M Tools Images Thinking');
     expect(name).toContain(visible);
     expect(name.startsWith('Model')).toBe(true);
+  });
+
+  it('CHAT-LIST-11: a pinned portfolio deleted or archived since reads "No longer exists"', () => {
+    const { el } = render({
+      status: status(),
+      chat: chat('a', '2026-12-06T08:00:00Z', { portfolioName: 'Old', portfolioGone: true }),
+    });
+    const chip = [...el.querySelectorAll<HTMLButtonElement>('button.chip')].find((b) =>
+      b.textContent?.includes('Old'),
+    );
+    expect(chip?.textContent).toContain('No longer exists');
+    expect(chip?.getAttribute('aria-label')).toBe('Portfolio: Old, no longer exists');
+    expect(chip?.querySelector('app-mode-stamp')).toBeNull();
   });
 });

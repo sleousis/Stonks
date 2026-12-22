@@ -131,6 +131,7 @@ class ArtifactBundle:
                         "metrics": dict(report.metrics),
                         "notes": report.notes,
                         "options": dict(report.options),
+                        "not_needed": bool(report.not_needed),
                     },
                     indent=2,
                     sort_keys=True,
@@ -154,6 +155,7 @@ class ArtifactBundle:
                         metrics=doc.get("metrics", {}),
                         notes=doc.get("notes", ""),
                         options=doc.get("options") or {},
+                        not_needed=bool(doc.get("not_needed", False)),
                     )
                 )
         return cls(
