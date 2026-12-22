@@ -209,7 +209,17 @@ export class DraftPage {
   protected readonly checking = signal(false);
 
   /** Handed to the test and ship panels so they run on the saved draft. */
-  protected readonly ensureSaved = (): Promise<boolean> => this.saveAll();
+  protected readonly ensureSaved = async (): Promise<boolean> => {
+    if (await this.saveAll()) return true;
+    // The steps never opened: say so, or the button seems to do nothing.
+    if (this.isRule() && !this.flow.flow()) {
+      this.toasts.error(
+        errorMessage(this.flow.loadError()),
+        t('Could not open the steps of this strategy'),
+      );
+    }
+    return false;
+  };
 
   constructor() {
     // A fresh draft id starts on the build tab (or the linked one) with no
@@ -335,6 +345,9 @@ export class DraftPage {
   /** Saves until nothing is pending: edits typed during a save go out too. */
   async saveAll(): Promise<boolean> {
     if (this.isRule()) {
+      // A page just opened may still read its steps: wait for them, or a
+      // press on Put on trial or Run backtest would be dropped.
+      await this.flow.settled();
       if (!(await this.sendHypothesis())) return false;
       await this.flow.settled();
       return !!this.draft() && !!this.flow.flow() && this.flow.retryable() === null;
@@ -547,6 +560,8 @@ export class DraftPage {
   // ---- leaving ---------------------------------------------------------------
   /** Route guard: save what is pending, and ask only when that fails. */
   async canLeave(): Promise<boolean> {
+    // Its steps are still on their way, so nothing was changed yet.
+    if (this.isRule() && !this.flow.flow() && !this.dirty()) return true;
     if (await this.saveAll()) return true;
     if (!this.dirty()) return true;
     return this.confirm.confirm({

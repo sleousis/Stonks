@@ -93,12 +93,21 @@ class _Evaluation:
     stop_width: float | None = None
 
 
+#: The top of a rule strategy's score (P32, REQ-FLOW-BLOCK-7). A rule
+#: forecasts no return: its score only says which names it prefers. Kept
+#: under 1%, the low end of a forecasting strategy's expected return, a raw
+#: price, volume or ratio can never take a shared ``single_winner`` book by
+#: its size alone.
+RULE_SCORE_CAP = 0.01
+
+
 def _rank_score(value: float, order: str) -> float:
-    """Map any real ranking value onto (0, inf), strictly increasing in the
-    preferred direction and without saturating: ``exp(asinh(x))``."""
+    """Map any real ranking value into ``(0, RULE_SCORE_CAP)``, strictly
+    increasing in the preferred direction: ``asinh`` first, so even a volume
+    in the billions keeps its order in floating point, then ``atan`` to
+    bound it."""
     x = value if order == "desc" else -value
-    root = math.sqrt(x * x + 1.0)
-    return x + root if x >= 0 else 1.0 / (root - x)
+    return RULE_SCORE_CAP * (0.5 + math.atan(math.asinh(x)) / math.pi)
 
 
 class RuleStrategy(BaseStrategy):
