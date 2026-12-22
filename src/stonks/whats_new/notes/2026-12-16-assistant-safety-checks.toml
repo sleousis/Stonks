@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "The assistant keeps to your limits"
+el = "Ο βοηθός τηρεί τα όριά σας"
+
+[body]
+en = "When trading is stopped for you or for everyone, a red line above the message box says why. The assistant no longer suggests orders your portfolio cannot trade and never tells you to buy or sell. After it reads news in a chat, it only reads, unless you asked for a change."
+el = "Όταν η διαπραγμάτευση έχει σταματήσει για εσάς ή για όλους, μια κόκκινη γραμμή πάνω από το πλαίσιο μηνύματος εξηγεί γιατί. Ο βοηθός δεν προτείνει εντολές που το χαρτοφυλάκιό σας δεν μπορεί να κάνει και δεν σας λέει ποτέ να αγοράσετε ή να πουλήσετε. Αφού διαβάσει ειδήσεις, μόνο διαβάζει, εκτός αν ζητήσατε αλλαγή."
