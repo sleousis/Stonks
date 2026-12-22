@@ -129,7 +129,7 @@ def restore_backup(
 ) -> RestoreResult:
     backup = Path(backup)
     with exclusive(backup.parent, "restore", backup.name, busy=RestoreBusyError, now=now):
-        return _restore(backup, target, force, now, deletions_from, settings)
+        return _restore(backup, target, force, now, deletions_from, settings, keep_purged_chats)
 
 
 def _restore(
@@ -139,6 +139,7 @@ def _restore(
     now: datetime | None,
     deletions_from: Path | None,
     settings: Any | None,
+    keep_purged_chats: bool,
 ) -> RestoreResult:
     _refuse_while_engine_runs(settings, target)
     report = verify_backup(backup)
