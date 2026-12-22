@@ -8709,6 +8709,7 @@
   "Not added": "Δεν προστέθηκε",
   "Pick a PNG or JPEG image.": "Διάλεξε εικόνα PNG ή JPEG.",
   "Everyone on this install will see its name, rules and results. Your draft stays private.": "Όλοι σε αυτή την εγκατάσταση θα βλέπουν το όνομα, τους κανόνες και τα αποτελέσματά της. Το πρόχειρό σας παραμένει ιδιωτικό.",
+  "It starts without robustness reports, even if you tested it here. Approving it will need an override.": "Ξεκινά χωρίς αναφορές ανθεκτικότητας, ακόμη κι αν τη δοκιμάσατε εδώ. Η έγκρισή της θα χρειαστεί παράκαμψη.",
   "If your newest lab run with the Full tests passed on these rules, it takes that run's robustness reports. Otherwise it starts without them, and approving it will need an override.": "Αν η πιο πρόσφατη εκτέλεση εργαστηρίου σας με τους Πλήρεις ελέγχους πέρασε με αυτούς τους κανόνες, παίρνει τις αναφορές ανθεκτικότητας εκείνης της εκτέλεσης. Αλλιώς ξεκινά χωρίς αυτές και η έγκρισή της θα χρειαστεί παράκαμψη.",
   "Same tickers, dates and tests, on the rules as they are now.": "Ίδια σύμβολα, ημερομηνίες και έλεγχοι, στους κανόνες όπως είναι τώρα.",
   "Why should it work?": "Γιατί θα έπρεπε να δουλεύει;",

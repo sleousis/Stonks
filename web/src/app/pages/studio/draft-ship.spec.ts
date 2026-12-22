@@ -98,6 +98,15 @@ describe('DraftShip', () => {
     expect(emitted.at(-1)?.strategy_status).toBe('shadow');
   });
 
+  it('says a code draft takes no robustness reports to its trial', async () => {
+    setup(makeDraft({ kind: 'code' }), false);
+    buttonNamed(LIFECYCLE.paper.label).click();
+    await tick();
+    const said = confirm.mock.calls[0][0].points.join(' ');
+    expect(said).toMatch(/starts without robustness reports.*override/);
+    expect(said).not.toContain('newest lab run');
+  });
+
   it('names the stocks the daily run does not trade before the trial (REQ-FLOW-TEST-10)', async () => {
     setup(makeDraft());
     (await nextRequest(controller, TRIAL_CHECK)).flush({
