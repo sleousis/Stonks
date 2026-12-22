@@ -30265,7 +30265,7 @@ export type TcaSummaryView = {
     /**
      * Fx Stale Day
      *
-     * The oldest exchange rate day behind the base amounts that is more than 7 days older than the order; null when every rate is fresh (REQ-BOOKS-ST-3).
+     * The oldest exchange rate day behind the base amounts that is more than 5 business days older than the order; null when every rate is fresh (REQ-BOOKS-ST-3).
      */
     fx_stale_day?: string | null;
     /**

@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/orders"
+
+[title]
+en = "No guessing when an eToro sale is unclear"
+el = "Καμία εικασία όταν μια πώληση στο eToro είναι ασαφής"
+
+[body]
+en = "If eToro does not answer while Stonks sells your shares there, the order now stays unknown instead of refused, until Stonks has checked your eToro account. It then shows what really happened, and it never sends the same sale twice."
+el = "Αν το eToro δεν απαντήσει την ώρα που το Stonks πουλά τις μετοχές σας εκεί, η εντολή μένει πλέον άγνωστη αντί για απορριφθείσα, μέχρι το Stonks να ελέγξει τον λογαριασμό σας στο eToro. Τότε δείχνει τι πραγματικά έγινε και δεν στέλνει ποτέ την ίδια πώληση δύο φορές."
