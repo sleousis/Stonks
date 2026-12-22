@@ -68,6 +68,7 @@ def world(app, settings):
         SwitchStore(lambda: SqliteState(settings.state.path)),
         server_factory=lambda _cfg: server,
         free_ram=lambda: None,
+        free_gpu=lambda: None,
     )
     services.assistant.slot = slot
     slot.start()
@@ -247,7 +248,10 @@ def test_an_admin_lock_keeps_every_chat_on_the_default(client, people, world, se
 
 def test_cancel_and_retry_are_the_requesters(client, people, world):
     """CHAT-MODEL-7, -12."""
-    world["server"].load_seconds = 0.6
+    # The load never ends by itself here: on a busy machine a short one was
+    # done before the cancel arrived, and a finished switch answers 409.
+    world["services"].context.settings.assistant.slot.load_timeout_seconds = 600.0
+    world["server"].load_seconds = 300.0
     alice = people["alice"]["headers"]
     switch = client.post(
         "/api/assistant/model/switches", json={"model": "qwen"}, headers=alice
@@ -256,14 +260,23 @@ def test_cancel_and_retry_are_the_requesters(client, people, world):
     url = f"/api/assistant/model/switches/{switch['id']}"
     assert client.post(f"{url}/cancel", headers=bob).status_code == 404
     assert client.post(f"{url}/cancel", headers=alice).status_code == 200
-    ended = _until(
-        lambda: (v := client.get(url, headers=alice).json())["status"] != "waiting" and v
-    )
     _until(lambda: client.get(url, headers=alice).json()["status"] == "cancelled")
     world["server"].load_seconds = 0.05
     retry = client.post(f"{url}/retry", headers=alice)
     assert retry.status_code == 200, retry.text
-    assert retry.json()["id"] != ended["id"]
+    assert retry.json()["id"] != switch["id"]
+
+
+def test_a_finished_switch_cannot_be_cancelled(client, people, world):
+    """CHAT-MODEL-7: only a waiting or loading switch can be cancelled."""
+    alice = people["alice"]["headers"]
+    switch = client.post(
+        "/api/assistant/model/switches", json={"model": "qwen"}, headers=alice
+    ).json()
+    url = f"/api/assistant/model/switches/{switch['id']}"
+    _until(lambda: client.get(url, headers=alice).json()["status"] == "ready")
+    late = client.post(f"{url}/cancel", headers=alice)
+    assert late.status_code == 409 and "already ended" in late.text
 
 
 def test_a_switch_route_without_a_slot_is_not_found(client, people, world):
@@ -350,3 +363,93 @@ def test_the_agentic_chat_gate_fails_plainly_when_the_server_is_down(people, wor
 
     with pytest.raises(ModelError, match="not answering"):
         anyio.run(go)
+
+
+def _agentic(world, app) -> None:
+    from tests.unit.assistant.chat_support import FakeBridge
+
+    world["services"].context.settings.assistant.auto_titles = False
+    world["services"].assistant.bridge_factory = lambda app, principal: FakeBridge()
+
+
+def _answer_turn(app, turn_id: str) -> Any:
+    store = app.state.services.assistant_chat.store
+    runtime = app.state.services.assistant_chat.runtime
+    return _until(
+        lambda: (
+            (t := store.turn(turn_id)) is not None
+            and t.status != "running"
+            and not runtime.is_running(turn_id)
+            and t
+        ),
+        timeout=10.0,
+    )
+
+
+def test_regenerate_can_use_another_installed_model_for_that_one_version(
+    app, client, people, world, monkeypatch
+):
+    """CHAT-MSG-9: Answer again with another model loads that model for the
+    new version only; the chat keeps its own model."""
+    _agentic(world, app)
+    chat = app.state.services.assistant_chat
+    # the scripted model stands in for the server; the slot still loads models
+    monkeypatch.setattr(chat, "_managing_slot", lambda cfg: world["slot"])
+    alice = people["alice"]["headers"]
+    world["model"].turns = [Script(text="v1 from Gemma"), Script(text="v2 from Qwen")]
+    cid = _conversation(client, alice)
+    sent = client.post(
+        f"/api/assistant/conversations/{cid}/messages",
+        json={"clientMessageId": "c-00000001", "text": "q"},
+        headers=alice,
+    )
+    assert sent.status_code == 202, sent.text
+    first = _answer_turn(app, sent.json()["turn"]["id"])
+    assert first.model == GEMMA
+    detail = client.get(f"/api/assistant/conversations/{cid}", headers=alice).json()
+    answer_id = detail["messages"][-1]["id"]
+    regen = client.post(
+        f"/api/assistant/messages/{answer_id}/regenerate",
+        json={"clientMessageId": "c-00000002", "model": "qwen"},
+        headers=alice,
+    )
+    assert regen.status_code == 202, regen.text
+    second = _answer_turn(app, regen.json()["turn"]["id"])
+    assert second.model == QWEN and second.status == "done"
+    assert QWEN in [m.name for m in world["server"].loaded_models]
+    detail = client.get(f"/api/assistant/conversations/{cid}", headers=alice).json()
+    assert detail["messages"][-1]["content"] == "v2 from Qwen"
+    assert detail["versions"][0]["count"] == 2
+    assert detail.get("model") in (None, "gemma")  # the chat's own choice is untouched
+    assert chat._turn_models == {}  # that one turn only
+
+
+def test_regenerate_with_an_unknown_or_locked_model_is_refused(app, client, people, world):
+    """CHAT-MSG-9 with CHAT-MODEL-38: an unknown model is a field error and
+    an admin lock refuses another model plainly."""
+    _agentic(world, app)
+    alice = people["alice"]["headers"]
+    world["model"].turns = [Script(text="v1")]
+    cid = _conversation(client, alice)
+    sent = client.post(
+        f"/api/assistant/conversations/{cid}/messages",
+        json={"clientMessageId": "c-00000001", "text": "q"},
+        headers=alice,
+    )
+    _answer_turn(app, sent.json()["turn"]["id"])
+    answer_id = client.get(f"/api/assistant/conversations/{cid}", headers=alice).json()["messages"][
+        -1
+    ]["id"]
+    unknown = client.post(
+        f"/api/assistant/messages/{answer_id}/regenerate",
+        json={"clientMessageId": "c-00000002", "model": "nope"},
+        headers=alice,
+    )
+    assert unknown.status_code == 422, unknown.text
+    world["services"].context.settings.assistant.lock_to_default = True
+    locked = client.post(
+        f"/api/assistant/messages/{answer_id}/regenerate",
+        json={"clientMessageId": "c-00000003", "model": "qwen"},
+        headers=alice,
+    )
+    assert locked.status_code == 409 and locked.json()["code"] == "locked"

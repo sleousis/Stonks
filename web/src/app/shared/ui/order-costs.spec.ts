@@ -20,6 +20,6 @@ describe('order costs (REQ-UX-MONEY-8)', () => {
 
   it('reads as an estimate, and never as free when unknown', () => {
     expect(costsLine(1.234, 'USD')).toEqual({ label: 'Costs and fees', value: 'about $1.23' });
-    expect(costsLine(null)).toEqual({ label: 'Costs and fees', value: 'Not known' });
+    expect(costsLine(null, 'USD')).toEqual({ label: 'Costs and fees', value: 'Not known' });
   });
 });

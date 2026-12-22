@@ -38,6 +38,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
+from urllib.parse import quote
 
 import pandas as pd
 
@@ -312,12 +313,13 @@ def run_price_alerts(
                 if firing is not None and _cooling(state, rule, ticker, now):
                     cooled += 1
                     firing = None
-                if firing is not None and _record(state, firing, now):
+                event_id = _record(state, firing, now) if firing is not None else None
+                if firing is not None and event_id is not None:
                     fired += 1
                     firings.append(firing)
                     if rule.trigger == "once":
                         _switch_off(state, rule.id, now)
-                    if _publish(publish, firing):
+                    if _publish(publish, firing, event_id):
                         published += 1
                 _remember(state, rule.id, observation)
     summary = RunSummary(
@@ -386,8 +388,9 @@ def _switch_off(state: SqliteState, rule_id: str, now: datetime) -> None:
     )
 
 
-def _record(state: SqliteState, firing: Firing, now: datetime) -> bool:
-    """Insert the event; ``False`` when this firing is already recorded."""
+def _record(state: SqliteState, firing: Firing, now: datetime) -> int | None:
+    """Insert the event and return its id; ``None`` when this firing is
+    already recorded."""
     cur = state.execute(
         "INSERT OR IGNORE INTO price_alert_events (rule_id, owner_id, ticker, observed_at,"
         " price, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -401,25 +404,26 @@ def _record(state: SqliteState, firing: Firing, now: datetime) -> bool:
             now.isoformat(timespec="seconds"),
         ],
     )
-    return bool(cur.rowcount)
+    return int(cur.lastrowid or 0) if cur.rowcount else None
 
 
-def firing_event(firing: Firing) -> Event:
+def firing_event(firing: Firing, event_id: int) -> Event:
     """The notification for one firing: the owner only, deduped by rule,
-    ticker and observation."""
+    ticker and observation. It opens the ticker's page with the rule that
+    fired (REQ-NOTIF-PRICE-10)."""
     return Event(
         category="price_alert",
         title=firing.title,
         body=firing.detail,
         audience=Audience.users(firing.owner_id),
         dedupe_key=f"price:{firing.rule_id}:{firing.ticker}:{firing.observed_at}",
-        deep_link="/notifications/price-alerts",
+        deep_link=f"/charts/{quote(firing.ticker, safe='')}?alert=price.{event_id}",
     )
 
 
-def _publish(publish: Publish, firing: Firing) -> bool:
+def _publish(publish: Publish, firing: Firing, event_id: int) -> bool:
     try:
-        publish(firing_event(firing))
+        publish(firing_event(firing, event_id))
     except Exception as exc:  # alerting is a side channel
         _log.error("price_alerts.publish_failed", rule_id=firing.rule_id, error=str(exc))
         return False

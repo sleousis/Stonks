@@ -1,0 +1,15 @@
+# Container log lines are kept 90 days at most (deploy/scripts/prune-container-logs.sh).
+# Root, because Docker's log files are root's. Installed by
+# deploy/pc/install-timers.sh with @DEPLOY_DIR@ filled.
+[Unit]
+Description=Stonks container log pruning
+After=docker.service
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=@DEPLOY_DIR@
+ExecStart=@DEPLOY_DIR@/scripts/prune-container-logs.sh
+TimeoutStartSec=30m
+Nice=10
+IOSchedulingClass=idle

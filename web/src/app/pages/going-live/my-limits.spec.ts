@@ -87,10 +87,13 @@ describe('My limits on Going live', () => {
   });
 
   it('refuses a percent over 100 before sending', async () => {
+    document.body.append(el);
     type('#limit-cash_buffer_fraction', '150');
     fixture.detectChanges();
     save();
     await tick();
+    expect(document.activeElement?.id).toBe('limit-cash_buffer_fraction');
+    el.remove();
     fixture.detectChanges();
     expect(el.textContent).toContain('Cash to keep is a percent, at most 100.');
     http.expectNone('/api/risk/limits');

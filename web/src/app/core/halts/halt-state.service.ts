@@ -18,6 +18,8 @@ import { PortfolioContextService } from '../portfolio/portfolio-context.service'
 import {
   type HaltScope,
   haltCovers,
+  haltHolding,
+  haltOnPortfolio,
   haltScopeText,
   haltSummary,
   otherHaltsText,
@@ -113,6 +115,20 @@ export class HaltStateService {
     return (h: HaltScope) => haltScopeText(h, names, meId);
   });
 
+  /** The halt that stops most in a portfolio, or null (the note on its pages). */
+  readonly onPortfolio = computed(() => {
+    const halts = this.halts();
+    const meId = this.session.me()?.user_id ?? null;
+    return (portfolioId: string) => haltOnPortfolio(halts, portfolioId, meId);
+  });
+  /** The halt that holds a buy or a sell in a portfolio, or null (REQ-UX-STATE-4). */
+  readonly holding = computed(() => {
+    const halts = this.halts();
+    const meId = this.session.me()?.user_id ?? null;
+    return (portfolioId: string, side: string) =>
+      haltHolding(halts, { portfolio_id: portfolioId, side }, meId);
+  });
+
   /** The banner's words for the halts that cover the picked portfolio, or null. */
   readonly summary = computed(() => haltSummary(this.covering(), this.scopeText()));
 
@@ -132,8 +148,12 @@ export class HaltStateService {
     );
     destroyRef.onDestroy(() => ref.destroy());
     // Offline, the last known state stays but is marked unknown at once,
-    // and back online it is read again (REQ-UX-RESIL-2).
-    const offline = () => this.readStatus.set('unknown');
+    // and back online it is read again (REQ-UX-RESIL-2). A read still in
+    // flight is dropped: its answer must not turn the state known again.
+    const offline = () => {
+      this.sequence++;
+      this.readStatus.set('unknown');
+    };
     const online = () => void this.refresh();
     globalThis.addEventListener?.('offline', offline);
     globalThis.addEventListener?.('online', online);

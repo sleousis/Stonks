@@ -10,6 +10,7 @@ function alert(over: Partial<PriceAlertView> = {}): PriceAlertView {
     watchlist_id: null,
     condition: 'crosses_above',
     level: 250,
+    currency: 'USD',
     pct: null,
     window_days: null,
     enabled: true,
@@ -58,7 +59,7 @@ describe('price alert figures', () => {
   });
 
   it('writes the level as a price, or the move and its window', () => {
-    expect(levelText(alert())).toBe('250');
+    expect(levelText(alert())).toMatch(/^(US)?\$250\.00$/);
     expect(levelText(alert({ condition: 'moves_pct', level: null, pct: 8, window_days: 5 }))).toBe(
       '8% in 5 days',
     );

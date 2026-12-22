@@ -207,7 +207,7 @@ import { ResearchOnly } from '../../shared/ui/research-only';
               />
             }
           </div>
-          <app-research-only kind="simulated" />
+          <app-research-only kind="hypothetical" />
           @if (r.synthetic) {
             <p class="warn callout" data-tone="warn" role="note">
               {{
@@ -452,6 +452,7 @@ export class OptionsBacktest {
         kind: 'line',
         color: 'primary',
         format: 'money',
+        currency: r.currency,
         points: r.equity.map((p) => ({ time: p.date, value: p.value })),
       },
     ];

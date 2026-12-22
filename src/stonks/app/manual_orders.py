@@ -43,6 +43,7 @@ from stonks.app.manual_preview import (
     broker_preview_view,
     within_broker_deadline,
 )
+from stonks.app.price_currency import Priced, price_views
 from stonks.app.serialize import UtcDatetime
 from stonks.app.tick_summary import RiskAdjustmentView
 from stonks.auth.errors import PermissionDenied
@@ -210,7 +211,7 @@ class TradePlanRequest(BaseModel):
     )
 
 
-class TradePlanView(BaseModel):
+class TradePlanView(Priced):
     ticker: str
     side: Literal["buy", "sell"]
     entry_price: float
@@ -266,7 +267,7 @@ class LargeOrderView(BaseModel):
     reasons: list[str]
 
 
-class ManualOrderResult(BaseModel):
+class ManualOrderResult(Priced):
     client_id: str
     portfolio_id: str
     ticker: str
@@ -396,7 +397,7 @@ class ManualOrdersService:
                 except ManualOrderRefused as exc:
                     raise ValidationError(str(exc)) from None
         size = plan.size
-        return TradePlanView(
+        view = TradePlanView(
             ticker=plan.ticker,
             side=plan.side,
             entry_price=plan.entry_price,
@@ -414,6 +415,8 @@ class ManualOrdersService:
             capped_by=size.capped_by,
             note=size.note,
         )
+        price_views(self._ctx, [view], portfolio_id=account.id)
+        return view
 
     def preview(self, who: Who, body: ManualOrderRequest) -> ManualOrderResult:
         """Every check, nothing placed. Needs no second factor, even for a
@@ -428,6 +431,15 @@ class ManualOrdersService:
         if not at_broker:
             return run()
         return within_broker_deadline(run, timeout=self._ctx.settings.api.upstream_timeout_seconds)
+
+    def local_preview(self, who: Who, body: ManualOrderRequest) -> ManualOrderResult | None:
+        """:meth:`preview` for a book with simulated fills, or ``None`` for a
+        book at a broker, whose preview asks the broker over the network (a
+        caller that must not wait, like a chat turn, skips it)."""
+        with self._ctx.state() as state:
+            if self._at_broker(self._portfolio(state, who, body.portfolio_id)):
+                return None
+        return self._place(who, body, preview=True, confirm_live=True)
 
     def change(
         self, who: Who, client_id: str, body: ManualOrderChange, *, confirm_live: bool = False
@@ -788,7 +800,7 @@ class ManualOrdersService:
             [result.client_id],
         )
         row: dict[str, Any] = dict(rows[0]) if rows else {}
-        return ManualOrderResult(
+        view = ManualOrderResult(
             client_id=result.client_id,
             portfolio_id=portfolio_id,
             ticker=row.get("ticker") or order.ticker,
@@ -823,6 +835,8 @@ class ManualOrdersService:
             ),
             large_order=_large_view(result.large_order, currency),
         )
+        price_views(self._ctx, [view])
+        return view
 
 
 def _filled(state: SqliteState, client_id: str) -> float:

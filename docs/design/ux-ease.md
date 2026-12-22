@@ -222,7 +222,9 @@ In this change, the Add person form gives each role one line in the role choice,
 ## Copy rules
 
 - Words come from `docs/design/vocabulary.md` and the console glossary (`core/help/glossary.ts`). New words go there first, in the same change.
-- Sentence case, no em dashes, no HTTP status names, no ids (`sub_`, `pf_`, `tk_` and hex strings) in anything a person reads.
+- Sentence case, no em dashes, no HTTP status names, no ids (`sub_`, `pf_`, `tk_` and hex strings) in anything a person reads. Say the name instead. An id is allowed only inside a closed "Technical details" or "Reference for support" part.
+- A count follows its number: "1 order", "3 orders", never "order(s)".
+- `web/scripts/check-copy.mjs` (the console) and `tools/copy_check.py` (everything else) fail on these.
 - An error says what happened and what to do. Titles by status:
 
 | Status | Title |

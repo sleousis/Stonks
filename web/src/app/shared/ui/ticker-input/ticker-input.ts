@@ -161,6 +161,10 @@ type SaveMode = 'new' | 'existing';
           (paste)="onPaste($event)"
           (keydown)="onKey($event)"
         />
+        @if (error(); as e) {
+          <!-- Phones: this sheet covers the message under the field. Screen readers hear that one. -->
+          <p class="ti-sheet-error" aria-hidden="true">{{ e | t }}</p>
+        }
         <ul
           class="ti-list"
           role="listbox"
@@ -350,7 +354,6 @@ type SaveMode = 'new' | 'existing';
         [open]="pickerOpen()"
         [idPrefix]="idPrefix()"
         [canFetch]="canFetch()"
-        [fetchDenial]="fetchDenial()"
         (picked)="addPicked($event)"
         (dismiss)="pickerOpen.set(false)"
       />
@@ -487,7 +490,6 @@ export class TickerInput {
     () => !this.single() && this.allowSave() && this.session.can('portfolio.manage'),
   );
   protected readonly canFetch = computed(() => this.session.can('lab.run'));
-  protected readonly fetchDenial = computed(() => this.session.whyNot('lab.run'));
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.clearTimer());

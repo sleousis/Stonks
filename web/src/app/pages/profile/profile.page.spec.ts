@@ -376,7 +376,7 @@ describe('ProfilePage', () => {
     details.dispatchEvent(new Event('toggle'));
     (await nextRequest(controller, '/api/auth/toolsets')).flush(
       page([
-        { name: 'risk', about: 'Risk: Read the live risk of your portfolios.' },
+        { name: 'risk', about: 'Risk: Read the current risk of your portfolios.' },
         { name: 'decisions', about: 'Trade decisions: Read why a stock did or did not trade.' },
       ]),
     );
@@ -386,7 +386,7 @@ describe('ProfilePage', () => {
     const first = details.querySelector('.scope')!;
     expect(first.querySelector('strong')?.textContent).toBe('Risk');
     expect(first.querySelector('.muted')?.textContent).toBe(
-      'Read the live risk of your portfolios.',
+      'Read the current risk of your portfolios.',
     );
     expect(details.textContent).not.toContain('riskRisk');
     const boxes = details.querySelectorAll<HTMLInputElement>('input[type=checkbox]');

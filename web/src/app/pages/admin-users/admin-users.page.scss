@@ -154,7 +154,7 @@ tr:hover .avatar {
     margin-bottom: 6px;
     padding: 0;
     color: var(--ink-2);
-    font-size: 0.8125rem;
+    font-size: var(--text-compact);
     font-weight: var(--weight-label);
   }
 }
@@ -194,7 +194,15 @@ tr:hover .avatar {
 }
 
 .person-link {
+  // 24px for a mouse, with the line box unchanged.
+  padding-block: 5px;
+  margin-block: -5px;
   color: inherit;
+
+  @include bp.coarse {
+    padding-block: 15px;
+    margin-block: -15px;
+  }
   text-decoration: none;
 
   &:hover {

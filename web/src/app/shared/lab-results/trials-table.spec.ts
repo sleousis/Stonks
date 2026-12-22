@@ -204,7 +204,9 @@ describe('TrialsTable', () => {
     expect(el.querySelector('table')).toBeNull();
     const svgs = el.querySelectorAll('app-trial-scatter svg');
     expect(svgs.length).toBe(2);
-    expect(svgs[0].getAttribute('aria-label')).toContain('Score against base bars, 5 trials');
+    expect(svgs[0].getAttribute('aria-label')).toContain(
+      'Score against base bars, 5 trials from 0.00 to 0.40',
+    );
     el.querySelector<HTMLButtonElement>('app-trial-scatter .foot button')!.click();
     fixture.detectChanges();
     expect(el.querySelector('table')).not.toBeNull();
@@ -243,7 +245,7 @@ describe('scatterPanels', () => {
     expect(panel.title).toBe('Base bars, searched 15 to 65');
     expect(panel.dots.length).toBe(2);
     expect(panel.dots.at(-1)!.best).toBe(true); // drawn last, on top
-    expect(panel.summary).toBe('Score against base bars, 2 trials, best at 65.');
+    expect(panel.summary).toBe('Score against base bars, 2 trials from 0.00 to 1.00, best at 65.');
     expect(view.bottom).toBe('0.00');
     expect(view.top).toBe('1.00');
   });

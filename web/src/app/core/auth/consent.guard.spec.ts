@@ -14,10 +14,12 @@ function fakeSession(
   status: SessionStatus,
   due: { kind: string; version: number }[],
   via = 'session',
+  declined = false,
 ) {
   return {
     load: vi.fn(async () => status),
     viaSession: () => via === 'session',
+    consentDeclined: () => declined,
     loadConsents: vi.fn(async () => due),
   };
 }
@@ -57,6 +59,11 @@ describe('consentGuard (REQ-ACCT-SIGNUP-19)', () => {
     }
     TestBed.resetTestingModule();
     expect(await run(fakeSession('signed-in', due), '/orders-of-others')).toBeInstanceOf(UrlTree);
+  });
+
+  it('lets someone who said no read on (REQ-ACCT-REG-6)', async () => {
+    const due = [{ kind: 'terms', version: 2 }];
+    expect(await run(fakeSession('signed-in', due, 'session', true))).toBe(true);
   });
 
   it('lets everyone else through', async () => {

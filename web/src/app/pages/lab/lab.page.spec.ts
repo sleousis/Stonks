@@ -17,7 +17,7 @@ import {
   MOMENTUM,
   lockboxView,
 } from '../../../testing/lab-fixtures';
-import type { Job, LabRunView, MeView, Page, UniverseView } from '../../api/models';
+import type { Job, LabRunPartial, LabRunView, MeView, Page, UniverseView } from '../../api/models';
 import type { ConfirmOptions } from '../../core/confirm/confirm.service';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
@@ -80,6 +80,8 @@ describe('LabPage', () => {
   let confirmOptions: ConfirmOptions[];
   /** What GET /api/lab/runs/new-lr/result returns. */
   let labRunView: LabRunView;
+  /** What GET /api/lab/runs/new-lr/partial returns; null answers 409. */
+  let partialView: LabRunPartial | null;
   /** What GET /api/universes lists. */
   let universes: UniverseView[];
   /** What GET /api/lab/runs/lr-1/trials returns, and how often it was read. */
@@ -114,6 +116,7 @@ describe('LabPage', () => {
     confirmed = [];
     confirmOptions = [];
     labRunView = LAB_RUN_VIEW;
+    partialView = null;
     universes = [];
     jobStatus = {};
     trials = {
@@ -166,6 +169,12 @@ describe('LabPage', () => {
         );
       if (path === '/api/lab/runs')
         return req.flush(job({ id: 'new-lr', kind: 'lab_run', status: 'queued', progress: 0 }));
+      if (path === '/api/lab/runs/new-lr/register')
+        return req.flush({
+          ...labRunView,
+          fitted_sha256: null,
+          registered_strategy_id: 'mom-7',
+        });
       if (path.endsWith('/cancel')) return req.flush(job({ id: 'lr-1', status: 'cancelled' }));
       throw new Error(`unexpected POST ${path}`);
     }
@@ -213,6 +222,10 @@ describe('LabPage', () => {
       case '/api/lab/runs/lr-1/trials':
         trialReads++;
         return req.flush(trials);
+      case '/api/lab/runs/new-lr/partial':
+        return partialView
+          ? req.flush(partialView)
+          : req.flush({ title: 'x', status: 409 }, { status: 409, statusText: 'Conflict' });
       case '/api/lab/runs/lr-1/result':
         return req.flush(labRunView);
     }
@@ -669,14 +682,79 @@ describe('LabPage', () => {
       await settle(12);
     }
 
+    it('a passing run goes on trial with one press and no new run (REQ-LAB-XAREA-7)', async () => {
+      await finishRun({
+        ...LAB_RUN_VIEW,
+        verdict: 'pass',
+        registered_strategy_id: null,
+        fitted_sha256: 'abc',
+      });
+      const buttons = [...el.querySelectorAll<HTMLButtonElement>('.next-step button')];
+      expect(buttons.map((b) => b.textContent!.trim())).toEqual(['Put it on trial']);
+      const before = posted.length;
+      buttons[0].click();
+      await settle(4);
+      expect(posted.slice(before).map((p) => p.url)).toEqual(['/api/lab/runs/new-lr/register']);
+      const links = [...el.querySelectorAll<HTMLAnchorElement>('.next-step a')];
+      expect(links.map((a) => a.getAttribute('href'))).toEqual([
+        '/strategies/mom-7',
+        '/strategies/mom-7#follow-title',
+      ]);
+    });
+
+    it('a failed run names its failed test and offers no register step (REQ-LAB-XAREA-7)', async () => {
+      await finishRun(LAB_RUN_VIEW);
+      expect(el.querySelector('.plain-verdict')!.textContent).toContain('Rolling retest');
+      expect(el.querySelector('.next-step')!.textContent).not.toContain('on trial');
+    });
+
+    it('a stopped run shows what it finished and never a verdict (REQ-LAB-STATE-2)', async () => {
+      partialView = {
+        job_id: 'new-lr',
+        run_id: 'lab_9',
+        status: 'cancelled',
+        reason: null,
+        has_verdict: false,
+        stages: [
+          { key: 'data', label: 'Loading data', state: 'done' },
+          { key: 'tuning', label: 'Tuning', state: 'stopped', done: 7, total: 20 },
+          { key: 'survival', label: 'Robustness tests', state: 'not_reached' },
+        ],
+        n_trials_run: 7,
+        n_trials_class: 140,
+        trials: { ...trials, run_id: 'lab_9', status: 'cancelled' },
+      };
+      await openLabRunForm();
+      jobStatus['new-lr'] = job({ id: 'new-lr', kind: 'lab_run', status: 'cancelled' });
+      const focused = document.activeElement;
+      submitLabRun();
+      await settle(12);
+      const left = el.querySelector('app-lab-partial-result')!;
+      expect(left.querySelector('h3')!.textContent).toBe('Stopped before the verdict');
+      expect(left.textContent).toContain('It was cancelled.');
+      expect([...left.querySelectorAll('.stages li')].map((n) => n.textContent!.trim())).toEqual([
+        'Loading dataFinished',
+        'TuningStopped here, 7 of 20',
+        'Robustness testsNot reached',
+      ]);
+      expect(left.textContent).toContain('140');
+      expect(left.querySelector('a[href="/lab/ledger/lab_9"]')).not.toBeNull();
+      expect(el.querySelector('app-lab-run-result')).toBeNull();
+      expect(left.textContent).not.toMatch(/Held up|Did not hold up/);
+      // REQ-LAB-UI-11: said in the one live region, with focus left alone.
+      const said = el.querySelector('.result-panel [aria-live="polite"]')!.textContent!;
+      expect(said).toContain('The test was cancelled. Stopped before the verdict.');
+      expect(document.activeElement).toBe(focused);
+    });
+
     it('passed, unregistered result renders a next step', async () => {
       await finishRun({ ...LAB_RUN_VIEW, verdict: 'pass', registered_strategy_id: null });
       const next = el.querySelector('.next-step')!;
       // The verdict is said once, in the result: the next step is only what to do.
-      expect(next.textContent).toContain('To put it on trial, run it again');
+      expect(next.textContent).toContain('written before the run. Run it again');
       expect(next.textContent).not.toContain('It passed.');
       const start = [...next.querySelectorAll<HTMLButtonElement>('button')].find(
-        (b) => b.textContent!.trim() === 'Put it on trial',
+        (b) => b.textContent!.trim() === 'Fill in the form',
       )!;
       // Somewhere else first, to see the re-run switch back to the lab run form.
       el.querySelector<HTMLButtonElement>('#lab-tab-backtest')!.click();
@@ -955,10 +1033,9 @@ describe('LabPage', () => {
   it('shows a note instead of Run to someone without lab access', async () => {
     await create({ ...TRADER, role: 'viewer', scopes: ['read'] });
     await settle();
-    const run = submitButton(el, '#lab-panel-backtest ');
-    expect(run.disabled).toBe(true);
+    expect(() => submitButton(el, '#lab-panel-backtest ')).toThrow('No submit button');
     expect(el.querySelector('#lab-panel-backtest .permission-note')?.textContent).toContain(
-      'Traders and admins only.',
+      'This needs the Trader role. Ask an admin to give it to you.',
     );
     const rows = [...el.querySelectorAll('app-data-table tbody tr')];
     expect(rows.some((r) => r.textContent!.includes('Cancel'))).toBe(false);

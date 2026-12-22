@@ -44,7 +44,7 @@ window waits for.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -59,6 +59,7 @@ from stonks.execution.brokers.base import (
     ExecutionSource,
     OrderState,
     OrderStateSource,
+    PastExecutionSource,
     delta_fill,
 )
 from stonks.execution.fee_fx import stamp_fee_rates
@@ -91,6 +92,9 @@ class ReconcileSummary:
     unknown_orders: tuple[str, ...] = ()
     failed_orders: tuple[str, ...] = ()
     orphan_fills: tuple[str, ...] = ()
+    #: When the oldest fill booked from the broker's official record
+    #: happened (``None``: none was).
+    oldest_fill: datetime | None = None
 
 
 def reconcile_orders(
@@ -123,7 +127,7 @@ def reconcile_orders(
         from stonks.production.fill_alerts import notify_live_fills
         from stonks.production.new_strategy_watch import notify_watched_fills
 
-        since = now - EXECUTIONS_LOOKBACK
+        since = min(now - EXECUTIONS_LOOKBACK, summary.oldest_fill or now)
         notify_live_fills(state, portfolio_id, since=since)
         # and the admin who approved a new strategy (REQ-STRAT-MON-6)
         notify_watched_fills(state, portfolio_id, since=since, on=now.date())
@@ -450,19 +454,69 @@ def _reconcile_by_executions(
         synced = _reconcile_by_order_state(
             broker, state, now, portfolio_id, book_fill=False, client_ids=open_ids
         )
+        past, oldest = _book_past_executions(
+            broker, state, now, portfolio_id, synced.unknown_orders
+        )
+        still_open = set(_open_client_ids(state, portfolio_id)) if past.fills_inserted else None
         return ReconcileSummary(
             orders_checked=synced.orders_checked,
-            orders_updated=synced.orders_updated + booking.orders_updated,
-            fills_inserted=booking.fills_inserted,
-            unknown_orders=synced.unknown_orders,
+            orders_updated=synced.orders_updated + booking.orders_updated + past.orders_updated,
+            fills_inserted=booking.fills_inserted + past.fills_inserted,
+            unknown_orders=tuple(
+                c for c in synced.unknown_orders if still_open is None or c in still_open
+            ),
             failed_orders=synced.failed_orders,
             orphan_fills=booking.orphan_executions,
+            oldest_fill=oldest,
         )
     return ReconcileSummary(
         orders_updated=booking.orders_updated,
         fills_inserted=booking.fills_inserted,
         orphan_fills=booking.orphan_executions,
     )
+
+
+def _book_past_executions(
+    broker: object,
+    state: SqliteState,
+    now: datetime,
+    portfolio_id: str,
+    unknown: Sequence[str],
+) -> tuple[ExecutionBooking, datetime | None]:
+    """Fills that happened while Stonks was off for longer than the broker's
+    session keeps them (REQ-EXEC-DOWN-5). The open orders the broker no
+    longer knows, and protective stops it calls filled with no execution
+    booked, are looked up in its official record and booked by execution
+    id, so a repeat adds nothing. Returns the booking and the moment of the
+    oldest fill. An unreadable record changes nothing."""
+    from stonks.production.live.lost_stops import filled_without_fills
+
+    still_open = set(_open_client_ids(state, portfolio_id))
+    wanted = [c for c in unknown if c in still_open]
+    wanted += [c for c in filled_without_fills(state, portfolio_id) if c not in wanted]
+    if not wanted or not isinstance(broker, PastExecutionSource):
+        return ExecutionBooking(), None
+    try:
+        found = broker.past_executions(wanted)
+    except Exception as exc:
+        _log.warning("reconcile.past_executions_failed", error=str(exc))
+        return ExecutionBooking(), None
+    marks = ",".join("?" for _ in wanted)
+    tickers = {
+        r["client_id"]: r["ticker"]
+        for r in state.sql(
+            f"SELECT client_id, ticker FROM orders WHERE client_id IN ({marks})", wanted
+        )
+    }
+    ours = [
+        replace(e, ticker=tickers[e.client_id], executed_at=min(e.executed_at, now))
+        for e in found
+        if e.client_id in tickers
+    ]
+    booking = book_executions(state, ours, portfolio_id=portfolio_id, clock=FixedClock(now))
+    if booking.fills_inserted:
+        _log.info("reconcile.past_fills_booked", fills=booking.fills_inserted)
+    return booking, min((e.executed_at for e in ours), default=None)
 
 
 # ---- fill-list path -----------------------------------------------------------
@@ -606,7 +660,9 @@ class StartupReconcile:
     """What :func:`startup_reconcile` found."""
 
     summary: ReconcileSummary
-    #: Orders still ``unknown`` after reconciling: nothing may be submitted.
+    #: Orders whose outcome is still open after reconciling (``unknown``
+    #: ones, and protective stops that may have filled while Stonks was off,
+    #: ``production.live.lost_stops``): nothing may be submitted.
     unresolved: tuple[str, ...] = ()
 
     @property
@@ -623,6 +679,17 @@ def startup_reconcile(
 ) -> StartupReconcile:
     """Reconcile the portfolio before a submit window opens: sync every open
     order (``unknown`` ones included) by client id, then report what is still
-    unresolved. The submit waits until :attr:`StartupReconcile.ok`."""
+    unresolved. A protective stop the broker no longer knows while the book
+    still holds its position counts too: its fill must be booked before
+    anything is decided (REQ-EXEC-DOWN-5). The submit waits until :attr:`StartupReconcile.ok`."""
     summary = reconcile_orders(broker, state, now=clock.now(), portfolio_id=portfolio_id)
-    return StartupReconcile(summary=summary, unresolved=unknown_orders(state, portfolio_id))
+    from stonks.production.live.lost_stops import lost_stops
+
+    unresolved = unknown_orders(state, portfolio_id)
+    lost = lost_stops(state, portfolio_id, summary.unknown_orders)
+    if lost:
+        _log.warning("reconcile.stops_unaccounted", portfolio_id=portfolio_id, client_ids=lost)
+    return StartupReconcile(
+        summary=summary,
+        unresolved=(*unresolved, *(c for c in lost if c not in unresolved)),
+    )

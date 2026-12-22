@@ -40,6 +40,7 @@ import { LiveProgress } from '../../shared/ui/live-progress';
 import { PageHeader } from '../../shared/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { PermissionNote } from '../../shared/ui/permission-note';
 
 /** Finished jobs shown under the running ones. */
 const RECENT = 20;
@@ -70,6 +71,7 @@ interface Row {
   selector: 'app-jobs-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    PermissionNote,
     PageHeader,
     UpdatedAgo,
     LiveProgress,
@@ -170,6 +172,12 @@ interface Row {
                                   : cancelText(row.job)
                               }}
                             </button>
+                          } @else {
+                            <app-permission-note
+                              jobActions
+                              permission="lab.run"
+                              [action]="cancelAction"
+                            />
                           }
                         </app-live-progress>
                       }
@@ -369,6 +377,7 @@ export class JobsPage {
   protected readonly openId = signal<string | null>(null);
   protected readonly handle = signal<JobHandle | null>(null);
   protected readonly cancelling = signal<string | null>(null);
+  protected readonly cancelAction = msg('Cancel job');
   /** Viewers read progress; traders and admins may cancel (the API checks each kind). */
   protected readonly canCancel = computed(
     () => this.session.isAdmin() || this.session.can('lab.run'),

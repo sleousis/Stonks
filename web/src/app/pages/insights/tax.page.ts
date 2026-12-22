@@ -14,11 +14,12 @@ import type { TaxSettingsView } from '../../api/models';
 import { TaxService } from '../../api/tax.service';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
-import { formatDateTime, formatMoney } from '../../core/format/format';
-import { ApiError } from '../../core/http/api-error';
+import { formatDateTime, formatMoney, isoDay } from '../../core/format/format';
+import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { saveFile } from '../../shared/ui/export-button';
+import { LeftOutNote, STALE_RATE, StaleNote, WriteError } from '../../shared/ui/figure-notes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { NoBook, bookState } from '../../shared/ui/no-book';
@@ -30,6 +31,7 @@ import { currencyChoices } from './currencies';
 import { InsightsNav } from './insights-nav';
 import { isReadOnly } from '../../shared/ui/portfolio-picker';
 import { LotPicks } from './lot-picks';
+import { TaxSettingsReadOnly } from './tax-settings-view';
 import { TaxYearCard } from './tax-year-card';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -57,15 +59,14 @@ export const LOT_METHODS: readonly SegmentOption<LotMethod>[] = [
   { value: 'specific', label: msg('Specific lots') },
 ];
 
-/** `YYYY-MM-DD` of a date in the browser's time zone. */
+/** `YYYY-MM-DD` of a date in the person's time zone. */
 export function localDay(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return isoDay(d);
 }
 
 /** The last few tax years, this one first. */
 export function taxYears(now = new Date(), count = 6): number[] {
-  const year = now.getFullYear();
+  const year = Number(isoDay(now).slice(0, 4));
   return Array.from({ length: count }, (_, i) => year - i);
 }
 
@@ -92,9 +93,13 @@ const CURRENCY = /^[A-Z]{3}$/;
     Segmented,
     PermissionNote,
     LotPicks,
+    TaxSettingsReadOnly,
     TaxYearCard,
     LoadingState,
     ErrorState,
+    LeftOutNote,
+    StaleNote,
+    WriteError,
   ],
   template: `
     <app-page-header
@@ -110,10 +115,16 @@ const CURRENCY = /^[A-Z]{3}$/;
 
     @if (book() === 'none') {
       <app-no-book
+        importCsv
         [message]="'Tax settings and yearly files show here once you have a portfolio.' | t"
       />
     } @else {
-      <app-tax-year-card class="year-card" [portfolio]="portfolioId()" [paper]="paper()" />
+      <app-tax-year-card
+        class="year-card"
+        [portfolio]="portfolioId()"
+        [paper]="paper()"
+        [version]="version()"
+      />
       <div class="cols">
         <section *appSection class="page-section" aria-labelledby="tax-settings-title">
           <div class="section-head">
@@ -128,6 +139,8 @@ const CURRENCY = /^[A-Z]{3}$/;
               />
             } @else if (!settings.hasValue()) {
               <app-loading-state [label]="'Loading the tax settings' | t" [rows]="4" />
+            } @else if (!canManage()) {
+              <app-tax-settings-view [settings]="settings.value()" />
             } @else {
               <form class="form-grid" (submit)="$event.preventDefault(); save()" novalidate>
                 @if (locked()) {
@@ -298,6 +311,7 @@ const CURRENCY = /^[A-Z]{3}$/;
                     }}</span>
                   }
                 </div>
+                <app-write-error [message]="failed()" />
               </form>
             }
           </div>
@@ -352,7 +366,15 @@ const CURRENCY = /^[A-Z]{3}$/;
                 {{ downloading() === 'dividends' ? ('Preparing file' | t) : ('Dividends CSV' | t) }}
               </button>
             </div>
-            @if (dividends.hasValue() && dividends.value().jurisdiction === 'cy') {
+            @if (dividends.error(); as err) {
+              <app-error-state
+                [title]="'Could not load the dividends of this year' | t"
+                [error]="err"
+                (retry)="dividends.reload()"
+              />
+            } @else if (dividends.isLoading() && !dividends.hasValue()) {
+              <app-loading-state [label]="'Loading the dividends' | t" [rows]="1" />
+            } @else if (dividends.hasValue() && dividends.value().jurisdiction === 'cy') {
               @let d = dividends.value();
               <dl class="dividends" [attr.aria-label]="'Dividends in {year}' | t: { year: d.year }">
                 <div>
@@ -374,6 +396,12 @@ const CURRENCY = /^[A-Z]{3}$/;
                 <p class="hint">
                   {{ 'Non-domiciled: no Special Defence Contribution on dividends.' | t }}
                 </p>
+              }
+              @if (d.unconverted > 0) {
+                <app-left-out-note [text]="leftOut(d.unconverted)" />
+              }
+              @if (d.fx_stale_day; as old) {
+                <app-stale-note [day]="old" [text]="staleRate | t" />
               }
             }
             <p class="hint">
@@ -432,7 +460,11 @@ const CURRENCY = /^[A-Z]{3}$/;
             </h2>
           </div>
           <div class="section-body">
-            <app-lot-picks [portfolioId]="portfolioId()" [canManage]="canManage()" />
+            <app-lot-picks
+              [portfolioId]="portfolioId()"
+              [canManage]="canManage()"
+              (saved)="refresh()"
+            />
           </div>
         </section>
       }
@@ -545,6 +577,13 @@ export class TaxPage {
   );
   protected readonly baseError = signal<string | null>(null);
   protected readonly busy = signal(false);
+  /** Why the last save failed, shown under the button (REQ-BOOKS-ST-5). */
+  protected readonly failed = linkedSignal<string | null, string | null>({
+    source: () => this.portfolioId(),
+    computation: () => null,
+  });
+  /** Grows with each saved change, so the estimate and the dividends are read again. */
+  protected readonly version = signal(0);
   protected readonly dirty = computed(() => {
     const s = this.loaded();
     if (!s) return false;
@@ -562,14 +601,19 @@ export class TaxPage {
   protected readonly domiciles = DOMICILES;
   protected readonly years = taxYears();
   protected readonly year = signal(this.years[0]);
-  /** The year's dividends with the Cyprus defence contribution, read again on every change. */
+  /** The year's dividends with the Cyprus defence contribution, read again after each save. */
   protected readonly dividends = resource({
     params: () =>
       this.book() === 'ready' && this.loaded()
-        ? { portfolio: this.portfolioId(), year: this.year(), at: this.loaded()?.updated_at }
+        ? { portfolio: this.portfolioId(), year: this.year(), v: this.version() }
         : undefined,
     loader: ({ params }) => this.tax.dividendYear(params.year),
   });
+  protected readonly staleRate = STALE_RATE;
+  protected readonly leftOut = (n: number) =>
+    n === 1
+      ? t('1 dividend is left out: no exchange rate converts it.')
+      : t('{n} dividends are left out: no exchange rate converts them.', { n });
   protected readonly money = (n: number, currency: string) => formatMoney(n, { currency });
   protected readonly pct = (n: number) => `${Math.round(n * 1000) / 10}%`;
   protected readonly downloading = signal<TaxFile | null>(null);
@@ -604,6 +648,7 @@ export class TaxPage {
       });
       if (!ok) return;
     }
+    this.failed.set(null);
     this.busy.set(true);
     try {
       await this.tax.updateSettings({
@@ -615,11 +660,19 @@ export class TaxPage {
       });
       this.toasts.success(t('Saved the tax settings.'));
       this.settings.reload();
-    } catch {
-      // The error interceptor already showed the API's message.
+      this.refresh();
+      // The header, the picker and every page show money in the new currency.
+      if (before && base !== before) await this.ctx.load(true);
+    } catch (err) {
+      this.failed.set(errorMessage(err));
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /** Read every figure the settings or the picks feed again (REQ-BOOKS-ST-4). */
+  protected refresh(): void {
+    this.version.update((v) => v + 1);
   }
 
   protected download(kind: 'gains' | 'dividends'): Promise<void> {
@@ -642,7 +695,8 @@ export class TaxPage {
     try {
       saveFile(this.doc, { blob: await fetch(), filename });
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : t('The file could not be made.');
+      const message =
+        err instanceof ApiError ? err.message : t('The file could not be made. Try again.');
       this.toasts.error(message, t('Download failed'));
     } finally {
       this.downloading.set(null);

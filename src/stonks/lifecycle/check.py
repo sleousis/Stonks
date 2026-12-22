@@ -27,6 +27,7 @@ from typing import Any
 import numpy as np
 from scipy.stats import norm
 
+from stonks.core.progress import counted
 from stonks.lifecycle.settings import SwapPolicy
 from stonks.production.pnl import PnlRow, daily_pnl
 from stonks.production.version_books import version_book_curve
@@ -120,7 +121,7 @@ def evaluate_swap(
             passed=len(candidate_rows) >= policy.min_days,
             value=float(len(candidate_rows)),
             limit=float(policy.min_days),
-            detail=f"{len(candidate_rows)} test book day(s), need >= {policy.min_days}",
+            detail=f"{counted(len(candidate_rows), 'test book day')}, need >= {policy.min_days}",
         ),
         SwapCheck(
             name="max_drawdown",
@@ -181,7 +182,7 @@ def _vs_live_check(
             passed=False,
             value=None,
             limit=limit,
-            detail=f"{len(gaps)} paired day(s) with the test book of the live v{live_version}",
+            detail=f"{counted(len(gaps), 'paired day')} with the test book of v{live_version}",
         )
         return check, None
     test = hac_mean_test(np.asarray(gaps))

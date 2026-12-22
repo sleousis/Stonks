@@ -5,6 +5,7 @@
  * CONSOLE-CORE keeps the chat's own rows in `chat/copy.ts`.
  */
 import { msg, t } from '../../../core/i18n/translate';
+import { personZone, wordsLocale } from '../../../core/format/format';
 
 const EN = {
   'C-NOTICE-1': msg(
@@ -86,6 +87,7 @@ const EN = {
   'C-MEM-1-BUTTON': msg('Summarize and continue'),
 
   'C-OFF-1': msg('Offline. You can read chats; new messages wait for the connection.'),
+  'C-OFF-READ': msg('Offline. This works again when the connection returns.'),
   'C-STATE-1': msg('Assistant not set up. Set the model address in Settings, then reload.'),
   'C-STATE-2': msg('Assistant not set up. Ask your admin.'),
   'C-ERR-9': msg('Sign in again. Your message is kept.'),
@@ -157,8 +159,8 @@ export const COPY: typeof EN = new Proxy(EN, {
 
 export type CopyId = keyof typeof COPY;
 
-/** 18:42 in the person's zone (default Europe/Berlin). */
-export function hhmm(epochMs: number, timeZone = 'Europe/Berlin', locale = 'en-GB'): string {
+/** 18:42 in the person's zone. */
+export function hhmm(epochMs: number, timeZone = personZone(), locale = wordsLocale()): string {
   try {
     return new Intl.DateTimeFormat(locale, {
       hour: '2-digit',

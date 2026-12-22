@@ -109,12 +109,12 @@ function groupLabel(id: string): string {
                 (click)="pick.emit(r.index)"
               >
                 @if (r.row.item; as m) {
-                  <span class="name">{{ m.kind === 'ticker' ? m.id : m.label }}</span>
+                  <span class="name">{{ title(m) }}</span>
                   <span class="about">
                     @if (m.kind === 'portfolio') {
                       <app-mode-stamp [live]="isLive(m)" />
                     }
-                    {{ m.kind === 'ticker' ? m.label : m.id }}
+                    {{ about(m) }}
                   </span>
                 } @else {
                   <span class="name more">{{ moreText(r.row.moreOf!) }}</span>
@@ -179,6 +179,16 @@ export class MentionPicker {
   );
 
   /** PAPER unless the console knows the portfolio trades real money. */
+  protected title(m: MentionItem): string {
+    return m.kind === 'ticker' ? m.id : m.label;
+  }
+
+  /** A ticker's company, or the id a person chose. Other ids are the system's own. */
+  protected about(m: MentionItem): string {
+    if (m.kind === 'ticker') return m.label;
+    return m.kind === 'universe' || m.kind === 'factor' ? m.id : '';
+  }
+
   protected isLive(m: MentionItem): boolean {
     return this.liveIds().has(m.id);
   }

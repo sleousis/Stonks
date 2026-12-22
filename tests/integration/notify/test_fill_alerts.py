@@ -100,7 +100,7 @@ def test_a_live_fill_notifies_the_owner_once_per_order(state, users, book, monke
     # No amounts or prices leave the server.
     assert "100" not in first["body"] and "10 " not in first["body"]
     assert first["portfolio_id"] == book.id
-    assert first["deep_link"] == "/orders"
+    assert first["deep_link"] == "/orders/o1"
 
 
 def test_a_paper_fill_sends_nothing(state, users, book):

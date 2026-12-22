@@ -39,6 +39,8 @@ The actions call the same services as the CLI:
   or ``eod``) of every portfolio listed on an IB Gateway (roadmap 19.5);
 - ``live_stops``: protective stops for the entries the opening auction
   filled, at every live book that turns them on (roadmap 19.10);
+- ``stop_watch``: an alert for a filled real-money entry that still has no
+  confirmed stop after an hour (REQ-EXEC-DOWN-4, state DB only);
 - ``live_margin``: the margin cushion of every margin account listed on
   an IB Gateway, with an alert when it is thin (roadmap 19.13);
 - ``algo_slices``: sends the due child slices of the parent orders Stonks
@@ -950,6 +952,37 @@ def live_stops_action(ctx: RunContext) -> JobOutcome:
     errors = {pid: r["error"] for pid, r in result.items() if "error" in r}
     detail = {"books": result, "errors": errors}
     return JobOutcome("failed" if errors else "succeeded", detail)
+
+
+@register_action("stop_watch")
+def stop_watch_action(ctx: RunContext) -> JobOutcome:
+    """Alert the owner of a filled real-money entry that still has no stop
+    the broker confirmed (REQ-EXEC-DOWN-4). Reads the state store only.
+    Skips while no portfolio trades real money."""
+    from stonks.production.live.real_money import real_money_portfolios
+    from stonks.production.live.unprotected import alert_missing_stops
+    from stonks.store.state import SqliteState
+
+    state = SqliteState(ctx.settings.state.path)
+    try:
+        books = real_money_portfolios(state, ctx.settings)
+        if not books:
+            return JobOutcome("skipped", {"reason": "no_real_money"})
+        result = alert_missing_stops(
+            state,
+            ctx.settings.production.risk,
+            books,
+            now=ctx.now,
+            settings=ctx.settings.production.live.stop_alert,
+        )
+    finally:
+        state.close()
+    detail = {
+        "portfolios": result.portfolios,
+        "late": len(result.late),
+        "unread": list(result.failed),
+    }
+    return JobOutcome("failed" if result.failed else "succeeded", detail)
 
 
 def _open_lake_for_reading(ctx: RunContext) -> Any:

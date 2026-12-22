@@ -43,7 +43,7 @@
   grid-column: 2;
   grid-row: 1;
   position: relative;
-  z-index: 1;
+  z-index: var(--z-raised);
   // The bottom band is where the rising line runs.
   padding: var(--space-7) 0 var(--flow-band);
 
@@ -55,7 +55,7 @@
 .thesis {
   max-width: 18ch;
   margin: 0;
-  font-size: clamp(2.25rem, 1.1rem + 3.6vw, 4rem);
+  font-size: var(--text-display);
   font-weight: var(--weight-bold);
   line-height: 0.98;
   letter-spacing: var(--tracking-figure);
@@ -88,7 +88,7 @@
   grid-column: 2;
   grid-row: 2;
   position: relative;
-  z-index: 1;
+  z-index: var(--z-raised);
   margin-bottom: var(--space-7);
   border: 1px solid var(--rule-strong);
   border-radius: var(--r-sheet);

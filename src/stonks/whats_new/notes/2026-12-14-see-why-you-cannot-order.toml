@@ -1,0 +1,10 @@
+kind = "better"
+link = "/orders"
+
+[title]
+en = "See why you cannot place an order"
+el = "Δείτε γιατί δεν μπορείτε να δώσετε εντολή"
+
+[body]
+en = "When trading is stopped for a portfolio, your order pages now say so at the top, with the reason, since when and who stopped it. Buttons that cannot work until you resume are turned off and tell you why."
+el = "Όταν οι συναλλαγές έχουν σταματήσει για ένα χαρτοφυλάκιο, οι σελίδες εντολών το λένε πλέον στην κορυφή, με την αιτία, από πότε και ποιος τις σταμάτησε. Τα κουμπιά που δεν μπορούν να λειτουργήσουν μέχρι να συνεχίσετε είναι ανενεργά και σας λένε το γιατί."

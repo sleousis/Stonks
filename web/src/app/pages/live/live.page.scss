@@ -308,19 +308,3 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-
-// The raw stream error, sent to admins only.
-.raw-error {
-  color: var(--muted);
-  font-size: var(--text-sm);
-
-  summary {
-    min-height: var(--touch-min);
-    align-content: center;
-    cursor: pointer;
-  }
-
-  code {
-    overflow-wrap: anywhere;
-  }
-}
