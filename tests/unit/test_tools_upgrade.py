@@ -5,6 +5,8 @@ stands in for every command: nothing here runs git, uv or a server."""
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -17,6 +19,7 @@ from tools.upgrade import (
     Result,
     Upgrade,
     UpgradeConfig,
+    default_upgrades_dir,
     main,
 )
 
@@ -183,6 +186,46 @@ def test_a_checkout_on_no_tag_goes_back_to_its_commit():
     report = _upgrade(host).run()
     assert report.previous == "abc123"
     assert any(c.endswith("checkout --quiet abc123") for c in host.commands)
+
+
+def test_the_extras_the_install_uses_are_kept_on_the_way_there_and_back():
+    """A plain ``uv sync`` removes an extra nobody names, and an off-site
+    copy over SFTP would stop after the upgrade."""
+    host = FakeHost(health=[False, True])
+    _upgrade(host, extras=["sftp", "chronos"]).run()
+    syncs = [c for c in host.commands if c.startswith("uv sync")]
+    assert syncs == ["uv sync --frozen --extra sftp --extra chronos"] * 2
+
+
+def test_the_backup_folder_is_read_in_a_child_process():
+    asked: list[Sequence[str]] = []
+
+    def run(cmd: Sequence[str]) -> Result:
+        asked.append(cmd)
+        return Result(0, "a log line\nbackup-root=D:/backups\n")
+
+    assert default_upgrades_dir(run) == Path("D:/backups/upgrades")
+    assert list(asked[0][:3]) == ["uv", "run", "python"]
+    assert default_upgrades_dir(lambda cmd: Result(1, "no settings")) is None
+    assert default_upgrades_dir(lambda cmd: Result(0, "nothing useful")) is None
+
+
+def test_the_upgrade_loads_no_package_it_is_about_to_replace():
+    """Windows locks a loaded compiled module, so ``uv sync`` could not
+    replace it. The tool itself stays on the standard library."""
+    code = (
+        "import sys, tools.upgrade;"
+        "print([m for m in ('stonks', 'pydantic_core', 'duckdb', 'numpy') if m in sys.modules])"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=Path(__file__).parents[2],
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    assert out.stdout.strip() == "[]"
 
 
 def test_main_needs_a_target(capsys):
