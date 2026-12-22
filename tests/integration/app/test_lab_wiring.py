@@ -92,6 +92,10 @@ def test_registered_artifact_carries_lab_provenance(services, settings):
     assert meta["hypothesis"] == H1
     assert meta["n_trials_total"] == view.n_trials_class
     assert meta["class_path"].endswith(":Momentum")  # registry keys survive
+    # REQ-LEAD-LIB-8: the validation test's daily returns, one per day
+    returns = meta["test_returns"]
+    assert returns["days"] and len(returns["days"]) == len(returns["returns"])
+    assert returns["days"] == sorted(set(returns["days"]))
 
 
 def test_register_if_passes_never_registers_a_failed_run(services, monkeypatch):

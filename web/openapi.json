@@ -23762,6 +23762,16 @@
       },
       "LeaderboardRow": {
         "properties": {
+          "almost_same_as": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyTwin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "book_trades": {
             "title": "Book Trades",
             "type": "integer"
@@ -23889,6 +23899,16 @@
             ],
             "title": "Sort",
             "type": "string"
+          },
+          "track_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrackRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -50969,6 +50989,55 @@
         "title": "StrategySummary",
         "type": "object"
       },
+      "StrategyTwin": {
+        "description": "The entry a strategy folds under, and why.",
+        "properties": {
+          "correlation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The correlation of their daily test returns, when it counted.",
+            "title": "Correlation"
+          },
+          "reason": {
+            "description": "same_rules: the same rules. correlated: daily test returns moved together.",
+            "enum": [
+              "same_rules",
+              "correlated"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "shared_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Test days both have, when the correlation counted.",
+            "title": "Shared Days"
+          },
+          "strategy_id": {
+            "description": "The strategy this one is almost the same as.",
+            "title": "Strategy Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "strategy_id",
+          "reason"
+        ],
+        "title": "StrategyTwin",
+        "type": "object"
+      },
       "StreamHealthView": {
         "properties": {
           "backfills_failed": {
@@ -56161,6 +56230,46 @@
           "durationMs"
         ],
         "title": "TraceStepView",
+        "type": "object"
+      },
+      "TrackRecord": {
+        "description": "Strategies that finished their paper period, and how many held up.",
+        "properties": {
+          "finished": {
+            "description": "Strategies of every status that finished their paper period.",
+            "title": "Finished",
+            "type": "integer"
+          },
+          "held_up": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many of them did as well as their test suggested. Null below min_shown finished.",
+            "title": "Held Up"
+          },
+          "min_shown": {
+            "default": 10,
+            "description": "Finished paper periods needed before a share is shown.",
+            "title": "Min Shown",
+            "type": "integer"
+          },
+          "shown": {
+            "description": "True from min_shown finished paper periods.",
+            "title": "Shown",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "finished",
+          "held_up",
+          "shown"
+        ],
+        "title": "TrackRecord",
         "type": "object"
       },
       "TradableScopeSettings": {

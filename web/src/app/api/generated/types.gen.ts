@@ -12760,6 +12760,7 @@ export type LatencyView = {
  * LeaderboardRow
  */
 export type LeaderboardRow = {
+    almost_same_as?: StrategyTwin | null;
     /**
      * Book Trades
      */
@@ -12830,6 +12831,7 @@ export type LeaderboardView = {
      * Sort
      */
     sort: 'verdict' | 'sharpe' | 'return' | 'drawdown' | 'trades';
+    track_record?: TrackRecord | null;
 };
 
 /**
@@ -27884,6 +27886,38 @@ export type StrategySummary = {
 };
 
 /**
+ * StrategyTwin
+ *
+ * The entry a strategy folds under, and why.
+ */
+export type StrategyTwin = {
+    /**
+     * Correlation
+     *
+     * The correlation of their daily test returns, when it counted.
+     */
+    correlation?: number | null;
+    /**
+     * Reason
+     *
+     * same_rules: the same rules. correlated: daily test returns moved together.
+     */
+    reason: 'same_rules' | 'correlated';
+    /**
+     * Shared Days
+     *
+     * Test days both have, when the correlation counted.
+     */
+    shared_days?: number | null;
+    /**
+     * Strategy Id
+     *
+     * The strategy this one is almost the same as.
+     */
+    strategy_id: string;
+};
+
+/**
  * StreamHealthView
  */
 export type StreamHealthView = {
@@ -30721,6 +30755,38 @@ export type TraceStepView = {
      * Tool
      */
     tool: string;
+};
+
+/**
+ * TrackRecord
+ *
+ * Strategies that finished their paper period, and how many held up.
+ */
+export type TrackRecord = {
+    /**
+     * Finished
+     *
+     * Strategies of every status that finished their paper period.
+     */
+    finished: number;
+    /**
+     * Held Up
+     *
+     * How many of them did as well as their test suggested. Null below min_shown finished.
+     */
+    held_up: number | null;
+    /**
+     * Min Shown
+     *
+     * Finished paper periods needed before a share is shown.
+     */
+    min_shown?: number;
+    /**
+     * Shown
+     *
+     * True from min_shown finished paper periods.
+     */
+    shown: boolean;
 };
 
 /**
