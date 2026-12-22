@@ -19,12 +19,12 @@ describe('PrivacyService', () => {
   it('hides money amounts but keeps percentages', () => {
     const svc = TestBed.inject(PrivacyService);
     expect(svc.hidden()).toBe(false);
-    expect(formatMoney(1234.5)).not.toBe(MONEY_MASK);
+    expect(formatMoney(1234.5, { currency: 'USD' })).not.toBe(MONEY_MASK);
     svc.toggle();
     expect(svc.hidden()).toBe(true);
-    expect(formatMoney(1234.5)).toBe(MONEY_MASK);
-    expect(formatMoney(-3, { signed: true })).toBe(MONEY_MASK);
-    expect(formatMoney(null)).toBe('–');
+    expect(formatMoney(1234.5, { currency: 'USD' })).toBe(MONEY_MASK);
+    expect(formatMoney(-3, { currency: 'USD', signed: true })).toBe(MONEY_MASK);
+    expect(formatMoney(null, { currency: 'USD' })).toBe('–');
     expect(formatPercent(0.0123)).toContain('1.23');
     expect(document.documentElement.dataset['privacy']).toBe('on');
   });
@@ -96,6 +96,6 @@ describe('PrivacyService', () => {
     TestBed.resetTestingModule();
     expect(moneyHidden()).toBe(false);
     expect(document.documentElement.dataset['privacy']).toBeUndefined();
-    expect(formatMoney(1234.5)).not.toBe(MONEY_MASK);
+    expect(formatMoney(1234.5, { currency: 'USD' })).not.toBe(MONEY_MASK);
   });
 });

@@ -16,6 +16,7 @@ import type { TicketLine } from '../../core/confirm/confirm.service';
 import { errorMessage } from '../../core/http/api-error';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { ModeStamp } from './mode-stamp';
 import { Sheet, TypedConfirm, typedMatches } from './sheet';
 import { StatusPill } from './status-pill';
@@ -191,7 +192,7 @@ const CHECK_LABEL: Record<string, string> = {
                             [label]="spoken(c.passed)"
                           />
                           @if (c.portfolio_id) {
-                            <span class="muted">{{ c.portfolio_id }}</span>
+                            <span class="muted">{{ portfolios.nameOf(c.portfolio_id) }}</span>
                           }
                           <span class="check-detail">{{ c.detail }}</span>
                         </li>
@@ -341,6 +342,7 @@ const CHECK_LABEL: Record<string, string> = {
 })
 export class ResumeSheet {
   private readonly session = inject(SessionService);
+  protected readonly portfolios = inject(PortfolioContextService);
   /** Offer "See all halts" (the red bar's ticket; the halts page has no need). */
   readonly allHaltsLink = input(false);
 

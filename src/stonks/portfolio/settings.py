@@ -57,6 +57,12 @@ class ConstructionSettings(BaseModel):
     def is_single_winner(self) -> bool:
         return self.method == SINGLE_WINNER
 
+    def as_mapping(self) -> dict[str, Any]:
+        """The flat mapping :func:`stonks.accounts.book.merge_construction`
+        merges a portfolio's own settings into."""
+        flat = self.model_dump(exclude={"params"}) | self.params
+        return {k: v for k, v in flat.items() if v is not None}
+
     def build(self) -> PortfolioConstructor:
         params = dict(self.params)
         if self.is_single_winner:

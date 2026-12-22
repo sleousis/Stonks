@@ -40,7 +40,7 @@ A part turns red only when the app reports it **down**. Degraded, unknown and no
 Normal work never counts against a part:
 
 - A paused backfill, or one waiting for tomorrow's data allowance, is working.
-- A tick, ingest or broker check that has never run yet shows as not set up.
+- A trading run, data update or broker check that has never run yet shows as not set up.
 - Lateness counts trading days of the New York exchange calendar (`[status_board] calendar`), so weekends and exchange holidays are never late.
 - The broker counts as down only while the market is open. Its nightly and weekend resets show as degraded.
 - The vendor counts only connection, key and server failures. A delisted ticker or a used-up allowance is not an outage.
@@ -103,7 +103,7 @@ Every colour has a word and a glyph beside it. The page works at 360 px wide, wi
 
 **When it rebuilds.** `gatus.version` holds `v5.38.0+ui.<hash>`, a hash of the pinned versions and every staged file. Run `install.ps1` after changing anything in `deploy/status/web` or the console's fonts and icons: it rebuilds only when the hash changed. A change to `gatus.yaml` alone needs only `-ConfigOnly`.
 
-**Smoke test and rollback.** The new build is started on 127.0.0.1:8091 with a one-check config while the live page keeps serving. It must serve the page (also on `/endpoints/<key>`), its script, styles, fonts, licences and the API. Only then does it replace `gatus.exe`; the previous binary stays as `gatus.prev.exe`. If the test fails, the new build is deleted and the running page is left alone. To go back: `pwsh -File deploy\status\install.ps1 -Rollback`.
+**Smoke test and rollback.** The new build is started on 127.0.0.1:8091 with a one-check config while the running page keeps serving. It must serve the page (also on `/endpoints/<key>`), its script, styles, fonts, licences and the API. Only then does it replace `gatus.exe`; the previous binary stays as `gatus.prev.exe`. If the test fails, the new build is deleted and the running page is left alone. To go back: `pwsh -File deploy\status\install.ps1 -Rollback`.
 
 **Adding a part.** Add the check to `gatus.yaml` and an entry to `web/parts.json` (group, a one-line public description, `board: true` for checks that read the console's board, and `responseTime: true` only for checks that probe something directly). A unit test fails when the two disagree.
 

@@ -16,10 +16,10 @@ from stonks.app.backfill_job import (
 )
 from stonks.app.backfill_topup import (
     BACKFILL_TOPUP_JOB,
-    BackfillTopupRequest,
+    BackfillTopupStart,
     BackfillTopupView,
 )
-from stonks.app.ingest import INGEST_JOB, IngestRequest, IngestResultView, IngestRunView
+from stonks.app.ingest import INGEST_JOB, IngestResultView, IngestRunView, IngestStart
 from stonks.app.jobs import Job
 from stonks.app.pagination import Page
 from stonks.auth import Permission
@@ -55,11 +55,12 @@ def list_runs(
     dependencies=needs(Permission.OPERATIONS_RUN),
 )
 def start_ingest(
-    body: IngestRequest, services: ServicesDep, principal: PrincipalDep, response: Response
+    body: IngestStart, services: ServicesDep, principal: PrincipalDep, response: Response
 ) -> Job:
     """Queue an ingest run; poll ``/api/jobs/{id}`` or stream its events.
     At most ``[ingest.requests] max_tickers`` tickers, and no date in the
-    future (422 otherwise). Writes an ``ingest.start`` audit row."""
+    future (422 otherwise). Writes an ``ingest.start`` audit row with the
+    ``reason``, which a person has to give."""
     return accepted(services.ingest.submit_as(body, principal), response)
 
 
@@ -93,11 +94,12 @@ def get_ingest_result(
     dependencies=needs(Permission.OPERATIONS_RUN),
 )
 def start_backfill_topup(
-    body: BackfillTopupRequest, services: ServicesDep, principal: PrincipalDep, response: Response
+    body: BackfillTopupStart, services: ServicesDep, principal: PrincipalDep, response: Response
 ) -> Job:
     """Queue the backfill's daily top-up on the lake writer (the scheduler's
-    ``backfill_topup`` job); poll ``/api/jobs/{id}``."""
-    return accepted(services.backfill_topup.submit(body, owner_id=principal.user_id), response)
+    ``backfill_topup`` job); poll ``/api/jobs/{id}``. Audited with the
+    ``reason``, which a person has to give."""
+    return accepted(services.backfill_topup.submit_as(body, principal), response)
 
 
 @router.get(

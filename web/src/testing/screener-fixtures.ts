@@ -56,6 +56,7 @@ export const RESULT: ScreenResult = {
       name: 'Coca-Cola',
       sector: 'Consumer Staples',
       exchange: 'US',
+      currency: 'USD',
       values: { dividend_yield: 0.031, price: 62.5 },
     },
     {

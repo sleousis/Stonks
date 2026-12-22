@@ -36,6 +36,7 @@ from typing import Any, Literal
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.combos import ComboOrder
 from stonks.core.options import OptionContract, is_option_id, parse_contract_id
+from stonks.core.progress import counted
 from stonks.core.protocols import Broker
 from stonks.execution.brokers.base import QuoteSource
 from stonks.execution.brokers.capability_checks import OPTION_QUOTES, record_check
@@ -489,7 +490,7 @@ def _watch(run: _Run, pid: str, broker: Any) -> PortfolioOptionsRun:
             run,
             pid,
             "Short option expires today",
-            f"{len(found)} short option(s) expire today in or near the money. Close them or "
+            f"{counted(len(found), 'short option')} expiring today in or near the money. Close them or "
             "they may be assigned.",
             "watch",
             level="error",

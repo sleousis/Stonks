@@ -174,7 +174,7 @@ export function daySpine(
     .seg[data-kind='regular'] {
       top: 14px;
       height: 4px;
-      background: color-mix(in srgb, #3fd29a 70%, transparent);
+      background: color-mix(in srgb, var(--chrome-up) 70%, transparent);
     }
     .seg[data-kind='pre'],
     .seg[data-kind='post'] {
@@ -203,7 +203,7 @@ export function daySpine(
       left: 0;
       transform: translateX(-50%);
       color: var(--chrome-ink);
-      font-size: 10.5px;
+      font-size: var(--text-2xs);
     }
     .diamond {
       position: absolute;
@@ -219,7 +219,7 @@ export function daySpine(
       top: 21px;
       transform: translateX(-50%);
       color: var(--chrome-muted);
-      font-size: 10.5px;
+      font-size: var(--text-2xs);
       line-height: 1.2;
     }
     .label[data-kind='run'] {

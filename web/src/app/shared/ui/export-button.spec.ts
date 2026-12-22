@@ -99,7 +99,10 @@ describe('ExportButton', () => {
       statusText: 'Not Found',
     });
     await tick(5);
-    expect(error).toHaveBeenCalledWith('you have no portfolio yet', 'Download failed');
+    expect(error).toHaveBeenCalledWith(
+      'You have no portfolio yet. Reload the page to see what is there now.',
+      'Download failed',
+    );
     expect(clicked).toEqual([]);
   });
 

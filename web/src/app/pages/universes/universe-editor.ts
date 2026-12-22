@@ -144,6 +144,7 @@ export class UniverseEditor {
   protected readonly exchangeLabel = (e: { exchange: string; instruments: number }) => {
     const name = exchangeName(e.exchange);
     const label = name === e.exchange ? name : `${name} (${e.exchange})`;
+    if (e.instruments === 1) return t('{exchange}: 1 instrument', { exchange: label });
     return t('{exchange}: {n} instruments', {
       exchange: label,
       n: formatNumber(e.instruments, { digits: 0 }),

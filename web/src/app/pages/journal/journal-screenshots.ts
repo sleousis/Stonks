@@ -11,11 +11,14 @@ import {
 
 import { JournalService } from '../../api/journal.service';
 import { SessionService } from '../../core/auth/session.service';
+import { errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { WriteError } from '../../shared/ui/figure-notes';
 import { PermissionNote } from '../../shared/ui/permission-note';
+import { ErrorState, LoadingState } from '../../shared/ui/states';
 
 export const MAX_SHOTS = 3;
 export const MAX_SHOT_BYTES = 5 * 1024 * 1024;
@@ -45,7 +48,7 @@ export async function toBase64(file: Blob): Promise<string> {
 @Component({
   selector: 'app-journal-screenshots',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PermissionNote, TranslatePipe],
+  imports: [PermissionNote, TranslatePipe, ErrorState, LoadingState, WriteError],
   template: `
     <section class="panel" aria-labelledby="shots-title">
       <div class="panel-head">
@@ -53,7 +56,15 @@ export async function toBase64(file: Blob): Promise<string> {
         <span class="muted">{{ '{count} of {max}' | t: { count: count(), max: max } }}</span>
       </div>
       <div class="panel-body">
-        @if (urls().length > 0) {
+        @if (shots.error(); as err) {
+          <app-error-state
+            [title]="'Could not load the screenshots' | t"
+            [error]="err"
+            (retry)="shots.reload()"
+          />
+        } @else if (!shots.hasValue()) {
+          <app-loading-state [label]="'Loading the screenshots' | t" [rows]="1" />
+        } @else if (urls().length > 0) {
           <ul class="shots">
             @for (s of urls(); track s.id) {
               <li>
@@ -74,7 +85,8 @@ export async function toBase64(file: Blob): Promise<string> {
         } @else {
           <p class="muted">{{ 'No screenshots yet.' | t }}</p>
         }
-        @if (canWrite() && count() < max) {
+        <app-write-error [message]="failed()" />
+        @if (canWrite() && shots.hasValue() && count() < max) {
           <label class="btn add">
             {{ 'Add a screenshot' | t }}
             <input
@@ -127,6 +139,8 @@ export class JournalScreenshots {
   protected readonly max = MAX_SHOTS;
   protected readonly canWrite = computed(() => this.session.can('portfolio.manage'));
   protected readonly busy = signal(false);
+  /** Why the last change failed (REQ-BOOKS-ST-5). */
+  protected readonly failed = signal<string | null>(null);
   private made: string[] = [];
 
   constructor() {
@@ -154,32 +168,36 @@ export class JournalScreenshots {
     const file = target.files?.[0];
     target.value = '';
     if (!file) return;
+    this.failed.set(null);
     if (file.size > MAX_SHOT_BYTES) {
-      this.toasts.error(t('A screenshot is at most 5 MB.'), t('Not added'));
+      this.failed.set(t('A screenshot is at most 5 MB.'));
       return;
     }
     if (!(await isPngOrJpeg(file))) {
-      this.toasts.error(t('Pick a PNG or JPEG image.'), t('Not added'));
+      this.failed.set(t('Pick a PNG or JPEG image.'));
       return;
     }
     this.busy.set(true);
     try {
       await this.journal.addImage(this.tradeId(), await toBase64(file));
+      this.toasts.success(t('Added the screenshot.'));
       this.shots.reload();
-    } catch {
-      // The error interceptor already showed the API's message.
+    } catch (err) {
+      this.failed.set(errorMessage(err));
     } finally {
       this.busy.set(false);
     }
   }
 
   protected async remove(id: string): Promise<void> {
+    this.failed.set(null);
     this.busy.set(true);
     try {
       await this.journal.deleteImage(id);
+      this.toasts.success(t('Removed the screenshot.'));
       this.shots.reload();
-    } catch {
-      // shown by the interceptor
+    } catch (err) {
+      this.failed.set(errorMessage(err));
     } finally {
       this.busy.set(false);
     }

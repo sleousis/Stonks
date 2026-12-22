@@ -428,3 +428,22 @@ def test_a_working_order_at_a_real_broker_is_not_sent_again_on_the_next_bar(
     process.run()
     buys = state.sql("SELECT quantity FROM orders WHERE ticker = 'AAA.US' AND side = 'buy'")
     assert len(buys) == 1, "one buy works until it fills; the next bars add nothing"
+
+
+def test_a_strategy_moved_back_on_trial_opens_nothing_in_a_paper_book(
+    lake, state, recording, monkeypatch
+) -> None:
+    """REQ-EXEC-X-11: the engine holds the same orders the daily tick holds."""
+    from stonks.production import demotions
+
+    asked: list[str] = []
+
+    def demoted(_state, portfolio_id: str) -> set[str]:
+        asked.append(portfolio_id)
+        return {"0"}
+
+    monkeypatch.setattr(demotions, "demoted_in_portfolio", demoted)
+    stats = replay_process(lake, state, recording, [book(PF)]).run()
+    assert set(asked) == {PF}
+    assert stats.orders_halted > 0
+    assert sent_ids(state) == []

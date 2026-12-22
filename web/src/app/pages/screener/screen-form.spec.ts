@@ -126,7 +126,7 @@ describe('screen form', () => {
 
   it('formats each unit, money in the row currency', () => {
     expect(formatMetric(0.1234, 'percent')).toBe('12.3%');
-    expect(formatMetric(2_500_000_000, 'money')).toBe('$2.5B');
+    expect(formatMetric(2_500_000_000, 'money')).toBe('2.5B');
     expect(formatMetric(187.6, 'money', 'USD')).toBe('$187.60');
     expect(formatMetric(62.5, 'money', 'EUR')).toBe('€62.50');
     expect(formatMetric(14.567, 'ratio')).toBe('14.57');

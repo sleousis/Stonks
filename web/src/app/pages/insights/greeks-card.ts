@@ -9,10 +9,11 @@ import {
 
 import type { PortfolioGreeksView, UnderlyingGreeksView } from '../../api/models';
 import { RiskService } from '../../api/risk.service';
-import { formatDate, formatMoney, formatNumber } from '../../core/format/format';
+import { formatDate, formatMoney, formatNumber, formatQuantity } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { LeftOutNote } from '../../shared/ui/figure-notes';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 
 /** The four summed figures, each with what it means in one plain sentence. */
@@ -52,7 +53,7 @@ const FIGURES: readonly {
 @Component({
   selector: 'app-greeks-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, DataTable, ErrorState, LoadingState],
+  imports: [TranslatePipe, DataTable, ErrorState, LoadingState, LeftOutNote],
   template: `
     <section class="page-section" aria-labelledby="greeks-title">
       <header class="section-head">
@@ -85,12 +86,7 @@ const FIGURES: readonly {
               }
             </dl>
             @if (g.unknown.length) {
-              <p class="callout warning" data-tone="warn" role="note">
-                {{
-                  'Left out, because there is no price, quote or exchange rate: {names}.'
-                    | t: { names: g.unknown.join(', ') }
-                }}
-              </p>
+              <app-left-out-note [text]="leftOut(g.unknown)" />
             }
             @if (g.by_underlying.length) {
               <app-data-table
@@ -154,6 +150,11 @@ export class GreeksCard {
   protected readonly figures = FIGURES;
   private readonly currency = () => this.view()?.base_currency;
   protected readonly money = (v: number) => formatMoney(v, { currency: this.currency() });
+  protected readonly leftOut = (names: readonly string[]) =>
+    t('{n} left out, because there is no price, quote or exchange rate: {names}.', {
+      n: names.length,
+      names: names.join(', '),
+    });
   protected readonly date = formatDate;
   protected readonly key = (r: UnderlyingGreeksView) => r.underlying;
 
@@ -180,7 +181,7 @@ export class GreeksCard {
       label: msg('Holdings'),
       value: (r) =>
         t('{shares} shares, {options} option positions', {
-          shares: formatNumber(r.shares),
+          shares: formatQuantity(r.shares),
           options: formatNumber(r.option_positions, { digits: 0 }),
         }),
     },

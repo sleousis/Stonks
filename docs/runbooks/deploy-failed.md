@@ -21,6 +21,7 @@ Open the failed run in **Actions > Deploy**.
 | Is a server configured? (gate job) | Manual run without the `DEPLOY_HOST` secret. A run after a release skips instead and stays green | Untouched |
 | Join the tailnet / Set up SSH / Copy deploy files | Access problem: expired OAuth client, wrong key, changed host key | Untouched |
 | Log the server in to GHCR | Image registry access | Untouched |
+| Deploy, with `refused: ... did not start` (exit 4) | Approved tickets are in their submit window, a trading run is due, the intraday engine runs, or the app did not answer. Run it again later, or with an override reason | Untouched, the old version runs |
 | Deploy | `deploy.sh` failed; read its log lines | Rolled back, or down (see the alert) |
 | Check the public health endpoint | Server runs, but reports another version or is unreachable from outside | Running |
 
@@ -56,6 +57,8 @@ ls -lt /srv/stonks/snapshots | head            # snapshots available
 ```
 
 Then, in order, stop at the first that works:
+
+`rollback.sh` refuses while a running app does not answer. Add `--override "the app hangs"` then.
 
 1. Free disk if full (`docker image prune -af --filter until=720h`, old snapshots), then `docker compose up -d`.
 2. Roll back with data: `./scripts/rollback.sh --with-data <last good tag>`.

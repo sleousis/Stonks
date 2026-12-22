@@ -26,8 +26,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from stonks.accounts.audit import AuditLog
+from stonks.accounts.timezones import user_zone_name
 from stonks.assistant.settings import AssistantEnvelope
 from stonks.assistant.store import WRITE_AUDIT_ACTION
+from stonks.core.zones import moment_text
 from stonks.logging import get_logger
 from stonks.production.halts import active_halts
 from stonks.store.state import SqliteState
@@ -122,8 +124,9 @@ def write_limiter(
         except Exception as exc:
             _log.error("assistant.write_check_failed", error=str(exc))
             return "Not run: the safety check failed, so nothing was changed."
+        at = moment_text(datetime.fromisoformat(until), user_zone_name(state, user_id))
         return (
-            f"Not run: {burst}. The assistant is frozen until {until}. The person can "
+            f"Not run: {burst}. The assistant is frozen until {at}. The person can "
             "unfreeze it in the web app."
         )
 
@@ -169,7 +172,7 @@ def gate_for(
         if frozen is not None:
             return Gate(True, False, frozen[0], f"frozen: {frozen[1]}")
         if kill_in_force(state, user_id, now):
-            return Gate(True, False, None, "the kill switch is on")
+            return Gate(True, False, None, "Stop trading is on")
     except Exception as exc:
         _log.error("assistant.gate_failed", user_id=user_id, error=str(exc))
         return Gate(True, False, None, "the safety check failed")

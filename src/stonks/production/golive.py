@@ -67,7 +67,7 @@ from __future__ import annotations
 import importlib
 import json
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -77,7 +77,7 @@ from pydantic import Field
 
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.config import GoLivePolicy
-from stonks.core.protocols import SurvivalReport
+from stonks.core.protocols import SurvivalReport, needed
 from stonks.production.ledger import ledger_filter
 from stonks.production.pnl import PnlRow, daily_pnl, load_pnl
 from stonks.production.tca import cost_comparison
@@ -419,6 +419,16 @@ def _min_days_check(
     )
 
 
+def required_paper_days(reports: Sequence[SurvivalReport], policy: GoLivePolicy) -> int:
+    """Trial days the gate asks of a strategy with these reports (the limit
+    of its ``min_days`` check). Before that its results say nothing."""
+    period = PaperPeriod(
+        strategy_id="", status="shadow", source="shadow", rows=[], trades=0, reports=list(reports)
+    )
+    check = _min_days_check(period, policy, incubation_policy(policy))
+    return int(check.limit or policy.min_days)
+
+
 def _max_drawdown_check(period: PaperPeriod, policy: GoLivePolicy) -> GoLiveCheck:
     dd = period.max_drawdown
     return GoLiveCheck(
@@ -469,9 +479,10 @@ def _min_trades_check(period: PaperPeriod, policy: GoLivePolicy) -> GoLiveCheck:
 
 
 def _survival_check(period: PaperPeriod, policy: GoLivePolicy) -> GoLiveCheck:
-    passed_n = sum(1 for r in period.reports if r.passed)
-    total_n = len(period.reports)
-    failed_ids = [_test_name(r.test_id) for r in period.reports if not r.passed]
+    reports = needed(period.reports)
+    passed_n = sum(1 for r in reports if r.passed)
+    total_n = len(reports)
+    failed_ids = [_test_name(r.test_id) for r in reports if not r.passed]
     if policy.require_all_survival_passed:
         ok = total_n > 0 and passed_n == total_n
         detail = (
@@ -747,6 +758,7 @@ _TEST_NAMES = {
     "pool_correlation": "Adds something new",
     "stress": "Rough conditions",
     "forecast_skill": "Beats simple forecasts",
+    "lookahead": "No peeking ahead",
 }
 
 

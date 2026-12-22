@@ -17,7 +17,7 @@ const ROWS: Row[] = [
 ];
 const COLUMNS: TableColumn<Row>[] = [
   { key: 'ticker', label: 'Ticker', mobile: 'title' },
-  { key: 'value', label: 'Value', format: 'money', tone: true },
+  { key: 'value', label: 'Value', format: 'money', currency: () => 'USD', tone: true },
 ];
 
 async function render(inputs: Record<string, unknown>) {
@@ -38,7 +38,7 @@ describe('DataTable', () => {
     const { el } = await render({});
     const cells = el.querySelectorAll('tbody tr:first-child td');
     // Every row is in US dollars: the header says so once, the cells drop it.
-    expect(cells[1].textContent?.trim()).toBe('2.00');
+    expect(cells[1].textContent?.trim()).toBe('+2.00');
     expect(cells[1].getAttribute('data-label')).toBe('Value (US$)');
     expect(el.querySelectorAll('thead th')[1].textContent).toContain('US$');
     expect(cells[1].classList).toContain('gain');
@@ -49,7 +49,7 @@ describe('DataTable', () => {
   it('marks long-text columns to wrap at a readable width', async () => {
     const columns: TableColumn<Row>[] = [
       { key: 'ticker', label: 'Ticker', wrap: true },
-      { key: 'value', label: 'Value', format: 'money' },
+      { key: 'value', label: 'Value', format: 'money', currency: () => 'USD' },
     ];
     const { el } = await render({ columns });
     const cells = el.querySelectorAll('tbody tr:first-child td');

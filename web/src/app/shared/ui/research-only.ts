@@ -6,6 +6,9 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 const WORDS = {
   research: msg('Research only, nothing trades.'),
   simulated: msg('Simulated research on past prices, nothing trades.'),
+  hypothetical: msg(
+    'Simulated research, nothing trades. These figures are hypothetical: they come from past prices with estimated costs and do not promise future returns.',
+  ),
 } as const;
 
 /**
@@ -14,7 +17,7 @@ const WORDS = {
  * Muted ink, never brass, and never a PAPER or LIVE stamp: no money moves.
  *
  *   <app-research-only />
- *   <app-research-only kind="simulated" />
+ *   <app-research-only kind="hypothetical" />
  */
 @Component({
   selector: 'app-research-only',
@@ -33,7 +36,11 @@ const WORDS = {
   `,
 })
 export class ResearchOnly {
-  /** `research` for tools, `simulated` for lab and backtest results. */
+  /**
+   * `research` for tools, `hypothetical` for backtest and lab results (they
+   * show returns, REQ-LAB-UI-5), `simulated` for results with no returns or
+   * costs, such as a signal check.
+   */
   readonly kind = input<keyof typeof WORDS>('research');
   protected readonly words = WORDS;
 }

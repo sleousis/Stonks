@@ -13,7 +13,7 @@ export const LIST_STYLES = `
   :host {
     position: absolute;
     inset: auto 0 calc(100% + var(--space-1)) 0;
-    z-index: 5;
+    z-index: var(--z-float);
     display: block;
   }
   .pop {
@@ -24,9 +24,7 @@ export const LIST_STYLES = `
     border: 1px solid var(--rule-control);
     border-radius: var(--r-sheet);
     background: var(--raise);
-    box-shadow:
-      0 1px 2px rgb(14 17 22 / 6%),
-      0 16px 40px -12px rgb(14 17 22 / 22%);
+    box-shadow: var(--shadow-overlay);
   }
   .group {
     margin: 0;

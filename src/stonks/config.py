@@ -23,7 +23,7 @@ from stonks.app.deploy_settings import DeploySettings
 from stonks.assistant.settings import AssistantConfig
 from stonks.backtest.costs import CostModelSettings
 from stonks.backtest.delisting import DelistingSettings
-from stonks.backtest.fills import ExecutionSettings
+from stonks.backtest.fill_settings import ExecutionSettings
 from stonks.breadth.settings import BreadthSettings
 from stonks.calendars.push.settings import CalendarPushSettings
 from stonks.core.types import AssetClass
@@ -41,9 +41,9 @@ from stonks.ingest.quality_config import (
 )
 from stonks.lab.governance import LabFairnessSettings, LabLimitSettings, LockboxSettings
 from stonks.lab.offload.settings import LabOffloadSettings
-from stonks.lab.parallel import ParallelSettings
-from stonks.lab.survival.walk_forward import WalkForwardConfig
+from stonks.lab.parallel_settings import ParallelSettings
 from stonks.lab.verify_settings import LabVerifySettings
+from stonks.lab.walk_forward_settings import WalkForwardConfig
 from stonks.lifecycle.settings import ModelLifecycleSettings
 from stonks.mcp.remote.settings import McpRemoteSettings
 from stonks.ops.config import BackupConfig, CrashWatchConfig, WakeConfig
@@ -373,6 +373,8 @@ class LoggingConfig(BaseModel):
     max_mb: int = Field(default=50, ge=1, le=1024)
     #: Files kept, the live one included.
     files: int = Field(default=10, ge=1, le=100)
+    #: No line in the file is older than this (REQ-QUAL-PRIV-5).
+    max_age_days: int = Field(default=90, ge=1, le=90)
 
 
 class RiskPolicy(BaseModel):
@@ -447,6 +449,10 @@ class HealthConfig(BaseModel):
     # probably slept.
     late_fire_minutes: int = Field(default=30, ge=1)
     late_fire_lookback_hours: int = Field(default=24, ge=1)
+    # REQ-QUAL-PORT-7: the machine should have a UPS the system can see. Off
+    # by default: a cloud server has its own. ``STONKS_EXPECT_POWER_BACKUP``
+    # turns it on for a home PC. Running on the battery always warns.
+    expect_power_backup: bool = False
     # REQ-QUAL-OBS-6: this many failed sign-ins in 24 hours is a warning.
     failed_signin_warn_per_day: int = Field(default=50, ge=1)
     # REQ-NOTIF-OPS-2: the report fails when a notification is due for longer
@@ -459,6 +465,9 @@ class HealthConfig(BaseModel):
     # REQ-DATA-FRESH-9: a scheduled data job whose last success is older than
     # this many whole days is a warning.
     max_data_job_age_days: int = Field(default=4, ge=0)
+    # REQ-OPS-ABS-4: the report asks again where the keys are kept when the
+    # last confirmation is older than this. Always a warning.
+    key_location_confirm_days: int = Field(default=365, ge=1)
 
 
 class ProductionConfig(BaseModel):
@@ -882,6 +891,10 @@ class LabSettings(BaseModel):
     #: Treat every preflight warning as an error (``--strict``, request
     #: ``strict_preflight``).
     strict_preflight: bool = False
+    #: Runs of one strategy class on one validation window before a run
+    #: warns that the window has become in-sample (REQ-LAB-DATA-13, P7).
+    #: 0 turns the warning off.
+    window_reuse_limit: int = Field(default=10, ge=0)
     #: ``[lab.offload]``: run heavy lab jobs in a separate worker process
     #: (roadmap 14.9). Env: ``STONKS_LAB_EXECUTOR``.
     offload: LabOffloadSettings = LabOffloadSettings()
@@ -1226,6 +1239,12 @@ def _overlay_env(data: dict) -> None:
     if log_file is not None and log_file.strip():
         # REQ-OPS-OBS-7: the local PC launchers point serve at app.log.
         data.setdefault("logging", {})["file"] = log_file.strip()
+
+    power_backup = os.environ.get("STONKS_EXPECT_POWER_BACKUP")
+    if power_backup is not None and power_backup.strip():
+        # REQ-QUAL-PORT-7: a home PC should have a UPS the system can see.
+        health = data.setdefault("production", {}).setdefault("health", {})
+        health["expect_power_backup"] = power_backup.strip()
 
     data_dir = os.environ.get("STONKS_DATA_DIR")
     if data_dir:

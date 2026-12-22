@@ -5,7 +5,8 @@ import type { EngineBookView } from '../../api/models';
 import { StreamService } from '../../api/stream.service';
 import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, formatPercent, formatTime } from '../../core/format/format';
-import { t } from '../../core/i18n/translate';
+import { QtyPipe } from '../../shared/format.pipes';
+import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -30,7 +31,7 @@ type LoadState = 'loading' | 'ready' | 'failed';
 @Component({
   selector: 'app-engine-books-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, RouterLink, ModeStamp, PermissionNote, Sheet, ErrorState],
+  imports: [QtyPipe, TranslatePipe, RouterLink, ModeStamp, PermissionNote, Sheet, ErrorState],
   template: `
     @if (state() === 'failed') {
       <section class="page-section" aria-labelledby="engine-books-title">
@@ -75,7 +76,7 @@ type LoadState = 'loading' | 'ready' | 'failed';
               <dl class="figures">
                 <div>
                   <dt>{{ 'Intraday P&L' | t }}</dt>
-                  <dd class="num">{{ money(b.pnl) }}</dd>
+                  <dd class="num">{{ money(b.pnl, b) }}</dd>
                 </div>
                 <div>
                   <dt>{{ 'Day return' | t }}</dt>
@@ -94,7 +95,7 @@ type LoadState = 'loading' | 'ready' | 'failed';
                   @for (o of b.open_orders; track o.client_id) {
                     <li>
                       <span class="side">{{ o.side }}</span>
-                      <span class="num">{{ o.quantity }}</span>
+                      <span class="num">{{ o.quantity | qty }}</span>
                       <span>{{ o.ticker }}</span>
                       <span class="muted">{{ o.status }}</span>
                     </li>
@@ -115,16 +116,12 @@ type LoadState = 'loading' | 'ready' | 'failed';
               <div class="actions">
                 @if (b.stopped) {
                   <a class="btn btn-compact" routerLink="/ops/halts">{{ 'Resume trading' | t }}</a>
-                } @else {
-                  <button
-                    type="button"
-                    class="btn btn-danger btn-compact"
-                    [disabled]="!canStop()"
-                    (click)="openStop(b)"
-                  >
+                } @else if (canStop()) {
+                  <button type="button" class="btn btn-danger btn-compact" (click)="openStop(b)">
                     {{ 'Stop this engine book' | t }}
                   </button>
-                  <app-permission-note permission="killswitch.user" />
+                } @else {
+                  <app-permission-note permission="killswitch.user" [action]="stopAction" />
                 }
               </div>
             </li>
@@ -268,6 +265,7 @@ export class EngineBooksPanel {
   protected readonly state = signal<LoadState>('loading');
   protected readonly books = signal<EngineBookView[]>([]);
   protected readonly engineEnabled = signal(true);
+  protected readonly stopAction = msg('Stop this engine book');
   protected readonly canStop = computed(() => this.session.can('killswitch.user'));
 
   protected readonly stopping = signal<EngineBookView | null>(null);
@@ -307,8 +305,9 @@ export class EngineBooksPanel {
     return b.running ? t('Running') : t('Not running');
   }
 
-  protected money(v: number | null | undefined): string {
-    return formatMoney(v, { signed: true });
+  protected money(v: number | null | undefined, b: EngineBookView): string {
+    const currency = this.ctx.options().find((p) => p.id === b.portfolio_id)?.base_currency;
+    return formatMoney(v, { currency, signed: true });
   }
 
   protected percent(v: number | null | undefined): string {

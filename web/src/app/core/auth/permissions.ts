@@ -95,9 +95,26 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   'platform.read': { roles: ADMINS, scopes: ['admin'], sessionOnly: true },
 };
 
+/** Being a trader would be enough for this: a viewer can ask for that role. */
+export function traderMay(permission: Permission): boolean {
+  return POLICY[permission].roles.includes('trader');
+}
+
 /** True when `me` holds `permission` (false when nobody is signed in). */
 export function allowed(me: MeView | null, permission: Permission): boolean {
   return denial(me, permission) === null;
+}
+
+/**
+ * {@link denial} for an action whose button is left out: it names the role
+ * and says how to get it (REQ-LAB-ROLE-12).
+ */
+export function roleRequest(me: MeView | null, permission: Permission): string | null {
+  const why = denial(me, permission);
+  const roles = POLICY[permission].roles;
+  return why !== null && me && !roles.includes(me.role) && roles.includes('trader')
+    ? t('This needs the Trader role. Ask an admin to give it to you.')
+    : why;
 }
 
 /**

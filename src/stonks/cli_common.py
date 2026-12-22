@@ -281,6 +281,22 @@ def split_csv(value: str | None) -> list[str]:
     return [item.strip() for item in (value or "").split(",") if item.strip()]
 
 
+#: The reason of a change typed without one: a script must not stop on it
+#: (as a restore, REQ-OPS-XC-8), and the row says nobody gave any.
+NO_REASON = "none given (typed at the shell)"
+_shell_reason: str | None = None
+
+
+def set_shell_reason(reason: str | None) -> None:
+    """Why the running command changes data (``stonks ingest --reason``)."""
+    global _shell_reason
+    _shell_reason = (reason or "").strip()[:500] or None
+
+
+def shell_reason() -> str:
+    return _shell_reason or NO_REASON
+
+
 def audit_shell(
     state_path: str | Path,
     action: str,

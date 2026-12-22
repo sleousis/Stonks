@@ -567,3 +567,146 @@ def delete_review_image(state: SqliteState, portfolio_id: str, image_id: str) ->
         [image_id, portfolio_id],
     )
     return bool(cur.rowcount)
+
+
+# ---- notes on a ticker or a playbook (SQLite 124, CHAT-MSG-10) ---------------------
+
+NoteSubject = Literal["ticker", "playbook"]
+#: Most notes one person keeps across every ticker and playbook (REQ-BOOKS-LIM-1).
+MAX_SUBJECT_NOTES = 2000
+MAX_SUBJECT_NOTE = 40_000
+_TICKER = re.compile(r"^[A-Z0-9^][A-Z0-9._\-=^]{0,31}$")
+
+
+@dataclass(frozen=True)
+class SubjectNote:
+    id: str
+    subject_kind: NoteSubject
+    subject: str
+    body: str
+    sources: tuple[dict[str, object], ...]
+    as_of: str | None
+    conversation_id: str | None
+    message_id: int | None
+    created_by: str
+    created_at: str
+
+
+def normalize_ticker(text: str) -> str:
+    """``aapl.us`` reads as ``AAPL.US``; anything that is not a ticker is refused."""
+    ticker = text.strip().upper()
+    if not _TICKER.match(ticker):
+        raise JournalStoreError(f"{text.strip()[:40]!r} is not a ticker, such as AAPL.US")
+    return ticker
+
+
+def _subject_note(r: sqlite3.Row) -> SubjectNote:
+    raw = json.loads(r["sources_json"] or "[]")
+    return SubjectNote(
+        id=r["id"],
+        subject_kind=r["subject_kind"],
+        subject=r["subject"],
+        body=r["body"],
+        sources=tuple(s for s in raw if isinstance(s, dict)),
+        as_of=r["as_of"],
+        conversation_id=r["conversation_id"],
+        message_id=r["message_id"],
+        created_by=r["created_by"],
+        created_at=r["created_at"],
+    )
+
+
+def add_subject_note(
+    state: SqliteState,
+    owner_id: str,
+    kind: NoteSubject,
+    subject: str,
+    *,
+    body: str,
+    sources: Iterable[dict[str, object]] = (),
+    as_of: str | None = None,
+    conversation_id: str | None = None,
+    message_id: int | None = None,
+    actor: str,
+) -> SubjectNote:
+    """Add a note on a ticker or a playbook. The caller checks the playbook is the owner's."""
+    text = body.strip()
+    if not text:
+        raise JournalStoreError("a note needs some text")
+    if len(text) > MAX_SUBJECT_NOTE:
+        raise JournalStoreError(f"a note has at most {MAX_SUBJECT_NOTE} characters")
+    if kind == "ticker":
+        subject = normalize_ticker(subject)
+    held = state.sql(
+        "SELECT count(*) AS n FROM journal_subject_notes WHERE owner_id = ?", [owner_id]
+    )
+    if int(held[0]["n"]) >= MAX_SUBJECT_NOTES:
+        raise JournalLimitError(
+            f"you keep at most {MAX_SUBJECT_NOTES} journal notes: delete some first"
+        )
+    note_id = f"jnote_{secrets.token_hex(8)}"
+    now = _now()
+    kept = list(sources)
+    state.execute(
+        "INSERT INTO journal_subject_notes (id, owner_id, subject_kind, subject, body, sources_json,"
+        " as_of, conversation_id, message_id, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            note_id,
+            owner_id,
+            kind,
+            subject,
+            text,
+            json.dumps(kept, separators=(",", ":")),
+            as_of,
+            conversation_id,
+            message_id,
+            actor,
+            now,
+        ],
+    )
+    return SubjectNote(
+        id=note_id,
+        subject_kind=kind,
+        subject=subject,
+        body=text,
+        sources=tuple(kept),
+        as_of=as_of,
+        conversation_id=conversation_id,
+        message_id=message_id,
+        created_by=actor,
+        created_at=now,
+    )
+
+
+def list_subject_notes(
+    state: SqliteState,
+    owner_id: str,
+    kind: NoteSubject | None = None,
+    subject: str | None = None,
+) -> list[SubjectNote]:
+    """The owner's notes, newest first, on one subject when given."""
+    sql = "SELECT * FROM journal_subject_notes WHERE owner_id = ?"
+    params: list[object] = [owner_id]
+    if kind is not None:
+        sql += " AND subject_kind = ?"
+        params.append(kind)
+    if subject is not None:
+        sql += " AND subject = ?"
+        params.append(subject)
+    rows = state.sql(sql + " ORDER BY created_at DESC, id DESC", params)
+    return [_subject_note(r) for r in rows]
+
+
+def get_subject_note(state: SqliteState, owner_id: str, note_id: str) -> SubjectNote | None:
+    rows = state.sql(
+        "SELECT * FROM journal_subject_notes WHERE id = ? AND owner_id = ?", [note_id, owner_id]
+    )
+    return _subject_note(rows[0]) if rows else None
+
+
+def delete_subject_note(state: SqliteState, owner_id: str, note_id: str) -> bool:
+    cur = state.execute(
+        "DELETE FROM journal_subject_notes WHERE id = ? AND owner_id = ?", [note_id, owner_id]
+    )
+    return bool(cur.rowcount)

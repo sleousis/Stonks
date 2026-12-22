@@ -43,10 +43,16 @@ def list_tickets(
     status: Annotated[TicketStatusName | None, Query()] = None,
     portfolio_id: Annotated[str | None, Query(max_length=64)] = None,
     tick_id: Annotated[str | None, Query(max_length=64)] = None,
+    shared: Annotated[
+        bool,
+        Query(description="Add the tickets of portfolios shared with you. You only read those."),
+    ] = False,
 ) -> Page[TicketView]:
     """Your order tickets, newest first."""
     return page_of(
-        services.tickets.list(principal, status=status, portfolio_id=portfolio_id, tick_id=tick_id),
+        services.tickets.list(
+            principal, status=status, portfolio_id=portfolio_id, tick_id=tick_id, shared=shared
+        ),
         page,
     )
 

@@ -123,10 +123,10 @@ import { ResearchOnly } from '../../shared/ui/research-only';
       display: block;
     }
     .outer {
-      fill: var(--accent-soft, rgba(127, 127, 127, 0.18));
+      fill: var(--accent-soft);
     }
     .inner {
-      fill: var(--accent-soft, rgba(127, 127, 127, 0.3));
+      fill: var(--accent-soft);
       opacity: 0.8;
     }
     .median {

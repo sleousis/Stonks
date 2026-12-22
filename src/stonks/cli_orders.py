@@ -158,7 +158,7 @@ def place(
     allow_reduce: bool = _REDUCE,
     user: str | None = _USER,
 ) -> None:
-    """Place an order through the kill switch, every halt and every risk rule."""
+    """Place an order through Stop trading, every halt and every risk rule."""
     context, service = _service()
     who = _who(context, user)
     body = _request(

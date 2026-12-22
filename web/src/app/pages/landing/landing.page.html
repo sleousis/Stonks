@@ -269,4 +269,14 @@
       </li>
     </ol>
   </section>
+
+  <!-- Not advice, the notices and the contact page (REQ-QUAL-COMP-1, -7). -->
+  <footer class="fine">
+    <app-disclaimer />
+    <nav class="fine-links" [attr.aria-label]="'Notices' | t">
+      @for (l of legalLinks; track l.path) {
+        <a class="text-link" [routerLink]="['/legal', l.path]">{{ l.label | t }}</a>
+      }
+    </nav>
+  </footer>
 </div>
