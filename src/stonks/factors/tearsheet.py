@@ -305,7 +305,8 @@ def _sectors_by_date(
     where no label is known, as for the other groups."""
     names = list(request.universe)
     try:
-        known = sector_labels(lake, names, dates).reindex(columns=names)
+        known = sector_labels(lake, names, dates, decision_interval=request.interval)
+        known = known.reindex(columns=names)
         rows: list[list[str | None]] = [
             [v if isinstance(v, str) and v else "unknown" for v in known.iloc[t].tolist()]
             for t in range(len(known))
@@ -587,7 +588,8 @@ def _spread_after_costs(
     bars_per_year: float,
 ) -> SpreadAfterCosts | None:
     """The book held ``every_bars`` bars at a time less its turnover's cost
-    (module doc); ``None`` when no period has enough names."""
+    (module doc); ``None`` when no period has enough names, or too few
+    periods to measure the turnover a cost needs."""
     s, f = scores.to_numpy(float), period.to_numpy(float)
     q = _quantile_returns(s, f, opts.n_quantiles, opts.min_names)
     book = direction * (q[:, -1] - q[:, 0])
@@ -596,10 +598,11 @@ def _spread_after_costs(
         return None
     _, top = _turnover(s, opts.n_quantiles, opts.min_names)
     _, bottom = _turnover(-s, opts.n_quantiles, opts.min_names)
+    if not (math.isfinite(top) and math.isfinite(bottom)):
+        return None  # no turnover, no cost: never show the gross as net
     long_leg, short_leg = (top, bottom) if direction > 0 else (bottom, top)
     one_way = costs.one_way_cost_bps(asset_class)
-    replaced = sum(x for x in (long_leg, short_leg) if math.isfinite(x))
-    cost = 2.0 * replaced * one_way / 10_000.0
+    cost = 2.0 * (long_leg + short_leg) * one_way / 10_000.0
     net = book - cost
     gross_mean = float(book.mean())
     net_mean, _, _, se = _mean_se(net, 0)

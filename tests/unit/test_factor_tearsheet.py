@@ -231,6 +231,25 @@ def test_ic_by_sector_uses_the_sector_known_on_each_date(lake):
     assert health.mean_ic == pytest.approx(1.0)
 
 
+def test_an_intraday_sheet_never_takes_a_label_seen_later_that_day(lake):
+    """The bar that starts at midnight closes at 01:00: a relabel at 10:00
+    is not known on it, only from the 09:00 bar's close on (P12)."""
+    from stonks.core.interval import Interval
+    from stonks.factors.tearsheet import _sectors_by_date
+
+    lake.con.executemany(
+        "INSERT INTO instrument_sector_versions (ticker, sector, known_at) VALUES (?, ?, ?)",
+        [("Q01.US", "Tech", "2024-01-01"), ("Q01.US", "Health", "2024-07-01 10:00:00")],
+    )
+    request = PanelRequest(("Q01.US",), START, END, interval=Interval.HOUR_1)
+    stamps = pd.DatetimeIndex(["2024-07-01 00:00", "2024-07-01 08:00", "2024-07-01 09:00"])
+    try:
+        known = _sectors_by_date(lake, request, stamps)
+        assert [known(t) for t in range(3)] == [["Tech"], ["Tech"], ["Health"]]
+    finally:
+        lake.con.execute("DELETE FROM instrument_sector_versions")
+
+
 # ---- REQ-UNIV-FAC-9: the spread after the cost model's estimate ------------------------
 
 
@@ -265,6 +284,15 @@ def test_zero_costs_leave_the_spread_and_no_cost_model_shows_none(lake):
     assert free.spread_after_costs is not None
     assert free.spread_after_costs.net_mean == pytest.approx(free.spread_after_costs.gross_mean)
     assert factor_tearsheet(Oracle(5), lake, _request(), opts).spread_after_costs is None
+
+
+def test_a_window_too_short_for_turnover_shows_no_figure_after_costs(lake):
+    """One period has no turnover to charge, so its return before costs
+    is never shown as the return after them."""
+    request = PanelRequest(tuple(TICKERS), date(2024, 3, 1), date(2024, 3, 12))
+    opts = TearSheetOptions(horizons=(5,), every_bars=20)
+    sheet = factor_tearsheet(Oracle(5), lake, request, opts, costs=_costs(8.0))
+    assert sheet.spread_after_costs is None
 
 
 def test_the_book_after_costs_follows_the_factor_direction(lake):

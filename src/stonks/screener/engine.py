@@ -24,7 +24,7 @@ from pydantic import BaseModel
 
 from stonks.core.interval import Interval
 from stonks.ingest.data_dependencies import DataUpdate
-from stonks.lab.universe import resolve, sectors_on
+from stonks.lab.universe import resolve
 from stonks.screener.data import ScreenData
 from stonks.screener.spec import ScreenSpec
 from stonks.store.bars import bars_relation
@@ -352,6 +352,8 @@ def _instrument_info(
         "SELECT id, name, exchange, currency FROM instruments WHERE id = ANY(?)",
         [tickers],
     ).fetchall()
+    from stonks.factors.groups import sectors_on
+
     sectors = sectors_on(lake, tickers, as_of)
     return {
         r[0]: {"name": r[1], "sector": sectors.get(r[0]), "exchange": r[2], "currency": r[3]}

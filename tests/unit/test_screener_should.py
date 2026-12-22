@@ -59,17 +59,15 @@ def test_the_first_sector_label_counts_before_it_was_seen(market):
 
 def test_a_version_without_a_sector_never_shows_the_later_label(market):
     """The style model's rule (``sector_labels``): no label was known then."""
-    from stonks.factors.style import sector_labels
-    from stonks.lab.universe import sectors_on
+    from stonks.factors.groups import sectors_on
 
     _relabel(market, "CCC.US", [(None, datetime(2023, 1, 1)), ("Energy", datetime(2024, 6, 1))])
     market.con.execute("UPDATE instruments SET sector = 'Energy' WHERE id = 'CCC.US'")
-    for day, label in ((date(2024, 3, 1), None), (END, "Energy")):
-        assert sectors_on(market, ["CCC.US"], day) == {"CCC.US": label}
-        row = sector_labels(market, ["CCC.US"], pd.DatetimeIndex([pd.Timestamp(day)])).iloc[0]
-        assert (row["CCC.US"] or None) == label
-    spring = run_screen(market, ScreenSpec(sectors=["Energy"]), date(2024, 3, 1))
-    assert spring.rows == []
+    spec = ScreenSpec(sectors=["Energy"])
+    # a label counts once it is known by the close of the day
+    for day, label in ((date(2024, 3, 1), {}), (date(2024, 5, 31), {"CCC.US": "Energy"})):
+        assert sectors_on(market, ["CCC.US"], day) == label
+        assert [r.ticker for r in run_screen(market, spec, day).rows] == list(label)
 
 
 # ---- SCR-6: any library factor by its id ---------------------------------------------------

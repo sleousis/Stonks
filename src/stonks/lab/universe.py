@@ -135,15 +135,15 @@ def sector_on_sql(alias: str = "i") -> str:
     """A SQL expression: the sector label of instrument ``alias`` known on
     a day (P12, REQ-UNIV-SCR-4, REQ-UNIV-XC-4). It takes one parameter, the
     start of the day after that day. The latest ``instrument_sector_versions``
-    label seen before then wins. The first version of a name counts on
+    label seen by then wins. The first version of a name counts on
     earlier days too, since it is the oldest label there is. A version
     without a sector (only a GICS one) gives none, never today's label. A
     name with no versions keeps its static ``instruments.sector``. The same rule as
-    :func:`stonks.factors.style.sector_labels`."""
+    :func:`stonks.factors.groups.sector_labels`."""
     return f"""CASE
         WHEN EXISTS (SELECT 1 FROM instrument_sector_versions e WHERE e.ticker = {alias}.id)
-        THEN (SELECT CASE WHEN count(*) FILTER (WHERE v.known_at < ?) > 0
-                          THEN arg_max_null(v.sector, v.known_at) FILTER (WHERE v.known_at < ?)
+        THEN (SELECT CASE WHEN count(*) FILTER (WHERE v.known_at <= ?) > 0
+                          THEN arg_max_null(v.sector, v.known_at) FILTER (WHERE v.known_at <= ?)
                           ELSE arg_min_null(v.sector, v.known_at) END
                 FROM instrument_sector_versions v
                WHERE v.ticker = {alias}.id)
@@ -154,18 +154,6 @@ def sector_on_params(as_of: date) -> list[Any]:
     """The parameters :func:`sector_on_sql` takes for ``as_of``."""
     day_after = datetime.combine(as_of + timedelta(days=1), datetime.min.time())
     return [day_after, day_after]
-
-
-def sectors_on(lake: DuckDBLake, tickers: Sequence[str], as_of: date) -> dict[str, str | None]:
-    """``{ticker: sector}`` as known on ``as_of`` (see :func:`sector_on_sql`)."""
-    names = list(dict.fromkeys(tickers))
-    if not names:
-        return {}
-    rows = lake.con.execute(
-        f"SELECT i.id, {sector_on_sql('i')} FROM instruments i WHERE i.id = ANY(?)",
-        [*sector_on_params(as_of), names],
-    ).fetchall()
-    return {str(r[0]): (str(r[1]) if r[1] else None) for r in rows}
 
 
 def _resolve_rule(lake: DuckDBLake, rule: UniverseRule, as_of: date) -> list[str]:
