@@ -185,7 +185,7 @@ describe('Transcript', () => {
     expect(confirm).toHaveBeenCalledWith(
       expect.objectContaining({ confirmLabel: COPY['C-ORD-11-confirm'] }),
     );
-    expect(session.regenerate).toHaveBeenCalledWith(answer, ['drf_1', 'drf_2']);
+    expect(session.regenerate).toHaveBeenCalledWith(answer, ['drf_1', 'drf_2'], undefined);
   });
 
   it('CHAT-QUEUE-13: keeping the drafted order does not regenerate', async () => {
