@@ -138,6 +138,12 @@ class WalkForwardPermutationTest:
                 notes="no bars after the first training window for the universe; test skipped",
             )
 
+        try:
+            return self._scored(scorer, cfg, folds)
+        finally:
+            scorer.close()  # the scratch lake of in-process samples
+
+    def _scored(self, scorer: PermutationScorer, cfg: Any, folds: Any) -> SurvivalReport:
         real_score = scorer.score_real()
         if not np.isfinite(real_score):
             return SurvivalReport(

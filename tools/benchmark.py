@@ -18,6 +18,7 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark books [--count 5000]
     uv run python -m tools.benchmark preview [--positions 100]
     uv run python -m tools.benchmark rules [--count 10]
+    uv run python -m tools.benchmark permutations [--count 10 --samples 20]
     uv run python -m tools.benchmark tick-full
     uv run python -m tools.benchmark reads [--clients 20 --seconds 30]
     uv run python -m tools.benchmark actions [--samples 40 --broker-seconds 0.25]
@@ -60,6 +61,9 @@ Sections:
   book and at a fake broker with a simulated what-if (REQ-EXEC-MAN-19).
 - ``rules``: seconds of one backtest of each rule template over N tickers and
   252 daily bars, the best of three (REQ-FLOW-SPEED-1).
+- ``permutations``: seconds per permutation sample of the lab's MCPT
+  (the same scratch lake the vs_random and stress tests use), N tickers by
+  500 daily bars, one process (performance plan row 3).
 - ``tick-full``: one tick of 20 strategies, 50 portfolios and 500 tickers
   (REQ-QUAL-PERF-5).
 - ``reads``: read latency with 20 signed-in people at once
@@ -1080,6 +1084,60 @@ def bench_rules(
     return out
 
 
+def bench_permutations(
+    n_tickers: int = 10,
+    *,
+    days: int = 500,
+    samples: int = 20,
+    keep: Path | None = None,
+) -> dict[str, Any]:
+    """Seconds per MCPT permutation sample in one process: shuffle the bars,
+    swap them into the scratch lake, backtest momentum on the last year.
+    The first sample is timed apart, as it builds the worker's scratch lake."""
+    from stonks.lab.dataset import LabDataset
+    from stonks.lab.survival.permutation import BacktestScore, PermutationScorer
+    from stonks.store.lake import DuckDBLake
+    from stonks.strategies.examples.momentum import Momentum
+
+    names = tickers(n_tickers)
+    span = pd.bdate_range(end=date(2026, 9, 25), periods=days)
+    window = (span[-TRADING_DAYS].date(), span[-1].date())
+    with workdir(keep) as root:
+        seed_lake(root / "lake.duckdb", names, days)
+        lake = DuckDBLake(root / "lake.duckdb")
+        try:
+            dataset = LabDataset(
+                lake=lake, universe=names, start=span[0].date(), end=span[-1].date()
+            )
+            scorer = PermutationScorer.build(
+                Momentum({}), dataset, window, BacktestScore("sharpe", window)
+            )
+            assert scorer is not None
+            try:
+                started = time.perf_counter()
+                scorer.score_permutation(0)
+                first = time.perf_counter() - started
+                took = []
+                for seed in range(1, samples + 1):
+                    started = time.perf_counter()
+                    scorer.score_permutation(seed)
+                    took.append(time.perf_counter() - started)
+            finally:
+                close = getattr(scorer.source, "close", None)
+                if close is not None:
+                    close()
+        finally:
+            lake.close()
+    return {
+        "tickers": n_tickers,
+        "bars": days,
+        "samples": samples,
+        "first_s": round(first, 3),
+        "p50_s": round(statistics.median(took), 3),
+        "total_s": round(first + sum(took), 2),
+    }
+
+
 def _quantile(values: Sequence[float], q: float) -> float:
     return float(np.quantile(np.asarray(values, dtype=float), q)) if values else 0.0
 
@@ -1679,6 +1737,7 @@ SECTIONS = (
     "books",
     "preview",
     "rules",
+    "permutations",
     "tick-full",
     "reads",
     "actions",
@@ -1713,7 +1772,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--batch", type=int, default=50, help="tickets: tickets per approval")
     parser.add_argument("--versions", type=int, default=100, help="registry: versions each")
-    parser.add_argument("--samples", type=int, default=40, help="actions: calls timed of each")
+    parser.add_argument(
+        "--samples",
+        type=int,
+        default=40,
+        help="actions: calls timed of each; permutations: samples (20)",
+    )
     parser.add_argument(
         "--broker-seconds", type=float, default=0.25, help="actions: time of one broker call"
     )
@@ -1723,7 +1787,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="ingest: tickers (5000); bars: tickers (50); construction: tickers (500); "
         "registry: strategies (10000); imports: rows (20000); books: fills (5000); "
-        "books-tick: fills (50000); rules: tickers (10)",
+        "books-tick: fills (50000); rules, permutations: tickers (10)",
     )
     return parser
 
@@ -1775,6 +1839,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["preview"] = bench_preview(args.positions)
     if "rules" in wanted:
         report["rules"] = bench_rules(args.count or 10)
+    if "permutations" in wanted:
+        report["permutations"] = bench_permutations(args.count or 10, samples=args.samples)
     if "tick-full" in wanted:
         report["tick_full"] = bench_tick_full()
     if "reads" in wanted:
