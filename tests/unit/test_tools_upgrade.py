@@ -191,8 +191,10 @@ def test_a_checkout_on_no_tag_goes_back_to_its_commit():
 def test_the_extras_the_install_uses_are_kept_on_the_way_there_and_back():
     """A plain ``uv sync`` removes an extra nobody names, and an off-site
     copy over SFTP would stop after the upgrade."""
-    host = FakeHost(health=[False, True])
-    _upgrade(host, extras=["sftp", "chronos"]).run()
+    host = FakeHost()
+    host.fail["uv run stonks db init"] = 1
+    report = _upgrade(host, extras=["sftp", "chronos"]).run()
+    assert report.outcome == "rolled_back"
     syncs = [c for c in host.commands if c.startswith("uv sync")]
     assert syncs == ["uv sync --frozen --extra sftp --extra chronos"] * 2
 

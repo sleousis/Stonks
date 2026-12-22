@@ -269,7 +269,9 @@ class _Terminal(io.StringIO):
 
 
 def _healthless(monkeypatch, *, terminal: bool) -> str:
-    """Stdout of a command that prints in color, as a person sees it."""
+    """Stdout of a command that prints in color, as a person sees it. The
+    clock is a minute off, so the report has a failed check."""
+    monkeypatch.setattr("stonks.ops.clock_check.clock_offset", lambda server: 60.0)
     out = _Terminal() if terminal else io.StringIO()
     monkeypatch.setattr("rich.console.detect_legacy_windows", lambda: False)
     monkeypatch.setenv("TERM", "xterm-256color")
