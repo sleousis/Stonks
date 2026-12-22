@@ -73,4 +73,4 @@ The journeys below cross several files. Each step names the rows that carry it.
 | [lead.md](lead.md) | What makes Stonks better than its competitors: a real-money record, regular investing, a library, more routes, live prices, crypto, options, ranking ([plan](../design/beyond-competitors.md)) |
 | [assistant-chat.md](assistant-chat.md) | The assistant chat |
 | [decisions.md](decisions.md) | The owner's answers to the open questions and the rows each changed, and the choices Claude made for the Studio and for LEAD |
-| [open-questions.md](open-questions.md) | Questions still waiting for the owner |
+| [open-questions.md](open-questions.md) | Questions still waiting for the owner, and the steps only a person can do |
