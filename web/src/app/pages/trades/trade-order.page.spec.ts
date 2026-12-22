@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 
 import type { JournalNoteView, MeView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
+import { moneyHidden } from '../../core/format/format';
 import { SessionService } from '../../core/auth/session.service';
 import { ToastService } from '../../core/notify/toast.service';
 import { TRADER } from '../../../testing/auth-fixtures';
@@ -164,6 +165,18 @@ describe('TradeOrderPage', () => {
     await settle();
     expect(el.querySelector('.note-list')?.textContent).toContain('about 8 bps');
     expect(el.querySelector('.note-list')?.textContent).toContain('(edited)');
+  });
+
+  it('masks an amount written in a note while money is hidden (REQ-BOOKS-X-10)', async () => {
+    moneyHidden.set(true);
+    try {
+      setup(VIEWER);
+      await load([{ ...note(), note: 'Paid $1,250.00 too much.' }]);
+      expect(el.textContent).not.toContain('1,250');
+      expect(el.textContent).toContain('too much');
+    } finally {
+      moneyHidden.set(false);
+    }
   });
 
   it('shows a viewer the notes but no Add note', async () => {

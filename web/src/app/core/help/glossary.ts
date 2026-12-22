@@ -80,6 +80,11 @@ export const METRIC_KEYS = [
   'cross_instrument',
   'benchmark_relative',
   'embargo',
+  'luck_check',
+  'too_few_trades',
+  'checks_so_far',
+  'tunable_numbers',
+  'data_up_to',
   'hypothesis',
   'premortem',
   'label_horizon',
@@ -1032,6 +1037,37 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
       'Bars skipped between the tuning and testing windows so information cannot leak across.',
     ),
     aliases: ['Embargo bars', 'embargo_bars'],
+  },
+  luck_check: {
+    term: msg('Luck check'),
+    short: msg(
+      'Of many rules with no skill, one looks good. A result must beat the best of as many tries on as many days, taken as unrelated.',
+    ),
+    example: msg(
+      'After 20 checks over 5 years the best rule with no skill would show a Sharpe of about 0.85. A Sharpe of 0.7 is then probably luck.',
+    ),
+  },
+  too_few_trades: {
+    term: msg('Too few trades to judge'),
+    short: msg(
+      'Under 30 finished trades or under a year, luck decides the result. Yearly return, Sharpe and win rate are left out then.',
+    ),
+  },
+  checks_so_far: {
+    term: msg('Checks so far'),
+    short: msg(
+      'Each new result you looked at counts, with copies of the strategy included. The more you look, the likelier the best one is luck.',
+    ),
+  },
+  tunable_numbers: {
+    term: msg('Numbers you can tune'),
+    short: msg(
+      'Periods, limits and sizes in the rules. The more there are, the easier it is to fit the past by accident.',
+    ),
+  },
+  data_up_to: {
+    term: msg('Data goes up to'),
+    short: msg('The last day of prices this test read. Nothing after it is known to the result.'),
   },
   hypothesis: {
     term: msg('Hypothesis'),
