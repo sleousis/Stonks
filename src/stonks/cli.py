@@ -2095,11 +2095,18 @@ def audit_filing_review_score_cmd(
     )
     from stonks.store.lake import DuckDBLake
 
-    score = score_review(pd.read_csv(sheet_path), required=required, allowed_misses=allowed_misses)
+    names = _parse_tickers(tickers) if tickers is not None else None
+    if tickers is not None and not names:
+        raise typer.BadParameter("give at least one ticker", param_hint="--tickers")
+    try:
+        score = score_review(
+            pd.read_csv(sheet_path), required=required, allowed_misses=allowed_misses
+        )
+    except (ValueError, OSError) as exc:
+        raise typer.BadParameter(str(exc), param_hint="SHEET_PATH") from exc
     settings = _settings()
     lake = DuckDBLake(lake_path or settings.lake.path, read_only=True)
     try:
-        names = _parse_tickers(tickers) if tickers else None
         versions = lake.get_filed_facts(names)
         covered = sorted({str(t) for t in versions["ticker"]})
         vendor = vendor_difference(versions, vendor_statement_values(lake, covered))

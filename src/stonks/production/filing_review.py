@@ -162,7 +162,12 @@ def score_review(
     """Tally a filled sheet: a figure matches when the stored value is
     within ``tolerance`` of the one read from the document. Passes when at
     least ``required`` figures were read and at most ``allowed_misses`` of
-    them differ."""
+    them differ. Raises ``ValueError`` when the sheet lacks a column the
+    tally reads."""
+    needed = ["ticker", "accession_number", "line_item", "period_end", "value", "document_value"]
+    missing = [column for column in needed if column not in sheet.columns]
+    if missing:
+        raise ValueError(f"the review sheet has no {', '.join(missing)} column")
     readings = pd.Series(pd.to_numeric(sheet["document_value"], errors="coerce"))
     read = pd.DataFrame(sheet[readings.notna()])
     matched = 0
