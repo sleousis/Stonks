@@ -27,8 +27,8 @@ from stonks.auth.principal import Principal
 from stonks.connections.activity_match import matched_import_ids
 from stonks.connections.outside_trades import ACTIVITY_ID_BASE
 from stonks.core.jurisdictions import Jurisdiction
-from stonks.core.options import is_option_id, parse_contract_id
 from stonks.fx import FxRates, RatesUsed, load_fx_rates
+from stonks.fx.units import money_units
 from stonks.options.live.events import settled_fills
 from stonks.store.bars import prices_relation
 from stonks.store.state import SqliteState
@@ -891,24 +891,17 @@ class TaxService:
     # ---- lake reads -----------------------------------------------------------------
 
     def _currencies(self, tickers: list[str]) -> dict[str, str]:
-        """Each ticker's currency. An option trades in its underlying's, else
-        in its contract's own."""
+        """Each ticker's money currency in the major unit (``GBP`` for a
+        London quote in pence), the unit Stonks' fills are in. An option
+        trades in its underlying's, else in its contract's own."""
         if not tickers:
             return {}
-        options = {t: parse_contract_id(t) for t in tickers if is_option_id(t)}
-        wanted = sorted({*tickers, *(c.underlying for c in options.values())} - set(options))
         with self._ctx.lake() as lake:
-            df = lake.sql(
-                "SELECT id, currency FROM instruments WHERE id = ANY(?) AND currency IS NOT NULL",
-                [wanted],
-            )
-        known = {str(i): str(c) for i, c in zip(df["id"], df["currency"], strict=True)}
-        for cid, contract in options.items():
-            known[cid] = known.get(contract.underlying, contract.currency)
-        return known
+            return dict(money_units(lake, tickers).currencies)
 
     def _marks(self, tickers: list[str], day: date) -> dict[str, tuple[date, float]]:
-        """The latest daily close on or before ``day`` per ticker, with its day."""
+        """The latest daily close on or before ``day`` per ticker, with its
+        day, in the major unit like the lots it values."""
         if not tickers:
             return {}
         with self._ctx.lake() as lake:
@@ -918,8 +911,12 @@ class TaxService:
                 " WHERE ticker = ANY(?) AND date <= ? AND close IS NOT NULL GROUP BY ticker",
                 [tickers, day],
             )
+            units = money_units(lake, tickers)
         return {
-            str(r["ticker"]): (pd.to_datetime(str(r["day"])).date(), float(r["close"]))
+            str(r["ticker"]): (
+                pd.to_datetime(str(r["day"])).date(),
+                units.price(str(r["ticker"]), float(r["close"])),
+            )
             for r in df.to_dict("records")
         }
 

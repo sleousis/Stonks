@@ -33,8 +33,9 @@ from stonks.app.strategy_names import strategy_title
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
-from stonks.core.options import is_option_id, parse_contract_id
+from stonks.core.options import is_option_id
 from stonks.fx import day_range, stale_rate_day
+from stonks.fx.units import money_units
 from stonks.journal.analytics import (
     MISTAKE_DAYS,
     CalendarBucket,
@@ -1204,22 +1205,15 @@ class JournalService:
         hi = datetime.combine(now.date(), time.max)
         frames: list[pd.DataFrame] = []
         fx: FxRates | None = None
-        options = {t: parse_contract_id(t) for t in tickers if is_option_id(t)}
-        wanted = {*tickers, *(c.underlying for c in options.values())} - set(options)
+        options = {t for t in tickers if is_option_id(t)}
         with self._context.lake() as lake:
+            # fills are in the major unit (pounds), so are the bars they meet
+            units = money_units(lake, tickers)
             for ticker in (t for t in tickers if t not in options):
                 df = lake.get_bars(ticker, Interval.DAY_1, lo, hi)
                 if not df.empty:
-                    frames.append(df.assign(ticker=ticker))
-            cur = lake.sql(
-                "SELECT id, currency FROM instruments WHERE id = ANY(?) AND currency IS NOT NULL",
-                [sorted(wanted)],
-            )
-            currencies = {
-                str(i): str(c).upper() for i, c in zip(cur["id"], cur["currency"], strict=True)
-            }
-            for cid, contract in options.items():
-                currencies[cid] = currencies.get(contract.underlying, contract.currency)
+                    frames.append(units.bars_in_major(df, ticker=ticker).assign(ticker=ticker))
+            currencies = dict(units.currencies)
             marks = option_marks(lake, sorted(options)) if options else {}
             if any(c != base for c in currencies.values()):
                 fx = load_fx_rates(lake, {*currencies.values(), base})
