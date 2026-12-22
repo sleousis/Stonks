@@ -1,0 +1,9 @@
+kind = "fixed"
+
+[title]
+en = "Buttons and pages stay put"
+el = "Κουμπιά και σελίδες μένουν στη θέση τους"
+
+[body]
+en = "A status line no longer moves a button away while you press it, and Portfolio overview opens on a phone without jumping. Put on trial works as soon as you open a strategy. Long chats open faster, and Recently deleted always shows the chat you just deleted."
+el = "Μια γραμμή κατάστασης δεν μετακινεί πια ένα κουμπί την ώρα που το πατάς, και η Επισκόπηση χαρτοφυλακίου ανοίγει στο κινητό χωρίς να αναπηδά. Η «Θέση σε δοκιμή» λειτουργεί αμέσως μόλις ανοίξεις μια στρατηγική. Οι μεγάλες συνομιλίες ανοίγουν πιο γρήγορα, και οι «Πρόσφατα διαγραμμένες» δείχνουν πάντα τη συνομιλία που μόλις διέγραψες."

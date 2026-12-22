@@ -142,7 +142,8 @@ def test_admin_adds_a_person_who_signs_in_then_disables_enables_and_resets_them(
     form.get_by_role("radio", name="First password").check()
     form.get_by_role("textbox", name="First password").fill(password)
     form.get_by_role("button", name="Add person").click()
-    expect(page.locator(".toast[role='alert']")).to_be_visible()
+    # The code can go stale between the two adds: then a fresh one comes first.
+    answer_step_up_if_asked(admin, stack.admin, page.locator(".toast[role='alert']"))
     expect(form).to_be_visible()
     expect(page.locator("main tr", has_text=email)).to_have_count(1)
     page.get_by_role("button", name="Close").click()

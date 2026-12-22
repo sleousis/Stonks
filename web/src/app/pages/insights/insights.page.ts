@@ -370,6 +370,13 @@ export class InsightsPage {
     return dayChangeLine(day.change, day.pct, day.day, this.currency());
   });
 
+  /** Typical detail lines: the tiles keep their room while they load. */
+  protected readonly betaSample = t('Against {benchmark}, {share} of holdings covered', {
+    benchmark: 'SPY.US',
+    share: this.pct(1),
+  });
+  protected readonly netSample = t('Net {share}, long minus short', { share: this.pct(1) });
+
   protected readonly betaDetail = computed(() => {
     if (!this.insights.hasValue()) return null;
     const e = this.insights.value().exposure;

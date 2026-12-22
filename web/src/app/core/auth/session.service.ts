@@ -10,6 +10,7 @@ import { ToastService } from '../notify/toast.service';
 import { AuthTokenService } from './auth-token.service';
 import { HARD_NAVIGATE, currentUrl } from './hard-navigate';
 import { type Permission, allowed, denial, roleRequest } from './permissions';
+import { SigningOut } from './signing-out';
 import { PASSKEYS } from './webauthn';
 
 /**
@@ -52,6 +53,7 @@ export class SessionService {
   private readonly hardNavigate = inject(HARD_NAVIGATE);
   private readonly passkeys = inject(PASSKEYS);
   private readonly toasts = inject(ToastService);
+  private readonly signingOut = inject(SigningOut);
 
   private readonly meSignal = signal<MeView | null>(null);
   private readonly statusSignal = signal<SessionStatus>('unknown');
@@ -306,6 +308,7 @@ export class SessionService {
    * The person's own sign-out also drops a form kept for them.
    */
   async logout(to = '/login'): Promise<void> {
+    this.signingOut.start();
     try {
       await this.api.logout();
     } catch {
@@ -316,6 +319,7 @@ export class SessionService {
     this.csrf.set(null);
     this.markSignedOut();
     this.hardNavigate(to);
+    this.signingOut.reloading();
   }
 
   /** The request for trader access this person just sent (REQ-UX-ROLE-10). */

@@ -127,7 +127,7 @@ Phases run in this order. Each is one module in `src/stonks/ingest/backfill/phas
 |---|---|---|---|
 | `symbols` | each exchange | `instruments`: asset class, equity kind, ISIN, delisted flag | 2 |
 | `daily` | each instrument | full daily history in `bars` | 1 |
-| `daily_topup` | each exchange and weekday | recent days by one bulk call, for tickers fetched before that day. The weekday before is fetched too, once per exchange and run, so a split or dividend since the last fetch rescales the older bars and a series keeps one adjustment basis | 100, or 200 with the day before |
+| `daily_topup` | each exchange and weekday, and the weekend days it trades on | recent days by one bulk call, for tickers fetched before that day. The last stored day before it is fetched too, once per exchange and ten minutes, so a split or dividend since the last fetch rescales the bars already stored and a series keeps one adjustment basis. A day that fills a hole also comes with the next stored day after it | 100, or 200 with the day before (100 more for each holiday in between, and for a hole) |
 | `actions` | each equity | `dividends`, `stock_splits` | 2 |
 | `fundamentals` | each common stock, ETF and fund | profile, analysts, holders, officers, shares outstanding, ESG, statements with versions (stocks), fund holdings (ETFs, funds), market cap (active stocks), insider trades (only on `insider_exchanges`) | 10 to 30 |
 | `index_constituents` | each index on `INDX` (about 1,700) | `index_constituent_snapshots` and `index_constituent_changes`: members today and every past member with its dates, delisted names too | 10 |
@@ -206,6 +206,22 @@ uv run stonks ingest backfill retry --phases edgar --reason "DuckDB upgrade"
 
 The `backfill_topup` scheduler job (off by default) runs the `daily_topup` phase each day at 03:30 UTC through the running server, so prices stay current once the backfill is done. To move the app onto the backfill lake and turn the job on, follow [runbooks/switch-lake.md](runbooks/switch-lake.md).
 
+## After a long stop
+
+Say the app stood still for 14 days. On the first start:
+
+1. **The backfill goes on by itself** when it was running before the stop, or when `auto_start` is on. A paused one waits for `resume`. If only the `backfill_topup` job is on, the scheduler runs its latest missed run at once.
+2. **The symbol lists are read again**, because they are older than `symbols_relist_days`. New listings get their full history first.
+3. **`daily_topup` lists every day it has not stored**, ten weekdays for each exchange here, and the weekend days for crypto and Sunday markets. It fetches them oldest first, so nothing is left out however long the stop was.
+4. **Each series ends on one adjustment basis.** Every day is stored together with an earlier day that is already in the lake. If a share split or paid a dividend during the stop, the two disagree and all other stored bars are scaled once. The earlier day is fetched again only every ten minutes.
+5. **Old gaps are filled too.** When a missing day lies behind days stored earlier, the next stored day after it is fetched as well, so the bars on both sides of the gap end on the same basis.
+
+It costs about 100 calls for each exchange and missed day, and 100 for the earlier day. The largest exchanges cost up to twice that, because storing one of their days takes longer than ten minutes. With 70 exchanges, 14 days take roughly 80,000 calls, inside one day's budget of 95,000. The `backfill_topup` job stops at its own cap (`max_calls`, 20,000 a run), so it needs four or five runs, one a day. To do it in one go, start the backfill once. Exchanges go in alphabetical order, so the US comes late.
+
+Prices for trading do not wait for this. The daily `ingest_prices` job looks back 7 days, and asks from a ticker's last stored bar when that is older. So the universe has no missing days after its first run, also without the paid plan and the backfill.
+
+**One limit.** A share that did not trade on the last stored day has no bar to compare. If it went ex-dividend or split before its first bar after the stop, its older bars keep the old basis. This only concerns shares that trade rarely.
+
 ## Status
 
 `status` reads only the state database, or the running app with `--server` (see above). Per phase it shows units done, failed, waiting to retry and left, the calls spent, and the calls the rest should take at the average cost of the done units. It also shows today's calls and the days left at the daily budget.
@@ -229,7 +245,7 @@ Under `[ingest.backfill]`, all optional:
 | `skip_exchanges` | `FOREX`, `MONEY` | exchanges whose symbols are not instruments |
 | `extra_exchanges` | none | codes to list besides the exchange list |
 | `symbols_relist_days` | 7 | how often symbol lists are read again |
-| `topup_days` | 10 | not used any more: the top-up lists every weekday since an exchange's first fetched ticker, so a long stop leaves no hole |
+| `topup_days` | 10 | not used any more: the top-up lists every trading day since an exchange's first fetched ticker, so a long stop leaves no hole |
 | `write_chunk_tickers` | 100 | tickers of a bulk day stored between two pause checks. In the app it is also the longest a waiting lake writer waits for the backfill |
 | `lane_wait_minutes` | 60 | in the app, longest wait for the `lake_write` lane before the run stops with the reason |
 | `market_cap_delisted` | false | market cap for delisted stocks too |
