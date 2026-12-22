@@ -48,6 +48,7 @@ from stonks.connections.outside_trades import (
     OutsideTrade,
     outside_trades,
 )
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.countries import isin_country, payer_country
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.core.options import is_option_id, parse_contract_id
@@ -495,7 +496,7 @@ class TaxService:
         """The past sales and yearly estimates ``body`` would compute anew
         (REQ-BOOKS-TAX-24). Refused like the change itself, writes nothing."""
         _check_write(who)
-        now = datetime.now(UTC)
+        now = SYSTEM_CLOCK.now()
         with self._ctx.state() as state:
             current = _settings_view(state, portfolio_id)
             merged = current.model_copy(update=body.model_dump(exclude_none=True))
@@ -686,7 +687,7 @@ class TaxService:
             if mark is None:
                 raise ValidationError(f"no close for {ticker} in the lake; give the price")
             price_day, price = mark
-        inputs = self._lot_inputs(portfolio_id, datetime.now(UTC))
+        inputs = self._lot_inputs(portfolio_id, SYSTEM_CLOCK.now())
         currency = self._trade_currencies([ticker]).get(ticker) or inputs.base
         got = preview_trade(
             inputs.fills,
@@ -744,7 +745,7 @@ class TaxService:
     def year(self, portfolio_id: str, year: int | None = None) -> TaxYearView:
         """The gains realised in ``year`` (default this year, up to today)
         and the estimated tax on them, in the base currency."""
-        now = datetime.now(UTC)
+        now = SYSTEM_CLOCK.now()
         year = year or now.year
         _check_year(year)
         known_at, fixed = self._data_time(portfolio_id, year, now)
@@ -793,7 +794,7 @@ class TaxService:
     def gains_list(self, portfolio_id: str, year: int) -> list[dict[str, Any]]:
         """The rows of :meth:`gains_csv`, read from the same data. No file is kept."""
         _check_year(year)
-        known_at, _ = self._data_time(portfolio_id, year, datetime.now(UTC))
+        known_at, _ = self._data_time(portfolio_id, year, SYSTEM_CLOCK.now())
         inputs = self._lot_inputs(portfolio_id, known_at)
         return self._gains(inputs, year, known_at, [])[0]
 
@@ -810,7 +811,7 @@ class TaxService:
         cost basis, days held, holding period, and the value and unrealized
         gain at the latest close on or before that day (roadmap 13.12). A day
         of a closed year uses the data that year's files use, once fixed."""
-        now = datetime.now(UTC)
+        now = SYSTEM_CLOCK.now()
         day = as_of or now.date()
         if not date(1900, 1, 1) <= day <= date(2200, 12, 31):
             raise ValidationError("as_of must be between 1900 and 2200")
@@ -838,7 +839,7 @@ class TaxService:
 
     def open_lots_list(self, portfolio_id: str, as_of: date | None = None) -> list[dict[str, Any]]:
         """The rows of :meth:`open_lots_csv`, read from the same data. No file is kept."""
-        now = datetime.now(UTC)
+        now = SYSTEM_CLOCK.now()
         day = as_of or now.date()
         if not date(1900, 1, 1) <= day <= date(2200, 12, 31):
             raise ValidationError("as_of must be between 1900 and 2200")
@@ -877,7 +878,7 @@ class TaxService:
         """The year's files, kept as made. The first of a closed year fixes
         the rates and corporate actions all of them use."""
         _check_year(year)
-        now = datetime.now(UTC)
+        now = SYSTEM_CLOCK.now()
         closed = year_closed(year, now.date())
         known_at, fixed = self._data_time(portfolio_id, year, now)
         while True:
@@ -940,7 +941,7 @@ class TaxService:
             rows = dividend_rows(events, year, base, fx)
             out.append(dividends_file(year, rows, [*([held] if held else []), *notes]))
         if inputs is not None and "open_lots" in kinds:
-            day = min(date(year, 12, 31), datetime.now(UTC).date())
+            day = min(date(year, 12, 31), SYSTEM_CLOCK.now().date())
             lots = self._open_lot_rows(inputs, day, known_at)
             out.append(open_lots_file(day, lots, [*notes, *history]))
         if inputs is not None and {"fees", "interest"} & set(kinds):
@@ -1010,7 +1011,7 @@ class TaxService:
         """Which data the year's files use, and the corporate actions that
         came later."""
         _check_year(year)
-        _, fixed = self._data_time(portfolio_id, year, datetime.now(UTC))
+        _, fixed = self._data_time(portfolio_id, year, SYSTEM_CLOCK.now())
         with self._ctx.state() as state:
             later = actions_of_year(state, portfolio_id, year, after=fixed) if fixed else []
         return TaxYearDataView(
@@ -1029,7 +1030,7 @@ class TaxService:
         earlier files stay in :meth:`files`. Audited."""
         _check_write(who)
         _check_year(year)
-        now = datetime.now(UTC)
+        now = SYSTEM_CLOCK.now()
         if not year_closed(year, now.date()):
             raise ConflictError(f"{year} is not over: its files always use the newest data")
         with self._ctx.state() as state, state.transaction():
@@ -1077,7 +1078,7 @@ class TaxService:
     def open_lots(self, portfolio_id: str, as_of: date) -> list[OpenLot]:
         """The lots still open at the end of ``as_of`` (the planner's tax
         preview, roadmap 23.16). The caller has resolved the portfolio."""
-        inputs = self._lot_inputs(portfolio_id, datetime.now(UTC))
+        inputs = self._lot_inputs(portfolio_id, SYSTEM_CLOCK.now())
         return open_lots(inputs.fills, as_of, inputs.settings, inputs.picks, inputs.splits)
 
     def realised_before_wash(self, portfolio_id: str, start: date, end: date) -> list[Realised]:
@@ -1086,7 +1087,7 @@ class TaxService:
         (REQ-BOOKS-PNL-16). The same fills, splits and fees as the tax files,
         closed oldest lot first: UK share matching and a chosen lot method
         find another cost by law or by choice, which is no error."""
-        inputs = self._lot_inputs(portfolio_id, datetime.now(UTC))
+        inputs = self._lot_inputs(portfolio_id, SYSTEM_CLOCK.now())
         plain = TaxSettings(jurisdiction="us", lot_method="fifo", wash_sales=False)
         disposals = realized_disposals(inputs.fills, plain, None, inputs.splits)
         return tax_realised(disposals, start, end, default_currency=inputs.base)
@@ -1193,7 +1194,7 @@ class TaxService:
     def dividends_list(self, portfolio_id: str, year: int) -> list[dict[str, Any]]:
         """The rows of :meth:`dividends_csv`, read from the same data. No file is kept."""
         _check_year(year)
-        known_at, _ = self._data_time(portfolio_id, year, datetime.now(UTC))
+        known_at, _ = self._data_time(portfolio_id, year, SYSTEM_CLOCK.now())
         base = self.settings(portfolio_id).base_currency
         events = self._dividend_events(portfolio_id, year, known_at)
         fx = self._fx({e.currency for e in events if e.currency}, base, known_at)
@@ -1203,7 +1204,7 @@ class TaxService:
         """The year's dividends in the base currency with the contribution
         they owe (REQ-BOOKS-TAX-17): read on every call, so a domicile
         change shows at once."""
-        now = datetime.now(UTC)
+        now = SYSTEM_CLOCK.now()
         year = year or now.year
         _check_year(year)
         known_at, fixed = self._data_time(portfolio_id, year, now)

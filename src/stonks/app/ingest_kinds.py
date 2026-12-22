@@ -7,10 +7,10 @@ runs them as the same job as the rest (``POST /api/ingest/runs``), so
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from stonks.app.errors import ValidationError
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.interval import Interval
 from stonks.ingest.pipeline import IngestPipeline, IngestRunResult
 from stonks.ingest.wiring import build_ingest_pipeline
@@ -91,7 +91,7 @@ def _fx(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunR
 
     with ctx.state() as state:
         starts = pairs_to_load(
-            lake, needed_conversions(state, lake, today=datetime.now(UTC).date())
+            lake, needed_conversions(state, lake, today=SYSTEM_CLOCK.now().date())
         )
     return pipeline.run_fx_rates(list(starts), until=request.until, starts=starts)
 

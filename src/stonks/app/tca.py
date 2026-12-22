@@ -29,6 +29,7 @@ from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.insights.period_report import parse_period
 from stonks.production.execution_quality import QualityGroup, quality_groups
 from stonks.production.live.stages import LiveStage, stage_timeline
@@ -482,7 +483,7 @@ class TcaService:
             wanted = None
         if wanted is None or wanted.kind != "month":
             raise ValidationError(f"{month!r} is not a month: use 2026-03")
-        today = today or datetime.now(UTC).date()
+        today = today or SYSTEM_CLOCK.now().date()
         if wanted.start > today:
             raise ValidationError(f"{wanted.key} has not started yet")
         with self._context.state() as state:
@@ -540,7 +541,7 @@ class TcaService:
         settings = self._context.settings
 
         def at(when: datetime | None) -> tuple[LiveStage, Series]:
-            stage = stage_at(when or datetime.now(UTC))
+            stage = stage_at(when or SYSTEM_CLOCK.now())
             return stage, trading_of(settings, portfolio_id, kind, stage)[0]
 
         return at

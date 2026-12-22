@@ -22,6 +22,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 
@@ -275,7 +276,7 @@ def _live_books(state: SqliteState, settings: Any, ends: date) -> list[SoakLine]
     except Exception as exc:
         _log.warning("controls_review.live_books_unread", error=str(exc))
         return []
-    end = min(ends, datetime.now(UTC).date())
+    end = min(ends, SYSTEM_CLOCK.now().date())
     names: dict[str, str] = {}
     if ids and _table(state, "portfolios"):
         names = {str(r["id"]): str(r["name"]) for r in state.sql("SELECT id, name FROM portfolios")}

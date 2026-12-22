@@ -15,9 +15,10 @@ holds the same orders.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import TYPE_CHECKING
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.production.halts import (
     Halt,
@@ -213,4 +214,4 @@ def _real_money(state: SqliteState, portfolios: list[str]) -> bool:
 
 
 def _today() -> date:
-    return datetime.now(UTC).date()
+    return SYSTEM_CLOCK.now().date()

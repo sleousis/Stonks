@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Mapping, Sequence
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Any
 
 from stonks.accounts.audit import AuditLog, iso_now
@@ -21,6 +21,7 @@ from stonks.accounts.models import (
     PortfolioStatus,
 )
 from stonks.accounts.scope import Scope, owned_portfolio
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.store.state import SqliteState
 
 
@@ -227,4 +228,4 @@ class PortfolioRepository:
 
 
 def _today() -> date:
-    return datetime.now(UTC).date()
+    return SYSTEM_CLOCK.now().date()

@@ -24,10 +24,11 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from stonks.config import OpsAlertLimitConfig
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.notify.base import Notification
 from stonks.store.state import SqliteState
@@ -80,7 +81,7 @@ class OpsAlertLimiter:
         state_path: str | Path,
         config: OpsAlertLimitConfig,
         *,
-        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        clock: Callable[[], datetime] = lambda: SYSTEM_CLOCK.now(),
     ) -> None:
         self._path = Path(state_path)
         self._config = config

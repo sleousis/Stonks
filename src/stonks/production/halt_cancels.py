@@ -36,6 +36,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
 from stonks.accounts.audit import AuditLog
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.execution.brokers.base import close_broker
 from stonks.execution.cancel import CancelResult, cancel_working_orders, working_order_ids
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES
@@ -164,7 +165,7 @@ def cancel_outcomes(
     in the order they were tried (only in ``portfolios`` when given)."""
     if halt.kind != "kill":
         return []
-    now = now or datetime.now(UTC)
+    now = now or SYSTEM_CLOCK.now()
     seen: dict[str, _Seen] = {}
     for row, details in _trail(state, halt.id):
         pid, at = str(row["portfolio_id"]), str(row["created_at"])
@@ -359,7 +360,7 @@ def _latest_failures(state: SqliteState, halt_id: int) -> dict[str, list[str]]:
     """The failed cancels of the latest run per portfolio. A run that died
     before its summary failed as a whole. A broker that cannot cancel is not
     tried again: a person cancels there."""
-    now = datetime.now(UTC)
+    now = SYSTEM_CLOCK.now()
     latest: dict[str, list[str]] = {}
     started: dict[str, tuple[str, list[str]]] = {}
     for row, details in _trail(state, halt_id):

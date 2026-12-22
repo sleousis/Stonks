@@ -204,7 +204,7 @@ class DayChangeView(BaseModel):
             change=finite(found.change),
             change_pct=finite(found.change_pct),
             stale=old_prices is not None
-            or stale_as_of(found.day, today or datetime.now(UTC).date()),
+            or stale_as_of(found.day, today or SYSTEM_CLOCK.now().date()),
             prices_from=min(found.day, old_prices) if old_prices else found.day,
         )
 
@@ -1125,7 +1125,7 @@ def _broker_syncs(state: Any, books: list[AccountPortfolio]) -> dict[str, Broker
     if not ids:
         return {}
     config = ConnectionsConfig.load()
-    now = datetime.now(UTC)
+    now = SYSTEM_CLOCK.now()
     marks = ",".join("?" * len(ids))
     out: dict[str, BrokerSyncView] = {}
     for row in state.sql(f"SELECT * FROM broker_connections WHERE id IN ({marks})", ids):

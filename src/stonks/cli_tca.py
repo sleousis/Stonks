@@ -19,6 +19,7 @@ from stonks.cli_common import JSON_FLAG, console, print_json
 # ``_call`` and ``_day`` keep their names: cli_journal and cli_tax import them from here
 from stonks.cli_common import call as _call
 from stonks.cli_common import parse_day as _day
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import counted
 from stonks.production.tca import GROUP_BYS
 
@@ -290,7 +291,7 @@ def quality(
     context, service = _service()
     scope = _who(context, user)
     pf = _portfolio(context, scope, portfolio)
-    last_month = datetime.now(UTC).date().replace(day=1) - timedelta(days=1)
+    last_month = SYSTEM_CLOCK.now().date().replace(day=1) - timedelta(days=1)
     view = _call(lambda: service.quality(pf, month or f"{last_month:%Y-%m}"))
     if as_json:
         print_json(view)
