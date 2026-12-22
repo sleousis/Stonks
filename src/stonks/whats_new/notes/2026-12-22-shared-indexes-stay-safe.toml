@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/universes"
+
+[title]
+en = "Shared indexes and older universes are protected"
+el = "Τα κοινά ευρετήρια και τα παλαιότερα σύμπαντα προστατεύονται"
+
+[body]
+en = "An index others rely on, such as the S&P 500, now takes an admin to import, and an import can no longer carry a date after today. Universes that have no owner belong to the admins. Import your own list under a new index id, and it stays yours."
+el = "Ένα ευρετήριο που χρησιμοποιούν κι άλλοι, όπως ο S&P 500, εισάγεται πλέον μόνο από διαχειριστή, και μια εισαγωγή δεν δέχεται ημερομηνία μετά τη σημερινή. Τα σύμπαντα χωρίς κάτοχο ανήκουν στους διαχειριστές. Εισαγάγετε τη δική σας λίστα με νέο αναγνωριστικό και μένει δική σας."

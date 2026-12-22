@@ -64641,6 +64641,63 @@ export type ImportIndexHistoryResponses = {
 
 export type ImportIndexHistoryResponse = ImportIndexHistoryResponses[keyof ImportIndexHistoryResponses];
 
+export type DeleteIndexHistoryDayData = {
+    body?: never;
+    path: {
+        /**
+         * Index Id
+         */
+        index_id: string;
+        /**
+         * Day
+         */
+        day: string;
+    };
+    query?: {
+        /**
+         * Reason
+         *
+         * why; kept in the audit log
+         */
+        reason?: string | null;
+    };
+    url: '/api/universes/index-history/{index_id}/{day}';
+};
+
+export type DeleteIndexHistoryDayErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DeleteIndexHistoryDayError = DeleteIndexHistoryDayErrors[keyof DeleteIndexHistoryDayErrors];
+
+export type DeleteIndexHistoryDayResponses = {
+    /**
+     * Successful Response
+     */
+    200: IndexHistoryView;
+};
+
+export type DeleteIndexHistoryDayResponse = DeleteIndexHistoryDayResponses[keyof DeleteIndexHistoryDayResponses];
+
 export type GetUniverseRefreshResultData = {
     body?: never;
     path: {
