@@ -35,6 +35,7 @@ from stonks.app.errors import (
     RateLimitedError,
     ValidationError,
 )
+from stonks.auth.geoip import CountryLookup, NoCountry
 from stonks.auth.mfa_recovery import RecoveryRequests
 from stonks.auth.notices import describe_place
 from stonks.auth.passwords import MAX_LENGTH, MIN_LENGTH
@@ -110,8 +111,12 @@ class SignupService:
         publish: Publish | None = None,
         clock: Clock | None = None,
         data_dir: Callable[[], Path] | None = None,
+        country: Callable[[], CountryLookup] | None = None,
     ) -> None:
         self._state_factory = state_factory
+        #: The country of a sign-up IP (REQ-ACCT-REG-14); none without a
+        #: geo-IP file (``[accounts] geoip_country_file``).
+        self._country = country or NoCountry
         self._auth = auth
         self._settings = settings
         self.mailer = mailer
@@ -825,10 +830,12 @@ class SignupService:
                     " AND target_kind = 'user'"
                 )
             }
+            geo = self._country()
             out = [
                 replace(
                     info,
                     signup_place=describe_place(ips[info.user.id]) if info.user.id in ips else None,
+                    signup_country=geo.country(ips.get(info.user.id)),
                 )
                 for info in self._auth.sign_in_info(state, [User.from_row(r) for r in rows])
             ]

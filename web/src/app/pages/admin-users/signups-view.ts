@@ -10,7 +10,7 @@ import {
 import { type SignupUserView, UsersService } from '../../api/users.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { ApiError } from '../../core/http/api-error';
-import { formatAgo, formatDateTime } from '../../core/format/format';
+import { formatAgo, formatCountry, formatDateTime } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
@@ -59,6 +59,7 @@ export class SignupsView {
 
   protected readonly copy = COPY;
   protected readonly formatAgo = formatAgo;
+  protected readonly formatCountry = formatCountry;
   protected readonly formatDateTime = formatDateTime;
   protected readonly state = signupState;
 

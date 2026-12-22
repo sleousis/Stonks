@@ -14,9 +14,29 @@
     <p class="saved-empty">
       <span class="saved-empty-title">{{ 'No screens yet' | t }}</span>
       <span class="muted">{{
-        'Build a screen, name it and save it. It waits here for next time.' | t
+        'Start from one of these, or build your own below. Save it and it waits here for next time.'
+          | t
       }}</span>
     </p>
+    @if (presets.hasValue() && presets.value().length) {
+      <ul class="presets" [attr.aria-label]="'Preset screens' | t">
+        @for (p of presets.value(); track p.id) {
+          <li>
+            <button
+              type="button"
+              class="preset"
+              [class.current]="fromPreset() === p.id"
+              [attr.aria-pressed]="fromPreset() === p.id"
+              [disabled]="!metrics.hasValue()"
+              (click)="openPreset(p)"
+            >
+              <span class="preset-name">{{ presetName(p) }}</span>
+              <span class="preset-what">{{ presetDescription(p) }}</span>
+            </button>
+          </li>
+        }
+      </ul>
+    }
   } @else {
     <ul class="screen-pills">
       @for (s of screens.value(); track s.id) {
@@ -59,6 +79,27 @@
         </li>
       }
     </ul>
+    @if (presets.hasValue() && presets.value().length) {
+      <div class="preset-line" role="group" aria-labelledby="presets-label">
+        <span id="presets-label" class="saved-label">{{ 'Or start from' | t }}</span>
+        <ul class="screen-pills">
+          @for (p of presets.value(); track p.id) {
+            <li class="screen-pill preset-pill" [class.current]="fromPreset() === p.id">
+              <button
+                type="button"
+                class="pill-open"
+                [attr.aria-pressed]="fromPreset() === p.id"
+                [attr.title]="presetDescription(p)"
+                [disabled]="!metrics.hasValue()"
+                (click)="openPreset(p)"
+              >
+                <span class="pill-name">{{ presetName(p) }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      </div>
+    }
   }
 </section>
 

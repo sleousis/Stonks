@@ -13,6 +13,7 @@ import { TRADER, problem } from '../../../testing/auth-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
 import {
   METRICS,
+  PRESETS,
   RESULT,
   SAVED,
   controlledJob,
@@ -75,6 +76,7 @@ describe('ScreenerPage', () => {
     fixture.detectChanges();
     (await nextRequest(http, '/api/screener/metrics')).flush(METRICS);
     (await nextRequest(http, '/api/screener/screens')).flush(page(screens));
+    (await nextRequest(http, '/api/screener/presets')).flush(PRESETS);
     (await nextRequest(http, '/api/universes')).flush(
       page([{ id: 'sp500', name: 'S&P 500', kind: 'index', spec: {} }]),
     );
@@ -291,6 +293,42 @@ describe('ScreenerPage', () => {
     http.expectNone((r) => r.url === '/api/screener/run' || r.url === '/api/screener/jobs');
   });
 
+  it('offers the preset screens first to someone with none saved, and opens one to edit', async () => {
+    const fixture = await render([]);
+    const root = el(fixture);
+    const list = root.querySelector('ul.presets');
+    expect(list?.getAttribute('aria-label')).toBe('Preset screens');
+    expect(list?.textContent).toContain('Value');
+    expect(list?.textContent).toContain('priced low against their earnings');
+    labelled(root, 'Momentum').click();
+    await settle(fixture);
+    // An editable new screen named after the preset: nothing is saved yet.
+    expect(root.querySelector<HTMLInputElement>('#sc-name')!.value).toBe('Momentum');
+    expect(labelled(root, 'Momentum').getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelector('#screen-title')?.textContent).toContain('New screen');
+    button(root, 'Run screen').click();
+    const sized = await nextRequest(http, '/api/screener/size', 'POST');
+    expect(sized.request.body.spec).toEqual(
+      expect.objectContaining({
+        filters: [{ metric: 'return_12m', min: 0.1, max: null }],
+        sort_by: 'return_12m',
+        limit: 50,
+      }),
+    );
+    sized.flush(screenSize(120));
+    (await nextRequest(http, '/api/screener/run', 'POST')).flush(RESULT);
+    await settle(fixture);
+  });
+
+  it('keeps the presets as a quieter second row once screens are saved', async () => {
+    const fixture = await render();
+    const root = el(fixture);
+    expect(root.querySelector('ul.presets')).toBeNull();
+    const row = root.querySelector('.preset-line');
+    expect(row?.textContent).toContain('Or start from');
+    expect(row?.querySelectorAll('button').length).toBe(PRESETS.length);
+  });
+
   it('saves a new screen, then saves changes to it', async () => {
     const fixture = await render([]);
     const root = el(fixture);
@@ -343,6 +381,7 @@ describe('ScreenerPage', () => {
     fixture.detectChanges();
     const metrics = await nextRequest(http, '/api/screener/metrics');
     (await nextRequest(http, '/api/screener/screens')).flush(page([SAVED]));
+    (await nextRequest(http, '/api/screener/presets')).flush(PRESETS);
     (await nextRequest(http, '/api/universes')).flush(page([]));
     await settle(fixture);
     http.match((r) => r.url.startsWith('/api/screener/alerts')).forEach((r) => r.flush(page([])));
@@ -477,6 +516,7 @@ describe('ScreenerPage', () => {
     fixture.detectChanges();
     (await nextRequest(http, '/api/screener/metrics')).flush(METRICS);
     (await nextRequest(http, '/api/screener/screens')).flush(page([SAVED]));
+    (await nextRequest(http, '/api/screener/presets')).flush(PRESETS);
     (await nextRequest(http, '/api/universes')).flush(page([]));
     await settle(fixture);
     (await nextRequest(http, `/api/screener/screens/${SAVED.id}`)).flush(SAVED);

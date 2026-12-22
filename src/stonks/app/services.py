@@ -129,6 +129,7 @@ def _signup_service(context: AppContext, auth: AuthService) -> SignupService:
     """Open sign-up over the live settings (console overrides apply within
     the settings poll) and the account email queue."""
     from stonks.app.account import data_dir
+    from stonks.auth.geoip import country_lookup
 
     return SignupService(
         context.state,
@@ -136,6 +137,7 @@ def _signup_service(context: AppContext, auth: AuthService) -> SignupService:
         settings=lambda: context.settings.accounts.signup,
         mailer=mailer_from_env(),
         data_dir=lambda: data_dir(context),
+        country=lambda: country_lookup(context.settings.accounts.geoip_country_file),
     )
 
 

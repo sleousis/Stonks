@@ -863,6 +863,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/screener/jobs` | Submit Screen Job | `data.read` | [ScreenRunRequest](#screenrunrequest) | [Job](#job) |
 | GET | `/api/screener/jobs/{job_id}/result` | Get Screen Job Result | `data.read` |  | [ScreenResult](#screenresult) |
 | GET | `/api/screener/metrics` | List Metrics | sign-in |  | list[[MetricView](#metricview)] |
+| GET | `/api/screener/presets` | List Presets | sign-in |  | list[[ScreenPresetView](#screenpresetview)] |
 | POST | `/api/screener/run` | Run Screen | `data.read` | [ScreenRunRequest](#screenrunrequest) | [ScreenResult](#screenresult) |
 | GET | `/api/screener/screens` | List Screens | sign-in |  | [Page_SavedScreenView_](#page_savedscreenview_) |
 | POST | `/api/screener/screens` | Create Screen | `portfolio.manage` | [SavedScreenCreate](#savedscreencreate) | [SavedScreenView](#savedscreenview) |
@@ -10430,6 +10431,17 @@ Turn an alert on for one of your saved screens, or change it.
 | `name` | string | yes |  |
 | `since` | date | yes |  |
 
+### ScreenPresetView
+
+A named starting screen (REQ-UNIV-SCR-21): open it, change it, save it.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `description` | string | yes |  |
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+| `spec` | [ScreenSpec](#screenspec) | yes |  |
+
 ### ScreenResult
 
 | Field | Type | Required | Description |
@@ -12922,6 +12934,7 @@ Identity and status only. Admins never see holdings here.
 | `mfa_locked` | boolean | no |  |
 | `origin` | "admin" \| "self" | no |  |
 | `role` | [Role](#role) | yes |  |
+| `signup_country` | string \| null | no |  |
 | `signup_place` | string \| null | no |  |
 | `stale_tokens` | integer | no |  |
 | `status` | "active" \| "disabled" | yes |  |

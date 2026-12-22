@@ -966,6 +966,12 @@ passkey_origins = []              # empty: the request's own origin on that site
 # The shared STONKS_API_TOKEN works up to this version and stops after it
 # (owner decision ACCT3). Use a personal API token (stk_...) instead.
 legacy_token_last_version = "1.0.0"
+# argon2id cost of a password hash (REQ-ACCT-OPS-3): one hash takes 0.2 to
+# 0.5 s on the reference PC. Stored hashes are rehashed at the next sign-in.
+# `uv run python -m tools.benchmark password` times it on this machine.
+password_time_cost = 24
+password_memory_kib = 65536       # 64 MiB per sign-in in flight
+password_parallelism = 4
 
 [accounts]
 # Admin totals convert every book to this currency and show paper and

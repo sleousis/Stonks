@@ -11,10 +11,14 @@ password uses :class:`PasswordPolicy`.
 from __future__ import annotations
 
 import unicodedata
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from argon2 import PasswordHasher as _Argon2
+from argon2 import extract_parameters
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+
+if TYPE_CHECKING:
+    from stonks.auth.settings import AuthSettings
 
 MIN_LENGTH = 12
 MAX_LENGTH = 256
@@ -99,9 +103,15 @@ class PasswordHasher:
             if v is not None
         }
         self._impl = _Argon2(**overrides)
-        # Verified when the account has no password, so a missing account
-        # costs the same time as a wrong password.
-        self._dummy = self._impl.hash("dummy password for timing")
+
+    @classmethod
+    def from_settings(cls, settings: AuthSettings) -> PasswordHasher:
+        """The hasher of ``[auth]``'s ``password_*`` costs (REQ-ACCT-OPS-3)."""
+        return cls(
+            time_cost=settings.password_time_cost,
+            memory_cost=settings.password_memory_kib,
+            parallelism=settings.password_parallelism,
+        )
 
     def hash(self, password: str) -> str:
         check_policy(password)
@@ -126,10 +136,34 @@ class PasswordHasher:
         return None
 
     def _matches(self, stored: str | None, password: str) -> bool:
-        try:
-            return self._impl.verify(stored or self._dummy, password)
-        except (VerifyMismatchError, VerificationError, InvalidHashError):
+        if not stored:
+            # a missing account costs the same time as a wrong password
+            self.burn(password)
             return False
+        try:
+            return self._impl.verify(stored, password)
+        except (VerifyMismatchError, VerificationError, InvalidHashError):
+            self._spend_rest(stored, password)
+            return False
+
+    def _spend_rest(self, stored: str, password: str) -> None:
+        """A hash checks at the cost it was made with. After the cost was
+        raised, a wrong password on a not yet rehashed account would answer
+        faster than a missing account and so tell that the account exists.
+        This spends the difference."""
+        now = self._impl
+        rest = now.time_cost
+        try:
+            made = extract_parameters(stored)
+        except InvalidHashError:
+            pass
+        else:
+            if (made.memory_cost, made.parallelism) == (now.memory_cost, now.parallelism):
+                rest -= made.time_cost
+        if rest > 0:
+            _Argon2(time_cost=rest, memory_cost=now.memory_cost, parallelism=now.parallelism).hash(
+                normalize_password(password or "x")
+            )
 
     def needs_rehash(self, stored: str) -> bool:
         try:

@@ -1,0 +1,10 @@
+kind = "new"
+link = "/screener"
+
+[title]
+en = "Start a screen from a ready-made one"
+el = "Ξεκινήστε ένα φίλτρο από ένα έτοιμο"
+
+[body]
+en = "The Screener now offers a few ready-made screens, such as value, momentum, quality and new 52-week highs. Open one, change anything you like, and save it as your own."
+el = "Ο Σαρωτής προσφέρει πλέον μερικά έτοιμα φίλτρα, όπως αξία, ορμή, ποιότητα και νέα υψηλά 52 εβδομάδων. Ανοίξτε ένα, αλλάξτε ό,τι θέλετε και αποθηκεύστε το ως δικό σας."

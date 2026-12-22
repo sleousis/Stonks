@@ -25568,6 +25568,27 @@ export type ScreenLink = {
 };
 
 /**
+ * ScreenPresetView
+ *
+ * A named starting screen (REQ-UNIV-SCR-21): open it, change it, save it.
+ */
+export type ScreenPresetView = {
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    spec: ScreenSpec;
+};
+
+/**
  * ScreenResult
  */
 export type ScreenResult = {
@@ -32642,6 +32663,10 @@ export type UserView = {
      */
     origin?: 'admin' | 'self';
     role: Role;
+    /**
+     * Signup Country
+     */
+    signup_country?: string | null;
     /**
      * Signup Place
      */
@@ -57724,6 +57749,49 @@ export type ListScreenMetricsResponses = {
 };
 
 export type ListScreenMetricsResponse = ListScreenMetricsResponses[keyof ListScreenMetricsResponses];
+
+export type ListScreenPresetsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/screener/presets';
+};
+
+export type ListScreenPresetsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListScreenPresetsError = ListScreenPresetsErrors[keyof ListScreenPresetsErrors];
+
+export type ListScreenPresetsResponses = {
+    /**
+     * Response Listscreenpresets
+     *
+     * Successful Response
+     */
+    200: Array<ScreenPresetView>;
+};
+
+export type ListScreenPresetsResponse = ListScreenPresetsResponses[keyof ListScreenPresetsResponses];
 
 export type RunScreenData = {
     body: ScreenRunRequest;

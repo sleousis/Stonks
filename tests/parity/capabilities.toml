@@ -3300,6 +3300,15 @@ cli = "stonks screener metrics"
 mcp = "list_screen_metrics"
 
 [[capability]]
+id = "screener.presets"
+domain = "universes"
+title = "Named preset screens to start from"
+routes = ["GET /api/screener/presets"]
+console = "listScreenPresets"
+cli = "stonks screener presets"
+mcp = "list_screen_presets"
+
+[[capability]]
 id = "screener.run"
 domain = "universes"
 title = "Run a screen on price and fundamental metrics, point in time"
