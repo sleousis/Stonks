@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "Suggested orders know when the market is open"
+el = "Οι προτεινόμενες εντολές ξέρουν πότε είναι ανοιχτή η αγορά"
+
+[body]
+en = "An order the assistant suggests while the market is closed says when it can first trade, holidays included. After a close you check the price again, and a dividend or split cancels it. An order sent to your broker shows as working until it fills."
+el = "Μια εντολή που προτείνει ο βοηθός με κλειστή αγορά λέει πότε μπορεί να εκτελεστεί, μαζί με τις αργίες. Μετά το κλείσιμο ελέγχετε ξανά την τιμή, και ένα μέρισμα ή μια διάσπαση την ακυρώνει. Μια εντολή στον χρηματιστή σας φαίνεται σε εξέλιξη μέχρι να εκτελεστεί."

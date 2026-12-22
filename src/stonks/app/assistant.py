@@ -44,7 +44,7 @@ from stonks.app.pagination import Page
 from stonks.app.serialize import UtcDatetime
 from stonks.assistant import guard
 from stonks.assistant.errors import ModelUnavailable
-from stonks.assistant.gpu import gpu_used_mb
+from stonks.assistant.gpu import gpu_free_bytes, gpu_used_mb
 from stonks.assistant.loop import ActionConflict, AgentLoop, AssistantEvent, EventKind
 from stonks.assistant.model import (
     ChatModel,
@@ -198,6 +198,19 @@ class TurnView(BaseModel):
     )
     switch_id: str | None = Field(
         default=None, description="The model switch this turn waited for."
+    )
+    model_digest: str | None = Field(default=None, description="The model's digest (CHAT-OBS-2).")
+    skill_id: str | None = None
+    skill_version: int | None = None
+    prefs_version: int | None = Field(
+        default=None, description="The version of your own instructions the turn used."
+    )
+    catalog_version: str | None = Field(default=None, description="The tool catalog's version.")
+    grounding_outcome: str | None = Field(
+        default=None, description="ok, flagged, timed_out or no_figures."
+    )
+    attachment_hashes: list[str] = Field(
+        default_factory=list[str], description="SHA-256 of each file sent with the turn."
     )
 
 
@@ -480,6 +493,17 @@ async def slot_gate(
             ticket.cancel()
 
 
+def _loaded_config(config: AssistantConfig, loaded: str | None) -> AssistantConfig:
+    """``config`` on the loaded model when it is a catalog model and no admin
+    locked chats to the default (CHAT-MODEL-38), else ``config`` as it is."""
+    if loaded is None or config.lock_to_default or loaded == config.model_name:
+        return config
+    spec = next((m for m in config.models if m.model == loaded), None)
+    if spec is None:  # another client's model: not the assistant's to use
+        return config
+    return config.for_turn(spec.id)
+
+
 async def _wait(ticket: Ticket, limit: float) -> None:
     waited = 0.0
     while not ticket.done and waited < limit:
@@ -536,6 +560,7 @@ class AssistantService:
             slot = ModelSlot(
                 lambda: self.config,
                 SwitchStore(context.state),
+                free_gpu=gpu_free_bytes,
                 gpu_used=gpu_used_mb,
                 notify=_admin_notifier(context),
             )
@@ -556,9 +581,23 @@ class AssistantService:
         if self.slot is not None:
             self.slot.stop()
 
-    def scheduled_model_factory(self, config: AssistantConfig) -> ChatModel:
+    def scheduled_config(self, config: AssistantConfig, *, use_loaded: bool) -> AssistantConfig:
+        """The config a scheduled task runs on. With ``use_loaded`` (a
+        briefing whose settings allow it) it is on the model the server holds
+        now when that is one of the assistant's models, so the task needs no
+        switch (CHAT-MODEL-28). The research loop never asks for it: its
+        evidence is tied to the chosen model's training cutoff."""
+        if use_loaded and self.slot is not None:
+            return _loaded_config(config, self.slot.loaded_model())
+        return config
+
+    def scheduled_model_factory(
+        self, config: AssistantConfig, *, use_loaded: bool = False
+    ) -> ChatModel:
         """The model for briefings and the research loop: each call queues in
-        the slot as scheduled work."""
+        the slot as scheduled work. ``use_loaded`` as in
+        :meth:`scheduled_config`."""
+        config = self.scheduled_config(config, use_loaded=use_loaded)
         model = self.model_factory(config)
         if self.slot is None:
             return model
@@ -655,6 +694,13 @@ class AssistantService:
                 think_limit=t["think_limit"],
                 first_answer_seconds=t["first_answer_seconds"],
                 switch_id=t["switch_id"],
+                model_digest=t.get("model_digest"),
+                skill_id=t.get("skill_id"),
+                skill_version=t.get("skill_version"),
+                prefs_version=t.get("prefs_version"),
+                catalog_version=t.get("catalog_version"),
+                grounding_outcome=t.get("grounding_outcome"),
+                attachment_hashes=t.get("attachment_hashes") or [],
             )
             for t in self._store.turns(conversation_id)
         ]
