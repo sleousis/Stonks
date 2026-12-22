@@ -233,7 +233,9 @@ class ChatExtrasMixin:
                 conv.tool_categories, order_tools=gate.order_tools
             )
             research_only = conv.research_only or conv.mode == "research"
-        research_only = research_only or gate.research_only
+        # a viewer's turn offers reads only (CHAT-SAFE-8)
+        viewer = principal.role.value == "viewer"
+        research_only = research_only or gate.research_only or viewer
         bridge = self._bridge(principal)
         try:
             import anyio

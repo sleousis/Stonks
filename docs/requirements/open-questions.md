@@ -17,7 +17,7 @@ The ten questions of [lead.md](lead.md) and [beyond-competitors.md](../design/be
 
 - **The first real-money portfolio.** Its trader chooses the amount and the broker account at go-live (LEAD1).
 - **A legal check.** It is done and recorded before anything is published (LEAD2, REQ-LEAD-PUB-10).
-- **The data vendor's written answer.** Until it is recorded, no published page shows an index line and only the holder of the data key sees the vendor's live prices (LEAD2, LEAD7).
+- **The data vendor's written agreement.** Until it is recorded, no published page shows an index line and only the holder of the data key sees the vendor's live prices (LEAD2, LEAD7).
 - **A licence.** The owner decides on one before anyone outside the family tries Stonks (LEAD3, REQ-LEAD-TRY-3).
 - **An account at Kraken.** The 30 days with real orders need it (LEAD6, REQ-LEAD-COIN-19).
 - **Bitvavo's written answer.** It must allow a self-hosted app that supports several exchanges (LEAD6, REQ-LEAD-COIN-20).
