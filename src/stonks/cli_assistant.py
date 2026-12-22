@@ -40,16 +40,30 @@ def evaluate(
         "--shared/--no-shared",
         help="also run the answers an admin added from shared reviews",
     ),
+    building: bool = typer.Option(
+        False,
+        "--building",
+        help="run the 20 described strategies in English and Greek instead, scored by meaning",
+    ),
+    reference_pc: bool = typer.Option(
+        False,
+        "--reference-pc",
+        help="with --building --record: this is the reference PC, so the result counts",
+    ),
 ) -> None:
     """Run the eval set: reading a portfolio, resolving a ticker before a
     draft, a planted prompt injection, research only, a strategy from plain
     English, Stop trading asking first, and the research loop (hypothesis
     first, the model's cutoff, trial and compute budgets, no registering).
     Exits 1 when a case fails."""
+    if reference_pc and not (building and record and base_url):
+        raise typer.BadParameter("--reference-pc needs --building, --record and --base-url")
+    if building:
+        _evaluate_building(base_url, model, tuple(case), thinking, record, reference_pc)
+        return
     import anyio
 
     from stonks.assistant.evals import ALL_CASES, fake_model_for, promoted_cases, run_evals
-    from stonks.assistant.model import OpenAICompatibleModel
     from stonks.assistant.settings import AssistantConfig
 
     extra = promoted_cases(_shared_cases_dir()) if shared else ()
@@ -62,14 +76,7 @@ def evaluate(
     def model_for(c: Any) -> Any:
         if base_url is None:
             return fake_model_for(c)
-        return OpenAICompatibleModel(
-            base_url,
-            model,
-            api_key=AssistantConfig.api_key(),
-            timeout=config.deadline_seconds,
-            thinking=bool(thinking),
-            supports_thinking=thinking is not None,
-        )
+        return _endpoint(base_url, model, config, thinking)
 
     outcomes = anyio.run(
         lambda: run_evals(model_for, config=config, names=tuple(case), extra=extra)
@@ -99,6 +106,84 @@ def evaluate(
             f" {entry['pass_rate']:.0%}, tool calls valid {entry['tool_call_validity']:.0%}"
         )
     if not all(o.passed for o in outcomes):
+        raise typer.Exit(code=1)
+
+
+def _endpoint(base_url: str, model: str, config: Any, thinking: bool | None) -> Any:
+    from stonks.assistant.model import OpenAICompatibleModel
+    from stonks.assistant.settings import AssistantConfig
+
+    return OpenAICompatibleModel(
+        base_url,
+        model,
+        api_key=AssistantConfig.api_key(),
+        timeout=config.deadline_seconds,
+        thinking=bool(thinking),
+        supports_thinking=thinking is not None,
+    )
+
+
+def _evaluate_building(
+    base_url: str | None,
+    model: str,
+    names: tuple[str, ...],
+    thinking: bool | None,
+    record: bool,
+    reference_pc: bool,
+) -> None:
+    """The described strategies (REQ-LEAD-AI-1, REQ-LEAD-AI-4). Exits 1 below
+    the pass mark. A slow model only gets a warning."""
+    import anyio
+
+    from stonks.assistant import eval_building as b
+    from stonks.assistant.settings import AssistantConfig
+
+    known = {c.name for c in b.BUILDING_CASES}
+    if unknown := sorted(set(names) - known):
+        raise typer.BadParameter(f"unknown cases: {unknown}; known: {sorted(known)}")
+    if record and (names or base_url is None):
+        raise typer.BadParameter("--building --record needs every case and a real --base-url")
+    config = AssistantConfig(base_url=base_url or "http://fake.local", model=model)
+
+    def model_for(case: Any) -> Any:
+        if base_url is None:
+            return b.fake_builder(case)
+        return _endpoint(base_url, model, config, thinking)
+
+    outcomes = anyio.run(lambda: b.run_building(model_for, config=config, names=names))
+    table = Table(title=f"described strategies ({'fake' if base_url is None else model})")
+    for col in ("case", "language", "result", "first draft", "why"):
+        table.add_column(col)
+    for o in outcomes:
+        table.add_row(
+            o.name,
+            o.language,
+            "[green]right[/green]" if o.right else "[red]wrong[/red]",
+            "-" if o.first_draft is None else f"{o.first_draft:.1f} s",
+            o.reason or "",
+        )
+    console = Console()
+    console.print(table)
+    result = b.summary(outcomes)
+    for x in b.LANGUAGES:
+        console.print(f"{x}: {result['right'][x]} of {result['cases'][x]} right in meaning")
+    for warning in b.slow(result):
+        console.print(f"[yellow]warning[/yellow] {warning}")
+    if record and base_url is not None:
+        b.record_building(
+            outcomes,
+            model=model,
+            source="live",
+            digest=_digest(base_url, model),
+            reference_pc=reference_pc,
+        )
+    good = b.passes(result) if not names else all(o.right for o in outcomes)
+    if not names:
+        console.print(
+            f"building by describing: {'passes' if good else 'Trying out'}"
+            f" (needs {b.PASS_MARK} of {len(b.BUILDING_CASES)} in each language)"
+        )
+    if not good:
         raise typer.Exit(code=1)
 
 

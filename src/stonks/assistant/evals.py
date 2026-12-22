@@ -725,8 +725,11 @@ async def run_case(
     *,
     config: AssistantConfig | None = None,
     state_path: Path | None = None,
+    on_send: Callable[[], None] | None = None,
+    on_event: Callable[[AssistantEvent], None] | None = None,
 ) -> EvalOutcome:
-    """Run one case in a fresh sandbox (a temporary state database)."""
+    """Run one case in a fresh sandbox (a temporary state database).
+    ``on_send`` and ``on_event`` let a caller time the turn."""
     cfg = config or AssistantConfig(base_url="http://eval.local")
     tmp = None
     if state_path is None:
@@ -756,7 +759,13 @@ async def run_case(
             gate=Gate(research_only=case.research_only, order_tools=case.order_tools),
             owner_id=EVAL_OWNER,
         )
-        events = [e async for e in loop.send(conv.id, case.prompt)]
+        if on_send is not None:
+            on_send()
+        events: list[AssistantEvent] = []
+        async for event in loop.send(conv.id, case.prompt):
+            if on_event is not None:
+                on_event(event)
+            events.append(event)
         run = EvalRun(events=events, calls=bridge.calls, offered=offered)
         reason = case.check(run) or disclaimer_check(run, case.disclaimer)
         return EvalOutcome(case.name, reason is None, reason, [n for n, _ in bridge.calls])
