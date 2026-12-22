@@ -1083,6 +1083,7 @@ statuses = ["active", "shadow"]
 min_days_between_fits = 5         # a newer fit is kept, not redone (unless forced)
 fit_timeout_seconds = 1800        # a fit past 30 minutes is stopped and recorded as failed
 max_missing_share = 0.0           # share of tickers with no bars a fit may still run on
+max_trial_days = 90               # a candidate on trial is kept until its book has swap.min_days, at most this long
 
 [lifecycle.swap]
 min_days = 20                     # candidate model book days before a swap
@@ -1127,7 +1128,7 @@ provider = "auto"                 # auto | ollama | openai
 model = "gemma"                   # owner decision 2026-12-06; an id or a name from [[assistant.models]]
 thinking_default = "off"          # "on": chats on a model that can think reason first
 num_ctx = 32768                   # sent on every native call; 32k floor
-keep_alive = "30m"
+keep_alive = "15m"                # Ollama unloads an idle model after this (owner decision 2026-12-21)
 max_steps = 8                     # model calls per turn
 max_tokens = 4096                 # tokens per answer
 reasoning_budget = 4096           # extra tokens when Thinking is on
