@@ -270,6 +270,18 @@ def test_the_capacity_cases_carry_the_written_budgets_and_only_warn():
         assert not by_name[name].blocks  # QUAL11: warn, never block
 
 
+def test_the_lab_speed_targets_warn_and_never_block():
+    """REQ-LAB-PERF-2 (owner LAB7): a quick run with budget 20 on 10 tickers
+    and 2 years of bars under 2 minutes, a promotion run on the same basket
+    under 30 minutes, measured on the owner's PC."""
+    by_name = {c.name: c for c in gate.CASES}
+    quick, promotion = by_name["lab_quick"], by_name["lab"]
+    assert quick.budget == 120.0 and promotion.budget is not None and promotion.budget <= 1800.0
+    assert gate.QUICK_LAB_DAYS >= 2 * 250
+    for case in (quick, promotion):
+        assert not case.blocks and case.home_budget and case.limit == 1.5
+
+
 def test_memory_is_compared_without_the_calibration():
     case = gate.Case("api_idle", 1.2, False, 400.0, lambda: 1.0, unit="MB")
     base = {"calibration": 1.0, "units": {"api_idle": 250.0}}

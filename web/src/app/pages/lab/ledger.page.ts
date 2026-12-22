@@ -30,7 +30,8 @@ import { LabNav } from './lab-nav';
 import { strategyTitle } from './lab-requests';
 import { StarterRun } from './starter-run';
 
-const PAGE_SIZE = 25;
+/** Runs per page: the API's default page (REQ-LAB-PERF-5). */
+const PAGE_SIZE = 50;
 
 /** "stonks.strategies.examples.momentum:Momentum" -> "Momentum". */
 export function className(classPath: string | null | undefined): string {

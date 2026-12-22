@@ -21251,6 +21251,23 @@
               }
             ],
             "title": "Updated At"
+          },
+          "wait_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "queue",
+                  "lab_worker",
+                  "own_limit",
+                  "restart"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wait Reason"
           }
         },
         "required": [
@@ -21345,6 +21362,18 @@
             ],
             "default": null
           },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Queue Position"
+          },
           "reason": {
             "anyOf": [
               {
@@ -21431,6 +21460,24 @@
             ],
             "default": null,
             "title": "Updated At"
+          },
+          "wait_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "queue",
+                  "lab_worker",
+                  "own_limit",
+                  "restart"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Wait Reason"
           }
         },
         "required": [

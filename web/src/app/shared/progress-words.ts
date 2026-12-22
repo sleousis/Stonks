@@ -104,10 +104,33 @@ const LANE_WAITS: Readonly<Record<string, string>> = {
   tick: msg('Waiting for the trading run lane'),
 };
 
-/** The line a queued job shows, with its lane and its place in line when the server gives them. */
-export function queuedText(lane: string | null | undefined, position?: number | null): string {
-  const line = t((lane && LANE_WAITS[lane]) || 'Waiting for a worker');
-  return position ? t('{line}, number {position} in line', { line, position }) : line;
+/** Why a queued job waits, as the server says it (`Job.wait_reason`, REQ-LAB-PAR-7). */
+export type WaitReason = 'queue' | 'lab_worker' | 'own_limit' | 'restart';
+
+const REASON_WAITS: Readonly<Record<string, string>> = {
+  lab_worker: msg('Waiting for a lab worker'),
+  own_limit: msg('Waiting for one of your lab jobs to end'),
+  restart: msg('Starts after the update'),
+};
+
+/**
+ * The line a queued job shows: why it waits and how many jobs are ahead of
+ * it, when the server gives them ("Waiting for a lab worker, 2 jobs ahead").
+ */
+export function queuedText(
+  lane: string | null | undefined,
+  position?: number | null,
+  reason?: WaitReason | string | null,
+): string {
+  const why = reason ? REASON_WAITS[reason] : undefined;
+  const line = t(why || (lane && LANE_WAITS[lane]) || 'Waiting for a worker');
+  // Waiting for a person's own job or a restart: a place in line says nothing.
+  if (!position || reason === 'own_limit' || reason === 'restart') return line;
+  if (position === 1) return t('{line}, next in line', { line });
+  const ahead = position - 1;
+  return ahead === 1
+    ? t('{line}, 1 job ahead', { line })
+    : t('{line}, {ahead} jobs ahead', { line, ahead });
 }
 
 /** "Stop this run" on lab runs, "Cancel job" on everything else. */

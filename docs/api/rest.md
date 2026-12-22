@@ -5447,6 +5447,7 @@ One book at one moment of a session. ``strategy_id`` is null for the whole portf
 | `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" \| "interrupted" | yes |  |
 | `steps` | list[[ProgressStep](#progressstep)] | no |  |
 | `updated_at` | date-time \| null | no |  |
+| `wait_reason` | "queue" \| "lab_worker" \| "own_limit" \| "restart" \| null | no |  |
 
 ### JobEvent
 
@@ -5463,6 +5464,7 @@ One ``data:`` payload of the job event stream.
 | `message` | string \| null | no |  |
 | `progress` | number | yes |  |
 | `progress_tree` | [JobProgress-Output](#jobprogress-output) \| null | no |  |
+| `queue_position` | integer \| null | no |  |
 | `reason` | "timeout" \| "untracked" \| null | no |  |
 | `server_time` | date-time \| null | no |  |
 | `stalled_since` | date-time \| null | no |  |
@@ -5470,6 +5472,7 @@ One ``data:`` payload of the job event stream.
 | `status` | "queued" \| "running" \| "succeeded" \| "failed" \| "cancelled" \| "interrupted" | yes |  |
 | `steps` | list[[ProgressStep](#progressstep)] | no |  |
 | `updated_at` | date-time \| null | no |  |
+| `wait_reason` | "queue" \| "lab_worker" \| "own_limit" \| "restart" \| null | no |  |
 
 ### JobProgress-Input
 
