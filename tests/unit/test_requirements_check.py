@@ -162,21 +162,37 @@ def test_the_decisions_log_is_not_an_area(repo: Path):
     assert list(report.counts) == ["acct.md"]
 
 
-def test_index_table_lists_every_area_and_a_total(repo: Path):
+def test_totals_table_lists_every_area_and_a_total(repo: Path):
     folder = repo / "docs" / "requirements"
     write(folder, "acct.md", HEADER + "| REQ-ACCT-ID-1 | A. | must | new | none | s |\n")
-    table = rc.index_table(rc.check(folder, repo))
+    table = rc.totals_table(rc.check(folder, repo))
     assert "| [ACCT](acct.md) |" in table
     assert "| **Total** |" in table
 
 
-def test_readme_index_must_match_the_files(repo: Path):
+def test_the_command_prints_the_totals_and_writes_nothing(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+):
+    """Stored totals made every PR that finished a row conflict with the others."""
     folder = repo / "docs" / "requirements"
     write(folder, "acct.md", HEADER + "| REQ-ACCT-ID-1 | A. | must | new | none | s |\n")
-    write(folder, "README.md", f"# R\n\n{rc.INDEX_START}\nold\n{rc.INDEX_END}\n")
-    assert any("README index is stale" in e for e in rc.check(folder, repo).errors)
-    rc.write_index(folder, rc.check(folder, repo))
-    assert rc.check(folder, repo).errors == []
+    readme = write(folder, "README.md", "# Platform requirements\n\nWritten by hand.\n")
+    assert rc.main(["--root", str(repo)]) == 0
+    assert "| [ACCT](acct.md) | acct | 1 | 1 | 0 | 0 | 0 | 0 | 1 | 0 |" in capsys.readouterr().out
+    assert readme.read_text(encoding="utf-8") == "# Platform requirements\n\nWritten by hand.\n"
+
+
+@pytest.mark.parametrize("markers", [True, False])
+def test_totals_stored_in_the_readme_are_an_error(repo: Path, markers: bool):
+    """A merge that keeps the old table would bring the conflicts back."""
+    folder = repo / "docs" / "requirements"
+    write(folder, "acct.md", HEADER + "| REQ-ACCT-ID-1 | A. | must | new | none | s |\n")
+    table = rc.totals_table(rc.check(folder, repo))
+    if markers:
+        table = "<!-- requirements-index:start -->\n<!-- requirements-index:end -->"
+    write(folder, "README.md", f"# R\n\n{table}\n")
+    (error,) = rc.check(folder, repo).errors
+    assert error.startswith("README.md:3 stores the generated totals")
 
 
 def test_the_shipped_requirements_pass():
