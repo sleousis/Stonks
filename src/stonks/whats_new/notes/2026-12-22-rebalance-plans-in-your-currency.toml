@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/orders"
+
+[title]
+en = "Rebalance plans size foreign stocks and crypto correctly"
+el = "Τα σχέδια εξισορρόπησης υπολογίζουν σωστά ξένες μετοχές και κρυπτονομίσματα"
+
+[body]
+en = "At a broker, a rebalance plan now turns each price into your portfolio's currency first, as the daily run does, and refuses the plan when a rate is missing. A plan also buys and sells crypto in parts of a coin where your broker allows it, and a holding you still want is never sold in full."
+el = "Σε χρηματιστή, ένα σχέδιο εξισορρόπησης μετατρέπει πλέον πρώτα κάθε τιμή στο νόμισμα του χαρτοφυλακίου σας, όπως η ημερήσια εκτέλεση, και απορρίπτει το σχέδιο όταν λείπει μια ισοτιμία. Ένα σχέδιο αγοράζει και πουλάει επίσης κρυπτονομίσματα σε κλάσματα όπου το επιτρέπει ο χρηματιστής σας, και μια θέση που θέλετε ακόμη δεν πουλιέται ποτέ ολόκληρη."
