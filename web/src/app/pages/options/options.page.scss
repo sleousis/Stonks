@@ -417,3 +417,11 @@
     font-size: var(--text-sm);
   }
 }
+
+// One quiet line when the vols are priced at the flat fallback rate
+// (REQ-ADV-OPTPRICE-11): a fact about the figures, not a warning.
+.pricing-note {
+  max-width: 68ch;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}

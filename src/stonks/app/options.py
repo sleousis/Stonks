@@ -32,8 +32,16 @@ from stonks.fx.units import quote_units
 from stonks.options.analytics import IvReason, analyze, shown_iv
 from stonks.options.chain import ChainSnapshot, OptionQuote
 from stonks.options.covered_calls import covered_call_yield
+from stonks.options.data.evidence import SYNTHETIC_SOURCE, check_evidence
+from stonks.options.data.freshness import (
+    STALE_AFTER_TRADING_DAYS,
+    market_today,
+    trading_days_since,
+)
+from stonks.options.market import PricingMarket, pricing_note
 from stonks.options.payoff import MAX_DTE, PayoffLeg, payoff_structures, structure_payoff
 from stonks.options.pricing import default_model_for
+from stonks.options.rates import TreasuryRateCurve
 from stonks.options.risk import OptionRiskView, stress_grid
 from stonks.options.store import OptionStore, UnderlyingSummary
 from stonks.options.strategies import option_strategy_catalog
@@ -41,8 +49,6 @@ from stonks.options.strategy import OptionStrategy
 
 OPTIONS_BACKTEST_JOB = "options_backtest"
 
-#: The source id of generated chains, which are never evidence.
-SYNTHETIC_SOURCE = "synthetic"
 #: The expiry a chain shows when none is asked for: nearest this many days.
 DEFAULT_CHAIN_DTE = 30
 MAX_UNDERLYINGS = 10
@@ -112,6 +118,13 @@ class OptionChainView(BaseModel):
     synthetic: bool
     #: ISO 4217 code the prices are in: the underlying's, null when unknown.
     currency: str | None = None
+    #: US trading days from ``as_of`` to today (REQ-ADV-OPTDATA-14).
+    trading_days_old: int = 0
+    #: The quotes are more than ``STALE_AFTER_TRADING_DAYS`` trading days old.
+    stale: bool = False
+    #: One line when the vols and Greeks are priced at the flat fallback
+    #: rate because no recent Treasury yields are stored (REQ-ADV-OPTPRICE-11).
+    pricing_note: str | None = None
 
 
 class OptionStrategyView(BaseModel):
@@ -208,6 +221,13 @@ class OptionPayoffView(BaseModel):
     currency: str | None = None
     #: ``null`` when a leg has no spot to stress.
     stress: StressGridView | None = None
+    #: US trading days from ``as_of`` to today (REQ-ADV-OPTDATA-14).
+    trading_days_old: int = 0
+    #: The chain is more than ``STALE_AFTER_TRADING_DAYS`` trading days old.
+    stale: bool = False
+    #: One line when the stress grid is priced at the flat fallback rate
+    #: (REQ-ADV-OPTPRICE-11).
+    pricing_note: str | None = None
 
 
 class CoveredCallRowView(BaseModel):
@@ -302,6 +322,16 @@ class OptionsBacktestView(BaseModel):
     validation: list[SurvivalReportView]
     #: ``passed`` when every check passed, ``not_run`` without validation.
     verdict: Literal["passed", "failed", "not_run"]
+    #: Days of real (not generated) chains in the window, for the
+    #: underlying with the fewest (REQ-ADV-OPTDATA-12).
+    real_quote_days: int = 0
+    #: Real quote days a result needs before it is evidence.
+    min_real_quote_days: int = 0
+    #: The result may be read as evidence: every underlying has enough real
+    #: quote days. A passed verdict without it is still not evidence.
+    evidence: bool = False
+    #: Why the result is not evidence, in one line (``null`` when it is).
+    evidence_note: str | None = None
 
 
 # ---- helpers -------------------------------------------------------------------------
@@ -321,8 +351,22 @@ def _underlying_view(s: UnderlyingSummary) -> OptionUnderlyingView:
     )
 
 
-def _quote_view(quote: OptionQuote, spot: float | None) -> OptionQuoteView:
-    a = analyze(quote, spot)
+def _view_market(lake: Any) -> PricingMarket:
+    """The Treasury market a view is priced in. It falls back to the flat
+    rate on a day without recent yields, and the view says so."""
+    return PricingMarket(TreasuryRateCurve.from_lake(lake))
+
+
+def _age(day: date) -> tuple[int, bool]:
+    """Trading days since ``day`` and whether that is stale."""
+    old = trading_days_since(day, market_today())
+    return old, old > STALE_AFTER_TRADING_DAYS
+
+
+def _quote_view(
+    quote: OptionQuote, spot: float | None, market: PricingMarket | None = None
+) -> OptionQuoteView:
+    a = analyze(quote, spot, market=market)
     g = a.greeks
     iv, iv_reason = shown_iv(a)
     return OptionQuoteView(
@@ -341,7 +385,9 @@ def _quote_view(quote: OptionQuote, spot: float | None) -> OptionQuoteView:
     )
 
 
-def _stress_view(legs: Sequence[PayoffLeg], snap: ChainSnapshot) -> StressGridView | None:
+def _stress_view(
+    legs: Sequence[PayoffLeg], snap: ChainSnapshot, market: PricingMarket | None = None
+) -> StressGridView | None:
     """The structure's stress grid, its option legs at their own implied vol."""
     if snap.spot is None:
         return None
@@ -359,7 +405,7 @@ def _stress_view(legs: Sequence[PayoffLeg], snap: ChainSnapshot) -> StressGridVi
         positions[cid] = positions.get(cid, 0.0) + leg.quantity
         contracts[cid] = leg.contract
         quote = quotes.get(cid)
-        iv = analyze(quote, snap.spot).iv if quote is not None else None
+        iv = analyze(quote, snap.spot, market=market).iv if quote is not None else None
         if iv is not None:
             ivs[cid] = iv
     view = OptionRiskView(
@@ -367,6 +413,7 @@ def _stress_view(legs: Sequence[PayoffLeg], snap: ChainSnapshot) -> StressGridVi
         contracts=contracts,
         ivs=ivs,
         spots={snap.underlying: snap.spot},
+        market=market,
     )
     grid = stress_grid(positions, view)
     if grid is None:
@@ -460,6 +507,7 @@ class OptionsService:
             snap = self._snapshot(store, underlying, as_of)
             sources = store.sources([underlying], snap.as_of, snap.as_of)
             currency = _underlying_currency(lake, underlying)
+            market = _view_market(lake)
         expiries = snap.expiries()
         if expiry is not None and expiry not in expiries:
             raise NotFoundError(
@@ -467,13 +515,14 @@ class OptionsService:
                 f"listed: {', '.join(str(e) for e in expiries)}"
             )
         shown = expiry or _nearest_expiry(snap, DEFAULT_CHAIN_DTE)
+        old, stale = _age(snap.as_of)
         by_strike: dict[float, OptionChainRow] = {}
         models: set[str] = set()
         for quote in snap.filter(expiry=shown) if shown else []:
             row = by_strike.setdefault(
                 quote.contract.strike, OptionChainRow(strike=quote.contract.strike)
             )
-            view = _quote_view(quote, snap.spot)
+            view = _quote_view(quote, snap.spot, market)
             if quote.contract.right == "call":
                 row.call = view
             else:
@@ -490,6 +539,9 @@ class OptionsService:
             models=sorted(models),
             synthetic=set(sources) == {SYNTHETIC_SOURCE},
             currency=currency,
+            trading_days_old=old,
+            stale=stale,
+            pricing_note=pricing_note(market, snap.as_of),
         )
 
     def strategies(self) -> list[OptionStrategyView]:
@@ -516,6 +568,7 @@ class OptionsService:
             snap = self._snapshot(store, request.underlying, request.as_of)
             sources = store.sources([request.underlying], snap.as_of, snap.as_of)
             currency = _underlying_currency(lake, request.underlying)
+            market = _view_market(lake)
         built = structure_payoff(request.structure, snap, request.params())
         if built is None or snap.spot is None:
             raise ValidationError(
@@ -523,6 +576,7 @@ class OptionsService:
                 f"{request.structure} near {request.dte} days"
             )
         p = built.payoff
+        old, stale = _age(snap.as_of)
         return OptionPayoffView(
             underlying=request.underlying,
             as_of=snap.as_of,
@@ -546,8 +600,11 @@ class OptionsService:
             max_gain=p.max_gain,
             breakevens=list(p.breakevens),
             synthetic=set(sources) == {SYNTHETIC_SOURCE},
-            stress=_stress_view(built.legs, snap),
+            stress=_stress_view(built.legs, snap, market),
             currency=currency,
+            trading_days_old=old,
+            stale=stale,
+            pricing_note=pricing_note(market, snap.as_of),
         )
 
     def covered_calls(
@@ -640,6 +697,13 @@ class OptionsService:
             data = OptionMarketData.from_lake(lake, request.underlyings, request.start, request.end)
             sources = OptionStore(lake).sources(request.underlyings, request.start, request.end)
             currency = price_currency(lake, request.underlyings)
+            proof = check_evidence(
+                lake,
+                request.underlyings,
+                request.start,
+                request.end,
+                minimum=OptionValidationSettings().min_real_quote_days,
+            )
         config = OptionsBacktestConfig(
             start=request.start,
             end=request.end,
@@ -688,6 +752,10 @@ class OptionsService:
             validation=reports,
             verdict=verdict,
             currency=currency,
+            real_quote_days=proof.real_days,
+            min_real_quote_days=proof.minimum,
+            evidence=proof.evidence,
+            evidence_note=proof.note,
         )
 
     def _handle_backtest(self, params: dict[str, Any], ctx: JobContext) -> OptionsBacktestView:

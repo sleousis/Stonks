@@ -10240,5 +10240,8 @@
   "Pick a block to change it, or add one with a lane’s Add button.": "Διαλέξτε ένα μπλοκ για να το αλλάξετε ή προσθέστε ένα με το κουμπί Προσθήκη μιας στήλης.",
   "Map size": "Μέγεθος χάρτη",
   "Map of your strategy": "Χάρτης της στρατηγικής σας",
-  "Your strategy, lane by lane": "Η στρατηγική σας, στήλη στήλη"
+  "Your strategy, lane by lane": "Η στρατηγική σας, στήλη στήλη",
+  "Not evidence yet: this window holds {days} days of real option quotes, and a result needs {min}. Chain history is only collected from now on.": "Δεν αποτελεί ακόμη τεκμήριο: αυτό το διάστημα έχει {days} ημέρες πραγματικών τιμών δικαιωμάτων, ενώ ένα αποτέλεσμα χρειάζεται {min}. Το ιστορικό των αλυσίδων συλλέγεται μόνο από εδώ και πέρα.",
+  "These quotes are from {date}, {n} trading days ago. Prices may have moved since.": "Αυτές οι τιμές είναι από {date}, πριν από {n} ημέρες συναλλαγών. Οι τιμές μπορεί να έχουν αλλάξει από τότε.",
+  "Vols and Greeks here use a flat interest rate: no recent Treasury yields are stored.": "Οι μεταβλητότητες και τα Greeks εδώ χρησιμοποιούν σταθερό επιτόκιο: δεν υπάρχουν αποθηκευμένες πρόσφατες αποδόσεις αμερικανικών κρατικών ομολόγων."
 }
