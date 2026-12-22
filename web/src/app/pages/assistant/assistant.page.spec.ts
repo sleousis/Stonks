@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
 
 import { AssistantConversationsService } from '../../api/assistant-conversations.service';
+import { AssistantChatService } from '../../api/assistant-chat.service';
 import { AssistantPrefsService } from '../../api/assistant-prefs.service';
 import { AssistantService } from '../../api/assistant.service';
 import { AssistantSkillsService } from '../../api/assistant-skills.service';
@@ -36,6 +37,7 @@ describe('AssistantPage', () => {
   let assistant: Record<string, ReturnType<typeof vi.fn>>;
   let conversations: Record<string, ReturnType<typeof vi.fn>>;
   let online: ReturnType<typeof signal<boolean>>;
+  let chatApi: { setPresence: ReturnType<typeof vi.fn> };
   let shell: AssistantStatus;
 
   async function settle(): Promise<void> {
@@ -60,6 +62,7 @@ describe('AssistantPage', () => {
         ]),
         { provide: AssistantService, useValue: assistant },
         { provide: AssistantConversationsService, useValue: conversations },
+        { provide: AssistantChatService, useValue: chatApi },
         {
           provide: AssistantPrefsService,
           useValue: {
@@ -104,6 +107,7 @@ describe('AssistantPage', () => {
   beforeEach(() => {
     shell = status();
     online = signal(true);
+    chatApi = { setPresence: vi.fn(async () => undefined) };
     assistant = {
       shellStatus: vi.fn(async () => shell),
       warm: vi.fn(async () => undefined),
@@ -171,6 +175,46 @@ describe('AssistantPage', () => {
     expect(el.querySelector('[data-copy="C-OFF-1"]')?.textContent).toBe(COPY['C-OFF-1']);
   });
 
+  it('CHAT-PHONE-17: opened offline with no answer from the server, the cached chats still show', async () => {
+    online.set(false);
+    assistant['shellStatus'] = vi.fn(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    await mount();
+    expect(el.querySelector('app-error-state')).toBeNull();
+    expect(el.querySelector('[data-region="list"]')).not.toBeNull();
+    expect(el.textContent).toContain('Main drawdown');
+    expect(el.querySelector('[data-copy="C-OFF-1"]')).not.toBeNull();
+  });
+
+  it('CHAT-PHONE-17: back online it asks again at once and keeps the chats, with no error in between', async () => {
+    online.set(false);
+    let fail = true;
+    assistant['shellStatus'] = vi.fn(async () => {
+      if (fail) throw new TypeError('Failed to fetch');
+      return shell;
+    });
+    await mount();
+    expect(assistant['shellStatus']).toHaveBeenCalledTimes(1);
+    fail = false;
+    online.set(true);
+    fixture.detectChanges();
+    expect(el.querySelector('app-error-state')).toBeNull();
+    await settle();
+    expect(assistant['shellStatus']).toHaveBeenCalledTimes(2);
+    expect(el.querySelector('app-error-state')).toBeNull();
+    expect(page.phase()).toBe('ready');
+    expect(el.querySelector('[data-copy="C-OFF-1"]')).toBeNull();
+  });
+
+  it('CHAT-PHONE-17: online with no answer from the server is still the error state', async () => {
+    assistant['shellStatus'] = vi.fn(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    await mount();
+    expect(el.querySelector('app-error-state')).not.toBeNull();
+  });
+
   it('CHAT-PRIV-1: a remote model shows C-STATE-3; an admin gets Accept', async () => {
     shell = status({ remoteModel: 'gpu.example.net', isAdmin: true, role: 'admin' });
     await mount();
@@ -212,6 +256,16 @@ describe('AssistantPage', () => {
   it('CHAT-LIST-6: search words with no message to open at mark nothing', async () => {
     await mount('/assistant/c1?q=sharpe');
     expect(page.focusQuery()).toBeNull();
+  });
+
+  it('CHAT-PHONE-12: text shared from another app lands in a new chat draft, unsent', async () => {
+    localStorage.removeItem('stonks.assistant.draft.me.new');
+    await mount('/assistant?share_title=Apple&share_text=Revenue%20up');
+    const stored = JSON.parse(localStorage.getItem('stonks.assistant.draft.me.new')!);
+    expect(stored.text).toBe('Apple\nRevenue up');
+    expect(TestBed.inject(Router).url).toBe('/assistant');
+    expect(page.id()).toBeNull();
+    localStorage.removeItem('stonks.assistant.draft.me.new');
   });
 
   it('CHAT-CONV-10: Thinking the chat view saved shows in the header chip and the Tools sheet', async () => {
@@ -380,6 +434,37 @@ describe('AssistantPage', () => {
     el.querySelector<HTMLButtonElement>('.list-btn')!.click();
     fixture.detectChanges();
     expect(fixture.nativeElement.getAttribute('data-view')).toBe('list');
+  });
+
+  it('CHAT-PHONE-8: in the installed app a swipe from the left edge opens the list', async () => {
+    await mount('/assistant/c1');
+    const standalone = vi.fn((q: string) => ({ matches: q.includes('standalone') }));
+    vi.stubGlobal('matchMedia', standalone);
+    const touch = (type: string, x: number) => {
+      const e = new Event(type, { bubbles: true });
+      const point = [{ clientX: x, clientY: 200 }];
+      Object.defineProperty(e, type === 'touchend' ? 'changedTouches' : 'touches', {
+        value: point,
+      });
+      document.dispatchEvent(e);
+    };
+    touch('touchstart', 30);
+    touch('touchend', 200);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.getAttribute('data-view')).toBe('chat');
+    touch('touchstart', 8);
+    touch('touchend', 120);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.getAttribute('data-view')).toBe('list');
+    vi.unstubAllGlobals();
+  });
+
+  it('CHAT-PHONE-10: the open page tells the server this tab is in sight, and that it left', async () => {
+    await mount('/assistant/c1');
+    const visible = document.visibilityState === 'visible';
+    expect(chatApi.setPresence).toHaveBeenCalledWith(expect.any(String), visible);
+    fixture.destroy();
+    if (visible) expect(chatApi.setPresence).toHaveBeenLastCalledWith(expect.any(String), false);
   });
 
   it('CHAT-SKILL-8: a skill picked before the first message shows in the header and is pinned on create', async () => {

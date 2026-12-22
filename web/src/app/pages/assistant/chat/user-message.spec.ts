@@ -1,11 +1,20 @@
 import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+
+import { ConnectivityService } from '../../../core/pwa/connectivity.service';
 
 import { newMessage } from './chat-state';
 import { COPY } from './copy';
 import { COPY as SHELL_COPY } from '../shell/copy';
+import { ANNOUNCER } from '../contracts';
 import { UserMessage } from './user-message';
 
-function mount(opts: { running?: boolean } = {}) {
+function mount(opts: { running?: boolean; online?: ReturnType<typeof signal<boolean>> } = {}) {
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: ConnectivityService, useValue: { online: opts.online ?? signal(true) } },
+    ],
+  });
   const f = TestBed.createComponent(UserMessage);
   f.componentRef.setInput(
     'message',
@@ -90,6 +99,42 @@ describe('UserMessage', () => {
     expect(start).toHaveBeenCalled();
   });
 
+  it('CHAT-PHONE-13: every message has a visible More with Copy and Edit', async () => {
+    const writes: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (t: string) => void writes.push(t) },
+    });
+    const { f, el, start } = mount();
+    const more = el.querySelector(
+      'button[aria-label="More actions for your message"]',
+    ) as HTMLButtonElement;
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    more.click();
+    f.detectChanges();
+    const rows = Array.from(el.querySelectorAll('.menu button')).map((b) => b.textContent?.trim());
+    expect(rows).toEqual(['Copy', 'Edit']);
+    (el.querySelector('.menu button') as HTMLButtonElement).click();
+    await Promise.resolve();
+    expect(writes).toEqual(['hello']);
+    f.detectChanges();
+    more.click();
+    f.detectChanges();
+    (el.querySelectorAll('.menu button')[1] as HTMLButtonElement).click();
+    expect(start).toHaveBeenCalled();
+  });
+
+  it('CHAT-PHONE-8: a long press on your message opens the same actions', () => {
+    vi.useFakeTimers();
+    const { f, el } = mount();
+    const bubble = el.querySelector('.bubble') as HTMLElement;
+    bubble.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true }));
+    vi.advanceTimersByTime(600);
+    f.detectChanges();
+    expect(el.querySelector('.menu')?.classList).toContain('sheet');
+    vi.useRealTimers();
+  });
+
   it('CHAT-QUEUE-15: while a turn runs Edit is dimmed, says why beside the message and does not open', () => {
     const { f, el, start } = mount({ running: true });
     const edit = el.querySelector('button[aria-label="Edit message"]') as HTMLButtonElement;
@@ -101,6 +146,23 @@ describe('UserMessage', () => {
     f.componentRef.setInput('running', false);
     f.detectChanges();
     expect(el.querySelector('.blocked')).toBeNull();
+  });
+
+  it('CHAT-PHONE-17: offline Edit is dimmed, says why and does not open; back online it works', () => {
+    const online = signal(false);
+    const { f, el, start } = mount({ online });
+    const edit = el.querySelector('button[aria-label="Edit message"]') as HTMLButtonElement;
+    expect(edit.getAttribute('aria-disabled')).toBe('true');
+    edit.click();
+    f.detectChanges();
+    expect(start).not.toHaveBeenCalled();
+    expect(el.querySelector('.blocked')?.textContent).toContain(COPY['C-OFF-READ']);
+    online.set(true);
+    f.detectChanges();
+    expect(el.querySelector('.blocked')).toBeNull();
+    expect(edit.getAttribute('aria-disabled')).toBeNull();
+    edit.click();
+    expect(start).toHaveBeenCalled();
   });
 
   it('CHAT-A11Y-4: the line under a message stays at full strength without hover (contrast)', () => {
@@ -134,5 +196,29 @@ describe('UserMessage', () => {
     ]);
     expect(chips[1].classList.contains('gone')).toBe(true);
     expect(COPY['C-TOOL-14']).toBe('No longer exists');
+  });
+});
+
+describe('UserMessage link (CHAT-MSG-15)', () => {
+  it('Copy link copies a link that opens the chat at this message, and says so', async () => {
+    const writes: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (t: string) => void writes.push(t) },
+    });
+    const said: string[] = [];
+    TestBed.configureTestingModule({
+      providers: [{ provide: ANNOUNCER, useValue: { announce: (t: string) => said.push(t) } }],
+    });
+    const { f, el } = mount();
+    expect(el.querySelector('button[data-action="link"]')).toBeNull();
+    f.componentRef.setInput('link', 'https://stonks.example/assistant/c1?m=7');
+    f.detectChanges();
+    const btn = el.querySelector<HTMLButtonElement>('button[data-action="link"]')!;
+    expect(btn.textContent?.trim()).toBe('Copy link');
+    btn.click();
+    await f.whenStable();
+    expect(writes).toEqual(['https://stonks.example/assistant/c1?m=7']);
+    expect(said).toEqual(['Link copied']);
   });
 });

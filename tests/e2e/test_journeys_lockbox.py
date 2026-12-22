@@ -52,8 +52,8 @@ def test_a_studio_lab_run_with_the_default_window_is_accepted(browse, stack: Sta
 
     v.go("/studio")
     page.get_by_role("button", name="New draft").click()
-    page.get_by_role("radio", name=re.compile(r"^SMA trend following")).check()
-    expect(page.locator("#new-name")).to_have_value(re.compile(r"^SMA trend following"))
+    page.get_by_role("radio", name=re.compile(r"^Ride the trend")).check()
+    expect(page.locator("#new-name")).to_have_value(re.compile(r"^Ride the trend"))
     page.locator("#new-name").fill(name)
     expect(page.locator("#new-name")).to_have_value(name)
     page.get_by_role("button", name="Create draft").click()

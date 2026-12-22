@@ -80,8 +80,10 @@ def _book(stack: Stack, person: Person, name: str, *, traded: bool = True) -> st
                 [cid, ticker, qty, price, at, pid],
             )
         # A saved day, so the overview has figures to show (REQ-PORT-PNL-17
-        # shows "No P&L yet" without one).
-        day = (now - timedelta(days=1)).date().isoformat()
+        # shows "No P&L yet" without one). It lies before the stack's tick days:
+        # a real run may not go behind the last one, so a later saved day would
+        # stop the paper run journeys that share this stack.
+        day = (stack.market_end - timedelta(days=21)).isoformat()
         tick_id = f"tick-e2e-books-{pid}"
         state.execute(
             "INSERT INTO tick_runs (id, started_at, finished_at, status) VALUES (?, ?, ?, 'ok')",

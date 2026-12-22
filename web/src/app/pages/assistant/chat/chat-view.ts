@@ -23,6 +23,7 @@ import { COPY } from './copy';
 import { highlightMatch } from './search-highlight';
 import { focusAfterStop, focusOnSuggestedOrder } from './focus';
 import { FollowScroll } from './follow-scroll';
+import { ReadingAnchor } from './reading-anchor';
 import { HistoryDivider } from './history-divider';
 import { QueuePanel } from './queue-panel';
 import { StaleLine } from './stale-line';
@@ -343,6 +344,7 @@ export class ChatView {
   protected readonly now = signal(0);
   protected readonly timeZone = computed(() => this.status.prefs().timeZone);
   protected readonly follow = new FollowScroll(() => this.scroller()?.nativeElement ?? null);
+  private readonly anchor = new ReadingAnchor(() => this.scroller()?.nativeElement ?? null);
   protected readonly dropped = computed(() =>
     this.session
       .state()
@@ -544,6 +546,27 @@ export class ChatView {
       const el = this.scroller()?.nativeElement;
       for (const ev of intentEvents) el?.removeEventListener(ev, intent);
     });
+    // Rotation, split screen and the keyboard resize the transcript: keep the
+    // end while following, else the message the reader was on (CHAT-PHONE-15).
+    // Nothing is re-created, so the composer text and open sheets stay too.
+    afterNextRender(() => {
+      const el = this.scroller()?.nativeElement;
+      if (!el || typeof ResizeObserver === 'undefined') return;
+      let last: string | null = null;
+      const ro = new ResizeObserver((entries) => {
+        const r = entries[entries.length - 1]?.contentRect;
+        if (!r) return;
+        const size = `${Math.round(r.width)}x${Math.round(r.height)}`;
+        const first = last === null;
+        if (size === last) return;
+        last = size;
+        if (first) return;
+        if (this.follow.following()) this.follow.toEnd(false);
+        else this.anchor.restore();
+      });
+      ro.observe(el);
+      destroyRef.onDestroy(() => ro.disconnect());
+    });
     destroyRef.onDestroy(() => {
       clearInterval(tick);
       this.clock.setLive(false);
@@ -625,6 +648,7 @@ export class ChatView {
     // The Ask about this button follows its selection.
     if (this.askAbout()) this.readSelection();
     this.follow.onScroll(this.session.isRunning());
+    this.anchor.note();
   }
 
   protected onSent(): void {
