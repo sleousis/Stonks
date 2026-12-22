@@ -111,7 +111,7 @@ flowchart LR
 - Sessions come from the exchange calendars (`scheduling/calendar.py`): holidays, early closes and crypto around the clock.
 - The engine trades only in regular hours. Pre-market and after-hours ticks are stored as bars but never decided on. `outside_rth` stays `False`, as the IBKR adapter enforces.
 - No new entries in the first N minutes (the open is noisy) and the last M minutes (settings per book). Closing orders are always allowed.
-- Optional flatten before the close: a book with `flatten_at_close` closes every position M minutes before the close with marketable limits.
+- Optional flatten before the close: a book with `flatten_at_close` closes every position M minutes before the close with marketable limits. A limit that did not fill or was refused is cancelled and sent again on the next bar at a fresh price, and in the last minute the flatten goes out at market.
 - A trading halt (LULD pause, a stale ticker, no quote for too long) blocks new orders in that ticker until prices flow again.
 - Early closes move every rule with the close.
 
@@ -284,9 +284,9 @@ flowchart LR
 
 `BarQuote` gains four optional fields (`bid`, `ask`, `gap_bars`, `new_session`) that the daily model ignores.
 
-**Price band** (`engine/price_collar.py`, REQ-ADV-ROUTER-7). Just before an order is sent, the router runs it through the `price_band` risk rule with the settings the daily trading run uses. The reference is the last bar close, so the tighter `delayed_band_pct` (1%) applies. A market order leaves as a limit and a limit is only tightened. An opening order that the rule refuses, or that it could not check, is rejected. A closing order always goes out. The IBKR collar stays behind it. A book with no risk policy (a replay for research) has no band.
+**Price band** (`engine/price_collar.py`, REQ-ADV-ROUTER-7). Just before an order is sent, the router runs it through the `price_band` risk rule with the settings the daily trading run uses. The reference is the last bar close, so the tighter `delayed_band_pct` (1%) applies. A market order leaves as a limit and a limit is only tightened. An opening order that the rule refuses, or that it could not check, is rejected. A closing order always goes out. A flatten order goes as the session built it: its own 25 bps collar, or a market order in the last minute so the book is flat at the close. The IBKR collar stays behind it. A book with no risk policy (a replay for research) has no band.
 
-Not yet: the notional and share caps do not act in the engine. The engine process checks the halts before it routes (section 13) and sends flatten orders through the router.
+Not yet: the notional and share caps do not act in the engine. The engine process checks the halts before it routes (section 13) and sends flatten orders through the router. Each flatten attempt has its own client id: the day's id first, then `<id>.r2`, `<id>.r3` and so on. The router cancels a working attempt and sends the next one only once the broker confirms the cancel, less any shares that filled meanwhile (`IntradayRouter.flatten_attempt`).
 
 ## 12. Session rules (21.2.4)
 
@@ -304,7 +304,7 @@ Not yet: the notional and share caps do not act in the engine. The engine proces
 | `opening` | first `entry_delay_minutes` | no | yes |
 | `regular` | the rest of the session | yes | yes |
 
-- `SessionRules` is a frozen pydantic model: `entry_delay_minutes` (5), `entry_cutoff_minutes` (10), `flatten_at_close` (off) and `flatten_minutes` (5). Zero minutes turns an edge off. Each engine book carries its own (`[[engine.books]] sessions`).
+- `SessionRules` is a frozen pydantic model: `entry_delay_minutes` (5), `entry_cutoff_minutes` (10), `flatten_at_close` (off), `flatten_minutes` (5) and `flatten_market_minutes` (1, the last minutes in which the flatten goes out at market). Zero minutes turns an edge off. Each engine book carries its own (`[[engine.books]] sessions`).
 - Sessions come from `scheduling/calendar.py`. The edges are measured from each session's own open and close in UTC, so early closes and DST need no special case. A 24/7 calendar has no edges.
 - Trading halts are data. `TradingHalt(ticker, start, end, reason)` with reason `luld`, `exchange`, `regulatory`, `news`, `stale` or `other`, and `end = None` while it lasts. `HaltTable` is an immutable value with `active`, `add` and `resume`. A halted ticker gets no orders at all, exits included, because the exchange would not take them.
 - `SessionRulebook(rules, halts=...)` picks the calendar per ticker (by asset class, else by exchange suffix) and caches sessions per day. A ticker with no known calendar is `closed`.

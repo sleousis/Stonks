@@ -66,6 +66,9 @@ class SessionRules(BaseModel):
     #: Close every position in the last ``flatten_minutes``.
     flatten_at_close: bool = False
     flatten_minutes: int = Field(default=5, ge=0)
+    #: In the last this many minutes the flatten goes out at market, so a
+    #: limit that never filled does not leave the book holding overnight.
+    flatten_market_minutes: int = Field(default=1, ge=0)
 
     @model_validator(mode="after")
     def _flatten_needs_a_window(self) -> SessionRules:
@@ -315,11 +318,15 @@ def flatten_orders(
     portfolio_id: str | None = None,
     prices: Mapping[str, float] | None = None,
     collar_bps: float = 25.0,
+    market_minutes: float = 1.0,
 ) -> list[Order]:
     """Closing day orders for every position whose ticker is in the flatten
     window. With a known price the order is a marketable limit collared
-    ``collar_bps`` through it, else a market order. Client ids are stable
-    per session day, so asking again on the next bar does not double up."""
+    ``collar_bps`` through it, else a market order, and in the last
+    ``market_minutes`` before the close always a market order. The client
+    id is the day's first attempt: the router turns a repeat into the next
+    attempt (``IntradayRouter.flatten_attempt``), so a limit that did not
+    fill or was refused is re-priced and sent again."""
     out: list[Order] = []
     for ticker, held in positions.items():
         if held == 0:
@@ -329,8 +336,10 @@ def flatten_orders(
             continue
         side = "sell" if held > 0 else "buy"
         price = prices.get(ticker) if prices else None
+        to_close = state.minutes_to_close
+        last_minutes = to_close is not None and to_close <= market_minutes
         limit = None
-        if price is not None and price > 0:
+        if price is not None and price > 0 and not last_minutes:
             sign = -1.0 if side == "sell" else 1.0
             limit = price * (1 + sign * collar_bps / 10_000)
         draft = Order(

@@ -3,8 +3,11 @@
 The daily trading run collars its orders with the ``price_band`` risk rule.
 An intraday order is collared by the same rule, with the same settings
 (``[production.risk.rules.price_band]``), in the router: the last step
-before the broker, so nothing the engine sends skips it (a decision, a
-flatten order, an order after a failed step).
+before the broker, so nothing the engine sends skips it (a decision, an
+order after a failed step). A flatten order is the one exception: it goes
+as the session built it, a limit with its own tight collar or, in the last
+minutes before the close, a market order on purpose so the book is flat at
+the close (``engine/sessions.flatten_orders``).
 
 The reference price is the last bar close the engine saw, so the rule uses
 its tighter band for a price that is not a live quote
@@ -22,6 +25,7 @@ from typing import TYPE_CHECKING
 
 from stonks.core.types import Order, Portfolio
 from stonks.engine.order_words import PRICE_BAND_PREFIX
+from stonks.engine.sessions import FLATTEN_STRATEGY_ID
 from stonks.execution.brokers.base import OrderRejectedError
 from stonks.logging import get_logger
 
@@ -62,6 +66,8 @@ class PriceCollar:
         from stonks.production.rules import RiskContext
         from stonks.production.rules.price_band import PriceBand
 
+        if order.strategy_id == FLATTEN_STRATEGY_ID:
+            return order
         try:
             # only an order that does not say whether it opens needs the book
             portfolio = self._portfolio() if order.position_effect is None else Portfolio(cash=0.0)
