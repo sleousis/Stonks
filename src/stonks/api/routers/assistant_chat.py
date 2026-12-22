@@ -31,12 +31,14 @@ from stonks.app.assistant_views import (
     BranchImpactView,
     BtwRequest,
     BtwView,
+    CaseDetailView,
     CaseView,
     ConversationCreate,
     ConversationDetailView,
     ConversationUpdate,
     ConversationView,
     DefaultModelSet,
+    EvalCandidateView,
     FeedbackSet,
     JournalSave,
     JournalSavedView,
@@ -45,6 +47,7 @@ from stonks.app.assistant_views import (
     MessageView,
     PrefsUpdate,
     PrefsView,
+    PresenceSet,
     PromptHistoryItem,
     PurgeResult,
     QueueItemUpdate,
@@ -1023,6 +1026,22 @@ async def delete_attachment(
 # ---- prefs ---------------------------------------------------------------------------------
 
 
+@router.put(
+    "/presence",
+    status_code=204,
+    response_class=Response,
+    operation_id="setAssistantPresence",
+    dependencies=READ,
+)
+async def set_presence(
+    body: PresenceSet, services: ServicesDep, principal: PrincipalDep
+) -> Response:
+    """This tab came into sight or left it. A turn that ends while no tab is
+    in sight sends the opted-in answer-ready notice (CHAT-PHONE-10)."""
+    services.assistant_chat.report_presence(principal, body)
+    return Response(status_code=204)
+
+
 @router.get("/prefs", response_model=PrefsView, operation_id="getAssistantPrefs")
 async def get_prefs(services: ServicesDep, principal: PrincipalDep) -> PrefsView:
     """Your custom instructions and chat settings."""
@@ -1076,6 +1095,30 @@ async def admin_metrics(services: ServicesDep, principal: PrincipalDep) -> Assis
 async def list_cases(services: ServicesDep, principal: PrincipalDep) -> list[CaseView]:
     """Answers people shared for review."""
     return services.assistant_chat.cases(principal)
+
+
+@router.get(
+    "/admin/cases/{case_id}",
+    response_model=CaseDetailView,
+    operation_id="getAssistantCase",
+    dependencies=needs(Permission.SETTINGS_MANAGE),
+)
+async def get_case(case_id: str, services: ServicesDep, principal: PrincipalDep) -> CaseDetailView:
+    """One shared answer to review, personal data scrubbed."""
+    return services.assistant_chat.case(principal, case_id)
+
+
+@router.get(
+    "/admin/eval-candidates",
+    response_model=list[EvalCandidateView],
+    operation_id="listAssistantEvalCandidates",
+    dependencies=needs(Permission.SETTINGS_MANAGE),
+)
+async def eval_candidates(
+    services: ServicesDep, principal: PrincipalDep
+) -> list[EvalCandidateView]:
+    """Models with a recorded eval, the best passing one first."""
+    return services.assistant_chat.eval_candidates(principal)
 
 
 @router.post(

@@ -154,9 +154,9 @@ export class JournalService {
     );
   }
 
-  /** Your newest notes on tickers and playbooks, newest first (CHAT-MSG-10). */
+  /** Your notes on tickers and playbooks, newest first (CHAT-MSG-10). */
   notes(query?: ListJournalNotesData['query']) {
-    return unwrap(listJournalNotes({ query: { limit: 500, ...query } })).then((page) => page.items);
+    return unwrap(listJournalNotes({ query }));
   }
 
   deleteNote(noteId: string) {

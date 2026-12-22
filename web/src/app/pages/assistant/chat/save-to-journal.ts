@@ -29,8 +29,8 @@ export function suggestTicker(markdown: string): string {
   return TICKER.exec(markdown)?.[1] ?? '';
 }
 
-/** Ids that tie each label to its field, one set per open form. */
-let nextId = 0;
+/** Ids for the form's labels: unique on the page, nothing secret. */
+let nextUid = 0;
 
 /**
  * Save to journal (CHAT-MSG-10): the whole answer becomes a note on a
@@ -258,7 +258,7 @@ export class SaveToJournal {
   private readonly journal = inject(JournalService);
   private readonly announcer = inject(ANNOUNCER);
 
-  protected readonly uid = `jn-${++nextId}`;
+  protected readonly uid = `jn-${++nextUid}`;
   protected readonly kind = signal<Subject>('ticker');
   protected readonly ticker = linkedSignal(() => suggestTicker(this.markdown()));
   protected readonly busy = signal(false);

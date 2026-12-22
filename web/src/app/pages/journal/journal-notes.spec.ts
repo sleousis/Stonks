@@ -7,7 +7,7 @@ import { provideApi } from '../../api/provide-api';
 import type { SubjectNoteView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
 import { nextRequest, tick } from '../../../testing/http';
-import { JournalNotes, notePlainText, noteSubjects } from './journal-notes';
+import { JournalNotes, noteSubjects } from './journal-notes';
 
 function note(over: Partial<SubjectNoteView> = {}): SubjectNoteView {
   return {
@@ -25,10 +25,6 @@ function note(over: Partial<SubjectNoteView> = {}): SubjectNoteView {
   };
 }
 
-function page(items: SubjectNoteView[]) {
-  return { items, total: items.length, limit: 500, offset: 0 };
-}
-
 const PLAYBOOK = note({
   id: 'jnote_0000000000000002',
   subject_kind: 'playbook',
@@ -42,25 +38,6 @@ const PLAYBOOK = note({
 });
 
 /** Notes saved from the assistant, in the journal (CHAT-MSG-10). */
-describe('notePlainText', () => {
-  it('keeps the words and drops the markdown marks', () => {
-    const md = [
-      '## Apple',
-      '',
-      'AAPL.US closed at **190**, see [the chart](https://x.example/c).',
-      '- up `2%` on _volume_',
-      '```python',
-      'print(1)',
-      '```',
-    ].join('\n');
-    expect(notePlainText(md)).toBe(
-      ['Apple', '', 'AAPL.US closed at 190, see the chart.', '• up 2% on volume', 'print(1)'].join(
-        '\n',
-      ),
-    );
-  });
-});
-
 describe('JournalNotes', () => {
   let http: HttpTestingController;
   let el: HTMLElement;
@@ -111,13 +88,11 @@ describe('JournalNotes', () => {
 
   it('shows each note with its data time, its sources and the way back to the chat', async () => {
     const fixture = setup();
-    (await nextRequest(http, '/api/journal/notes')).flush(page([note(), PLAYBOOK]));
+    (await nextRequest(http, '/api/journal/notes')).flush([note(), PLAYBOOK]);
     await settle(fixture);
     const items = el.querySelectorAll('.jn-list > li');
     expect(items.length).toBe(2);
-    // Plain words: the chat's markdown bundle stays with the chat (CHAT-PERF-11).
-    expect(items[0].querySelector('.jn-body')?.textContent).toContain('closed at 190');
-    expect(items[0].querySelector('.jn-body')?.textContent).not.toContain('**');
+    expect(items[0].querySelector('strong')?.textContent).toBe('190');
     expect(items[0].textContent).toContain('Data as of');
     expect(items[0].textContent).toContain('AAPL.US close');
     expect(items[0].querySelector('a')?.getAttribute('href')).toBe('/assistant/conv_1?m=7');
@@ -127,7 +102,7 @@ describe('JournalNotes', () => {
 
   it('filters by ticker or playbook', async () => {
     const fixture = setup();
-    (await nextRequest(http, '/api/journal/notes')).flush(page([note(), PLAYBOOK]));
+    (await nextRequest(http, '/api/journal/notes')).flush([note(), PLAYBOOK]);
     await settle(fixture);
     const select = el.querySelector<HTMLSelectElement>('#jn-subject')!;
     select.value = 'playbook:pbk_1';
@@ -139,7 +114,7 @@ describe('JournalNotes', () => {
 
   it('asks once more before a note is deleted', async () => {
     const fixture = setup();
-    (await nextRequest(http, '/api/journal/notes')).flush(page([note()]));
+    (await nextRequest(http, '/api/journal/notes')).flush([note()]);
     await settle(fixture);
     button('Delete')!.click();
     fixture.detectChanges();
@@ -152,14 +127,14 @@ describe('JournalNotes', () => {
     const del = await nextRequest(http, '/api/journal/notes/jnote_0000000000000001', 'DELETE');
     del.flush(null, { status: 204, statusText: 'No Content' });
     await settle(fixture);
-    (await nextRequest(http, '/api/journal/notes')).flush(page([]));
+    (await nextRequest(http, '/api/journal/notes')).flush([]);
     await settle(fixture);
     expect(el.textContent).toContain('No notes yet');
   });
 
   it('a viewer reads notes without Delete', async () => {
     const fixture = setup(false);
-    (await nextRequest(http, '/api/journal/notes')).flush(page([note()]));
+    (await nextRequest(http, '/api/journal/notes')).flush([note()]);
     await settle(fixture);
     expect(button('Delete')).toBeUndefined();
   });

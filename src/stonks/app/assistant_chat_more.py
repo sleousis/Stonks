@@ -356,7 +356,7 @@ class ChatExtrasMixin:
     ) -> tuple[str, str, Skill | None]:
         """The system prompt's per-chat and per-turn parts: the person's
         instructions and the chat's skill (each marked as the person's
-        words), then apart the date, time and time zone. The per-turn part
+        words), then apart the date, time, time zone and market state. The per-turn part
         goes after everything stable, so two turns share the prompt prefix
         (CHAT-PERF-13, CHAT-MEM-9)."""
         prefs = self._prefs_view(owner_id)
@@ -372,8 +372,50 @@ class ChatExtrasMixin:
         skill = self.skill_store.get(owner_id, skill_id) if skill_id else None
         if skill is not None:
             lines.append(skills_mod.prompt_block(skill))
-        tail = f"Today is {now:%A %Y-%m-%d}, {now:%H:%M} in {zone}."
-        return "\n".join(lines), tail, skill
+        # the date, time and market state change every turn, so they go last
+        tail = [f"Today is {now:%A %Y-%m-%d}, {now:%H:%M} in {zone}."]
+        tail.extend(self.market_lines(owner_id, now, zone))
+        return "\n".join(lines), "\n".join(tail), skill
+
+    #: At most this many markets in the turn context.
+    MAX_MARKETS = 3
+
+    def market_lines(self, owner_id: str, now: datetime, zone: str) -> list[str]:
+        """The market's state today by its calendar, one line per market
+        (CHAT-MEM-9, CHAT-MKT-6, CHAT-MKT-8): the live books' submit
+        calendar, then the markets of the person's open suggestions. A
+        calendar that fails is left out, never the turn."""
+        from stonks.production import trading_moments as moments
+        from stonks.scheduling.calendar import UnknownCalendarError, get_calendar
+
+        calendars: dict[str, Any] = {}
+        try:
+            cal = get_calendar(self._ctx.settings.production.live.submit.calendar)
+            calendars[cal.name] = cal
+        except UnknownCalendarError:
+            pass
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT DISTINCT ticker FROM order_drafts WHERE owner_id = ?"
+                " AND status IN ('pending', 'needs_recheck') ORDER BY ticker LIMIT 20",
+                [owner_id],
+            )
+        for r in rows:
+            cal = moments.ticker_calendar(str(r["ticker"]))
+            if cal is not None:
+                calendars.setdefault(cal.name, cal)
+        lines: list[str] = []
+        for cal in list(calendars.values())[: self.MAX_MARKETS]:
+            try:
+                lines.append(moments.market_line(cal, now, zone))
+            except Exception as exc:
+                _log.warning("assistant_chat.market_line_failed", calendar=cal.name, error=str(exc))
+        if lines:
+            lines.append(
+                'Answer questions about "today" and the next session from these lines,'
+                " never from the weekday alone."
+            )
+        return lines
 
     # ---- titles ------------------------------------------------------------------------------
 

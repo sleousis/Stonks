@@ -1,6 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
   DestroyRef,
   computed,
   inject,
@@ -35,13 +38,16 @@ export interface FeedbackChoice {
 
 /**
  * Actions under a finished answer (CHAT-MSG-2, CHAT-MSG-3, CHAT-FB-1): Copy,
- * Copy as Markdown, feedback, and More (answer again, answer again with
- * another model CHAT-MSG-9, read aloud CHAT-MSG-11, copy link CHAT-MSG-15,
- * save to journal CHAT-MSG-10, copy to a new chat). While the answer is
- * read aloud a Stop reading button sits in the row. Always reachable by
- * keyboard; on touch a long press on the answer opens More. Offline the
- * answer is read-only: Copy, Copy link and Read aloud work, the rest waits
- * for the connection and says so (CHAT-PHONE-17).
+ * Copy as Markdown, feedback, and More. More opens a sheet with every action
+ * in one column (copy, answer again, answer again with another model
+ * CHAT-MSG-9, read aloud CHAT-MSG-11, copy link CHAT-MSG-15, save to journal
+ * CHAT-MSG-10, copy to a new chat, feedback), 44 px rows on a touch screen
+ * (CHAT-PHONE-8). While the answer is read aloud a Stop reading button sits
+ * in the row. A long press on the answer opens the same sheet, and More is
+ * its visible button (CHAT-PHONE-13). Always reachable by keyboard; Escape
+ * closes the sheet and returns to More.
+ * Offline the answer is read-only: Copy works, the rest waits for the
+ * connection and says so (CHAT-PHONE-17).
  */
 @Component({
   imports: [TranslatePipe, SaveToJournal],
@@ -102,39 +108,68 @@ export interface FeedbackChoice {
           {{ 'Stop reading' | t }}
         </button>
       }
-      <button type="button" class="act" [attr.aria-expanded]="more()" (click)="more.set(!more())">
+      <button
+        type="button"
+        class="act more"
+        [attr.aria-expanded]="more()"
+        (click)="more() ? close() : open(false)"
+      >
         {{ 'More' | t }}
       </button>
     </div>
     @if (more()) {
-      <div class="menu" role="group" [attr.aria-label]="'More actions' | t">
+      <div
+        class="menu sheet"
+        role="group"
+        [attr.aria-label]="'More actions' | t"
+        (keydown.escape)="close(); $event.stopPropagation()"
+      >
+        <button type="button" class="act row" (click)="copyAndClose()">{{ 'Copy' | t }}</button>
         @if (canRegenerate()) {
-          <button type="button" class="act" [disabled]="offline()" (click)="pick('regenerate')">
+          <button type="button" class="act row" [disabled]="offline()" (click)="pick('regenerate')">
             {{ 'Answer again' | t }}
           </button>
           @for (m of otherModels(); track m.id) {
-            <button type="button" class="act" [disabled]="offline()" (click)="again(m.id)">
+            <button type="button" class="act row" [disabled]="offline()" (click)="again(m.id)">
               {{ 'Answer again with {model}' | t: { model: m.label } }}
             </button>
           }
         }
         @if (canRead() && !reading()) {
-          <button type="button" class="act" (click)="readAloud()">
+          <button type="button" class="act row" (click)="readAloud()">
             {{ 'Read aloud' | t }}
           </button>
         }
         @if (link(); as href) {
-          <button type="button" class="act" (click)="copyLink(href)">
+          <button type="button" class="act row" (click)="copyLink(href)">
             {{ 'Copy link' | t }}
           </button>
         }
         @if (journalId() !== null) {
-          <button type="button" class="act" [disabled]="offline()" (click)="openJournal()">
+          <button type="button" class="act row" [disabled]="offline()" (click)="openJournal()">
             {{ 'Save to journal' | t }}
           </button>
         }
-        <button type="button" class="act" [disabled]="offline()" (click)="pick('branch')">
+        <button type="button" class="act row" [disabled]="offline()" (click)="pick('branch')">
           {{ 'Copy to a new chat' | t }}
+        </button>
+        <button
+          type="button"
+          class="act row"
+          [attr.aria-pressed]="rating() === 'up'"
+          [disabled]="offline()"
+          (click)="rateAndClose('up')"
+        >
+          {{ 'Good answer' | t }}
+        </button>
+        <button
+          type="button"
+          class="act row"
+          [attr.aria-pressed]="rating() === 'down'"
+          [disabled]="offline()"
+          (click)="rateAndClose('down')"
+        >
+          {{ 'Bad answer' | t }}
         </button>
         @if (offline()) {
           <p class="off">{{ offlineText }}</p>
@@ -186,6 +221,28 @@ export interface FeedbackChoice {
     }
     .menu {
       margin-top: var(--space-1);
+    }
+    /* On a touch screen the sheet is one column of full rows (CHAT-PHONE-8). */
+    @media (pointer: coarse) {
+      .menu.sheet {
+        flex-direction: column;
+        flex-wrap: nowrap;
+        gap: 0;
+        max-width: 22rem;
+        padding: var(--space-1) 0;
+        border: 1px solid var(--rule);
+        border-radius: var(--r-sheet);
+        background: var(--raise);
+      }
+      .menu.sheet .act.row {
+        place-items: center start;
+        width: 100%;
+        min-height: var(--touch-min);
+        padding: 0 var(--space-4);
+        border-radius: 0;
+        color: var(--ink);
+        font-size: var(--text-sm);
+      }
     }
     .act {
       display: inline-grid;
@@ -273,11 +330,14 @@ export class MessageActions {
   readonly feedback = output<FeedbackChoice>();
 
   private readonly announcer = inject(ANNOUNCER);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   private readonly reader = inject(ReadAloud);
   protected readonly canRead = computed(() => this.readKey() !== null && this.reader.available);
   protected readonly reading = computed(
     () => this.readKey() !== null && this.reader.speaking() === this.readKey(),
   );
+
   private readonly net = inject(ConnectivityService, { optional: true });
   protected readonly offline = computed(() => !(this.net?.online() ?? true));
   protected readonly offlineText = COPY['C-OFF-READ'];
@@ -325,6 +385,35 @@ export class MessageActions {
     });
     this.asking.set(false);
     this.note.set('');
+  }
+
+  /** A long press on the answer opens the sheet with focus on its first row (CHAT-PHONE-8). */
+  openSheet(): void {
+    this.open(true);
+  }
+
+  protected open(focusFirst: boolean): void {
+    this.more.set(true);
+    if (!focusFirst) return;
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLButtonElement>('.menu button')?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  protected close(): void {
+    this.more.set(false);
+    this.host.nativeElement.querySelector<HTMLButtonElement>('button.more')?.focus();
+  }
+
+  protected copyAndClose(): void {
+    this.more.set(false);
+    void this.copy(false);
+  }
+
+  protected rateAndClose(r: 'up' | 'down'): void {
+    this.more.set(false);
+    this.rate(r);
   }
 
   protected pick(a: MessageAction): void {

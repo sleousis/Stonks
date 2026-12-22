@@ -46,14 +46,18 @@ trades manual holdings (``ownership.manual_positions``).
 A change is a cancel and a replace: the working order is cancelled at the
 broker, then a new order (``<first id>.r<n>``, ``replaces_client_id`` set)
 goes through the whole road again. Only orders still working can change,
-so on a simulated book (which fills at once) nothing can.
+so on a simulated book (which fills at once) nothing can. The broker's
+fills are booked before the new size is worked out and again after the
+cancel. A cancel the broker only acknowledged is looked at again for a few
+seconds; when it shows later, sending the change again places it.
 """
 
 from __future__ import annotations
 
 import re
+import time
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from typing import Any, Literal
@@ -128,6 +132,12 @@ ManualOrderType = Literal["market", "limit", "stop", "stop_limit"]
 ManualTimeInForce = Literal["day", "gtc"]
 _STOPS = ("stop", "stop_limit")
 _QTY_EPS = 1e-9
+#: How long a change looks again at a cancel the broker only acknowledged
+#: before it answers (seconds), and how often it looks.
+CHANGE_CANCEL_WAIT_S = 5.0
+_CANCEL_POLL_S = 0.25
+#: The audit action that keeps a change open whose cancel showed too late.
+_CHANGE_WAITING = "order.change_waiting"
 #: The suffix a replacement order's client id carries (``.r1``, ``.r2``, ...).
 _REPLACED = re.compile(r"\.r\d+$")
 
@@ -1053,14 +1063,31 @@ def change_manual_order(
     allow_reduce: bool = False,
     confirm_amount: float | None = None,
     now: datetime | None = None,
+    cancel_wait: float = CHANGE_CANCEL_WAIT_S,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> ManualResult:
     """Cancel the working manual order ``client_id`` and place its
     replacement with the new quantity or limit (every check again). The
-    replacement is checked first, so a refusal keeps the original."""
+    replacement is checked first, so a refusal keeps the original.
+
+    The broker's fills are booked before the new size is worked out and
+    again once the cancel shows, so a change never buys more than asked.
+    A cancel the broker only acknowledged is looked at again for up to
+    ``cancel_wait`` seconds. When it still has not shown, the change is
+    refused and kept open: sending it again once the original shows
+    cancelled places the replacement, so the trader is never left with
+    no order."""
     row = _order_row(state, book.portfolio_id, client_id)
     if row["origin"] != MANUAL_ORIGIN:
         raise ManualOrderRefused("only a manual order can change; cancel a strategy's order")
-    if row["status"] not in NON_TERMINAL_STATUSES:
+    # The broker's fills first: a broker that reports executions (IBKR)
+    # books them only here, and the new size counts them.
+    if _tick_running(state):
+        raise ManualOrderRefused("a tick is running now; try again when it has finished")
+    _sync_book(state, book)
+    row = _order_row(state, book.portfolio_id, client_id)
+    resume = _change_left_waiting(state, row)
+    if row["status"] not in NON_TERMINAL_STATUSES and not resume:
         raise ManualOrderRefused(f"order {client_id} is {row['status']}; only a working order")
     if quantity is None and limit_price is None:
         raise ManualOrderRefused("give a new quantity or a new limit price")
@@ -1091,25 +1118,93 @@ def change_manual_order(
     # Every check runs on the replacement before anything is cancelled: a
     # refused replacement leaves the original working (raises here).
     place_manual_order(state, lake, replacement(new_qty), book, tick, preview=True, now=now)
-    cancelled = cancel_order(
-        state, book.portfolio_id, client_id, broker=book.broker, actor=actor, reason=reason
-    )
-    if not cancelled.cancelled:
-        raise ManualOrderRefused(
-            f"the broker did not cancel {client_id} (it is {cancelled.status}); nothing replaced it"
+    if not resume:
+        cancelled = cancel_order(
+            state, book.portfolio_id, client_id, broker=book.broker, actor=actor, reason=reason
         )
-    if cancelled.status != "cancelled":
-        # The cancel was only requested: the original can still fill, so a
-        # replacement now could double the position.
-        raise ManualOrderRefused(
-            f"the cancel of {client_id} is not confirmed yet (it is {cancelled.status}); "
-            "change it again once it shows cancelled"
-        )
+        if not cancelled.cancelled:
+            raise ManualOrderRefused(
+                f"the broker did not cancel {client_id} (it is {cancelled.status}); "
+                "nothing replaced it"
+            )
+        status = _await_cancel(state, book, client_id, cancelled.status, cancel_wait, sleep)
+        if status in NON_TERMINAL_STATUSES:
+            # The cancel was only requested: the original can still fill, so a
+            # replacement now could double the position. The change is kept
+            # open: once the cancel shows, sending it again places it.
+            _mark_change_waiting(state, book.portfolio_id, client_id, actor, reason)
+            raise ManualOrderRefused(
+                f"the cancel of {client_id} is not confirmed yet (it is {status}); "
+                "send the change again once it shows cancelled"
+            )
+        # fills booked between the cancel and its confirmation count too
+        _sync_book(state, book)
     filled = _filled_quantity(state, client_id)
     new_qty = float(quantity if quantity is not None else row["quantity"]) - filled
     if new_qty <= _QTY_EPS:
         raise ManualOrderRefused(f"{filled:g} filled before the cancel; nothing replaced it")
     return place_manual_order(state, lake, replacement(new_qty), book, tick, now=now)
+
+
+def _sync_book(state: SqliteState, book: ManualBook) -> None:
+    """Book the broker's latest order states and fills for the book."""
+    if isinstance(book.broker, OrderStateSource):
+        reconcile_orders(book.broker, state, portfolio_id=book.portfolio_id)
+
+
+def _await_cancel(
+    state: SqliteState,
+    book: ManualBook,
+    client_id: str,
+    status: str,
+    wait: float,
+    sleep: Callable[[float], None],
+) -> str:
+    """Look at a cancel the broker only acknowledged again, every
+    ``_CANCEL_POLL_S`` for at most ``wait`` seconds in all (P49: bounded),
+    and return the order's last status."""
+    broker = book.broker
+    if not isinstance(broker, OrderStateSource):
+        return status
+    waited = 0.0
+    while status in NON_TERMINAL_STATUSES and waited + _CANCEL_POLL_S <= wait + 1e-9:
+        sleep(_CANCEL_POLL_S)
+        waited += _CANCEL_POLL_S
+        reconcile_order(broker, state, client_id, reject_unknown=False)
+        status = str(_order_row(state, book.portfolio_id, client_id)["status"])
+    return status
+
+
+def _mark_change_waiting(
+    state: SqliteState, portfolio_id: str, client_id: str, actor: str, reason: str
+) -> None:
+    with state.transaction():
+        AuditLog(state).record(
+            actor,
+            _CHANGE_WAITING,
+            "order",
+            client_id,
+            portfolio_id=portfolio_id,
+            details={"reason": reason},
+        )
+
+
+def _change_left_waiting(state: SqliteState, row: Any) -> bool:
+    """True for an order a change cancelled whose replacement was never
+    placed because the cancel showed too late."""
+    if row["status"] != "cancelled":
+        return False
+    waiting = state.sql(
+        "SELECT 1 FROM audit_log WHERE action = ? AND target_kind = 'order' AND target_id = ?"
+        " LIMIT 1",
+        [_CHANGE_WAITING, row["client_id"]],
+    )
+    if not waiting:
+        return False
+    replaced = state.sql(
+        "SELECT 1 FROM orders WHERE replaces_client_id = ? LIMIT 1", [row["client_id"]]
+    )
+    return not replaced
 
 
 # ---- helpers -----------------------------------------------------------------------

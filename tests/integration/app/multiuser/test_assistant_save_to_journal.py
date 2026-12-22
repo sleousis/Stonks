@@ -68,7 +68,7 @@ def test_an_answer_saved_on_a_ticker_keeps_its_text_sources_and_as_of(app, clien
     body = saved.json()
     assert body["subjectKind"] == "ticker" and body["subject"] == "AAPL.US"
 
-    notes = client.get(NOTES, params={"ticker": "AAPL.US"}, headers=alice).json()["items"]
+    notes = client.get(NOTES, params={"ticker": "AAPL.US"}, headers=alice).json()
     [note] = notes
     assert note["id"] == body["noteId"]
     assert note["body"] == "AAPL.US closed at **190**."
@@ -78,7 +78,7 @@ def test_an_answer_saved_on_a_ticker_keeps_its_text_sources_and_as_of(app, clien
         {"tool": "get_prices", "key": "AAPL.US close", "as_of": "2025-12-10T00:00:00Z"}
     ]
     assert (note["conversation_id"], note["message_id"]) == (cid, mid)
-    assert client.get(NOTES, params={"ticker": "MSFT.US"}, headers=alice).json()["items"] == []
+    assert client.get(NOTES, params={"ticker": "MSFT.US"}, headers=alice).json() == []
 
 
 def test_an_answer_saved_on_a_playbook_names_it(app, client, people, model):
@@ -92,9 +92,7 @@ def test_an_answer_saved_on_a_playbook_names_it(app, client, people, model):
     )
     assert saved.status_code == 201, saved.text
     assert saved.json()["subjectName"] == "Breakouts"
-    [note] = client.get(NOTES, params={"playbook_id": playbook["id"]}, headers=alice).json()[
-        "items"
-    ]
+    [note] = client.get(NOTES, params={"playbook_id": playbook["id"]}, headers=alice).json()
     assert note["subject_kind"] == "playbook" and note["subject_name"] == "Breakouts"
     assert note["as_of"]  # no checked data: when the answer was written
 
@@ -125,10 +123,10 @@ def test_notes_are_their_owners_alone(app, client, people, model, settings):
     note = client.post(
         f"{API}/messages/{mid}/journal", json={"ticker": "AAPL.US"}, headers=alice
     ).json()
-    assert client.get(NOTES, headers=bob).json()["items"] == []
+    assert client.get(NOTES, headers=bob).json() == []
     assert client.delete(f"{NOTES}/{note['noteId']}", headers=bob).status_code == 404
     assert client.delete(f"{NOTES}/{note['noteId']}", headers=alice).status_code == 204
-    assert client.get(NOTES, headers=alice).json()["items"] == []
+    assert client.get(NOTES, headers=alice).json() == []
     with SqliteState(settings.state.path) as state:
         actions = [
             r["action"]
@@ -144,20 +142,3 @@ def test_a_viewer_cannot_save_to_the_journal(app, client, people, model):
     _, mid = _answer(app, client, vic, model, "Hello.")
     refused = client.post(f"{API}/messages/{mid}/journal", json={"ticker": "AAPL.US"}, headers=vic)
     assert refused.status_code == 403
-
-
-def test_notes_come_a_page_at_a_time_newest_first(app, client, people, model):
-    """A person's notes grow with use, so the list is paged (AS-17)."""
-    alice = people["alice"]["headers"]
-    ids = []
-    for text in ("first", "second", "third"):
-        _, mid = _answer(app, client, alice, model, f"AAPL.US {text}.")
-        saved = client.post(
-            f"{API}/messages/{mid}/journal", json={"ticker": "AAPL.US"}, headers=alice
-        )
-        ids.append(saved.json()["noteId"])
-    page = client.get(NOTES, params={"limit": 2}, headers=alice).json()
-    assert (page["total"], page["limit"], page["offset"]) == (3, 2, 0)
-    assert [n["id"] for n in page["items"]] == [ids[2], ids[1]]
-    rest = client.get(NOTES, params={"limit": 2, "offset": 2}, headers=alice).json()
-    assert [n["id"] for n in rest["items"]] == [ids[0]]

@@ -684,30 +684,18 @@ def list_subject_notes(
     owner_id: str,
     kind: NoteSubject | None = None,
     subject: str | None = None,
-    *,
-    limit: int | None = None,
-    offset: int = 0,
-) -> tuple[list[SubjectNote], int]:
-    """One page of the owner's notes, newest first, on one subject when
-    given, and how many there are in all."""
-    where = " WHERE owner_id = ?"
+) -> list[SubjectNote]:
+    """The owner's notes, newest first, on one subject when given."""
+    sql = "SELECT * FROM journal_subject_notes WHERE owner_id = ?"
     params: list[object] = [owner_id]
     if kind is not None:
-        where += " AND subject_kind = ?"
+        sql += " AND subject_kind = ?"
         params.append(kind)
     if subject is not None:
-        where += " AND subject = ?"
+        sql += " AND subject = ?"
         params.append(subject)
-    total = int(
-        state.sql("SELECT COUNT(*) AS n FROM journal_subject_notes" + where, params)[0]["n"]
-    )
-    sql = "SELECT * FROM journal_subject_notes" + where + " ORDER BY created_at DESC, id DESC"
-    page = list(params)
-    if limit is not None:
-        sql += " LIMIT ? OFFSET ?"
-        page += [limit, offset]
-    rows = state.sql(sql, page)
-    return [_subject_note(r) for r in rows], total
+    rows = state.sql(sql + " ORDER BY created_at DESC, id DESC", params)
+    return [_subject_note(r) for r in rows]
 
 
 def get_subject_note(state: SqliteState, owner_id: str, note_id: str) -> SubjectNote | None:

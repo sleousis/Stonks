@@ -68,6 +68,7 @@ def world(app, settings):
         SwitchStore(lambda: SqliteState(settings.state.path)),
         server_factory=lambda _cfg: server,
         free_ram=lambda: None,
+        free_gpu=lambda: None,
     )
     services.assistant.slot = slot
     slot.start()

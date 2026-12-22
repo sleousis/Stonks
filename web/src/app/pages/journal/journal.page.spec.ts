@@ -1,6 +1,6 @@
 import { Component, computed, signal } from '@angular/core';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockState, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
@@ -32,7 +32,7 @@ class SummaryStub {
 class CostsStub {}
 
 describe('JournalPage', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -65,6 +65,7 @@ describe('JournalPage', () => {
         imports: [TradesStub, CalendarStub, ResultsStub, PlaybooksStub, SummaryStub, CostsStub],
       },
     });
+    await TestBed.compileComponents();
   });
 
   function render(query: Record<string, string> = {}): HTMLElement {
@@ -108,7 +109,7 @@ describe('JournalPage', () => {
 });
 
 describe('JournalPage without a portfolio', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -130,12 +131,16 @@ describe('JournalPage without a portfolio', () => {
       remove: { imports: [JournalNotes] },
       add: { imports: [NotesStub] },
     });
+    await TestBed.compileComponents();
   });
 
-  it('CHAT-MSG-10: still opens your notes, which belong to you and not a portfolio', () => {
+  it('CHAT-MSG-10: still opens your notes, which belong to you and not a portfolio', async () => {
     const fixture = TestBed.createComponent(JournalPage);
     fixture.componentRef.setInput('tab', 'notes');
     fixture.detectChanges();
+    // the notes load with @defer, so their markdown stays out of the page (CHAT-PERF-11)
+    const [notes] = await fixture.getDeferBlocks();
+    await notes.render(DeferBlockState.Complete);
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('notes view');
     expect(el.querySelector('app-no-book')).toBeNull();
