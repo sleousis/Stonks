@@ -17,6 +17,22 @@ describe('StatTile', () => {
     expect(el.querySelector('.value')!.textContent).toContain('stocks_on_the_move');
   });
 
+  it('holds the room of its detail line while loading, unseen (REQ-UX-PAGE-8)', () => {
+    const fixture = TestBed.createComponent(StatTile);
+    fixture.componentRef.setInput('label', 'Beta');
+    fixture.componentRef.setInput('loading', true);
+    fixture.componentRef.setInput('sample', 'Against SPY.US, 100% of holdings covered');
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const sample = el.querySelector('.sample')!;
+    expect(sample.textContent).toBe('Against SPY.US, 100% of holdings covered');
+    expect(sample.closest('[aria-hidden="true"]')).not.toBeNull();
+    fixture.componentRef.setInput('loading', false);
+    fixture.componentRef.setInput('value', '1.02');
+    fixture.detectChanges();
+    expect(el.querySelector('.sample')).toBeNull();
+  });
+
   it('keeps a figure on one line', () => {
     expect(render('+5.24%').classList).not.toContain('text');
     expect(render('$12,400').classList).not.toContain('text');
