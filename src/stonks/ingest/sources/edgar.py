@@ -42,6 +42,7 @@ from __future__ import annotations
 import threading
 import time
 import xml.etree.ElementTree as ET
+from collections import OrderedDict
 from collections.abc import Callable, Iterable, Sequence
 from datetime import UTC, date, datetime
 from typing import Any, Literal
@@ -69,6 +70,7 @@ __all__ = [
     "EdgarDataSource",
     "EdgarError",
     "acceptance_time",
+    "form4_has_xml",
     "parse_form4",
     "parse_information_table",
     "parse_submissions",
@@ -85,6 +87,25 @@ _DOLLAR_VALUES_FROM = date(2023, 1, 3)
 _RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 #: The shortest gap between two requests (8 a second, under the SEC's 10).
 MIN_REQUEST_INTERVAL_SECONDS = 0.125
+#: Form 4 had to be filed as XML from this day. Earlier reports are paper,
+#: HTML or text unless their primary document is XML.
+FORM4_XML_FROM = date(2003, 6, 30)
+#: Submissions pages kept for reuse, so one backfill unit (filings, insider
+#: trades, filed facts) reads a company's list once. A few companies at most.
+_PAGE_CACHE_SIZE = 16
+#: How long a kept page is reused before EDGAR is asked again.
+_PAGE_TTL_SECONDS = 300.0
+#: The submissions columns the parser reads; the rest is dropped before a
+#: page is kept.
+_SUBMISSION_COLUMNS = (
+    "accessionNumber",
+    "form",
+    "filingDate",
+    "acceptanceDateTime",
+    "items",
+    "primaryDocument",
+    "reportDate",
+)
 
 Relation = Literal["officer", "director", "officer_and_director", "ten_percent_owner", "other"]
 
@@ -186,6 +207,42 @@ def parse_submissions(
             )
         )
     return sorted(rows, key=lambda r: (r.known_at, r.accession_number))
+
+
+def form4_has_xml(filing: CorporateFilingRow) -> bool:
+    """Whether an ownership report's primary document can hold Form 4 XML:
+    its name ends in ``.xml``, or it was filed on or after 2003-06-30, when
+    XML became mandatory (the backstop, so a later report is never skipped
+    on its name alone)."""
+    if not filing.url:
+        return False
+    if filing.url.lower().endswith(".xml"):
+        return True
+    return filing.filing_date >= FORM4_XML_FROM
+
+
+def _slim(payload: Any) -> Any:
+    """A submissions payload (or older page) with only what the parser and
+    the callers read, so a kept page stays small."""
+    if not isinstance(payload, dict):
+        return payload
+    filings = payload.get("filings")
+    if isinstance(filings, dict):
+        recent = filings.get("recent")
+        out: dict[str, Any] = {k: payload[k] for k in ("cik", "name") if k in payload}
+        out["filings"] = {
+            "recent": _columns(recent) if isinstance(recent, dict) else recent,
+            "files": filings.get("files", []),
+        }
+        return out
+    out = _columns(payload)
+    if "cik" in payload:
+        out["cik"] = payload["cik"]
+    return out
+
+
+def _columns(table: dict[str, Any]) -> dict[str, Any]:
+    return {k: table[k] for k in _SUBMISSION_COLUMNS if k in table}
 
 
 def _local(tag: str) -> str:
@@ -387,6 +444,9 @@ class EdgarDataSource(DataSource):
         self._pace = threading.Lock()
         self._ciks: dict[str, str] | None = None
         self._ciks_lock = threading.Lock()
+        #: Recent submissions pages by URL, with the time they were read.
+        self._pages: OrderedDict[str, tuple[float, Any]] = OrderedDict()
+        self._pages_lock = threading.Lock()
 
     @classmethod
     def from_config(cls, cfg: Any, **kwargs: Any) -> EdgarDataSource:
@@ -477,7 +537,7 @@ class EdgarDataSource(DataSource):
     ) -> tuple[dict[str, Any], list[CorporateFilingRow]]:
         """The submissions payload and its filings, reading the older pages
         EDGAR splits off when ``since`` reaches back to them."""
-        payload = self._json(f"{self._data}/submissions/CIK{cik}.json")
+        payload = self._page(f"{self._data}/submissions/CIK{cik}.json")
         kw: dict[str, Any] = {"since": since, "until": until, "forms": forms}
         rows = parse_submissions(payload, ticker, base_url=self._base, **kw)
         for page in payload.get("filings", {}).get("files", []) or []:
@@ -487,11 +547,29 @@ class EdgarDataSource(DataSource):
                 continue
             if until is not None and first is not None and first > until:
                 continue
-            older = self._json(f"{self._data}/submissions/{page['name']}")
+            older = dict(self._page(f"{self._data}/submissions/{page['name']}"))
             older.setdefault("cik", payload.get("cik"))
             rows.extend(parse_submissions(older, ticker, base_url=self._base, **kw))
         unique = {r.accession_number: r for r in rows}
         return payload, sorted(unique.values(), key=lambda r: (r.known_at, r.accession_number))
+
+    def _page(self, url: str) -> Any:
+        """A submissions page, reused for a few minutes: the backfill reads
+        filings, insider trades and filed facts of one ticker in a row, and
+        each needs the same list (performance plan row 8)."""
+        now = self._clock()
+        with self._pages_lock:
+            kept = self._pages.get(url)
+            if kept is not None and now - kept[0] < _PAGE_TTL_SECONDS:
+                self._pages.move_to_end(url)
+                return kept[1]
+        payload = _slim(self._json(url))
+        with self._pages_lock:
+            self._pages[url] = (now, payload)
+            self._pages.move_to_end(url)
+            while len(self._pages) > _PAGE_CACHE_SIZE:
+                self._pages.popitem(last=False)
+        return payload
 
     # ---- capabilities ---------------------------------------------------------------
 
@@ -511,8 +589,13 @@ class EdgarDataSource(DataSource):
         cik = self.cik_for(ticker)
         _, filings = self._submissions(cik, ticker, since, until, INSIDER_FORMS)
         rows: list[InsiderTransactionRow] = []
+        before_xml = 0
         for filing in filings:
             if not filing.url:
+                continue
+            if not form4_has_xml(filing):
+                # a paper-era report: no XML to read, so no request for it
+                before_xml += 1
                 continue
             # the primary document is the XSL-rendered view; the raw XML
             # sits beside it without the stylesheet folder
@@ -527,6 +610,8 @@ class EdgarDataSource(DataSource):
                 _log.warning(
                     "edgar.form4_skipped", accession=filing.accession_number, error=str(exc)
                 )
+        if before_xml:
+            _log.debug("edgar.form4_before_xml", ticker=ticker, reports=before_xml)
         return rows
 
     def fetch_filed_facts(self, ticker: str) -> list[FiledFactRow]:

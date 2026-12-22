@@ -103,11 +103,19 @@ def test_a_500_message_chat_opens_in_a_second_and_scrolls_without_long_tasks(
     opened_ms = page.evaluate("() => window.__opened - window.__clicked")
     assert opened_ms < OPEN_BUDGET_MS, f"the chat opened in {opened_ms:.0f} ms"
 
-    # every earlier page, so the whole history is in the transcript
+    # every earlier page, so the whole history is in the transcript. A reader
+    # reaches the button with the wheel: a scroll up with no wheel, touch, key
+    # or pointer press is taken for the browser's own move and the transcript
+    # keeps the end (CHAT-STREAM-2), so a bare click() that scrolls for itself
+    # lands on the last answer.
     more = page.get_by_role("button", name="Load earlier messages")
+    scroller = page.locator('[data-region="transcript"]')
     for _ in range(MESSAGES // 40 + 2):
         if not more.count():
             break
+        scroller.hover()
+        page.mouse.wheel(0, -1_000_000)
+        expect(more).to_be_in_viewport()
         more.click()
         expect(page.get_by_text("Loading earlier messages")).to_have_count(0)
     expect(page.locator("app-transcript article.msg")).to_have_count(MESSAGES)
