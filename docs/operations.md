@@ -507,12 +507,13 @@ A useful alert: `stonks_lab_queue_oldest_queued_seconds > 1800 and stonks_lab_wo
 
 ## Memory
 
-On 2026-12-08 two backtests grew `stonks serve` to 103 GB and the PC ran out of memory. The strategy ranked every name in the lake, and a running backtest could not be cancelled. Six things now stop that.
+On 2026-12-08 two backtests grew `stonks serve` to 103 GB and the PC ran out of memory. The strategy ranked every name in the lake, and a running backtest could not be cancelled. These rules now stop that.
 
 - **Backtests read only their own names.** An API, MCP or Studio backtest lists only its universe, the strategy's reference tickers and the benchmark to the strategy, like a lab backtest. A strategy with an empty `universe` param never ranks the whole lake.
 - **Running backtests and sweeps can be cancelled.** Cancel stops a backtest within one bar and a sweep between tasks. It also interrupts the lake query in flight. The job ends `cancelled`.
 - **DuckDB has a cap.** The lake and every scratch DuckDB database get a `memory_limit`. Past it DuckDB spills to disk (`<lake>.tmp` next to the lake file, `.tmp` for scratch databases), so a big query slows down instead of failing.
 - **A memory guard watches the app.** Every few seconds it reads the app's private memory, minus what DuckDB holds. Over the limit, it stops every running backtest, lab run and sweep. Each ends `failed` with a plain sentence that names the memory used and the limit. Ticks, ingests and backups are never stopped. The log line is `jobs.memory_limit`, and admins get one notice per trip.
+- **New research jobs wait while memory is short.** While the guard reads memory over 85 percent of its limit, or after a trip until memory falls back under that level, a queued backtest, lab run, sweep or model fit stays queued and starts once memory is free. Ticks, ingests and backups never wait. A queued job that waits can still be cancelled.
 - **Background jobs have a time limit.** A job that runs past `[jobs] timeout_minutes` (24 hours) stops at its next safe point, for example between two bars or two tickers, and ends `failed`. A trading run and a restore are never stopped half way. The log line is `jobs.time_limit`.
 - **Each person has a cap on heavy jobs.** One person has at most 5 data fetches, universe refreshes, exports, factor tear sheets and signal checks waiting or running. One more is refused (429 `heavy_queue_full`). Admins are exempt. Lab jobs have their own cap.
 - **A job cut off by a server stop ends `interrupted`.** It did not fail by itself. Start it again.

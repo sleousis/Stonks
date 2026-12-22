@@ -162,6 +162,8 @@ flowchart LR
 
 Each bucket is simulated by `lab/vectorized.py` with the backtest's own cost model, so its return is after spread, impact, fees and commissions. The equal-weight universe gets the same costs, so the excess over it is fair. The benchmark is a buy and hold of a ticker, `EW` or `auto`. A test checks the books against the event engine on the same cases. Two simplifications: buys that cash cannot pay shrink together, and every order fills in full at the open. Prices are total return, so dividends are reinvested.
 
+The result also names the money at which the top bucket's costs double (`capacity`). `lab/capacity.py` runs the same book with the same cost model and more money, multiplying by 4 until the yearly cost is twice what it paid at the tested amount (`--cash`), then narrowing the gap to within 25%. With no market impact in the cost model the costs never double, and the result says so.
+
 Each test is one trial in the `factor_bench` family (P2), scored by the top bucket's yearly return less the bottom bucket's. `--no-record` skips the ledger for a dry look. `uv run python -m tools.rank_test_bench` times the bucket books on synthetic prices.
 
 ### Run a stored rank test again
@@ -220,6 +222,10 @@ The `factor` strategy holds the top slice of a universe by any factor or formula
 uv run stonks lab run factor --start 2020-01-01 --end 2025-01-01 --universe-id sp500 \
   --params '{"factor": "mom_12_1", "top_pct": 0.2}'
 ```
+
+`max_per_sector` (0 is off) holds at most that many names from one sector, by the sector known on the day. The free places go to the next best names of other sectors, and a name with no sector is never capped (`factors/selection.py`). The `sector_cap` risk rule still cuts orders later by weight, without refilling.
+
+The factor strategy is a ranking strategy. Its signals carry each name's rank among all scored names that day (`universe_rank` of `universe_size`), and a follower in Alerts only gets each rebalance as one alert: every name to buy and to sell, each with its rank, for example `Buy NVDA.US #1, AAPL.US #4. Sell XOM.US #212. Ranks out of 480.` An alert names five of each and counts the rest. A day with no name bought or sold sends nothing.
 
 A formula has no hypothesis of its own. Write one in the lab trial before you trust it (P1). Through the API, `strategy.params` of a lab run stay fixed while the tuner searches the rest, so `{"factor": "mom_12_1"}` keeps the factor.
 

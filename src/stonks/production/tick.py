@@ -2956,6 +2956,8 @@ def _notify_signals(run: _TickRun) -> list[NotifySignal]:
                 strategy_id=sub.strategy_id,
                 portfolio_id=sub.portfolio_id,
                 picks=tuple(picks),
+                ranks_names=getattr(signals.instances.get(sub.strategy_id), "ranks_names", False)
+                is True,
             )
         )
     return out

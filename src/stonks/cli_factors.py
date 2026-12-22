@@ -357,6 +357,9 @@ def _print_rank_test(factor: str, result: Any) -> None:
             f"benchmark {result.benchmark or 'none'} "
             f"{_fmt(_finite(result.benchmark_return.get(period)), '{:+.2%}')} a year"
         )
+    capacity = getattr(result, "capacity", None)
+    if capacity is not None:
+        console.print(f"Top bucket at {capacity.tested_cash:,.0f}: {capacity.note}")
 
 
 def _finite(x: float | None) -> float | None:
