@@ -29,12 +29,15 @@ class DraftBridge(FakeBridge):
         return [
             *await super().tools(),
             ToolInfo("draft_order", "draft an order", DRAFT, False, False, False),
+            ToolInfo("search_instruments", "find", {"type": "object"}, True, False, False),
         ]
 
     async def call(self, name: str, arguments: dict[str, Any], progress: Any = None) -> ToolOutcome:
         if name == "draft_order":
             self.calls.append((name, dict(arguments)))
             return ToolOutcome(ok=True, content={"id": "od_1", "status": "pending"})
+        if name == "search_instruments":  # a draft takes only a resolver ticker (CHAT-SAFE-4)
+            return ToolOutcome(ok=True, content={"items": [{"id": "UP.US"}]})
         return await super().call(name, arguments, progress)
 
 
@@ -43,8 +46,10 @@ def _answer(text: str) -> list[object]:
 
 
 def _draft_then(text: str) -> list[list[object]]:
+    find = ToolCall("s1", "search_instruments", {"q": "UP"})
     call = ToolCall("d1", "draft_order", {"ticker": "UP.US", "side": "buy", "quantity": 5})
     return [
+        [ModelTurn(text="", tool_calls=(find,), finish_reason="tool_calls")],
         [ModelTurn(text="", tool_calls=(call,), finish_reason="tool_calls")],
         _answer(text),
     ]

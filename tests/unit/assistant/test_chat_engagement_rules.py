@@ -24,6 +24,10 @@ CONSOLE = ROOT / "web/src/app/pages/assistant"
 NOTIFIERS = {
     "src/stonks/app/assistant.py": "tells admins once per model server incident",
     "src/stonks/app/briefings.py": "the briefing a person turned on, plus the admin notice",
+    # "Tell me when an answer is ready" (off by default): only a turn the
+    # person started, while they are away (CHAT-PHONE-10)
+    "src/stonks/app/assistant_chat.py": "publishes the ready notice of a turn the person started",
+    "src/stonks/assistant/ready_notice.py": "builds that notice: one fixed sentence",
 }
 
 #: notify modules that only read settings and never send anything: the

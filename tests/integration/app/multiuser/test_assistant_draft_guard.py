@@ -30,6 +30,7 @@ from tests.integration.app.multiuser.test_assistant_chat_api import (
     _wait,
     model,
 )
+from tests.integration.app.multiuser.test_assistant_conduct import _holding
 from tests.integration.app.multiuser.test_order_drafts_api import NOW, _body, _book
 
 __all__ = ["model"]
@@ -117,6 +118,7 @@ def test_a_buys_only_halt_still_lets_a_sell_be_drafted(people, settings, drafts)
         )
     with pytest.raises(ConflictError, match="buys off"):
         drafts.create(_assistant(alice), OrderDraftCreate(**_body(pid)))
+    _holding(settings, pid, {"UP.US": 10})  # a sell closes a position, never a short
     sell = drafts.create(_assistant(alice), OrderDraftCreate(**_body(pid, side="sell")))
     assert sell.status == "pending"
 
