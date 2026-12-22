@@ -1158,6 +1158,7 @@ it leaves a `request.refused` row in the audit log.
 | `draft_moved` | 409 | The draft was changed somewhere else since you opened it. | Open the newer one, or keep yours as a copy. |
 | `draft_not_recheckable` | 409 | Only an expired draft, or one whose price moved, can be checked again. | Review the draft in Approvals. |
 | `draft_voided` | 409 | This order draft is no longer valid. | Make a new draft. |
+| `drafts_pending` | 409 | This answer drafted an order that is still waiting. | Withdraw the drafted order to answer again, or keep it. |
 | `email_unavailable` | 409 | The server cannot send email now. | Ask your admin to set up email. |
 | `email_unverified` | 403 | Your email address is not confirmed yet. | Use the link in the email we sent you. |
 | `empty` | 422 | The message or file is empty. | Add some content and send it again. |
@@ -2953,7 +2954,8 @@ A chat's kept model and thinking choice.
 | `running` | boolean | no | A turn runs in this chat now. |
 | `runningTurn` | [RunningTurnView](#runningturnview) \| null | no |  |
 | `skill` | [SkillRefView](#skillrefview) \| null | no |  |
-| `sourceConversationId` | string \| null | no |  |
+| `sourceConversationId` | string \| null | no | Branched from this chat (Branch in new chat). |
+| `sourceMessageId` | integer \| null | no | The message in the source chat the branch was copied up to. |
 | `staleRefs` | list[[ContextRefView](#contextrefview)] | no |  |
 | `temporary` | boolean | no | A temporary chat: never listed, searched, exported or shared for review, and erased a few minutes after its last answer. |
 | `thinking` | boolean | no |  |
@@ -3006,8 +3008,8 @@ A chat's kept model and thinking choice.
 | `researchOnly` | boolean | no |  |
 | `running` | boolean | no | A turn runs in this chat now. |
 | `skill` | [SkillRefView](#skillrefview) \| null | no |  |
-| `sourceConversationId` | string \| null | no |  |
-| `temporary` | boolean | no | A temporary chat: never listed, searched, exported or shared for review, and erased a few minutes after its last answer. |
+| `sourceConversationId` | string \| null | no | Branched from this chat (Branch in new chat). |
+| `sourceMessageId` | integer \| null | no | The message in the source chat the branch was copied up to. |
 | `thinking` | boolean | no |  |
 | `title` | string | yes |  |
 | `titleSource` | "auto" \| "user" \| "fallback" | no |  |
