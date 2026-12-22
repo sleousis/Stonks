@@ -177,6 +177,10 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
         "universe import-index sp500 history.csv",
         [("POST", "/api/universes/index-history", {"index_id": "sp500", "format": "csv"})],
     ),
+    (
+        "universe delete-index-day sp500 2026-01-05 --reason wrong",
+        [("DELETE", "/api/universes/index-history/sp500/2026-01-05?reason=wrong", None)],
+    ),
     ("screener save cheap --spec {}", [("POST", "/api/screener/screens", {"name": "cheap"})]),
     ("screener delete scr_1", [("DELETE", "/api/screener/screens/scr_1", None)]),
     (

@@ -137,6 +137,9 @@ def _isolate_environment(request: pytest.FixtureRequest, monkeypatch: pytest.Mon
     for name in [n for n in os.environ if _is_isolated_var(n)]:
         monkeypatch.delenv(name)
     monkeypatch.setattr(dotenv, "load_dotenv", lambda *a, **k: False)
+    # The values the log scrubber removes are process-wide. A CLI test with a
+    # fake key must not scrub that word from the lines of a later test.
+    monkeypatch.setattr("stonks.logging._SECRETS", ())
     # Lab survival tests run their backtests in-process unless a test asks
     # for a pool (``max_workers=...``): the suite already runs in parallel,
     # and in-process runs keep spy strategies' class-level records visible.

@@ -9,10 +9,10 @@
 - Every reader asks here: the universe routes, the lab, the sweep, factor
   values and tear sheets, screens, screen alerts and rule universes. A
   universe a person may not see answers like one that does not exist.
-- A universe stored before ownership existed has no owner row. Everyone may
-  still read it. Only an admin changes it, so a person who just signed up
-  cannot rewrite a list others rely on (REQ-UNIV-SET-17). An admin who turns
-  its switch becomes its owner.
+- A universe with no owner row (stored before ownership existed, or by a
+  path that names no person) is readable by everyone and belongs to the
+  admins: only an admin may change, share or delete it. The shell records
+  its own admin as the owner of a universe it makes.
 - The newest change of each universe, who and when, is in
   ``universe_changes`` and on the view.
 - Every change to a definition writes an append-only audit row with the
@@ -161,16 +161,16 @@ class UniverseAccess:
             ) from None
 
     def check_edit(self, principal: Principal | None, universe_id: str) -> None:
-        """Only the owner or an admin changes a universe. One without an
-        owner is an admin's to change."""
+        """Only the owner or an admin changes an owned universe, and only an
+        admin one with no owner."""
         self.check_read(principal, universe_id)
         if principal is None or principal.role == Role.ADMIN:
             return
         row = self.rows().get(universe_id)
         if row is None:
             raise PermissionDenied(
-                f"universe {universe_id!r} has no owner on record; only an admin may change it. "
-                "Make your own copy to change the list"
+                f"universe {universe_id!r} has no owner on record, so it belongs to "
+                "the admins; only an admin may change it. Make your own copy to change the list"
             )
         if row[0] != principal.user_id:
             raise PermissionDenied(
@@ -250,16 +250,16 @@ class UniverseAccess:
             )
         return text
 
-    def claim(self, principal: Principal | None, universe_id: str) -> None:
-        """Record the creator as owner, private by default."""
+    def claim(self, principal: Principal | None, universe_id: str, *, shared: bool = False) -> None:
+        """Record the creator as owner, private unless ``shared``."""
         if principal is None:
             return
         now = self._clock().isoformat()
         with self._ctx.state() as state:
             state.execute(
                 "INSERT OR REPLACE INTO universe_access (universe_id, owner_id, shared,"
-                " created_at, updated_at) VALUES (?, ?, 0, ?, ?)",
-                [universe_id, principal.user_id, now, now],
+                " created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+                [universe_id, principal.user_id, int(shared), now, now],
             )
 
     def forget(self, universe_id: str) -> None:
@@ -275,7 +275,8 @@ class UniverseAccess:
                 "SELECT owner_id FROM universe_access WHERE universe_id = ?", [universe_id]
             )
             if not row:
-                # an older universe: whoever shares or unshares it first owns it
+                # a universe with no owner: only an admin gets here (check_edit),
+                # and that admin becomes its owner
                 state.execute(
                     "INSERT INTO universe_access (universe_id, owner_id, shared, created_at,"
                     " updated_at) VALUES (?, ?, ?, ?, ?)",

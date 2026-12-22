@@ -282,6 +282,11 @@ def _make_people(services: Services, settings: Settings, auth: AuthService) -> d
             session_principal(uid, Role.TRADER), name=name, scopes=["read", "trade", "lab"]
         )
         out[name] = Person(name, uid, Role.TRADER, ["read", "trade", "lab"], token, {})
+    # Alice owns the shared universe the tools change: one nobody owns is
+    # the admins' (platform review item 13).
+    services.universes.access.claim(
+        session_principal(users["alice"], Role.TRADER), "u_perm", shared=True
+    )
     for owner, uid in users.items():
         ids = _seed_own_rows(services, path, uid, out[owner].role, owner.upper())
         for p in out.values():

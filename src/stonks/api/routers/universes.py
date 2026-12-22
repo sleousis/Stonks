@@ -115,10 +115,34 @@ def import_index_history(
     body: IndexHistoryImport, services: ServicesDep, principal: PrincipalDep
 ) -> IndexHistoryView:
     """Import an index's constituents and changes (CSV or JSON) for
-    ``index`` universes to rebuild membership from. The index the trading
-    universe follows needs ``universe.admin`` and a reason."""
+    ``index`` universes to rebuild membership from. A date after today is
+    refused. An index other people rely on (one a source offers, one
+    someone else imported first or one another person's universe follows)
+    needs ``universe.admin``. The index the trading universe follows needs
+    a reason too."""
     trading = _guard_trading_index(services, principal, body.index_id)
     return services.universes.import_index_history(body, principal, trading=trading)
+
+
+@router.delete(
+    "/index-history/{index_id}/{day}",
+    response_model=IndexHistoryView,
+    operation_id="deleteIndexHistoryDay",
+    dependencies=_admin,
+)
+def delete_index_history_day(
+    index_id: str,
+    day: date,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    reason: Annotated[
+        str | None, Query(max_length=500, description="why; kept in the audit log")
+    ] = None,
+) -> IndexHistoryView:
+    """Remove the snapshot and the changes an index history holds for
+    ``day``, and return what is left (404 when that day holds nothing).
+    Admins only, with a reason."""
+    return services.universes.delete_index_day(index_id, day, principal, reason=reason)
 
 
 @router.get("/exchanges", response_model=Page[ExchangeView], operation_id="listUniverseExchanges")

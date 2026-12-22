@@ -430,6 +430,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/ticks` | `stonks tick`, `stonks tca refresh` |
 | `POST /api/universes` | `stonks universe create` |
 | `POST /api/universes/index-history` | `stonks universe import-index` |
+| `DELETE /api/universes/index-history/{index_id}/{day}` | - |
 | `DELETE /api/universes/{universe_id}` | `stonks universe delete` |
 | `PUT /api/universes/{universe_id}` | `stonks universe update` |
 | `POST /api/universes/{universe_id}/ensure` | `stonks universe ensure` |
