@@ -184,6 +184,12 @@ class Forecaster(ABC):
         )
         return f"forecaster {cls.name!r} needs {', '.join(gone)}{hint}"
 
+    def weights_identity(self) -> dict[str, Any]:
+        """What the model ran with: its name, plus for pretrained models the
+        weights id and their revision (REQ-ADV-FCAST-16). A baseline has no
+        weights, so the code identity in the manifest covers it."""
+        return {"model": self.name, "model_id": None, "revision": None}
+
     @abstractmethod
     def predict_batch(
         self,

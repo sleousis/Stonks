@@ -58,8 +58,11 @@ git clone https://github.com/shiyu-coder/Kronos /opt/kronos
 export STONKS_KRONOS_REPO=/opt/kronos
 ```
 
-Weights download from Hugging Face on first use and stay in its cache.
-To fetch them ahead of time, for a server with no internet:
+Runs read weights only from the local Hugging Face cache. Nothing
+downloads during a lab run or a trading run, so a decision never waits on
+the network. A model whose weights are missing gives no signal, and the lab
+stops before any work with `forecast_unavailable` and the command that
+fetches them. Fetch the weights once, ahead of time:
 
 ```bash
 uv run huggingface-cli download amazon/chronos-bolt-small
@@ -68,11 +71,57 @@ uv run huggingface-cli download NeoQuasar/Kronos-small
 uv run huggingface-cli download NeoQuasar/Kronos-Tokenizer-base
 ```
 
+To let a run fetch missing weights itself, set `download_weights = true`
+under `[forecast]`.
+
 A lab run with a model that is not installed stops before any work with the
 preflight error `forecast_unavailable` and the install command. This check
 also runs with `--no-preflight`.
 
-All models run on the CPU by default.
+See what is installed and ready with `uv run stonks lab forecasters`, the
+console's Lab, More tools, Forecasting models, or the MCP tool
+`list_forecasters`. Each row has the licence, the cutoff, what the model
+reads (closes or OHLCV), whether its packages are installed and whether its
+weights are in the cache.
+
+## Where a model runs
+
+A pretrained model runs on the GPU only when all of these hold, else on the
+CPU:
+
+- a CUDA GPU is there,
+- the assistant has not used it in the last `assistant_quiet_seconds`
+  (the assistant comes first),
+- at least `gpu_memory_cap_gb` of GPU memory is free.
+
+On the GPU the process is held to `gpu_memory_cap_gb`. When a run falls
+back to the CPU it says why and about how much slower it will be
+(`cpu_slowdown`), in the log and on the job's progress. Each forecast batch
+has `batch_seconds`, and a batch past it fails that ticker softly.
+
+```toml
+[forecast]
+device = "auto"              # auto, cpu or cuda
+batch_seconds = 60
+assistant_quiet_seconds = 300
+download_weights = false
+gpu_memory_cap_gb = 4.0
+cpu_slowdown = 5.0
+```
+
+A lab run with a forecaster shows on its progress how long the weights
+took to load the first time, then counts its forecast batches.
+
+## Which weights ran
+
+The lab manifest records, for each model a run used, its name, the weights
+id and the weights revision (the commit in the Hugging Face cache). `stonks
+lab verify` loads that same revision. When those weights are no longer on
+the server, verify says so and does not score with other weights.
+
+A trading run keeps the forecast behind each order in the order's decision
+context: the model, its weights revision, the last bar the model saw, when
+the forecast was made, the horizon, the forecast return and P(up).
 
 ## Pick a model
 

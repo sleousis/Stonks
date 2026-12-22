@@ -17,6 +17,7 @@ from stonks.production.tca import (
     backtest_shortfalls,
     compute_shortfall,
     expected_cost_bps,
+    strategy_decision_notes,
     summarize,
 )
 
@@ -179,6 +180,43 @@ def test_annotate_orders_records_the_decision():
     # an order no strategy made came from a risk rule
     assert y.decision_context["trigger"] == "risk_rule"
     assert y.decision_price == 50.0
+
+
+def test_the_forecast_behind_a_signal_joins_its_decision_context():
+    """REQ-ADV-FCAST-19: the model, weights revision, context end and the
+    time the forecast was made are stored with the order."""
+    forecast = {
+        "model": "chronos_bolt",
+        "model_id": "amazon/chronos-bolt-small",
+        "weights_revision": "a" * 40,
+        "context_end": "2026-03-19 00:00:00",
+        "made_at": "2026-03-20T21:00:00+00:00",
+    }
+
+    class Forecasting:
+        def decision_notes(self):
+            return {"X": {"forecast": forecast}, "W": {"forecast": {}}}
+
+    class Broken:
+        def decision_notes(self):
+            raise RuntimeError("no notes today")
+
+    notes = strategy_decision_notes({"fc": Forecasting(), "bad": Broken(), "plain": object()})
+    assert set(notes) == {"fc"}
+    orders = [
+        Order(client_id="c1", ticker="X", side="buy", quantity=1.0, strategy_id="fc"),
+        Order(client_id="c2", ticker="Y", side="buy", quantity=1.0, strategy_id="fc"),
+    ]
+    x, y = annotate_orders(
+        orders,
+        decided_at=datetime(2026, 3, 20, tzinfo=UTC),
+        prices={"X": 10.0, "Y": 20.0},
+        signals={"fc": {"X": 0.02, "Y": 0.01}},
+        notes=notes,
+    )
+    assert x.decision_context["forecast"] == forecast
+    assert x.decision_context["trigger"] == "signal"  # never overwritten by a note
+    assert "forecast" not in y.decision_context
 
 
 def test_annotate_marks_exits_without_picks():

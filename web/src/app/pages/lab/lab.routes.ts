@@ -45,6 +45,11 @@ export default [
     loadComponent: () => import('./factors/factor-detail.page').then((m) => m.FactorDetailPage),
   },
   {
+    path: 'forecasters',
+    title: msg('Lab forecasting models'),
+    loadComponent: () => import('./forecasters.page').then((m) => m.ForecastersPage),
+  },
+  {
     path: 'research',
     title: msg('Lab research sessions'),
     loadComponent: () => import('./research/research.page').then((m) => m.ResearchPage),
