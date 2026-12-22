@@ -66,6 +66,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from time import perf_counter
 from typing import Any, Literal, cast, get_args
+from urllib.parse import quote
 
 from stonks.accounts.book import BookSpec
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID, Mode, Subscription
@@ -111,7 +112,7 @@ from stonks.portfolio import returns as portfolio_returns
 from stonks.portfolio.explain import TickerDecision
 from stonks.portfolio.explain import explain as explain_decisions
 from stonks.portfolio.explain import mark as mark_decisions
-from stonks.portfolio.lots import LotRule, LotSettings, broker_lot_profile
+from stonks.portfolio.lots import LotRule, LotSettings, book_lot_rule, broker_lot_profile
 from stonks.portfolio.pipeline import (
     PORTFOLIO_STRATEGY,
     BookInput,
@@ -147,6 +148,8 @@ from stonks.production.decay import DecaySettings
 from stonks.production.decisions import prune_decisions
 from stonks.production.decisions import record_decisions as _store_decisions
 from stonks.production.decisions_settings import DecisionSettings
+from stonks.production.demotions import GATE as STRATEGY_DEMOTED_GATE
+from stonks.production.demotions import demoted_strategies
 from stonks.production.feature_drift_settings import FeatureDriftSettings
 from stonks.production.financing import (
     broker_borrow_source,
@@ -415,6 +418,16 @@ class TickSettings:
         return FillCosts(
             slippage_bps=self.slippage_bps, fee_per_trade=self.fee_per_trade, model=self.costs
         )
+
+
+def _book_lots(settings: TickSettings, broker: object) -> LotRule:
+    """The lot rule of a book. A book at a real broker also takes the
+    broker's answer per instrument, asked for the tickers it orders only,
+    whole shares where the broker gives none (REQ-LEAD-BUY-7)."""
+    rule = settings.lot_rule(external=broker is not None)
+    if broker is None:
+        return rule
+    return book_lot_rule(rule, broker)
 
 
 @dataclass(frozen=True)
@@ -1194,16 +1207,15 @@ def _expect_consumers(run: _TickRun) -> None:
             run.pool.expect(sid)
 
 
-def _gate_strategy_stops(
-    state: SqliteState,
-    portfolio_ids: tuple[str | None, ...],
+def _gate_stopped_strategies(
+    stopped: set[str],
+    gate: str,
     proposed: list[Order],
     decisions: Any,
     log: Any,
 ) -> tuple[list[Order], Any]:
-    """Drop the opening orders of strategies stopped in these portfolios
-    (PORT5) and mark their decisions as held by the ``strategy_stop`` gate."""
-    stopped = stopped_strategies(state, portfolio_ids)
+    """Drop the opening orders of ``stopped`` strategies, keep their exits,
+    and mark their decisions as held by ``gate``."""
     if not stopped or not proposed:
         return proposed, decisions
     before = {o.ticker for o in proposed}
@@ -1211,6 +1223,7 @@ def _gate_strategy_stops(
     if dropped:
         log.warning(
             "tick.strategy_stopped",
+            gate=gate,
             strategies=sorted(stopped),
             tickers=sorted({o.ticker for o in dropped}),
         )
@@ -1219,7 +1232,7 @@ def _gate_strategy_stops(
             decisions,
             before - {o.ticker for o in kept},
             "halt",
-            {"halt": "buys", "gate": STRATEGY_STOP_GATE},
+            {"halt": "buys", "gate": gate},
         )
     return kept, decisions
 
@@ -1686,7 +1699,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         costs=settings.fill_costs,
         risk_context=risk_context,
         allow_short=book.spec.allow_short,
-        lots=settings.lot_rule(external=external),
+        lots=_book_lots(settings, broker if external else None),
         currency=book_currency,
     )
     candidates = None if book.legacy else set(strategy_ids)
@@ -1786,8 +1799,15 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             )
     # PORT5: a strategy its owner stopped in this portfolio (or in the broker
     # portfolio this paper account mirrors) opens nothing; its exits go on.
-    proposed, decisions = _gate_strategy_stops(
-        state, (portfolio_id, book.parent_id), proposed, decisions, log
+    stopped = stopped_strategies(state, (portfolio_id, book.parent_id))
+    proposed, decisions = _gate_stopped_strategies(
+        stopped, STRATEGY_STOP_GATE, proposed, decisions, log
+    )
+    # REQ-EXEC-X-11: a strategy moved back to On trial opens nothing in the
+    # paper books that followed it while it was approved; its exits go on.
+    demoted = demoted_strategies(state, book.subscription_ids.values()) if run.scoped else set()
+    proposed, decisions = _gate_stopped_strategies(
+        demoted, STRATEGY_DEMOTED_GATE, proposed, decisions, log
     )
     if decisions is not None:
         decisions = mark_decisions(decisions, outside, "scope")
@@ -2109,7 +2129,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 body=f"The broker rejected {counted(len(rejected), 'order')}: {name_some(rejected)}",
                 # the run, so a second batch on one day still notifies
                 key=f"rejected:{portfolio_id}:{tick_id}",
-                deep_link="/orders",
+                deep_link=f"/orders?tick={quote(str(tick_id), safe='')}&status=not_filled",
                 urgency="high",
             )
 
@@ -2463,7 +2483,11 @@ def _notify_awaiting(run: _TickRun, portfolio_id: str, ticket_ids: Sequence[str]
                 body=f"{count} {noun} for approval in {name}",
                 audience=Audience.owner_of(portfolio_id),
                 dedupe_key=f"tickets:{portfolio_id}:{batch_key(ticket_ids)}",
-                deep_link="/orders/approvals",
+                deep_link=(
+                    f"/orders/approvals?ticket={quote(ticket_ids[0], safe='')}"
+                    if count == 1
+                    else "/orders/approvals"
+                ),
                 portfolio_id=portfolio_id,
             )
         )
@@ -2600,7 +2624,7 @@ def load_tick_plan(
             " WHERE s.enabled = 1 AND u.status = 'active' ORDER BY s.created_at, s.id"
         )
     ]
-    global_construction = _construction_mapping(settings.construction)
+    global_construction = settings.construction.as_mapping()
     books: list[TickBook] = []
 
     def add(
@@ -2910,14 +2934,7 @@ def _book_construction(run: _TickRun, book: TickBook) -> dict[str, Any] | None:
         )
     except Exception:
         return None
-    return _construction_mapping(construction)
-
-
-def _construction_mapping(construction: ConstructionSettings) -> dict[str, Any]:
-    """The flat mapping :func:`stonks.accounts.book.merge_construction` merges."""
-    flat = construction.model_dump(exclude={"params"})
-    flat.update(construction.params)
-    return {k: v for k, v in flat.items() if v is not None}
+    return construction.as_mapping()
 
 
 def _notify_signals(run: _TickRun) -> list[NotifySignal]:

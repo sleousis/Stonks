@@ -93,7 +93,8 @@ function tidy(text: string): string {
     :host {
       display: block;
       max-width: 68ch;
-      color: var(--ink-2);
+      /* The size and ink of the form that asks for it, never fine print (REQ-ACCT-REG-6). */
+      color: var(--ink);
       font-size: var(--text-md);
       line-height: var(--leading-body);
     }

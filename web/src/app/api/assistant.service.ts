@@ -12,17 +12,25 @@ import { allItems, unwrap } from './api-call';
 import {
   acceptAssistantRemoteModel,
   clearAssistantFreeze,
+  getAssistantCase,
   getAssistantMetrics,
   getAssistantStatus,
   getAssistantTurnTrace,
+  listAssistantCases,
+  listAssistantEvalCandidates,
   listAssistantStarters,
   listAssistantTools,
   listAssistantTurns,
+  promoteAssistantCase,
+  setAssistantDefaultModel,
   warmAssistantModel,
 } from './generated/sdk.gen';
 import type {
   AssistantMetricsView,
   AssistantStatusView,
+  CaseDetailView,
+  CaseView,
+  EvalCandidateView,
   ToolCatalogView,
 } from './generated/types.gen';
 
@@ -141,7 +149,12 @@ export class AssistantService {
 
   async starters(): Promise<readonly Starter[]> {
     const list = await unwrap(listAssistantStarters({ headers: SILENT_HEADERS }));
-    return list.map((s) => ({ id: s.id, text: s.text }));
+    return list.map((s) => ({
+      id: s.id,
+      text: s.text,
+      template: s.template || s.text,
+      params: s.params ?? {},
+    }));
   }
 
   async tools(conversationId: string | null): Promise<ToolCatalog> {
@@ -154,6 +167,30 @@ export class AssistantService {
 
   async metrics(): Promise<AssistantMetrics> {
     return toMetrics(await unwrap(getAssistantMetrics()));
+  }
+
+  /** Models with a recorded eval, the one to pick first (CHAT-OBS-8). */
+  evalCandidates(): Promise<EvalCandidateView[]> {
+    return unwrap(listAssistantEvalCandidates());
+  }
+
+  /** Make a model the default; the server refuses one that scores lower. */
+  setDefaultModel(model: string) {
+    return unwrap(setAssistantDefaultModel({ body: { model } }));
+  }
+
+  /** Answers people shared for review with a thumbs down (CHAT-OBS-6). */
+  cases(): Promise<CaseView[]> {
+    return unwrap(listAssistantCases());
+  }
+
+  caseDetail(id: string): Promise<CaseDetailView> {
+    return unwrap(getAssistantCase({ path: { case_id: id } }));
+  }
+
+  /** Strip personal data and add the case to the checks. */
+  promoteCase(id: string): Promise<CaseView> {
+    return unwrap(promoteAssistantCase({ path: { case_id: id } }));
   }
 
   acceptRemoteModel(host: string) {

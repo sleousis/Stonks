@@ -123,8 +123,11 @@ class Stack:
     log_path: Path | None = None
     _tick_days: list[date] = field(default_factory=list)
 
-    def add_person(self, role: str, email: str, display_name: str) -> Person:
-        """A person with a password and no second factor yet (first sign-in)."""
+    def add_person(
+        self, role: str, email: str, display_name: str, *, notices: bool = True
+    ) -> Person:
+        """A person with a password and no second factor yet (first sign-in).
+        Without ``notices`` they still have the terms to accept."""
         with SqliteState(self.data_dir / "state.sqlite") as state:
             user = UserRepository(state).create(
                 display_name=display_name, role=role, actor="test:e2e", email=email
@@ -133,7 +136,8 @@ class Stack:
                 "UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?",
                 [_HASHER.hash(PASSWORD), datetime.now(UTC).isoformat(), user.id],
             )
-            accept_notices(state, user.id)
+            if notices:
+                accept_notices(state, user.id)
         return Person(email, PASSWORD, "", user.id, role)
 
     def notify(self, person: Person, title: str, body: str, category: str = "signal") -> str:
@@ -307,6 +311,17 @@ def accept_notices(state: SqliteState, user_id: str) -> None:
     ConsentService(state).accept(user_id, list(versions), versions, actor="test:e2e")
 
 
+def _seen_the_studio(state: SqliteState, user_id: str) -> None:
+    """The seeded people have used the Studio before, so /studio opens their
+    list. A journey that wants a first visit adds a new person."""
+    from stonks.app.studio import STUDIO_FIRST_VISIT_STEP
+
+    state.execute(
+        "INSERT INTO onboarding_steps (user_id, step, state, updated_at) VALUES (?, ?, 'done', ?)",
+        [user_id, STUDIO_FIRST_VISIT_STEP, datetime.now(UTC).isoformat()],
+    )
+
+
 def _seed_people(state: SqliteState, box: SecretBox) -> tuple[Person, Person, str]:
     hasher = _HASHER
     users = UserRepository(state)
@@ -326,6 +341,7 @@ def _seed_people(state: SqliteState, box: SecretBox) -> tuple[Person, Person, st
     state.execute("UPDATE users SET display_name = 'Ada Admin' WHERE id = ?", [DEFAULT_OWNER_ID])
     for user_id in (DEFAULT_OWNER_ID, trader_user.id):
         accept_notices(state, user_id)
+        _seen_the_studio(state, user_id)
 
     portfolio = PortfolioRepository(state).create(
         Scope.for_user(trader_user), name=TRADER_PORTFOLIO_NAME, initial_cash=TRADER_CASH
@@ -335,9 +351,15 @@ def _seed_people(state: SqliteState, box: SecretBox) -> tuple[Person, Person, st
     return admin, trader, portfolio.id
 
 
-def _seed_snapshot(state: SqliteState, portfolio_id: str, as_of: date, cash: float) -> None:
-    """A starting snapshot (cash only), so each book has a value before any tick."""
-    tick_id = f"tick-e2e-seed-{portfolio_id}"
+def _seed_snapshot(
+    state: SqliteState, label: str, portfolio_id: str, as_of: date, cash: float
+) -> None:
+    """A starting snapshot (cash only), so each book has a value before any tick.
+
+    The run's id holds ``label`` and never the portfolio, like a real run's
+    id: everyone can list the runs, and the privacy journeys look for a
+    portfolio id in every answer."""
+    tick_id = f"tick-e2e-seed-{label}"
     state.execute(
         "INSERT INTO tick_runs (id, started_at, finished_at, status) VALUES (?, ?, ?, 'ok')",
         [tick_id, f"{as_of}T21:00:00+00:00", f"{as_of}T21:01:00+00:00"],
@@ -431,8 +453,10 @@ def build_stack(
     with SqliteState(data_dir / "state.sqlite") as state:
         state.migrate()
         admin, trader, trader_pf = _seed_people(state, box)
-        _seed_snapshot(state, trader_pf, market_end - timedelta(days=25), TRADER_CASH)
-        _seed_snapshot(state, DEFAULT_PORTFOLIO_ID, market_end - timedelta(days=25), ADMIN_CASH)
+        _seed_snapshot(state, "trader", trader_pf, market_end - timedelta(days=25), TRADER_CASH)
+        _seed_snapshot(
+            state, "default", DEFAULT_PORTFOLIO_ID, market_end - timedelta(days=25), ADMIN_CASH
+        )
         if seed_strategies:
             _seed_strategies(state, data_dir / "artifacts")
 

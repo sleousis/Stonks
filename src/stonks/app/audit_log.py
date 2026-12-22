@@ -15,8 +15,8 @@ flows, tax records, imports and broker links are hidden
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from dataclasses import dataclass
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Any
 
@@ -28,9 +28,11 @@ from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.exports import MAX_EXPORT_ROWS, to_csv
 from stonks.app.pagination import Keyset, and_where
+from stonks.app.strategy_names import strategy_names
 from stonks.auth.notices import describe_place
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.store.state import SqliteState
 
 _EXPORT_PAGE = 5_000
 
@@ -263,7 +265,13 @@ class AuditLogService:
                 f"{_SELECT}{where} ORDER BY a.id DESC LIMIT ? OFFSET ?",
                 [portfolio_id, limit, offset],
             )
-        return [_row(r, principal.user_id) for r in rows], int(count["n"])
+            followed = _followed_names(state, rows)
+        return [
+            replace(row, target_name=followed.get(row.target_id or "", row.target_name))
+            if row.target_kind == "subscription"
+            else row
+            for row in (_row(r, principal.user_id) for r in rows)
+        ], int(count["n"])
 
     def facets(self, principal: Principal) -> AuditFacets:
         require(principal, Permission.AUDIT_READ)
@@ -315,6 +323,19 @@ class AuditLogService:
                         row.details,
                     )
                 offset += len(rows)
+
+
+def _followed_names(state: SqliteState, rows: Sequence[Any]) -> dict[str, str]:
+    """The strategy's name per subscription id among ``rows``, so a change
+    says which strategy it was about (REQ-UX-AUDIT-1)."""
+    ids = sorted({r["target_id"] for r in rows if r["target_kind"] == "subscription"} - {None})
+    if not ids:
+        return {}
+    found = state.sql(
+        f"SELECT id, strategy_id FROM subscriptions WHERE id IN ({','.join('?' * len(ids))})", ids
+    )
+    names = strategy_names(state, [r["strategy_id"] for r in found])
+    return {str(r["id"]): names[r["strategy_id"]] for r in found}
 
 
 def _row(r: Any, reader_id: str) -> AuditRow:

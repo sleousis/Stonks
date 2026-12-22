@@ -174,11 +174,20 @@ class AppClient:
         timeout_s: float,
         stall_s: float | None = None,
         on_wait: Callable[[], None] | None = None,
+        verify: Callable[[str, Callable[[], None]], None] | None = None,
     ) -> str:
         """Take a backup through the app's deploy routes (the one job a
         drained app still starts), wait for it, verify it; returns the backup
         id (REQ-OPS-CD-18). Raises :class:`BackupFailed`. Every status call
-        keeps the drained app drained while the backup runs (finding 3)."""
+        keeps the drained app drained while the backup runs (finding 3).
+
+        Every backup job checks the backup before it stores it. An app that
+        says when its job last moved (``progress_at``, 2026-12-14 on) confirms
+        that check at once. An older one verifies again inside the request
+        and is cut at its request budget (120 s) on a large lake (2026-12-15),
+        so ``verify(backup_id, keep_drained)`` checks the stored backup
+        instead, out of band; ``keep_drained`` asks for the job, which keeps
+        the drained app drained meanwhile."""
         try:
             job = self._post("/api/deploy/backup")
             job_id = str(job["id"])
@@ -191,6 +200,9 @@ class AppClient:
                 backup_id = self._get(f"/api/deploy/backup/{job_id}").get("backup_id")
             if not backup_id:
                 raise KeyError("backup_id")
+            if verify is not None and not _confirms_at_once(job):
+                verify(str(backup_id), lambda: self._keep_drained(job_id, on_wait))
+                return str(backup_id)
             verdict = self._post(f"/api/deploy/backup/{job_id}/verify", timeout=timeout_s)
         except (AppUnavailable, AppRefused, KeyError, TypeError) as exc:
             raise BackupFailed(f"the backup could not be verified: {exc}") from None
@@ -198,6 +210,13 @@ class AppClient:
             problems = "; ".join(verdict.get("problems") or [])[:300]
             raise BackupFailed(f"backup {backup_id} failed verification: {problems}")
         return str(backup_id)
+
+    def _keep_drained(self, job_id: str, on_wait: Callable[[], None] | None) -> None:
+        """Ask for the backup job: the app renews its drain on every ask."""
+        with contextlib.suppress(AppUnavailable, AppRefused):
+            self._get(f"/api/deploy/backup/{job_id}")
+        if on_wait is not None:
+            on_wait()
 
     def _wait_for(
         self,
@@ -244,6 +263,12 @@ class AppClient:
             says_progress = "progress_at" in job
             if _progress_of(job) != marker:
                 marker, moved_at = _progress_of(job), waited
+
+
+def _confirms_at_once(job: dict[str, Any]) -> bool:
+    """The app's verify answers from its job's own check, without reading
+    the backup again: the same release (#330) added ``progress_at``."""
+    return "progress_at" in job
 
 
 def _progress_of(job: dict[str, Any]) -> tuple[Any, Any]:

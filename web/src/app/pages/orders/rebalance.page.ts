@@ -490,6 +490,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
     /* The target editor: ticker, weight and remove on one line per row. */
     .targets {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: var(--space-3);
       min-width: 0;
       margin: 0;
@@ -504,6 +505,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
     }
     .target-rows {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: var(--space-3);
       margin: 0;
       padding: 0;
@@ -514,6 +516,15 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
       grid-template-columns: minmax(0, 1fr) 7.5rem auto;
       align-items: end;
       gap: var(--space-3);
+    }
+    /* At 320px (a zoomed page too) the ticker takes its own line. */
+    @media (max-width: 359.98px) {
+      .target-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+      .target-row > :first-child {
+        grid-column: 1 / -1;
+      }
     }
     .with-unit {
       display: flex;
@@ -536,6 +547,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
       height: 12px;
     }
     .total {
+      white-space: normal;
       color: var(--ink-2);
       font-size: var(--text-sm);
     }

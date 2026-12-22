@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
+from datetime import UTC, datetime, timedelta
 
 from stonks.config import LoggingConfig
+from stonks.core.clock import FakeClock
 from stonks.logging import RotatingLogFile
 
 
@@ -168,3 +171,39 @@ def test_the_launchers_set_the_file_through_the_environment(monkeypatch, tmp_pat
     data: dict = {}
     _overlay_env(data)
     assert data["logging"]["file"] == str(tmp_path / "app.log")
+
+
+def _aged(path, clock, **kw):
+    return RotatingLogFile(path, max_bytes=10**9, files=10, max_age_days=90, clock=clock, **kw)
+
+
+def test_a_quiet_log_keeps_no_line_past_ninety_days(tmp_path):
+    """REQ-QUAL-PRIV-5: size alone would keep these lines for years."""
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    clock = FakeClock(start)
+    path = tmp_path / "app.log"
+    log = _aged(path, clock)
+    for day in range(200):
+        now = start + timedelta(days=day)
+        clock.set(now)
+        log.write(json.dumps({"event": "x", "timestamp": now.isoformat()}) + "\n")
+        log.flush()
+        os.utime(path, (now.timestamp(), now.timestamp()))
+        oldest = min(
+            datetime.fromisoformat(json.loads(line)["timestamp"])
+            for name in _files(path)
+            for line in (tmp_path / name).read_text().splitlines()
+        )
+        assert now - oldest <= timedelta(days=90)
+    log.close()
+    assert len(_files(path)) > 2
+
+
+def test_a_restart_reads_the_age_of_the_live_file(tmp_path):
+    path = tmp_path / "app.log"
+    path.write_text('{"event": "x", "timestamp": "2026-01-01T00:00:00Z"}\n')
+    log = _aged(path, FakeClock(datetime(2026, 1, 20, tzinfo=UTC)))
+    log.write('{"event": "y", "timestamp": "2026-01-20T00:00:00Z"}\n')
+    log.close()
+    assert '"y"' in path.read_text() and '"x"' not in path.read_text()
+    assert '"x"' in (tmp_path / "app.log.1").read_text()

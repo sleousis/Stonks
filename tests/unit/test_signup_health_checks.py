@@ -13,6 +13,14 @@ from stonks.signup.settings import SignupSettings
 from stonks.store.state import SqliteState
 
 
+@pytest.fixture(autouse=True)
+def _no_proxy_seen(monkeypatch):
+    """The proxy watch is the process's own: another test may have filled it."""
+    from stonks.signup import limits
+
+    monkeypatch.setattr(limits, "PROXY_WATCH", limits.ProxyWatch())
+
+
 def _service(tmp_path, **signup) -> OperationsService:
     path = tmp_path / "state.sqlite"
     with SqliteState(path) as s:

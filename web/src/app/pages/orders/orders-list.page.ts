@@ -27,6 +27,7 @@ import { OrderSync } from './order-sync';
 import { ORDER_STATUS_OPTIONS, statusQuery } from './order-status';
 import { OrdersTable } from './orders-table';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { PermissionNote } from '../../shared/ui/permission-note';
 
 const PAGE_SIZE = 50;
 /** The journal read that carries the costs of one page of orders. */
@@ -60,6 +61,7 @@ export function oldestDay(orders: readonly Pick<OrderView, 'created_at'>[]): str
   selector: 'app-orders-list-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    PermissionNote,
     OrdersTable,
     OrderSync,
     RouterLink,
@@ -230,10 +232,13 @@ export function oldestDay(orders: readonly Pick<OrderView, 'created_at'>[]): str
                 <a class="btn btn-primary" routerLink="/orders/new">
                   {{ liveBook() ? ('New order' | t) : ('Place a paper order' | t) }}
                 </a>
+              } @else {
+                <app-permission-note permission="portfolio.trade" [action]="orderAction" />
               }
             </app-empty-state>
           }
         } @else {
+          <app-permission-note permission="portfolio.trade" [action]="orderAction" />
           <!-- Re-created per filter set so paging restarts on page one. -->
           @for (k of [filterKey()]; track k) {
             <app-orders-table
@@ -275,6 +280,7 @@ export class OrdersListPage {
   protected readonly pageSize = PAGE_SIZE;
   protected readonly statusOptions = ORDER_STATUS_OPTIONS;
   protected readonly originOptions = ORIGIN_OPTIONS;
+  protected readonly orderAction = msg('Place, change or cancel an order');
   protected readonly canTrade = computed(() => this.session.can('portfolio.trade'));
 
   private readonly filters = computed(() => {

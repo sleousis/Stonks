@@ -9,7 +9,10 @@ import {
   output,
 } from '@angular/core';
 
-import { NotificationPermissionService } from '../../core/pwa/notification-permission.service';
+import {
+  NotificationPermissionService,
+  OTHER_WAYS,
+} from '../../core/pwa/notification-permission.service';
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { StatusPill } from './status-pill';
@@ -60,6 +63,7 @@ import { StatusPill } from './status-pill';
                   | t
               }}
             </p>
+            <p class="note" data-testid="other-ways">{{ otherWays | t }}</p>
           }
           @default {
             @switch (svc.push()) {
@@ -156,6 +160,7 @@ export class NotificationSettings implements OnInit {
   /** Push just came on for this device (the setup guide ticks its step). */
   readonly turnedOn = output<void>();
   protected readonly svc = inject(NotificationPermissionService);
+  protected readonly otherWays = OTHER_WAYS;
 
   constructor() {
     let before: string | null = null;

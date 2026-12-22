@@ -20,6 +20,14 @@ export class TicketsService {
     return allItems((query) => unwrap(listTickets({ query: { ...query, status } })));
   }
 
+  /**
+   * Your tickets and those of portfolios shared with you, which carry
+   * `shared_by` and are read only (REQ-EXEC-TKT-18).
+   */
+  listWithShared() {
+    return allItems((query) => unwrap(listTickets({ query: { ...query, shared: true } })));
+  }
+
   /** `silent`: no error toast (the nav badge polls it quietly). */
   summary(silent = false) {
     return unwrap(getTicketSummary({ headers: silent ? SILENT_HEADERS : undefined }));

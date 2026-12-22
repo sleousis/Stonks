@@ -44,7 +44,11 @@
       testAgainLabel()
     }}</a>
   }
-  @if (actions().length && !canPromote()) {
+  @if (!canLab()) {
+    <span actions class="action-note"
+      ><app-permission-note permission="lab.run" [action]="testAction"
+    /></span>
+  } @else if (actions().length && !canPromote()) {
     <span actions class="action-note"><app-permission-note permission="strategy.go_live" /></span>
   } @else if (detail()?.status === 'retired' && !canManage()) {
     <span actions class="action-note quiet">{{ managersOnly | t }}</span>
@@ -58,6 +62,7 @@
 }
 @if (!detail() && strategy.error()) {
   <app-error-state
+    item
     [title]="'Could not load this strategy' | t"
     [error]="strategy.error()"
     (retry)="strategy.reload()"
@@ -371,6 +376,8 @@
                       [ghost]="true"
                     />
                   </span>
+                } @else {
+                  <app-permission-note permission="audit.read" [action]="historyAction" />
                 }
               </header>
               @if (historyShown() && history.error()) {
@@ -615,11 +622,15 @@
               <p class="quiet section-body">{{ testedOver() }}</p>
               <ul class="reports">
                 @for (r of reports(); track r.test_id + $index) {
-                  <li class="report" [class.failed]="!r.passed">
+                  <li class="report" [class.failed]="!r.passed && !r.not_needed">
                     <div class="report-head">
-                      <span class="glyph" [class.pass]="r.passed" aria-hidden="true"></span>
+                      @if (!r.not_needed) {
+                        <span class="glyph" [class.pass]="r.passed" aria-hidden="true"></span>
+                      }
                       <h3>{{ r.label }} <app-help-tip [term]="r.test_id" /></h3>
-                      <app-status-pill [status]="r.passed ? 'pass' : 'fail'" />
+                      <app-status-pill
+                        [status]="r.not_needed ? 'not_needed' : r.passed ? 'pass' : 'fail'"
+                      />
                     </div>
                     @if (r.notes) {
                       <p class="notes">{{ r.notes }}</p>
