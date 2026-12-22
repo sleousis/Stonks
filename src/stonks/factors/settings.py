@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from stonks.factors.cache import MemoryPanelCache, PanelCache, ParquetPanelCache
+if TYPE_CHECKING:  # pragma: no cover
+    from stonks.factors.cache import PanelCache
 
 __all__ = ["FactorSettings", "make_panel_cache"]
 
@@ -36,6 +37,9 @@ class FactorSettings(BaseModel):
 
 def make_panel_cache(settings: FactorSettings, lake_path: Path) -> PanelCache | None:
     """The cache ``settings`` ask for (``None`` when it is off)."""
+    # Imported here: the cache needs pandas and DuckDB, the settings do not.
+    from stonks.factors.cache import MemoryPanelCache, ParquetPanelCache
+
     if settings.cache == "off":
         return None
     if settings.cache == "memory":
