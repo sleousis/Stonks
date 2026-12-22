@@ -301,7 +301,7 @@ A completeness pass read the code each row cites (read only, no tests run). Chan
 
 - Options execution details (single legs, combos, assignments): see the OPTIONS area. Only the shared rules (plain orders, tickets held by default) are listed here.
 - Intraday engine order flow and intraday halts: see the INTRADAY area.
-- Live futures and advisor sub-accounts (LT non-goals). Futures are for research and paper only. Crypto exchanges and coins at Interactive Brokers are allowed since LEAD6 (2026-12-22), which also ends the rule against a second live broker. Saxo waits for its fees and terms. Their rows are in [lead.md](lead.md).
+- Live futures, advisor sub-accounts and another live stock broker (LT non-goals). Futures are for research and paper only. Two things changed since that list. eToro was added ([etoro.md](../design/etoro.md)), and LEAD6 (2026-12-22) allows crypto exchanges and coins at Interactive Brokers. Saxo is decided once its fees, custody cost and terms are confirmed. The rows are in [lead.md](lead.md).
 - Fractional shares at IBKR.
 - Running the real stages with money (19.12): operations, not a requirement on code.
 - Tax lots and tax reports, beyond the planner's tax preview.

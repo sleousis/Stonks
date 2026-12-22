@@ -19,7 +19,7 @@ Later owner decisions (2026-09-27), which this page now follows:
 - The first live account is a cash account, long only. The account rules enforce settled cash only, no free-riding, no shorts and no margin. Margin with longs and shorts comes after the cash account runs well. It is built (19.13) and stays off until the owner turns it on (section 23).
 - The owner sets, by hand, the amount Stonks may trade per live portfolio. There are no automatic ramp steps or suggestions. Changing it needs a fresh second factor and is audited. A bad week (TCA gap, drift, rejections) raises an alert but does not cut the amount. The kill switch and the halts still stop trading.
 
-Non-goals for this phase: options (Phase 17), live futures, advisor and family sub-accounts, and intraday strategies. Futures are for research and paper only. A second live broker and coins at Interactive Brokers were non-goals until 2026-12-22 (LEAD6). They are allowed now, and so are crypto exchanges. They are not part of this phase, and their rows are in [lead.md](../requirements/lead.md).
+Non-goals for this phase: options (Phase 17), futures, crypto, advisor and family sub-accounts, intraday strategies, and a second live stock broker. Since 2026-12-22 (LEAD6) crypto exchanges and coins at Interactive Brokers are allowed as later work. Live futures stay out of scope, and futures are for research and paper only. Saxo is decided once its fees, custody cost and terms are confirmed. The rows are in [lead.md](../requirements/lead.md).
 
 ## 0. Where we start
 

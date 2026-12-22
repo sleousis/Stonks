@@ -737,18 +737,47 @@ class ManualOrdersService:
         closes ``book.broker`` when done (:func:`closing_broker`)."""
         return self._book(state, account)
 
-    def _book(self, state: SqliteState, account: AccountPortfolio) -> ManualBook:
+    def _risk(self, state: SqliteState, account: AccountPortfolio) -> Any:
+        """The book's risk policy: the default, tightened by the owner's and
+        the portfolio's own."""
         row = state.sql(
-            "SELECT p.paper_of, u.risk_policy_json FROM portfolios p"
+            "SELECT u.risk_policy_json FROM portfolios p"
             " JOIN users u ON u.id = p.owner_id WHERE p.id = ?",
             [account.id],
         )[0]
-        settings = self._ctx.settings
-        risk = tighter_of(
-            settings.production.risk,
+        return tighter_of(
+            self._ctx.settings.production.risk,
             json.loads(row["risk_policy_json"] or "{}") or None,
             account.risk_policy,
         )
+
+    def scope_refusal(
+        self, who: Who, portfolio_id: str | None, ticker: str, side: str, quantity: float
+    ) -> str | None:
+        """Why the book's tradable scope (its asset classes and markets)
+        refuses ``ticker``, or None: the check a manual order runs first
+        (REQ-EXEC-MAN-16), with no broker call, so a chat turn can run it
+        before it suggests an order (CHAT-SAFE-11). An order that only
+        closes a position passes, as in a manual order."""
+        from stonks.production.rules._common import settings_of
+        from stonks.production.rules.tradable_scope import outside_scope
+
+        ticker = ticker.upper()
+        with self._ctx.state() as state:
+            account = self._portfolio(state, who, portfolio_id)
+            if self._closes(state, account, ticker, side, quantity):
+                return None
+            scope = settings_of(self._risk(state, account), "tradable_scope")
+        if scope is None or not scope.active:
+            return None
+        with self._ctx.lake() as lake:
+            classes = lake.get_asset_classes([ticker])
+        return outside_scope(ticker, classes, scope)
+
+    def _book(self, state: SqliteState, account: AccountPortfolio) -> ManualBook:
+        row = state.sql("SELECT paper_of FROM portfolios WHERE id = ?", [account.id])[0]
+        settings = self._ctx.settings
+        risk = self._risk(state, account)
         return ManualBook(
             portfolio_id=account.id,
             owner_id=account.owner_id,
