@@ -399,6 +399,12 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/factors` | List Factors | sign-in |  | [FactorCatalogView](#factorcatalogview) |
 | POST | `/api/factors/check` | Check Expression | `data.read` | [ExpressionCheckRequest](#expressioncheckrequest) | [ExpressionCheckView](#expressioncheckview) |
+| GET | `/api/factors/rankings` | List Rankings | sign-in |  | [Page_RankingSystemView_](#page_rankingsystemview_) |
+| POST | `/api/factors/rankings` | Create Ranking | `lab.run` | [RankingSystemCreate](#rankingsystemcreate) | [RankingSystemView](#rankingsystemview) |
+| GET | `/api/factors/rankings/{ranking_id}` | Get Ranking | sign-in |  | [RankingSystemView](#rankingsystemview) |
+| PATCH | `/api/factors/rankings/{ranking_id}` | Update Ranking | `lab.run` | [RankingSystemUpdate](#rankingsystemupdate) | [RankingSystemView](#rankingsystemview) |
+| DELETE | `/api/factors/rankings/{ranking_id}` | Delete Ranking | `lab.run` |  |  |
+| POST | `/api/factors/rankings/{ranking_id}/scores` | Ranking Scores | `data.read` | [RankingScoresRequest](#rankingscoresrequest) | [RankingScoresView](#rankingscoresview) |
 | POST | `/api/factors/tearsheets` | Start Tearsheet | `lab.run` | [FactorTearSheetRequest](#factortearsheetrequest) | [Job](#job) |
 | GET | `/api/factors/tearsheets/{job_id}/result` | Get Tearsheet Result | sign-in |  | [FactorTearSheetView](#factortearsheetview) |
 | POST | `/api/factors/values` | Factor Values | `data.read` | [FactorValuesRequest](#factorvaluesrequest) | [FactorValuesView](#factorvaluesview) |
@@ -443,6 +449,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/health/ready` | Readiness probe (state migrated, lake present) | none |  | [ProbeView](#probeview) |
 | GET | `/api/health/report` | Health Report | sign-in |  | [HealthReportView](#healthreportview) |
 | POST | `/api/health/run` | Run Health Checks | `operations.run` | [HealthRunRequest](#healthrunrequest) | [HealthReportView](#healthreportview) |
+| GET | `/api/health/sample-check` | Latest Sample Check | sign-in |  | [SampleCheckView](#samplecheckview) \| null |
+| POST | `/api/health/sample-check/run` | Run Sample Check | `operations.run` | [SampleCheckRunBody](#samplecheckrunbody) | [SampleCheckRunView](#samplecheckrunview) |
 
 ## ingest endpoints
 
@@ -7765,6 +7773,15 @@ What is down now that a signed-in person should know about.
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
 
+### Page_RankingSystemView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[RankingSystemView](#rankingsystemview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
 ### Page_ReconcileReportView_
 
 | Field | Type | Required | Description |
@@ -9536,6 +9553,109 @@ Per-person quota overrides. A kind left out uses the default; null means no limi
 | `resets_at` | string \| null | yes |  |
 | `used` | integer | yes |  |
 
+### RankGroup-Input
+
+A weighted group of factors and smaller groups.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `children` | list[[RankLeaf](#rankleaf) \| [RankGroup-Input](#rankgroup-input)] | yes |  |
+| `kind` | "group" | no |  |
+| `name` | string | no |  |
+| `weight` | number | no |  |
+
+### RankGroup-Output
+
+A weighted group of factors and smaller groups.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `children` | list[[RankLeaf](#rankleaf) \| [RankGroup-Output](#rankgroup-output)] | yes |  |
+| `kind` | "group" | no |  |
+| `name` | string | no |  |
+| `weight` | number | no |  |
+
+### RankLeaf
+
+One factor of a ranking system.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `direction` | "higher" \| "lower" \| null | no |  |
+| `factor` | string | yes |  |
+| `kind` | "factor" | no |  |
+| `weight` | number | no |  |
+
+### RankedName
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `missing_factors` | integer | yes |  |
+| `rank` | integer | yes |  |
+| `score` | number | yes |  |
+| `ticker` | string | yes |  |
+
+### RankingScoresRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `universe` | list[string] \| null | no |  |
+| `universe_id` | string \| null | no |  |
+
+### RankingScoresView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | string | yes |  |
+| `factor_count` | integer | yes |  |
+| `names` | list[[RankedName](#rankedname)] | yes |  |
+| `ranking_id` | string | yes |  |
+| `unscored` | list[string] | yes |  |
+
+### RankingSpec-Input
+
+What a saved ranking system holds: its tree and its missing rule.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `missing` | "middle" \| "lowest" | no |  |
+| `root` | [RankGroup-Input](#rankgroup-input) | yes |  |
+
+### RankingSpec-Output
+
+What a saved ranking system holds: its tree and its missing rule.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `missing` | "middle" \| "lowest" | no |  |
+| `root` | [RankGroup-Output](#rankgroup-output) | yes |  |
+
+### RankingSystemCreate
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `name` | string | yes |  |
+| `spec` | [RankingSpec-Input](#rankingspec-input) | yes |  |
+
+### RankingSystemUpdate
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `name` | string \| null | no |  |
+| `spec` | [RankingSpec-Input](#rankingspec-input) \| null | no |  |
+
+### RankingSystemView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `created_at` | date-time | yes |  |
+| `factor_count` | integer | yes |  |
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+| `spec` | [RankingSpec-Output](#rankingspec-output) | yes |  |
+| `updated_at` | date-time | yes |  |
+
 ### Readiness
 
 ``GET /api/deploy/readiness`` (machine token, ``deploy.agent``).
@@ -10243,6 +10363,47 @@ A starting point, titled by its idea (REQ-FLOW-START-2).
 | `startedAt` | date-time | yes |  |
 | `status` | object \| null | no | The run's last stonks.status value (the true phase). |
 | `usage` | object \| null | no | The run's last stonks.usage value. |
+
+### SampleCheckRunBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `force` | boolean | no |  |
+
+### SampleCheckRunView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `check` | [SampleCheckView](#samplecheckview) \| null | no |  |
+| `ran` | boolean | yes |  |
+| `reason` | string \| null | no |  |
+
+### SampleCheckView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `alert` | boolean | yes |  |
+| `id` | integer | yes |  |
+| `prices` | [SampleHalfView](#samplehalfview) | yes |  |
+| `ran_at` | date-time | yes |  |
+| `seed` | integer \| null | no |  |
+| `source` | string | yes |  |
+| `statements` | [SampleHalfView](#samplehalfview) | yes |  |
+
+### SampleHalfView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `alert` | boolean | yes |  |
+| `compared` | integer | yes |  |
+| `kind` | string | yes |  |
+| `match_rate` | number \| null | no |  |
+| `matched` | integer | yes |  |
+| `min_match_rate` | number | yes |  |
+| `misses` | list[object] | no |  |
+| `passed` | boolean | yes |  |
+| `sampled` | integer | yes |  |
+| `unknown` | integer | yes |  |
 
 ### SavedFlow
 

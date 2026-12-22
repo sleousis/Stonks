@@ -86,7 +86,7 @@ class JobConfig(BaseModel):
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
     #: ``pnl_agreement``, ``ingest_funds``, ``slo_report``,
-    #: ``notification_digest``).
+    #: ``notification_digest``, ``sample_check``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -261,6 +261,14 @@ def default_jobs() -> list[JobConfig]:
             action="offsite_backup",
             trigger=DailyTriggerConfig(at=time(5, 45)),
             deadline_minutes=240,
+        ),
+        # REQ-LEAD-HIST-13: a random sample of stored history against a
+        # second source once a month (checked weekly, skipped while
+        # [production.sample_check] is off).
+        JobConfig(
+            name="sample_check",
+            action="sample_check",
+            trigger=DailyTriggerConfig(at=time(7, 30), weekdays=[6]),
         ),
         JobConfig(
             name="restore_drill",

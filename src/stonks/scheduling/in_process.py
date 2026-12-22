@@ -422,6 +422,18 @@ def in_process_price_check(ctx: RunContext) -> JobOutcome:
     return price_check_outcome(ctx, view.model_dump(mode="json"))
 
 
+@IN_PROCESS_ACTIONS.register("sample_check")
+def in_process_sample_check(ctx: RunContext) -> JobOutcome:
+    """The monthly sampled check of stored history through the server's
+    own stores (REQ-LEAD-HIST-13)."""
+    from stonks.scheduling.local import sample_check_outcome
+
+    if not ctx.settings.production.sample_check.enabled:
+        return JobOutcome("skipped", {"reason": "disabled"})
+    view = _executor(ctx).services.sample_checks.run(now=ctx.now)
+    return sample_check_outcome(ctx, view.model_dump(mode="json"))
+
+
 @IN_PROCESS_ACTIONS.register("briefings")
 def in_process_briefings(ctx: RunContext) -> JobOutcome:
     """Research-only briefings through the server's own app (roadmap 23.8)."""

@@ -64,6 +64,7 @@ from stonks.production.new_strategy_watch_settings import NewStrategyWatchSettin
 from stonks.production.price_check_settings import PriceCheckSettings
 from stonks.production.quit_rule import QuitRuleSettings
 from stonks.production.rules.settings import RuleSettings
+from stonks.production.sample_check_settings import SampleCheckSettings
 from stonks.quotas.settings import QuotaSettings
 from stonks.retention.settings import RetentionSettings
 from stonks.sandbox.settings import SandboxSettings
@@ -552,6 +553,9 @@ class ProductionConfig(BaseModel):
     # ``[production.price_check]``: the second-source price check before
     # the tick (roadmap 23.6). Off by default.
     price_check: PriceCheckSettings = PriceCheckSettings()
+    # ``[production.sample_check]``: the monthly sampled check of stored
+    # history against a second source (REQ-LEAD-HIST-13). Off by default.
+    sample_check: SampleCheckSettings = SampleCheckSettings()
     # ``[production.options]``: live options at a real broker (roadmap
     # 17.8). Off by default.
     options: OptionsLiveSettings = OptionsLiveSettings()

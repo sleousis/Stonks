@@ -33299,6 +33299,37 @@
         "title": "Page[QuarantinedBarView]",
         "type": "object"
       },
+      "Page_RankingSystemView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RankingSystemView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[RankingSystemView]",
+        "type": "object"
+      },
       "Page_ReconcileReportView_": {
         "properties": {
           "items": {
@@ -42185,6 +42216,386 @@
         "title": "QuotaUseView",
         "type": "object"
       },
+      "RankGroup-Input": {
+        "additionalProperties": false,
+        "description": "A weighted group of factors and smaller groups.",
+        "properties": {
+          "children": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/RankLeaf"
+                },
+                {
+                  "$ref": "#/components/schemas/RankGroup-Input"
+                }
+              ]
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Children",
+            "type": "array"
+          },
+          "kind": {
+            "const": "group",
+            "default": "group",
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Name",
+            "type": "string"
+          },
+          "weight": {
+            "default": 1.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000.0,
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "children"
+        ],
+        "title": "RankGroup",
+        "type": "object"
+      },
+      "RankGroup-Output": {
+        "additionalProperties": false,
+        "description": "A weighted group of factors and smaller groups.",
+        "properties": {
+          "children": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/RankLeaf"
+                },
+                {
+                  "$ref": "#/components/schemas/RankGroup-Output"
+                }
+              ]
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Children",
+            "type": "array"
+          },
+          "kind": {
+            "const": "group",
+            "default": "group",
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Name",
+            "type": "string"
+          },
+          "weight": {
+            "default": 1.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000.0,
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "children"
+        ],
+        "title": "RankGroup",
+        "type": "object"
+      },
+      "RankLeaf": {
+        "additionalProperties": false,
+        "description": "One factor of a ranking system.",
+        "properties": {
+          "direction": {
+            "anyOf": [
+              {
+                "enum": [
+                  "higher",
+                  "lower"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "factor": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Factor",
+            "type": "string"
+          },
+          "kind": {
+            "const": "factor",
+            "default": "factor",
+            "title": "Kind",
+            "type": "string"
+          },
+          "weight": {
+            "default": 1.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000.0,
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "factor"
+        ],
+        "title": "RankLeaf",
+        "type": "object"
+      },
+      "RankedName": {
+        "properties": {
+          "missing_factors": {
+            "title": "Missing Factors",
+            "type": "integer"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "score",
+          "rank",
+          "missing_factors"
+        ],
+        "title": "RankedName",
+        "type": "object"
+      },
+      "RankingScoresRequest": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "universe": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe"
+          },
+          "universe_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe Id"
+          }
+        },
+        "required": [
+          "as_of"
+        ],
+        "title": "RankingScoresRequest",
+        "type": "object"
+      },
+      "RankingScoresView": {
+        "properties": {
+          "as_of": {
+            "title": "As Of",
+            "type": "string"
+          },
+          "factor_count": {
+            "title": "Factor Count",
+            "type": "integer"
+          },
+          "names": {
+            "items": {
+              "$ref": "#/components/schemas/RankedName"
+            },
+            "title": "Names",
+            "type": "array"
+          },
+          "ranking_id": {
+            "title": "Ranking Id",
+            "type": "string"
+          },
+          "unscored": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unscored",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ranking_id",
+          "as_of",
+          "factor_count",
+          "names",
+          "unscored"
+        ],
+        "title": "RankingScoresView",
+        "type": "object"
+      },
+      "RankingSpec-Input": {
+        "additionalProperties": false,
+        "description": "What a saved ranking system holds: its tree and its missing rule.",
+        "properties": {
+          "missing": {
+            "default": "middle",
+            "enum": [
+              "middle",
+              "lowest"
+            ],
+            "title": "Missing",
+            "type": "string"
+          },
+          "root": {
+            "$ref": "#/components/schemas/RankGroup-Input"
+          }
+        },
+        "required": [
+          "root"
+        ],
+        "title": "RankingSpec",
+        "type": "object"
+      },
+      "RankingSpec-Output": {
+        "additionalProperties": false,
+        "description": "What a saved ranking system holds: its tree and its missing rule.",
+        "properties": {
+          "missing": {
+            "default": "middle",
+            "enum": [
+              "middle",
+              "lowest"
+            ],
+            "title": "Missing",
+            "type": "string"
+          },
+          "root": {
+            "$ref": "#/components/schemas/RankGroup-Output"
+          }
+        },
+        "required": [
+          "root"
+        ],
+        "title": "RankingSpec",
+        "type": "object"
+      },
+      "RankingSystemCreate": {
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/RankingSpec-Input"
+          }
+        },
+        "required": [
+          "name",
+          "spec"
+        ],
+        "title": "RankingSystemCreate",
+        "type": "object"
+      },
+      "RankingSystemUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "spec": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RankingSpec-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "RankingSystemUpdate",
+        "type": "object"
+      },
+      "RankingSystemView": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "factor_count": {
+            "title": "Factor Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/RankingSpec-Output"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "spec",
+          "factor_count",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "RankingSystemView",
+        "type": "object"
+      },
       "Readiness": {
         "description": "``GET /api/deploy/readiness`` (machine token, ``deploy.agent``).",
         "properties": {
@@ -45775,6 +46186,167 @@
           "kind"
         ],
         "title": "RunningTurnView",
+        "type": "object"
+      },
+      "SampleCheckRunBody": {
+        "properties": {
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          }
+        },
+        "title": "SampleCheckRunBody",
+        "type": "object"
+      },
+      "SampleCheckRunView": {
+        "properties": {
+          "check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SampleCheckView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ran": {
+            "title": "Ran",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "ran"
+        ],
+        "title": "SampleCheckRunView",
+        "type": "object"
+      },
+      "SampleCheckView": {
+        "properties": {
+          "alert": {
+            "title": "Alert",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "prices": {
+            "$ref": "#/components/schemas/SampleHalfView"
+          },
+          "ran_at": {
+            "format": "date-time",
+            "title": "Ran At",
+            "type": "string"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "statements": {
+            "$ref": "#/components/schemas/SampleHalfView"
+          }
+        },
+        "required": [
+          "id",
+          "ran_at",
+          "source",
+          "alert",
+          "prices",
+          "statements"
+        ],
+        "title": "SampleCheckView",
+        "type": "object"
+      },
+      "SampleHalfView": {
+        "properties": {
+          "alert": {
+            "title": "Alert",
+            "type": "boolean"
+          },
+          "compared": {
+            "title": "Compared",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "match_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Rate"
+          },
+          "matched": {
+            "title": "Matched",
+            "type": "integer"
+          },
+          "min_match_rate": {
+            "title": "Min Match Rate",
+            "type": "number"
+          },
+          "misses": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Misses",
+            "type": "array"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "sampled": {
+            "title": "Sampled",
+            "type": "integer"
+          },
+          "unknown": {
+            "title": "Unknown",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "sampled",
+          "compared",
+          "matched",
+          "unknown",
+          "min_match_rate",
+          "passed",
+          "alert"
+        ],
+        "title": "SampleHalfView",
         "type": "object"
       },
       "SavedFlow": {
@@ -85124,6 +85696,567 @@
         "x-permission": "data.read"
       }
     },
+    "/api/factors/rankings": {
+      "get": {
+        "description": "Your ranking systems, oldest first.",
+        "operationId": "listRankingSystems",
+        "parameters": [
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_RankingSystemView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Rankings",
+        "tags": [
+          "factors"
+        ]
+      },
+      "post": {
+        "description": "Save a ranking system: up to 50 factors or formulas in weighted\ngroups. Names are unique per person (409). A factor that is neither a\nlibrary id nor a valid formula is a 422.",
+        "operationId": "createRankingSystem",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RankingSystemCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankingSystemView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Ranking",
+        "tags": [
+          "factors"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
+    "/api/factors/rankings/{ranking_id}": {
+      "delete": {
+        "operationId": "deleteRankingSystem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ranking_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Ranking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Ranking",
+        "tags": [
+          "factors"
+        ],
+        "x-permission": "lab.run"
+      },
+      "get": {
+        "operationId": "getRankingSystem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ranking_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Ranking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankingSystemView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Ranking",
+        "tags": [
+          "factors"
+        ]
+      },
+      "patch": {
+        "description": "Rename a ranking system, replace its tree, or both.",
+        "operationId": "updateRankingSystem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ranking_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Ranking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RankingSystemUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankingSystemView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Ranking",
+        "tags": [
+          "factors"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
+    "/api/factors/rankings/{ranking_id}/scores": {
+      "post": {
+        "description": "Each universe name's score from 0 (worst) to 100 (best) known at the\nclose of ``as_of``, best first, with how many of the system's factors\neach name lacked. Once it takes longer than a request may, a 409\n``needs_job``.",
+        "operationId": "getRankingScores",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ranking_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Ranking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RankingScoresRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankingScoresView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ranking Scores",
+        "tags": [
+          "factors"
+        ],
+        "x-permission": "data.read"
+      }
+    },
     "/api/factors/tearsheets": {
       "post": {
         "description": "Queue a factor tear sheet: IC per horizon and by sector, asset class\nand size, returns per quantile, factor alpha and beta, a monthly IC\nheatmap and turnover. Fetch it from ``GET\n/api/factors/tearsheets/{job_id}/result``. Universes under 10 tickers\ncome back ``n/a``.",
@@ -87100,6 +88233,179 @@
           }
         ],
         "summary": "Run Health Checks",
+        "tags": [
+          "health"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
+    "/api/health/sample-check": {
+      "get": {
+        "description": "The newest monthly sample check of stored history (REQ-LEAD-HIST-13):\nthe match rate of stored prices, splits and dividends against a second\nprice source and of stored statement values against the SEC's figures\nas filed, each with its gate and misses. Null before the first run.",
+        "operationId": "getSampleCheck",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SampleCheckView"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Getsamplecheck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Latest Sample Check",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/api/health/sample-check/run": {
+      "post": {
+        "description": "The scheduled sample check job: draw and compare a sample when the\nlast run is a month old (or now with ``force``) and store both match\nrates. Skips while ``[production.sample_check] enabled = false``.",
+        "operationId": "runSampleCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SampleCheckRunBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SampleCheckRunView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Run Sample Check",
         "tags": [
           "health"
         ],

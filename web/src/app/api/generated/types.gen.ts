@@ -18256,6 +18256,28 @@ export type PageQuarantinedBarView = {
 };
 
 /**
+ * Page[RankingSystemView]
+ */
+export type PageRankingSystemView = {
+    /**
+     * Items
+     */
+    items: Array<RankingSystemView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[ReconcileReportView]
  */
 export type PageReconcileReportView = {
@@ -23228,6 +23250,219 @@ export type QuotaUseView = {
 };
 
 /**
+ * RankGroup
+ *
+ * A weighted group of factors and smaller groups.
+ */
+export type RankGroupInput = {
+    /**
+     * Children
+     */
+    children: Array<RankLeaf | RankGroupInput>;
+    /**
+     * Kind
+     */
+    kind?: 'group';
+    /**
+     * Name
+     */
+    name?: string;
+    /**
+     * Weight
+     */
+    weight?: number;
+};
+
+/**
+ * RankGroup
+ *
+ * A weighted group of factors and smaller groups.
+ */
+export type RankGroupOutput = {
+    /**
+     * Children
+     */
+    children: Array<RankLeaf | RankGroupOutput>;
+    /**
+     * Kind
+     */
+    kind?: 'group';
+    /**
+     * Name
+     */
+    name?: string;
+    /**
+     * Weight
+     */
+    weight?: number;
+};
+
+/**
+ * RankLeaf
+ *
+ * One factor of a ranking system.
+ */
+export type RankLeaf = {
+    /**
+     * Direction
+     */
+    direction?: 'higher' | 'lower' | null;
+    /**
+     * Factor
+     */
+    factor: string;
+    /**
+     * Kind
+     */
+    kind?: 'factor';
+    /**
+     * Weight
+     */
+    weight?: number;
+};
+
+/**
+ * RankedName
+ */
+export type RankedName = {
+    /**
+     * Missing Factors
+     */
+    missing_factors: number;
+    /**
+     * Rank
+     */
+    rank: number;
+    /**
+     * Score
+     */
+    score: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * RankingScoresRequest
+ */
+export type RankingScoresRequest = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Universe
+     */
+    universe?: Array<string> | null;
+    /**
+     * Universe Id
+     */
+    universe_id?: string | null;
+};
+
+/**
+ * RankingScoresView
+ */
+export type RankingScoresView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Factor Count
+     */
+    factor_count: number;
+    /**
+     * Names
+     */
+    names: Array<RankedName>;
+    /**
+     * Ranking Id
+     */
+    ranking_id: string;
+    /**
+     * Unscored
+     */
+    unscored: Array<string>;
+};
+
+/**
+ * RankingSpec
+ *
+ * What a saved ranking system holds: its tree and its missing rule.
+ */
+export type RankingSpecInput = {
+    /**
+     * Missing
+     */
+    missing?: 'middle' | 'lowest';
+    root: RankGroupInput;
+};
+
+/**
+ * RankingSpec
+ *
+ * What a saved ranking system holds: its tree and its missing rule.
+ */
+export type RankingSpecOutput = {
+    /**
+     * Missing
+     */
+    missing?: 'middle' | 'lowest';
+    root: RankGroupOutput;
+};
+
+/**
+ * RankingSystemCreate
+ */
+export type RankingSystemCreate = {
+    /**
+     * Name
+     */
+    name: string;
+    spec: RankingSpecInput;
+};
+
+/**
+ * RankingSystemUpdate
+ */
+export type RankingSystemUpdate = {
+    /**
+     * Name
+     */
+    name?: string | null;
+    spec?: RankingSpecInput | null;
+};
+
+/**
+ * RankingSystemView
+ */
+export type RankingSystemView = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Factor Count
+     */
+    factor_count: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    spec: RankingSpecOutput;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
  * Readiness
  *
  * ``GET /api/deploy/readiness`` (machine token, ``deploy.agent``).
@@ -25079,6 +25314,107 @@ export type RunningTurnView = {
     usage?: {
         [key: string]: unknown;
     } | null;
+};
+
+/**
+ * SampleCheckRunBody
+ */
+export type SampleCheckRunBody = {
+    /**
+     * Force
+     */
+    force?: boolean;
+};
+
+/**
+ * SampleCheckRunView
+ */
+export type SampleCheckRunView = {
+    check?: SampleCheckView | null;
+    /**
+     * Ran
+     */
+    ran: boolean;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+};
+
+/**
+ * SampleCheckView
+ */
+export type SampleCheckView = {
+    /**
+     * Alert
+     */
+    alert: boolean;
+    /**
+     * Id
+     */
+    id: number;
+    prices: SampleHalfView;
+    /**
+     * Ran At
+     */
+    ran_at: string;
+    /**
+     * Seed
+     */
+    seed?: number | null;
+    /**
+     * Source
+     */
+    source: string;
+    statements: SampleHalfView;
+};
+
+/**
+ * SampleHalfView
+ */
+export type SampleHalfView = {
+    /**
+     * Alert
+     */
+    alert: boolean;
+    /**
+     * Compared
+     */
+    compared: number;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Match Rate
+     */
+    match_rate?: number | null;
+    /**
+     * Matched
+     */
+    matched: number;
+    /**
+     * Min Match Rate
+     */
+    min_match_rate: number;
+    /**
+     * Misses
+     */
+    misses?: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * Passed
+     */
+    passed: boolean;
+    /**
+     * Sampled
+     */
+    sampled: number;
+    /**
+     * Unknown
+     */
+    unknown: number;
 };
 
 /**
@@ -45763,6 +46099,283 @@ export type CheckFactorExpressionResponses = {
 
 export type CheckFactorExpressionResponse = CheckFactorExpressionResponses[keyof CheckFactorExpressionResponses];
 
+export type ListRankingSystemsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/factors/rankings';
+};
+
+export type ListRankingSystemsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListRankingSystemsError = ListRankingSystemsErrors[keyof ListRankingSystemsErrors];
+
+export type ListRankingSystemsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageRankingSystemView;
+};
+
+export type ListRankingSystemsResponse = ListRankingSystemsResponses[keyof ListRankingSystemsResponses];
+
+export type CreateRankingSystemData = {
+    body: RankingSystemCreate;
+    path?: never;
+    query?: never;
+    url: '/api/factors/rankings';
+};
+
+export type CreateRankingSystemErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CreateRankingSystemError = CreateRankingSystemErrors[keyof CreateRankingSystemErrors];
+
+export type CreateRankingSystemResponses = {
+    /**
+     * Successful Response
+     */
+    201: RankingSystemView;
+};
+
+export type CreateRankingSystemResponse = CreateRankingSystemResponses[keyof CreateRankingSystemResponses];
+
+export type DeleteRankingSystemData = {
+    body?: never;
+    path: {
+        /**
+         * Ranking Id
+         */
+        ranking_id: string;
+    };
+    query?: never;
+    url: '/api/factors/rankings/{ranking_id}';
+};
+
+export type DeleteRankingSystemErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DeleteRankingSystemError = DeleteRankingSystemErrors[keyof DeleteRankingSystemErrors];
+
+export type DeleteRankingSystemResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteRankingSystemResponse = DeleteRankingSystemResponses[keyof DeleteRankingSystemResponses];
+
+export type GetRankingSystemData = {
+    body?: never;
+    path: {
+        /**
+         * Ranking Id
+         */
+        ranking_id: string;
+    };
+    query?: never;
+    url: '/api/factors/rankings/{ranking_id}';
+};
+
+export type GetRankingSystemErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetRankingSystemError = GetRankingSystemErrors[keyof GetRankingSystemErrors];
+
+export type GetRankingSystemResponses = {
+    /**
+     * Successful Response
+     */
+    200: RankingSystemView;
+};
+
+export type GetRankingSystemResponse = GetRankingSystemResponses[keyof GetRankingSystemResponses];
+
+export type UpdateRankingSystemData = {
+    body: RankingSystemUpdate;
+    path: {
+        /**
+         * Ranking Id
+         */
+        ranking_id: string;
+    };
+    query?: never;
+    url: '/api/factors/rankings/{ranking_id}';
+};
+
+export type UpdateRankingSystemErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type UpdateRankingSystemError = UpdateRankingSystemErrors[keyof UpdateRankingSystemErrors];
+
+export type UpdateRankingSystemResponses = {
+    /**
+     * Successful Response
+     */
+    200: RankingSystemView;
+};
+
+export type UpdateRankingSystemResponse = UpdateRankingSystemResponses[keyof UpdateRankingSystemResponses];
+
+export type GetRankingScoresData = {
+    body: RankingScoresRequest;
+    path: {
+        /**
+         * Ranking Id
+         */
+        ranking_id: string;
+    };
+    query?: never;
+    url: '/api/factors/rankings/{ranking_id}/scores';
+};
+
+export type GetRankingScoresErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetRankingScoresError = GetRankingScoresErrors[keyof GetRankingScoresErrors];
+
+export type GetRankingScoresResponses = {
+    /**
+     * Successful Response
+     */
+    200: RankingScoresView;
+};
+
+export type GetRankingScoresResponse = GetRankingScoresResponses[keyof GetRankingScoresResponses];
+
 export type StartFactorTearsheetData = {
     body: FactorTearSheetRequest;
     path?: never;
@@ -46746,6 +47359,90 @@ export type RunHealthChecksResponses = {
 };
 
 export type RunHealthChecksResponse = RunHealthChecksResponses[keyof RunHealthChecksResponses];
+
+export type GetSampleCheckData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/health/sample-check';
+};
+
+export type GetSampleCheckErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetSampleCheckError = GetSampleCheckErrors[keyof GetSampleCheckErrors];
+
+export type GetSampleCheckResponses = {
+    /**
+     * Response Getsamplecheck
+     *
+     * Successful Response
+     */
+    200: SampleCheckView | null;
+};
+
+export type GetSampleCheckResponse = GetSampleCheckResponses[keyof GetSampleCheckResponses];
+
+export type RunSampleCheckData = {
+    body: SampleCheckRunBody;
+    path?: never;
+    query?: never;
+    url: '/api/health/sample-check/run';
+};
+
+export type RunSampleCheckErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RunSampleCheckError = RunSampleCheckErrors[keyof RunSampleCheckErrors];
+
+export type RunSampleCheckResponses = {
+    /**
+     * Successful Response
+     */
+    200: SampleCheckRunView;
+};
+
+export type RunSampleCheckResponse = RunSampleCheckResponses[keyof RunSampleCheckResponses];
 
 export type ListBackfillFailedUnitsData = {
     body?: never;

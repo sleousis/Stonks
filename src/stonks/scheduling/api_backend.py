@@ -476,6 +476,18 @@ def api_price_check(ctx: RunContext) -> JobOutcome:
     return price_check_outcome(ctx, view)
 
 
+@API_ACTIONS.register("sample_check")
+def api_sample_check(ctx: RunContext) -> JobOutcome:
+    """The server holds the lake, so it samples
+    (``POST /api/health/sample-check/run``)."""
+    from stonks.scheduling.local import sample_check_outcome
+
+    if not ctx.settings.production.sample_check.enabled:
+        return JobOutcome("skipped", {"reason": "disabled"})
+    view = _executor(ctx).client.post("/api/health/sample-check/run", {"force": False})
+    return sample_check_outcome(ctx, view)
+
+
 @API_ACTIONS.register("briefings")
 def api_briefings(ctx: RunContext) -> JobOutcome:
     """The server runs the assistant, so it writes the research-only
