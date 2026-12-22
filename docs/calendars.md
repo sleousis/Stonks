@@ -56,7 +56,7 @@ Economic releases are market wide. Every scope shows them, filtered by `countrie
 
 In the `holdings` scope, `held_in` names the portfolios that hold each ticker, each with `trading` `paper` or `live`. The console shows the name with its PAPER or LIVE stamp. With nothing held, the page says why the scope is empty and offers a watchlist or the tickers scope.
 
-Every read also says when a refresh last stored events (`refreshed_at`, from the `calendars` ingest runs) and whether that is `stale`: more than 26 hours ago, so the 06:00 UTC run was missed. The console shows the time, or an orange warning when stale.
+Every read also says when a refresh last stored events (`refreshed_at`, from the `calendars` data update runs) and whether that is `stale`: more than 26 hours ago, so the 06:00 UTC run was missed. The console shows the time, or an orange warning when stale.
 
 ## Order ticket warning
 
