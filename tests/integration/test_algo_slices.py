@@ -286,8 +286,8 @@ def test_a_stop_of_another_strategy_leaves_the_parent(world):
     assert _work(world, OPEN + timedelta(minutes=1)).sent == 1
 
 
-def test_a_strategy_stop_keeps_an_exiting_parent(world):
-    """A strategy stop keeps its exits: a parent that closes goes on."""
+def _exiting_parent(world):
+    """A parent of ``bh_up`` that closes, started by the submit job."""
     from dataclasses import replace
 
     from stonks.production.algo_slices import parent_order
@@ -301,6 +301,12 @@ def test_a_strategy_stop_keeps_an_exiting_parent(world):
         "UPDATE algo_parents SET side = 'sell', order_json = ? WHERE client_id = ?",
         [order_to_json(exit_), ticket.client_id],
     )
+    return ticket
+
+
+def test_a_strategy_stop_keeps_an_exiting_parent(world):
+    """A strategy stop keeps its exits: a parent that closes goes on."""
+    ticket = _exiting_parent(world)
     _stop_bh_up(world)
     _work(world, OPEN + timedelta(minutes=1))
     parent = get_parent(world.state, ticket.client_id)
@@ -308,17 +314,36 @@ def test_a_strategy_stop_keeps_an_exiting_parent(world):
     assert parent.slices[0]["status"] == "sent"
 
 
-def test_a_paused_follow_stops_its_parent(world):
-    """A paused follow places nothing: its parent stops, exits included."""
+#: What stops a follow from trading after the submit: the submit job reads
+#: the same states (REQ-EXEC-TKT-6).
+FOLLOW_ENDS = {
+    "paused": "UPDATE subscriptions SET paused_reason = 'broker_error' WHERE id = ?",
+    "turned off": "UPDATE subscriptions SET enabled = 0 WHERE id = ?",
+    "back on paper": "UPDATE subscriptions SET mode = 'paper' WHERE id = ?",
+}
+
+
+@pytest.mark.parametrize("change", FOLLOW_ENDS.values(), ids=FOLLOW_ENDS.keys())
+def test_a_follow_that_stopped_trading_stops_its_opening_parent(world, change):
     ticket = _ticket_with(world, "twap", {"end_minutes": 60, "slices": 2})
     _submit(world, IN_WINDOW)
-    world.state.execute(
-        "UPDATE subscriptions SET paused_reason = 'broker_error' WHERE id = ?", [world.bob_auto]
-    )
+    world.state.execute(change, [world.bob_auto])
     run = _work(world, OPEN + timedelta(minutes=1))
     assert (run.sent, run.portfolios[0].held) == (0, 2)
     parent = get_parent(world.state, ticket.client_id)
     assert parent.state == "cancelled"
     assert parent.state_reason is not None
-    assert parent.state_reason.startswith("stopped: follow paused")
+    assert parent.state_reason.startswith("stopped: strategy not trading here")
     assert world.book.orders == {}
+
+
+@pytest.mark.parametrize("change", FOLLOW_ENDS.values(), ids=FOLLOW_ENDS.keys())
+def test_a_follow_that_stopped_trading_keeps_its_exiting_parent(world, change):
+    """As at submit, the exits of a paused or retired strategy go on (P28):
+    retiring one mid-window never leaves its position half sold."""
+    ticket = _exiting_parent(world)
+    world.state.execute(change, [world.bob_auto])
+    _work(world, OPEN + timedelta(minutes=1))
+    parent = get_parent(world.state, ticket.client_id)
+    assert parent.state_reason is None
+    assert [s["status"] for s in parent.slices] == ["sent", "planned"]
