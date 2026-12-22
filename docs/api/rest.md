@@ -48,8 +48,10 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/assistant/admin/cases` | List Cases | `settings.manage` |  | list[[CaseView](#caseview)] |
+| GET | `/api/assistant/admin/cases/{case_id}` | Get Case | `settings.manage` |  | [CaseDetailView](#casedetailview) |
 | POST | `/api/assistant/admin/cases/{case_id}/promote` | Promote Case | `settings.manage` |  | [CaseView](#caseview) |
 | POST | `/api/assistant/admin/default-model` | Set Default Model | `settings.manage` | [DefaultModelSet](#defaultmodelset) |  |
+| GET | `/api/assistant/admin/eval-candidates` | Eval Candidates | `settings.manage` |  | list[[EvalCandidateView](#evalcandidateview)] |
 | GET | `/api/assistant/admin/metrics` | Admin Metrics | `settings.read` |  | [AssistantMetricsView](#assistantmetricsview) |
 | POST | `/api/assistant/admin/purge` | Purge Chats | `operations.run` |  | [PurgeResult](#purgeresult) |
 | POST | `/api/assistant/admin/remote-model/accept` | Accept Remote Model | `settings.manage` | [RemoteModelAccept](#remotemodelaccept) |  |
@@ -94,6 +96,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/assistant/mentions` | Search Mentions | sign-in |  | [MentionPage](#mentionpage) |
 | POST | `/api/assistant/messages/{message_id}/branch-to-new` | Branch To New | `data.read` |  | [ConversationView](#conversationview) |
 | PUT | `/api/assistant/messages/{message_id}/feedback` | Set Feedback | `data.read` | [FeedbackSet](#feedbackset) | [MessageView](#messageview) |
+| POST | `/api/assistant/messages/{message_id}/journal` | Save To Journal | `portfolio.manage` | [JournalSave](#journalsave) | [JournalSavedView](#journalsavedview) |
 | POST | `/api/assistant/messages/{message_id}/regenerate` | Regenerate | `data.read` | [RegenerateRequest](#regeneraterequest) | [TurnAccepted](#turnaccepted) |
 | GET | `/api/assistant/model` | Model Slot | sign-in |  | [ModelSlotView](#modelslotview) |
 | POST | `/api/assistant/model/admin` | Admin Model | `settings.manage` | [ModelAdminAction](#modeladminaction) | [ModelSlotView](#modelslotview) |
@@ -106,6 +109,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/assistant/model/warm` | Warm Model | `data.read` | [SwitchRequest](#switchrequest) | [SwitchView](#switchview) \| null |
 | GET | `/api/assistant/prefs` | Get Prefs | sign-in |  | [PrefsView](#prefsview) |
 | PUT | `/api/assistant/prefs` | Update Prefs | `data.read` | [PrefsUpdate](#prefsupdate) | [PrefsView](#prefsview) |
+| PUT | `/api/assistant/presence` | Set Presence | `data.read` | [PresenceSet](#presenceset) |  |
 | GET | `/api/assistant/prompt-history` | Prompt History | `data.read` |  | [Page_PromptHistoryItem_](#page_prompthistoryitem_) |
 | GET | `/api/assistant/research` | List Research | sign-in |  | [Page_ResearchSessionView_](#page_researchsessionview_) |
 | POST | `/api/assistant/research` | Start Research | `lab.run` | [ResearchStart](#researchstart) | [Job](#job) |
@@ -494,6 +498,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | DELETE | `/api/journal/images/{image_id}` | Delete Journal Image | `portfolio.manage` |  |  |
 | GET | `/api/journal/labels` | List Journal Labels | sign-in |  | [JournalLabelsView](#journallabelsview) |
 | GET | `/api/journal/mistakes` | List Costly Mistakes | sign-in |  | [MistakeFlagsView](#mistakeflagsview) |
+| GET | `/api/journal/notes` | List Journal Notes | sign-in |  | list[[SubjectNoteView](#subjectnoteview)] |
+| DELETE | `/api/journal/notes/{note_id}` | Delete Journal Note | `portfolio.manage` |  |  |
 | GET | `/api/journal/orphaned-reviews` | List Orphaned Journal Reviews | sign-in |  | [Page_OrphanedReviewView_](#page_orphanedreviewview_) |
 | GET | `/api/journal/playbooks` | List Playbooks | sign-in |  | [Page_PlaybookView_](#page_playbookview_) |
 | POST | `/api/journal/playbooks` | Create Playbook | `portfolio.manage` | [PlaybookCreate](#playbookcreate) | [PlaybookView](#playbookview) |
@@ -1160,6 +1166,7 @@ it leaves a `request.refused` row in the audit log.
 | `idempotency_key_required` | 400 | This write needs an Idempotency-Key header. | Send a fresh key with the request. |
 | `idempotency_key_reused` | 422 | The Idempotency-Key was used for a different request. | Send a fresh key. |
 | `instructions_conflict` | 409 | Your instructions changed since you opened them. | Reload and make your change again. |
+| `instrument_halted` | 409 | The exchange halted trading in this instrument. | Approve the draft again when trading resumes. |
 | `internal_error` | 500 | Something failed on the server. Nothing was changed. | Try again. If it keeps happening, tell your admin. |
 | `invalid` | 422 | A value in the request is not allowed. | Read the detail, change the value and try again. |
 | `invalid_credentials` | 401 | The email, password or code did not match. | Check them and try again. |
@@ -1210,6 +1217,7 @@ it leaves a `request.refused` row in the audit log.
 | `remote_model` | 409 | This does not work with a remote model. | Pick a local model. |
 | `scan_unreadable` | 422 | No text could be read from this file. | Attach a clearer scan or a text copy. |
 | `second_factor_required` | 401 | This account also needs a code to reset the password. | Enter a code from your authenticator app or a recovery code. |
+| `session_closed` | 409 | A market close passed since the draft was made. | Check the price again, then approve or make a new draft. |
 | `signup_closed` | 403 | Sign-up is closed on this server. | Ask the admin for an account. |
 | `skill_conflict` | 409 | The skill changed since you opened it. | Reload and make your change again. |
 | `skill_exists` | 409 | A skill with this name already exists. | Pick another name. |
@@ -1218,6 +1226,7 @@ it leaves a `request.refused` row in the audit log.
 | `state_busy` | 503 | The database is busy with another write. | Wait for the time in Retry-After and try again. |
 | `step_up_required` | 403 | This needs a fresh code from your authenticator app. | Confirm it is you with a code, then try again. Audited. |
 | `still_reading` | 503 | The answer is still being worked out and no earlier one is known. | Wait for the time in Retry-After and try again. |
+| `tick_running` | 409 | Today's trading run is writing the books now. | Approve the draft again when the run ends. |
 | `timeout` | 503 | The server did not finish in its time budget. It may still finish. | Reload in a moment to see whether it went through before you try again. |
 | `timezone_unknown` | 422 | The time zone is not one Stonks knows. | Pick a time zone from the list. |
 | `too_large` | 413 | The request body or file is over the size limit. | Send a smaller file or split the request. |
@@ -1230,6 +1239,7 @@ it leaves a `request.refused` row in the audit log.
 | `upstream_failed` | 502 | A broker or data vendor answered with an error. | Try again later. If it keeps happening, check the provider's status. |
 | `upstream_unavailable` | 503 | A broker or data vendor did not answer in time. | Try again in a minute. The provider field names who did not answer. |
 | `validation_failed` | 422 | The request does not match its schema. | Fix the fields listed in errors and send it again. |
+| `window_closed` | 409 | The live book's submit window is closed. | Approve the draft again after the window opens at opens_at. |
 | `wrong_password` | 422 | Your password is wrong. | Type your current password again. |
 
 ## Schemas
@@ -1599,6 +1609,7 @@ What the chat page needs to know before the first send.
 | `configured` | boolean | yes | True when a model endpoint is configured. |
 | `contextFloorOk` | boolean | no |  |
 | `contextTokens` | integer \| null | no |  |
+| `effectiveContext` | integer \| null | no | The context the loaded model really has, else the configured one. |
 | `envelope` | [EnvelopeView](#envelopeview) | yes |  |
 | `eval` | [EvalStatusView](#evalstatusview) | no |  |
 | `gpuShare` | number \| null | no | size_vram / size, 0 to 1. |
@@ -2386,6 +2397,30 @@ Live calibration of a classifier version's probability forecasts (roadmap 23.9):
 |-------|------|----------|-------------|
 | `provider` | "none" \| "turnstile" | yes |  |
 | `site_key` | string | yes |  |
+
+### CaseDetailView
+
+A shared answer for review: the frozen path with personal data scrubbed, the model, the prompt version and the skill (CHAT-OBS-6).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `createdAt` | date-time | yes |  |
+| `id` | string | yes |  |
+| `messageId` | integer \| null | yes |  |
+| `messages` | list[[CaseMessageView](#casemessageview)] | yes |  |
+| `model` | string \| null | no |  |
+| `promptVersion` | string \| null | no |  |
+| `skillId` | string \| null | no |  |
+| `skillVersion` | integer \| null | no |  |
+| `status` | "new" \| "stripped" \| "promoted" \| "dismissed" | yes |  |
+
+### CaseMessageView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `content` | string | yes |  |
+| `role` | string | yes |  |
+| `toolCalls` | list[string] | no | Tool names only. |
 
 ### CaseView
 
@@ -4074,6 +4109,19 @@ What an ensure did. ``run_id`` is the ``ingest_runs`` row (``None`` when nothing
 | `date` | date | yes |  |
 | `value` | number | yes |  |
 
+### EvalCandidateView
+
+A model with a recorded eval (CHAT-OBS-8), best passing first.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `current` | boolean | yes | The default model now. |
+| `model` | string | yes |  |
+| `passRate` | number | yes |  |
+| `passes` | boolean | yes | Scores no lower than the current default. |
+| `runAt` | string | yes |  |
+| `toolCallValidity` | number | yes |  |
+
 ### EvalStatusView
 
 | Field | Type | Required | Description |
@@ -5497,6 +5545,24 @@ Tags and mistakes already used in the portfolio, for suggestions.
 | `note` | string | yes |  |
 | `order_client_id` | string | yes |  |
 | `updated_at` | string | yes |  |
+
+### JournalSave
+
+Save an answer to the journal on one ticker or one of your playbooks (CHAT-MSG-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `playbookId` | string \| null | no |  |
+| `ticker` | string \| null | no |  |
+
+### JournalSavedView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `noteId` | string | yes |  |
+| `subject` | string | yes |  |
+| `subjectKind` | "ticker" \| "playbook" | yes |  |
+| `subjectName` | string | yes |  |
 
 ### JournalTradeDetailView
 
@@ -8875,6 +8941,15 @@ The BL-37 data preflight of a lab run. A run only starts with no errors, so a re
 | `singleKeyShortcuts` | boolean | no |  |
 | `timeZone` | string | no |  |
 
+### PresenceSet
+
+One tab of the console came into sight or left it (CHAT-PHONE-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `clientId` | string | yes |  |
+| `visible` | boolean | yes |  |
+
 ### PreviewAccountView
 
 | Field | Type | Required | Description |
@@ -9490,6 +9565,7 @@ Where one person stands on the way to real money.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `clientMessageId` | string | yes |  |
+| `model` | string \| null | no |  |
 | `withdrawDraftIds` | list[string] | no |  |
 
 ### ReleaseRef
@@ -9655,6 +9731,7 @@ A research session: what to look for, on which universe, and budgets that may on
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `confirmation` | string | yes |  |
+| `keep_purged_chats` | boolean | no |  |
 | `reason` | string | yes | Why, kept in the audit log. |
 
 ### RestoreResultView
@@ -9667,6 +9744,8 @@ A research session: what to look for, on which universe, and budgets that may on
 | `halted_portfolios` | list[string] | no |  |
 | `lake_migrations_applied` | list[integer] | yes |  |
 | `next_steps` | list[string] | yes |  |
+| `purged_chats_back` | integer | no |  |
+| `purged_chats_kept` | boolean | no |  |
 | `sessions_ended` | integer | no |  |
 | `state_migrations_applied` | list[integer] | yes |  |
 | `tokens_revoked` | integer | no |  |
@@ -11386,6 +11465,33 @@ What this server lets the Studio do.
 | `max_abs_exposure` | number \| null | no |  |
 | `styles` | list["momentum" \| "size" \| "value" \| "volatility"] | no |  |
 
+### SubjectNoteSourceView
+
+Stonks data a figure in the saved answer was checked against.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | string \| null | yes | ISO UTC time of that data, when known |
+| `key` | string | yes |  |
+| `tool` | string | yes |  |
+
+### SubjectNoteView
+
+A note on a ticker or a playbook, such as an assistant answer saved with Save to journal (CHAT-MSG-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | string \| null | yes | ISO UTC time of the newest data the note rests on |
+| `body` | string | yes | markdown, as the assistant wrote it |
+| `conversation_id` | string \| null | no |  |
+| `created_at` | string | yes |  |
+| `id` | string | yes |  |
+| `message_id` | integer \| null | no |  |
+| `sources` | list[[SubjectNoteSourceView](#subjectnotesourceview)] | yes |  |
+| `subject` | string | yes | the ticker, or the playbook id |
+| `subject_kind` | "ticker" \| "playbook" | yes |  |
+| `subject_name` | string | yes | the ticker, or the playbook's name |
+
 ### SubscribeRequest
 
 | Field | Type | Required | Description |
@@ -12452,28 +12558,35 @@ Trace metadata of one turn: never message text or tool payloads.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `attachmentHashes` | list[string] | no | SHA-256 of each file sent with the turn. |
 | `catalogVersion` | string \| null | no |  |
 | `completionTokens` | integer \| null | no |  |
+| `edited` | boolean | no |  |
 | `errorCode` | string \| null | no |  |
 | `errorDetail` | string \| null | no | Admins only. |
 | `finishedAt` | date-time \| null | no |  |
+| `groundingOutcome` | string \| null | no | ok, flagged, timed_out or no_figures (CHAT-OBS-2). |
 | `kind` | string | yes |  |
 | `loadMs` | integer \| null | no |  |
 | `model` | string | yes |  |
 | `modelCalls` | integer | no |  |
 | `modelDigest` | string \| null | no |  |
 | `outcome` | string \| null | no |  |
+| `prefsVersion` | integer \| null | no | The version of the person's own instructions the turn used. |
 | `promptTokens` | integer \| null | no |  |
 | `promptVersion` | string | yes |  |
+| `regenerated` | boolean | no |  |
 | `skillId` | string \| null | no |  |
 | `skillVersion` | integer \| null | no |  |
 | `startedAt` | date-time | yes |  |
 | `steps` | list[[TraceStepView](#tracestepview)] | no |  |
+| `stopped` | boolean | no |  |
 | `thinking` | boolean | no |  |
 | `tokensPerSecond` | number \| null | no |  |
 | `toolMs` | integer | no |  |
 | `ttftMs` | integer \| null | no |  |
 | `turnId` | string | yes |  |
+| `unverifiedShare` | number \| null | no | Share of the answer's figures no tool returned. |
 
 ### TurnView
 
@@ -12481,17 +12594,24 @@ One recorded turn: the model, the prompt version, every tool call and result, an
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `attachment_hashes` | list[string] | no | SHA-256 of each file sent with the turn. |
+| `catalog_version` | string \| null | no | The tool catalog's version. |
 | `draft_ids` | list[string] | yes |  |
 | `empty_retry` | boolean | no | The answer was empty and was asked for again without thinking. |
 | `finished_at` | date-time \| null | yes |  |
 | `first_answer_seconds` | number \| null | no | Seconds from the turn's start to the first answer token. |
+| `grounding_outcome` | string \| null | no | ok, flagged, timed_out or no_figures. |
 | `id` | string | yes |  |
 | `model` | string | yes |  |
+| `model_digest` | string \| null | no | The model's digest (CHAT-OBS-2). |
 | `model_id` | string \| null | no | The catalog id of the model. |
+| `prefs_version` | integer \| null | no | The version of your own instructions the turn used. |
 | `prompt_version` | string | yes |  |
 | `reasoning` | string | no | The model's thinking, never the answer. |
 | `reasoning_seconds` | number | no |  |
 | `reasoning_tokens` | integer | no | Thinking chunks, about one token each. |
+| `skill_id` | string \| null | no |  |
+| `skill_version` | integer \| null | no |  |
 | `started_at` | date-time | yes |  |
 | `status` | string | yes |  |
 | `steps` | integer | yes |  |

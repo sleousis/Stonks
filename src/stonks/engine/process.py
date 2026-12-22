@@ -1107,6 +1107,7 @@ def build_engine(
     """An :class:`EngineProcess` from ``[engine]``. One strategy set is
     shared by every book (each book trades its own listed strategies)."""
     from stonks.engine.book_checks import (
+        book_risk,
         check_day_trading,
         check_delayed_quotes,
         check_sleeves,
@@ -1130,13 +1131,18 @@ def build_engine(
     books: list[EngineBook] = []
     for b in cfg.books:
         weights = {n: 1.0 / len(b.strategies) for n in b.strategies}
+        # ``[production.risk]`` (the caps and the intraday rules,
+        # ``[production.risk.rules.intraday_*]``, 21.3.2) tightened by the
+        # owner's, the portfolio's and each follow's limits, as the daily run
+        risk, risk_overrides = book_risk(
+            state, b.portfolio_id, b.strategies, settings.production.risk
+        )
         spec = StepBook(
             id=b.id,
             portfolio_id=b.portfolio_id,
             construction=b.construction,
-            # ``[production.risk]``: the caps and the intraday rules
-            # (``[production.risk.rules.intraday_*]``, 21.3.2)
-            risk=settings.production.risk,
+            risk=risk,
+            risk_overrides=risk_overrides,
             strategy_weights=weights,
             sessions=b.sessions,
             tickers=sleeves.get(b.portfolio_id) or (frozenset(b.tickers) if b.tickers else None),
