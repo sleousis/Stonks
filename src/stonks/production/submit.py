@@ -61,6 +61,7 @@ from stonks.execution.brokers.base import (
     OrderStateSource,
     Quote,
     QuoteSource,
+    close_broker,
 )
 from stonks.execution.order_state import (
     TERMINAL,
@@ -227,6 +228,22 @@ def _submit_portfolio(
     except Exception as exc:
         log.warning("submit.broker_unavailable", error=str(exc))
         return PortfolioSubmit(portfolio_id, "error", reason=f"{type(exc).__name__}: {exc}")
+    try:
+        return _submit_with(state, portfolio_id, tickets, broker, clock, run, log)
+    finally:
+        # the gateway session goes back, so the recheck run can open it again
+        close_broker(broker)
+
+
+def _submit_with(
+    state: SqliteState,
+    portfolio_id: str,
+    tickets: list[Ticket],
+    broker: Broker,
+    clock: Clock,
+    run: _Run,
+    log: Any,
+) -> PortfolioSubmit:
     if not isinstance(broker, OrderStateSource):
         return PortfolioSubmit(
             portfolio_id, "error", reason="the broker cannot look orders up by client id"

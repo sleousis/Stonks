@@ -1109,7 +1109,7 @@ def update_note(
 def note_history(
     state: SqliteState, note_id: int, portfolio_id: str | None
 ) -> list[JournalNoteVersion]:
-    """Every saved text of a note, newest first (triggers of migration 126
+    """Every saved text of a note, newest first (triggers of migration 127
     write them)."""
     get_note(state, note_id, portfolio_id)
     return [
