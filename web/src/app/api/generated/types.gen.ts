@@ -4929,6 +4929,10 @@ export type CoverageRow = {
      */
     first_bar: string;
     /**
+     * Freshness
+     */
+    freshness: 'fresh' | 'stale' | 'old';
+    /**
      * Interval
      */
     interval: string;
@@ -4936,6 +4940,10 @@ export type CoverageRow = {
      * Last Bar
      */
     last_bar: string;
+    /**
+     * Missed Sessions
+     */
+    missed_sessions?: number | null;
     /**
      * Rows
      */
@@ -5324,6 +5332,10 @@ export type DataSourceInfo = {
      * Id
      */
     id: 'eodhd' | 'yahoo' | 'defillama';
+    /**
+     * Licence
+     */
+    licence?: 'personal' | 'commercial' | null;
 };
 
 /**
@@ -10034,6 +10046,10 @@ export type HealthConfig = {
      * Max Data Job Age Days
      */
     max_data_job_age_days?: number;
+    /**
+     * Max Missed Sessions
+     */
+    max_missed_sessions?: number;
     /**
      * Min Free Disk Gb
      */
@@ -22205,6 +22221,40 @@ export type PriceCheckView = {
 };
 
 /**
+ * PriceFreshness
+ *
+ * How current the stored daily prices are, for the Data page's first
+ * sentence. Names that left their exchange are not counted: they trade no
+ * more, so nothing is late.
+ */
+export type PriceFreshness = {
+    /**
+     * Behind
+     */
+    behind: number;
+    /**
+     * Fresh
+     */
+    fresh: number;
+    /**
+     * Fresh To
+     */
+    fresh_to: string | null;
+    /**
+     * Oldest
+     */
+    oldest: string | null;
+    /**
+     * Stored
+     */
+    stored: number;
+    /**
+     * Tickers
+     */
+    tickers: number;
+};
+
+/**
  * PrivacyUpdate
  *
  * Hide money amounts in what web push, Telegram, email and the webhook
@@ -22821,6 +22871,38 @@ export type PushUnsubscribeRequest = {
      * Endpoint
      */
     endpoint: string;
+};
+
+/**
+ * QualityDayView
+ *
+ * What the price checks found on one day (UTC).
+ */
+export type QualityDayView = {
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Reasons
+     */
+    reasons?: {
+        [key: string]: number;
+    };
+    /**
+     * Set Aside
+     */
+    set_aside?: number;
+    /**
+     * Warning Codes
+     */
+    warning_codes?: {
+        [key: string]: number;
+    };
+    /**
+     * Warnings
+     */
+    warnings?: number;
 };
 
 /**
@@ -27110,6 +27192,34 @@ export type StarterStrategyView = {
 };
 
 /**
+ * StatementFlagReviewRequest
+ *
+ * One flag by its key, and why it needs nothing more.
+ */
+export type StatementFlagReviewRequest = {
+    /**
+     * Check Id
+     */
+    check_id: string;
+    /**
+     * Frequency
+     */
+    frequency: string;
+    /**
+     * Period End
+     */
+    period_end: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * StatementFlagView
  */
 export type StatementFlagView = {
@@ -27133,6 +27243,14 @@ export type StatementFlagView = {
      * Period End
      */
     period_end: string;
+    /**
+     * Review Reason
+     */
+    review_reason?: string | null;
+    /**
+     * Reviewed At
+     */
+    reviewed_at?: string | null;
     /**
      * Severity
      */
@@ -44030,6 +44148,56 @@ export type ListDataJobsResponses = {
 
 export type ListDataJobsResponse = ListDataJobsResponses[keyof ListDataJobsResponses];
 
+export type ListQualityDaysData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Days
+         *
+         * How many days back.
+         */
+        days?: number;
+    };
+    url: '/api/data/quality/days';
+};
+
+export type ListQualityDaysErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListQualityDaysError = ListQualityDaysErrors[keyof ListQualityDaysErrors];
+
+export type ListQualityDaysResponses = {
+    /**
+     * Response Listqualitydays
+     *
+     * Successful Response
+     */
+    200: Array<QualityDayView>;
+};
+
+export type ListQualityDaysResponse = ListQualityDaysResponses[keyof ListQualityDaysResponses];
+
 export type ListQuarantinedBarsData = {
     body?: never;
     path?: never;
@@ -50463,7 +50631,7 @@ export type ListCoverageData = {
         /**
          * Freshness
          *
-         * Keep series by the age of their last bar.
+         * Keep series by the sessions of their exchange they miss.
          */
         freshness?: 'fresh' | 'stale' | 'old' | null;
         /**
@@ -50899,6 +51067,47 @@ export type ListListingsResponses = {
 };
 
 export type ListListingsResponse = ListListingsResponses[keyof ListListingsResponses];
+
+export type GetPriceFreshnessData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/market/price-freshness';
+};
+
+export type GetPriceFreshnessErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPriceFreshnessError = GetPriceFreshnessErrors[keyof GetPriceFreshnessErrors];
+
+export type GetPriceFreshnessResponses = {
+    /**
+     * Successful Response
+     */
+    200: PriceFreshness;
+};
+
+export type GetPriceFreshnessResponse = GetPriceFreshnessResponses[keyof GetPriceFreshnessResponses];
 
 export type ListModelCandidatesData = {
     body?: never;
@@ -58950,6 +59159,12 @@ export type ListStatementFlagsData = {
          */
         severity?: 'error' | 'warning' | null;
         /**
+         * Include Reviewed
+         *
+         * Also the ones an admin marked as reviewed.
+         */
+        include_reviewed?: boolean;
+        /**
          * Limit
          *
          * page size
@@ -58996,6 +59211,47 @@ export type ListStatementFlagsResponses = {
 };
 
 export type ListStatementFlagsResponse = ListStatementFlagsResponses[keyof ListStatementFlagsResponses];
+
+export type ReviewStatementFlagData = {
+    body: StatementFlagReviewRequest;
+    path?: never;
+    query?: never;
+    url: '/api/statements/flags/review';
+};
+
+export type ReviewStatementFlagErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ReviewStatementFlagError = ReviewStatementFlagErrors[keyof ReviewStatementFlagErrors];
+
+export type ReviewStatementFlagResponses = {
+    /**
+     * Successful Response
+     */
+    200: StatementFlagView;
+};
+
+export type ReviewStatementFlagResponse = ReviewStatementFlagResponses[keyof ReviewStatementFlagResponses];
 
 export type GetStatusComponentsData = {
     body?: never;

@@ -94,6 +94,17 @@ OBSERVER = """
 """
 
 
+def filled_script(test: str) -> str:
+    """Runs after :data:`OBSERVER`: notes when the JavaScript ``test`` first
+    holds, read as ``filled``."""
+    return (
+        "(() => { const done = new MutationObserver(() => {"
+        f" if (!({test})) return; done.disconnect();"
+        " requestAnimationFrame(() => (window.__vitals.filled = performance.now())); });"
+        " done.observe(document, { childList: true, subtree: true, characterData: true }); })();"
+    )
+
+
 def layout_shift(shifts: Sequence[dict[str, Any]]) -> float:
     """Cumulative layout shift: the worst session window of the shifts."""
     worst = window = 0.0

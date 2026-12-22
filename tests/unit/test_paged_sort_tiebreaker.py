@@ -44,6 +44,10 @@ COMPOSITE_KEYS: dict[tuple[str, str], str] = {
         "app/studio.py",
         "d.number DESC",
     ): "ROW_NUMBER() over one draft's backtests: one number per backtest",
+    (
+        "store/lake.py",
+        "f.ticker, f.period_end, f.frequency, f.check_id",
+    ): "statement_flags PRIMARY KEY (ticker, period_end, frequency, check_id), reviews joined on it",
 }
 
 _ID_TAIL = re.compile(r"^(\w+\.)?(id|rowid)(\s+(ASC|DESC))?$", re.I)

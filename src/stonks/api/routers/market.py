@@ -21,13 +21,14 @@ from stonks.app.market import (
     CoverageRow,
     CoverageSort,
     DataCoverage,
-    Freshness,
     InstrumentView,
     ListingsPage,
+    PriceFreshness,
 )
 from stonks.app.pagination import Page
 from stonks.auth import Permission
 from stonks.core.types import AssetClass
+from stonks.scheduling.freshness import Freshness
 
 router = APIRouter(
     route_class=SafeJSONRoute,
@@ -188,7 +189,8 @@ def list_coverage(
     interval: str | None = None,
     q: Annotated[str | None, Query(description="Part of the ticker, any case.")] = None,
     freshness: Annotated[
-        Freshness | None, Query(description="Keep series by the age of their last bar.")
+        Freshness | None,
+        Query(description="Keep series by the sessions of their exchange they miss."),
     ] = None,
     sort: Annotated[CoverageSort | None, Query(description="Sort the whole list.")] = None,
     dir: Literal["asc", "desc"] = "asc",
@@ -211,6 +213,19 @@ def list_coverage(
         ),
         key=(ticker, interval, q, freshness, sort, dir, page.limit, page.offset),
         what="the price coverage",
+    )
+
+
+@router.get("/price-freshness", response_model=PriceFreshness, operation_id="getPriceFreshness")
+def get_price_freshness(services: ServicesDep, response: Response) -> PriceFreshness:
+    """How many tickers have current daily prices and how far back the
+    others are, counted in the sessions of each ticker's own exchange."""
+    return bounded(
+        services,
+        response,
+        "price-freshness",
+        services.market.price_freshness,
+        what="how fresh the prices are",
     )
 
 
