@@ -134,6 +134,11 @@ describe('why a follow is paused (ACCT-PF-5, SUB-12, SUB-14)', () => {
     expect(note('broker_error')).toContain('The broker gave an error. ');
   });
 
+  it('says what happened to your account', () => {
+    expect(note('user_viewer')).toContain('Your account could no longer trade.');
+    expect(note('user_disabled')).toContain('Your account was turned off.');
+  });
+
   it('shows a reason it does not know as it is', () => {
     expect(note('paused by an admin')).toBe(
       `Automatic is paused. Paused by an admin. ${'To start it again, turn this follow off and on.'}`,

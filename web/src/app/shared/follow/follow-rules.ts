@@ -111,6 +111,10 @@ function pausedBecause(raw: string): string {
             ? t('The strategy was stopped.')
             : t('The strategy is not approved.')
       } ${t('It can start again once the strategy is approved.')}`;
+    case 'user_viewer':
+      return `${t('Your account could no longer trade.')} ${again}`;
+    case 'user_disabled':
+      return `${t('Your account was turned off.')} ${again}`;
     case 'connection_removed':
       return `${t('Its broker connection was removed.')} ${again}`;
     case 'broker_drift':

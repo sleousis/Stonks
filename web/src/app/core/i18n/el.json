@@ -9893,6 +9893,8 @@
   "The strategy was stopped.": "Η στρατηγική σταμάτησε.",
   "The strategy is not approved.": "Η στρατηγική δεν είναι εγκεκριμένη.",
   "It can start again once the strategy is approved.": "Μπορεί να ξεκινήσει ξανά μόλις εγκριθεί η στρατηγική.",
+  "Your account could no longer trade.": "Ο λογαριασμός σας δεν μπορούσε πλέον να κάνει συναλλαγές.",
+  "Your account was turned off.": "Ο λογαριασμός σας απενεργοποιήθηκε.",
   "Its broker connection was removed.": "Η σύνδεσή της με τον χρηματιστή αφαιρέθηκε.",
   "The holdings at the broker do not match the ones in Stonks.": "Οι θέσεις στον χρηματιστή δεν ταιριάζουν με εκείνες στο Stonks.",
   "The broker gave an error: {detail}": "Ο χρηματιστής έδωσε σφάλμα: {detail}",
