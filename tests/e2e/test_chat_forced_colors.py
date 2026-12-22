@@ -158,6 +158,8 @@ def test_failed_check_keeps_its_mark_and_edge(browse, stack, viewport):
         viewport,
         "forced-fail",
         [
+            # a suggested order takes only an instrument a search returned (CHAT-SAFE-4)
+            {"tools": [{"name": "search_instruments", "args": {"q": "AAA.US"}}], "pause": 0},
             {"tools": [{"name": "draft_order", "args": order}], "pause": 0},
             {"text": "The draft waits for you in Approvals.", "pause": 0},
         ],
