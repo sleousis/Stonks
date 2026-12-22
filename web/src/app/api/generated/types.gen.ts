@@ -1007,6 +1007,12 @@ export type AssistantStatusView = {
      * Contexttokens
      */
     contextTokens?: number | null;
+    /**
+     * Effectivecontext
+     *
+     * The context the loaded model really has, else the configured one.
+     */
+    effectiveContext?: number | null;
     envelope: EnvelopeView;
     eval?: EvalStatusView;
     /**
@@ -3167,6 +3173,71 @@ export type CaptchaConfigView = {
      * Site Key
      */
     site_key: string;
+};
+
+/**
+ * CaseDetailView
+ *
+ * A shared answer for review: the frozen path with personal data
+ * scrubbed, the model, the prompt version and the skill (CHAT-OBS-6).
+ */
+export type CaseDetailView = {
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Messageid
+     */
+    messageId: number | null;
+    /**
+     * Messages
+     */
+    messages: Array<CaseMessageView>;
+    /**
+     * Model
+     */
+    model?: string | null;
+    /**
+     * Promptversion
+     */
+    promptVersion?: string | null;
+    /**
+     * Skillid
+     */
+    skillId?: string | null;
+    /**
+     * Skillversion
+     */
+    skillVersion?: number | null;
+    /**
+     * Status
+     */
+    status: 'new' | 'stripped' | 'promoted' | 'dismissed';
+};
+
+/**
+ * CaseMessageView
+ */
+export type CaseMessageView = {
+    /**
+     * Content
+     */
+    content: string;
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Toolcalls
+     *
+     * Tool names only.
+     */
+    toolCalls?: Array<string>;
 };
 
 /**
@@ -7739,6 +7810,42 @@ export type EquityPointView = {
 };
 
 /**
+ * EvalCandidateView
+ *
+ * A model with a recorded eval (CHAT-OBS-8), best passing first.
+ */
+export type EvalCandidateView = {
+    /**
+     * Current
+     *
+     * The default model now.
+     */
+    current: boolean;
+    /**
+     * Model
+     */
+    model: string;
+    /**
+     * Passrate
+     */
+    passRate: number;
+    /**
+     * Passes
+     *
+     * Scores no lower than the current default.
+     */
+    passes: boolean;
+    /**
+     * Runat
+     */
+    runAt: string;
+    /**
+     * Toolcallvalidity
+     */
+    toolCallValidity: number;
+};
+
+/**
  * EvalStatusView
  */
 export type EvalStatusView = {
@@ -11759,6 +11866,44 @@ export type JournalNoteView = {
      * Updated At
      */
     updated_at: string;
+};
+
+/**
+ * JournalSave
+ *
+ * Save an answer to the journal on one ticker or one of your playbooks (CHAT-MSG-10).
+ */
+export type JournalSave = {
+    /**
+     * Playbookid
+     */
+    playbookId?: string | null;
+    /**
+     * Ticker
+     */
+    ticker?: string | null;
+};
+
+/**
+ * JournalSavedView
+ */
+export type JournalSavedView = {
+    /**
+     * Noteid
+     */
+    noteId: string;
+    /**
+     * Subject
+     */
+    subject: string;
+    /**
+     * Subjectkind
+     */
+    subjectKind: 'ticker' | 'playbook';
+    /**
+     * Subjectname
+     */
+    subjectName: string;
 };
 
 /**
@@ -21499,6 +21644,22 @@ export type PrefsView = {
 };
 
 /**
+ * PresenceSet
+ *
+ * One tab of the console came into sight or left it (CHAT-PHONE-10).
+ */
+export type PresenceSet = {
+    /**
+     * Clientid
+     */
+    clientId: string;
+    /**
+     * Visible
+     */
+    visible: boolean;
+};
+
+/**
  * PreviewAccountView
  */
 export type PreviewAccountView = {
@@ -23191,6 +23352,10 @@ export type RegenerateRequest = {
      */
     clientMessageId: string;
     /**
+     * Model
+     */
+    model?: string | null;
+    /**
      * Withdrawdraftids
      */
     withdrawDraftIds?: Array<string>;
@@ -23674,6 +23839,10 @@ export type RestoreRequest = {
      */
     confirmation: string;
     /**
+     * Keep Purged Chats
+     */
+    keep_purged_chats?: boolean;
+    /**
      * Reason
      *
      * Why, kept in the audit log.
@@ -23709,6 +23878,14 @@ export type RestoreResultView = {
      * Next Steps
      */
     next_steps: Array<string>;
+    /**
+     * Purged Chats Back
+     */
+    purged_chats_back?: number;
+    /**
+     * Purged Chats Kept
+     */
+    purged_chats_kept?: boolean;
     /**
      * Sessions Ended
      */
@@ -28193,6 +28370,85 @@ export type StyleExposureSettings = {
 };
 
 /**
+ * SubjectNoteSourceView
+ *
+ * Stonks data a figure in the saved answer was checked against.
+ */
+export type SubjectNoteSourceView = {
+    /**
+     * As Of
+     *
+     * ISO UTC time of that data, when known
+     */
+    as_of: string | null;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Tool
+     */
+    tool: string;
+};
+
+/**
+ * SubjectNoteView
+ *
+ * A note on a ticker or a playbook, such as an assistant answer saved
+ * with Save to journal (CHAT-MSG-10).
+ */
+export type SubjectNoteView = {
+    /**
+     * As Of
+     *
+     * ISO UTC time of the newest data the note rests on
+     */
+    as_of: string | null;
+    /**
+     * Body
+     *
+     * markdown, as the assistant wrote it
+     */
+    body: string;
+    /**
+     * Conversation Id
+     */
+    conversation_id?: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Message Id
+     */
+    message_id?: number | null;
+    /**
+     * Sources
+     */
+    sources: Array<SubjectNoteSourceView>;
+    /**
+     * Subject
+     *
+     * the ticker, or the playbook id
+     */
+    subject: string;
+    /**
+     * Subject Kind
+     */
+    subject_kind: 'ticker' | 'playbook';
+    /**
+     * Subject Name
+     *
+     * the ticker, or the playbook's name
+     */
+    subject_name: string;
+};
+
+/**
  * SubscribeRequest
  */
 export type SubscribeRequest = {
@@ -31368,6 +31624,12 @@ export type TurnStopView = {
  */
 export type TurnTraceView = {
     /**
+     * Attachmenthashes
+     *
+     * SHA-256 of each file sent with the turn.
+     */
+    attachmentHashes?: Array<string>;
+    /**
      * Catalogversion
      */
     catalogVersion?: string | null;
@@ -31375,6 +31637,10 @@ export type TurnTraceView = {
      * Completiontokens
      */
     completionTokens?: number | null;
+    /**
+     * Edited
+     */
+    edited?: boolean;
     /**
      * Errorcode
      */
@@ -31389,6 +31655,12 @@ export type TurnTraceView = {
      * Finishedat
      */
     finishedAt?: string | null;
+    /**
+     * Groundingoutcome
+     *
+     * ok, flagged, timed_out or no_figures (CHAT-OBS-2).
+     */
+    groundingOutcome?: string | null;
     /**
      * Kind
      */
@@ -31414,6 +31686,12 @@ export type TurnTraceView = {
      */
     outcome?: string | null;
     /**
+     * Prefsversion
+     *
+     * The version of the person's own instructions the turn used.
+     */
+    prefsVersion?: number | null;
+    /**
      * Prompttokens
      */
     promptTokens?: number | null;
@@ -31421,6 +31699,10 @@ export type TurnTraceView = {
      * Promptversion
      */
     promptVersion: string;
+    /**
+     * Regenerated
+     */
+    regenerated?: boolean;
     /**
      * Skillid
      */
@@ -31437,6 +31719,10 @@ export type TurnTraceView = {
      * Steps
      */
     steps?: Array<TraceStepView>;
+    /**
+     * Stopped
+     */
+    stopped?: boolean;
     /**
      * Thinking
      */
@@ -31457,6 +31743,12 @@ export type TurnTraceView = {
      * Turnid
      */
     turnId: string;
+    /**
+     * Unverifiedshare
+     *
+     * Share of the answer's figures no tool returned.
+     */
+    unverifiedShare?: number | null;
 };
 
 /**
@@ -31466,6 +31758,18 @@ export type TurnTraceView = {
  * result, and the drafts it made.
  */
 export type TurnView = {
+    /**
+     * Attachment Hashes
+     *
+     * SHA-256 of each file sent with the turn.
+     */
+    attachment_hashes?: Array<string>;
+    /**
+     * Catalog Version
+     *
+     * The tool catalog's version.
+     */
+    catalog_version?: string | null;
     /**
      * Draft Ids
      */
@@ -31487,6 +31791,12 @@ export type TurnView = {
      */
     first_answer_seconds?: number | null;
     /**
+     * Grounding Outcome
+     *
+     * ok, flagged, timed_out or no_figures.
+     */
+    grounding_outcome?: string | null;
+    /**
      * Id
      */
     id: string;
@@ -31495,11 +31805,23 @@ export type TurnView = {
      */
     model: string;
     /**
+     * Model Digest
+     *
+     * The model's digest (CHAT-OBS-2).
+     */
+    model_digest?: string | null;
+    /**
      * Model Id
      *
      * The catalog id of the model.
      */
     model_id?: string | null;
+    /**
+     * Prefs Version
+     *
+     * The version of your own instructions the turn used.
+     */
+    prefs_version?: number | null;
     /**
      * Prompt Version
      */
@@ -31520,6 +31842,14 @@ export type TurnView = {
      * Thinking chunks, about one token each.
      */
     reasoning_tokens?: number;
+    /**
+     * Skill Id
+     */
+    skill_id?: string | null;
+    /**
+     * Skill Version
+     */
+    skill_version?: number | null;
     /**
      * Started At
      */
@@ -34143,6 +34473,52 @@ export type ListAssistantCasesResponses = {
 
 export type ListAssistantCasesResponse = ListAssistantCasesResponses[keyof ListAssistantCasesResponses];
 
+export type GetAssistantCaseData = {
+    body?: never;
+    path: {
+        /**
+         * Case Id
+         */
+        case_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/admin/cases/{case_id}';
+};
+
+export type GetAssistantCaseErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAssistantCaseError = GetAssistantCaseErrors[keyof GetAssistantCaseErrors];
+
+export type GetAssistantCaseResponses = {
+    /**
+     * Successful Response
+     */
+    200: CaseDetailView;
+};
+
+export type GetAssistantCaseResponse = GetAssistantCaseResponses[keyof GetAssistantCaseResponses];
+
 export type PromoteAssistantCaseData = {
     body?: never;
     path: {
@@ -34229,6 +34605,49 @@ export type SetAssistantDefaultModelResponses = {
 };
 
 export type SetAssistantDefaultModelResponse = SetAssistantDefaultModelResponses[keyof SetAssistantDefaultModelResponses];
+
+export type ListAssistantEvalCandidatesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/admin/eval-candidates';
+};
+
+export type ListAssistantEvalCandidatesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListAssistantEvalCandidatesError = ListAssistantEvalCandidatesErrors[keyof ListAssistantEvalCandidatesErrors];
+
+export type ListAssistantEvalCandidatesResponses = {
+    /**
+     * Response Listassistantevalcandidates
+     *
+     * Successful Response
+     */
+    200: Array<EvalCandidateView>;
+};
+
+export type ListAssistantEvalCandidatesResponse = ListAssistantEvalCandidatesResponses[keyof ListAssistantEvalCandidatesResponses];
 
 export type GetAssistantMetricsData = {
     body?: never;
@@ -36322,6 +36741,52 @@ export type SetAssistantFeedbackResponses = {
 
 export type SetAssistantFeedbackResponse = SetAssistantFeedbackResponses[keyof SetAssistantFeedbackResponses];
 
+export type SaveAssistantAnswerToJournalData = {
+    body: JournalSave;
+    path: {
+        /**
+         * Message Id
+         */
+        message_id: number;
+    };
+    query?: never;
+    url: '/api/assistant/messages/{message_id}/journal';
+};
+
+export type SaveAssistantAnswerToJournalErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SaveAssistantAnswerToJournalError = SaveAssistantAnswerToJournalErrors[keyof SaveAssistantAnswerToJournalErrors];
+
+export type SaveAssistantAnswerToJournalResponses = {
+    /**
+     * Successful Response
+     */
+    201: JournalSavedView;
+};
+
+export type SaveAssistantAnswerToJournalResponse = SaveAssistantAnswerToJournalResponses[keyof SaveAssistantAnswerToJournalResponses];
+
 export type RegenerateAssistantAnswerData = {
     body: RegenerateRequest;
     path: {
@@ -36850,6 +37315,47 @@ export type UpdateAssistantPrefsResponses = {
 };
 
 export type UpdateAssistantPrefsResponse = UpdateAssistantPrefsResponses[keyof UpdateAssistantPrefsResponses];
+
+export type SetAssistantPresenceData = {
+    body: PresenceSet;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/presence';
+};
+
+export type SetAssistantPresenceErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetAssistantPresenceError = SetAssistantPresenceErrors[keyof SetAssistantPresenceErrors];
+
+export type SetAssistantPresenceResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type SetAssistantPresenceResponse = SetAssistantPresenceResponses[keyof SetAssistantPresenceResponses];
 
 export type ListAssistantPromptHistoryData = {
     body?: never;
@@ -47617,6 +48123,104 @@ export type ListCostlyMistakesResponses = {
 };
 
 export type ListCostlyMistakesResponse = ListCostlyMistakesResponses[keyof ListCostlyMistakesResponses];
+
+export type ListJournalNotesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Ticker
+         */
+        ticker?: string | null;
+        /**
+         * Playbook Id
+         */
+        playbook_id?: string | null;
+    };
+    url: '/api/journal/notes';
+};
+
+export type ListJournalNotesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListJournalNotesError = ListJournalNotesErrors[keyof ListJournalNotesErrors];
+
+export type ListJournalNotesResponses = {
+    /**
+     * Response Listjournalnotes
+     *
+     * Successful Response
+     */
+    200: Array<SubjectNoteView>;
+};
+
+export type ListJournalNotesResponse = ListJournalNotesResponses[keyof ListJournalNotesResponses];
+
+export type DeleteJournalNoteData = {
+    body?: never;
+    path: {
+        /**
+         * Note Id
+         */
+        note_id: string;
+    };
+    query?: never;
+    url: '/api/journal/notes/{note_id}';
+};
+
+export type DeleteJournalNoteErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DeleteJournalNoteError = DeleteJournalNoteErrors[keyof DeleteJournalNoteErrors];
+
+export type DeleteJournalNoteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteJournalNoteResponse = DeleteJournalNoteResponses[keyof DeleteJournalNoteResponses];
 
 export type ListOrphanedJournalReviewsData = {
     body?: never;
