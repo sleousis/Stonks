@@ -16,6 +16,7 @@ from tests.paper_seed import (
     seed_fills,
     seed_portfolio,
     seed_shadow,
+    seed_sleeve,
 )
 
 #: The legacy gate: these tests cover the six original checks.
@@ -196,28 +197,29 @@ def test_no_survival_reports_fails_when_required(env):
     assert not _check(evaluate_golive(state, registry, sid, POLICY), "survival").passed
 
 
-def test_active_strategy_uses_real_portfolio_and_its_own_fills(env):
+def test_active_strategy_uses_its_own_sleeve_and_its_own_fills(env):
     state, registry = env
     sid = register(registry, "active", [oos(0.5)])
     other = register(registry, "active", [oos(0.5)], params={"ticker": "X.US", "allocation": 1})
-    seed_portfolio(state, _on_track(30, 0.5))
+    seed_sleeve(state, sid, _on_track(30, 0.5))
     seed_fills(state, sid, 5)
     seed_fills(state, other, 7, ticker="X.US")
 
     report = evaluate_golive(state, registry, sid, POLICY)
 
-    assert report.source == "portfolio"
+    assert report.source == "sleeve"
     assert _check(report, "min_days").value == 30
     assert _check(report, "min_trades").value == 5
     assert report.passed
 
 
-def test_a_withdrawal_in_the_paper_period_is_not_a_drawdown(env):
+def test_a_withdrawal_from_the_shared_book_does_not_touch_the_sleeve(env):
     state, registry = env
     sid = register(registry, "active", [oos(0.0)])
     ds = days(25)
     values = [10_000.0] * 10 + [7_000.0] * 15  # 30% withdrawn, nothing lost
     seed_portfolio(state, list(zip(ds, values, strict=True)))
+    seed_sleeve(state, sid, [(d, 4_000.0) for d in ds])
     state.execute(
         "INSERT INTO portfolio_cash_flows (portfolio_id, flow_date, kind, amount, created_at,"
         " created_by) VALUES ('pf_default', ?, 'withdrawal', 3000, ?, 'test')",

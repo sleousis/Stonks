@@ -18008,12 +18008,14 @@
               "max_drift",
               "min_trades",
               "survival",
+              "short_borrow_costs",
               "within_mc_band",
               "quit_rule",
               "promotion_preset",
               "nonzero_costs",
               "hypothesis_recorded",
-              "backtest_min_trades"
+              "backtest_min_trades",
+              "crisis_window"
             ],
             "title": "Name",
             "type": "string"
@@ -18172,6 +18174,7 @@
           "source": {
             "enum": [
               "shadow",
+              "sleeve",
               "portfolio",
               "none"
             ],

@@ -39,6 +39,7 @@ INCUBATION_NAMES = [
     "nonzero_costs",
     "hypothesis_recorded",
     "backtest_min_trades",
+    "crisis_window",
 ]
 POLICY = IncubationPolicy()
 

@@ -129,6 +129,29 @@ def test_the_default_pool_is_the_registry_active_list(lake, tmp_path):
     assert "member_ir:bah_win" in report.metrics
 
 
+def test_a_bound_registry_is_the_pool_and_is_read_at_once(lake, tmp_path):
+    """REQ-STRAT-GATE-15: the promotion preset runs the test, so the lab hands
+    it the registry of the run's own state. The pool is read when bound, so
+    the test never touches that state from another thread later."""
+    with SqliteState(tmp_path / "state.sqlite") as state:
+        state.migrate()
+        registry = StrategyRegistry(state=state, artifacts_dir=tmp_path / "artifacts")
+        registry.register(_bah("WIN.US", 0.5), [], "bah_win")
+        registry.set_status(
+            "bah_win", "active", actor="test", reason="seeded as the active pool", override=True
+        )
+        test = build_survival_test("pool_correlation", {})
+        test.bind_registry(registry)
+    report = test.run(_bah("TWIN.US", 0.8), _dataset(lake))
+    assert report.metrics["pool_size"] == 1.0
+
+
+def test_binding_keeps_a_pool_given_up_front(lake):
+    test = PoolCorrelationTest(pool=[])
+    test.bind_registry(object())
+    assert test.run(_bah("WIN.US"), _dataset(lake)).metrics["pool_size"] == 0.0
+
+
 # ---- nothing compared is not a pass (BE-26) -------------------------------------------
 
 

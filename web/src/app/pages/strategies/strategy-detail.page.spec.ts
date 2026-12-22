@@ -469,6 +469,28 @@ describe('StrategyDetailPage', () => {
     );
   });
 
+  it('lists its known limits on the Details tab (REQ-STRAT-INV-5)', async () => {
+    await load({ ...DETAIL, provenance: { premortem: 'Momentum can crash.' } });
+    await openTab('Details');
+    const limits = el.querySelector('section[aria-labelledby="limits-title"]')!;
+    expect(limits.textContent).toContain('Known limits');
+    expect(limits.textContent).toContain('Where it can fail');
+    expect(limits.textContent).toContain('Momentum can crash.');
+    expect(limits.textContent).not.toContain('No limits recorded');
+  });
+
+  it('says No limits recorded when nothing is on record (REQ-STRAT-INV-5)', async () => {
+    await load({
+      ...DETAIL,
+      applicable_asset_classes: [],
+      metadata: { ...DETAIL.metadata, label_horizon_bars: 0 },
+      provenance: {},
+    });
+    await openTab('Details');
+    const limits = el.querySelector('section[aria-labelledby="limits-title"]')!;
+    expect(limits.textContent).toContain('No limits recorded');
+  });
+
   it('shows an approved strategy its trial record, never an empty page (F28)', async () => {
     await load({ ...DETAIL, status: 'active' }, HISTORY, { passed: true });
     expect(el.querySelector('.summary-strip')!.textContent).toContain('+8.00%');

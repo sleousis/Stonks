@@ -20,6 +20,8 @@ export const CHECK_LABELS: Record<GoLiveCheckName, string> = {
   nonzero_costs: msg('Realistic costs'),
   hypothesis_recorded: msg('Hypothesis'),
   backtest_min_trades: msg('Backtest trades'),
+  short_borrow_costs: msg('Borrowing costs'),
+  crisis_window: msg('Seen through a crisis'),
 };
 
 /** What each check measures, in one sentence. */
@@ -36,6 +38,12 @@ export const CHECK_MEASURES: Record<GoLiveCheckName, string> = {
   nonzero_costs: msg('The backtest used realistic, non-zero trading costs.'),
   hypothesis_recorded: msg('A written hypothesis explains why the strategy should work.'),
   backtest_min_trades: msg('The backtest closed enough trades to trust its statistics.'),
+  short_borrow_costs: msg(
+    'The backtest paid a realistic fee to borrow the shares it sold short, and still held up at three times that fee.',
+  ),
+  crisis_window: msg(
+    'The backtest went through at least one past market crisis, where the price history reaches one.',
+  ),
 };
 
 export interface CheckRow {
@@ -114,7 +122,12 @@ export function checkRow(c: GoLiveCheckView, strategyId?: string): CheckRow {
       value = c.value == null ? MISSING : t('{n} chars', { n: count(c.value) });
       limit = atLeast(c.limit, ` ${t('chars')}`);
       break;
+    case 'crisis_window':
+      value = c.value == null ? MISSING : count(c.value);
+      limit = atLeast(c.limit);
+      break;
     case 'status':
+    case 'short_borrow_costs':
       break;
   }
   // A measured check that failed without a measurement: its data is missing.
@@ -196,6 +209,18 @@ export function checkFix(c: GoLiveCheckView, strategyId: string): CheckFix | nul
         strategyId,
         t('Test it in Lab over a longer window so it closes more trades.'),
         t('Test again in Lab'),
+      );
+    case 'crisis_window':
+      return labFix(
+        strategyId,
+        t('Run the full robustness tests in Lab. They replay past market crises.'),
+        t('Run the full tests in Lab'),
+      );
+    case 'short_borrow_costs':
+      return labFix(
+        strategyId,
+        t('Test it again in Lab with a realistic fee for borrowing shares.'),
+        t('Test with costs in Lab'),
       );
     case 'hypothesis_recorded':
       return labFix(

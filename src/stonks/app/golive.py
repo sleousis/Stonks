@@ -2,8 +2,9 @@
 typed view for transports. Same checks and numbers as ``stonks golive
 check``; it only reports and never changes a strategy's status.
 
-An active strategy's evidence is the default book's P&L. Through the API
-only that book's owner and admins see those figures; anyone else gets the
+An active strategy's evidence is its own sleeve of the default book
+(REQ-STRAT-GATE-17). Through the API only that book's owner and admins see
+those figures; anyone else gets the
 verdicts with the P&L values and the live costs hidden (BE-46)."""
 
 from __future__ import annotations
@@ -31,6 +32,8 @@ GoLiveCheckName = Literal[
     "max_drift",
     "min_trades",
     "survival",
+    # a strategy that shorts (roadmap 16.4)
+    "short_borrow_costs",
     # incubation grade ([golive] incubation = true, BL-25)
     "within_mc_band",
     "quit_rule",
@@ -38,6 +41,8 @@ GoLiveCheckName = Literal[
     "nonzero_costs",
     "hypothesis_recorded",
     "backtest_min_trades",
+    # REQ-STRAT-GATE-16 (P35): a crisis seen in the backtest
+    "crisis_window",
 ]
 
 
@@ -93,8 +98,10 @@ class CostComparisonView(BaseModel):
 class GoLiveReport(BaseModel):
     strategy_id: str
     status: str
-    #: Where the paper P&L comes from: the strategy's shadow book, the real
-    #: portfolio (active strategies share it), or nothing (retired).
+    #: Where the paper P&L comes from: the strategy's shadow book, its own
+    #: sleeve of the default portfolio once approved, the whole default
+    #: portfolio (stored reports from before REQ-STRAT-GATE-17), or nothing
+    #: (retired).
     source: PaperSource
     passed: bool
     checks: list[GoLiveCheckView]
@@ -111,6 +118,9 @@ class GoLiveReport(BaseModel):
 #: Checks whose value is read from the paper P&L.
 PNL_CHECKS = frozenset({"max_drawdown", "max_drift", "within_mc_band", "quit_rule"})
 HIDDEN = "hidden: the default book's figures are for its owner and admins"
+#: Sources read from the default book, whose figures only its owner and
+#: admins see (BE-46).
+_DEFAULT_BOOK_SOURCES = frozenset({"sleeve", "portfolio"})
 
 
 class GoLiveService:
@@ -134,7 +144,9 @@ class GoLiveService:
                 report = evaluate_golive(state, registry, strategy_id, policy, since=since)
             except KeyError:
                 raise NotFoundError(f"no strategy with id {strategy_id!r}") from None
-            hide = report.source == "portfolio" and not _sees_default_book(state, principal)
+            hide = report.source in _DEFAULT_BOOK_SOURCES and not _sees_default_book(
+                state, principal
+            )
             real = real_money_books(state, strategy_id)
             view = self._view(report, policy).model_copy(update={"real_money_books": real})
             if view.checklist.min_capital is not None:
