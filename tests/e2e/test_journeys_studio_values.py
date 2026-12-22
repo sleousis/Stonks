@@ -36,6 +36,27 @@ def _draft(v: Visit, name: str) -> str:
     return draft_id
 
 
+def _company_draft(v: Visit, name: str) -> str:
+    """A strategy that buys on a company figure: profit for the price."""
+    over = {
+        "type": "compare",
+        "left": {"type": "indicator", "id": "ey"},
+        "op": ">",
+        "right": {"type": "constant", "value": 0.05},
+    }
+    spec = {
+        "version": 1,
+        "indicators": [{"id": "ey", "kind": "earnings_yield"}],
+        "entry": over,
+        "rank": {"by": "ey"},
+    }
+    made = v.api("POST", "/api/studio/drafts", data={"name": name, "kind": "rule", "spec": spec})
+    assert made.ok, made.text()
+    v.go(f"/studio/{made.json()['id']}")
+    expect(v.page.get_by_role("heading", level=1)).to_have_text(name)
+    return str(made.json()["id"])
+
+
 def _values_ready(page: Page) -> None:
     strip = page.locator("app-values-strip")
     expect(strip).to_contain_text(
@@ -69,6 +90,35 @@ def test_every_block_shows_its_value_and_a_limit_moves_on_its_chart(browse, stac
     # The minus and the plus move the limit too, and stay in view (REQ-FLOW-PHONE-4).
     raise_it = page.get_by_role("button", name=re.compile(r"^Raise the limit of"))
     expect(raise_it.first).to_be_visible()
+    if v.phone:
+        page.locator("app-sheet").get_by_role("button", name="Close").click()
+
+
+def test_a_company_figure_has_a_value_a_chart_and_a_limit_line(browse, stack, viewport):
+    """REQ-FLOW-LIVE-13: a company figure shows like any other measure, with
+    the reports out by each day, and says when no report was out."""
+    v: Visit = browse(stack.trader)
+    page = v.page
+    _company_draft(v, f"Profit {viewport}")
+    _values_ready(page)
+    if viewport == "desktop":
+        show(page, "Steps")
+    stock = page.locator("app-values-strip select")
+    stock.select_option("AAA.US")
+    block = page.locator("app-flow-steps .step-main", has_text="Profit for the price").first
+    said = block.locator("app-block-value")
+    expect(said.locator(".said")).to_have_text(re.compile(r"^0\.0\d+$"), timeout=30_000)
+    expect(said.locator("svg.trace path")).to_have_count(1)
+    stock.select_option("CCC.US")
+    expect(said).to_contain_text("Not published yet", timeout=30_000)
+    v.check_page("studio-company-figure")
+    stock.select_option("BBB.US")
+    expect(said.locator(".said")).to_have_text(re.compile(r"^0\.\d+$"), timeout=30_000)
+    step(page, "Buy when").click()
+    expect(page.locator("app-limit-line .say").first).to_contain_text("of the days shown")
+    expect(page.locator("app-limit-line .count").first).to_contain_text(
+        re.compile(r"of \d stocks, [1-9] not known")
+    )
     if v.phone:
         page.locator("app-sheet").get_by_role("button", name="Close").click()
 
@@ -107,12 +157,13 @@ def test_the_strategy_reads_in_words_and_says_when_it_trades(browse, stack, view
 
 @pytest.mark.skipif(not SHOTS, reason="set STONKS_E2E_SHOTS to a folder to save the shots")
 @pytest.mark.parametrize("viewport", ["desktop"], indirect=True)
-def test_shots_of_the_values_for_a_design_review(browse, stack, viewport):
+@pytest.mark.parametrize("kind", ["values", "company"])
+def test_shots_of_the_values_for_a_design_review(browse, stack, viewport, kind):
     out = Path(str(SHOTS))
     out.mkdir(parents=True, exist_ok=True)
     v: Visit = browse(stack.trader)
     page = v.page
-    draft_id = _draft(v, "Values review")
+    draft_id = (_draft if kind == "values" else _company_draft)(v, "Values review")
     _values_ready(page)
     for language in ("en", "el"):
         for scheme in ("light", "dark"):
@@ -127,29 +178,29 @@ def test_shots_of_the_values_for_a_design_review(browse, stack, viewport):
                 _values_ready(page)
                 page.wait_for_timeout(400)
                 page.screenshot(
-                    path=str(out / f"values-{width}-{scheme}-{language}.png"), full_page=True
+                    path=str(out / f"{kind}-{width}-{scheme}-{language}.png"), full_page=True
                 )
                 if width == 1440:
                     page.locator('[data-block="buy"]').first.click()
                     page.wait_for_timeout(400)
-                    page.screenshot(path=str(out / f"values-form-{width}-{scheme}-{language}.png"))
+                    page.screenshot(path=str(out / f"{kind}-form-{width}-{scheme}-{language}.png"))
                 else:
                     # The phone's sheet keeps the chart, the line and minus and plus in view.
                     page.locator('app-flow-steps [data-block="buy"]').click()
                     page.wait_for_timeout(600)
-                    page.screenshot(path=str(out / f"values-sheet-{width}-{scheme}-{language}.png"))
+                    page.screenshot(path=str(out / f"{kind}-sheet-{width}-{scheme}-{language}.png"))
                     page.keyboard.press("Escape")
                     page.wait_for_timeout(300)
                 # In words, then the map (for reading on a phone).
                 page.locator("app-flow-build app-segmented").get_by_role("radio").nth(2).click()
                 page.wait_for_timeout(500)
                 page.screenshot(
-                    path=str(out / f"words-{width}-{scheme}-{language}.png"), full_page=True
+                    path=str(out / f"{kind}-words-{width}-{scheme}-{language}.png"), full_page=True
                 )
                 page.locator("app-flow-build app-segmented").get_by_role("radio").nth(0).click()
                 page.wait_for_timeout(1200)
                 page.screenshot(
-                    path=str(out / f"map-{width}-{scheme}-{language}.png"), full_page=True
+                    path=str(out / f"{kind}-map-{width}-{scheme}-{language}.png"), full_page=True
                 )
                 page.locator("app-flow-build app-segmented").get_by_role("radio").nth(1).click()
                 page.wait_for_timeout(300)

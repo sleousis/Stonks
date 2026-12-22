@@ -36,6 +36,7 @@ from stonks.store.statement_versions import KNOWN_AT, STATEMENT_KEY
 from stonks.strategies._fundamentals import (
     DEFAULT_FILING_LAG_DAYS,
     DEFAULT_MAX_AGE_DAYS,
+    STATEMENT_ITEMS,
     CompanyFacts,
     FundamentalsReader,
     _finite,
@@ -45,7 +46,6 @@ from stonks.strategies._fundamentals import (
 if TYPE_CHECKING:
     from stonks.strategies.rules.series import NameBars, Pair
 
-STATEMENTS = ("income_statement", "balance_sheet", "cash_flow_statement")
 _AVAILABLE = "available_date"
 _ONE_DAY = timedelta(days=1)
 _US = "datetime64[us]"
@@ -55,7 +55,8 @@ _PRICED = frozenset({"earnings_yield", "fcf_yield"})
 
 @dataclass(frozen=True)
 class CompanyReports:
-    """Every report, share count and split of one company in the lake."""
+    """Every report, share count and split of one company in the lake, with
+    only what the figures read: it travels to the worker with each preview."""
 
     ticker: str
     #: statement -> every version of its rows, oldest period first and per
@@ -73,14 +74,18 @@ class CompanyReports:
         statements = {}
         versions = getattr(lake, "get_statement_versions", None)
         history = getattr(lake, "get_statement_history", None)
-        for table in STATEMENTS:
+        for table, items in STATEMENT_ITEMS.items():
             if callable(versions):
-                frame = versions(table, ticker, missing_filing_lag_days=DEFAULT_FILING_LAG_DAYS)
+                frame = versions(
+                    table, ticker, missing_filing_lag_days=DEFAULT_FILING_LAG_DAYS, columns=items
+                )
             elif callable(history):  # a lake that keeps no versions
                 frame = history(table, ticker, missing_filing_lag_days=DEFAULT_FILING_LAG_DAYS)
             else:
                 continue
             if frame is not None and len(frame):
+                kept = {*STATEMENT_KEY, KNOWN_AT, _AVAILABLE, *items}
+                frame = frame[[c for c in frame.columns if c in kept]]
                 statements[table] = frame.reset_index(drop=True)
         counts: tuple[tuple[date, float | None], ...] = ()
         read = getattr(lake, "get_shares_outstanding", None)
@@ -92,7 +97,9 @@ class CompanyReports:
             )
         events = LakeCorporateActions(lake).load([ticker]).for_ticker(ticker)
         splits = tuple(e for e in events if isinstance(e, Split))
-        return cls(ticker, statements, counts, splits)
+        reports = cls(ticker, statements, counts, splits)
+        _ = reports.fingerprint  # worked out once, it travels along
+        return reports
 
     @property
     def empty(self) -> bool:
@@ -105,7 +112,7 @@ class CompanyReports:
         for table in sorted(self.statements):
             frame = self.statements[table]
             digest.update(f"{table}:{','.join(map(str, frame.columns))}".encode())
-            digest.update(frame.astype(str).to_csv(index=False).encode())
+            digest.update(pd.util.hash_pandas_object(frame.astype(str), index=False).to_numpy())
         digest.update(repr((self.shares, self.splits)).encode())
         return digest.hexdigest()
 
@@ -202,13 +209,19 @@ class CompanyFigures:
     def __init__(self, reports: CompanyReports, interval: Interval | None = None) -> None:
         self.reports = reports
         self.interval = interval
-        self._reader = _Reader(reports)
-        self._turns = self._turning_points()
         #: what the reports say, by the stretch the bar read and the decision
         #: stand in: shared by every figure of a strategy
         self._facts: dict[tuple[int, int], CompanyFacts | None] = {}
 
-    def _turning_points(self) -> np.ndarray:
+    # Worked out at the first bar asked for: a preview whose values are all
+    # kept already never needs them.
+
+    @cached_property
+    def _reader(self) -> _Reader:
+        return _Reader(self.reports)
+
+    @cached_property
+    def _turns(self) -> np.ndarray:
         """Every moment from which a decision may read something else. One
         too many costs a little time. One missing would be a wrong value, so
         a rule that compares a day lists the day it turns true, for a

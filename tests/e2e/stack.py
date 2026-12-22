@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+import pandas as pd
 import pyotp
 
 from stonks.accounts.default_book import ensure_default_subscription
@@ -270,8 +271,46 @@ def _seed_market(data_dir: Path, market_end: date) -> None:
         pipeline.run_metadata(list(TICKERS))
         pipeline.run_prices(list(TICKERS), until=market_end)
         _seed_options(lake, market)
+        _seed_reports(lake, market)
     finally:
         lake.close()
+
+
+def _seed_reports(lake: DuckDBLake, market) -> None:
+    """Two and a half years of quarterly reports, each filed 40 days after
+    its quarter. AAA has a report before its first bar. BBB files its first
+    ones half a year in, so its figures start later than its prices. CCC has
+    none."""
+    for ticker, skip in (("AAA.US", 0), ("BBB.US", 6)):
+        shares = 1_000_000.0
+        price = float(market.bars[ticker][0].close)
+        first = market.start - timedelta(days=430)
+        ends = [d.date() for d in pd.date_range(first, market.end, freq="QE")][skip:]
+        rows = []
+        for i, end in enumerate(ends):
+            earned = price * shares * 0.015 * (1 + 0.08 * i)  # about 6% of the price a year
+            rows.append(
+                {
+                    "ticker": ticker,
+                    "period_end": end,
+                    "frequency": "Q",
+                    "filing_date": end + timedelta(days=40),
+                    "revenue": earned * 8,
+                    "gross_profit": earned * 3,
+                    "net_income": earned,
+                    "free_cash_flow": earned * 0.8,
+                    "total_assets": earned * 60,
+                    "total_liabilities": earned * 25,
+                    "total_stockholder_equity": earned * 35,
+                    "common_stock_shares_outstanding": shares,
+                }
+            )
+        key = ["ticker", "period_end", "frequency", "filing_date"]
+        frame = pd.DataFrame(rows)
+        lake.upsert_income_statement(frame[[*key, "revenue", "gross_profit", "net_income"]])
+        lake.upsert_cash_flow_statement(frame[[*key, "free_cash_flow"]])
+        balance = ["total_assets", "total_liabilities", "total_stockholder_equity"]
+        lake.upsert_balance_sheet(frame[[*key, *balance, "common_stock_shares_outstanding"]])
 
 
 #: The underlying with stored option chains (roadmap 17.6), and for how long.

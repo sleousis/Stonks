@@ -1561,6 +1561,7 @@ class DuckDBLake:
         *,
         missing_filing_lag_days: int = 90,
         python_dates: bool = True,
+        columns: Sequence[str] | None = None,
     ) -> pd.DataFrame:
         """Every version of one statement table's rows for ``ticker``
         (migration 018), oldest period first and, per period, oldest
@@ -1568,16 +1569,25 @@ class DuckDBLake:
         saw the version) and ``available_date`` as in
         :meth:`get_statement_history`. A row written straight to the table
         without a version reads as its first version, stamped with its
-        filing date. ``python_dates=False`` keeps DuckDB's timestamps."""
+        filing date. ``python_dates=False`` keeps DuckDB's timestamps.
+        ``columns`` reads only those items, with the key and the dates: a
+        statement has up to 60, and a few take a fifth of the time."""
         table = _statement_table(statement)
         lag = _non_negative_lag(missing_filing_lag_days)
         versions = f"{table}_versions"
+        items = "*"
+        if columns is not None:
+            wanted = dict.fromkeys([*_STATEMENT_PK, "filing_date", *columns])
+            if not all(c.isidentifier() for c in wanted):
+                raise ValueError(f"{table}: not column names: {list(columns)}")
+            items = ", ".join(wanted)
         df = self.con.execute(
             f"""
             WITH v AS (
-                SELECT * FROM {versions} WHERE ticker = ?
+                SELECT {items}{", known_at" if columns is not None else ""}
+                  FROM {versions} WHERE ticker = ?
                 UNION ALL BY NAME
-                SELECT c.*, CAST(COALESCE(c.filing_date, c.period_end) AS TIMESTAMP) AS known_at
+                SELECT {items}, CAST(COALESCE(filing_date, period_end) AS TIMESTAMP) AS known_at
                   FROM {table} c
                  WHERE c.ticker = ?
                    AND NOT EXISTS (SELECT 1 FROM {versions} x

@@ -57,6 +57,12 @@ _BALANCE_ITEMS = (
     "total_liabilities",
     "common_stock_shares_outstanding",
 )
+#: The columns the figures read, by statement table.
+STATEMENT_ITEMS = {
+    "income_statement": _INCOME_FLOWS,
+    "balance_sheet": _BALANCE_ITEMS,
+    "cash_flow_statement": _CASH_FLOWS,
+}
 
 
 @dataclass(frozen=True)
@@ -113,14 +119,18 @@ class _History:
         self.period_end = column("period_end")
         self.frequency = np.asarray(column("frequency"), dtype=object)
         self.memo: dict[bytes, Any] = {}
+        self._columns: dict[str, np.ndarray | None] = {}
 
     def visible(self, as_of: date) -> np.ndarray:
         return self.available <= np.datetime64(as_of, "D")
 
-    def column(self, name: str) -> list[float | None]:
-        if name not in self.frame.columns:
-            return [None] * len(self.frame)
-        return [_finite(v) for v in self.frame[name]]
+    def at(self, name: str, row: int) -> float | None:
+        """The number of ``name`` in ``row``, ``None`` when there is none."""
+        if name not in self._columns:
+            held = name in self.frame.columns
+            self._columns[name] = self.frame[name].to_numpy() if held else None
+        values = self._columns[name]
+        return None if values is None else _finite(values[row])
 
 
 def _finite(v: Any) -> float | None:
@@ -262,7 +272,7 @@ class FundamentalsReader:
             if len(idx):
                 i = int(idx[-1])  # rows are ordered by period end
                 snap = _Snapshot(
-                    values={c: hist.column(c)[i] for c in _BALANCE_ITEMS},
+                    values={c: hist.at(c, i) for c in _BALANCE_ITEMS},
                     period_end=hist.period_end[i],
                 )
             hist.memo[key] = snap
@@ -371,16 +381,14 @@ def _trailing_flows(hist: _History, visible: np.ndarray, cols: tuple[str, ...]) 
     if len(quarters) >= 4:
         last4 = quarters[-4:]
         ends = [hist.period_end[i] for i in last4]
-        values = {c: ttm_from_quarters(ends, [hist.column(c)[i] for i in last4]) for c in cols}
+        values = {c: ttm_from_quarters(ends, [hist.at(c, i) for i in last4]) for c in cols}
         if any(v is not None for v in values.values()):
             ttm = _Snapshot(values=values, period_end=ends[-1])
 
     annual: _Snapshot | None = None
     if len(annuals):
         i = int(annuals[-1])
-        annual = _Snapshot(
-            values={c: hist.column(c)[i] for c in cols}, period_end=hist.period_end[i]
-        )
+        annual = _Snapshot(values={c: hist.at(c, i) for c in cols}, period_end=hist.period_end[i])
 
     if ttm is not None and (annual is None or ttm.period_end >= annual.period_end):
         return ttm

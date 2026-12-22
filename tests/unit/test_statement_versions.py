@@ -122,6 +122,21 @@ def test_a_restated_filing_date_must_have_passed_too(lake):
     assert list(later.get_statement_history("income_statement", "A.US")["revenue"]) == [70.0]
 
 
+def test_a_few_columns_read_the_same_versions(lake):
+    for rows in (2, 1):  # with both versions, then as a row written straight to the table
+        every = lake.get_statement_versions("income_statement", "A.US")
+        few = lake.get_statement_versions("income_statement", "A.US", columns=("revenue",))
+        assert len(few) == len(every) == rows
+        assert set(few.columns) == {
+            *("ticker", "period_end", "frequency", "filing_date"),
+            *("revenue", "known_at", "available_date"),
+        }
+        pd.testing.assert_frame_equal(few, every[list(few.columns)])
+        lake.con.execute("DELETE FROM income_statement_versions")
+    with pytest.raises(ValueError, match="not column names"):
+        lake.get_statement_versions("income_statement", "A.US", columns=("1; DROP",))
+
+
 def test_a_view_session_reads_the_versions_once(lake):
     session = PitSession(lake)
     before = session.at(BEFORE, decision_interval=Interval.DAY_1)

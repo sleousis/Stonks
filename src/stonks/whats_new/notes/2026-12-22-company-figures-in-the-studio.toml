@@ -6,5 +6,5 @@ en = "Company figures come to life in the Studio"
 el = "Τα εταιρικά στοιχεία ζωντανεύουν στο Studio"
 
 [body]
-en = "A block that reads a company figure, such as price to earnings, now draws its chart and says for how many stocks a rule on it is true. Each day uses only the reports that were out by then. A changed setting also shows its new values sooner."
-el = "Ένα μπλοκ που διαβάζει ένα εταιρικό στοιχείο, όπως ο λόγος τιμής προς κέρδη, δείχνει πλέον το γράφημά του και λέει για πόσες μετοχές ισχύει ένας κανόνας πάνω του. Κάθε μέρα χρησιμοποιεί μόνο τις εκθέσεις που είχαν βγει ως τότε. Όταν αλλάζετε μια ρύθμιση, οι νέες τιμές εμφανίζονται επίσης πιο γρήγορα."
+en = "A block that reads a company figure, such as profit for the price, now draws its chart and says for how many stocks a rule on it is true. Each day uses only the reports that were out by then. A changed setting also shows its new values sooner."
+el = "Ένα μπλοκ που διαβάζει ένα εταιρικό στοιχείο, όπως τα κέρδη ως προς την τιμή, δείχνει πλέον το γράφημά του και λέει για πόσες μετοχές ισχύει ένας κανόνας πάνω του. Κάθε μέρα χρησιμοποιεί μόνο τις εκθέσεις που είχαν βγει ως τότε. Όταν αλλάζετε μια ρύθμιση, οι νέες τιμές εμφανίζονται επίσης πιο γρήγορα."

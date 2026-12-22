@@ -4,6 +4,7 @@ import type { LimitRow } from '../../../api/models';
 import { t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { formatNumber } from '../../../core/format/format';
+import { chartPath } from './chart-path';
 import { limitWords, passing } from './value-words';
 
 const W = 320;
@@ -67,7 +68,7 @@ export function limitFigure(n: number, step: number): string {
           }
           <!-- The side of the line that passes, so the line reads before the words. -->
           <rect class="side" x="0" [attr.y]="side().y" [attr.width]="w" [attr.height]="side().h" />
-          <polyline class="series" [attr.points]="points()" />
+          <path class="series" [attr.d]="path()" />
           <line class="rule" x1="0" [attr.x2]="w" [attr.y1]="limitY()" [attr.y2]="limitY()" />
         </svg>
         <div
@@ -292,7 +293,8 @@ export class LimitLine {
     const span = this.hi() - this.lo() || 1;
     const raw = this.lo() + (1 - (y - PAD) / (H - BAND - 2 * PAD)) * span;
     const step = this.step();
-    return Math.round(raw / step) * step;
+    // 7 steps of 0.005 are 0.035, not 0.035000000000000003 in the strategy.
+    return Number((Math.round(raw / step) * step).toPrecision(12));
   }
 
   protected readonly limitY = computed(() => this.y(this.shown()));
@@ -303,14 +305,13 @@ export class LimitLine {
     return below ? { y, h: Math.max(0, H - BAND - y) } : { y: 0, h: Math.max(0, y) };
   });
   protected readonly dayW = computed(() => W / Math.max(1, this.chart().length));
-  protected readonly points = computed(() => {
+  protected readonly path = computed(() => {
     const each = W / Math.max(1, this.chart().length - 1);
-    return this.chart()
-      .map((x, i) =>
-        typeof x === 'number' ? `${(i * each).toFixed(1)},${this.y(x).toFixed(1)}` : null,
-      )
-      .filter(Boolean)
-      .join(' ');
+    return chartPath(
+      this.chart(),
+      (i) => i * each,
+      (v) => this.y(v),
+    );
   });
   private readonly passes = computed(() => passing(this.chart(), this.row().op, this.shown()));
   protected readonly passX = computed(() =>

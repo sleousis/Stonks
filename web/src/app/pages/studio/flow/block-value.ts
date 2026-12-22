@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 import type { BlockValue } from '../../../api/models';
+import { chartPath } from './chart-path';
 import { countText, valueText } from './value-words';
 
 const W = 64;
@@ -25,9 +26,9 @@ const H = 16;
   template: `
     @if (text(); as words) {
       <span class="said">{{ words }}</span>
-      @if (trace() && line(); as points) {
+      @if (trace() && line(); as path) {
         <svg class="trace" [attr.viewBox]="'0 0 ' + w + ' ' + h" aria-hidden="true">
-          <polyline [attr.points]="points" />
+          <path [attr.d]="path" />
         </svg>
       }
       @if (trace() && ticks().length) {
@@ -62,7 +63,7 @@ const H = 16;
     :host(.stale) {
       color: var(--muted);
     }
-    :host(.stale) .trace polyline {
+    :host(.stale) .trace path {
       stroke: var(--muted);
     }
     :host(.stale) .ticks rect:not(.track) {
@@ -91,7 +92,7 @@ const H = 16;
       height: 16px;
       overflow: visible;
     }
-    .trace polyline {
+    .trace path {
       fill: none;
       stroke: var(--ink-2);
       stroke-width: 1.25;
@@ -138,14 +139,11 @@ export class BlockValueMark {
     const hi = Math.max(...nums);
     const span = hi - lo || 1;
     const step = W / Math.max(1, chart.length - 1);
-    return chart
-      .map((x, i) =>
-        typeof x === 'number'
-          ? `${(i * step).toFixed(1)},${(H - 1 - ((x - lo) / span) * (H - 2)).toFixed(1)}`
-          : null,
-      )
-      .filter(Boolean)
-      .join(' ');
+    return chartPath(
+      chart,
+      (i) => i * step,
+      (v) => H - 1 - ((v - lo) / span) * (H - 2),
+    );
   });
 
   /** One mark per day the yes or no was yes, over the last days shown. */

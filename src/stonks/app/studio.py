@@ -874,12 +874,14 @@ class StudioService:
         over = limits.max_seconds > 0 and found.seconds > limits.max_seconds
         took, most = _duration(found.seconds), _duration(limits.max_seconds)
         if over:
+            fit = found.names_that_fit
+            fewer = ("1 name", "1 τίτλο") if fit == 1 else (f"{fit} names", f"{fit} τίτλους")
             message = Said(
                 f"This test would take about {took.en}, over the limit of {most.en}. Test at most "
-                f"{found.names_that_fit} names over the same years, or run it in the lab as a "
+                f"{fewer[0]} over the same years, or run it in the lab as a "
                 "job.",
                 f"Αυτή η δοκιμή θα διαρκούσε περίπου {took.el}, πάνω από το όριο των {most.el}. "
-                f"Δοκιμάστε το πολύ {found.names_that_fit} τίτλους στα ίδια έτη, ή τρέξτε τη στο "
+                f"Δοκιμάστε το πολύ {fewer[1]} στα ίδια έτη, ή τρέξτε τη στο "
                 "εργαστήριο ως εργασία.",
             )
         else:

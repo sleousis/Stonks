@@ -85,6 +85,33 @@ describe('LimitLine (REQ-FLOW-LIVE-12)', () => {
     expect(el.querySelector('.nudge-figure')?.textContent?.trim()).toBe('30');
   });
 
+  it('leaves a gap on days without a number, as before a first report', () => {
+    const { fixture, el } = make();
+    fixture.componentRef.setInput('chart', [null, 25, 20, null, 28, 50]);
+    fixture.detectChanges();
+    const path = el.querySelector('path.series')?.getAttribute('d') ?? '';
+    expect(path.match(/M/g)).toHaveLength(2);
+    expect(path.match(/L/g)).toHaveLength(2);
+  });
+
+  it('writes a dragged limit without rounding dust', () => {
+    const { fixture, el, moves } = make();
+    fixture.componentRef.setInput('row', { path: 'all[0]', reads: 'ey', op: '>', limit: 0.05 });
+    fixture.componentRef.setInput('chart', [0.01, 0.2, 0.3, 0.08]);
+    fixture.detectChanges();
+    const plot = el.querySelector<SVGSVGElement>('svg.plot')!;
+    const height = Number(plot.getAttribute('viewBox')!.split(' ')[3]);
+    plot.getBoundingClientRect = () => ({ top: 0, height }) as DOMRect;
+    const at = (type: string, clientY: number) =>
+      plot.dispatchEvent(new MouseEvent(type, { clientY, bubbles: true }));
+    for (let y = 4; y < height - 12; y += 3) {
+      at('pointerdown', y);
+      at('pointerup', y);
+    }
+    expect(moves.length).toBeGreaterThan(5);
+    for (const m of moves) expect(String(m.limit).length).toBeLessThanOrEqual(6);
+  });
+
   it('keeps the minus and the plus still while the values are older than the flow', () => {
     const { el, moves } = make(30, true);
     for (const b of el.querySelectorAll<HTMLButtonElement>('.nudge-btn')) {
