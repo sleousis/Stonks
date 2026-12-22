@@ -1160,6 +1160,7 @@ it leaves a `request.refused` row in the audit log.
 | `email_unavailable` | 409 | The server cannot send email now. | Ask your admin to set up email. |
 | `email_unverified` | 403 | Your email address is not confirmed yet. | Use the link in the email we sent you. |
 | `empty` | 422 | The message or file is empty. | Add some content and send it again. |
+| `empty_chat` | 409 | There is nothing in this chat to share yet. | Send a message first, then share the chat. |
 | `error` | 400 | The request failed for a reason with no code of its own. | Read the detail, fix the request and try again. |
 | `eval_gate` | 409 | The model did not pass the assistant's evaluation. | Pick a model that passed, or run the evaluation again. |
 | `flow_refused` | 422 | The strategy's blocks do not fit together, so nothing was saved. | Read the problems in errors. Each names the block, the field and one fix. |

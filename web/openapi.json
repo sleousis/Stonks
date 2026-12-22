@@ -125089,6 +125089,14 @@
       "status": 422
     },
     {
+      "action": "Send a message first, then share the chat.",
+      "code": "empty_chat",
+      "generic": false,
+      "meaning": "There is nothing in this chat to share yet.",
+      "refusal": false,
+      "status": 409
+    },
+    {
       "action": "Read the detail, fix the request and try again.",
       "code": "error",
       "generic": true,

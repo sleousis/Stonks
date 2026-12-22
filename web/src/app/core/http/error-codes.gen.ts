@@ -181,6 +181,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  empty_chat: {
+    status: 409,
+    meaning: 'There is nothing in this chat to share yet.',
+    action: 'Send a message first, then share the chat.',
+    refusal: false,
+    generic: false,
+  },
   error: {
     status: 400,
     meaning: 'The request failed for a reason with no code of its own.',
