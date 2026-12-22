@@ -172,3 +172,35 @@ def test_the_market_state_goes_in_the_per_turn_tail(app, people, monkeypatch):
     stable, tail, _ = chat.turn_context(people["alice"]["id"], None)
     assert "NYSE is open." not in stable and "Today is" not in stable
     assert tail.startswith("Today is") and tail.endswith("NYSE is open.")
+
+# ---- CHAT-PERF-14: the status line within 300 ms of send ---------------------------------
+
+STATUS_WITHIN_MS = 300
+
+
+def test_chat_perf_14_a_warm_turn_starts_its_status_line_within_300_ms_of_send(
+    app, client, people, model
+):
+    """The server half of the fluency target: with the model warm and the
+    default tools, the turn's RUN_STARTED (from which the console's status
+    line has words, CHAT-STREAM-4) is in the log within 300 ms of the send.
+    The console shows its own line from the moment you send. The fastest of
+    three sends counts, so a busy test runner cannot fail it by itself."""
+    alice = people["alice"]["headers"]
+    cid = _chat(client, alice)
+    model.turns = [Script(text="Warm."), *(Script(text=f"Ready {i}.") for i in range(3))]
+    _wait(app, _send(client, alice, cid, "warm up", "c-00000001").json()["turn"]["id"])
+    events = app.state.services.assistant_chat.events
+    waits: list[float] = []
+    for i in range(3):
+        sent_at = time.time() * 1000
+        turn = _send(client, alice, cid, "and now?", f"c-0000001{i}").json()["turn"]["id"]
+        _wait(app, turn)
+        events.flush(cid)
+        started = next(
+            w
+            for w in events.replay(cid, 0) or []
+            if w.get("type") == "RUN_STARTED" and w.get("runId") == turn
+        )
+        waits.append(started["timestamp"] - sent_at)
+    assert min(waits) < STATUS_WITHIN_MS, waits
