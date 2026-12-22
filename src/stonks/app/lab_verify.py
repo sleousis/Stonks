@@ -35,13 +35,15 @@ from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
 from stonks.app.ownership import sees_all
 from stonks.app.serialize import UtcText
+from stonks.app.universe_access import UniverseAccess
 from stonks.auth.principal import Principal
 from stonks.core.progress import counted, step
 from stonks.lab.strategy_snapshots import StrategySnapshots
 from stonks.lab.trials import TrialLedger
-from stonks.lab.verify import VerifyReport, resolve_target, verify
+from stonks.lab.verify import VerifyReport, VerifyTarget, resolve_target, verify
 from stonks.lab.verify_checks import VerifyCheck, VerifyCheckStore
 from stonks.logging import get_logger
+from stonks.ops import disk
 
 _log = get_logger("stonks.app.lab_verify")
 
@@ -86,7 +88,8 @@ class SnapshotResultView(BaseModel):
     """What a snapshot run did (REQ-LAB-REPRO-9)."""
 
     taken: list[str] = Field(default_factory=list)
-    #: Not taken: the store had no room under ``snapshot_max_gb``.
+    #: Not taken: no room under ``snapshot_max_gb``, or too little free disk
+    #: left after it (the floor of the health check).
     full: list[str] = Field(default_factory=list)
     #: Strategies whose snapshot was removed to make room.
     removed: list[str] = Field(default_factory=list)
@@ -249,6 +252,7 @@ class LabVerifyService:
         with self._ctx.state() as state, live as lake:
             registry = self._ctx.registry_on(state)
             artifacts = settings.registry.artifacts_dir
+            hidden = _HiddenUniverses(self._ctx, requested_by)
             targets = list(request.targets) or [
                 h.id for status in cfg.statuses for h in registry.list_all(status)
             ]
@@ -274,22 +278,21 @@ class LabVerifyService:
                             ledger=TrialLedger(state, artifacts),
                         )
                         if report is not None:
-                            reports.append(report)
+                            reports.append(hidden.clean(target, report))
                         verifying.advance()
                         continue
                     # each run's rescore reports inside its own step
                     with step(f"task-{i}", f"Run {i + 1}", detail=key):
-                        reports.append(
-                            verify(
-                                target,
-                                lake=lake,
-                                settings=settings,
-                                tolerance=tolerance,
-                                objectives=self._objectives,
-                                suite=request.suite,
-                                ledger=TrialLedger(state, artifacts),
-                            )
+                        report = verify(
+                            target,
+                            lake=lake,
+                            settings=settings,
+                            tolerance=tolerance,
+                            objectives=self._objectives,
+                            suite=request.suite,
+                            ledger=TrialLedger(state, artifacts),
                         )
+                        reports.append(hidden.clean(target, report))
                     verifying.advance()
             checked_at = datetime.now(UTC)
             if snapshots is None:  # a rescore on old data is no check of today's
@@ -374,7 +377,9 @@ class LabVerifyService:
         """Take the kept snapshot of the named strategies that are active
         (a new one replaces the older), or of every active strategy that has
         none. Retired strategies' snapshots are removed oldest first while
-        the store is over its cap, and no snapshot is taken without room."""
+        the store is over its cap. No snapshot is taken without room under
+        the cap, or when it would leave less free disk than the health check
+        asks for: a full disk would stop the lake itself."""
         settings = self._ctx.settings
         if not settings.lab.verify.keep_snapshots:
             return SnapshotResultView()
@@ -395,8 +400,20 @@ class LabVerifyService:
             for sid in wanted:
                 if checkpoint is not None:
                     checkpoint()
-                if store.usage_bytes() + estimate > store.max_bytes:
-                    _log.warning("lab.snapshot.full", strategy_id=sid, max_bytes=store.max_bytes)
+                health = settings.production.health
+                floor = disk.check_floor(
+                    store.root,
+                    min_pct=health.min_free_disk_pct,
+                    min_gb=health.min_free_disk_gb,
+                    taking=estimate,
+                )
+                if not floor.ok or store.usage_bytes() + estimate > store.max_bytes:
+                    _log.warning(
+                        "lab.snapshot.full",
+                        strategy_id=sid,
+                        max_bytes=store.max_bytes,
+                        disk=floor.problem,
+                    )
                     result.full.append(sid)
                     continue
                 store.take(sid, lake)
@@ -445,6 +462,35 @@ class LabVerifyService:
 
 #: The ticker lists of a report, left out for a reader who may not see them.
 _NAMES = ("changed_tickers", "restated_tickers", "universe_changed_tickers")
+
+
+class _HiddenUniverses:
+    """Leaves the tickers out of a report on a universe its requester may not
+    see: they are that universe's members (REQ-UNIV-OPEN-5). Anybody may check
+    any result again, so this is asked per result. Work nobody asked for by
+    name (the shell, the weekly job) acts for the system."""
+
+    def __init__(self, context: AppContext, user_id: str | None) -> None:
+        self._access = UniverseAccess(context)
+        self._user_id = user_id
+        self._seen: dict[str, bool] = {}
+
+    def clean(self, target: VerifyTarget, report: VerifyReport) -> VerifyReport:
+        dataset = target.manifest.get("dataset")
+        universe_id = dataset.get("universe_id") if isinstance(dataset, dict) else None
+        if self._user_id is None or not isinstance(universe_id, str):
+            return report
+        if universe_id not in self._seen:
+            try:
+                self._access.check_user(self._user_id, universe_id)
+                self._seen[universe_id] = True
+            except NotFoundError:
+                self._seen[universe_id] = False
+        if self._seen[universe_id]:
+            return report
+        return dataclasses.replace(
+            report, changed_tickers=[], restated_tickers=[], universe_changed_tickers=[]
+        )
 
 
 def _check_view(check: VerifyCheck, *, names: bool = True) -> VerifyCheckView:

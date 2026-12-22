@@ -3364,7 +3364,12 @@ def report(
     state, registry = _open_registry(settings)
     try:
         data = build_report(
-            state, registry, settings.golive, strategy_ids=strategies or None, since=since_d
+            state,
+            registry,
+            settings.golive,
+            strategy_ids=strategies or None,
+            since=since_d,
+            production_universe=settings.production.universe,
         )
     finally:
         state.close()

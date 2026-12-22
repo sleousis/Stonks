@@ -6,8 +6,13 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
+
+import stonks.app.lab_verify as verify_module
+from stonks.app.context import AppContext
+from stonks.app.lab_verify import LabVerifyService, VerifyRequest
 from stonks.lab.trials import LabRunSpec, TrialLedger, TrialRecord
-from stonks.lab.verify import VerifyReport
+from stonks.lab.verify import VerifyReport, VerifyTarget
 from stonks.lab.verify_checks import VerifyCheckStore
 from stonks.store.state import SqliteState
 
@@ -103,6 +108,53 @@ def test_recent_checks_are_listed_newest_first(client, settings, people):
         "/api/lab/verify/checks", params={"target": run_id}, headers=people["ada"]["headers"]
     )
     assert admin.json()["checks"][0]["report"]["changed_tickers"] == ["UP.US"]
+
+
+@pytest.mark.parametrize(("asker", "sees"), [("alice", True), ("bob", False), (None, True)])
+def test_checking_a_result_never_gives_away_a_private_universe(
+    client, settings, people, monkeypatch, asker, sees
+):
+    """Anybody may check any result again, and the tickers that changed are
+    members of the universe it ran on (REQ-UNIV-OPEN-5)."""
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO universe_access (universe_id, owner_id, shared, created_at, updated_at)"
+            " VALUES ('hers', ?, 0, '2026-01-01', '2026-01-01')",
+            [people["alice"]["id"]],
+        )
+    manifest = {"dataset": {"universe_id": "hers", "universe": ["UP.US"]}}
+    monkeypatch.setattr(
+        verify_module,
+        "resolve_target",
+        lambda state, registry, artifacts, key: VerifyTarget(
+            target=key, kind="run", class_path=CLASS, params={}, manifest=manifest, run_id=key
+        ),
+    )
+    monkeypatch.setattr(
+        verify_module,
+        "verify",
+        lambda target, **_: VerifyReport(
+            target=target.target,
+            kind="run",
+            class_path=CLASS,
+            run_id=target.target,
+            objective="sharpe",
+            tolerance=0.05,
+            data_changed=True,
+            changed_tickers=["UP.US"],
+            restated_tickers=["UP.US"],
+            universe_changed_tickers=["UP.US"],
+        ),
+    )
+    who = people[asker]["id"] if asker else None
+    service = LabVerifyService(AppContext(settings))
+    (report,) = service.verify(VerifyRequest(targets=["lab_x"]), requested_by=who).reports
+    named = [report.changed_tickers, report.restated_tickers, report.universe_changed_tickers]
+    assert named == ([["UP.US"]] * 3 if sees else [[]] * 3)
+    assert report.data_changed is True  # that something changed is still said
+    if asker:
+        checks = client.get("/api/lab/verify/checks", headers=people[asker]["headers"]).json()
+        assert checks["checks"][0]["report"]["changed_tickers"] == (["UP.US"] if sees else [])
 
 
 def test_a_viewer_can_neither_start_nor_read_checks(client, people):

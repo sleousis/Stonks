@@ -351,13 +351,19 @@ def _traded_scopes(
 ) -> list[TradedScope]:
     """What each enabled book that holds the strategy (paper, approve or
     auto) trades. A book without its own universe trades
-    ``production_universe``."""
+    ``production_universe``.
+
+    Only the default book and the books of the person who made the strategy
+    count. Anybody may follow a strategy, and somebody else's choice of a
+    universe must not block its approval."""
     rows = state.sql(
         "SELECT DISTINCT p.id, p.universe FROM subscriptions s"
         " JOIN portfolios p ON p.id = s.portfolio_id"
+        " JOIN strategies g ON g.id = s.strategy_id"
         " WHERE s.strategy_id = ? AND s.enabled = 1 AND s.mode IN ('paper', 'approve', 'auto')"
+        " AND (p.id = ? OR p.owner_id = g.created_by)"
         " ORDER BY p.id",
-        [strategy_id],
+        [strategy_id, DEFAULT_PORTFOLIO_ID],
     )
     scopes: list[TradedScope] = []
     for row in rows:
@@ -375,7 +381,10 @@ def _traded_scopes(
 def scope_problems(period: PaperPeriod) -> list[str]:
     """Why the lab run behind the reports does not describe what trades
     (REQ-LAB-SURV-17): another interval, or another universe, than a
-    subscribed book trades. Unknown on either side is not a problem."""
+    subscribed book trades. Unknown on either side is not a problem.
+
+    Everybody who may see the strategy reads these sentences, so they never
+    name a portfolio, a universe or a ticker."""
     manifest = period.meta.get("manifest")
     dataset = manifest.get("dataset") if isinstance(manifest, dict) else None
     if not isinstance(dataset, dict):
@@ -385,23 +394,18 @@ def scope_problems(period: PaperPeriod) -> list[str]:
     interval = str(dataset.get("interval") or "")
     problems: list[str] = []
     for scope in period.traded:
+        default = scope.portfolio_id == DEFAULT_PORTFOLIO_ID
+        book = "the default book" if default else "a book of the person who made it"
         if interval and interval != scope.interval:
-            problems.append(
-                f"the lab run used {interval} bars, {scope.portfolio_id} trades {scope.interval}"
-            )
+            problems.append(f"the lab run used {interval} bars and {book} trades {scope.interval}")
         if scope.universe_id is not None and isinstance(tested_id, str):
             if scope.universe_id != tested_id:
-                problems.append(
-                    f"the lab run tested the {tested_id} universe,"
-                    f" {scope.portfolio_id} trades {scope.universe_id}"
-                )
+                problems.append(f"{book} trades another universe than the lab run tested")
         elif scope.tickers is not None and tested and tested_id is None:
-            extra = sorted(set(scope.tickers) - tested)
+            extra = len(set(scope.tickers) - tested)
             if extra:
-                shown = ", ".join(extra[:5]) + (" and more" if len(extra) > 5 else "")
-                problems.append(
-                    f"{scope.portfolio_id} trades tickers the lab run never tested: {shown}"
-                )
+                names = "1 ticker" if extra == 1 else f"{extra} tickers"
+                problems.append(f"{book} trades {names} the lab run never tested")
     return list(dict.fromkeys(problems))
 
 

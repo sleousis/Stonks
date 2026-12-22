@@ -89,6 +89,10 @@ describe('LabVerifyPage', () => {
   let controller: HttpTestingController;
   let el: HTMLElement;
   let posted: unknown[];
+  /** What the recent checks and the result answer in this test. */
+  let checksAnswer: 'one' | 'none' | 'error' | 'held';
+  let resultAnswer: VerifyResultView | 'error' | 'held';
+  let held: TestRequest[];
 
   function respond(req: TestRequest): void {
     const path = new URL(req.request.urlWithParams, 'http://localhost').pathname;
@@ -98,13 +102,18 @@ describe('LabVerifyPage', () => {
     }
     switch (path) {
       case '/api/lab/verify/checks':
+        if (checksAnswer === 'held') return void held.push(req);
+        if (checksAnswer === 'error') return req.flush('down', { status: 503, statusText: 'x' });
+        if (checksAnswer === 'none') return req.flush({ checks: [] });
         return req.flush({
           checks: [{ id: 1, checked_at: '2026-12-01T06:00:00+00:00', report: report() }],
         });
       case '/api/jobs/v-1':
         return req.flush(job({}));
       case '/api/lab/verify/jobs/v-1/result':
-        return req.flush(RESULT);
+        if (resultAnswer === 'held') return void held.push(req);
+        if (resultAnswer === 'error') return req.flush('down', { status: 503, statusText: 'x' });
+        return req.flush(resultAnswer);
     }
     throw new Error(`unexpected ${req.request.method} ${path}`);
   }
@@ -117,8 +126,19 @@ describe('LabVerifyPage', () => {
     }
   }
 
+  async function open(): Promise<void> {
+    fixture = TestBed.createComponent(LabVerifyPage);
+    fixture.componentRef.setInput('target', 'lab_1');
+    el = fixture.nativeElement;
+    fixture.detectChanges();
+    await settle();
+  }
+
   beforeEach(async () => {
     posted = [];
+    held = [];
+    checksAnswer = 'one';
+    resultAnswer = RESULT;
     TestBed.configureTestingModule({
       imports: [LabVerifyPage],
       providers: [
@@ -133,11 +153,7 @@ describe('LabVerifyPage', () => {
     const loading = TestBed.inject(SessionService).load();
     (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
     await loading;
-    fixture = TestBed.createComponent(LabVerifyPage);
-    fixture.componentRef.setInput('target', 'lab_1');
-    el = fixture.nativeElement;
-    fixture.detectChanges();
-    await settle();
+    await open();
   });
 
   afterEach(() => controller.verify());
@@ -172,5 +188,52 @@ describe('LabVerifyPage', () => {
     el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     await settle();
     expect(posted).toEqual([{ targets: [] }]);
+  });
+
+  it('says when nothing was checked yet (REQ-LAB-STATE-1)', async () => {
+    fixture.destroy();
+    checksAnswer = 'none';
+    await open();
+    expect(el.textContent).toContain('Nothing checked yet');
+    expect(el.textContent).toContain('No checks yet');
+  });
+
+  it('shows the recent checks loading, and a retry when they fail (REQ-LAB-STATE-1)', async () => {
+    fixture.destroy();
+    checksAnswer = 'held';
+    await open();
+    expect(el.querySelector('app-loading-state')).not.toBeNull();
+    held[0].flush('down', { status: 503, statusText: 'x' });
+    await settle();
+    expect(el.textContent).toContain('Could not load the recent checks');
+    checksAnswer = 'one';
+    el.querySelector<HTMLButtonElement>('app-error-state button')!.click();
+    await settle();
+    expect(el.querySelector('.history')!.textContent).toContain('lab_1');
+  });
+
+  it('shows a result loading, failed, empty and in part (REQ-LAB-STATE-1)', async () => {
+    const again = () => el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    const panel = () => el.querySelector('.result-panel')!;
+    resultAnswer = 'held';
+    again();
+    await settle();
+    expect(panel().querySelector('app-loading-state')).not.toBeNull();
+    held[0].flush('down', { status: 503, statusText: 'x' });
+    await settle();
+    expect(panel().textContent).toContain('Could not load the check');
+    resultAnswer = { ...RESULT, checked: 0, moved: [], reports: [] };
+    panel().querySelector<HTMLButtonElement>('app-error-state button')!.click();
+    await settle();
+    expect(panel().textContent).toContain('Nothing to check');
+    resultAnswer = {
+      ...RESULT,
+      moved: [],
+      reports: [report({ moved: false, stale: false, error: 'no prices for that window' })],
+    };
+    again();
+    await settle();
+    expect(panel().textContent).toContain('Could not check');
+    expect(panel().textContent).toContain('no prices for that window');
   });
 });

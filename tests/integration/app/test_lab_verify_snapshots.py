@@ -16,6 +16,7 @@ from stonks.config import LabSettings, LakeConfig, RegistryConfig, Settings, Sta
 from stonks.lab.strategy_snapshots import StrategySnapshots
 from stonks.lab.verify import VerifyReport, VerifyTarget
 from stonks.lab.verify_settings import LabVerifySettings
+from stonks.ops import disk
 from stonks.store.lake import DuckDBLake
 from tests.fixtures.parallel_lab import random_walk_lake
 
@@ -117,6 +118,23 @@ def test_no_snapshot_is_taken_without_room(ctx) -> None:
     assert _store(ctx).latest("live") is None
 
 
+def test_no_snapshot_is_taken_when_it_would_fill_the_disk(ctx, monkeypatch) -> None:
+    """A full disk stops the lake itself, so the copy keeps the free space
+    the health check asks for."""
+    health = ctx.settings.production.health
+    size = ctx.settings.lake.path.stat().st_size
+    free = int(health.min_free_disk_gb * disk.GB) + size - 1
+    monkeypatch.setattr(disk, "disk_space", lambda path: disk.DiskSpace(total=free, free=free))
+    service = LabVerifyService(ctx)  # type: ignore[arg-type]
+    result = service.keep_snapshots(["live"])
+    assert result.taken == [] and result.full == ["live"]
+    assert _store(ctx).latest("live") is None
+    monkeypatch.setattr(
+        disk, "disk_space", lambda path: disk.DiskSpace(total=free + size, free=free + size)
+    )
+    assert service.keep_snapshots(["live"]).taken == ["live"]
+
+
 def test_snapshots_can_be_turned_off(ctx) -> None:
     ctx.settings.lab.verify.keep_snapshots = False
     assert LabVerifyService(ctx).keep_snapshots(["live"]).taken == []  # type: ignore[arg-type]
@@ -131,7 +149,7 @@ def test_verify_on_the_kept_snapshot_reads_it_read_only_and_keeps_no_check(
     assert kept is not None
     seen = []
 
-    def fake_verify(target, *, lake, settings, tolerance, objectives=None):
+    def fake_verify(target, *, lake, settings, tolerance, **_):
         seen.append((lake.read_only, lake.path))
         return VerifyReport(
             target=target.target,
