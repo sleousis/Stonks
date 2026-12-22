@@ -312,3 +312,90 @@ def test_the_point_in_time_view_hides_later_sector_versions(tmp_path):
         ]
         later = PointInTimeLake(lake, datetime(2024, 10, 1)).instrument_sector_versions(["X"])
         assert list(later["sector"]) == ["Energy", "Tech"]
+
+
+# ---- point in time within the day (P12) -----------------------------------------------
+
+#: X moves from Energy to Tech at 15:00 on 2024-01-03.
+_MOVE = pd.DataFrame(
+    {
+        "id": ["X", "X"],
+        "sector": ["Energy", "Tech"],
+        "gic_sector": [None, None],
+        "known_at": [datetime(2023, 1, 1), datetime(2024, 1, 3, 15)],
+    }
+)
+_HOURS = pd.DatetimeIndex(["2024-01-03 10:00", "2024-01-03 14:00", "2024-01-03 16:00"])
+
+
+def test_an_hourly_decision_sees_only_versions_out_by_its_close():
+    """A bar is decided at its close (``decision_reach``): the 10:00 and
+    14:00 bars close before the 15:00 version, the 16:00 bar after it."""
+    from stonks.core.interval import Interval
+
+    labels = sector_labels(_Lake(_MOVE), ["X"], _HOURS, decision_interval=Interval.HOUR_1)
+    assert list(labels.index) == list(_HOURS)
+    assert list(labels["X"]) == ["Energy", "Tech", "Tech"]
+
+
+def test_a_decision_at_a_time_of_day_sees_only_versions_out_by_then():
+    labels = sector_labels(_Lake(_MOVE), ["X"], _HOURS)
+    assert list(labels["X"]) == ["Energy", "Energy", "Tech"]
+
+
+def test_a_daily_decision_sees_the_versions_of_its_whole_day():
+    """The one rule of ``stonks.core.interval``: a daily decision closes at
+    the end of its day, as the point-in-time view shows it."""
+    days = pd.DatetimeIndex(["2024-01-02", "2024-01-03"])
+    late = _MOVE.assign(known_at=[datetime(2023, 1, 1), datetime(2024, 1, 3, 23, 59)])
+    assert list(sector_labels(_Lake(late), ["X"], days)["X"]) == ["Energy", "Tech"]
+    midnight = _MOVE.assign(known_at=[datetime(2023, 1, 1), datetime(2024, 1, 4)])
+    # seen at the very end of the 3rd: the point-in-time view of the 3rd shows it too
+    assert list(sector_labels(_Lake(midnight), ["X"], days)["X"]) == ["Energy", "Tech"]
+
+
+def test_intraday_rows_take_the_label_known_at_their_own_bar():
+    """``prepare_bars`` matches each bar to its own stamp, not to the last
+    label of its day."""
+    from stonks.core.interval import Interval
+
+    raw = pd.DataFrame(
+        [
+            {
+                "ticker": "X",
+                "timestamp": s,
+                "open": 1.0,
+                "high": 1.0,
+                "low": 1.0,
+                "close": 1.0,
+                "adj_close": 1.0,
+                "volume": 1.0,
+            }
+            for s in _HOURS
+        ]
+    )
+    labels = sector_labels(_Lake(_MOVE), ["X"], _HOURS, decision_interval=Interval.HOUR_1)
+    prepared = prepare_bars(raw, sectors=labels)
+    assert list(prepared["grp_sector"]) == ["Energy", "Tech", "Tech"]
+
+
+def test_hourly_labels_match_the_point_in_time_view(tmp_path):
+    """Each hourly decision reads the same label from the whole lake as from
+    a point-in-time view at that bar."""
+    from stonks.core.interval import Interval
+    from stonks.store.lake import DuckDBLake
+    from stonks.store.pit import PointInTimeLake
+
+    with DuckDBLake(tmp_path / "lake.duckdb") as lake:
+        lake.migrate()
+        lake.con.execute(
+            "INSERT INTO instrument_sector_versions (ticker, sector, known_at) VALUES "
+            "('X', 'Energy', TIMESTAMP '2023-01-01'), ('X', 'Tech', TIMESTAMP '2024-01-03 15:00')"
+        )
+        whole = sector_labels(lake, ["X"], _HOURS, decision_interval=Interval.HOUR_1)
+        for stamp in _HOURS:
+            view = PointInTimeLake(lake, stamp, decision_interval=Interval.HOUR_1)
+            cut = sector_labels(
+                view, ["X"], pd.DatetimeIndex([stamp]), decision_interval=Interval.HOUR_1
+            )
+            assert cut.loc[stamp, "X"] == whole.loc[stamp, "X"]
