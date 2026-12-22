@@ -56,7 +56,12 @@ import pandas as pd
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.timeutil import day_start
 from stonks.core.types import Fill, Order, OrderSide, Portfolio
-from stonks.execution.brokers.base import OrderCanceller, OrderRejectedError, OrderStateSource
+from stonks.execution.brokers.base import (
+    OrderCanceller,
+    OrderRejectedError,
+    OrderStateSource,
+    close_broker,
+)
 from stonks.execution.order_state import (
     TERMINAL,
     can_transition,
@@ -713,8 +718,9 @@ def sync_live_books(
         manual = awaiting_manual_stops(state, pid)
         if not book.enabled and not working and not manual:
             continue
+        broker: Any = None
         try:
-            broker: Any = open_broker(pid)
+            broker = open_broker(pid)
             if not isinstance(broker, OrderStateSource):
                 out[pid] = {"error": "the broker cannot look orders up by client id"}
                 continue
@@ -749,6 +755,9 @@ def sync_live_books(
         except Exception as exc:
             _log.warning("stops.book_failed", portfolio_id=pid, error=str(exc))
             out[pid] = {"error": f"{type(exc).__name__}: {exc}"}
+        finally:
+            # one gateway session per book and run
+            close_broker(broker)
     return out
 
 

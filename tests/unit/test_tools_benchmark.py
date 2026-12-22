@@ -378,3 +378,13 @@ def test_today_paths_are_real_routes():
     spec = json.loads(Path("web/openapi.json").read_text(encoding="utf-8"))
     for path in load_target.TODAY_PATHS:
         assert "get" in spec["paths"].get(path.split("?")[0], {}), path
+
+
+def test_the_startup_section_times_fresh_imports_and_their_memory():
+    """Performance plan rows 4 and 15: fresh-interpreter imports, timed."""
+    assert benchmark.build_parser().parse_args(["startup"]).section == "startup"
+    out = benchmark.bench_startup(modules=("stonks.core.types",), repeats=1)
+    case = out["stonks.core.types"]
+    assert case["seconds"] > 0
+    assert case["heavy"] == []
+    assert out["over_budget"] == []
