@@ -391,14 +391,16 @@ class ScheduleService:
         return best
 
     def trading_run_now(self) -> str | None:
-        """The trading job the hosted scheduler runs right now, if any."""
+        """The trading job the hosted scheduler runs right now, if any. Each
+        lane is checked on its own: a maintenance job on the general lane
+        never hides a trading job on the trading lane."""
         handle = self.handle
         scheduler = getattr(handle, "scheduler", None)
-        running = getattr(scheduler, "running", None)
-        if running is None:
+        running = getattr(scheduler, "running_jobs", None)
+        if not running:
             return None
         actions = {s.name: s.action for s in getattr(scheduler, "specs", [])}
-        return running if actions.get(running) in TRADING_ACTIONS else None
+        return next((name for name in running if actions.get(name) in TRADING_ACTIONS), None)
 
     # ---- hosting ------------------------------------------------------------------
 
