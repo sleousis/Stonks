@@ -108,7 +108,7 @@ def test_a_changed_definition_is_evaluated_again_from_its_start(lake):
 def test_an_empty_rule_universe_is_evaluated_again_once_its_data_arrives(lake):
     _rule(lake)
     # refreshed before any candidate had bars: there is no past to keep
-    assert refresh_universe(lake, "cheap", as_of=date(2024, 3, 15)).member_count == 0
+    assert refresh_universe(lake, "cheap", as_of=date(2024, 3, 15)).members == 0
     _seed(lake)
     refresh_universe(lake, "cheap", as_of=date(2024, 3, 18))
     assert ("KEEP.US", date(2024, 2, 1), None) in _spans(lake, "cheap")
