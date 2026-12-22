@@ -127,7 +127,7 @@ Phases run in this order. Each is one module in `src/stonks/ingest/backfill/phas
 |---|---|---|---|
 | `symbols` | each exchange | `instruments`: asset class, equity kind, ISIN, delisted flag | 2 |
 | `daily` | each instrument | full daily history in `bars` | 1 |
-| `daily_topup` | each exchange and weekday | recent days by one bulk call, for tickers fetched before that day | 100 |
+| `daily_topup` | each exchange and weekday | recent days by one bulk call, for tickers fetched before that day. The weekday before is fetched too, once per exchange and run, so a split or dividend since the last fetch rescales the older bars and a series keeps one adjustment basis | 100, or 200 with the day before |
 | `actions` | each equity | `dividends`, `stock_splits` | 2 |
 | `fundamentals` | each common stock, ETF and fund | profile, analysts, holders, officers, shares outstanding, ESG, statements with versions (stocks), fund holdings (ETFs, funds), market cap (active stocks), insider trades (only on `insider_exchanges`) | 10 to 30 |
 | `index_constituents` | each index on `INDX` (about 1,700) | `index_constituent_snapshots` and `index_constituent_changes`: members today and every past member with its dates, delisted names too | 10 |
@@ -229,7 +229,7 @@ Under `[ingest.backfill]`, all optional:
 | `skip_exchanges` | `FOREX`, `MONEY` | exchanges whose symbols are not instruments |
 | `extra_exchanges` | none | codes to list besides the exchange list |
 | `symbols_relist_days` | 7 | how often symbol lists are read again |
-| `topup_days` | 10 | how far the bulk top-up looks back |
+| `topup_days` | 10 | not used any more: the top-up lists every weekday since an exchange's first fetched ticker, so a long stop leaves no hole |
 | `write_chunk_tickers` | 100 | tickers of a bulk day stored between two pause checks. In the app it is also the longest a waiting lake writer waits for the backfill |
 | `lane_wait_minutes` | 60 | in the app, longest wait for the `lake_write` lane before the run stops with the reason |
 | `market_cap_delisted` | false | market cap for delisted stocks too |
