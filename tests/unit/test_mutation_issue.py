@@ -61,6 +61,24 @@ def test_a_survivor_outside_the_named_paths_opens_none():
     assert mutation_issue.issue_body(_summary(fills=[fills])) is None
 
 
+def test_a_long_list_is_cut_so_github_accepts_the_issue():
+    many = [SURVIVOR | {"line": n} for n in range(1, 2001)]
+    names = [t.name for t in mutation.TARGETS if t.area in mutation_issue.ISSUE_AREAS]
+    body = mutation_issue.issue_body(_summary(**dict.fromkeys(names, many)))
+    assert body is not None
+    assert len(body) < 60_000  # GitHub refuses a body past 65,536 characters
+    assert "(2000 survived)" in body
+    assert "more in the run's mutation-summary file" in body
+
+
+def test_the_issue_says_how_many_mutants_the_run_did_not_reach():
+    summary = _summary(pnl=[SURVIVOR])
+    summary["targets"][0] |= {"mutants": 21, "not_run": 79}
+    body = mutation_issue.issue_body(summary)
+    assert body is not None
+    assert "21 of 100 mutants tested this week" in body
+
+
 def test_an_older_summary_without_areas_still_maps_by_target():
     summary = _summary(
         halts=[{"file": "src/stonks/production/halts.py", "line": 7, "operator": "y"}]
@@ -92,4 +110,6 @@ def test_the_weekly_workflow_files_the_issue():
     workflow = (ROOT / ".github" / "workflows" / "mutation.yml").read_text(encoding="utf-8")
     assert "issues: write" in workflow
     assert "python3 -m tools.mutation_issue" in workflow
+    # A run by hand on a branch must not file an issue about main.
+    assert "github.ref == 'refs/heads/main'" in workflow
     assert mutation_issue.TITLE in workflow

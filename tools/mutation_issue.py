@@ -27,6 +27,9 @@ ISSUE_AREAS: tuple[str, ...] = ("P&L", "sizing", "halts", "order building")
 #: The issue's title. The workflow looks for an open issue with it first.
 TITLE = "Surviving mutants in the money paths"
 
+#: Survivors listed per target. GitHub refuses a body past 65,536 characters.
+MAX_LISTED = 75
+
 _AREA_BY_TARGET = {t.name: t.area for t in TARGETS}
 
 
@@ -40,8 +43,17 @@ def issue_body(summary: dict[str, Any]) -> str | None:
             continue
         lines.append(f"### {area}: `{result.get('target')}` ({len(survivors)} survived)")
         lines.append("")
-        for s in survivors:
+        not_run = int(result.get("not_run") or 0)
+        if not_run:
+            tested = int(result.get("mutants") or 0)
+            lines.append(f"{tested} of {tested + not_run} mutants tested this week.")
+            lines.append("")
+        found = sorted(survivors, key=lambda s: (str(s.get("file")), int(s.get("line") or 0)))
+        for s in found[:MAX_LISTED]:
             lines.append(f"- `{s.get('file')}:{s.get('line')}` {s.get('operator')}")
+        if len(found) > MAX_LISTED:
+            more = len(found) - MAX_LISTED
+            lines.append(f"- and {more} more in the run's mutation-summary file")
         lines.append("")
     if not lines:
         return None

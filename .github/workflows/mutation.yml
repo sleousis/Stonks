@@ -1,9 +1,12 @@
 name: Mutation
 
-# TT-04: mutation testing of the money paths (orders, fills, risk rules,
-# the ledger sync and P&L) with cosmic-ray. Slow, so weekly and on demand,
-# never per PR. The gate is a surviving-mutant rate under 10 percent; the
-# job fails above it. Targets live in tools/mutation.py.
+# TT-04: mutation testing of the money paths (orders, sizing, fills, risk
+# rules, halts, the ledger sync and P&L) with cosmic-ray. Slow, so weekly and
+# on demand, never per PR. The gate is a surviving-mutant rate under 10
+# percent; the job fails above it. Targets live in tools/mutation.py.
+# All targets share one job: 4 run side by side and each gets an equal share
+# of --max-minutes, so the run ends and reports before the job limit. A target
+# that runs out of time has tested a random sample of its mutants.
 # REQ-QUAL-TEST-6: a mutant that survives in P&L, sizing, halts or order
 # building opens an issue (or comments on the open one), whatever the gate
 # says (tools/mutation_issue.py).
@@ -39,7 +42,7 @@ jobs:
         env:
           ONLY: ${{ inputs.only }}
         run: |
-          args=()
+          args=(--jobs 4 --max-minutes 320)
           if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
           uv run --with cosmic-ray python -m tools.mutation "${args[@]}"
       - name: Upload the summary
@@ -50,7 +53,8 @@ jobs:
           path: mutation-summary.json
           if-no-files-found: ignore
       - name: Open an issue for survivors in a money path
-        if: ${{ !cancelled() }}
+        # Only for main: a run by hand on a branch reports in its summary file.
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         env:
           GH_TOKEN: ${{ github.token }}
           TITLE: "Surviving mutants in the money paths"

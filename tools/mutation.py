@@ -9,10 +9,16 @@ work. It prints one line per target and writes a JSON summary.
     uv run --with cosmic-ray python -m tools.mutation                  # all targets
     uv run --with cosmic-ray python -m tools.mutation --only pnl,fills
     uv run --with cosmic-ray python -m tools.mutation --summary out.json
+    uv run --with cosmic-ray python -m tools.mutation --jobs 4 --max-minutes 320
 
 The gate (docs/roadmap.md, Phase 18) is a surviving-mutant rate under 10
 percent. Runs are slow (every mutant runs the target's tests), so CI runs
 this weekly and on demand (.github/workflows/mutation.yml), not per PR.
+
+``--max-minutes`` ends the run in time: targets run ``--jobs`` at a time and
+each gets an equal share. cosmic-ray tests mutants in random order, so a
+target that runs out of time has tested a fair sample, and another one next
+week. The summary says how many mutants were not run.
 """
 
 from __future__ import annotations
@@ -25,6 +31,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -198,12 +207,14 @@ def _skip_annotation_mutants(session: Path, cwd: Path) -> int:
     return skipped
 
 
-def _outcomes(session: Path) -> tuple[list[str], list[dict[str, Any]]]:
+def _outcomes(session: Path) -> tuple[list[str], list[dict[str, Any]], int]:
+    """The outcomes, the survivors, and how many mutants were not run."""
     from cosmic_ray.work_db import WorkDB, use_db
 
     outcomes: list[str] = []
     survivors: list[dict[str, Any]] = []
     with use_db(str(session), WorkDB.Mode.open) as db:
+        not_run = db.num_work_items - db.num_results
         for item, result in db.completed_work_items:
             outcome = outcome_name(result.test_outcome)
             outcomes.append(outcome)
@@ -216,10 +227,41 @@ def _outcomes(session: Path) -> tuple[list[str], list[dict[str, Any]]]:
                             "operator": m.operator_name,
                         }
                     )
-    return outcomes, survivors
+    return outcomes, survivors, not_run
 
 
-def run_target(target: Target, workdir: Path) -> dict[str, Any]:
+def share_seconds(targets: int, jobs: int, max_minutes: float | None) -> float | None:
+    """Seconds each target may take so that all of them, ``jobs`` at a time,
+    end within ``max_minutes``. ``None`` means no limit."""
+    if max_minutes is None:
+        return None
+    rounds = max(1, -(-targets // jobs))
+    return max_minutes * 60 / rounds
+
+
+def run_for(
+    command: list[str],
+    seconds: float | None,
+    cwd: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> bool:
+    """Run ``command`` for at most ``seconds``. ``False`` when it was stopped
+    on time, and ``CalledProcessError`` when it failed."""
+    proc = subprocess.Popen(command, cwd=cwd, env=env)
+    try:
+        code = proc.wait(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+        return False
+    if code != 0:
+        raise subprocess.CalledProcessError(code, command)
+    return True
+
+
+def run_target(target: Target, workdir: Path, seconds: float | None = None) -> dict[str, Any]:
+    """Mutate one target for at most ``seconds`` and count the outcomes."""
+    started = time.monotonic()
     copy = workdir / target.name
     # tests/conftest.py reads tools/quarantine.py, so tools/ comes too.
     for name in ("src", "tests", "tools"):
@@ -243,13 +285,21 @@ def run_target(target: Target, workdir: Path) -> dict[str, Any]:
     cosmic_ray("baseline", str(config))
     cosmic_ray("init", str(config), str(session))
     skipped = _skip_annotation_mutants(session, copy)
-    cosmic_ray("exec", str(config), str(session))
-    outcomes, survivors = _outcomes(session)
+    left = None if seconds is None else max(1.0, seconds - (time.monotonic() - started))
+    # Each outcome is stored as it lands, so a stopped run keeps its results.
+    run_for(
+        [sys.executable, "-m", "cosmic_ray.cli", "exec", str(config), str(session)],
+        left,
+        cwd=copy,
+        env=env,
+    )
+    outcomes, survivors, not_run = _outcomes(session)
     return {
         "target": target.name,
         "module": target.module,
         "area": target.area,
         "mutants": sum(o in {"killed", "survived", "incompetent"} for o in outcomes),
+        "not_run": not_run,
         "skipped_in_annotations": skipped,
         "killed": outcomes.count("killed"),
         "survived": outcomes.count("survived"),
@@ -259,28 +309,74 @@ def run_target(target: Target, workdir: Path) -> dict[str, Any]:
     }
 
 
+def _line(result: dict[str, Any]) -> str:
+    """One target's result, for the log."""
+    if "error" in result:
+        return f"{result['target']:<12} FAILED: {result['error']}"
+    rate = result["surviving_percent"]
+    shown = "n/a" if rate is None else f"{rate:.1f}%"
+    return (
+        f"{result['target']:<12} {result['mutants']:>5} mutants  "
+        f"{result['survived']:>4} survived  {shown} surviving  {result['not_run']} not run"
+    )
+
+
+def run_all(
+    targets: list[Target],
+    workdir: Path,
+    jobs: int,
+    seconds: float | None,
+    run: Callable[[Target, Path, float | None], dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Run the targets ``jobs`` at a time. A target whose own run breaks is
+    reported with an ``error`` and does not lose the others."""
+
+    def one(target: Target) -> dict[str, Any]:
+        try:
+            result = run(target, workdir, seconds)
+        except (subprocess.CalledProcessError, OSError) as exc:
+            result = {
+                "target": target.name,
+                "module": target.module,
+                "area": target.area,
+                "error": str(exc),
+                "mutants": 0,
+                "not_run": 0,
+                "killed": 0,
+                "survived": 0,
+                "incompetent": 0,
+                "surviving_percent": None,
+                "survivors": [],
+            }
+        print(_line(result), flush=True)
+        return result
+
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        return list(pool.map(one, targets))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--only", help="comma-separated target names")
     parser.add_argument("--summary", type=Path, default=Path("mutation-summary.json"))
+    parser.add_argument("--jobs", type=int, default=1, help="targets to run at once")
+    parser.add_argument(
+        "--max-minutes", type=float, help="stop on time and report what was tested so far"
+    )
     args = parser.parse_args(argv)
+    if args.jobs < 1:
+        parser.error("--jobs must be 1 or more")
     wanted = {name.strip() for name in args.only.split(",") if name.strip()} if args.only else None
     unknown = sorted((wanted or set()) - {t.name for t in TARGETS})
     if unknown:
         # A typo would otherwise drop that target and still pass the gate.
         parser.error(f"unknown target(s): {', '.join(unknown)}")
     targets = [t for t in TARGETS if wanted is None or t.name in wanted]
-    results = []
-    with tempfile.TemporaryDirectory(prefix="stonks-mutation-") as tmp:
-        for target in targets:
-            result = run_target(target, Path(tmp))
-            results.append(result)
-            rate = result["surviving_percent"]
-            shown = "n/a" if rate is None else f"{rate:.1f}%"
-            print(
-                f"{target.name:<12} {result['mutants']:>5} mutants  "
-                f"{result['survived']:>4} survived  {shown} surviving"
-            )
+    seconds = share_seconds(len(targets), args.jobs, args.max_minutes)
+    # A stopped run can leave one test process behind for a moment, which may
+    # still hold a file in the copy.
+    with tempfile.TemporaryDirectory(prefix="stonks-mutation-", ignore_cleanup_errors=True) as tmp:
+        results = run_all(targets, Path(tmp), args.jobs, seconds, run_target)
     outcomes = [
         outcome
         for r in results
@@ -291,7 +387,8 @@ def main(argv: list[str] | None = None) -> int:
     args.summary.write_text(json.dumps(summary, indent=2))
     shown = "n/a" if total is None else f"{total:.1f}%"
     print(f"total surviving: {shown} (gate {GATE_PERCENT:.0f}%)")
-    return 0 if total is not None and total < GATE_PERCENT else 1
+    broken = any("error" in r for r in results)
+    return 0 if total is not None and total < GATE_PERCENT and not broken else 1
 
 
 if __name__ == "__main__":

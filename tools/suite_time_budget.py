@@ -9,7 +9,7 @@ adds a line to the job summary either way::
     python3 -m tools.suite_time_budget --started "$started" --label "shard 2 of 4"
 
 ``--warn-only`` prints a warning instead of failing. CI uses it while the
-suite is over the budget (18 to 24 min a shard on 4 shards on 2026-12-15),
+suite is over the budget (13 to 28 min a shard on 4 shards on 2026-12-22),
 so the gate reports without blocking every merge. Drop the flag once the
 shards fit.
 
@@ -17,7 +17,7 @@ shards fit.
 measured seconds in ``tools/test_durations.json``, split the way
 ``tools/ci_shards.py`` splits them, times the wall factor below. The
 factor was fitted on 2026-12-06 and now reads low (it projects about 9 min
-a shard where CI measured 18 to 24), so trust the measured shard times.
+a shard where CI measured 13 to 28), so trust the measured shard times.
 
 Standard library only, so CI can run it with ``python3``.
 """

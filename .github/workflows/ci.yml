@@ -288,7 +288,7 @@ jobs:
           if [ "$TESTS" = all ]; then
             mv .coverage "coverage-${{ matrix.shard }}.data"
             # REQ-QUAL-PERF-10: each shard of a full run should stay under
-            # 15 min. It warns for now: the shards take 18 to 24 min, and a
+            # 15 min. It warns for now: the shards take 13 to 28 min, and a
             # failing gate would block every merge. Drop --warn-only once
             # they fit (more shards or faster modules).
             python3 -m tools.suite_time_budget --started "$started" --warn-only \
