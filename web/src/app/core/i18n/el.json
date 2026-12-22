@@ -10310,7 +10310,7 @@
   "Make a watchlist to keep matches": "Φτιάξτε λίστα παρακολούθησης για να κρατάτε αποτελέσματα",
   "Pick {ticker}": "Επιλογή {ticker}",
   "Pick": "Επιλογή",
-  "Nothing fits the starting rules on this date. Widen the asset classes, sectors, exchanges, minimum price or minimum dollar volume, or start from another universe.": "Τίποτα δεν ταιριάζει στους αρχικούς κανόνες αυτήν την ημερομηνία. Διευρύνετε τις κατηγορίες, τους κλάδους, τα χρηματιστήρια, την ελάχιστη τιμή ή τον ελάχιστο όγκο σε δολάρια, ή ξεκινήστε από άλλο σύνολο μετοχών.",
+  "Nothing fits the starting rules on this date. Widen the asset classes, sectors, exchanges, minimum price or minimum dollar volume, or start from another universe.": "Τίποτα δεν ταιριάζει στους αρχικούς κανόνες αυτήν την ημερομηνία. Διευρύνετε τις κατηγορίες, τους κλάδους, τα χρηματιστήρια, την ελάχιστη τιμή ή τον ελάχιστο όγκο σε δολάρια, ή ξεκινήστε από άλλο σύμπαν.",
   "The filter on {metric} removes the most: {removed} of {candidates} candidates on its own. Loosen it first.": "Το φίλτρο στο {metric} αφαιρεί τα περισσότερα: {removed} από {candidates} υποψήφια μόνο του. Χαλαρώστε το πρώτα.",
   "The newest prices here are from {bar}, before the last closed session on {session}. Update prices to see current values.": "Οι πιο πρόσφατες τιμές εδώ είναι από {bar}, πριν από την τελευταία κλειστή συνεδρίαση στις {session}. Ενημερώστε τις τιμές για να δείτε τρέχουσες τιμές.",
   "The newest company figures here are for the period that ended {date}. Newer ones may be missing.": "Τα πιο πρόσφατα οικονομικά στοιχεία εδώ είναι για την περίοδο που έληξε {date}. Μπορεί να λείπουν νεότερα.",
