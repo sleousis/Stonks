@@ -1285,6 +1285,7 @@ At a broker, the preview also carries the broker's own answers (`broker` in the 
 - Manual orders keep that rule on purpose, while strategy orders in paper books fill at the next open. Principle P21 asks a strategy to fill live the way its backtest filled, so its paper record can be compared with its backtest and feed go-live. A manual order has no backtest to match. The person sees the price on the ticket and places the order at it. Manual holdings stay out of every strategy's decisions, attribution and go-live evidence, so this rule never touches a strategy's record.
 - A book that trades real money needs a fresh second factor in the web app, so MCP and API tokens can only preview there. The CLI asks you to type `PLACE LIVE ORDER`.
 - A change cancels the working order and places a new one (`<id>.r1`, `<id>.r2`, ...) through every check again. Only a working manual order can change. Cancel works on any working order of your portfolio.
+- A change first books the fills the broker reports, so the new order is for what is left and never more. When the broker takes a few seconds to confirm the cancel, the change waits up to 5 seconds. If the cancel is still not confirmed, nothing new is sent yet: send the same change again once the old order shows cancelled and it is placed then.
 - Each order is recorded with `origin = manual`, no strategy, who placed it and why, and an `audit_log` row. An order is refused while a tick runs.
 - The tick never trades a manual holding. Strategies decide and size without it, and the snapshot keeps it.
 
@@ -1488,7 +1489,7 @@ fallback_pct = 0.10   # distance as a share of the entry when there is no ATR
 
 ### Intraday risk
 
-These risk rules act only on intraday books, on each event of the intraday engine (roadmap 21.3.2). Engine books use `[production.risk]`, so the rules below apply to them once set. A daily book never sees them. They never drop or shrink a closing order. All are off by default:
+These risk rules act only on intraday books, on each event of the intraday engine (roadmap 21.3.2). Engine books use `[production.risk]`, tightened by the owner's, the portfolio's and each follow's limits as in the daily run, so the rules below apply to them once set. A daily book never sees them. They never drop or shrink a closing order. All are off by default:
 
 | Rule | Setting under `[production.risk.rules.*]` | Effect |
 |------|-------------------------------------------|--------|

@@ -126,7 +126,7 @@ flowchart LR
 
 ## 6. Safety
 
-Built in 21.3.2 and run by the engine process on every bar close (section 13). Every rule is off by default and set under `[production.risk.rules.*]`, where overrides only tighten. Engine books use `[production.risk]`.
+Built in 21.3.2 and run by the engine process on every bar close (section 13). Every rule is off by default and set under `[production.risk.rules.*]`, where overrides only tighten. Engine books use `[production.risk]` tightened by the owner's, the portfolio's and each follow's limits, the same way the daily run builds a portfolio's book.
 
 ```mermaid
 flowchart LR
