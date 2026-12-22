@@ -1,0 +1,11 @@
+kind = "fixed"
+link = "/data"
+audience = "admins"
+
+[title]
+en = "No missing days after a long pause"
+el = "Καμία ημέρα δεν λείπει μετά από μεγάλη παύση"
+
+[body]
+en = "When filling in market data has been stopped for a long time, it now fetches the prices of every weekday it missed. Before, it looked back only ten days, so a longer stop could leave days without prices."
+el = "Όταν η συμπλήρωση δεδομένων αγοράς έχει σταματήσει για πολύ καιρό, φέρνει πλέον τις τιμές κάθε εργάσιμης ημέρας που έχασε. Πριν, κοίταζε μόνο δέκα ημέρες πίσω, οπότε μια μεγαλύτερη διακοπή μπορούσε να αφήσει ημέρες χωρίς τιμές."

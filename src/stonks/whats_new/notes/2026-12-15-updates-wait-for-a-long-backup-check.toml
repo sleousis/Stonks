@@ -1,0 +1,11 @@
+kind = "fixed"
+link = "/health"
+audience = "admins"
+
+[title]
+en = "Updates wait for a long backup check"
+el = "Οι ενημερώσεις περιμένουν έναν μεγάλο έλεγχο αντιγράφου"
+
+[body]
+en = "An update no longer gives up when checking the backup made before it takes a long time. Stonks now waits up to six hours for that check before it carries on."
+el = "Μια ενημέρωση δεν εγκαταλείπει πλέον όταν ο έλεγχος του αντιγράφου ασφαλείας που έγινε πριν από αυτήν αργεί. Το Stonks περιμένει πλέον έως έξι ώρες για αυτόν τον έλεγχο πριν συνεχίσει."
