@@ -1,6 +1,11 @@
+import type { DividendEvent, EarningsEvent, EconomicEvent } from '../../api/models';
+import { activeFormat, browserFormat } from '../../core/format/format';
 import {
+  agendaDayLabel,
   dividendItem,
   earningsItem,
+  economicItem,
+  reportTiming,
   groupByDay,
   relativeDay,
   filingItemsLabel,
@@ -172,5 +177,51 @@ describe('filingItemsLabel', () => {
     expect(relativeDay('2026-10-13', '2026-10-12')).toBe('Tomorrow');
     expect(relativeDay('2026-10-11', '2026-10-12')).toBe('Yesterday');
     expect(relativeDay('2026-10-20', '2026-10-12')).toBeNull();
+  });
+});
+
+describe('time zones on the calendar (REQ-UNIV-CAL-19)', () => {
+  afterEach(() => activeFormat.set(browserFormat()));
+  const zone = (timeZone: string) =>
+    activeFormat.set({ locale: 'en-GB', timeZone, dateStyle: 'iso' });
+  const report: EarningsEvent = {
+    ticker: 'AAPL.US',
+    name: 'Apple',
+    period_end: '2026-09-30',
+    report_date: '2026-10-29',
+    before_after_market: 'after',
+    session_edge_at: '2026-10-29T20:00:00Z',
+    exchange_time_zone: 'America/New_York',
+  } as EarningsEvent;
+
+  it('shows the own time of a report with the exchange time next to it', () => {
+    zone('Europe/Berlin');
+    expect(reportTiming(report)).toBe('After the close, 21:00 (Exchange time: 16:00 New York)');
+    expect(earningsItem(report).meta).toContain('21:00 (Exchange time: 16:00 New York)');
+    expect(reportTiming({ ...report, session_edge_at: null })).toBe('After the close');
+  });
+
+  it('never moves an all-day date, whatever the zone', () => {
+    const dividend = { ticker: 'KO.US', ex_date: '2026-10-29', amount: 0.5 } as DividendEvent;
+    for (const tz of ['Pacific/Kiritimati', 'Pacific/Pago_Pago', 'Europe/Berlin', 'UTC']) {
+      zone(tz);
+      expect(earningsItem(report).day).toBe('2026-10-29');
+      expect(dividendItem(dividend).day).toBe('2026-10-29');
+      expect(agendaDayLabel('2026-10-29')).toContain('29');
+    }
+  });
+
+  it('puts a release on the day it falls on for the person', () => {
+    const release = {
+      country: 'US',
+      event_time: '2026-10-29T18:00:00Z',
+      event_type: 'Fed Interest Rate Decision',
+      comparison: 'none',
+      importance: 'high',
+    } as EconomicEvent;
+    zone('Europe/Berlin');
+    expect(economicItem(release)).toMatchObject({ day: '2026-10-29', when: '19:00' });
+    zone('Asia/Tokyo');
+    expect(economicItem(release)).toMatchObject({ day: '2026-10-30', when: '03:00' });
   });
 });

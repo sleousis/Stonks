@@ -1,0 +1,10 @@
+kind = "new"
+link = "/options"
+
+[title]
+en = "What your shares could earn with options"
+el = "Τι θα μπορούσαν να φέρουν οι μετοχές σας με δικαιώματα"
+
+[body]
+en = "Some people sell others the right to buy their shares later at a set price, and are paid for it. The Options page now estimates what that could pay for the shares you own. It is for learning and sells nothing, and an admin has to add the option prices first."
+el = "Κάποιοι πουλούν σε άλλους το δικαίωμα να αγοράσουν αργότερα τις μετοχές τους σε ορισμένη τιμή και πληρώνονται γι' αυτό. Η σελίδα Δικαιώματα εκτιμά πλέον πόσα θα έφερνε αυτό για τις μετοχές που έχετε. Είναι για εκμάθηση και δεν πουλά τίποτα, και πρέπει πρώτα ένας διαχειριστής να προσθέσει τις τιμές."

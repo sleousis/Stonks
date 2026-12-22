@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 from datetime import date, datetime, time
-from typing import Any, Self
+from typing import Any, Literal, Self
 
 import pandas as pd
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -36,7 +36,8 @@ from stonks.factors.registry import (
 )
 from stonks.factors.settings import make_panel_cache
 from stonks.factors.tearsheet import FactorTearSheet, TearSheetOptions, factor_tearsheet
-from stonks.lab.research_trials import record_factor_tearsheet
+from stonks.lab.rank_test import RankTestOptions, RankTestResult, rank_test
+from stonks.lab.research_trials import record_factor_tearsheet, record_rank_test
 from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
 
@@ -203,6 +204,32 @@ class FactorBenchRequest(_UniverseMixin):
     q: float = Field(default=0.1, gt=0.0, lt=1.0)
     min_names: int = Field(default=5, ge=2, le=1000)
     #: Count every factor as a trial in the ledger (P2). Off only for a dry look.
+    record: bool = True
+
+    @model_validator(mode="after")
+    def _window(self) -> Self:
+        if self.start >= self.end:
+            raise ValueError("start must be before end")
+        return self
+
+
+class RankTestRequest(_UniverseMixin):
+    """A rank test (REQ-LEAD-RANK-7): the factor's names in buckets on each
+    decision bar, each bucket a book with the backtest's costs."""
+
+    factor: str = Field(min_length=1, max_length=2000)
+    start: date
+    end: date
+    interval: str = "1d"
+    n_buckets: Literal[5, 10, 20] = 10
+    #: Decide every this many bars (21 is about a month of trading days).
+    every_bars: int = Field(default=21, ge=1, le=MAX_HORIZON_BARS)
+    min_names: int = Field(default=5, ge=2, le=1000)
+    #: A ticker, ``EW`` (equal-weight buy and hold), ``auto`` or ``none``.
+    benchmark: str = Field(default="auto", min_length=1, max_length=64)
+    #: Starting money of each book: flat fees and impact depend on it.
+    cash: float = Field(default=1_000_000.0, ge=1_000.0, le=1e10)
+    #: Count the test as a trial in the ledger (P2). Off only for a dry look.
     record: bool = True
 
     @model_validator(mode="after")
@@ -506,6 +533,87 @@ class FactorService:
     def _handle_tearsheet(self, params: dict[str, Any], ctx: JobContext) -> FactorTearSheetView:
         return self.run_tearsheet(FactorTearSheetRequest.model_validate(params), job_id=ctx.job_id)
 
+    # ---- rank tests ----------------------------------------------------------------
+
+    def rank_test(self, request: RankTestRequest, *, job_id: str | None = None) -> RankTestResult:
+        """The rank test of ``request.factor`` with ``[backtest.costs]``
+        (:mod:`stonks.lab.rank_test`), counted as a trial unless
+        ``record`` is off."""
+        from stonks.backtest.benchmark import benchmark_curve
+        from stonks.lab.vectorized import decision_rows, market_panel
+
+        factor = _resolve(request.factor)
+        interval = _interval(request.interval)
+        cost_model = self._ctx.settings.backtest.costs.build()
+        options = RankTestOptions(
+            n_buckets=request.n_buckets, min_names=request.min_names, cash=request.cash
+        )
+        with self._ctx.lake() as lake:
+            with step("panel", "Finding the names", weight=1):
+                panel_request = self._panel_request(lake, request, interval)
+            with step("bars", "Reading prices", weight=3):
+                panel = market_panel(
+                    lake,
+                    panel_request.universe,
+                    request.start,
+                    request.end,
+                    interval=interval,
+                    cost_model=cost_model,
+                )
+            rows = decision_rows(panel.closes.index, request.every_bars)
+            with step("scores", "Scoring the names", weight=3, detail=request.factor):
+                scores = FactorEngine(lake, self.cache).panel(factor, panel_request, dates=rows)
+            bench = None
+            curve = None
+            if len(panel.closes.index):
+                curve = benchmark_curve(
+                    lake,
+                    request.benchmark,
+                    [d.date() for d in panel.closes.index],
+                    universe=panel_request.universe,
+                    interval=interval,
+                )
+            if curve is not None:
+                bench = pd.Series(curve.values, index=panel.closes.index)
+        with step("simulate", "Simulating the buckets", weight=3):
+            result = rank_test(
+                scores.reindex(index=rows, columns=list(panel_request.universe)),
+                panel,
+                options=options,
+                cost_model=cost_model,
+                direction=factor.direction,
+                benchmark=bench,
+                benchmark_name=curve.name if curve is not None else None,
+            )
+        if request.record:
+            self._record_rank_test(factor, request, result, len(panel_request.universe), job_id)
+        return result
+
+    def _record_rank_test(
+        self,
+        factor: Factor,
+        request: RankTestRequest,
+        result: RankTestResult,
+        n_tickers: int,
+        job_id: str | None,
+    ) -> None:
+        """A failed ledger write is logged; the result still returns."""
+        try:
+            with self._ctx.state() as state:
+                state.migrate()  # idempotent: a fresh install may not have the ledger yet
+                ledger = TrialLedger(state, self._ctx.settings.registry.artifacts_dir)
+                record_rank_test(
+                    ledger,
+                    factor.to_dict(),
+                    result.to_dict(),
+                    universe_id=request.universe_id,
+                    n_tickers=n_tickers,
+                    every_bars=request.every_bars,
+                    job_id=job_id,
+                )
+        except Exception as exc:
+            _log.warning("factor.rank_test_trial_failed", error=str(exc), job_id=job_id)
+
     # ---- the factor bench ----------------------------------------------------------
 
     def bench(self, request: FactorBenchRequest) -> BenchResult:
@@ -578,7 +686,10 @@ class FactorService:
     def _panel_request(
         self,
         lake: Any,
-        request: FactorTearSheetRequest | FactorDatasetRequest | FactorBenchRequest,
+        request: FactorTearSheetRequest
+        | FactorDatasetRequest
+        | FactorBenchRequest
+        | RankTestRequest,
         interval: Interval,
     ) -> PanelRequest:
         if request.universe is not None:

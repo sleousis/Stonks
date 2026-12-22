@@ -8,6 +8,7 @@
 # - Exit code 0 is a deliberate stop: the loop ends.
 # - control\hold present (the deployer is swapping): wait, at most 30 min.
 # - control\stop present (failed-down): wait without a limit.
+# - retired-native next to the data folder (moved to Compose): wait.
 # - control\launcher.json tells the deployer what the launcher is doing.
 # Secrets are read from the env file into this process only, never printed.
 # The keys come from bin\app-env.json "env_keys" (empty: every key in the
@@ -45,6 +46,17 @@ function Write-Launcher([string]$Phase, [string]$Sha, [int]$Count, $Code) {
 }
 
 function Limit-Log([string]$Log) {
+    # No line older than 90 days either (REQ-QUAL-PRIV-5). The first dated
+    # line says when the file was started, else the file itself.
+    foreach ($file in @($Log, "$Log.1")) {
+        if (-not (Test-Path $file)) { continue }
+        $day = (Get-Item -LiteralPath $file).CreationTimeUtc.ToString('yyyy-MM-dd')
+        foreach ($line in (Get-Content -LiteralPath $file -TotalCount 200)) {
+            if ($line -match '"timestamp": ?"(\d{4}-\d{2}-\d{2})') { $day = $Matches[1]; break }
+        }
+        $limit = (Get-Date).ToUniversalTime().AddDays(-90).ToString('yyyy-MM-dd')
+        if ([string]::CompareOrdinal($day, $limit) -lt 0) { Remove-Item -Force -LiteralPath $file }
+    }
     if ((Test-Path $Log) -and ((Get-Item $Log).Length -gt $maxLogBytes)) {
         Move-Item -Force -Path $Log -Destination "$Log.1"
     }
@@ -104,6 +116,15 @@ while ($true) {
         continue
     }
     $sha = [string]$current.sha
+    # The data moved to Docker Compose (docs/runbooks/pc-compose-cutover.md):
+    # a second app on the old copy would run every job twice. Wait until the
+    # marker next to the data folder is gone.
+    $dataDir = [string]$appEnv.env.STONKS_DATA_DIR
+    if ($dataDir -and (Test-Path (Join-Path (Split-Path -Parent $dataDir) 'control\retired-native'))) {
+        Write-Launcher 'waiting_stop' $sha $count $null
+        Start-Sleep -Seconds 15
+        continue
+    }
     $log = [string]$appEnv.log
     $consoleLog = "$log.console"
     Limit-Log $consoleLog

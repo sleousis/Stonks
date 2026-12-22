@@ -1,0 +1,10 @@
+kind = "better"
+link = "/ops/halts"
+
+[title]
+en = "Stop trading keeps trying to reach your broker"
+el = "Η Διακοπή συναλλαγών επιμένει μέχρι να βρει τον χρηματιστή"
+
+[body]
+en = "Stop trading also cancels your open orders at the broker. If the broker can't be reached, new orders are still blocked at once, and Stonks tries the cancelling again every few minutes. A large order that goes out in parts stops too, and you see how much was left."
+el = "Η Διακοπή συναλλαγών ακυρώνει και τις ανοιχτές εντολές σας στον χρηματιστή. Αν ο χρηματιστής δεν απαντά, οι νέες εντολές μπλοκάρονται έτσι κι αλλιώς αμέσως, και το Stonks δοκιμάζει ξανά την ακύρωση κάθε λίγα λεπτά. Σταματά και μια μεγάλη εντολή που στέλνεται σε μέρη, και βλέπετε πόσο έμεινε."

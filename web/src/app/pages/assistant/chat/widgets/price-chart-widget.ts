@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 
 import type { Widget } from '../../../../api/assistant-events';
-import { formatNumber } from '../../../../core/format/format';
+import { formatPrice } from '../../../../core/format/format';
 import { TimeSeriesChart } from '../../../../shared/chart/time-series-chart';
 import { MdTable } from '../../../../shared/markdown/md-table';
 import { escapeHtml } from '../../../../shared/markdown/sanitize';
@@ -103,7 +103,8 @@ export class PriceChartWidget {
         label: d.ticker,
         kind: 'line' as const,
         color: 'primary' as const,
-        format: 'number' as const,
+        format: 'money' as const,
+        currency: d.currency,
         points: d.points.map((p) => ({ time: isoDay(p.t), value: p.close })),
       },
     ];
@@ -111,7 +112,7 @@ export class PriceChartWidget {
   protected readonly rows = computed(() =>
     (this.data()?.points ?? []).map((p) => {
       const day = isoDay(p.t);
-      const v = formatNumber(p.close);
+      const v = formatPrice(p.close, this.data()?.currency);
       return [
         { html: escapeHtml(day), text: day },
         { html: escapeHtml(v), text: v },
@@ -124,7 +125,7 @@ export class PriceChartWidget {
       return d ? t('{ticker}, no prices', { ticker: d.ticker }) : t('Price chart');
     const first = isoDay(d.points[0].t);
     const lastPoint = d.points[d.points.length - 1];
-    const lastValue = `${formatNumber(lastPoint.close)}${d.currency ? ` ${d.currency}` : ''}`;
+    const lastValue = formatPrice(lastPoint.close, d.currency);
     return chartName(d.ticker, d.interval, first, isoDay(lastPoint.t), lastValue);
   });
 }

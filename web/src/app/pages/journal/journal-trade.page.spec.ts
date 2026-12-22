@@ -5,6 +5,8 @@ import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
+import { moneyHidden } from '../../core/format/format';
+import { ToastService } from '../../core/notify/toast.service';
 import { nextRequest, tick } from '../../../testing/http';
 import { JournalTradePage } from './journal-trade.page';
 import { detail, leg } from './journal.fixtures';
@@ -277,10 +279,45 @@ describe('JournalTradePage', () => {
     expect((window as unknown as { __xss?: number }).__xss).toBeUndefined();
   });
 
+  it('offers labels to pick from, and keeps Save in a bar of its own (REQ-BOOKS-PERF-2)', async () => {
+    create(true);
+    await load(detail({ tags: [] }));
+    const pill = (name: string) =>
+      [...el.querySelectorAll<HTMLButtonElement>('app-label-picks button')].find(
+        (b) => b.textContent?.trim() === name,
+      )!;
+    pill('earnings').click();
+    // No mistakes used yet: a few common ones to start from.
+    pill('late entry').click();
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLInputElement>('#tags')!.value).toBe('earnings');
+    expect(el.querySelector<HTMLInputElement>('#mistakes')!.value).toBe('late entry');
+    const save = el.querySelector('.save-bar button[type=submit]')!;
+    expect(save.textContent).toContain('Save review');
+    // Pressing it keeps the field's focus, or the bar moves away before the tap lands.
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    save.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+  });
+
+  it('masks amounts in a review while money is hidden (REQ-BOOKS-X-10)', async () => {
+    moneyHidden.set(true);
+    try {
+      create(false);
+      await load(detail({ review: 'lost $1,250.00 on a 2R idea' }));
+      expect(el.textContent).not.toContain('1,250');
+      expect(el.textContent).toContain('on a 2R idea');
+    } finally {
+      moneyHidden.set(false);
+    }
+  });
+
   it('reads only without portfolio.manage', async () => {
     create(false);
-    await load();
+    await load(detail({ review: 'held to plan' }));
     expect(el.querySelector('form.review')).toBeNull();
+    expect(el.querySelector('.review-panel')!.textContent).toContain('held to plan');
+    expect(el.querySelector('.review-panel')!.textContent).toContain('Followed the plan');
     expect(el.querySelector('app-permission-note')).not.toBeNull();
   });
 
@@ -299,5 +336,41 @@ describe('JournalTradePage', () => {
     expect(el.textContent).toContain('This trade is not in your journal');
     expect(el.querySelector('app-error-state')).toBeNull();
     expect(el.querySelector('app-empty-state a')?.getAttribute('href')).toBe('/journal');
+  });
+
+  it('keeps the typed review and says why a save failed (REQ-BOOKS-ST-5)', async () => {
+    create(true);
+    expect(el.querySelector('app-loading-state')).not.toBeNull();
+    await load();
+    const mistakes = el.querySelector<HTMLInputElement>('#mistakes')!;
+    mistakes.value = 'late entry';
+    mistakes.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const submit = () =>
+      el.querySelector<HTMLFormElement>('form.review')!.dispatchEvent(new Event('submit'));
+    submit();
+    (await nextRequest(controller, '/api/journal/trades/7/review', 'PUT')).flush(
+      { title: 'x', status: 422, detail: 'A label is at most 40 letters.' },
+      { status: 422, statusText: 'Unprocessable' },
+    );
+    await settle();
+    expect(el.querySelector('form.review [role=alert]')?.textContent).toBe(
+      'A label is at most 40 letters. Check the form and try again.',
+    );
+    expect(el.querySelector<HTMLInputElement>('#mistakes')!.value).toBe('late entry');
+    expect(TestBed.inject(ToastService).toasts()).toEqual([]);
+
+    // REQ-BOOKS-ST-4: a save that works reads the trade and the labels again.
+    submit();
+    (await nextRequest(controller, '/api/journal/trades/7/review', 'PUT')).flush({});
+    (await nextRequest(controller, '/api/journal/trades/7')).flush(
+      detail({ mistakes: ['late entry'] }),
+    );
+    (await nextRequest(controller, '/api/journal/labels')).flush({
+      tags: ['earnings'],
+      mistakes: ['late entry'],
+    });
+    await settle();
+    expect(el.querySelector('form.review [role=alert]')).toBeNull();
   });
 });

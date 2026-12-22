@@ -3,12 +3,29 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
 import { tick } from '../../../testing/http';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { HaltStateService } from '../../core/halts/halt-state.service';
+import type { HaltView } from '../../api/models';
+import { book } from '../../../testing/portfolio-fixtures';
 import { OrdersPage } from './orders.page';
 import routes, { approvalsTab } from './orders.routes';
 
 @Component({ template: '' })
 class Blank {}
+
+const HALT = {
+  id: 1,
+  kind: 'kill',
+  scope: 'portfolio',
+  portfolio_id: 'pf_1',
+  user_id: null,
+  halt: 'all',
+  active: true,
+  reason: 'Odd fills.',
+  tripped_by: 'user:usr_1',
+  tripped_at: '2026-12-11T15:39:00Z',
+} as HaltView;
 
 describe('OrdersPage', () => {
   beforeEach(() => {
@@ -16,7 +33,12 @@ describe('OrdersPage', () => {
       providers: [
         {
           provide: PortfolioContextService,
-          useValue: { state: () => 'ready', noBook: () => false },
+          useValue: {
+            state: () => 'ready',
+            noBook: () => false,
+            current: () => book({ id: 'pf_1', name: 'Main book' }),
+            options: () => [book({ id: 'pf_1', name: 'Main book' })],
+          },
         },
         provideRouter([
           {
@@ -123,5 +145,19 @@ describe('OrdersPage', () => {
     const current = el.querySelector('nav.tabs a[aria-current="page"]');
     expect(current?.textContent?.trim()).toBe('Approvals');
     expect(el.querySelector('h1')?.textContent).toContain('Orders');
+  });
+
+  it('shows the halt at the top of each view that can act on the portfolio (REQ-UX-STATE-4)', async () => {
+    TestBed.inject(HaltStateService).add(HALT);
+    const harness = await RouterTestingHarness.create();
+    for (const url of ['/orders/new', '/orders/fills', '/orders/ticks']) {
+      await harness.navigateByUrl(url);
+      const note = harness.routeNativeElement?.querySelector('app-halt-note');
+      expect(note?.textContent, url).toContain('Trading is stopped for Main book.');
+      expect(note?.textContent, url).toContain('Reason: Odd fills.');
+    }
+    // Approvals says it beside each run, which may sit in another portfolio.
+    await harness.navigateByUrl('/orders/approvals');
+    expect(harness.routeNativeElement?.querySelector('app-halt-note')).toBeNull();
   });
 });

@@ -167,6 +167,7 @@ export const TOTALS: InsightsTotalsView = {
   portfolios: 4,
   owners: 3,
   currency: 'EUR',
+  fx_date: '2026-09-24',
   paper: { portfolios: 3, cash: 20_000, total_value: 150_000 },
   live: { portfolios: 1, cash: 30_000, total_value: 250_000 },
   asset_class: [

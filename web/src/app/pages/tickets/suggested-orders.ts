@@ -17,7 +17,15 @@ import { OrderDraftsService } from '../../api/order-drafts.service';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService, type TicketLine } from '../../core/confirm/confirm.service';
-import { formatAgo, formatDateTime, formatMoney, formatNumber } from '../../core/format/format';
+import {
+  formatAgo,
+  formatDateTime,
+  formatMoney,
+  formatPrice,
+  formatQuantity,
+  formatTime,
+} from '../../core/format/format';
+import { haltBlockedText } from '../../core/halts/halt-view';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -97,27 +105,24 @@ export function draftOrigin(d: OrderDraftView): DraftOrigin {
   };
 }
 
-/** "14:02" in the person's zone. */
-function hhmm(iso: string, timeZone = 'Europe/Berlin'): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone,
-  }).format(Date.parse(iso));
-}
-
 /** C-ORD-18 when the quote is known, else the plain source line. */
-export function assistantSourceLine(d: OrderDraftView, timeZone?: string): string {
+export function assistantSourceLine(d: OrderDraftView): string {
   const o = draftOrigin(d);
   if (d.source !== 'assistant' || !o.quote) return draftSourceLine(d.source);
   const quote = o.quote.length > 140 ? `${o.quote.slice(0, 139)}…` : o.quote;
   const at = o.at ?? d.created_at;
   return t('Suggested by the assistant from your message at {time}: "{quote}"', {
-    time: hhmm(at, timeZone),
+    time: formatTime(at),
     quote,
   });
 }
+
+/** The corporate actions that void a suggestion (CHAT-MKT-4), in words. */
+const VOIDED_BY: Record<string, string> = {
+  split: msg('a stock split'),
+  ex_dividend: msg('an ex-dividend date'),
+  ticker_change: msg('a ticker change'),
+};
 
 /**
  * The refusals special to a suggestion: the price moved since it was
@@ -137,11 +142,39 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
     };
   }
   if (err.code === 'draft_voided') {
-    const why =
-      typeof err.problem['voided_reason'] === 'string'
-        ? err.problem['voided_reason']
-        : t('a corporate action');
+    const raw = err.problem['voided_reason'];
+    const why = typeof raw === 'string' ? t(VOIDED_BY[raw] ?? raw) : t('a corporate action');
     return { text: t('Voided: {why} since this was suggested.', { why }), recheck: false };
+  }
+  if (err.code === 'session_closed') {
+    return {
+      text: t('A market close passed since this was suggested. Check the price again.'),
+      recheck: true,
+    };
+  }
+  if (err.code === 'instrument_halted') {
+    return {
+      text: t('Trading in this instrument is halted. Approve it when trading resumes.'),
+      recheck: false,
+    };
+  }
+  if (err.code === 'tick_running') {
+    return {
+      text: t("Waiting for today's trading run to finish. Approve it when the run ends."),
+      recheck: false,
+    };
+  }
+  if (err.code === 'window_closed') {
+    const at = err.problem['opens_at'];
+    return {
+      text:
+        typeof at === 'string'
+          ? t('The submit window opens {when}. The suggestion waits until then.', {
+              when: formatDateTime(at),
+            })
+          : t('The submit window is closed. The suggestion waits until it opens.'),
+      recheck: false,
+    };
   }
   return null;
 }
@@ -219,7 +252,7 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
               <span class="muted">
                 {{ ago(d.created_at) }}.
                 @if (d.status === 'pending' && d.held_by_halt) {
-                  {{ 'Held while trading is stopped. It comes back when you resume.' | t }}
+                  {{ heldText(d) }}
                 } @else if (d.status === 'pending') {
                   {{ 'Expires {when}.' | t: { when: when(d.expires_at) } }}
                 } @else if (d.decision_note) {
@@ -360,6 +393,13 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
 export class SuggestedOrders {
   private readonly api = inject(OrderDraftsService);
   private readonly ctx = inject(PortfolioContextService);
+
+  /** Why Approve is off, in the words every blocked action uses (REQ-UX-STATE-4). */
+  protected heldText(d: OrderDraftView): string {
+    const name = this.ctx.options().find((p) => p.id === d.portfolio_id)?.name;
+    const stopped = haltBlockedText({ halt: 'all' }, name ?? t('this portfolio'));
+    return `${stopped} ${t('It comes back when you resume.')}`;
+  }
   private readonly session = inject(SessionService);
   private readonly stepUp = inject(StepUpService);
   private readonly confirm = inject(ConfirmService);
@@ -377,7 +417,7 @@ export class SuggestedOrders {
   protected readonly canApprove = computed(() => this.session.can('orders.approve'));
   protected readonly canReject = computed(() => this.session.can('portfolio.trade'));
 
-  protected readonly num = (v: number) => formatNumber(v);
+  protected readonly num = formatQuantity;
 
   /** The tax preview of a draft, asked before you approve it (roadmap 23.5). */
   protected taxOf(d: OrderDraftView): TaxQuestion {
@@ -412,22 +452,18 @@ export class SuggestedOrders {
     return this.ctx.options().find((p) => p.id === d.portfolio_id)?.name ?? t('Your portfolio');
   }
 
-  private currency(d: OrderDraftView): string {
-    return this.ctx.options().find((p) => p.id === d.portfolio_id)?.base_currency ?? 'USD';
-  }
-
   protected lines(d: OrderDraftView): TicketLine[] {
-    const currency = this.currency(d);
+    const { currency } = d;
     return [
       { label: t('Portfolio'), value: this.portfolioName(d) },
       {
         label: t('Type'),
         value:
           d.order_type === 'limit'
-            ? t('Limit at {price}', { price: formatMoney(d.limit_price, { currency }) })
+            ? t('Limit at {price}', { price: formatPrice(d.limit_price, currency) })
             : t('Market'),
       },
-      { label: t('Last close'), value: formatMoney(d.reference_price, { currency }) },
+      { label: t('Last close'), value: formatPrice(d.reference_price, currency) },
       { label: t('About'), value: formatMoney(d.notional, { currency }) },
       costsLine(d.estimated_costs?.total ?? null, currency),
     ];
@@ -452,9 +488,12 @@ export class SuggestedOrders {
     const confirmed = await this.confirm.confirm({
       title:
         d.side === 'buy'
-          ? t('Buy {quantity} {ticker}?', { quantity: formatNumber(d.quantity), ticker: d.ticker })
+          ? t('Buy {quantity} {ticker}?', {
+              quantity: formatQuantity(d.quantity),
+              ticker: d.ticker,
+            })
           : t('Sell {quantity} {ticker}?', {
-              quantity: formatNumber(d.quantity),
+              quantity: formatQuantity(d.quantity),
               ticker: d.ticker,
             }),
       message: live
@@ -468,7 +507,7 @@ export class SuggestedOrders {
       ticket: {
         side: d.side,
         live,
-        lines: [{ label: t('Quantity'), value: formatNumber(d.quantity) }, ...this.lines(d)],
+        lines: [{ label: t('Quantity'), value: formatQuantity(d.quantity) }, ...this.lines(d)],
       },
     });
     if (!confirmed) return;
@@ -488,11 +527,11 @@ export class SuggestedOrders {
         order.status === 'filled'
           ? t('Placed and filled: {side} {quantity} {ticker}.', {
               side: order.side,
-              quantity: formatNumber(order.quantity),
+              quantity: formatQuantity(order.quantity),
               ticker: order.ticker,
             })
           : t('Placed the order for {quantity} {ticker}.', {
-              quantity: formatNumber(order.quantity),
+              quantity: formatQuantity(order.quantity),
               ticker: order.ticker,
             }),
       );

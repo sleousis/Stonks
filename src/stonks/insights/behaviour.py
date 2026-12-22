@@ -23,6 +23,7 @@ The report:
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -287,9 +288,14 @@ def behaviour_report(
 
     window = timedelta(hours=cfg.revenge_hours)
     losing_exits = sorted(t.exit_at for t in trips if t.pnl < -_EPS)
-    revenge = [
-        t for t in trips if any(timedelta(0) <= t.entry_at - at <= window for at in losing_exits)
-    ]
+
+    def after_a_loss(at: datetime) -> bool:
+        """A losing exit at most ``window`` before ``at``: the latest one up
+        to ``at`` decides, so thousands of trades stay quick."""
+        i = bisect_right(losing_exits, at)
+        return i > 0 and at - losing_exits[i - 1] <= window
+
+    revenge = [t for t in trips if after_a_loss(t.entry_at)]
 
     versus: tuple[Bucket, ...] = ()
     cost: float | None = None

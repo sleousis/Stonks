@@ -21,6 +21,9 @@ from tests.integration.app.conftest import AUTH
 #: for a busy test machine.
 WAIT_SECONDS = 0.3
 BOUND_SECONDS = 3.0
+#: The wait for the read that works. A busy test machine can take longer
+#: than ``WAIT_SECONDS`` over it, and "busy" would then be the right answer.
+HEALTHY_WAIT_SECONDS = 30.0
 
 #: ``operationId`` to its URL and the read under it that stalls.
 ROUTES: dict[str, tuple[str, str]] = {
@@ -69,7 +72,7 @@ def test_the_shipped_wait_is_three_seconds():
 
 @pytest.mark.parametrize("operation", sorted(ROUTES))
 def test_a_stalled_source_gets_busy_then_the_last_known_answer(
-    client, faults, monkeypatch, operation
+    client, settings, faults, monkeypatch, operation
 ):
     url, read = ROUTES[operation]
     paths = client.app.openapi()["paths"]
@@ -90,7 +93,9 @@ def test_a_stalled_source_gets_busy_then_the_last_known_answer(
     assert int(nothing_yet.headers["Retry-After"]) > 0
     assert slow_reads.wait_idle(30)
 
+    settings.api.slow_read_wait_seconds = HEALTHY_WAIT_SECONDS
     fresh = client.get(url, headers=AUTH)
+    settings.api.slow_read_wait_seconds = WAIT_SECONDS
     assert fresh.status_code == 200, fresh.text
     assert AGE_HEADER not in fresh.headers
 

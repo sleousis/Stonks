@@ -200,29 +200,38 @@ export function registerShellCommands(): void {
           msg('Dry run finished'),
         );
       else if (jobBroke(last?.status))
-        toasts.error(last?.error ?? msg('The dry run failed.'), msg('Dry run failed'));
+        toasts.error(
+          last?.error ??
+            msg('The dry run failed. Try again. If it keeps happening, tell your admin.'),
+          msg('Dry run failed'),
+        );
     } catch {
       // The error interceptor already showed the API's message.
     }
   }
 
   async function backUpNow(): Promise<void> {
-    const ok = await confirm.confirm({
+    const reason = await confirm.confirmWithReason({
       title: msg('Back up now?'),
       message: msg(
         'Stonks copies the lake, the state and the artifacts to a new backup, checks it and prunes old ones. Trading carries on.',
       ),
       confirmLabel: msg('Back up now'),
+      reason: { hint: msg('Kept in the audit log.') },
     });
-    if (!ok) return;
+    if (reason === null) return;
     try {
-      const job = await operations.startBackup();
+      const job = await operations.startBackup(reason);
       toasts.info(msg('See it on the Schedule page when it is done.'), msg('Backup started'));
       const last = await jobs.track(job.id, destroyRef).finished;
       if (last?.status === 'succeeded')
         toasts.success(msg('The backup is checked and on disk.'), msg('Backup done'));
       else if (jobBroke(last?.status))
-        toasts.error(last?.error ?? msg('The backup failed.'), msg('Backup failed'));
+        toasts.error(
+          last?.error ??
+            msg('The backup failed. Try again. If it keeps happening, tell your admin.'),
+          msg('Backup failed'),
+        );
     } catch {
       // The error interceptor already showed the API's message.
     }

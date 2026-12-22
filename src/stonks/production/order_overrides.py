@@ -22,6 +22,8 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from stonks.accounts.audit import AuditLog
+from stonks.accounts.timezones import owner_zone_name
+from stonks.core.zones import clock_text
 from stonks.store.state import SqliteState
 
 __all__ = [
@@ -200,7 +202,8 @@ def usable_override(
     if found.used_at is not None:
         raise OverrideRefused(f"override {override_id} was already used")
     if now >= found.expires_at:
-        raise OverrideRefused(f"override {override_id} expired at {found.expires_at:%H:%M} UTC")
+        at = clock_text(found.expires_at, owner_zone_name(state, portfolio_id))
+        raise OverrideRefused(f"override {override_id} expired at {at}")
     if (found.ticker, found.side) != (ticker.upper(), side):
         raise OverrideRefused(
             f"override {override_id} is for a {found.side} of {found.ticker}, not this order"

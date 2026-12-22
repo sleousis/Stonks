@@ -24,7 +24,9 @@ from stonks.app.pagination import Page
 from stonks.app.serialize import UtcDatetime, finite
 from stonks.core.interval import Interval
 from stonks.core.timeutil import day_end, day_start
+from stonks.fx.units import quote_units
 from stonks.logging import get_logger
+from stonks.scheduling.calendar import exchange_zone
 from stonks.store.bars import bars_relation
 from stonks.store.listings import listed_on
 
@@ -104,6 +106,9 @@ class BarSeries(BaseModel):
     truncated: bool
     #: ISO 4217 code the prices are in, from the instrument; null when unknown.
     currency: str | None = None
+    #: The exchange's own time zone (``America/New_York``), so an intraday
+    #: bar's time can show there too; null when no calendar knows it.
+    exchange_time_zone: str | None = None
     adjusted: bool = Field(
         default=False,
         description="True: open, high, low and close are split- and dividend-adjusted "
@@ -265,7 +270,7 @@ class MarketDataService:
                 """,
                 [ticker, iv.code, lo, hi, limit + 1],
             )
-            currency = _instrument_currency(lake, ticker)
+            currency, asset_class = _instrument_facts(lake, ticker)
         truncated = len(df) > limit
         bars = _bar_views(df.head(limit).iloc[::-1], adjusted=adjusted)
         return BarSeries(
@@ -274,6 +279,7 @@ class MarketDataService:
             bars=bars,
             truncated=truncated,
             currency=currency,
+            exchange_time_zone=exchange_zone(ticker, asset_class),
             adjusted=adjusted,
         )
 
@@ -541,13 +547,10 @@ def _last_price_day(lake: Any) -> date | None:
     return date.fromisoformat(str(day.date()))
 
 
-def _instrument_currency(lake: Any, ticker: str) -> str | None:
-    """The instrument's currency, upper case; None when the lake does not say."""
+def _instrument_facts(lake: Any, ticker: str) -> tuple[str | None, str | None]:
+    """The unit the instrument's prices are in and its asset class; None for
+    each the lake does not say."""
     try:
-        df = lake.sql(
-            "SELECT currency FROM instruments WHERE id = ? AND currency IS NOT NULL LIMIT 1",
-            [ticker],
-        )
+        return quote_units(lake, [ticker]).get(ticker), lake.get_asset_classes([ticker]).get(ticker)
     except Exception:  # bars still load without the instruments table
-        return None
-    return str(df["currency"].iloc[0]).upper() if not df.empty else None
+        return None, None

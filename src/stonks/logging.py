@@ -9,17 +9,20 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import sys
 import threading
 import uuid
 from collections.abc import Iterable, Iterator, MutableMapping
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import IO, Any
 
 import structlog
 
+from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.redact import REDACTED, mask_account, redact
 from stonks.log_buffer import BufferHandler, keep_line
 from stonks.log_privacy import PRIVATE_KEYS, ScrubbingFormatter, scrub_handlers
@@ -128,6 +131,20 @@ class ScrubFilter(logging.Filter):
 _FILE_HANDLER: logging.Handler | None = None
 
 
+#: The day a line was written: its ``timestamp``, or the launcher's mark.
+_DAY = re.compile(r'(?:"timestamp": ?"|^==== )(\d{4}-\d{2}-\d{2})', re.MULTILINE)
+
+
+def _first_day(path: Path) -> datetime | None:
+    """The day of the oldest dated line in a log file."""
+    try:
+        with path.open(encoding="utf-8", errors="replace") as fh:
+            found = _DAY.search(fh.read(64 * 1024))
+        return datetime.fromisoformat(found[1]).replace(tzinfo=UTC) if found else None
+    except (OSError, ValueError):
+        return None
+
+
 class RotatingLogFile:
     """A log file that rotates by size (REQ-OPS-OBS-7): past ``max_bytes``
     the file moves to ``.1``, ``.1`` to ``.2`` and so on, keeping ``files``
@@ -135,9 +152,32 @@ class RotatingLogFile:
     stay whole. A rename the OS refuses (Windows, while another program
     holds the file open) is tried again at the next line, and no older file
     moves until the live one has. A line the disk refuses (full) is dropped:
-    logging never raises into the app."""
+    logging never raises into the app.
 
-    def __init__(self, path: str | Path, *, max_bytes: int, files: int) -> None:
+    With ``max_age_days`` no line outlives that age either
+    (REQ-QUAL-PRIV-5): the live file rotates once its first line is a week
+    old, whatever its size, and a rotated file goes once its oldest line may
+    be too old."""
+
+    #: How long one file collects lines when an age limit is set.
+    SPAN = timedelta(days=7)
+    #: How often a writer looks at the ages.
+    AGE_CHECK = timedelta(hours=1)
+
+    def __init__(
+        self,
+        path: str | Path,
+        *,
+        max_bytes: int,
+        files: int,
+        max_age_days: int | None = None,
+        clock: Clock = SYSTEM_CLOCK,
+    ) -> None:
+        self._clock = clock
+        self._max_age = None if max_age_days is None else timedelta(days=max(1, max_age_days))
+        self._span = min(self.SPAN, self._max_age / 2) if self._max_age else self.SPAN
+        self._checked_at: datetime | None = None
+        self._since: datetime | None = None
         self.path = Path(path)
         self.max_bytes = max(1, int(max_bytes))
         self.files = max(1, int(files))
@@ -150,6 +190,8 @@ class RotatingLogFile:
         size = len(text.encode("utf-8", "replace"))
         with self._lock:
             try:
+                if self._max_age is not None:
+                    self._apply_age(self._max_age)
                 if self._size and self._size + size > self.max_bytes:
                     self._rotate()
                 stream = self._open()
@@ -183,7 +225,31 @@ class RotatingLogFile:
             self._stream = self.path.open("a", encoding="utf-8", errors="replace")
         return self._stream
 
+    def _apply_age(self, max_age: timedelta) -> None:
+        """Rotate a live file that is a week old, and delete rotated files
+        whose first line may be older than ``max_age``. Their last write is
+        at most one span after their first line."""
+        now = self._clock.now()
+        if self._checked_at is not None and now - self._checked_at < self.AGE_CHECK:
+            return
+        self._checked_at = now
+        if self._size == 0:
+            self._since = now
+        elif self._since is None:
+            self._since = _first_day(self.path) or now
+        if self._size and now - self._since >= self._span:
+            self._rotate()
+            if self._size == 0:
+                self._since = now
+        limit = (now - (max_age - self._span)).timestamp()
+        for i in range(1, max(self.files, 2)):
+            old = self._numbered(i)
+            with suppress(OSError):
+                if old.stat().st_mtime < limit:
+                    old.unlink()
+
     def _rotate(self) -> None:
+        self._since = None
         if self._stream is not None:
             self._stream.close()
             self._stream = None
@@ -218,10 +284,12 @@ def configure_logging(
     file: str | Path | None = None,
     max_mb: int = 50,
     files: int = 10,
+    max_age_days: int | None = None,
 ) -> None:
     """JSON lines through structlog. With ``file``, every line (structlog
     and the stdlib loggers, uvicorn's too) goes to that file, rotated at
-    ``max_mb`` MB with ``files`` files kept (``[logging]``, REQ-OPS-OBS-7).
+    ``max_mb`` MB with ``files`` files kept and no line older than
+    ``max_age_days`` (``[logging]``, REQ-OPS-OBS-7, REQ-QUAL-PRIV-5).
     Without it, structlog writes to stdout and the stdlib to stderr. Every
     line is scrubbed, the file's too. ``secrets`` are the values to remove."""
     global _CONFIGURED, _FILE_HANDLER
@@ -241,7 +309,9 @@ def configure_logging(
         _FILE_HANDLER = None
     sink: RotatingLogFile | None = None
     if file is not None:
-        sink = RotatingLogFile(file, max_bytes=int(max_mb) * 1024 * 1024, files=files)
+        sink = RotatingLogFile(
+            file, max_bytes=int(max_mb) * 1024 * 1024, files=files, max_age_days=max_age_days
+        )
         handler = _SinkHandler(sink)
         handler.setFormatter(ScrubbingFormatter(logging.Formatter("%(message)s"), scrub_text))
         root.addHandler(handler)

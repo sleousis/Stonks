@@ -1,9 +1,10 @@
-import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, linkedSignal, signal } from '@angular/core';
 
 import { AssistantService } from '../../../api/assistant.service';
 import type { ChatPrefs, SendBlock, StatusPort } from '../contracts';
 import { copy } from './copy';
 import type { AssistantStatus } from './models';
+import { personZone } from '../../../core/format/format';
 
 const EVERY_MS = 15_000;
 const HIDDEN_MS = 60_000;
@@ -36,10 +37,13 @@ export class StatusStore implements StatusPort {
   readonly nextCheckAt = signal<number | null>(null);
   /** Ticks every second while a countdown is on screen. */
   private readonly now = signal(Date.now());
-  readonly prefs = signal<ChatPrefs>({
-    singleKeyShortcuts: true,
-    timeZone: 'Europe/Berlin',
-    locale: 'en-GB',
+  /** The zone is the person's own, as on every page (REQ-ACCT-ID-9). */
+  readonly prefs = linkedSignal<string, ChatPrefs>({
+    source: personZone,
+    computation: (timeZone, previous) => ({
+      ...(previous?.value ?? { singleKeyShortcuts: true, locale: 'en-GB' }),
+      timeZone,
+    }),
   });
 
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -78,6 +82,11 @@ export class StatusStore implements StatusPort {
     return s.role === 'viewer' || s.envelope.mode !== 'can_suggest' || s.halts.length > 0;
   });
   readonly isAdmin = computed(() => this.status()?.isAdmin ?? false);
+  /** Writing the journal needs a trader or an admin (CHAT-MSG-10). */
+  readonly canWriteJournal = computed(() => {
+    const role = this.status()?.role;
+    return role === 'trader' || role === 'admin';
+  });
   /** A halt covers you: the chat's mode stays at Research only (spec 5.5). */
   readonly halted = computed(() => (this.status()?.halts?.length ?? 0) > 0);
   /** A model load runs on the server since then (epoch ms): the chat says so (CHAT-STREAM-6). */

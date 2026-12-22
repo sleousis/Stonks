@@ -22,7 +22,8 @@ import {
   createSeriesMarkers,
 } from 'lightweight-charts';
 
-import { axisFormatter, flatRange } from './axis-format';
+import { formatPoint, moneyHidden } from '../../core/format/format';
+import { axisFormatter, axisTick, flatRange, isDay, priceAxisFormat } from './axis-format';
 import type {
   Candle,
   ChartEngine,
@@ -37,11 +38,58 @@ import type {
   PriceReadout,
 } from './chart-engine';
 import { newCandleWindow } from './chart-engine';
+import { type ChartMove, type ChartViewState, moveRange, viewState } from './chart-view';
 
 const LOWER_PANE_STRETCH = 0.35;
 
+/** The price axis fits itself. Only the time axis can be dragged, and the view
+ *  buttons do the same without a drag (WCAG 2.5.7). */
+const TIME_AXIS_ONLY = { time: true, price: false };
+
+/** The view of one chart: buttons move it, and every change is told once. */
+class ViewControl {
+  private bars = 0;
+  private listener: ((s: ChartViewState | null) => void) | null = null;
+  private last = '';
+
+  constructor(private readonly chart: IChartApi) {
+    chart.timeScale().subscribeVisibleLogicalRangeChange(() => this.tell());
+  }
+
+  setBars(bars: number): void {
+    this.bars = bars;
+    this.tell();
+  }
+
+  onView(listener: (s: ChartViewState | null) => void): void {
+    this.listener = listener;
+    this.last = '';
+    this.tell();
+  }
+
+  move(move: ChartMove): void {
+    const scale = this.chart.timeScale();
+    if (move === 'all') return scale.fitContent();
+    const range = scale.getVisibleLogicalRange();
+    if (range) scale.setVisibleLogicalRange(moveRange(range, this.bars, move));
+  }
+
+  stop(): void {
+    this.listener = null;
+  }
+
+  private tell(): void {
+    if (!this.listener) return;
+    const state = viewState(this.chart.timeScale().getVisibleLogicalRange(), this.bars);
+    const key = JSON.stringify(state);
+    if (key === this.last) return;
+    this.last = key;
+    this.listener(state);
+  }
+}
+
 function toTime(time: string): Time {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(time)) return time;
+  if (isDay(time)) return time;
   return Math.floor(Date.parse(time) / 1000) as UTCTimestamp;
 }
 
@@ -52,6 +100,14 @@ function fromTime(time: Time | undefined): string | null {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${time.year}-${pad(time.month)}-${pad(time.day)}`;
 }
+
+/** Both charts label moments in the person's zone; the library alone would use UTC. */
+const TIME_SCALE = {
+  borderVisible: false,
+  fixLeftEdge: true,
+  fixRightEdge: true,
+  tickMarkFormatter: (time: Time, mark: number) => axisTick(fromTime(time), mark),
+};
 
 function toData(points: readonly ChartPoint[]): LineData<Time>[] {
   // The library requires strictly ascending, unique times.
@@ -73,6 +129,7 @@ class LightweightChart implements ChartHandle {
   private theme: ChartTheme;
   private listener: ((r: CrosshairReadout) => void) | null = null;
   private readonly resizeObserver: ResizeObserver | null = null;
+  private readonly view: ViewControl;
   private frame = 0;
 
   constructor(container: HTMLElement, theme: ChartTheme) {
@@ -86,14 +143,16 @@ class LightweightChart implements ChartHandle {
         mouseWheel: false,
         pressedMouseMove: true,
       },
-      handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: true },
+      handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: TIME_AXIS_ONLY },
       rightPriceScale: { borderVisible: false },
-      timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true },
+      timeScale: TIME_SCALE,
+      localization: { timeFormatter: (time: Time) => formatPoint(fromTime(time)) },
       crosshair: { mode: 0 },
       layout: { attributionLogo: false, panes: { enableResize: false } },
     });
     this.applyTheme();
     this.chart.subscribeCrosshairMove((p) => this.emitCrosshair(p));
+    this.view = new ViewControl(this.chart);
     // Our own observer (instead of `autoSize`) resizes on the next frame, which
     // avoids "ResizeObserver loop" errors when the layout reflows.
     if (typeof ResizeObserver !== 'undefined') {
@@ -149,7 +208,11 @@ class LightweightChart implements ChartHandle {
         ...this.seriesStyle(spec),
         priceFormat: {
           type: 'custom',
-          formatter: axisFormatter(spec.format, paneValues.get(spec.pane ?? 0) ?? []),
+          formatter: axisFormatter(
+            spec.format,
+            paneValues.get(spec.pane ?? 0) ?? [],
+            spec.currency,
+          ),
           minMove: 0.0001,
         },
         title: '',
@@ -161,13 +224,15 @@ class LightweightChart implements ChartHandle {
     }
     // One point has no time span: a lone day label under it says nothing.
     const longest = Math.max(0, ...specs.map((s) => s.points.length));
-    this.chart.applyOptions({ timeScale: { visible: longest >= 2 } });
+    const timeVisible = specs.some((s) => s.points.some((p) => !isDay(p.time)));
+    this.chart.applyOptions({ timeScale: { visible: longest >= 2, timeVisible } });
     const panes = this.chart.panes();
     if (panes.length > 1) {
       panes[0].setStretchFactor(1 - LOWER_PANE_STRETCH);
       for (const pane of panes.slice(1)) pane.setStretchFactor(LOWER_PANE_STRETCH);
     }
     this.chart.timeScale().fitContent();
+    this.view.setBars(new Set(specs.flatMap((s) => toData(s.points).map((d) => d.time))).size);
   }
 
   setTheme(theme: ChartTheme): void {
@@ -182,8 +247,17 @@ class LightweightChart implements ChartHandle {
     this.listener = listener;
   }
 
+  move(move: ChartMove): void {
+    this.view.move(move);
+  }
+
+  onView(listener: (s: ChartViewState | null) => void): void {
+    this.view.onView(listener);
+  }
+
   destroy(): void {
     this.listener = null;
+    this.view.stop();
     this.resizeObserver?.disconnect();
     cancelAnimationFrame(this.frame);
     this.chart.remove();
@@ -286,11 +360,18 @@ class LightweightPriceChart implements PriceChartHandle {
   private volume: ISeriesApi<'Histogram'> | null = null;
   private readonly markers: ISeriesMarkersPluginApi<Time>;
   private readonly overlays = new Map<string, ISeriesApi<'Line'>>();
-  private data: PriceChartData = { candles: [], overlays: [], markers: [], showVolume: true };
+  private data: PriceChartData = {
+    candles: [],
+    overlays: [],
+    markers: [],
+    showVolume: true,
+    currency: null,
+  };
   private byTime = new Map<string, Candle>();
   private theme: ChartTheme;
   private listener: ((r: PriceReadout) => void) | null = null;
   private readonly resizeObserver: ResizeObserver | null = null;
+  private readonly view: ViewControl;
   private frame = 0;
 
   constructor(container: HTMLElement, theme: ChartTheme) {
@@ -305,9 +386,10 @@ class LightweightPriceChart implements PriceChartHandle {
         pressedMouseMove: true,
       },
       // The wheel scrolls the page; zoom with the range buttons, a pinch or the axis.
-      handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: true },
+      handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: TIME_AXIS_ONLY },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.06 } },
-      timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true },
+      timeScale: TIME_SCALE,
+      localization: { timeFormatter: (time: Time) => formatPoint(fromTime(time)) },
       crosshair: { mode: 0 },
       layout: { attributionLogo: false, panes: { enableResize: false } },
     });
@@ -315,6 +397,7 @@ class LightweightPriceChart implements PriceChartHandle {
     this.markers = createSeriesMarkers(this.candles, []);
     this.applyTheme();
     this.chart.subscribeCrosshairMove((p) => this.emitCrosshair(p));
+    this.view = new ViewControl(this.chart);
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => {
         cancelAnimationFrame(this.frame);
@@ -330,6 +413,7 @@ class LightweightPriceChart implements PriceChartHandle {
     const firstLoad = newCandleWindow(this.data.candles, data.candles);
     this.data = data;
     this.byTime = new Map(data.candles.map((c) => [c.time, c]));
+    this.candles.applyOptions({ priceFormat: priceAxisFormat(moneyHidden()) });
     this.candles.setData(
       sortedByTime(
         data.candles
@@ -343,6 +427,9 @@ class LightweightPriceChart implements PriceChartHandle {
           })),
       ),
     );
+    this.chart.applyOptions({
+      timeScale: { timeVisible: data.candles.some((c) => !isDay(c.time)) },
+    });
     this.showVolumePane(data.showVolume);
     this.paintVolume();
     const wanted = new Set(data.overlays.map((o) => o.id));
@@ -368,6 +455,7 @@ class LightweightPriceChart implements PriceChartHandle {
     }
     this.paintMarkers();
     if (firstLoad) this.chart.timeScale().fitContent();
+    this.view.setBars(this.byTime.size);
   }
 
   setTheme(theme: ChartTheme): void {
@@ -384,8 +472,17 @@ class LightweightPriceChart implements PriceChartHandle {
     this.listener = listener;
   }
 
+  move(move: ChartMove): void {
+    this.view.move(move);
+  }
+
+  onView(listener: (s: ChartViewState | null) => void): void {
+    this.view.onView(listener);
+  }
+
   destroy(): void {
     this.listener = null;
+    this.view.stop();
     this.resizeObserver?.disconnect();
     cancelAnimationFrame(this.frame);
     this.chart.remove();

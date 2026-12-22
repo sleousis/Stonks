@@ -1,0 +1,10 @@
+kind = "new"
+link = "/orders"
+
+[title]
+en = "A limit on shares in each real-money order"
+el = "Όριο μετοχών σε κάθε εντολή με πραγματικά χρήματα"
+
+[body]
+en = "A new order with real money can now be for at most 1,000 shares, next to the limit on its amount. This helps when a typing mistake or a strategy asks for far too many. Selling what you own is never limited by it."
+el = "Μια νέα εντολή με πραγματικά χρήματα μπορεί πλέον να είναι για έως 1.000 μετοχές, πέρα από το όριο στο ποσό της. Αυτό βοηθά όταν ένα λάθος στην πληκτρολόγηση ή μια στρατηγική ζητά υπερβολικά πολλές. Η πώληση όσων έχετε δεν περιορίζεται ποτέ από αυτό."

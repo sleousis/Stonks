@@ -40,6 +40,7 @@ def test_market_bars_are_adjusted_by_default_and_raw_on_request(client):
     window = {"ticker": "UP.US", "interval": "1d", "start": "2026-03-30", "end": "2026-04-01"}
     adjusted = client.get("/api/market/bars", params=window, headers=AUTH).json()
     assert adjusted["adjusted"] is True
+    assert adjusted["exchange_time_zone"] == "America/New_York"
     for bar in adjusted["bars"]:
         assert bar["close"] == pytest.approx(bar["adj_close"])
     raw = client.get(

@@ -157,7 +157,7 @@ export function alertBody(when: string): ScreenAlertSet {
               <li>
                 <span class="num when">{{ day(e.as_of) }}</span>
                 <span class="event-text"
-                  ><strong>{{ e.screen_name || e.screen_id }}</strong>
+                  ><strong>{{ e.screen_name || ('A deleted screen' | t) }}</strong>
                   <span class="tickers">
                     @for (t of e.tickers; track t) {
                       <span class="ticker-tag">{{ t }}</span>

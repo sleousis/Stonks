@@ -17,19 +17,24 @@ from stonks.app.errors import LakeUnavailableError, NotFoundError
 from stonks.app.ownership import sees_all
 from stonks.app.pagination import Page
 from stonks.app.portfolio import DayChangeView
+from stonks.app.price_currency import Priced, model_book_currencies, price_views
 from stonks.app.serialize import UtcDatetime, finite
+from stonks.app.strategy_figures import FigureReader, StrategyFigures
 from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.principal import Principal
 from stonks.config import HealthConfig, RiskPolicy
+from stonks.core.progress import counted
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.labels import return_figures
 from stonks.insights.models import ReturnFigure
 from stonks.insights.returns import mwr, mwr_is_annualized, net_flows, twr
 from stonks.production.halts import HEALTH_ACTOR, read_health, run_health
 from stonks.production.health import HealthCheck
+from stonks.production.live.stamp import BookStamps
 from stonks.production.pnl import PnlRow, load_corrections, load_pnl, stale_as_of
 from stonks.production.pnl_costs import cost_split
 from stonks.production.universe import EmptyUniverseError, production_tickers
+from stonks.signup.mail_domain import MAIL_DOMAIN_WATCH, MailDomainWatch, sender_domain
 from stonks.slo.service import ServiceLevelsView, board
 from stonks.store.bars import prices_relation
 from stonks.store.lake import DuckDBLake
@@ -84,6 +89,9 @@ class PnlSeries(BaseModel):
     rows: list[PnlRowView]
     #: The portfolio's base currency (real portfolios only, roadmap 20.5).
     base_currency: str | None = None
+    #: The book trades real money (LIVE); false is paper money (PAPER).
+    #: ``None`` for a shadow book, which is never money (CHAT-GENUI-7).
+    live: bool | None = None
     #: ``rows`` revalued in the base currency: cash as is, each holding at
     #: that day's close and FX rate. ``None`` for shadow books, or when a
     #: held currency has no FX rate on some day (see ``fx_missing``).
@@ -129,11 +137,17 @@ class ShadowPnlSummary(StrategyNamed):
     first_day: date | None
     latest_day: date | None
     total_value: float | None
+    #: The currency of the model book: the one its instruments share, null
+    #: when they differ or it is unknown.
+    currency: str | None = None
     cumulative_return: float | None
     max_drawdown: float | None
+    #: How to read the return: paper, its period, too early, old, trials.
+    #: Null when the strategy left the registry.
+    figures: StrategyFigures | None = None
 
 
-class ShadowDecisionView(StrategyNamed):
+class ShadowDecisionView(Priced, StrategyNamed):
     id: int
     tick_id: str
     strategy_id: str
@@ -298,7 +312,14 @@ class OperationsService:
 
     def _with_warnings(self, view: HealthReportView) -> HealthReportView:
         return view.model_copy(
-            update={"checks": [*view.checks, *self.signup_checks(), *self.deploy_checks()]}
+            update={
+                "checks": [
+                    *view.checks,
+                    *self.signup_checks(),
+                    *self.mail_domain_checks(),
+                    *self.deploy_checks(),
+                ]
+            }
         )
 
     def deploy_checks(self) -> list[HealthCheckView]:
@@ -340,7 +361,7 @@ class OperationsService:
                 [cutoff],
             )[0]["n"]
         if waiting:
-            problems.append(f"{waiting} account(s) waited more than 48 hours for approval")
+            problems.append(f"{counted(waiting, 'account')} waited more than 48 hours for approval")
         if mode != "closed":
             from stonks.signup.limits import PROXY_WATCH
 
@@ -351,6 +372,26 @@ class OperationsService:
             return [HealthCheckView(name="signup_email", ok=True, detail="ok")]
         return [
             HealthCheckView(name="signup_email", ok=False, detail="; ".join(problems), warning=True)
+        ]
+
+    def mail_domain_checks(self, *, watch: MailDomainWatch | None = None) -> list[HealthCheckView]:
+        """``mail_domain`` (REQ-QUAL-OPEN-26): warns when the domain account
+        emails come from has no SPF, DKIM or DMARC record. No check while
+        email is not set up (``signup_email`` says that)."""
+        from stonks.notify.settings import SmtpSettings
+
+        smtp = SmtpSettings()
+        domain = sender_domain(smtp.sender) if smtp.configured else None
+        if domain is None:
+            return []
+        report = (watch or MAIL_DOMAIN_WATCH).latest(domain, smtp.dkim_selector)
+        if report is None:
+            detail = f"reading the mail records of {domain}"
+            return [HealthCheckView(name="mail_domain", ok=True, detail=detail)]
+        return [
+            HealthCheckView(
+                name="mail_domain", ok=report.ok, detail=report.sentence(), warning=not report.ok
+            )
         ]
 
     def service_levels(self) -> ServiceLevelsView:
@@ -382,6 +423,7 @@ class OperationsService:
                 value_change=_value_change(points, flows) if not flow_missing else None,
             )
             corrections = load_corrections(state, portfolio_id, since=since)
+            live = BookStamps(state, self._ctx.settings).live(portfolio_id)
         base_rows, missing, fx_as_of = self._base_rows(snapshots, base, since)
         if flow_missing:
             missing = sorted({*missing, flow_missing})
@@ -392,6 +434,7 @@ class OperationsService:
             strategy_id=None,
             rows=[_pnl_view(r) for r in rows],
             base_currency=base,
+            live=live,
             base_rows=base_rows,
             fx_missing=missing,
             net_flows=net_flows(points, flows),
@@ -490,28 +533,49 @@ class OperationsService:
         self, *, since: date | None = None, limit: int, offset: int
     ) -> Page[ShadowPnlSummary]:
         """Per strategy with a virtual portfolio: its latest value, return
-        since inception and worst drawdown (within ``since``)."""
+        since inception and worst drawdown (within ``since``). A book that
+        cannot be read keeps its row, marked unavailable (REQ-STRAT-STATE-7)."""
         with self._ctx.state() as state:
+            registry = self._ctx.registry_on(state)
+            handles = {h.id: h for h in registry.list_all()}
+            reader = FigureReader(state, self._ctx.settings)
             ids_rows = state.sql(
                 "SELECT DISTINCT strategy_id FROM shadow_portfolio_snapshots ORDER BY strategy_id"
             )
             ids = [r["strategy_id"] for r in ids_rows]
             page_ids = ids[offset : offset + limit]
-            statuses = _statuses(state, page_ids)
+            currencies = model_book_currencies(self._ctx, state, page_ids)
             items = []
             for sid in page_ids:
-                rows = load_pnl(state, since=since, strategy_id=sid)
+                handle = handles.get(sid)
+                rows: list[PnlRow] = []
+                figures = None
+                try:
+                    whole = load_pnl(state, strategy_id=sid)
+                    if handle is not None:
+                        figures = reader.read(handle, registry.get_reports(sid), whole)
+                    if figures is None or not figures.unavailable:
+                        rows = [r for r in whole if since is None or r.day >= since]
+                except Exception as exc:
+                    if handle is None:
+                        continue
+                    figures = reader.failed(handle, exc)
+                if figures is not None:
+                    # the answer is shared by everyone who asks
+                    figures.unavailable_detail = None
                 last = rows[-1] if rows else None
                 items.append(
                     ShadowPnlSummary(
                         strategy_id=sid,
-                        status=statuses.get(sid),
+                        status=handle.status if handle else None,
                         days=len(rows),
                         first_day=rows[0].day if rows else None,
                         latest_day=last.day if last else None,
                         total_value=finite(last.total_value) if last else None,
+                        currency=currencies.get(sid),
                         cumulative_return=finite(last.cumulative_return) if last else None,
                         max_drawdown=finite(min(r.drawdown for r in rows)) if rows else None,
+                        figures=figures,
                     )
                 )
         return Page[ShadowPnlSummary](items=items, total=len(ids), limit=limit, offset=offset)
@@ -560,6 +624,7 @@ class OperationsService:
             )
             for r in rows
         ]
+        price_views(self._ctx, items)
         return Page[ShadowDecisionView](items=items, total=total, limit=limit, offset=offset)
 
 
@@ -636,11 +701,3 @@ def _pnl_view(row: PnlRow) -> PnlRowView:
         cumulative_return=finite(row.cumulative_return),
         drawdown=finite(row.drawdown) or 0.0,
     )
-
-
-def _statuses(state: Any, ids: list[str]) -> dict[str, str]:
-    if not ids:
-        return {}
-    marks = ", ".join("?" for _ in ids)
-    rows = state.sql(f"SELECT id, status FROM strategies WHERE id IN ({marks})", ids)
-    return {r["id"]: r["status"] for r in rows}

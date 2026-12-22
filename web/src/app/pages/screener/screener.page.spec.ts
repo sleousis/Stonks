@@ -360,12 +360,12 @@ describe('ScreenerPage', () => {
     const error = vi.spyOn(TestBed.inject(ToastService), 'error');
     labelled(root, 'Open Cheap payers').click();
     (await nextRequest(http, '/api/screener/screens/scr_1')).flush(
-      { title: 'Not found', status: 404, detail: 'no such screen' },
+      { title: 'Not found', status: 404, detail: 'No such screen' },
       { status: 404, statusText: 'Not Found' },
     );
     await settle(fixture);
     expect(error).toHaveBeenCalledWith(
-      expect.stringContaining('no such screen'),
+      expect.stringContaining('No such screen'),
       expect.anything(),
     );
   });
@@ -469,5 +469,20 @@ describe('ScreenerPage', () => {
       .toasts()
       .filter((t) => t.tone === 'error');
     expect(errors).toEqual([]);
+  });
+
+  it('opens the saved screen a link names', async () => {
+    const fixture = TestBed.createComponent(ScreenerPage);
+    fixture.componentRef.setInput('screen', SAVED.id);
+    fixture.detectChanges();
+    (await nextRequest(http, '/api/screener/metrics')).flush(METRICS);
+    (await nextRequest(http, '/api/screener/screens')).flush(page([SAVED]));
+    (await nextRequest(http, '/api/universes')).flush(page([]));
+    await settle(fixture);
+    (await nextRequest(http, `/api/screener/screens/${SAVED.id}`)).flush(SAVED);
+    (await nextRequest(http, '/api/screener/alerts')).flush(page([]));
+    (await nextRequest(http, '/api/screener/alerts/events')).flush(page([]));
+    await settle(fixture);
+    expect(labelled(el(fixture), `Open ${SAVED.name}`).getAttribute('aria-pressed')).toBe('true');
   });
 });

@@ -22,7 +22,7 @@ export function totalCosts(
  * (REQ-UX-MONEY-8). Without an estimate the line still shows, so a ticket
  * never looks free when nobody could say.
  */
-export function costsLine(total: number | null, currency?: string): TicketLine {
+export function costsLine(total: number | null, currency: string | null | undefined): TicketLine {
   return {
     label: COSTS_LABEL,
     value:

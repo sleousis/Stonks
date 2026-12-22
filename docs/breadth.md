@@ -60,7 +60,7 @@ flowchart LR
   with its age while a refresh runs, `computing` before the first value, and
   `failed` with the reason.
 - One measurement runs at a time, however many people open Today.
-- Each prices ingest measures again in the background, so the next view is
+- Each price update measures again in the background, so the next view is
   warm.
 - The bars are read in one pass over the partition files the bar index
   names. No bar folder is listed per stock. A lake of 20,000 instruments

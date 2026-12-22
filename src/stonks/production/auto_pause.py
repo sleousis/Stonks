@@ -35,6 +35,7 @@ from datetime import UTC, date, datetime
 from typing import Literal
 
 from stonks.accounts.audit import AuditLog, iso_now
+from stonks.core.progress import counted
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 
@@ -68,7 +69,9 @@ def is_short_outage(error: BaseException | str) -> bool:
 
 
 def drift_reason(report_id: str, items: int) -> str:
-    return f"{BROKER_DRIFT}: report {report_id} found {items} unexplained item(s)"[:_REASON_MAX]
+    return f"{BROKER_DRIFT}: report {report_id} found {counted(items, 'unexplained item')}"[
+        :_REASON_MAX
+    ]
 
 
 def broker_error_reason(error: BaseException | str) -> str:

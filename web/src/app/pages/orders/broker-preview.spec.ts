@@ -51,7 +51,7 @@ const value = (lines: { label: string; value: string }[], label: string) =>
 
 describe('broker preview lines', () => {
   it('shows bid, ask and last next to the last close, named as delayed (REQ-EXEC-MAN-12)', () => {
-    const lines = orderLines(result(BROKER), 'Live book', 'EUR');
+    const lines = orderLines(result(BROKER), 'Live book');
     const labels = lines.map((l) => l.label);
     const quote = labels.indexOf('Broker quote (delayed)');
     expect(quote).toBe(labels.indexOf('Last close') + 1);
@@ -60,16 +60,16 @@ describe('broker preview lines', () => {
 
   it('a real-time quote carries no delayed label', () => {
     const live = { ...BROKER, quote: { ...BROKER.quote!, delayed: false } };
-    expect(brokerQuoteLine(result(live), 'EUR')[0].label).toBe('Broker quote');
+    expect(brokerQuoteLine(result(live))[0].label).toBe('Broker quote');
   });
 
   it('says when the broker has no quote', () => {
-    const lines = brokerQuoteLine(result({ ...BROKER, quote: null }), 'EUR');
+    const lines = brokerQuoteLine(result({ ...BROKER, quote: null }));
     expect(value(lines, 'Broker quote')).toBe('None right now');
   });
 
   it('shows commission, margin and buying power with the quantity (REQ-EXEC-MAN-11)', () => {
-    const lines = orderLines(result(BROKER), 'Live book', 'EUR');
+    const lines = orderLines(result(BROKER), 'Live book');
     expect(value(lines, 'Quantity')).toBe('5');
     expect(value(lines, 'Broker commission')).toMatch(/about .*0\.90/);
     expect(value(lines, 'Margin change')).toMatch(/€.*450\.00|450\.00.*€/);
@@ -86,7 +86,7 @@ describe('broker preview lines', () => {
   });
 
   it('a paper order has no broker lines', () => {
-    expect(brokerQuoteLine(result(null), 'USD')).toEqual([]);
+    expect(brokerQuoteLine(result(null))).toEqual([]);
     expect(brokerCostLines(result(null))).toEqual([]);
   });
 });
