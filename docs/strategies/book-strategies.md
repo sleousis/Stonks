@@ -412,6 +412,7 @@ on a day, using only data dated on or before that day.
 | `realized_vol` | A benchmark's realised volatility is above its own `pct` quantile over `lookback_years`. |
 | `yield_curve` | Long minus short yield (`bond_yield_history`) is below `threshold`, so an inverted curve by default. |
 | `higher_timeframe` | A benchmark's close is below the EMA of its weekly closes. The weeks are built from daily bars, so the current week is partial. |
+| `rose_more` | `ticker` did not rise more than `than_ticker` over `days` sessions. |
 
 Risk off when at least `k` of the n conditions trigger. Then `mode` decides:
 
@@ -444,6 +445,58 @@ edited.
 Deviations from the backlog: `yield_curve` reads `bond_yield_history`, not
 `macro_indicators`. A condition that can't be judged counts as not
 triggered unless `when_unknown` is `trigger`.
+
+## Fixed mix and market switch
+
+Two plain strategies that need no code. Both trade only the names you type, so
+backtest them on those names. Both send the same orders in a backtest and in
+the trading run of a portfolio with `single_winner` construction. A portfolio
+that sizes by score holds other shares, and the follow step says so.
+
+**`fixed_mix`** holds a share per name.
+
+```json
+{"mix": "MDY.US 30%, QQQ.US 30%, IEF.US 20%, TLT.US 20%", "rhythm": "quarterly", "drift_limit": 0.05}
+```
+
+- The shares add up to at most 100%. What is left stays in cash.
+- It buys at once. Then it trades back to the shares at the end of each
+  `daily`, `weekly`, `monthly`, `quarterly` or `yearly` period, or `never`.
+- `drift_limit` also trades back on any day a name is that far from its share.
+  `0.05` is 5 points of the portfolio, and `0` turns it off.
+- A name with no price yet is bought from the cash on the first day it has one.
+- Nothing trades while a name you hold has no price.
+
+**`market_switch`** asks one question about the market and holds one of two
+sets of names.
+
+```json
+{
+  "question": "rose_more", "watch": "BND.US", "compare_with": "BIL.US", "days": 60,
+  "hold_when_yes": "MDY.US, QQQ.US, EEM.US", "strongest": 1, "strongest_days": 90,
+  "hold_when_no": "IEF.US", "rhythm": "quarterly"
+}
+```
+
+- `question` is any condition of the [regime filter](#regimefilter-bl-42).
+  Calm is a yes and risk off is a no. `price_trend` asks whether `watch` is
+  above its `days` average.
+- A changed answer sells one set and buys the other. While the answer and its
+  names stay the same, nothing trades.
+- No answer changes nothing. The question has no answer when its prices are
+  missing, too short or more than ten days old.
+- `strongest` holds only that many names of the yes set, those that rose most
+  over `strongest_days`.
+- `how_much` is `equal`, `calmer` (less money for names that swing more) or
+  `bigger` (more money for bigger companies). Both use only figures known at
+  the decision. A name without the figure gets an equal part. Names that may be
+  quoted in different currencies get equal parts with `bigger`.
+
+The two examples are the strategies of
+[Composer's public editor tutorial](https://help.composer.trade/article/54-create-tutorial).
+The tutorial leaves a few funds unnamed, so TLT and EEM are our choice.
+`tests/integration/test_mix_and_switch_reference.py` compares what they hold
+with a reference worked out by hand on every day of five years of made-up prices.
 
 ## Legacy defaults (BL-43)
 
