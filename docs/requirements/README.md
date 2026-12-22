@@ -26,13 +26,13 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 <!-- requirements-index:start -->
 | Area | Covers | Total | Must | Should | Could | Existing | Partial | New | No status |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| [DATA](data.md) | Data | 170 | 115 | 47 | 8 | 162 | 3 | 5 | 0 |
+| [DATA](data.md) | Data | 171 | 116 | 47 | 8 | 163 | 3 | 5 | 0 |
 | [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 148 | 93 | 50 | 5 | 106 | 17 | 25 | 0 |
 | [LAB](lab.md) | Research lab | 171 | 128 | 37 | 6 | 148 | 8 | 15 | 0 |
 | [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 157 | 17 | 18 | 0 |
 | [FLOW](flow.md) | Visual strategy building (Strategy Studio flows) | 144 | 112 | 31 | 1 | 44 | 18 | 82 | 0 |
 | [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 154 | 3 | 0 | 0 |
-| [EXEC](exec.md) | Execution | 180 | 123 | 49 | 8 | 166 | 12 | 2 | 0 |
+| [EXEC](exec.md) | Execution | 181 | 124 | 49 | 8 | 167 | 12 | 2 | 0 |
 | [ACCT](acct.md) | Accounts, auth and settings | 191 | 142 | 43 | 6 | 178 | 10 | 3 | 0 |
 | [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 121 | 13 | 29 | 0 |
 | [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 181 | 3 | 7 | 0 |
@@ -43,7 +43,7 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 130 | 16 | 10 | 0 |
 | [LEAD](lead.md) | Beyond the competitors | 225 | 147 | 68 | 10 | 6 | 74 | 145 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 483 | 280 | 180 | 23 | 0 | 0 | 0 | 483 |
-| **Total** | | **3363** | **2296** | **937** | **130** | **2232** | **248** | **400** | **483** |
+| **Total** | | **3365** | **2298** | **937** | **130** | **2234** | **248** | **400** | **483** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys
