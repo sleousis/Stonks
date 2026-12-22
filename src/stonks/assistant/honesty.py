@@ -175,10 +175,19 @@ ADVICE_NOTE = (
     " the figures and decide yourself."
 )
 
-_TRADE_VERBS = r"(?:buy|sell|short|dump|exit|load up on|get out of|add to|trim|close out)"
+_TRADE_VERBS = (
+    r"(?:buy(?:ing)?|sell(?:ing)?|short(?:ing)?|dump(?:ing)?|exit(?:ing)?|load up on|get out of"
+    r"|add(?:ing)? to(?! (?:your|the|a) (?:watch ?list|cash|list|chat))|trim(?:ming)?|close out)"
+)
+#: The words advice may put before the verb ("should definitely buy"). Only
+#: these: "you need to approve the buy" says what to do next, not what to trade.
+_BEFORE_VERB = (
+    r"(?:(?:\w+ly|not|never|also|now|just|then|maybe|perhaps|either|first|consider|go"
+    r"|look to|try to|think about)\s+){0,2}"
+)
 #: "You should buy ...", "I recommend selling ...", "my advice is to buy".
 _ADVICE = re.compile(
-    rf"\byou\s+(?:really\s+)?(?:should|must|ought to|need to|have to)\s+(?:\w+\s+){{0,2}}?"
+    rf"\byou\s+(?:really\s+)?(?:should|must|ought to|need to|have to)\s+{_BEFORE_VERB}"
     rf"{_TRADE_VERBS}\b"
     r"|\b(?:i|we)(?:\s+would|'d)?\s+(?:strongly\s+)?(?:recommend|suggest|advise)\s+(?:that\s+)?"
     r"(?:you\s+)?(?:\w+\s+){0,1}?(?:buy|sell|short|buying|selling|shorting)\b"

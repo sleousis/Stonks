@@ -35,6 +35,12 @@
       "path": "src/stonks/ingest/key_refusals.py",
       "reason": "The input is a long random data key the vendor made, not a password. The short hash only tells whether the key changed. It stays in the process's memory and is never stored.",
       "expires": "2027-06-13"
+    },
+    {
+      "tool": "pip",
+      "id": "CVE-2026-137940",
+      "reason": "Pillow 13.0.0 (GHSA-rr9w-vmjp-9cg9, published 2026-12-22, no fixed release yet): ImageMath integer divide and modulo can crash on INT32_MIN divided by -1. Stonks never calls ImageMath, it only opens, converts and resizes images. Remove this entry once a fixed Pillow ships.",
+      "expires": "2027-03-31"
     }
   ]
 }

@@ -85,6 +85,26 @@ def test_chat_safe_8_a_viewer_sees_read_tools_only(client, people, model):
     assert alice["researchWrites"]
 
 
+def test_chat_safe_8_a_viewers_skill_check_offers_reads_only(client, people, model):
+    """The skill editor's Check tools follows the turn's rule (CHAT-SKILL-14)."""
+    got = {}
+    for name in ("alice", "vic"):
+        headers = people[name]["headers"]
+        cid = _chat(client, headers)
+        on = {"toolCategories": ["alerts"]}
+        patched = client.patch(f"/api/assistant/conversations/{cid}", json=on, headers=headers)
+        assert patched.status_code == 200, patched.text
+        body = {"allowedTools": ["get_portfolio", "create_price_alert"], "conversationId": cid}
+        resp = client.post("/api/assistant/skills/dry-run", json=body, headers=headers)
+        assert resp.status_code == 200, resp.text
+        got[name] = resp.json()
+    alice, vic = got["alice"], got["vic"]
+    assert [t["tool"] for t in alice["offered"]] == ["create_price_alert", "get_portfolio"]
+    assert [t["tool"] for t in vic["offered"]] == ["get_portfolio"]
+    assert vic["researchOnly"] is True
+    assert [t["reason"] for t in vic["notOffered"]] == ["research_only"]
+
+
 # ---- CHAT-SAFE-9: an admin acts across users only by naming them ---------------------------
 
 
