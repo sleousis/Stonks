@@ -1156,11 +1156,14 @@ def bench_flow_day_step_app(
     from stonks.app.services import Services
     from stonks.app.studio import DraftCreate
     from stonks.app.studio_values import FlowValuesRequest
+    from stonks.store.state import SqliteState
 
     with workdir() as root:
         universe = tickers(n_tickers)
         seed_lake(root / "lake.duckdb", universe, years * TRADING_DAYS)
         settings = settings_for(root, universe)
+        with SqliteState(settings.state.path) as state:
+            state.migrate()
         services = Services.create(AppContext(settings))
         values = services.studio.values
         answers: dict[str, int] = {}
