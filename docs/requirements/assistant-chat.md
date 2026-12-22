@@ -474,6 +474,7 @@ Note on CHAT-FAIL-23 and CHAT-FAIL-24: critic and VR proposed the same clock and
 | CHAT-PERF-15 | A load test with 5 users sending at once confirms FIFO order, queue position events and no turn starved past its deadline. | should | critic |
 | CHAT-PERF-16 | One 1 s clock runs only while a run is set, and only the status line, running tool rows and the open thinking header read it. | should | Live events spec 2026-12-08 (Claude Code parity); built: `web/src/app/pages/assistant/chat/live-clock.ts`, `web/src/app/pages/assistant/chat/status-line.ts` |
 | CHAT-PERF-17 | The transcript's message components do not render again on the 1 s tick. | should | Live events spec 2026-12-08 (Claude Code parity); to build in the console lanes |
+| CHAT-PERF-18 | An idle assistant model gives its memory back after 15 minutes: `[assistant] keep_alive` defaults to 15m and goes on every Ollama request, native and OpenAI API, the Compose model server sets OLLAMA_KEEP_ALIVE=15m and OLLAMA_MAX_LOADED_MODELS=1, and operations.md shows the Strata idle unload. | should | Owner decision 2026-12-21, performance plan row 25; built: `src/stonks/assistant/model.py`, `src/stonks/app/assistant.py`, `deploy/compose.pc.yaml`; tests `tests/unit/assistant/test_model_keep_alive.py`, `tests/unit/test_deploy_pc_compose.py` |
 
 Note on CHAT-PERF-13: VR rests this on llama.cpp prompt-cache reuse. Check it on the installed Ollama version before it becomes a must.
 
