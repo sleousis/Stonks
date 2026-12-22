@@ -104,6 +104,9 @@ main.bare {
       display: inline-flex;
       align-items: center;
       min-height: var(--touch-min);
+      // No pull into the line above: in Greek the links wrap on a phone, and
+      // two rows of targets must not overlap.
+      margin-block: 0;
       font-size: var(--text-sm);
     }
   }

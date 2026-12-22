@@ -56,7 +56,7 @@ def test_waiting_tickets_are_listed_with_their_deadline(state, settings):
     )
     [item] = away_plan(state, settings, date(2027, 2, 1), date(2027, 2, 7))
     assert item.kind == "ticket" and item.on == date(2027, 2, 2)
-    assert "AAPL.US" in item.detail and item.link == "/tickets"
+    assert "AAPL.US" in item.detail and item.link == "/orders/approvals"
 
 
 def test_the_quarter_end_review_is_listed_until_signed_off(state, settings):
