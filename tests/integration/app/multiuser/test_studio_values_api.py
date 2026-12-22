@@ -12,6 +12,7 @@ import pytest
 
 from stonks.core.interval import Interval
 from stonks.store.lake import DuckDBLake
+from stonks.strategies.rules.company import CompanyReports
 from tests.integration.app.multiuser.test_studio_flow_api import DRAFTS, WINDOW, _Caller
 
 DAY = Interval.parse("1d")
@@ -116,22 +117,22 @@ def test_a_day_step_reads_no_lake_once_the_names_are_known(alice, client, monkey
     assert opened == []
 
 
-def test_a_restated_company_figure_shows_from_the_day_stonks_saw_it(alice, settings):
-    """The value on a day is the one a backtest reads on it (REQ-FLOW-LIVE-4,
-    P12): the report as filed until its restatement was seen."""
-    days = _values(alice, alice.draft(), ticker="UP.US", day="2026-03-31")["days"]
-    # Seen at noon: midnight is the close of the day before, so it would show then.
-    filed, seen = date.fromisoformat(days[-60]), datetime.fromisoformat(f"{days[-30]}T12:00")
+def _reports(settings, filed: date, *, known_at: datetime) -> pd.DataFrame:
+    """Four quarters of UP.US filed on ``filed``, a return on equity of 0.2."""
     ends = [filed - timedelta(days=30 + 91 * k) for k in range(4)]
     keys = {"ticker": "UP.US", "period_end": ends, "frequency": "Q", "filing_date": filed}
     income = pd.DataFrame({**keys, "net_income": 10.0, "revenue": 100.0})
     lake = DuckDBLake(settings.lake.path)
     try:
-        lake.upsert_income_statement(income, known_at=datetime.fromisoformat(days[-60]))
+        lake.upsert_income_statement(income, known_at=known_at)
         lake.upsert_balance_sheet(pd.DataFrame({**keys, "total_stockholder_equity": 200.0}))
-        lake.upsert_income_statement(income.assign(net_income=-10.0), known_at=seen)
     finally:
         lake.close()
+    return income
+
+
+def _good_business(caller: _Caller) -> str:
+    """A draft that buys on a return on equity over 0.1."""
     roe = {
         "type": "compare",
         "left": {"type": "indicator", "id": "roe"},
@@ -140,7 +141,41 @@ def test_a_restated_company_figure_shows_from_the_day_stonks_saw_it(alice, setti
     }
     figures = [{"id": "roe", "kind": "roe"}, {"id": "close", "kind": "close"}]
     spec = {"version": 1, "indicators": figures, "entry": roe, "rank": {"by": "close"}}
-    draft_id = alice.draft(name="Good business", spec=spec)
+    return caller.draft(name="Good business", spec=spec)
+
+
+def test_a_failed_read_of_the_reports_is_read_again_at_the_next_ask(alice, settings, monkeypatch):
+    """The answer without the reports is not kept as the answer (REQ-FLOW-LIVE-4)."""
+    days = _values(alice, alice.draft(), ticker="UP.US", day="2026-03-31")["days"]
+    _reports(settings, date.fromisoformat(days[-60]), known_at=datetime.fromisoformat(days[-60]))
+    draft_id = _good_business(alice)
+
+    def roe() -> dict[str, Any]:
+        answer = _values(alice, draft_id, ticker="UP.US", day=days[-1])
+        return next(b for b in answer["blocks"] if b["id"] == "roe")
+
+    def broken(lake: Any, ticker: str) -> CompanyReports:
+        raise OSError("the lake is busy")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(CompanyReports, "read", broken)
+        assert roe()["current"] is None
+    assert roe()["current"] == pytest.approx(0.2)
+
+
+def test_a_restated_company_figure_shows_from_the_day_stonks_saw_it(alice, settings):
+    """The value on a day is the one a backtest reads on it (REQ-FLOW-LIVE-4,
+    P12): the report as filed until its restatement was seen."""
+    days = _values(alice, alice.draft(), ticker="UP.US", day="2026-03-31")["days"]
+    # Seen at noon: midnight is the close of the day before, so it would show then.
+    filed, seen = date.fromisoformat(days[-60]), datetime.fromisoformat(f"{days[-30]}T12:00")
+    income = _reports(settings, filed, known_at=datetime.fromisoformat(days[-60]))
+    lake = DuckDBLake(settings.lake.path)
+    try:
+        lake.upsert_income_statement(income.assign(net_income=-10.0), known_at=seen)
+    finally:
+        lake.close()
+    draft_id = _good_business(alice)
 
     def on(day: str) -> tuple[dict[str, Any], dict[str, Any]]:
         answer = _values(alice, draft_id, ticker="UP.US", day=day)
