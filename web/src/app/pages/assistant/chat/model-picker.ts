@@ -26,6 +26,8 @@ export interface PickerRow {
   disabled: boolean;
   /** A line under the row: no images, no research (CHAT-MODEL-29, -30). */
   warning: string | null;
+  /** What the model can do: Tools, Images, Thinking (CHAT-CONV-15). */
+  badges: string[];
 }
 
 /** The picker's rows. Pure, for the spec. */
@@ -51,8 +53,21 @@ export function pickerRows(
       disabled:
         m.id !== currentId && (locked || m.state === 'not_installed' || m.state === 'load_failed'),
       warning,
+      badges: modelBadges(m),
     };
   });
+}
+
+/**
+ * The capability badges of one model (CHAT-CONV-15). Every model in the
+ * catalogue calls tools, since the chat runs on them, so Tools is always
+ * there. Images and Thinking follow what the server says the model can do.
+ */
+export function modelBadges(m: ModelChoice): string[] {
+  const out = [MODEL_COPY.badgeTools];
+  if (m.supportsVision) out.push(MODEL_COPY.badgeImages);
+  if (m.supportsThinking) out.push(MODEL_COPY.badgeThinking);
+  return out;
 }
 
 /**
@@ -139,6 +154,11 @@ export function pickerRows(
                   @if (r.hint) {
                     <span class="hint">{{ r.hint }}</span>
                   }
+                  <span class="badges">
+                    @for (b of r.badges; track b) {
+                      <span class="badge">{{ b }}</span>
+                    }
+                  </span>
                   <span class="state" [class.bad]="r.disabled">{{ r.state }}</span>
                   @if (r.warning) {
                     <span class="warning">{{ r.warning }}</span>
@@ -285,6 +305,18 @@ export function pickerRows(
       font-weight: var(--weight-label);
     }
     .hint,
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-1);
+    }
+    .badge {
+      padding: 0 var(--space-1);
+      border: 1px solid var(--rule);
+      border-radius: var(--r-tag);
+      color: var(--ink-2);
+      font-size: var(--text-xs);
+    }
     .state {
       color: var(--ink-2);
       font-size: var(--text-xs);

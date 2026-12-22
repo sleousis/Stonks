@@ -22,9 +22,16 @@ import {
   type StreamFailure,
   type StreamHandle,
 } from '../../../api/assistant-stream';
-import type { ConversationDetailView } from '../../../api/generated/types.gen';
+import type { ConversationDetailView, WhileAwayView } from '../../../api/generated/types.gen';
 import { ApiError } from '../../../core/http/api-error';
-import { ANNOUNCER, ATTACHMENTS_PORT, MODEL_PORT, OPEN_PHASES, SESSION_PORT } from '../contracts';
+import {
+  ANNOUNCER,
+  ATTACHMENTS_PORT,
+  type AttachmentRef,
+  MODEL_PORT,
+  OPEN_PHASES,
+  SESSION_PORT,
+} from '../contracts';
 import { announcementFor } from './announcer';
 import {
   type ChatMessage,
@@ -48,6 +55,7 @@ import { COPY } from './copy';
 import { ORDER_POLL_MS, orderStatusEvents, watchedDraftIds } from './order-status-watch';
 import { COPY as KEYS_COPY } from '../shell/copy';
 import { FrameBatcher, type FrameScheduler, animationFrame } from './frame-batcher';
+import { quoteBlock } from './ask-about';
 import { t } from '../../../core/i18n/translate';
 import { jsonCodec, writeStored } from '../../../core/storage/stored';
 
@@ -78,6 +86,8 @@ export const DEAD_MS = 35_000;
 export const QUIET_CHECK_MS = 5000;
 /** A delta in the last this many ms makes the mark pulse and the caret blink (spec 4.3, F11). */
 export const FRESH_DELTA_MS = 2000;
+/** A seen chat is told to the server at most this often while you read it (CHAT-FAIL-25). */
+export const SEEN_DEBOUNCE_MS = 1000;
 /** A clean server close reconnects after this long, with no "Reconnecting" said. */
 export const CLOSED_RETRY_MS = 500;
 
@@ -124,6 +134,8 @@ export interface Outgoing {
 export interface Returned {
   text: string;
   attachmentIds: string[];
+  /** A quoted block from "Ask about this" (CHAT-CONV-18): it goes above what you typed. */
+  quote?: boolean;
 }
 
 interface Pending {
@@ -137,6 +149,12 @@ interface Pending {
 const HELD = jsonCodec<readonly Pending[]>((v) =>
   Array.isArray(v) ? (v as Pending[]) : undefined,
 );
+
+/** The return lines of an opened chat, or null when nothing happened (CHAT-FAIL-25). */
+function awayOf(detail: ConversationDetailView): WhileAwayView | null {
+  const away = detail.whileAway;
+  return away?.items?.length ? away : null;
+}
 
 function isUnauthorized(e: unknown): boolean {
   return e instanceof ApiError && e.status === 401;
@@ -185,6 +203,9 @@ export class ChatSession {
   readonly stopError = signal<string | null>(null);
   /** An edit that could not be sent, reopened in place with its text (CHAT-CONV-19). */
   readonly reopenEdit = signal<{ messageId: number; text: string } | null>(null);
+  /** What happened while you were away, shown where you left the chat (CHAT-FAIL-25). */
+  readonly away = signal<WhileAwayView | null>(null);
+  private seenTimer: ReturnType<typeof setTimeout> | null = null;
 
   // ---- live (transcript)
   /** No frame for QUIET_MS while a run is set: the line adds "Checking the server" (C-LIVE-3). */
@@ -278,7 +299,12 @@ export class ChatSession {
 
   constructor() {
     const onVisible = () => {
-      if (document.visibilityState === 'visible') this.reconnectNow();
+      if (document.visibilityState === 'visible') {
+        void this.readAway();
+        this.reconnectNow();
+      } else {
+        this.markSeen(); // you leave here: the return lines start from now (CHAT-FAIL-25)
+      }
     };
     const onOnline = () => {
       this.reconnectNow();
@@ -311,6 +337,13 @@ export class ChatSession {
           this.lastFrameAt = Math.max(this.lastFrameAt, Date.now());
           this.armWatchdog();
         }
+      });
+    });
+    // A chat you can see is seen up to its last event (CHAT-FAIL-25).
+    effect(() => {
+      const seq = this._state().lastSeq;
+      untracked(() => {
+        if (seq >= 0) this.markSeenSoon();
       });
     });
     // Messages held for a model switch go when it is ready, or back to the composer
@@ -427,6 +460,7 @@ export class ChatSession {
     this.conversationId = conversationId;
     this.draftKey = draftKey;
     this._state.set(initialState(conversationId));
+    this.away.set(null);
     this.loadError.set(null);
     this.hasMore.set(false);
     if (!conversationId) return;
@@ -440,6 +474,8 @@ export class ChatSession {
       );
       if (this.conversationId !== conversationId) return;
       this.applyDetail(detail);
+      this.away.set(awayOf(detail));
+      this.markSeen();
       this.connect();
     } catch (e) {
       if (isUnauthorized(e) && (await this.sessionPort.reauthenticate())) {
@@ -833,6 +869,7 @@ export class ChatSession {
    * (CHAT-FAIL-27); offline holds it for 5 minutes (CHAT-CONV-24).
    */
   async send(out: Outgoing, clientMessageId = newClientId()): Promise<void> {
+    this.dismissAway();
     if (this.switchingToMine() && !this.isRunning()) {
       this.hold(clientMessageId, out, 'model');
       return;
@@ -951,6 +988,28 @@ export class ChatSession {
       held.length ? held : null,
       HELD,
       'session',
+    );
+  }
+
+  /** Include again: earlier images go back in this chat's composer (CHAT-ATT-12). */
+  includeAgain(refs: readonly AttachmentRef[]): void {
+    if (!refs.length) return;
+    this.attachments.restore(
+      this.draftKey,
+      refs.map((r) => r.id),
+      refs,
+    );
+  }
+
+  /** "Ask about this" (CHAT-CONV-18): the selection as a quote in the composer, never sent. */
+  quote(selection: string): void {
+    const q = quoteBlock(selection);
+    if (!q) return;
+    const prev = this.returned();
+    this.returned.set(
+      prev
+        ? { ...prev, text: [q, prev.text].filter(Boolean).join('\n\n') }
+        : { text: q, attachmentIds: [], quote: true },
     );
   }
 
@@ -1395,10 +1454,17 @@ export class ChatSession {
       : Promise.resolve(false);
   }
 
-  regenerate(answer: ChatMessage, withdrawDraftIds: string[] = []): Promise<boolean> {
+  /** A new version of the answer; ``model`` runs that one version on another model (CHAT-MSG-9). */
+  regenerate(
+    answer: ChatMessage,
+    withdrawDraftIds: string[] = [],
+    model?: string,
+  ): Promise<boolean> {
     if (answer.id === null) return Promise.resolve(false);
     this._state.update((s) => ({ ...s, needsRefetch: true }));
-    return this.turnCall(() => this.api.regenerate(answer.id!, newClientId(), withdrawDraftIds));
+    return this.turnCall(() =>
+      this.api.regenerate(answer.id!, newClientId(), withdrawDraftIds, model),
+    );
   }
 
   continueTurn(answer: ChatMessage): Promise<boolean> {
@@ -1657,8 +1723,57 @@ export class ChatSession {
     this._state.set(s);
   }
 
+  /**
+   * A hidden tab shown again: what happened meanwhile, read before the chat
+   * is marked seen (CHAT-FAIL-25). A failed read shows nothing.
+   */
+  async readAway(): Promise<void> {
+    const id = this.conversationId;
+    if (!id) return;
+    try {
+      const away = await withTimeout(Promise.resolve().then(() => this.api.away(id)));
+      if (this.conversationId === id && away?.items?.length) this.away.set(away);
+    } catch {
+      // the lines are a courtesy: the chat itself still shows everything
+    } finally {
+      this.markSeen();
+    }
+  }
+
+  /** The return lines go once you send (CHAT-FAIL-25). */
+  dismissAway(): void {
+    if (this.away()) this.away.set(null);
+  }
+
+  private markSeenSoon(): void {
+    if (this.seenTimer) clearTimeout(this.seenTimer);
+    this.seenTimer = setTimeout(() => {
+      this.seenTimer = null;
+      this.markSeen();
+    }, SEEN_DEBOUNCE_MS);
+  }
+
+  /** Tell the server you saw this chat up to its last event, now. Never in a
+   * hidden tab except at the moment it hides. */
+  private markSeen(): void {
+    const id = this.conversationId;
+    if (!id || this.disposed || typeof document === 'undefined') return;
+    if (this.seenTimer) clearTimeout(this.seenTimer);
+    this.seenTimer = null;
+    const leaving = document.visibilityState === 'hidden';
+    if (leaving && this.hiddenSeen === id) return;
+    this.hiddenSeen = leaving ? id : null;
+    const seq = this._state().lastSeq;
+    void Promise.resolve()
+      .then(() => this.api.markSeen(id, seq))
+      .catch(() => undefined);
+  }
+  /** The chat already marked seen as this tab hid: no more until it shows. */
+  private hiddenSeen: string | null = null;
+
   dispose(): void {
     this.disposed = true;
+    if (this.seenTimer) clearTimeout(this.seenTimer);
     this.closeStream();
     this.batcher.dispose();
     this.listeners.forEach((off) => off());

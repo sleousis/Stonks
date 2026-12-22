@@ -150,7 +150,8 @@ def _spawn(
 
     def run() -> None:
         notify = NotifySettings.from_env()
-        state = SqliteState(settings.state.path)
+        # the outbox worker writes claims and heartbeats only: NORMAL sync
+        state = SqliteState(settings.state.path, durability="normal")
         try:
             worker = DeliveryWorker(state, build_channels(notify), notify.outbox)
             worker.run_forever(

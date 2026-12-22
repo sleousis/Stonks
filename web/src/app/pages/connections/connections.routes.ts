@@ -18,7 +18,7 @@ export default [
     // 23.17: CSV statements for brokers without an API. Before ':id' too.
     path: 'import',
     title: msg('Import a CSV statement'),
-    loadComponent: () => import('./statement-import.page').then((m) => m.StatementImportPage),
+    loadComponent: () => import('./import-gate.page').then((m) => m.ImportGatePage),
   },
   {
     path: ':id',

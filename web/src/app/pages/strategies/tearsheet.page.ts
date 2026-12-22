@@ -36,7 +36,7 @@ import { earlyWords, quotable } from '../../shared/strategy-figures';
 import { keepLoaded } from '../../shared/ui/data-table/keep-latest';
 import { FiguresNote } from '../../shared/ui/figures-note';
 import { RefreshNote } from '../../shared/ui/refresh-note';
-import { testLabel } from '../../shared/lab-results/survival-tests';
+import { neededReports, testLabel } from '../../shared/lab-results/survival-tests';
 import { strategyDisplayName, strategyKindName } from '../../shared/strategy-names';
 
 /**
@@ -119,6 +119,7 @@ export class TearsheetPage {
           id: r.test_id,
           label: testLabel(r.test_id),
           passed: r.passed,
+          notNeeded: !!r.not_needed,
           notes: r.notes,
           figures: splitMetrics(r.test_id, r.metrics).key,
         }))
@@ -133,7 +134,7 @@ export class TearsheetPage {
   protected readonly verdict = computed<Verdict | null>(() => {
     if (!this.shown()) return null;
     const s = this.shown()!;
-    const reports = s.strategy.survival_reports;
+    const reports = neededReports(s.strategy.survival_reports);
     return strategyVerdict({
       status: s.strategy.status,
       golive: s.golive,

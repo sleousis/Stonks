@@ -144,7 +144,8 @@ def test_run_writes_trials_and_pre_registration(ledger):
     assert run["strategy_class"] == CLASS_PATH
     assert run["hypothesis"] == "markets rise" and run["premortem"] == "survivorship"
     assert run["tuner"] == "_Tuner" and run["objective"] == "fake"
-    assert run["budget"] == 3 and run["seed"] == 11
+    # buy and hold has nothing to tune: one trial is asked for (REQ-FLOW-HONEST-4)
+    assert run["budget"] == 1 and run["seed"] == 11
     assert run["verdict"] == "pass" and run["finished_at"]
     assert run["manifest"]["seeds"]["tuner"] == 11
     assert run["dataset"]["universe"] == ["X.US"]
@@ -179,7 +180,7 @@ def test_bind_run_is_called_before_the_suite_runs(ledger):
     ctx = test.ctx
     assert ctx.run_id == result.run_id
     assert ctx.ledger is ledger
-    assert ctx.setup.budget == 3
+    assert ctx.setup.budget == 1
     assert ctx.n_trials_run == 2 and ctx.n_trials_class == 2
     assert ctx.trial_matrix.values.shape == (20, 2)
 

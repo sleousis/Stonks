@@ -18,12 +18,18 @@ __all__ = [
     "CURRENT_REPORT_ITEMS",
     "AmountType",
     "CorporateFilingRow",
+    "FiledFactRow",
     "InstitutionalHoldingRow",
     "InvestmentDiscretion",
+    "KnownAtBasis",
 ]
 
 AmountType = Literal["shares", "principal"]
 InvestmentDiscretion = Literal["sole", "defined", "other"]
+#: Where a filed figure's ``known_at`` comes from: the regulator's
+#: acceptance time, or the day after the filing date when that time is not
+#: stored (REQ-LEAD-HIST-9).
+KnownAtBasis = Literal["acceptance", "filing_date"]
 
 #: Current report (8-K) item codes and what they announce. The codes are
 #: set by the SEC's form, so they are the domain vocabulary, not a vendor's.
@@ -90,3 +96,33 @@ class InstitutionalHoldingRow(FrozenRow):
     value_usd: float | None = None
     put_call: Literal["put", "call"] | None = None
     investment_discretion: InvestmentDiscretion | None = None
+
+
+class FiledFactRow(FrozenRow):
+    """One version of one statement figure as a company filed it
+    (``filed_fact_versions``, REQ-LEAD-HIST-8). The first version of a
+    figure is the one as first filed. A later filing that reports another
+    value for the same figure is a correction and a new version, with its
+    own accession number and ``known_at``. Values are as filed, in the
+    filing's unit and sign."""
+
+    ticker: str
+    issuer_cik: str
+    #: The domain line item (``revenue``, ``total_assets``, ...).
+    line_item: str
+    #: The reporting element, qualified by its taxonomy (``us-gaap:Assets``).
+    concept: str
+    #: The unit as filed: ``USD``, ``USD/shares``, ``shares``, ...
+    unit: str
+    #: ``None`` for a figure at one instant (balance sheet lines).
+    period_start: date | None = None
+    period_end: date
+    fiscal_year: int | None = None
+    #: ``FY``, ``Q1`` .. ``Q4`` as the filing states it.
+    fiscal_period: str | None = None
+    form: str
+    accession_number: str
+    filing_date: date
+    known_at: datetime
+    known_at_basis: KnownAtBasis
+    value: float

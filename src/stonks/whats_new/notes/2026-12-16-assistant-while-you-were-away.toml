@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "The assistant tells you what happened while you were away"
+el = "Ο βοηθός σας λέει τι έγινε όσο λείπατε"
+
+[body]
+en = "Back in a chat, you see one short line for each answer, suggested order, lab run or trading pause since you last looked. If a game is using the graphics card, the assistant says so and tries again once by itself. New chats take their name from your first few words."
+el = "Όταν επιστρέφετε, βλέπετε μια σύντομη γραμμή για κάθε απάντηση, προτεινόμενη εντολή, εκτέλεση εργαστηρίου ή παύση συναλλαγών. Αν ένα παιχνίδι χρησιμοποιεί την κάρτα γραφικών, ο βοηθός το λέει και ξαναδοκιμάζει μία φορά. Οι νέες συνομιλίες παίρνουν όνομα από τις πρώτες σας λέξεις."

@@ -792,7 +792,11 @@ class BackfillJobService:
         pulse = PulseWriter(settings.state.path, clock=self._clock)
         pulse.start()
         try:
-            with self._ctx.lake() as lake, self._ctx.state() as sqlite:
+            # backfill units are bookkeeping: a lost mark refetches a unit
+            with (
+                self._ctx.lake() as lake,
+                self._ctx.state(durability="normal") as sqlite,
+            ):
                 bstate = self._backfill_state(sqlite)
                 if not {"instruments", "treasury_rates"} <= set(lake.tables()):
                     raise ConfigurationError("the lake is not migrated: run `stonks db init`")

@@ -12,7 +12,13 @@ import {
   viewChild,
 } from '@angular/core';
 
-import { formatNumber, formatPercent, formatPoint, formatPrice } from '../../core/format/format';
+import {
+  formatNumber,
+  formatPercent,
+  formatPoint,
+  formatPrice,
+  moneyHidden,
+} from '../../core/format/format';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ThemeService } from '../../core/theme/theme.service';
 import {
@@ -310,6 +316,7 @@ export class PriceChart {
         if (!destroyed) this.failed.set(true);
       });
     afterRenderEffect(() => {
+      moneyHidden(); // the price axis masks its labels while money is hidden
       this.handle()?.setData(this.data());
     });
     afterRenderEffect(() => {

@@ -68,6 +68,9 @@ def console_policy(captcha_origins: Sequence[str] = ()) -> str:
             # data: for small inline images (the 2FA QR code), blob: for
             # files the console builds for download.
             "img-src 'self' data: blob:",
+            # blob: for a video the chat reads in the browser to cut its
+            # frames and preview it (CHAT-ATT-14), nothing wider.
+            "media-src 'self' blob:",
             "font-src 'self'",
             # The API, the SSE job streams and push subscriptions.
             "connect-src 'self'",

@@ -27,7 +27,11 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.core.protocols import Strategy, SurvivalReport
-from stonks.lab.survival.deflated_sharpe import bound_trial_matrix, usable_trial_columns
+from stonks.lab.survival.deflated_sharpe import (
+    ONE_SETTING_NOTE,
+    bound_trial_matrix,
+    usable_trial_columns,
+)
 from stonks.lab.trials import LabRunContext, TrialMatrix
 from stonks.stats.data_snooping import data_snooping
 
@@ -94,6 +98,14 @@ class DataSnoopingTest:
         ctx = self._ctx
         if ctx is None:
             return self._fail(metrics, "no trial data (bind_run was not called)")
+        if ctx.one_setting:
+            return SurvivalReport(
+                test_id=self.id,
+                passed=True,
+                metrics=metrics,
+                notes=ONE_SETTING_NOTE,
+                not_needed=True,
+            )
         own = bound_trial_matrix(ctx)
         if own is None:
             return self._fail(metrics, "the tuner reported no per-bar trial returns")
