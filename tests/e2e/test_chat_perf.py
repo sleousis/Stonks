@@ -122,7 +122,8 @@ def _check_open(
 ) -> None:
     """Hold the open to the goal, or else to a short chat on this runner. The
     long chat is the one left open."""
-    long, short = [open_long()], []
+    long: list[float] = [open_long()]
+    short: list[float] = []
     while min(long) >= OPEN_GOAL_MS and len(long) < OPEN_TRIES:
         short.append(open_short())
         long.append(open_long())
@@ -151,7 +152,8 @@ def _check_open(
     ],
 )
 def test_the_open_gate_tells_a_slow_runner_from_a_slow_chat(long, short, fails):
-    longs, shorts, seen = iter(long), iter(short), {}
+    longs, shorts = iter(long), iter(short)
+    seen: dict[str, object] = {}
 
     def check() -> None:
         _check_open(lambda: next(longs), lambda: next(shorts), seen.__setitem__)
