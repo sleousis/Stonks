@@ -323,6 +323,21 @@ def test_deploy_verifies_the_provenance_of_the_pulled_digest(tmp_path):
 
 
 @needs_bash
+def test_the_last_image_pulled_is_the_one_that_was_verified(tmp_path):
+    """REQ-OPS-CI-12: a tag can move between two pulls, so nothing is pulled
+    after the check and before the new version starts."""
+    deploy_dir = _server(tmp_path, deployed="v1.0.0")
+    out = _deploy(deploy_dir, "v1.1.0")
+    assert out.returncode == 0, out.stderr
+    calls = (tmp_path / "docker.log").read_text(encoding="utf-8").splitlines()
+    verify = next(i for i, c in enumerate(calls) if c.startswith("gh attestation verify"))
+    start = next(i for i, c in enumerate(calls) if " up " in f"{c} ")
+    assert verify < start
+    pulls = [i for i, c in enumerate(calls) if " pull" in f" {c}"]
+    assert pulls and max(pulls) < verify
+
+
+@needs_bash
 def test_an_image_whose_provenance_fails_never_runs(tmp_path):
     """REQ-OPS-CI-12: nothing is stopped, migrated or started, and the
     recorded tags stay as they were."""
