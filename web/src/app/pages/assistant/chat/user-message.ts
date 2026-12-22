@@ -16,17 +16,17 @@ import {
 import type { ChatMessage, VersionInfo } from './chat-state';
 import { COPY } from './copy';
 import { COPY as SHELL_COPY } from '../shell/copy';
-import type { AttachmentRef } from '../contracts';
+import { ANNOUNCER, type AttachmentRef } from '../contracts';
+import { copyText } from '../../../shared/ui/copy-button';
 import { MODEL_COPY } from './model-copy';
 import { EditInPlace } from './edit-in-place';
 import { MessageTime, shortTime } from './message-time';
 import { VersionNav } from './version-nav';
 import { LongPress } from './long-press';
-import { ANNOUNCER } from '../contracts';
-import { copyText } from '../../../shared/ui/copy-button';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
 import { personZone } from '../../../core/format/format';
+import { ConnectivityService } from '../../../core/pwa/connectivity.service';
 
 export const COLLAPSE_LINES = 12;
 
@@ -53,7 +53,7 @@ export function localLine(m: ChatMessage): string | null {
 
 /**
  * One of your messages (CHAT-MSG-7, CHAT-QUEUE-6): text as written, time,
- * version arrows after an edit, and Edit. Clicking the message edits it in
+ * version arrows after an edit, Edit, and Copy link (CHAT-MSG-15). Clicking the message edits it in
  * place with a mouse; while a turn runs editing waits and says so beside the
  * message (C-EDIT-3, CHAT-QUEUE-15). More opens Copy and Edit as a sheet,
  * and a long press on the message opens the same sheet (CHAT-PHONE-8,
@@ -90,6 +90,18 @@ export function localLine(m: ChatMessage): string | null {
           <span class="att">{{ attachments() }}</span>
         }
       </div>
+      @if (m.contextRefs.length) {
+        <ul class="refs" [attr.aria-label]="'Named in this message' | t">
+          @for (r of m.contextRefs; track r.kind + '/' + r.id) {
+            <li class="ref" [class.gone]="r.gone">
+              <span class="ref-label">{{ r.label }}</span>
+              @if (r.gone) {
+                <span class="ref-gone"><span class="visually-hidden">, </span>{{ goneWords }}</span>
+              }
+            </li>
+          }
+        </ul>
+      }
       @if (long()) {
         <button
           type="button"
@@ -141,7 +153,7 @@ export function localLine(m: ChatMessage): string | null {
             class="ghost"
             data-action="edit"
             [attr.aria-label]="'Edit message' | t"
-            [attr.aria-disabled]="running() ? 'true' : null"
+            [attr.aria-disabled]="running() || offline() ? 'true' : null"
             (click)="onEdit()"
           >
             {{ 'Edit' | t }}
@@ -156,6 +168,12 @@ export function localLine(m: ChatMessage): string | null {
         >
           {{ 'More' | t }}
         </button>
+        @if (link(); as href) {
+          <!-- A link that opens the chat at this message (CHAT-MSG-15). -->
+          <button type="button" class="ghost" data-action="link" (click)="copyLink(href)">
+            {{ 'Copy link' | t }}
+          </button>
+        }
         <app-message-time [at]="m.createdAt" [timeZone]="timeZone()" />
       </div>
       @if (more()) {
@@ -180,8 +198,8 @@ export function localLine(m: ChatMessage): string | null {
           }
         </div>
       }
-      @if (blocked() && running()) {
-        <p class="blocked" role="status">{{ waitWords }}</p>
+      @if (blocked() && (running() || offline())) {
+        <p class="blocked" role="status">{{ offline() ? offWords : waitWords }}</p>
       }
     }
   `,
@@ -221,6 +239,34 @@ export function localLine(m: ChatMessage): string | null {
       margin-top: var(--space-1);
       color: var(--muted);
       font-size: var(--text-xs);
+    }
+    .refs {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: var(--space-1);
+      max-width: min(85%, 40rem);
+      margin: var(--space-1) 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .ref {
+      display: inline-flex;
+      align-items: baseline;
+      gap: var(--space-1);
+      padding: 2px var(--space-2);
+      border: 1px solid var(--rule);
+      border-radius: var(--r-ctl);
+      color: var(--ink-2);
+      font-size: var(--text-xs);
+      overflow-wrap: anywhere;
+    }
+    .ref.gone .ref-label {
+      color: var(--muted);
+      text-decoration: line-through;
+    }
+    .ref-gone {
+      color: var(--ink-2);
     }
     .unseen {
       display: flex;
@@ -330,6 +376,8 @@ export class UserMessage {
   readonly editText = input<string | null>(null);
   /** A later message exists: this one's images and frames are no longer sent (CHAT-ATT-12). */
   readonly earlier = input(false);
+  /** A link that opens the chat at this message (CHAT-MSG-15). */
+  readonly link = input<string | null>(null);
 
   readonly startEdit = output<void>();
   readonly cancelEdit = output<void>();
@@ -347,10 +395,16 @@ export class UserMessage {
   /** Edit was tried while a turn runs: the reason shows until it ends (CHAT-QUEUE-15). */
   protected readonly blocked = signal(false);
   protected readonly waitWords = COPY['C-EDIT-3'];
+  /** A chip whose thing was deleted or archived since (CHAT-LIST-11). */
+  protected readonly goneWords = COPY['C-TOOL-14'];
+  /** Offline the chat is read-only: Edit waits for the connection (CHAT-PHONE-17). */
+  private readonly net = inject(ConnectivityService, { optional: true });
+  protected readonly offline = computed(() => !(this.net?.online() ?? true));
+  protected readonly offWords = COPY['C-OFF-READ'];
 
   constructor() {
     effect(() => {
-      if (!this.running()) untracked(() => this.blocked.set(false));
+      if (!this.running() && !this.offline()) untracked(() => this.blocked.set(false));
     });
   }
   protected readonly line = computed(() => localLine(this.message()));
@@ -416,8 +470,13 @@ export class UserMessage {
     this.onEdit();
   }
 
+  protected async copyLink(href: string): Promise<void> {
+    const ok = await copyText(href);
+    this.announcer?.announce(ok ? t('Link copied') : t('Cannot copy. Select the text instead.'));
+  }
+
   protected onEdit(): void {
-    if (this.running()) {
+    if (this.running() || this.offline()) {
       this.blocked.set(true);
       return;
     }

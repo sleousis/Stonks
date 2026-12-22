@@ -186,6 +186,13 @@ export class AssistantPage {
     const m = Number(this.tree().queryParams['m']);
     return Number.isFinite(m) && m > 0 ? m : null;
   });
+  /** The search words of a message search hit, marked in the opened message (CHAT-LIST-6). */
+  readonly focusQuery = computed(() => {
+    const q = this.tree().queryParams['q'];
+    return typeof q === 'string' && q.trim() && this.focusMessageId() !== null
+      ? q.trim().slice(0, 200)
+      : null;
+  });
 
   readonly phoneView = signal<'list' | 'chat'>('chat');
   readonly sheet = signal<PageSheet>(null);
@@ -232,8 +239,16 @@ export class AssistantPage {
   readonly canStop = computed(() => this.session.canTrade());
   readonly goneHere = computed(() => !!this.id() && this.list.goneElsewhere() === this.id());
 
+  /** The status check after the connection returned is under way. */
+  private readonly rechecking = signal(false);
+
   readonly phase = computed<'checking' | 'error' | 'off' | 'ready'>(() => {
     const s = this.status.status();
+    // Offline the status check fails too: the cached chats still open read-only,
+    // under the offline banner (CHAT-PHONE-17).
+    if (!s && this.status.unreachable() && (!this.connectivity.online() || this.rechecking())) {
+      return 'ready';
+    }
     if (!s) return this.status.unreachable() ? 'error' : 'checking';
     return s.configured ? 'ready' : 'off';
   });
@@ -261,6 +276,17 @@ export class AssistantPage {
     void this.loadStarters();
     void this.loadPrefs();
     this.warm();
+
+    // Back online after opening offline: ask at once, keeping the chats on
+    // screen while the answer comes (CHAT-PHONE-17).
+    effect(() => {
+      if (!this.connectivity.online()) return;
+      untracked(() => {
+        if (this.status.status() || !this.status.unreachable()) return;
+        this.rechecking.set(true);
+        void this.status.checkNow().finally(() => this.rechecking.set(false));
+      });
+    });
 
     // The open chat: from the list when it is there, else fetched once.
     effect(() => {
@@ -407,7 +433,7 @@ export class AssistantPage {
   protected openHit(hit: SearchHit): void {
     this.phoneView.set('chat');
     void this.router.navigate(['/assistant', hit.conversationId], {
-      queryParams: { m: hit.messageId },
+      queryParams: hit.query ? { m: hit.messageId, q: hit.query } : { m: hit.messageId },
     });
   }
 
