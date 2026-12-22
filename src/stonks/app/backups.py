@@ -383,21 +383,6 @@ class BackupService:
             return PrepareResultView()
         return PrepareResultView(files=linked.files, series_changed=linked.changed)
 
-    def _handle_prepare(self, params: dict[str, Any], ctx: JobContext) -> PrepareResultView:
-        settings = self._ctx.settings
-        with self._ctx.lake() as lake:
-            parquet = lake.bar_backend == "parquet"
-        if not parquet:
-            return PrepareResultView()
-        linked = prepare_backup(
-            DataPaths.from_settings(settings).bars_root,
-            configured_target(settings),
-            cancel=ctx.check_cancelled,
-        )
-        if linked is None:
-            return PrepareResultView()
-        return PrepareResultView(files=linked.files, series_changed=linked.changed)
-
     def _handle_restore(self, params: dict[str, Any], ctx: JobContext) -> RestoreResultView:
         backup_id = str(params["backup_id"])
         actor = str(params.get("actor") or SYSTEM_ACTOR)
