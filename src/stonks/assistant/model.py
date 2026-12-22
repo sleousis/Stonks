@@ -276,6 +276,7 @@ class OpenAICompatibleModel(ChatModel):
         transport: httpx2.AsyncBaseTransport | None = None,
         thinking: bool = False,
         supports_thinking: bool = False,
+        keep_alive: str | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.name = model
@@ -284,6 +285,9 @@ class OpenAICompatibleModel(ChatModel):
         self._api_key = api_key or None
         self._timeout = timeout
         self._transport = transport
+        #: Ollama's extension to the OpenAI API: how long the model stays
+        #: loaded after this request. None sends nothing (other servers).
+        self.keep_alive = keep_alive
 
     def __repr__(self) -> str:
         key = "***" if self._api_key else None
@@ -326,6 +330,8 @@ class OpenAICompatibleModel(ChatModel):
             "model": self.name,
             "messages": to_openai_messages(messages),
             "stream": True,
+            # The usage chunk comes only when asked for (CHAT-OBS-1).
+            "stream_options": {"include_usage": True},
             "max_tokens": max_tokens,
             "temperature": temperature,
         }
@@ -333,6 +339,8 @@ class OpenAICompatibleModel(ChatModel):
             body["reasoning_effort"] = EFFORT_ON if self.thinking else EFFORT_OFF
         if tools:
             body["tools"] = to_openai_tools(tools)
+        if self.keep_alive:
+            body["keep_alive"] = self.keep_alive
         headers = {"Accept": "text/event-stream"}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"

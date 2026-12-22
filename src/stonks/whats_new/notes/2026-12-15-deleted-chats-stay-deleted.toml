@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "Deleted chats stay deleted"
+el = "Οι διαγραμμένες συζητήσεις μένουν διαγραμμένες"
+
+[body]
+en = "A chat you deleted forever no longer comes back when an admin brings back older saved data. When you save a chat to a file, bank account numbers (IBAN) now show only their last four characters. An order the assistant suggested from a deleted chat now says so on its card."
+el = "Μια συζήτηση που διαγράψατε οριστικά δεν επιστρέφει πλέον όταν ένας διαχειριστής επαναφέρει παλαιότερα αποθηκευμένα δεδομένα. Όταν αποθηκεύετε μια συζήτηση σε αρχείο, οι αριθμοί τραπεζικών λογαριασμών (IBAN) δείχνουν πλέον μόνο τους τέσσερις τελευταίους χαρακτήρες. Μια εντολή που πρότεινε ο βοηθός από διαγραμμένη συζήτηση το λέει πλέον στην κάρτα της."
