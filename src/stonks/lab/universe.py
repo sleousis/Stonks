@@ -136,17 +136,18 @@ def sector_on_sql(alias: str = "i") -> str:
     a day (P12, REQ-UNIV-SCR-4, REQ-UNIV-XC-4). It takes one parameter, the
     start of the day after that day. The latest ``instrument_sector_versions``
     label seen before then wins. The first version of a name counts on
-    earlier days too, since it is the oldest label there is. A name with no
-    versions keeps its static ``instruments.sector``. The same rule as
+    earlier days too, since it is the oldest label there is. A version
+    without a sector (only a GICS one) gives none, never today's label. A
+    name with no versions keeps its static ``instruments.sector``. The same rule as
     :func:`stonks.factors.style.sector_labels`."""
-    return f"""COALESCE(
-        (SELECT CASE WHEN count(*) FILTER (WHERE v.known_at < ?) > 0
-                     THEN arg_max_null(v.sector, v.known_at) FILTER (WHERE v.known_at < ?)
-                     ELSE arg_min_null(v.sector, v.known_at) END
-           FROM instrument_sector_versions v
-          WHERE v.ticker = {alias}.id
-         HAVING count(*) > 0),
-        {alias}.sector)"""
+    return f"""CASE
+        WHEN EXISTS (SELECT 1 FROM instrument_sector_versions e WHERE e.ticker = {alias}.id)
+        THEN (SELECT CASE WHEN count(*) FILTER (WHERE v.known_at < ?) > 0
+                          THEN arg_max_null(v.sector, v.known_at) FILTER (WHERE v.known_at < ?)
+                          ELSE arg_min_null(v.sector, v.known_at) END
+                FROM instrument_sector_versions v
+               WHERE v.ticker = {alias}.id)
+        ELSE {alias}.sector END"""
 
 
 def sector_on_params(as_of: date) -> list[Any]:

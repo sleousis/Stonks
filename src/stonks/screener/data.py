@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, cast
 
@@ -449,6 +449,20 @@ class ScreenData:
         return finite({str(t): b for t, b, n in rows if n >= MIN_BETA_RETURNS})
 
     # ---- freshness (REQ-UNIV-SCR-14) ------------------------------------------------------
+
+    def factor_values(self, factor_id: str) -> dict[str, float]:
+        """A library factor's values at the close of the date (P12). The
+        factor reads the lake itself, so what it read is noted here for
+        :attr:`last_bar_date` and :attr:`last_statement_date`
+        (REQ-UNIV-SCR-14)."""
+        from stonks.factors.registry import get_factor
+
+        if not self.tickers:
+            return {}
+        factor = get_factor(factor_id)
+        values = factor.values_at(self.lake, self.tickers, datetime.combine(self.as_of, time()))
+        _ = self.income if factor.kind == "fundamental" else self.price_stats
+        return values
 
     @property
     def last_bar_date(self) -> date | None:

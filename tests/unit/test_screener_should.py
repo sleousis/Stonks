@@ -27,7 +27,7 @@ def market(lake):
 # ---- SCR-4: the sector known on the screen date ------------------------------------------
 
 
-def _relabel(lake, ticker: str, versions: list[tuple[str, datetime]]) -> None:
+def _relabel(lake, ticker: str, versions: list[tuple[str | None, datetime]]) -> None:
     lake.con.execute("DELETE FROM instrument_sector_versions WHERE ticker = ?", [ticker])
     for sector, known_at in versions:
         lake.con.execute(
@@ -55,6 +55,21 @@ def test_the_first_sector_label_counts_before_it_was_seen(market):
     _relabel(market, "CCC.US", [("Utilities", datetime(2025, 1, 1))])
     result = run_screen(market, ScreenSpec(sectors=["Utilities"]), END)
     assert [r.ticker for r in result.rows] == ["CCC.US"]
+
+
+def test_a_version_without_a_sector_never_shows_the_later_label(market):
+    """The style model's rule (``sector_labels``): no label was known then."""
+    from stonks.factors.style import sector_labels
+    from stonks.lab.universe import sectors_on
+
+    _relabel(market, "CCC.US", [(None, datetime(2023, 1, 1)), ("Energy", datetime(2024, 6, 1))])
+    market.con.execute("UPDATE instruments SET sector = 'Energy' WHERE id = 'CCC.US'")
+    for day, label in ((date(2024, 3, 1), None), (END, "Energy")):
+        assert sectors_on(market, ["CCC.US"], day) == {"CCC.US": label}
+        row = sector_labels(market, ["CCC.US"], pd.DatetimeIndex([pd.Timestamp(day)])).iloc[0]
+        assert (row["CCC.US"] or None) == label
+    spring = run_screen(market, ScreenSpec(sectors=["Energy"]), date(2024, 3, 1))
+    assert spring.rows == []
 
 
 # ---- SCR-6: any library factor by its id ---------------------------------------------------
@@ -281,6 +296,20 @@ def test_bars_older_than_the_last_closed_session_warn(market):
     assert result.last_bar_date == END
     assert result.last_session == later and result.stale == ["bars"]
     assert any("2024-12-31" in w and "2025-01-08" in w for w in result.warnings)
+
+
+@pytest.mark.parametrize("metric", ["factor:ROC20", "setup_nr7"])
+def test_a_screen_on_a_factor_alone_still_says_how_old_its_bars_are(market, metric):
+    later = date(2025, 1, 8)
+    result = run_screen(
+        market, ScreenSpec(columns=[metric]), later, now=datetime(2025, 1, 9, 12, tzinfo=UTC)
+    )
+    assert result.last_bar_date == END and result.stale == ["bars"]
+
+
+def test_a_screen_on_a_fundamental_factor_states_the_newest_statement(market):
+    result = run_screen(market, ScreenSpec(columns=["factor:piotroski_f"]), END)
+    assert result.last_statement_date == date(2024, 9, 30)
 
 
 def test_old_statements_warn(market):

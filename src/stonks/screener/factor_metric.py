@@ -9,7 +9,6 @@ never copies a factor's formula.
 
 from __future__ import annotations
 
-from datetime import datetime, time
 from functools import cache
 from typing import TYPE_CHECKING
 
@@ -55,12 +54,7 @@ class FactorMetric(ScreenMetric):
         self.group = group  # type: ignore[misc]
 
     def compute(self, data: ScreenData) -> dict[str, float]:
-        from stonks.factors.registry import get_factor
-
-        if not data.tickers:
-            return {}
-        when = datetime.combine(data.as_of, time())
-        return get_factor(self.factor_id).values_at(data.lake, data.tickers, when)
+        return data.factor_values(self.factor_id)
 
 
 @cache
