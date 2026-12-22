@@ -125,10 +125,11 @@ def restore_backup(
     now: datetime | None = None,
     deletions_from: Path | None = None,
     settings: Any | None = None,
+    keep_purged_chats: bool = False,
 ) -> RestoreResult:
     backup = Path(backup)
     with exclusive(backup.parent, "restore", backup.name, busy=RestoreBusyError, now=now):
-        return _restore(backup, target, force, now, deletions_from, settings)
+        return _restore(backup, target, force, now, deletions_from, settings, keep_purged_chats)
 
 
 def _restore(
@@ -138,6 +139,7 @@ def _restore(
     now: datetime | None,
     deletions_from: Path | None,
     settings: Any | None,
+    keep_purged_chats: bool = False,
 ) -> RestoreResult:
     _refuse_while_engine_runs(settings, target)
     report = verify_backup(backup)
@@ -187,6 +189,7 @@ def _restore(
                 data_dir=target.lake.parent,
                 now=now,
                 backup_at=taken,
+                keep_purged_chats=keep_purged_chats,
             )
     except Exception as exc:
         untouched = set(occupied) - {original for original, _ in moved}

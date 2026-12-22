@@ -39,7 +39,7 @@ from stonks.logging import get_logger
 from stonks.registry.store import StrategyRegistry
 from stonks.store.lake import DuckDBLake
 from stonks.store.lake_open import OPEN_ERRORS, is_file_problem, open_problem
-from stonks.store.state import SqliteState
+from stonks.store.state import Durability, SqliteState
 
 _log = get_logger("stonks.app.context")
 
@@ -237,8 +237,10 @@ class AppContext:
             lake.close()
 
     @contextmanager
-    def state(self) -> Iterator[SqliteState]:
-        state = SqliteState(self.settings.state.path)
+    def state(self, *, durability: Durability = "full") -> Iterator[SqliteState]:
+        """A state connection. ``durability="normal"`` only for background
+        bookkeeping (see :data:`stonks.store.state.Durability`)."""
+        state = SqliteState(self.settings.state.path, durability=durability)
         try:
             yield state
         finally:

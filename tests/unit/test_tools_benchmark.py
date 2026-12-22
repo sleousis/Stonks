@@ -378,3 +378,13 @@ def test_the_books_section_times_a_tick_beside_a_journal_read():
     assert report["journal_reads"] >= 1
     assert report["bar"] == 0.10
     assert report["over_bar"] is (report["slowdown"] > 0.10)
+
+
+def test_the_startup_section_times_fresh_imports_and_their_memory():
+    """Performance plan rows 4 and 15: fresh-interpreter imports, timed."""
+    assert benchmark.build_parser().parse_args(["startup"]).section == "startup"
+    out = benchmark.bench_startup(modules=("stonks.core.types",), repeats=1)
+    case = out["stonks.core.types"]
+    assert case["seconds"] > 0
+    assert case["heavy"] == []
+    assert out["over_budget"] == []
