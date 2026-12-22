@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from stonks.accounts import DEFAULT_PORTFOLIO_ID, Scope
+from stonks.accounts import DEFAULT_OWNER_ID, DEFAULT_PORTFOLIO_ID
 from stonks.app.context import AppContext
 from stonks.app.journal import JournalService, TradeFilter
 from stonks.app.tax import TaxService
@@ -20,7 +20,7 @@ from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 
 NOW = datetime(2026, 3, 31, tzinfo=UTC)
-OPERATOR = Scope.service("cli")
+IMPORTED = "pf_pence_import"
 
 
 def _rows(text: str) -> list[dict[str, str]]:
@@ -109,3 +109,56 @@ def test_tca_money_in_base_stays_in_pounds(settings, london, services):
     assert view.base_currency == "GBP" and view.fx_missing == []
     group, money = view.groups[0], view.groups_base[0]
     assert money.filled_notional == pytest.approx(group.filled_notional)
+
+
+@pytest.fixture
+def imported_pence(settings, london):
+    """A statement whose London rows are priced in pence (``GBX`` or
+    ``GBp``): 1,000 bought at 40p with a 100p fee, 400 sold at 55p."""
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO broker_connections (id, user_id, provider, status, created_at,"
+            " updated_at) VALUES ('con_csv_p', ?, 'csv', 'active', '2026-01-01', '2026-01-01')",
+            [DEFAULT_OWNER_ID],
+        )
+        state.execute(
+            "INSERT INTO portfolios (id, owner_id, name, kind, base_currency, created_at)"
+            " VALUES (?, ?, 'Pence', 'broker', 'GBP', '2026-01-01')",
+            [IMPORTED, DEFAULT_OWNER_ID],
+        )
+        for aid, qty, price, fee, currency, day in (
+            (9101, 1000, 40.0, 100.0, "GBX", "2026-03-23"),
+            (9102, -400, 55.0, 0.0, "GBp", "2026-03-24"),
+        ):
+            state.execute(
+                "INSERT INTO broker_activities (id, connection_id, portfolio_id,"
+                " external_account_id, provider_activity_id, kind, ticker, raw_symbol, quantity,"
+                " price, amount, fee, currency, trade_date, synced_at) VALUES (?, 'con_csv_p', ?,"
+                " 'csv', ?, 'trade', 'FLAT.US', 'US0000000001', ?, ?, ?, ?, ?, ?, '2026-03-30')",
+                [aid, IMPORTED, f"p{aid}", qty, price, -qty * price, fee, currency, day],
+            )
+    return london
+
+
+def test_an_import_priced_in_pence_joins_the_books_in_pounds(settings, imported_pence):
+    tax = TaxService(AppContext(settings))
+    [gain] = _rows(tax.gains_csv(IMPORTED, 2026))
+    # 400 x (0.55 - 0.40) less 400/1000 of the 1 GBP fee
+    assert gain["currency"] == "GBP"
+    assert float(gain["gain"]) == pytest.approx(59.6)
+    assert float(gain["gain_base"]) == pytest.approx(59.6)
+    [lot] = _rows(tax.open_lots_csv(IMPORTED, date(2026, 3, 31)))
+    assert lot["currency"] == "GBP"
+    assert float(lot["market_value"]) == pytest.approx(300.0)
+    assert float(lot["unrealized_gain_base"]) == pytest.approx(59.4)
+
+
+def test_the_journal_marks_an_import_priced_in_pence(settings, imported_pence):
+    legs = JournalService(AppContext(settings), now=NOW).trades(IMPORTED).items
+    closed = next(t for t in legs if not t.is_open)
+    still = next(t for t in legs if t.is_open)
+    assert closed.currency == still.currency == "GBP"
+    assert closed.pnl_base == pytest.approx(59.6)
+    # its bars are its own, not a foreign listing's
+    assert still.excursions_missing != "other_currency"
+    assert still.exit_price == pytest.approx(0.50)
