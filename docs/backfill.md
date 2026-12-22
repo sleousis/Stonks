@@ -229,7 +229,7 @@ Under `[ingest.backfill]`, all optional:
 | `skip_exchanges` | `FOREX`, `MONEY` | exchanges whose symbols are not instruments |
 | `extra_exchanges` | none | codes to list besides the exchange list |
 | `symbols_relist_days` | 7 | how often symbol lists are read again |
-| `topup_days` | 10 | how far the bulk top-up looks back |
+| `topup_days` | 10 | not used any more: the top-up lists every weekday since an exchange's first fetched ticker, so a long stop leaves no hole |
 | `write_chunk_tickers` | 100 | tickers of a bulk day stored between two pause checks. In the app it is also the longest a waiting lake writer waits for the backfill |
 | `lane_wait_minutes` | 60 | in the app, longest wait for the `lake_write` lane before the run stops with the reason |
 | `market_cap_delisted` | false | market cap for delisted stocks too |
