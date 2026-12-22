@@ -18,6 +18,7 @@ import {
   lowerStages,
   stageWords,
 } from '../../shared/live-stages';
+import { RISK_POINTS } from '../../shared/risk-notice';
 import { nextRequest, tick } from '../../../testing/http';
 import { LiveStageCard, gateFigures, keptChecks } from './live-stage-card';
 
@@ -224,8 +225,13 @@ describe('LiveStageCard', () => {
       typedConfirmation: string;
       tone: string;
       ticket: { live: boolean; lines: { label: string; value: string; text?: boolean }[] };
+      points: string[];
+      link: { href: string };
     };
     expect(options.typedConfirmation).toBe('Real money, small');
+    // the first step into real money says the risk notice again (ACCT-REG-7)
+    expect(options.points).toEqual([...RISK_POINTS]);
+    expect(options.link.href).toBe('/legal/risk');
     // the typed reason wraps in the ticket instead of running past it
     expect(options.ticket.lines.find((l) => l.label === 'Reason')).toEqual({
       label: 'Reason',

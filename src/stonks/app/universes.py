@@ -65,6 +65,13 @@ class UniverseView(BaseModel):
     member_count: int | None = None
     #: Who made it; ``None`` for a universe stored before owners existed.
     owner_id: str | None = None
+    owner_name: str | None = None
+    #: Who last changed the definition or its sharing, and when. ``None``
+    #: when nobody is on record (the shell, or an older universe).
+    changed_by: str | None = None
+    changed_at: UtcDatetime | None = None
+    #: You may edit, refresh, fill, share and delete it: its owner or an admin.
+    can_edit: bool = True
     #: Shared with everyone, read only (REQ-UNIV-SET-23). Older universes
     #: without an owner count as shared.
     shared: bool = True

@@ -26,16 +26,16 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 <!-- requirements-index:start -->
 | Area | Covers | Total | Must | Should | Could | Existing | Partial | New | No status |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| [DATA](data.md) | Data | 172 | 117 | 47 | 8 | 157 | 8 | 7 | 0 |
-| [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 148 | 93 | 50 | 5 | 105 | 18 | 25 | 0 |
+| [DATA](data.md) | Data | 172 | 117 | 47 | 8 | 158 | 7 | 7 | 0 |
+| [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 148 | 93 | 50 | 5 | 106 | 17 | 25 | 0 |
 | [LAB](lab.md) | Research lab | 171 | 128 | 37 | 6 | 148 | 8 | 15 | 0 |
-| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 155 | 19 | 18 | 0 |
+| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 157 | 17 | 18 | 0 |
 | [FLOW](flow.md) | Visual strategy building (Strategy Studio flows) | 144 | 112 | 31 | 1 | 44 | 18 | 82 | 0 |
 | [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 145 | 7 | 5 | 0 |
 | [EXEC](exec.md) | Execution | 181 | 124 | 49 | 8 | 163 | 14 | 4 | 0 |
-| [ACCT](acct.md) | Accounts, auth and settings | 191 | 142 | 43 | 6 | 177 | 11 | 3 | 0 |
+| [ACCT](acct.md) | Accounts, auth and settings | 191 | 142 | 43 | 6 | 178 | 10 | 3 | 0 |
 | [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 120 | 13 | 30 | 0 |
-| [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 175 | 9 | 7 | 0 |
+| [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 178 | 6 | 7 | 0 |
 | [ADV](adv.md) | Advanced trading | 193 | 129 | 56 | 8 | 161 | 16 | 16 | 0 |
 | [UX](ux.md) | Console experience | 195 | 144 | 48 | 3 | 172 | 13 | 10 | 0 |
 | [OPS](ops.md) | Operations | 240 | 156 | 76 | 8 | 197 | 14 | 29 | 0 |
@@ -43,7 +43,7 @@ The table is generated. Run `uv run python -m tools.requirements_check --write-i
 | [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 130 | 16 | 10 | 0 |
 | [LEAD](lead.md) | Beyond the competitors | 225 | 147 | 68 | 10 | 6 | 74 | 145 | 0 |
 | [CHAT](assistant-chat.md) | Assistant chat | 484 | 280 | 181 | 23 | 0 | 0 | 0 | 484 |
-| **Total** | | **3368** | **2300** | **938** | **130** | **2192** | **280** | **412** | **484** |
+| **Total** | | **3368** | **2300** | **938** | **130** | **2200** | **272** | **412** | **484** |
 <!-- requirements-index:end -->
 
 ## Cross-area journeys
