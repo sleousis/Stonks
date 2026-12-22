@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { activeFormat, browserFormat } from '../../../core/format/format';
 
 import { StaleLine, isStale } from './stale-line';
 
@@ -6,6 +7,12 @@ const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 7, 10, 0);
 
 describe('stale line', () => {
+  // A person whose display format is English (UK): "5 Dec" (CHAT-A11Y-12).
+  beforeEach(() =>
+    activeFormat.set({ locale: 'en-GB', timeZone: 'Europe/Berlin', dateStyle: 'iso' }),
+  );
+  afterEach(() => activeFormat.set(browserFormat()));
+
   it('CHAT-STATE-4: figures from an earlier day are stale', () => {
     expect(isStale(NOW - 2 * DAY, NOW, 'Europe/Berlin')).toBe(true);
     expect(isStale(NOW - 3600_000, NOW, 'Europe/Berlin')).toBe(false);

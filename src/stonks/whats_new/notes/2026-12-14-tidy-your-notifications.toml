@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/notifications"
+
+[title]
+en = "Everyone can mark notifications as read"
+el = "Όλοι μπορούν να σημειώνουν ειδοποιήσεις ως αναγνωσμένες"
+
+[body]
+en = "Accounts that can only look could not mark their own notifications as read. Now they can, one at a time or all at once."
+el = "Οι λογαριασμοί που μπορούν μόνο να βλέπουν δεν μπορούσαν να σημειώσουν τις δικές τους ειδοποιήσεις ως αναγνωσμένες. Τώρα μπορούν, μία μία ή όλες μαζί."

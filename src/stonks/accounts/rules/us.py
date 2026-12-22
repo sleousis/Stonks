@@ -73,6 +73,8 @@ class PatternDayTrader(AccountRule):
                     qty,
                     f"closing {view.ticker} opened today would be day trade {used + 1} "
                     f"(limit {limit} in {settings.pdt_window_days} days)",
+                    limit=float(limit),
+                    observed=float(used + 1),
                 )
             book.day_trades_used = used + 1
             return None
@@ -82,6 +84,8 @@ class PatternDayTrader(AccountRule):
                 "drop",
                 0.0,
                 f"no day trade left ({used} of {limit}); a stop could make another",
+                limit=float(limit),
+                observed=float(used),
             )
         return None
 
@@ -106,9 +110,15 @@ class WashSale(AccountRule):
         if sold is None or inputs.as_of - sold > timedelta(days=settings.wash_sale_window_days):
             return None
         reason = f"wash sale: {view.ticker} was sold at a loss on {sold.isoformat()}"
-        if inputs.profile.wash_sale_mode == "block":
-            return self.verdict(view, "drop", 0.0, reason)
-        return self.verdict(view, "note", qty, reason)
+        block = inputs.profile.wash_sale_mode == "block"
+        return self.verdict(
+            view,
+            "drop" if block else "note",
+            0.0 if block else qty,
+            reason,
+            limit=float(settings.wash_sale_window_days),
+            observed=float((inputs.as_of - sold).days),
+        )
 
 
 @register_account_rule

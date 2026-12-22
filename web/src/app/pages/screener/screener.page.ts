@@ -4,9 +4,12 @@ import {
   DestroyRef,
   ElementRef,
   computed,
+  effect,
   inject,
+  input,
   resource,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -114,6 +117,26 @@ export class ScreenerPage {
 
   protected readonly assetClasses = ASSET_CLASSES;
   protected readonly order = ORDER;
+
+  /** `?screen=`: the saved screen a link opens, once the form can show it. */
+  readonly screen = input<string | undefined>();
+  private linkedOpened: string | null = null;
+  private readonly openLinked = effect(() => {
+    const id = this.screen();
+    if (!id || id === this.linkedOpened || !this.metrics.hasValue() || !this.screens.hasValue()) {
+      return;
+    }
+    this.linkedOpened = id;
+    const found = this.screens.value().find((s) => s.id === id);
+    untracked(() => {
+      if (found) void this.openScreen(found);
+      else
+        this.toasts.error(
+          t('This is not there any more, or it belongs to someone else.'),
+          t('No access'),
+        );
+    });
+  });
 
   protected readonly metrics = resource({ loader: () => this.api.metrics() });
   protected readonly screens = resource({ loader: () => this.api.list() });

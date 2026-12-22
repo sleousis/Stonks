@@ -3,7 +3,8 @@
 At server start nothing can still be running: every turn a crash or a
 restart left ``running`` becomes ``interrupted``, every tool call it left
 open gets a ``cancelled`` answer (valid history), its partial answer is
-kept and marked, queue rows left ``starting`` go back to ``queued`` and
+kept and marked with the ``interrupted`` ending (Retry in the console),
+queue rows left ``starting`` go back to ``queued`` and
 their chat's queue is held, so nothing starts by itself after a restart.
 """
 
@@ -11,12 +12,39 @@ from __future__ import annotations
 
 import json
 
-from stonks.assistant.chat_store import ChatStore
+from stonks.assistant.chat_store import ChatStore, MessageRow
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.runtime.eventlog import EventLog
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.assistant.recovery")
+
+
+def _mark_interrupted(
+    store: ChatStore,
+    conversation_id: str,
+    turn_id: str,
+    messages: list[MessageRow],
+    leaf: int | None,
+) -> int | None:
+    """The turn's last answer carries the ``interrupted`` ending, so a reload
+    shows the line and its Retry; a turn with no answer yet gets an empty
+    one (CHAT-FAIL-20). The id of the chat's new leaf."""
+    answers = [m for m in messages if m.role == "assistant"]
+    last_answer = answers[-1] if answers else None
+    if last_answer is not None:
+        store.update_message(last_answer.id, meta={"ending": "interrupted"})
+        return leaf
+    return store.add_message(
+        conversation_id,
+        "assistant",
+        "",
+        parent_id=leaf,
+        turn_id=turn_id,
+        status="interrupted",
+        meta={"ending": "interrupted"},
+        set_leaf=True,
+    )
 
 
 def recover(store: ChatStore, events: EventLog) -> int:
@@ -41,6 +69,7 @@ def recover(store: ChatStore, events: EventLog) -> int:
                         tool_name=call.name,
                         set_leaf=True,
                     )
+        leaf = _mark_interrupted(store, turn.conversation_id, turn.id, messages, leaf)
         store.finish_turn(
             turn.id, status="interrupted", outcome="interrupted", error_code="internal"
         )

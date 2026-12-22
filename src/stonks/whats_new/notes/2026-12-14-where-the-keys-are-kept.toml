@@ -1,0 +1,11 @@
+kind = "new"
+link = "/ops/schedule"
+audience = "admins"
+
+[title]
+en = "Note where your keys are kept"
+el = "Σημειώστε πού φυλάτε τα κλειδιά σας"
+
+[body]
+en = "Write down where the keys to your backups are kept, never the keys themselves, and who else can reach them, so someone can help if you are away. Stonks asks you once a year if it is still true. There is also a one-page guide to print for the person who helps."
+el = "Γράψτε πού φυλάτε τα κλειδιά για τα αντίγραφα ασφαλείας, ποτέ τα ίδια τα κλειδιά, και ποιος άλλος έχει πρόσβαση, ώστε κάποιος να μπορεί να βοηθήσει όταν λείπετε. Το Stonks σας ρωτά μία φορά τον χρόνο αν ισχύει ακόμα. Υπάρχει και οδηγός μίας σελίδας, για να τον τυπώσετε για όποιον βοηθά."

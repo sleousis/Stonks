@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "The assistant can look at more for you"
+el = "Ο βοηθός μπορεί να δει περισσότερα για εσάς"
+
+[body]
+en = "Ask the assistant about your stock lists, saved screens, factors, upcoming earnings and news, or how Stonks is running. It only reads these. It can also find what you talked about in an earlier chat and link you to it."
+el = "Ρωτήστε τον βοηθό για τις λίστες μετοχών σας, τα αποθηκευμένα φίλτρα, τους παράγοντες, τα επόμενα αποτελέσματα και τα νέα, ή για το πώς λειτουργεί το Stonks. Αυτά μόνο τα διαβάζει. Μπορεί επίσης να βρει τι είχατε συζητήσει σε παλαιότερη συνομιλία και να σας δώσει τον σύνδεσμο."
