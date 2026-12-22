@@ -218,6 +218,13 @@ def test_the_rules_section_times_each_template(tmp_path):
     assert out["sma_trend_following"] > 0
 
 
+def test_the_company_figures_section_times_an_open_and_a_day_step():
+    """REQ-FLOW-LIVE-13: figures from stored reports, as the worker gets them."""
+    out = benchmark.bench_flow_figures(2, quarters=12, shown=60, steps=2)
+    assert out["first_open_s"] > 0 and out["day_step_p95_s"] > 0
+    assert out["read_reports_s"] > 0 and out["known"] is True
+
+
 @pytest.mark.slow
 def test_the_flow_load_section_times_ticks_and_health_with_and_without_previews():
     """REQ-FLOW-LIVE-7: the numbers in docs/capacity.md come from this section."""

@@ -120,7 +120,8 @@ def test_a_restated_company_figure_shows_from_the_day_stonks_saw_it(alice, setti
     """The value on a day is the one a backtest reads on it (REQ-FLOW-LIVE-4,
     P12): the report as filed until its restatement was seen."""
     days = _values(alice, alice.draft(), ticker="UP.US", day="2026-03-31")["days"]
-    filed, seen = date.fromisoformat(days[-60]), datetime.fromisoformat(days[-30])
+    # Seen at noon: midnight is the close of the day before, so it would show then.
+    filed, seen = date.fromisoformat(days[-60]), datetime.fromisoformat(f"{days[-30]}T12:00")
     ends = [filed - timedelta(days=30 + 91 * k) for k in range(4)]
     keys = {"ticker": "UP.US", "period_end": ends, "frequency": "Q", "filing_date": filed}
     income = pd.DataFrame({**keys, "net_income": 10.0, "revenue": 100.0})

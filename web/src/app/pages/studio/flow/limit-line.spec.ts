@@ -102,6 +102,8 @@ describe('LimitLine (REQ-FLOW-LIVE-12)', () => {
     const plot = el.querySelector<SVGSVGElement>('svg.plot')!;
     const height = Number(plot.getAttribute('viewBox')!.split(' ')[3]);
     plot.getBoundingClientRect = () => ({ top: 0, height }) as DOMRect;
+    // A made up event has no pointer to capture.
+    plot.setPointerCapture = plot.releasePointerCapture = () => undefined;
     const at = (type: string, clientY: number) =>
       plot.dispatchEvent(new MouseEvent(type, { clientY, bubbles: true }));
     for (let y = 4; y < height - 12; y += 3) {

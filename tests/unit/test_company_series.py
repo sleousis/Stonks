@@ -57,7 +57,7 @@ def _spec(kinds: tuple[str, ...] = FUNDAMENTAL_KINDS, **overrides: Any) -> dict[
         # every figure is used: a rule never reads one it does not
         "entry": {
             "type": "all",
-            "conditions": [_over(first, 0.05), {"type": "any", "conditions": rest}],
+            "conditions": [_over(first, 0.01), {"type": "any", "conditions": rest}],
         },
         "rank": {"by": first},
         **overrides,

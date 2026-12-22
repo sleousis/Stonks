@@ -576,7 +576,7 @@ class QuantValue(BaseStrategy):
         key = ("balance", ticker, i)
         per_lake = self._per_lake(lake)
         if key not in per_lake:
-            per_lake[key] = {c: hist.column(c)[i] for c in _TABLE_COLUMNS["balance_sheet"]}
+            per_lake[key] = {c: hist.at(c, i) for c in _TABLE_COLUMNS["balance_sheet"]}
         return per_lake[key]
 
     def _balance_end(self, lake: Any, ticker: str, day: date) -> date | None:

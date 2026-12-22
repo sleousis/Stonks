@@ -8,10 +8,10 @@ their window starts, so the same indicator over the whole history gives
 other numbers (a rough shortcut put RSI up to 2.19 points away).
 
 Block values need every bar at once, in milliseconds. So this module builds
-every window side by side, one window per column, and runs the same pandas
-maths over all the columns in one call. pandas works each column with the
-kernel it uses for a single series, so the value of every bar is the value
-the backtest sees, bit for bit. ``tests/unit/test_rule_series.py``
+every window side by side, one window per column, and works all the columns
+out together with the additions and divisions pandas does for a single
+series, in the same order, so the value of every bar is the value the
+backtest sees, bit for bit. ``tests/unit/test_rule_series.py``
 proves it for every Measure block at every bar, with splits, gaps and
 missing values, and a block without a whole-series form fails that test.
 

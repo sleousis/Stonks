@@ -328,22 +328,23 @@ class StudioValues:
             # Answer at once and read nothing more: a console asking again and
             # again during a trading run adds no lake reads to it
             # (REQ-FLOW-LIVE-7).
-            flow = self._flow.get(draft_id, principal)
+            with self._ctx.state() as state:
+                revision, _ = self._flow.document(state, draft_id, principal)
             return FlowValues(
                 status="waiting",
-                revision=flow.revision,
+                revision=revision,
                 ticker=request.ticker,
                 message=Text.of(_waiting_words(paused)),
             )
         with self._ctx.state() as state:
-            flow = self._flow.get(draft_id, principal, state=state)
+            revision, flow = self._flow.document(state, draft_id, principal)
             fair = FairTests(self._ctx.settings, state)
             end = fair.practice_end_of(draft_id) or fair.latest_practice_end()
         today = datetime.now(UTC).date()
         latest = min(end, today) if end is not None else today
         day = min(request.day, latest) if request.day is not None else latest
-        document = flow.document.as_json()
-        interval = Interval.parse(flow.document.decides.interval)
+        document = flow.as_json()
+        interval = Interval.parse(flow.decides.interval)
         tested = self._test(draft_id, request, principal)
         with self._lake_if_needed() as lake:
             universe = self._choosable(document).on(day, lake)
@@ -376,7 +377,7 @@ class StudioValues:
         ]
         base = FlowValues(
             status="waiting",
-            revision=flow.revision,
+            revision=revision,
             ticker=ticker,
             practice_end=end,
             names=names,
@@ -402,7 +403,7 @@ class StudioValues:
         ticket = self.worker().submit(
             owner or "local",
             draft_id,
-            _fingerprint(flow.revision, ticker, day, names, present, job.later),
+            _fingerprint(revision, ticker, day, names, present, job.later),
             job,
         )
         return _answer(base, ticket, settings.wait_seconds)

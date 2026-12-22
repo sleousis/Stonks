@@ -132,6 +132,10 @@ class _History:
         values = self._columns[name]
         return None if values is None else _finite(values[row])
 
+    def column(self, name: str) -> list[float | None]:
+        """:meth:`at` for every row."""
+        return [self.at(name, row) for row in range(len(self.frame))]
+
 
 def _finite(v: Any) -> float | None:
     try:

@@ -82,6 +82,7 @@ import argparse
 import contextlib
 import json
 import os
+import pickle
 import platform
 import shutil
 import statistics
@@ -1139,6 +1140,91 @@ def bench_flow_day_step(
     }
 
 
+def bench_flow_figures(
+    n_names: int = 20, *, quarters: int = 84, shown: int = 500, steps: int = 30
+) -> dict[str, Any]:
+    """Seconds for the values of a flow with two company figures and a mean
+    (REQ-FLOW-LIVE-13, REQ-FLOW-SPEED-2): the read of ``quarters`` quarterly
+    reports a name from the lake, the first open with a cold cache, then a
+    step to the day before. The request is pickled each time, as the app
+    sends it to the worker."""
+    from stonks.store.lake import DuckDBLake
+    from stonks.strategies.flow.rules_v1 import open_rules
+    from stonks.strategies.flow.values import SeriesCache, ValuesRequest, block_values
+    from stonks.strategies.rules.company import CompanyReports
+    from stonks.strategies.rules.sample import synthetic_bars
+    from stonks.strategies.rules.series import NameBars
+
+    def over(figure: str, limit: float) -> dict[str, Any]:
+        left, right = {"type": "indicator", "id": figure}, {"type": "constant", "value": limit}
+        return {"type": "compare", "left": left, "op": ">", "right": right}
+
+    spec = {
+        "version": 1,
+        "indicators": [
+            {"id": "ey", "kind": "earnings_yield"},
+            {"id": "roe", "kind": "roe"},
+            {"id": "avg", "kind": "sma", "period": 50},
+        ],
+        "entry": {"type": "all", "conditions": [over("ey", 0.05), over("roe", 0.1)]},
+        "rank": {"by": "ey"},
+    }
+    flow = open_rules(spec, made_on="2026-12-18").document.as_json()
+    names = [
+        NameBars.of(f"N{i:02d}.US", synthetic_bars(shown + 400, seed=i + 1, start="2022-01-03"))
+        for i in range(n_names)
+    ]
+    stamps = names[0].timestamps
+    ends = pd.date_range(end=pd.Timestamp(stamps[-1]), periods=quarters, freq="QE")
+    rows = pd.DataFrame(
+        {
+            "ticker": bars.ticker,
+            "period_end": end.date(),
+            "frequency": "Q",
+            "filing_date": end.date() + timedelta(days=40),
+            "revenue": 100.0,
+            "net_income": 10.0 + k,
+            "total_stockholder_equity": 200.0,
+            "total_assets": 400.0,
+            "total_liabilities": 200.0,
+            "common_stock_shares_outstanding": 30.0,
+        }
+        for bars in names
+        for k, end in enumerate(ends)
+    )
+    with workdir() as root, DuckDBLake(root / "lake.duckdb") as lake:
+        lake.migrate()
+        lake.upsert_income_statement(rows)
+        lake.upsert_balance_sheet(rows)
+        started = time.perf_counter()
+        reports = {bars.ticker: CompanyReports.read(lake, bars.ticker) for bars in names}
+        read = time.perf_counter() - started
+
+    cache = SeriesCache()
+
+    def ask(back: int) -> tuple[float, dict[str, Any]]:
+        day = str(stamps[len(stamps) - 1 - back])[:10]
+        asked = ValuesRequest(
+            flow, names, names[0].ticker, shown_bars=shown, day=day, reports=reports
+        )
+        started = time.perf_counter()
+        answer = block_values(pickle.loads(pickle.dumps(asked)), cache=cache)
+        return time.perf_counter() - started, answer
+
+    cold, first = ask(0)
+    took = [ask(k)[0] for k in range(1, steps + 1)]
+    return {
+        "names": n_names,
+        "quarters": quarters,
+        "shown_bars": shown,
+        "read_reports_s": round(read, 3),
+        "first_open_s": round(cold, 3),
+        "day_step_p50_s": round(_quantile(took, 0.5), 3),
+        "day_step_p95_s": round(_quantile(took, 0.95), 3),
+        "known": any(b["id"] == "ey" and b["value"] is not None for b in first["blocks"]),
+    }
+
+
 def bench_flow_day_step_app(
     *,
     n_tickers: int = 500,
@@ -1219,9 +1305,10 @@ def bench_flow_load(
     settle_s: float = 0.25,
     template: str = "rsi_mean_reversion",
 ) -> dict[str, Any]:
-    """Trading run seconds and ``/api/health`` p95, first alone and then
-    while ``people`` keep previews busy non-stop (REQ-FLOW-LIVE-7). Each
-    person changes the day ``settle_s`` after each ready answer, the fastest
+    """Trading run seconds and ``/api/health`` p95, alone and while
+    ``people`` keep previews busy non-stop (REQ-FLOW-LIVE-7). The two take
+    turns, one tick and a share of the health calls each, so a PC that gets
+    busier halfway slows both alike. Each person changes the day ``settle_s`` after each ready answer, the fastest
     the console asks (it waits 250 ms after an edit), and asks again after
     1.5 s when the answer is waiting, as the console does. The ticks run as
     jobs, so previews pause for them as they do on the server."""
@@ -1266,26 +1353,22 @@ def bench_flow_load(
                     took.append((done.finished_at - done.started_at).total_seconds())
                 return took
 
-            def health_seconds() -> list[float]:
+            def health_seconds(calls: int) -> list[float]:
                 took = []
-                for _ in range(health_calls):
+                for _ in range(calls):
                     started = time.perf_counter()
                     assert client.get("/api/health").status_code == 200
                     took.append(time.perf_counter() - started)
                 return took
 
-            tick_seconds(days[:1])  # warm-up: imports, caches
-            alone_ticks = tick_seconds(days[1 : ticks + 1])
-            alone_health = health_seconds()
-
             stop = threading.Event()
             answers = {"ready": 0, "waiting": 0, "failed": 0}
+            asked = dict.fromkeys(range(people), 0)
             counted = threading.Lock()
 
             def person(n: int) -> None:
-                i = n * 37
                 while not stop.is_set():
-                    day = shown[i % len(shown)]
+                    day = shown[(n * 37 + asked[n]) % len(shown)]
                     request = FlowValuesRequest(ticker=universe[n % len(universe)], day=day)
                     answer = services.studio.values.values(draft.id, request)
                     with counted:
@@ -1293,22 +1376,36 @@ def bench_flow_load(
                     if answer.status == "waiting":
                         stop.wait(1.5)
                     else:
-                        i += 1
+                        asked[n] += 1
                         stop.wait(settle_s)
 
-            crowd = [threading.Thread(target=person, args=(n,), daemon=True) for n in range(people)]
-            for t in crowd:
-                t.start()
-            warm_by = time.monotonic() + 60
-            while answers["ready"] < people and time.monotonic() < warm_by:
-                time.sleep(0.1)
+            alone_ticks: list[float] = []
+            busy_ticks: list[float] = []
+            alone_health: list[float] = []
+            busy_health: list[float] = []
+            calls = -(-health_calls // ticks)  # rounded up
+            tick_seconds(days[:1])  # warm-up: imports, caches
             try:
-                busy_health = health_seconds()
-                busy_ticks = tick_seconds(days[ticks + 1 :])
+                for turn in range(ticks):
+                    alone_health += health_seconds(calls)
+                    alone_ticks += tick_seconds(days[1 + 2 * turn : 2 + 2 * turn])
+                    stop.clear()
+                    crowd = [
+                        threading.Thread(target=person, args=(n,), daemon=True)
+                        for n in range(people)
+                    ]
+                    ready, warm_by = answers["ready"], time.monotonic() + 60
+                    for t in crowd:
+                        t.start()
+                    while answers["ready"] < ready + people and time.monotonic() < warm_by:
+                        time.sleep(0.05)
+                    busy_health += health_seconds(calls)
+                    busy_ticks += tick_seconds(days[2 + 2 * turn : 3 + 2 * turn])
+                    stop.set()
+                    for t in crowd:
+                        t.join(timeout=15)
             finally:
                 stop.set()
-                for t in crowd:
-                    t.join(timeout=15)
                 services.studio.values.close()
 
     def change(alone: list[float], busy: list[float], q: float) -> float:
@@ -1336,6 +1433,7 @@ def bench_flow(n_names: int = 20) -> dict[str, Any]:
         "day_step": bench_flow_day_step(n_names),
         "day_step_in_app": bench_flow_day_step_app(),
         "values_holdings": bench_flow_values(n_names, template="sma_trend_following"),
+        "company_figures": bench_flow_figures(n_names),
         "open_40_blocks": bench_flow_open(40),
         "quick_test": bench_quick_test(n_names),
         "previews_under_load": bench_flow_load(),
