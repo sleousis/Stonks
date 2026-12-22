@@ -466,7 +466,9 @@ def run_health(
     report (as ``actor``), with :func:`halt_health_check` appended. Only
     trusted entry points run it: the scheduled health job, ``stonks
     health`` and the admin route. Reads use :func:`read_health`. Without
-    the halt table this is ``check_health`` alone.
+    the halt table this is ``check_health`` alone. It also alerts each
+    person away from their own real money (REQ-OPS-ABS-5), and that opens
+    no halt.
 
     It first closes data updates a dead process left ``running`` (a no-op
     on a read-only lake), so they never read as stuck."""
@@ -475,6 +477,11 @@ def run_health(
     report = check_health(
         state, lake, universe, config, now=now, settings=settings, lake_problem=lake_problem
     )
+    # REQ-OPS-ABS-5: a message to each person away from their own real
+    # money. It opens no halt and the report says nothing of it.
+    from stonks.production.absence import alert_away_traders
+
+    alert_away_traders(state, config, report.checked_at)
     if not halts_enabled(state):
         return report
     sync_operational_halt(state, report, actor=actor)

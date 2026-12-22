@@ -35,6 +35,7 @@ from stonks.app.portfolio import (
 from stonks.app.serialize import UtcDatetime, finite
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.fx import stale_rate_day
 from stonks.insights import (
     AllocationSlice,
@@ -384,7 +385,7 @@ class InsightsService:
                 state, portfolio_id, fx_loader=lake_fx_loader(self._ctx.lake)
             )
             segments = return_segments(state, portfolio_id)
-            old_prices = old_price_day(state, portfolio_id, datetime.now(UTC))
+            old_prices = old_price_day(state, portfolio_id, SYSTEM_CLOCK.now())
         all_flows = found or []
         current = segments[-1]
         # the current series only: paper results never read as real money

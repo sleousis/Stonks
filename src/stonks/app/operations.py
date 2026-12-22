@@ -23,6 +23,7 @@ from stonks.app.strategy_figures import FigureReader, StrategyFigures
 from stonks.app.strategy_names import StrategyNamed
 from stonks.auth.principal import Principal
 from stonks.config import HealthConfig, RiskPolicy
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import counted
 from stonks.fx import stale_rate_day
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
@@ -428,7 +429,7 @@ class OperationsService:
                 value_change=_value_change(points, flows) if not flow_missing else None,
             )
             corrections = load_corrections(state, portfolio_id, since=since)
-            old_prices = old_price_day(state, portfolio_id, datetime.now(UTC))
+            old_prices = old_price_day(state, portfolio_id, SYSTEM_CLOCK.now())
             live = BookStamps(state, self._ctx.settings).live(portfolio_id)
         base_rows, missing, fx_as_of = self._base_rows(snapshots, base, since)
         if flow_missing:

@@ -10347,6 +10347,10 @@ export type HealthConfig = {
      * Stuck Tick Minutes
      */
     stuck_tick_minutes?: number;
+    /**
+     * Trader Away Days
+     */
+    trader_away_days?: number;
 };
 
 /**

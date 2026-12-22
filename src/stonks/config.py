@@ -489,6 +489,10 @@ class HealthConfig(BaseModel):
     # REQ-OPS-ABS-4: the report asks again where the keys are kept when the
     # last confirmation is older than this. Always a warning.
     key_location_confirm_days: int = Field(default=365, ge=1)
+    # REQ-OPS-ABS-5: a person away this many days while their own portfolio
+    # trades real money gets a high alert. Only that person, and it never
+    # stops or limits trading (Owner OPS13, S10).
+    trader_away_days: int = Field(default=14, ge=1)
 
 
 class ProductionConfig(BaseModel):

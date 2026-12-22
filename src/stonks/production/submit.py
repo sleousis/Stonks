@@ -13,7 +13,8 @@ For each portfolio with tickets due:
 3. The halts in force now: a halt of new orders holds every ticket, a halt
    of buys holds the tickets that open or grow a position. So does a
    strategy that stopped after the tick (paused, retired, stopped in the
-   portfolio): its opening tickets are held, its exits still go out. A
+   portfolio): its opening tickets are held, its exits still go out,
+   unless the owner chose to keep its positions (REQ-STRAT-XA-2). A
    held ticket stays approved until the deadline. An option ticket that
    only closes (a whole closing combo) goes out under any halt (ADV9): a
    short option left open can be assigned.
@@ -52,6 +53,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Literal
 
+from stonks.accounts.retirement import kept_strategies
 from stonks.core.clock import SYSTEM_CLOCK, Clock, today
 from stonks.core.corporate_actions import CorporateActions
 from stonks.core.options import is_option_id
@@ -295,6 +297,7 @@ def _submit_with(
     stop_all = any(h.halt == "all" for h in halts) or not book_running
     stop_buys = any(h.halt == "buys" for h in halts)
     running = _running_strategies(state, portfolio_id)
+    kept = kept_strategies(state, portfolio_id)
 
     sendable: list[Ticket] = []
     held = 0
@@ -303,6 +306,9 @@ def _submit_with(
             # ADV9: a halt stops every option open, but a close still goes
             # out: a short option left open can be assigned (P40)
             sendable.append(ticket)
+            continue
+        if ticket.strategy_id in kept:
+            held += 1  # REQ-STRAT-XA-2: its owner chose to keep the positions
             continue
         # a stopped strategy's exits still go out (P28): only its opens wait
         stopped = ticket.strategy_id is not None and ticket.strategy_id not in running

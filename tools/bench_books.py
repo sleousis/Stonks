@@ -1,6 +1,6 @@
 """Does a heavy books read slow the production tick? (REQ-BOOKS-PERF-4)
 
-    uv run python -m tools.benchmark books [--count 50000 --ticks 6]
+    uv run python -m tools.benchmark books-tick [--count 50000 --ticks 4]
 
 Seeds one portfolio with ``--count`` fills beside the books the tick trades,
 then runs ticks in pairs on the same day layout: one alone, one while the

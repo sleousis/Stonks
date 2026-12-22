@@ -45,7 +45,7 @@ __all__ = [
     "ask_retirement_choices",
     "choice_for",
     "choice_for_subscription",
-    "exiting_strategies",
+    "kept_strategies",
     "open_choices",
     "send_reminders",
     "stopped_follows",
@@ -187,7 +187,9 @@ def stopped_follows(state: SqliteState, portfolio_id: str | None = None) -> dict
     (of one portfolio, or all) whose strategy left ``active`` and whose owner
     was asked about its positions. An answer counts only for the latest time
     the strategy stopped, and not for a follow the owner started over on
-    paper since: that is a new trial."""
+    paper since: that is a new trial. At a broker an "exit" counts only
+    while its owner may trade: the live books of a viewer or a deputy send
+    nothing."""
     rows = state.sql(
         "SELECT s.id, r.choice FROM subscriptions s"
         " JOIN strategies st ON st.id = s.strategy_id AND st.status <> 'active'"
@@ -199,16 +201,18 @@ def stopped_follows(state: SqliteState, portfolio_id: str | None = None) -> dict
         "   FROM status_changes c WHERE c.strategy_id = s.strategy_id"
         "   AND c.kind = 'status' AND c.from_status = 'active'), 0)"
         "  AND (s.mode <> 'paper'"
-        "   OR unixepoch(r.answered_at) >= COALESCE(unixepoch(s.paper_since), 0))))",
+        "   OR unixepoch(r.answered_at) >= COALESCE(unixepoch(s.paper_since), 0))))"
+        " AND (r.choice IS NOT 'exit' OR s.mode = 'paper' OR EXISTS (SELECT 1 FROM users u"
+        "  WHERE u.id = s.user_id AND u.role <> 'viewer'))",
         [portfolio_id, portfolio_id],
     )
     return {str(r["id"]): r["choice"] or "open" for r in rows}
 
 
-def exiting_strategies(state: SqliteState, portfolio_id: str) -> set[str]:
-    """Strategies whose owner chose to sell what they hold in
-    ``portfolio_id``: their orders may close positions, never open one."""
-    ids = [i for i, c in stopped_follows(state, portfolio_id).items() if c == "exit"]
+def kept_strategies(state: SqliteState, portfolio_id: str) -> set[str]:
+    """Strategies whose owner chose to keep what they hold in
+    ``portfolio_id``: none of their orders goes out, not even a sale."""
+    ids = [i for i, c in stopped_follows(state, portfolio_id).items() if c == "keep"]
     if not ids:
         return set()
     marks = ",".join("?" for _ in ids)
