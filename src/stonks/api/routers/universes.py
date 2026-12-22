@@ -26,6 +26,7 @@ from stonks.app.universes import (
     IndexHistoryImport,
     IndexHistoryView,
     MembershipSpanView,
+    UniverseCoverage,
     UniverseCreate,
     UniverseMembers,
     UniverseRefreshView,
@@ -216,8 +217,22 @@ def get_members(
     principal: OptionalPrincipalDep,
     as_of: date | None = None,
 ) -> UniverseMembers:
-    """Members on ``as_of`` (default today), point in time."""
+    """Members on ``as_of``, point in time. Without it, today's date in UTC,
+    and ``as_of_default`` says so (REQ-UNIV-SET-14)."""
     return services.universes.members(universe_id, as_of, principal)
+
+
+@router.get(
+    "/{universe_id}/coverage",
+    response_model=UniverseCoverage,
+    operation_id="getUniverseCoverage",
+)
+def get_coverage(
+    universe_id: str, services: ServicesDep, principal: OptionalPrincipalDep
+) -> UniverseCoverage:
+    """Members per year (on 30 June) against today's count, with a warning
+    when the history thins out going back (REQ-UNIV-SET-20)."""
+    return services.universes.coverage(universe_id, principal)
 
 
 @router.get(

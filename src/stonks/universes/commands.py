@@ -379,8 +379,11 @@ def members(
     universe_id: str = typer.Argument(..., help="universe id"),
     as_of: str | None = typer.Option(None, "--as-of", help="YYYY-MM-DD (default today)"),
 ) -> None:
-    """Members on one day, one per line."""
-    day = _date(as_of, "--as-of") or datetime.now(UTC).date()
+    """Members on one day, one per line. The count and the date go to
+    stderr; without --as-of the date is today's in UTC, and it says so
+    (REQ-UNIV-SET-14)."""
+    asked = _date(as_of, "--as-of")
+    day = asked or datetime.now(UTC).date()
     settings = _settings()
     with _lake(settings) as lake:
         if universe_id not in lake.universe_ids():
@@ -388,6 +391,34 @@ def members(
         tickers = lake.members_as_of(universe_id, day)
     for ticker in tickers:
         console.print(ticker)
+    label = f"{day} (today in UTC)" if asked is None else str(day)
+    typer.echo(f"{len(tickers)} members on {label}", err=True)
+
+
+@app.command("coverage")
+def coverage(universe_id: str = typer.Argument(..., help="universe id")) -> None:
+    """Members per year (on 30 June) against today's count, with a warning
+    when the history thins out going back (REQ-UNIV-SET-20)."""
+    from stonks.app.universes import coverage_days, coverage_of
+    from stonks.universes import UniverseStore
+
+    with _lake(_settings()) as lake:
+        store = UniverseStore(lake)
+        if not store.exists(universe_id):
+            _fail(f"no universe {universe_id!r}")
+        days = coverage_days(store.first_dated_change(universe_id), datetime.now(UTC).date())
+        report = coverage_of(universe_id, store.members_on_days(universe_id, days))
+    table = Table(title=f"{universe_id}: members per year against {report.expected or 0} today")
+    for col in ("year", "on", "members", "share"):
+        table.add_column(col)
+    for y in report.years:
+        share = "" if y.share is None else f"{y.share:.0%}"
+        table.add_row(
+            str(y.year), y.as_of.isoformat(), str(y.members), share + (" thin" if y.thin else "")
+        )
+    console.print(table)
+    if report.warning:
+        console.print(f"[yellow]{report.warning}[/yellow]")
 
 
 @app.command("ensure")
