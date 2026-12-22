@@ -1,0 +1,105 @@
+{
+ "cik": "0000789019",
+ "entityType": "operating",
+ "sic": "7372",
+ "name": "MICROSOFT CORP",
+ "tickers": [
+  "MSFT"
+ ],
+ "exchanges": [
+  "Nasdaq"
+ ],
+ "stateOfIncorporation": "WA",
+ "filings": {
+  "recent": {
+   "accessionNumber": [
+    "0000789019-26-000292",
+    "0001193125-26-436133",
+    "0001193125-26-492053"
+   ],
+   "filingDate": [
+    "2026-12-15",
+    "2026-10-28",
+    "2026-12-09"
+   ],
+   "reportDate": [
+    "2026-12-15",
+    "2026-09-30",
+    "2026-12-08"
+   ],
+   "acceptanceDateTime": [
+    "2026-12-15T23:03:45.000Z",
+    "2026-10-28T20:07:39.000Z",
+    "2026-12-09T21:11:18.000Z"
+   ],
+   "act": [
+    "",
+    "34",
+    "34"
+   ],
+   "form": [
+    "4",
+    "10-Q",
+    "8-K"
+   ],
+   "fileNumber": [
+    "",
+    "001-37845",
+    "001-37845"
+   ],
+   "filmNumber": [
+    "",
+    "261495800",
+    "261636373"
+   ],
+   "items": [
+    "",
+    "",
+    "5.07"
+   ],
+   "core_type": [
+    "4",
+    "XBRL",
+    "XBRL"
+   ],
+   "size": [
+    4521,
+    24310972,
+    232942
+   ],
+   "isXBRL": [
+    0,
+    1,
+    1
+   ],
+   "isInlineXBRL": [
+    0,
+    1,
+    1
+   ],
+   "isXBRLNumeric": [
+    0,
+    1,
+    0
+   ],
+   "primaryDocument": [
+    "xslF345X06/form4.xml",
+    "msft-20260930.htm",
+    "d189247d8k.htm"
+   ],
+   "primaryDocDescription": [
+    "STATEMENT OF CHANGES IN BENEFICIAL OWNERSHIP OF SECURITIES",
+    "10-Q",
+    "8-K"
+   ]
+  },
+  "files": [
+   {
+    "name": "CIK0000789019-submissions-002.json",
+    "filingCount": 6,
+    "filingFrom": "2003-03-07",
+    "filingTo": "2003-07-02"
+   }
+  ]
+ }
+}
