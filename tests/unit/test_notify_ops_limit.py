@@ -11,7 +11,8 @@ import pytest
 from stonks.config import NotifyConfig, OpsAlertLimitConfig
 from stonks.notify import Notification, Notifier, build_notifier
 from stonks.notify.base import CompositeNotifier
-from stonks.notify.ops_limit import OpsAlertLimiter
+from stonks.notify.ops_limit import OpsAlertLimiter, forget_problem
+from stonks.production.health import HealthCheck, HealthReport, notify_health_change
 from stonks.store.state import SqliteState
 
 T0 = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
@@ -79,6 +80,42 @@ def test_a_different_problem_is_not_held_back(path):
     notifier.notify(_n(message="vendor 503"))
     notifier.notify(_n(message="disk full"))
     assert len(hook.sent) == 2
+
+
+def test_a_health_problem_that_comes_back_after_the_all_clear_alerts_again(path):
+    """The system stops trading on a failed health run. When the checks pass
+    and fail the same way half an hour later, trading is stopped again and
+    the admin hears it at once, not up to a day later."""
+    clock = Clock()
+    hook = Recorder()
+    notifier = _setup(path, clock, hook)
+    with SqliteState(path) as state:
+
+        def run(ok: bool) -> None:
+            check = HealthCheck(name="lake", ok=ok, detail="the lake file is locked")
+            report = HealthReport(checks=[check], checked_at=clock.now)
+            notify_health_change(report, notifier, state)
+            clock.now += timedelta(minutes=15)
+
+        for ok in (False, False, True, False, True):
+            run(ok)
+    titles = [n.title for n in hook.sent]
+    assert titles.count("stonks health check failed") == 2
+    with SqliteState(path) as state:  # every send still counts towards a burst
+        rows = state.sql("SELECT outcome FROM ops_alert_sends WHERE outcome = 'sent'")
+    assert len(rows) == len(hook.sent)
+
+
+def test_forgetting_one_problem_leaves_the_others_held(path):
+    hook = Recorder()
+    notifier = _setup(path, Clock(), hook)
+    notifier.notify(_n("lake locked"))
+    notifier.notify(_n("disk full"))
+    with SqliteState(path) as state:
+        forget_problem(state, "lake locked")
+    notifier.notify(_n("lake locked"))
+    notifier.notify(_n("disk full"))
+    assert [n.title for n in hook.sent] == ["lake locked", "disk full", "lake locked"]
 
 
 def test_a_burst_is_folded_into_one_summary(path):

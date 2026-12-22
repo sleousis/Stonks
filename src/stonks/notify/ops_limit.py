@@ -10,6 +10,10 @@ limited per channel:
   ``burst_minutes``, the next one becomes a single "Many ops alerts at
   once" summary and the rest of the burst is held.
 
+A problem that passed and came back is a new problem: whoever reports the
+recovery calls :func:`forget_problem`, so the next failure goes out at once
+even when it reads the same as one from half an hour ago.
+
 The alerts feed (the ``store`` backend) and the log are never limited, so
 nothing is lost: the summary says where to read every alert. Memory is the
 ``ops_alert_sends`` table. When it cannot be read the alert goes out: a
@@ -30,7 +34,7 @@ from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.notify.ops_limit")
 
-__all__ = ["SUMMARY_TITLE", "OpsAlertLimiter", "alert_key"]
+__all__ = ["SUMMARY_TITLE", "OpsAlertLimiter", "alert_key", "forget_problem"]
 
 SUMMARY_TITLE = "Many ops alerts at once"
 #: Rows older than this are deleted on the next alert.
@@ -43,7 +47,31 @@ def alert_key(notification: Notification) -> str:
     if key:
         return f"key:{key}"
     raw = f"{notification.level}\n{notification.title}\n{notification.message}"
-    return "hash:" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
+    return f"{_title_prefix(notification.title)}{_digest(raw, 32)}"
+
+
+def _digest(text: str, length: int) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:length]
+
+
+def _title_prefix(title: str) -> str:
+    """What every alert with this title starts its key with."""
+    return f"title:{_digest(title, 16)}:"
+
+
+def forget_problem(state: SqliteState, title: str) -> None:
+    """The problem alerts with this ``title`` are about is over: the next one
+    is not a repeat. The rows stay, so a burst is still counted. Never
+    raises: a recovery must go on without it."""
+    prefix = _title_prefix(title)
+    try:
+        state.execute(
+            "UPDATE ops_alert_sends SET alert_key = 'over:' || alert_key"
+            " WHERE substr(alert_key, 1, ?) = ?",
+            [len(prefix), prefix],
+        )
+    except Exception as exc:
+        _log.warning("notify.ops_limit_not_cleared", title=title, error=str(exc))
 
 
 class OpsAlertLimiter:

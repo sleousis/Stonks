@@ -70,6 +70,7 @@ from stonks.ingest.redact import format_exception
 from stonks.logging import get_logger
 from stonks.notify import Notification, Notifier
 from stonks.notify.events import MAX_NAMED, name_some
+from stonks.notify.ops_limit import forget_problem
 from stonks.ops.clock_check import TimeSource
 from stonks.store.bars import prices_relation
 from stonks.store.ingest_runs import owner_gone
@@ -252,6 +253,10 @@ def _stops_trading(failures: Sequence[HealthCheck]) -> bool:
     return any(c.name.split(":", 1)[0] in OPERATIONAL_CHECKS for c in failures)
 
 
+HEALTH_FAILED_TITLE = "stonks health check failed"
+HEALTH_RECOVERED_TITLE = "stonks health check recovered"
+
+
 def notify_unhealthy(report: HealthReport, notifier: Notifier, *, reminder: bool = False) -> None:
     """What broke, what the system already did and the runbook for each
     failing check (REQ-OPS-HLT-12)."""
@@ -277,7 +282,7 @@ def notify_unhealthy(report: HealthReport, notifier: Notifier, *, reminder: bool
     notifier.notify(
         Notification(
             level="error",
-            title="stonks health check failed",
+            title=HEALTH_FAILED_TITLE,
             message=message,
             fields=fields,
         )
@@ -317,7 +322,7 @@ def notify_health_change(
         notifier.notify(
             Notification(
                 level="info",
-                title="stonks health check recovered",
+                title=HEALTH_RECOVERED_TITLE,
                 message="every health check passes again (was: "
                 + name_some(name for name, _ in last[0])
                 + ")",
@@ -325,6 +330,11 @@ def notify_health_change(
             )
         )
         _save_health_alert(state, None, now)
+        if state is not None:
+            # The all-clear ends the problem. The same failure soon after
+            # stops trading again, so it must not be held as a repeat.
+            for title in (HEALTH_FAILED_TITLE, HEALTH_RECOVERED_TITLE):
+                forget_problem(state, title)
         return True
     reminder = False
     if last is not None and last[0] == failing:
