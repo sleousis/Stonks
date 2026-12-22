@@ -9,6 +9,7 @@ from typing import Any
 import typer
 
 from stonks import cli_common
+from stonks.cli_common import JSON_FLAG, print_json
 
 app = typer.Typer(help="The starter strategies for a fresh install", no_args_is_help=True)
 
@@ -40,7 +41,7 @@ def install() -> None:
 
 
 @app.command("list")
-def list_starters() -> None:
+def list_starters(as_json: bool = JSON_FLAG) -> None:
     """The starter strategies and whether each is registered."""
     from stonks.cli import _settings
     from stonks.starter import STARTERS
@@ -50,5 +51,13 @@ def list_starters() -> None:
     with SqliteState(settings.state.path) as state:
         state.migrate()
         found = {r["id"]: r["status"] for r in state.sql("SELECT id, status FROM strategies")}
+    if as_json:
+        print_json(
+            [
+                {"id": s.id, "title": s.title, "status": found.get(s.id, "not installed")}
+                for s in STARTERS
+            ]
+        )
+        return
     for spec in STARTERS:
         typer.echo(f"{spec.id}: {found.get(spec.id, 'not installed')}  {spec.title}")

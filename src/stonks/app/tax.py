@@ -573,11 +573,18 @@ class TaxService:
 
     def gains_csv(self, portfolio_id: str, year: int) -> str:
         """Realized gains per lot disposed in ``year`` (see ``stonks.tax.lots``)."""
-        _check_year(year)
-        inputs = self._lot_inputs(portfolio_id)
-        rows = self._gains_rows(inputs, year)
+        inputs, rows = self._gains_of(portfolio_id, year)
         notes = file_notes("gains", inputs.settings, inputs.base, rows, period=f"tax year {year}")
         return to_csv(GAINS_COLUMNS, rows, notes)
+
+    def gains_list(self, portfolio_id: str, year: int) -> list[dict[str, Any]]:
+        """The rows of :meth:`gains_csv`."""
+        return self._gains_of(portfolio_id, year)[1]
+
+    def _gains_of(self, portfolio_id: str, year: int) -> tuple[_LotInputs, list[dict[str, Any]]]:
+        _check_year(year)
+        inputs = self._lot_inputs(portfolio_id)
+        return inputs, self._gains_rows(inputs, year)
 
     def _gains_rows(self, inputs: _LotInputs, year: int) -> list[dict[str, Any]]:
         disposals = realized_disposals(inputs.fills, inputs.settings, inputs.picks, inputs.splits)
@@ -588,15 +595,24 @@ class TaxService:
         """The lots still open at the end of ``as_of`` (default today, UTC):
         cost basis, days held, holding period, and the value and unrealized
         gain at the latest close on or before that day (roadmap 13.12)."""
-        day = as_of or datetime.now(UTC).date()
-        if not date(1900, 1, 1) <= day <= date(2200, 12, 31):
-            raise ValidationError("as_of must be between 1900 and 2200")
-        inputs = self._lot_inputs(portfolio_id)
-        rows = self._open_lot_rows(inputs, day)
+        day, inputs, rows = self._open_lots_of(portfolio_id, as_of)
         notes = file_notes(
             "open_lots", inputs.settings, inputs.base, rows, period=f"lots open on {day}"
         )
         return to_csv(OPEN_LOT_COLUMNS, rows, notes)
+
+    def open_lots_list(self, portfolio_id: str, as_of: date | None = None) -> list[dict[str, Any]]:
+        """The rows of :meth:`open_lots_csv`."""
+        return self._open_lots_of(portfolio_id, as_of)[2]
+
+    def _open_lots_of(
+        self, portfolio_id: str, as_of: date | None
+    ) -> tuple[date, _LotInputs, list[dict[str, Any]]]:
+        day = as_of or datetime.now(UTC).date()
+        if not date(1900, 1, 1) <= day <= date(2200, 12, 31):
+            raise ValidationError("as_of must be between 1900 and 2200")
+        inputs = self._lot_inputs(portfolio_id)
+        return day, inputs, self._open_lot_rows(inputs, day)
 
     def _open_lot_rows(self, inputs: _LotInputs, day: date) -> list[dict[str, Any]]:
         lots = open_lots(inputs.fills, day, inputs.settings, inputs.picks, inputs.splits)
@@ -781,10 +797,7 @@ class TaxService:
         """Dividends with an ex-date in ``year``, from the corporate action
         ledger: gross = per share x shares held, net = the cash credited,
         withholding = gross - net."""
-        _check_year(year)
-        view, events = self._dividend_events(portfolio_id, year)
-        fx = self._fx({e.currency for e in events if e.currency}, view.base_currency)
-        rows = dividend_rows(events, year, view.base_currency, fx)
+        view, rows = self._dividends_of(portfolio_id, year)
         settings = TaxSettings(
             jurisdiction=view.jurisdiction,
             lot_method=view.lot_method,
@@ -795,6 +808,18 @@ class TaxService:
             "dividends", settings, view.base_currency, rows, period=f"tax year {year}"
         )
         return to_csv(DIVIDEND_COLUMNS, rows, notes)
+
+    def dividends_list(self, portfolio_id: str, year: int) -> list[dict[str, Any]]:
+        """The rows of :meth:`dividends_csv`."""
+        return self._dividends_of(portfolio_id, year)[1]
+
+    def _dividends_of(
+        self, portfolio_id: str, year: int
+    ) -> tuple[TaxSettingsView, list[dict[str, Any]]]:
+        _check_year(year)
+        view, events = self._dividend_events(portfolio_id, year)
+        fx = self._fx({e.currency for e in events if e.currency}, view.base_currency)
+        return view, dividend_rows(events, year, view.base_currency, fx)
 
     def dividend_year(self, portfolio_id: str, year: int | None = None) -> DividendYearView:
         """The year's dividends in the base currency with the contribution
