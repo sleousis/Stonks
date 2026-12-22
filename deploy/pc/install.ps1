@@ -88,7 +88,7 @@ if (-not (Test-Path (Join-Path $copy '.venv\Scripts\python.exe'))) {
     Invoke-Hidden 'git' @('--git-dir', $mirror, 'archive', '--format=zip', '-o', $zip, $sha) $DeployHome
     Expand-Archive -Force -Path $zip -DestinationPath $copy
     Remove-Item -Force $zip
-    Invoke-Hidden 'uv' @('sync', '--frozen', '--no-dev') $copy
+    Invoke-Hidden 'uv' @('sync', '--frozen', '--no-dev', '--compile-bytecode') $copy
 }
 $pointer = [ordered]@{ sha = $sha; path = $copy; previous = $null }
 Write-Text (Join-Path $DeployHome 'deployer.json') ($pointer | ConvertTo-Json)
