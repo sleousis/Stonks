@@ -269,6 +269,11 @@ class Visit:
         if method.upper() == "POST":
             # The console sends a key with every POST (REQ-API-WRITE-2).
             headers.setdefault("Idempotency-Key", uuid.uuid4().hex)
+        if method.upper() in ("GET", "POST"):
+            # The driver may reuse a kept-alive connection the server is just
+            # closing (ECONNRESET). A browser sends such a call again, and it
+            # is safe here: a GET changes nothing, a POST carries its key.
+            kwargs.setdefault("max_retries", 2)
         return req.fetch(self.stack.base_url + path, method=method, headers=headers, **kwargs)
 
     def open_nav(self) -> Locator:
@@ -463,9 +468,11 @@ def browse(
 
     reports = [getattr(request.node, f"rep_{when}", None) for when in ("setup", "call")]
     failed = any(r is not None and (r.failed or hasattr(r, "wasxfail")) for r in reports)
+    # A problem the guard saw fails the test below: it needs its trace too.
+    refused = any(visit.guard.problems for visit in opened)
     out = RESULTS_DIR / _slug(request.node.nodeid)
     for i, visit in enumerate(opened):
-        if failed:
+        if failed or refused:
             out.mkdir(parents=True, exist_ok=True)
             visit.context.tracing.stop(path=str(out / f"trace-{i}.zip"))
         else:
