@@ -2482,7 +2482,7 @@ A shared answer for review: the frozen path with personal data scrubbed, the mod
 | `portfolio_id` | string | yes |  |
 | `reversed_by` | integer \| null | no | The entry that took this one back, when it was a mistake. |
 | `reverses_id` | integer \| null | no | The mistaken flow this entry takes back. |
-| `source` | "manual" \| "broker" | yes |  |
+| `source` | "manual" \| "broker" \| "plan" | yes | manual: typed by a person. broker: from the broker sync. plan: made by a regular investing plan on its date. |
 
 ### CatalogueBlock
 
