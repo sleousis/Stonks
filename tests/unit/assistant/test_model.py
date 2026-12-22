@@ -76,6 +76,8 @@ def test_streams_text_and_sends_the_request():
     assert seen["url"] == "http://llm.local/v1/chat/completions"
     assert seen["auth"] == f"Bearer {KEY}"
     assert seen["body"]["stream"] is True
+    # CHAT-OBS-1: usage is asked for on streamed calls, so the usage chunk comes.
+    assert seen["body"]["stream_options"] == {"include_usage": True}
     assert seen["body"]["max_tokens"] == 64
     assert seen["body"]["tools"][0]["function"]["name"] == "get_portfolio"
 

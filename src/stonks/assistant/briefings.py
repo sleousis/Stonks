@@ -88,6 +88,10 @@ class BriefingSettings(BaseModel):
 
     #: The install sends briefings at all. Each person also turns them on.
     enabled: bool = False
+    #: Write briefings with the model that is loaded when it is one of the
+    #: assistant's models, so a briefing starts no switch (CHAT-MODEL-28).
+    #: False: always the default model.
+    use_loaded_model: bool = True
 
 
 @dataclass(frozen=True)
