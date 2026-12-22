@@ -141,13 +141,26 @@ class S3ObjectStore(ObjectStore):
         )
         if self.lock_days:
             until = datetime.now(UTC) + timedelta(days=self.lock_days)
-            self._call(
-                "lock",
-                self._client.put_object_retention,
-                Bucket=self.bucket,
-                Key=key,
-                Retention={"Mode": self.lock_mode.upper(), "RetainUntilDate": until},
-            )
+            try:
+                self._call(
+                    "lock",
+                    self._client.put_object_retention,
+                    Bucket=self.bucket,
+                    Key=key,
+                    Retention={"Mode": self.lock_mode.upper(), "RetainUntilDate": until},
+                )
+            except ObjectStoreError as failed:
+                # The next push skips a copy that is already there, so one
+                # left unlocked would never get its lock. Take it back, and
+                # the next push sends and locks it again.
+                try:
+                    self.delete(key)
+                except ObjectStoreError as stuck:
+                    raise ObjectStoreError(
+                        f"{failed}. The copy {key} is in the bucket without its lock and could"
+                        f" not be removed ({stuck}). Delete it by hand, then push again"
+                    ) from None
+                raise
 
     def download(self, key: str, dest: Path) -> None:
         self._call(

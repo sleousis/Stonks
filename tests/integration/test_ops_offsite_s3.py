@@ -132,6 +132,46 @@ def test_a_lock_on_a_bucket_without_object_lock_is_refused(s3, tmp_path):
         _locked_store(bucket=BUCKET).upload("stonks/a.tar.sbk", src)
 
 
+def test_a_copy_that_could_not_be_locked_is_taken_back(locked_bucket, tmp_path):
+    """Left in the bucket it would never be locked: the next push skips a
+    copy that is already there, while health says every copy is locked."""
+    from botocore.exceptions import ClientError
+
+    src = tmp_path / "a.bin"
+    src.write_bytes(b"sealed")
+    store = _locked_store()
+    real = store._client.put_object_retention
+
+    def refuse(**kwargs):
+        raise ClientError({"Error": {"Code": "SlowDown"}}, "PutObjectRetention")
+
+    store._client.put_object_retention = refuse
+    with pytest.raises(ObjectStoreError, match="lock failed"):
+        store.upload("stonks/a.tar.sbk", src)
+    assert store.list("stonks/") == []
+
+    store._client.put_object_retention = real
+    store.upload("stonks/a.tar.sbk", src)
+    client = boto3.client("s3", region_name="us-east-1")
+    assert client.head_object(Bucket=LOCKED, Key="stonks/a.tar.sbk")["ObjectLockMode"]
+
+
+def test_an_unlocked_copy_that_stays_is_named(locked_bucket, tmp_path):
+    from botocore.exceptions import ClientError
+
+    src = tmp_path / "a.bin"
+    src.write_bytes(b"sealed")
+    store = _locked_store()
+
+    def refuse(**kwargs):
+        raise ClientError({"Error": {"Code": "AccessDenied"}}, "PutObjectRetention")
+
+    store._client.put_object_retention = refuse
+    store._client.delete_object = refuse
+    with pytest.raises(ObjectStoreError, match=r"stonks/a\.tar\.sbk is in the bucket without"):
+        store.upload("stonks/a.tar.sbk", src)
+
+
 def test_an_expired_lock_lets_retention_remove_every_version(locked_bucket, tmp_path):
     """After its window a pruned copy leaves no hidden version behind that
     the bucket would bill for ever."""
