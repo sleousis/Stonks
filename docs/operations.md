@@ -1488,7 +1488,7 @@ fallback_pct = 0.10   # distance as a share of the entry when there is no ATR
 
 ### Intraday risk
 
-These risk rules act only on intraday books, on each event of the intraday engine (roadmap 21.3.2). Engine books use `[production.risk]`, so the rules below apply to them once set. A daily book never sees them. They never drop or shrink a closing order. All are off by default:
+These risk rules act only on intraday books, on each event of the intraday engine (roadmap 21.3.2). Engine books use `[production.risk]`, tightened by the owner's, the portfolio's and each follow's limits as in the daily run, so the rules below apply to them once set. A daily book never sees them. They never drop or shrink a closing order. All are off by default:
 
 | Rule | Setting under `[production.risk.rules.*]` | Effect |
 |------|-------------------------------------------|--------|
