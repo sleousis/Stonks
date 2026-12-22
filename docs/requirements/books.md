@@ -313,7 +313,7 @@ Bar for every item: never crash, never stall, never guess a number (a missing ra
 ## Out of scope
 
 - Filing a tax return or giving tax advice. Files are estimates to hand to an accountant.
-- Social sharing of trades or a trader community (Tradervue sharing): every book stays private to its owner.
+- Social sharing of trades or a trader community (Tradervue sharing): every book stays private to its owner. One exception: a person may publish their own declared record, by their own choice and in percentages only, with no ticker or amount (LEAD2, REQ-LEAD-PUB-1 to -10).
 - GIPS composites, firm-level compliance and verification: Stonks reports per portfolio, not as an asset manager.
 - Trade replay at tick speed and a market simulator (TraderSync Elite).
 - An AI coach that suggests trades from the journal; any flag stays a statement of fact (assistant rules).
