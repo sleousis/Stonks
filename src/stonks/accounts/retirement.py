@@ -187,7 +187,9 @@ def stopped_follows(state: SqliteState, portfolio_id: str | None = None) -> dict
     (of one portfolio, or all) whose strategy left ``active`` and whose owner
     was asked about its positions. An answer counts only for the latest time
     the strategy stopped, and not for a follow the owner started over on
-    paper since: that is a new trial."""
+    paper since: that is a new trial. At a broker an "exit" counts only
+    while its owner may trade: the live books of a viewer or a deputy send
+    nothing."""
     rows = state.sql(
         "SELECT s.id, r.choice FROM subscriptions s"
         " JOIN strategies st ON st.id = s.strategy_id AND st.status <> 'active'"
@@ -199,7 +201,9 @@ def stopped_follows(state: SqliteState, portfolio_id: str | None = None) -> dict
         "   FROM status_changes c WHERE c.strategy_id = s.strategy_id"
         "   AND c.kind = 'status' AND c.from_status = 'active'), 0)"
         "  AND (s.mode <> 'paper'"
-        "   OR unixepoch(r.answered_at) >= COALESCE(unixepoch(s.paper_since), 0))))",
+        "   OR unixepoch(r.answered_at) >= COALESCE(unixepoch(s.paper_since), 0))))"
+        " AND (r.choice IS NOT 'exit' OR s.mode = 'paper' OR EXISTS (SELECT 1 FROM users u"
+        "  WHERE u.id = s.user_id AND u.role <> 'viewer'))",
         [portfolio_id, portfolio_id],
     )
     return {str(r["id"]): r["choice"] or "open" for r in rows}

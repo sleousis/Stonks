@@ -684,6 +684,16 @@ def test_xa2_exit_sells_a_demoted_strategys_positions_and_opens_nothing(world):
     assert auto.enabled and auto.paused_reason == "strategy_not_active: shadow"
 
 
+def test_xa2_a_viewers_live_book_sells_nothing(world):
+    """Bob answered "exit" and then lost the right to trade (a viewer, or a
+    deputy, which is stored as one). His live book sends no order."""
+    _demote_and_ask(world)
+    _answer(world, world.bob, "exit")
+    world.state.execute("UPDATE users SET role = 'viewer' WHERE id = ?", [world.bob.user_id])
+    world.tick(DAY2)
+    assert _sides(world, world.live, DAY2) == []
+
+
 def test_xa2_an_answer_ends_with_the_next_approval_or_a_new_paper_start(world):
     """An old "exit" never sells what the strategy buys in a later life."""
     from stonks.accounts.retirement import open_choices, stopped_follows

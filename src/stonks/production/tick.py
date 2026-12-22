@@ -78,6 +78,7 @@ from stonks.backtest.fills import ExecutionSettings
 from stonks.backtest.simulated_broker import FinancingEvent, SimulatedBroker
 from stonks.config_overrides.fingerprint import settings_fingerprint
 from stonks.config_overrides.store import OverrideStore
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.give_way import comes_first
 from stonks.core.interval import Interval
 from stonks.core.progress import counted
@@ -1461,7 +1462,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             lake,
             [*universe, *held],
             settings.live.price_sources,
-            datetime.now(UTC),
+            SYSTEM_CLOCK.now(),
             state=state,
             as_of=as_of,
         )

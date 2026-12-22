@@ -4916,6 +4916,7 @@ Thresholds for ``stonks health`` (``[production.health]``).
 | `stuck_ingest_minutes` | integer | no |  |
 | `stuck_lab_queue_minutes` | integer | no |  |
 | `stuck_tick_minutes` | integer | no |  |
+| `trader_away_days` | integer | no |  |
 
 ### HealthItemView
 

@@ -18426,6 +18426,12 @@
             "minimum": 1.0,
             "title": "Stuck Tick Minutes",
             "type": "integer"
+          },
+          "trader_away_days": {
+            "default": 14,
+            "minimum": 1.0,
+            "title": "Trader Away Days",
+            "type": "integer"
           }
         },
         "title": "HealthConfig",

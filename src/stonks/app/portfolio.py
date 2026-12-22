@@ -29,6 +29,7 @@ from stonks.app.serialize import UtcDatetime, UtcText, finite
 from stonks.app.strategy_names import strategy_names
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.instruments import InstrumentBook
 from stonks.core.options import is_option_id
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
@@ -534,7 +535,7 @@ class PortfolioService:
         held = json.loads(latest["positions_json"] or "{}")
         daily = load_pnl(state, portfolio_id=portfolio_id)
         headline = DayChangeView.of(
-            daily, old_prices=old_price_day(state, portfolio_id, datetime.now(UTC))
+            daily, old_prices=old_price_day(state, portfolio_id, SYSTEM_CLOCK.now())
         )
         flows, missing = flows_or_missing(
             state, portfolio_id, fx_loader=lake_fx_loader(self._ctx.lake)
