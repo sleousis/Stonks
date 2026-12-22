@@ -11,7 +11,7 @@ import pytest
 from stonks.accounts import Role, UserRepository
 from stonks.notify.router import NotificationRouter
 from stonks.price_alerts import AlertRule, Observation, check, run_price_alerts
-from stonks.price_alerts.evaluate import firing_event
+from stonks.price_alerts.evaluate import firing_event, stale_event
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 
@@ -190,7 +190,33 @@ def test_a_watchlist_rule_checks_each_ticker_of_its_owners_list(state, lake):
     out = run_price_alerts(state, lake, as_of=date(2026, 4, 1), publish=sent.append, now=NOW)
     assert out.fired == 2 and out.skipped_no_price == 1
     assert {e.audience.user_ids for e in sent} == {(alice,)}
-    assert sorted(e.title.split()[0] for e in sent) == ["DN.US", "UP.US"]
+    titles = sorted(e.title for e in sent)
+    assert [t.split()[0] for t in titles] == ["DN.US", "No", "UP.US"]
+    assert titles[1] == "No recent price for NOBARS.US"
+
+
+def test_an_owner_hears_that_an_alert_waits_for_a_price(state, lake):
+    """Review 179: an alert on a ticker nobody prices any more says so
+    instead of staying silent."""
+    alice, bob = _user(state, "alice"), _user(state, "bob")
+    _bars(lake, "OLD.US", [("2026-03-20", 99.0), ("2026-03-24", 99.0)])
+    _bars(lake, "UP.US", [("2026-03-31", 99.0), ("2026-04-01", 99.0)])
+    _add_rule(state, "pal_old", alice, "crosses_above", ticker="OLD.US", level=100.0)
+    _add_rule(state, "pal_new", bob, "crosses_above", ticker="UP.US", level=100.0)
+    router = NotificationRouter(state, {})
+    for day in (31, 32, 33):  # one notice, however often the job runs that week
+        as_of = date(2026, 3, 1) + timedelta(days=day)
+        out = run_price_alerts(state, lake, as_of=as_of, publish=router.publish, now=NOW)
+        assert out.stale == 1 and out.fired == 0
+    feed = state.sql("SELECT user_id, title, body FROM alerts")
+    assert [(r["user_id"], r["title"]) for r in feed] == [(alice, "No recent price for OLD.US")]
+    assert "OLD.US cannot fire until a new price arrives" in feed[0]["body"]
+
+
+def test_a_stale_notice_names_a_few_tickers_and_counts_the_rest():
+    event = stale_event("usr_a", {f"T{i}.US" for i in range(8)}, date(2026, 4, 1))
+    assert event.title == "No recent price for 8 tickers with a price alert"
+    assert "T0.US, T1.US, T2.US, T3.US, T4.US and 3 more" in event.body
 
 
 def test_the_router_writes_the_owners_feed_and_dedupes(state, lake):
