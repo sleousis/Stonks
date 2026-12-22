@@ -861,7 +861,9 @@ export class Composer {
         this.text.set(
           r.quote
             ? withQuote(r.text, this.text())
-            : [r.text, this.text()].filter(Boolean).join('\n\n'),
+            : r.suggestion
+              ? [this.text().trimEnd(), r.text].filter(Boolean).join('\n\n')
+              : [r.text, this.text()].filter(Boolean).join('\n\n'),
         );
         this.session.returned.set(null);
         this.persist();

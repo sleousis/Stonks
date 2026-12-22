@@ -2,8 +2,14 @@ import { TestBed } from '@angular/core/testing';
 
 import { ANNOUNCER, MODEL_PORT } from '../contracts';
 import { MODEL_COPY } from './model-copy';
-import { CANCELLED_SHOWN_MS, READY_SHOWN_MS, SwitchStrip, stripView } from './switch-strip';
-import { T0, aSwitch, fakeModels } from './testing';
+import {
+  CANCELLED_SHOWN_MS,
+  READY_SHOWN_MS,
+  SwitchStrip,
+  slowModeView,
+  stripView,
+} from './switch-strip';
+import { GEMMA, QWEN, T0, aSwitch, fakeModels } from './testing';
 
 describe('stripView: every switch state has its exact words', () => {
   it('CHAT-MODEL-3: unloading, loading with seconds and the usual time, warming, ready', () => {
@@ -247,5 +253,109 @@ describe('SwitchStrip', () => {
       ) as HTMLButtonElement
     ).click();
     expect(model.retry).toHaveBeenCalledWith('msw_1');
+  });
+});
+
+describe('slowModeView: a chat on a model running on the processor (CHAT-FAIL-19)', () => {
+  const base = {
+    loaded: 'gemma',
+    placement: 'partial' as const,
+    chatModel: 'gemma',
+    models: [GEMMA, QWEN],
+    thinking: true,
+    thinkingAllowed: true,
+  };
+
+  it('says slow mode and offers to turn Thinking off when it is on', () => {
+    const v = slowModeView(base)!;
+    expect(v.state).toBe('slow_mode');
+    expect(v.tone).toBe('warn');
+    expect(v.text).toBe(
+      'Slow mode: Gemma 4 12B is running partly on the processor, so answers will be slow',
+    );
+    expect(v.note).toBe('Answers get more time before they count as stuck');
+    expect(v.actions).toEqual(['thinking_off', 'dismiss']);
+  });
+
+  it('a model wholly on the processor says so', () => {
+    expect(slowModeView({ ...base, placement: 'cpu' })!.text).toBe(
+      'Slow mode: Gemma 4 12B is running on the processor only, so answers will be slow',
+    );
+  });
+
+  it('offers no Thinking switch when Thinking is off, blocked or not supported', () => {
+    expect(slowModeView({ ...base, thinking: false })!.actions).toEqual(['dismiss']);
+    expect(slowModeView({ ...base, thinkingAllowed: false })!.actions).toEqual(['dismiss']);
+    const noThink = { ...GEMMA, supportsThinking: false };
+    expect(slowModeView({ ...base, models: [noThink] })!.actions).toEqual(['dismiss']);
+  });
+
+  it('shows nothing on the GPU, for another model or when nothing is loaded', () => {
+    expect(slowModeView({ ...base, placement: 'gpu' })).toBeNull();
+    expect(slowModeView({ ...base, placement: null })).toBeNull();
+    expect(slowModeView({ ...base, chatModel: 'qwen' })).toBeNull();
+    expect(slowModeView({ ...base, loaded: null })).toBeNull();
+  });
+});
+
+describe('SwitchStrip slow mode (CHAT-FAIL-19)', () => {
+  function setup(thinking = true) {
+    const model = fakeModels();
+    model.placement.set('partial');
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: MODEL_PORT, useValue: model },
+        { provide: ANNOUNCER, useValue: { announce: () => undefined } },
+      ],
+    });
+    const f = TestBed.createComponent(SwitchStrip);
+    f.componentRef.setInput('now', T0);
+    f.componentRef.setInput('chatModel', 'gemma');
+    f.componentRef.setInput('thinking', thinking);
+    f.detectChanges();
+    return { f, model, el: f.nativeElement as HTMLElement };
+  }
+  const button = (el: HTMLElement, text: string) =>
+    Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === text);
+
+  it('opens on a chat whose model is already loaded partly on the processor', () => {
+    const { el } = setup();
+    expect(el.querySelector('[data-state="slow_mode"]')).not.toBeNull();
+    expect(el.textContent).toContain('Slow mode: Gemma 4 12B is running partly on the processor');
+  });
+
+  it('Turn Thinking off asks the chat to turn it off', () => {
+    const { f, el } = setup();
+    const off: boolean[] = [];
+    f.componentInstance.thinkingOff.subscribe(() => off.push(true));
+    button(el, 'Turn Thinking off')!.click();
+    expect(off).toEqual([true]);
+  });
+
+  it('Dismiss hides it until the placement changes', () => {
+    const { f, model, el } = setup(false);
+    button(el, 'Dismiss')!.click();
+    f.detectChanges();
+    expect(el.querySelector('[data-state="slow_mode"]')).toBeNull();
+    model.placement.set('cpu');
+    f.detectChanges();
+    expect(el.querySelector('[data-state="slow_mode"]')).not.toBeNull();
+  });
+
+  it('dismissing the after-load partial line does not bring the slow mode line back', () => {
+    const { f, model, el } = setup();
+    model.current.set(aSwitch({ status: 'ready', placement: 'partial', toModel: 'gemma' }));
+    f.detectChanges();
+    button(el, 'Dismiss')!.click();
+    f.detectChanges();
+    expect(el.querySelector('[data-region="model-switch"]')).toBeNull();
+  });
+
+  it('a running switch takes the line', () => {
+    const { f, model, el } = setup();
+    model.current.set(aSwitch({ status: 'loading' }));
+    f.detectChanges();
+    expect(el.querySelector('[data-state="slow_mode"]')).toBeNull();
+    expect(el.querySelector('[data-state="loading"]')).not.toBeNull();
   });
 });
