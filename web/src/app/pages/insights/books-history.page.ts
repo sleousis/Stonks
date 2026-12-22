@@ -9,9 +9,10 @@ import {
 
 import { CashFlowsService } from '../../api/cash-flows.service';
 import type { BookChange, BooksEntryView } from '../../api/models';
-import { humanizeTag } from '../../core/format/format';
+import { MONEY_MASK, humanizeTag, moneyHidden } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { privateText } from '../../core/privacy/amounts';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { BookStamp } from '../../shared/ui/book-stamp';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -53,6 +54,9 @@ const FIELDS: Record<string, string> = {
   rows: msg('Rows'),
 };
 
+/** Fields that hold a money amount as a bare number. */
+const MONEY_FIELDS: ReadonlySet<string> = new Set(['amount']);
+
 export function actionText(action: string): string {
   return ACTIONS[action] ? t(ACTIONS[action]) : humanizeTag(action);
 }
@@ -61,8 +65,11 @@ export function actionText(action: string): string {
 export function changeText(c: BookChange): string {
   const field = FIELDS[c.field] ? t(FIELDS[c.field]) : humanizeTag(c.field);
   const none = t('none');
-  if (c.old == null) return `${field}: ${c.new ?? none}`;
-  return t('{field}: {old}, now {new}', { field, old: c.old, new: c.new ?? none });
+  // An amount has no currency beside it here, so it is masked by its field (REQ-BOOKS-X-10).
+  const shown = (v: string | null | undefined) =>
+    v == null ? none : MONEY_FIELDS.has(c.field) && moneyHidden() ? MONEY_MASK : privateText(v);
+  if (c.old == null) return `${field}: ${shown(c.new)}`;
+  return t('{field}: {old}, now {new}', { field, old: shown(c.old), new: shown(c.new) });
 }
 
 /**
@@ -98,7 +105,10 @@ export function changeText(c: BookChange): string {
     <app-insights-nav />
 
     @if (book() === 'none') {
-      <app-no-book [message]="'Changes to your books show here once you have a portfolio.' | t" />
+      <app-no-book
+        importCsv
+        [message]="'Changes to your books show here once you have a portfolio.' | t"
+      />
     } @else {
       @let p = page();
       @if (history.error(); as err) {

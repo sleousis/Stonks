@@ -2,8 +2,11 @@
 
 The daily phase runs for days, so a ticker fetched early misses the days
 after its fetch. Each weekday since the first ticker of an exchange was
-done (at most ``topup_days`` back) is one unit: one bulk call for the
-whole exchange, stored for the tickers fetched on or before that day."""
+done is one unit: one bulk call for the whole exchange, stored for the
+tickers fetched on or before that day. There is no look-back limit: a
+day never listed would stay a hole for good, because a series whose
+first and last bars are stored counts as covered. Listing is cheap and
+idempotent, so days already done cost nothing."""
 
 from __future__ import annotations
 
@@ -47,9 +50,8 @@ class DailyTopupPhase(BackfillPhase):
             if exchange is not None and (exchange not in first_done or day < first_done[exchange]):
                 first_done[exchange] = day
         yesterday = ctx.today - timedelta(days=1)
-        oldest = ctx.today - timedelta(days=ctx.settings.topup_days)
         for exchange, start in sorted(first_done.items()):
-            day = max(start, oldest)
+            day = start
             while day <= yesterday:
                 if day.weekday() < 5:
                     yield UnitSpec(f"{exchange}:{day.isoformat()}", exchange, priority=0)

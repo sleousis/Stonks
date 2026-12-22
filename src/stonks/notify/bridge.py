@@ -49,7 +49,7 @@ class OutboxNotifier(Notifier):
         # Every copy carries the ops prefix, so the operations list can tell
         # an admin's copy from the global row the store backend wrote.
         dedupe = f"{OPS_KEY_PREFIX}{key}" if key else f"{OPS_KEY_PREFIX}{uuid.uuid4().hex}"
-        with SqliteState(self._path) as state:
+        with SqliteState(self._path, durability="normal") as state:
             router = NotificationRouter(
                 state, self._channels, self._settings, secrets=self._secrets
             )

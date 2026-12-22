@@ -15,13 +15,14 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 
+import type { Figure } from '../../../api/assistant-events';
 import { ConfirmService } from '../../../core/confirm/confirm.service';
-import { ANNOUNCER, type AttachmentRef, STATUS_PORT } from '../contracts';
+import { ANNOUNCER, type AttachmentRef, MODEL_PORT, STATUS_PORT } from '../contracts';
 import { ChatSession } from './chat-session';
 import { type ChatMessage, type VersionInfo, versionOf } from './chat-state';
 import { COPY } from './copy';
 import type { EndingAction } from './ending-line';
-import type { FeedbackChoice, MessageAction } from './message-actions';
+import type { FeedbackChoice, MessageAction, OtherModel } from './message-actions';
 import { MessageAnswer } from './message-answer';
 import { ReturnLines } from './return-lines';
 import { StatusLine } from './status-line';
@@ -29,6 +30,15 @@ import { UserMessage } from './user-message';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { t } from '../../../core/i18n/translate';
 import { personZone } from '../../../core/format/format';
+
+/**
+ * The address that opens a chat scrolled to one message (CHAT-MSG-15): the
+ * same ?m= a search hit uses, made absolute against the app's base.
+ */
+export function messageLink(conversationId: string, messageId: number): string {
+  const path = `assistant/${encodeURIComponent(conversationId)}?m=${messageId}`;
+  return new URL(path, document.baseURI).href;
+}
 
 /**
  * Alt+Up and Alt+Down move between messages (CHAT-KEY-10). Returns the index
@@ -39,6 +49,27 @@ export function stepMessage(current: number, count: number, key: string): number
   if (key === 'ArrowUp') return current < 0 ? count - 1 : Math.max(0, current - 1);
   if (key === 'ArrowDown') return current < 0 ? null : Math.min(count - 1, current + 1);
   return null;
+}
+
+function isPlainEnter(e: KeyboardEvent): boolean {
+  return e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
+}
+
+/**
+ * Where Enter on a focused message lands (CHAT-KEY-10): the first action of an
+ * answer (Copy), or a question's Edit (focusable even while an answer runs,
+ * where it says why it waits), else its first button. Null when the message
+ * has no action yet.
+ */
+export function messageActionEntry(message: HTMLElement): HTMLElement | null {
+  const copy = [
+    ...message.querySelectorAll<HTMLButtonElement>('app-message-actions [role="group"] button'),
+  ].find((b) => !b.disabled);
+  return (
+    copy ??
+    message.querySelector<HTMLElement>('button[data-action="edit"]') ??
+    message.querySelector<HTMLElement>('button:not([disabled])')
+  );
 }
 
 /**
@@ -103,6 +134,7 @@ export function stepMessage(current: number, count: number, key: string): number
               (editFailed)="editFailed(m)"
               (cancelHeld)="cancelHeld(m)"
               [earlier]="m.key !== latestUserKey()"
+              [link]="linkTo(m)"
               (includeAgain)="includeAgain($event)"
             />
           } @else {
@@ -121,12 +153,18 @@ export function stepMessage(current: number, count: number, key: string): number
               (switchVersion)="switchVersion($event)"
               (versionBlocked)="announceBlocked()"
               (endingAct)="ending(m, $event)"
+              [otherModels]="otherModels()"
+              [link]="linkTo(m)"
+              [canJournal]="canJournal()"
               (act)="action(m, $event)"
+              (regenerateWith)="action(m, 'regenerate', $event)"
               (feedback)="feedback(m, $event)"
               (discardOrder)="discardOrder.emit($event)"
               (recheckOrder)="recheckOrder.emit($event)"
               (undo)="undo.emit($event)"
               (showStep)="showStep($event)"
+              (compute)="computeFigure($event)"
+              (openLink)="openLink($event)"
             />
           }
         </article>
@@ -202,6 +240,9 @@ export function stepMessage(current: number, count: number, key: string): number
 export class Transcript {
   protected readonly session = inject(ChatSession);
   protected readonly status = inject(STATUS_PORT);
+  /** Save to journal under answers: a trader or an admin (CHAT-MSG-10). */
+  protected readonly canJournal = computed(() => this.status.canWriteJournal?.() ?? false);
+  private readonly model = inject(MODEL_PORT);
   private readonly announcer = inject(ANNOUNCER);
   private readonly confirm = inject(ConfirmService, { optional: true });
   private readonly router = inject(Router, { optional: true });
@@ -225,6 +266,18 @@ export class Transcript {
   protected readonly versions = this.session.versions;
   protected readonly running = this.session.isRunning;
   protected readonly fetchFull = (id: string) => this.session.toolResult(id);
+  /**
+   * Installed models other than the chat's own, for Answer again with
+   * (CHAT-MSG-9). None while an admin keeps every chat on one model.
+   */
+  protected readonly otherModels = computed<readonly OtherModel[]>(() => {
+    if (this.model.lockToDefault()) return [];
+    const own = this.session.modelId() ?? this.model.defaultId();
+    return this.model
+      .models()
+      .filter((m) => m.id !== own && m.state !== 'not_installed' && m.state !== 'load_failed')
+      .map((m) => ({ id: m.id, label: m.label }));
+  });
   /** The running answer's key: the live line sits at its tail (spec 4.2). */
   protected readonly liveKey = computed(() => {
     const s = this.state();
@@ -413,7 +466,14 @@ export class Transcript {
     }
   }
 
-  protected async action(m: ChatMessage, a: MessageAction): Promise<void> {
+  /** A link that opens this chat scrolled to the message (CHAT-MSG-15). */
+  protected linkTo(m: ChatMessage): string | null {
+    const id = this.state().conversationId;
+    if (m.id === null || !id) return null;
+    return messageLink(id, m.id);
+  }
+
+  protected async action(m: ChatMessage, a: MessageAction, model?: string): Promise<void> {
     if (a === 'regenerate') {
       if (this.running()) {
         this.announcer.announce(COPY['C-EDIT-3']);
@@ -432,7 +492,7 @@ export class Transcript {
         });
         if (!ok) return;
       }
-      await this.session.regenerate(m, drafts);
+      await this.session.regenerate(m, drafts, model);
     } else if (a === 'branch' && m.id !== null) {
       const id = await this.session.branchToNew(m.id);
       if (id) void this.router?.navigate(['/assistant'], { queryParams: { c: id } });
@@ -443,6 +503,20 @@ export class Transcript {
     if (m.id !== null) void this.session.feedback(m.id, f.rating, f.note, f.share ?? false);
   }
 
+  /** "Compute it": ask the assistant to work the figure out from Stonks data (CHAT-GRND-15). */
+  protected computeFigure(f: Figure): void {
+    void this.session.send({
+      text: COPY['C-GRND-18'](f.text),
+      attachmentIds: [],
+      contextRefs: [],
+    });
+  }
+
+  /** "See why" on a data-quality mark: the page that shows the reason (CHAT-GRND-17). */
+  protected openLink(link: string): void {
+    if (link.startsWith('/')) void this.router?.navigateByUrl(link);
+  }
+
   protected showStep(toolCallId: string): void {
     const el = this.host.nativeElement.querySelector<HTMLElement>(
       `button[data-tool-call="${CSS.escape(toolCallId)}"]`,
@@ -451,8 +525,20 @@ export class Transcript {
     el?.focus();
   }
 
-  /** Alt+Up / Alt+Down between messages (CHAT-KEY-10). */
+  /**
+   * Alt+Up / Alt+Down between messages, and Enter on a focused message opens
+   * its actions (CHAT-KEY-10).
+   */
   protected onKey(e: KeyboardEvent): void {
+    if (e.isComposing) return;
+    const target = e.target instanceof HTMLElement ? e.target : null;
+    if (isPlainEnter(e) && target?.matches('article.msg')) {
+      const entry = messageActionEntry(target);
+      if (!entry) return;
+      e.preventDefault();
+      entry.focus();
+      return;
+    }
     if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
     const items = Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>('article.msg'));
     const current = items.findIndex((el) => el.contains(document.activeElement));

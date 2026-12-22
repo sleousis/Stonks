@@ -17,6 +17,8 @@ export const DRAGS = {
     'Pan and zoom: the Earlier, Later, Zoom in, Zoom out and Show all buttons (chart-view.ts). Values: the summary and the last values in the legend.',
   'src/app/pages/assistant/chat/composer.ts':
     'Drop a file: Add files in the attach menu, or paste.',
+  'src/app/pages/assistant/chat/long-press.ts':
+    'No drag: a finger that moves only cancels the long press. Its actions are the More button on every message (CHAT-PHONE-13).',
   'src/app/pages/connections/statement-import.page.ts':
     'Drop a CSV: the same box is a file field, so a press opens the file picker.',
   'src/app/pages/landing/order-flow/motion.ts':
@@ -38,6 +40,8 @@ export const HOVERS = {
   'src/app/pages/landing/landing.page.html': 'Marks the row under the mouse as decoration.',
   'src/app/shared/ui/toast-outlet.ts': 'Holds the message: keyboard focus holds it too.',
   'src/app/shell/running-jobs.ts': 'Opens the list: a press or Enter opens it too.',
+  'src/app/pages/studio/flow/map/flow-map.html':
+    'Lights the connections of the block under the mouse: keyboard focus or a tap on the block lights them too.',
 };
 
 const DRAG =

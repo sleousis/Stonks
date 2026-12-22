@@ -77,7 +77,7 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
         <span class="status">{{ statusText() }}</span>
       </header>
       <p class="instrument">
-        <app-side-tag [side]="o.side" />
+        <app-side-tag [side]="o.side" [even]="true" />
         <span class="qty num">{{ qty() }}</span>
         <span class="ticker num">{{ o.ticker }}</span>
         @if (o.instrumentName) {
@@ -139,7 +139,13 @@ export function approvalsLink(o: SuggestedOrder): { path: string; query: Record<
         <p class="note">{{ firstExec() }}</p>
       }
       @if (o.haltStatus !== 'none') {
-        <p class="warn">{{ o.haltStatus === 'halted' ? halted : haltUnknown }}</p>
+        <p
+          [class.warn]="o.haltStatus === 'halted'"
+          [class.note]="o.haltStatus !== 'halted'"
+          data-halt
+        >
+          {{ o.haltStatus === 'halted' ? halted : haltUnknown }}
+        </p>
       }
       @if (o.sessionWarning) {
         <p class="note">{{ spreads }}</p>
@@ -366,7 +372,7 @@ export class SuggestedOrderCard {
   protected readonly head = COPY['C-ORD-head'];
   protected readonly review = COPY['C-ORD-2-review'];
   protected readonly discardWord = COPY['C-ORD-2-discard'];
-  protected readonly recheckWord = t('Re-check price');
+  protected readonly recheckWord = COPY['C-ORD-4-button'];
   protected readonly movedNote = t('The price moved since this suggestion.');
   protected readonly expiredNote = t('This suggestion expired. Re-check it for a fresh price.');
   protected readonly replacedNote = t('Checked again at a fresh price: see the new card below.');
