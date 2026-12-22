@@ -117,6 +117,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/assistant/search` | Search Messages | sign-in |  | [SearchPage](#searchpage) |
 | GET | `/api/assistant/skills` | List Skills | sign-in |  | list[[SkillView](#skillview)] |
 | POST | `/api/assistant/skills` | Create Skill | `data.read` | [SkillWrite](#skillwrite) | [SkillView](#skillview) |
+| POST | `/api/assistant/skills/dry-run` | Dry Run Skill | `data.read` | [SkillDryRun](#skilldryrun) | [SkillDryRunView](#skilldryrunview) |
 | POST | `/api/assistant/skills/import` | Import Skill | `data.read` | [SkillImport](#skillimport) | [SkillView](#skillview) |
 | GET | `/api/assistant/skills/{skill_id}` | Get Skill | sign-in |  | [SkillView](#skillview) |
 | PUT | `/api/assistant/skills/{skill_id}` | Update Skill | `data.read` | [SkillWrite](#skillwrite) | [SkillView](#skillview) |
@@ -1094,6 +1095,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/universes/ensure/{job_id}/result` | Get Ensure Result | sign-in |  | [EnsureReport](#ensurereport) |
 | GET | `/api/universes/exchanges` | List Exchanges | sign-in |  | [Page_ExchangeView_](#page_exchangeview_) |
 | POST | `/api/universes/index-history` | Import Index History | `lab.run` | [IndexHistoryImport](#indexhistoryimport) | [IndexHistoryView](#indexhistoryview) |
+| DELETE | `/api/universes/index-history/{index_id}/{day}` | Delete Index History Day | `universe.admin` |  | [IndexHistoryView](#indexhistoryview) |
 | GET | `/api/universes/refresh/{job_id}/result` | Get Refresh Result | sign-in |  | [UniverseRefreshView](#universerefreshview) |
 | GET | `/api/universes/{universe_id}` | Get Universe | sign-in |  | [UniverseView](#universeview) |
 | PUT | `/api/universes/{universe_id}` | Update Universe | `lab.run` | [UniverseUpdate](#universeupdate) | [UniverseView](#universeview) |
@@ -7161,6 +7163,7 @@ At-the-money term structure, one expiry's skew and the expected move to each exp
 | `as_of` | date | yes |  |
 | `currency` | string \| null | no |  |
 | `iv_rank` | [IvRankView](#ivrankview) \| null | no |  |
+| `pricing_note` | string \| null | no |  |
 | `skew` | list[[SkewPointView](#skewpointview)] | yes |  |
 | `skew_expiry` | date \| null | no |  |
 | `spot` | number \| null | no |  |
@@ -7192,6 +7195,7 @@ At-the-money term structure, one expiry's skew and the expected move to each exp
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `benchmark` | [OptionsBenchmarkView](#optionsbenchmarkview) \| null | no |  |
 | `cagr` | number \| null | no |  |
 | `currency` | string \| null | no |  |
 | `days` | integer | yes |  |
@@ -7201,6 +7205,7 @@ At-the-money term structure, one expiry's skew and the expected move to each exp
 | `evidence_note` | string \| null | no |  |
 | `fills` | integer | yes |  |
 | `final_return` | number \| null | no |  |
+| `lab_run_id` | string \| null | no |  |
 | `max_drawdown` | number \| null | no |  |
 | `min_real_quote_days` | integer | no |  |
 | `real_quote_days` | integer | no |  |
@@ -7211,9 +7216,24 @@ At-the-money term structure, one expiry's skew and the expected move to each exp
 | `start` | date | yes |  |
 | `strategy` | string | yes |  |
 | `synthetic` | boolean | yes |  |
+| `trials` | integer \| null | no |  |
 | `underlyings` | list[string] | yes |  |
 | `validation` | list[[SurvivalReportView](#survivalreportview)] | yes |  |
 | `verdict` | "passed" \| "failed" \| "not_run" | yes |  |
+
+### OptionsBenchmarkView
+
+Buy and hold of the underlyings over the same days, from the same starting cash split evenly (REQ-ADV-OPTBT-11).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cagr` | number \| null | no |  |
+| `currency` | string \| null | no |  |
+| `equity` | list[[EquityPointView](#equitypointview)] | yes |  |
+| `final_return` | number \| null | no |  |
+| `max_drawdown` | number \| null | no |  |
+| `sharpe` | number \| null | no |  |
+| `underlyings` | list[string] | yes |  |
 
 ### OptionsLevelView
 
@@ -10903,6 +10923,26 @@ What the sign-up page needs before the person types anything.
 | `right` | "call" \| "put" | yes |  |
 | `strike` | number | yes |  |
 
+### SkillDryRun
+
+A skill as the editor holds it, not saved (CHAT-SKILL-14).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `allowedTools` | list[string] \| null | no |  |
+| `conversationId` | string \| null | no | Check against this chat's tools and mode. |
+
+### SkillDryRunView
+
+The tools a skill would offer in a turn now, and why the others are out.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `anyTool` | boolean | yes | True when the skill names no tools. |
+| `notOffered` | list[[SkillToolOutView](#skilltooloutview)] | no | Tools the skill names that a turn would not offer. |
+| `offered` | list[[ToolRefView](#toolrefview)] | yes |  |
+| `researchOnly` | boolean | yes |  |
+
 ### SkillImport
 
 | Field | Type | Required | Description |
@@ -10917,6 +10957,17 @@ What the sign-up page needs before the person types anything.
 | `id` | string | yes |  |
 | `name` | string | yes |  |
 
+### SkillToolOutView
+
+A tool the skill names that a turn would not offer, and why.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `category` | string \| null | no |  |
+| `label` | string | yes |  |
+| `reason` | "never" \| "order_tools_off" \| "category_off" \| "research_only" \| "not_available" \| "unknown" | yes |  |
+| `tool` | string | yes |  |
+
 ### SkillVersionView
 
 | Field | Type | Required | Description |
@@ -10930,13 +10981,16 @@ What the sign-up page needs before the person types anything.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `allowedTools` | list[string] \| null | no |  |
+| `argumentHint` | string \| null | no | What to type after the name in the / menu (CHAT-SKILL-8). |
 | `body` | string \| null | no |  |
 | `deleted` | boolean | no |  |
 | `description` | string | yes |  |
 | `id` | string | yes |  |
 | `name` | string | yes |  |
+| `owner` | string | no | stonks for a built-in, else the owner. |
 | `readOnly` | boolean | yes |  |
 | `source` | "builtin" \| "user" | yes |  |
+| `steps` | list[string] | no | Read tools code runs in order before the model writes (CHAT-SKILL-9). |
 | `updatedAt` | date-time \| null | no |  |
 | `version` | integer | yes |  |
 
