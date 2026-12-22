@@ -1,0 +1,10 @@
+kind = "new"
+link = "/assistant"
+
+[title]
+en = "Hear an answer, share a message, try another model"
+el = "Ακούστε μια απάντηση, μοιραστείτε ένα μήνυμα, δοκιμάστε άλλο μοντέλο"
+
+[body]
+en = "Under an answer, More now lets you have it read aloud, and Stop reading ends it at any time. Copy link gives you a link that opens the chat right at that message. You can also get a new answer from another model, and the chat keeps its own model."
+el = "Κάτω από μια απάντηση, το Περισσότερα σας επιτρέπει πλέον να την ακούσετε, και με το Διακοπή ανάγνωσης τη σταματάτε όποτε θέλετε. Το Αντιγραφή συνδέσμου σας δίνει έναν σύνδεσμο που ανοίγει τη συνομιλία ακριβώς σε εκείνο το μήνυμα. Μπορείτε επίσης να πάρετε νέα απάντηση από άλλο μοντέλο, ενώ η συνομιλία κρατά το δικό της μοντέλο."

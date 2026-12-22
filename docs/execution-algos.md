@@ -70,14 +70,16 @@ The planner shows the trades that move a portfolio to target weights. The target
 
 A simulated portfolio is sized from the Stonks ledger. A portfolio at a real broker is sized from the broker's account, as the trading run sees it: a linked account counts only the positions its fills explain, and the default portfolio leaves out what you bought by hand.
 
+At a real broker every price is turned into the portfolio's currency at the rate known that day, as the trading run does, and the plan shows prices in that currency. When a ticker has no rate, the planner refuses the plan and names the currency. The tickets keep each instrument's own price.
+
 For each ticker it shows:
 
 - the weight now, the target and the weight after.
-- the trade in whole shares (never a fraction), or why there is none: no price, less than one share, below the smallest trade, or not enough cash.
+- the trade in the portfolio's lots, or why there is none: no price, less than one lot, below the smallest trade, or not enough cash. The lots are the ones the trading run uses: the broker's rule at a real broker (whole shares, fractional crypto at IBKR), else `[backtest.lots]`. A positive target below one lot keeps one lot of what you hold, or all of it when you hold less. It never sells the holding in full.
 - the estimated cost from the cost model, with the portfolio's algo assumption.
 - for a sell, the lots it closes (oldest first), the gain, short or long term, and the tax when you give the rates.
 
-The totals are the value, the turnover (traded value over the book's value), the costs, the cash after and the estimated tax. Weights are long only and add to at most 1. The rest stays cash. Sells come first. Buys are cut by whole shares until they fit the cash.
+The totals are the value, the turnover (traded value over the book's value), the costs, the cash after and the estimated tax. Weights are long only and add to at most 1. The rest stays cash. Sells come first. Buys are cut by whole lots (or by the shortfall, for a fractional asset) until they fit the cash.
 
 The tax figure is a preview. The broker's lots and the tax report decide.
 
