@@ -15,12 +15,12 @@ class _State:
         self._done = done
 
     def done_since(self, phase: str) -> dict[str, date]:
-        assert phase == "daily"
-        return dict(self._done)
+        return dict(self._done) if phase == "daily" else {}
 
 
-def _keys(done: dict[str, date], today: date) -> list[str]:
+def _keys(lake, done: dict[str, date], today: date) -> list[str]:
     ctx = SimpleNamespace(
+        lake=lake,
         state=_State(done),
         settings=BackfillSettings(),
         today=today,
@@ -29,18 +29,19 @@ def _keys(done: dict[str, date], today: date) -> list[str]:
     return [u.key for u in DailyTopupPhase().list_units(ctx)]
 
 
-def test_a_stop_longer_than_the_lookback_leaves_no_unlisted_day():
+def test_a_stop_longer_than_the_lookback_leaves_no_unlisted_day(lake):
     # daily history fetched on Friday 13 Nov, then the app stood still for
     # five weeks: every weekday since is still listed
-    keys = _keys({"AAA.US": date(2026, 11, 13)}, today=date(2026, 12, 21))
+    keys = _keys(lake, {"AAA.US": date(2026, 11, 13)}, today=date(2026, 12, 21))
     assert keys[0] == "US:2026-11-13"
     assert keys[-1] == "US:2026-12-18"
     assert len(keys) == 26  # weekdays 13 Nov to 18 Dec
     assert "US:2026-11-23" in keys  # more than ten days before today
 
 
-def test_each_exchange_starts_at_its_own_first_fetched_ticker():
+def test_each_exchange_starts_at_its_own_first_fetched_ticker(lake):
     keys = _keys(
+        lake,
         {"AAA.US": date(2026, 12, 16), "BBB.US": date(2026, 12, 1), "X.LSE": date(2026, 12, 17)},
         today=date(2026, 12, 18),
     )

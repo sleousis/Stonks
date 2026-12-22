@@ -36,6 +36,8 @@ MOMENTUM = "stonks.strategies.examples.momentum:Momentum"
 BUY_AND_HOLD = "stonks.strategies.examples.buy_and_hold:BuyAndHold"
 TICKERS = ["AAA.US", "BBB.US", "CCC.US"]
 
+pytestmark = pytest.mark.usefixtures("no_trading_due")
+
 
 def _park(svc: Services, go_on: Callable[[], Any], **extra: Any) -> None:
     """Start the drain, let the work in hand finish, wait until drained."""
