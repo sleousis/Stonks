@@ -20,6 +20,13 @@ What it does, and refuses, follows ``docs/design/etoro.md``:
   no reference Stonks can search, so its eToro order ids are kept on the
   Stonks order (``broker_order_id`` ``close:<id>,<id>``) through
   reconciliation, and read back from the ledger later.
+- **A close with an unclear result stays unknown.** The planned legs are
+  written to the order's ledger row before the first one is posted. A leg
+  whose answer never came keeps the order ``unknown`` until the account
+  settles it: a waiting close order on its position gives the leg its id,
+  a position that shrank or went (with the closed trade in the history)
+  books the fill, and a position untouched past :data:`UNCLEAR_LEG_GRACE`
+  means the leg never reached eToro.
 
 Capabilities: ``OrderStateSource``, ``OrderCanceller``, ``AccountReader``,
 ``OpenOrderSource`` and ``LotSource`` (:meth:`EtoroBroker.lot_specs`: how
@@ -35,7 +42,7 @@ import threading
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, cast
 
 from stonks.connections.base import (
@@ -69,6 +76,12 @@ _log = get_logger("stonks.execution.brokers.etoro")
 #: carries the same ``x-request-id``.
 REQUEST_NAMESPACE = uuid.UUID("7f1c1f0e-6f3a-4d1f-9a55-2d9c9e4b6a01")
 CLOSE_PREFIX = "close:"
+#: A close leg with no answer and no trace in the account after this long
+#: never reached eToro (an order eToro takes shows as a waiting close, or
+#: changes the position).
+UNCLEAR_LEG_GRACE = timedelta(minutes=15)
+#: Clock slack when matching a closed trade in the history to a leg.
+_HISTORY_SLACK = timedelta(minutes=5)
 
 #: eToro order status ids (``orders:lookup``) -> the order state machine.
 #: PartiallyFilled and the partly filled cancels and rejects executed what
@@ -97,12 +110,32 @@ _COARSE: dict[OrderState, str] = {
     "rejected": "rejected",
     "cancelled": "cancelled",
     "expired": "cancelled",
+    "unknown": "pending",
 }
 
 
 def request_id(client_id: str, leg: str = "") -> str:
     """The fixed ``x-request-id`` of an order (and of one close leg)."""
     return str(uuid.uuid5(REQUEST_NAMESPACE, f"{client_id}:{leg}" if leg else client_id))
+
+
+@dataclass(frozen=True)
+class _Leg:
+    """A close leg whose eToro order id is not known: planned, or posted
+    with no answer."""
+
+    position_id: int
+    #: Units this leg closes.
+    units: float
+    #: The position's units when the leg was planned.
+    held: float
+    planned_at: datetime
+
+    def token(self) -> str:
+        return (
+            f"?{self.position_id}:{self.units:.10g}:{self.held:.10g}"
+            f":{int(self.planned_at.timestamp())}"
+        )
 
 
 @dataclass
@@ -116,6 +149,19 @@ class _Sent:
     order_ids: list[int] = field(default_factory=list[int])
     #: Units of close legs eToro refused.
     refused_units: float = 0.0
+    #: Close legs with no eToro order id yet: the order stays unknown.
+    unclear: list[_Leg] = field(default_factory=list[_Leg])
+    #: Close legs the account shows executed, with no order id:
+    #: ``(position id, units, price)``.
+    settled: list[tuple[int, float, float]] = field(default_factory=list[tuple[int, float, float]])
+
+    def close_ref(self) -> str:
+        """The ``broker_order_id`` of a close: eToro ids, then settled and
+        unclear legs."""
+        parts = [str(i) for i in self.order_ids]
+        parts += [f"={pid}:{units:.10g}:{price:.10g}" for pid, units, price in self.settled]
+        parts += [leg.token() for leg in self.unclear]
+        return CLOSE_PREFIX + ",".join(parts)
 
 
 @dataclass(frozen=True)
@@ -195,6 +241,12 @@ class EtoroBroker:
         with self._lock:
             if order.client_id in self._sent:
                 return None  # a repeat is a no-op, as the Broker contract asks
+        if order.side == "sell":
+            earlier = self._from_ledger(order.client_id)
+            if earlier is not None and earlier.kind == "close":
+                with self._lock:  # an earlier process planned or sent this close
+                    self._sent.setdefault(order.client_id, earlier)
+                return None
         inst = self._resolve(order.ticker)
         if order.side == "buy":
             self._open(order, inst)
@@ -235,6 +287,8 @@ class EtoroBroker:
             if info is None:
                 return False
             sent = _Sent("open", "", "buy", 0.0, [integer(info.get("orderId"), default=0)])
+        if sent.kind == "close" and sent.unclear:
+            self._settle_unclear(sent)  # a waiting close found here can be cancelled
         requested = False
         for order_id in sent.order_ids:
             path = (
@@ -436,8 +490,24 @@ class EtoroBroker:
             raise OrderRejectedError(
                 f"eToro does not allow closing part of a {order.ticker} position"
             )
+        planned_at = self._clock()
+        legs = [
+            _Leg(p.position_id, p.units if units is None else units, p.units, planned_at)
+            for p, units in plan
+        ]
         sent = self._remember(order, "close", [])
-        for i, (position, units) in enumerate(plan):
+        sent.unclear = list(legs)
+        try:
+            self._record_ref(order.client_id, sent.close_ref())
+        except Exception as exc:
+            with self._lock:
+                self._sent.pop(order.client_id, None)
+            _log.warning("etoro.close_plan_not_recorded", client_id=order.client_id,
+                         error=type(exc).__name__)  # fmt: skip
+            raise OrderRejectedError(
+                "the close could not be recorded before sending, so nothing was sent"
+            ) from None
+        for i, ((position, units), leg) in enumerate(zip(plan, legs, strict=True)):
             body = {"InstrumentId": inst.id, "UnitsToDeduct": units}
             try:
                 answer = self._client.post(
@@ -447,22 +517,69 @@ class EtoroBroker:
                     request_id=request_id(order.client_id, str(position.position_id)),
                 )
             except OutcomeUnknown as exc:
+                # this leg may have gone out; the ones after it never did
+                sent.unclear = [x for x in sent.unclear if x not in legs[i + 1 :]]
+                self._record_ref_quietly(order.client_id, sent.close_ref())
                 raise OrderOutcomeUnknownError(order.client_id, str(exc)) from None
             except ProviderError as exc:
+                sent.unclear.remove(leg)
                 if i == 0:  # nothing went out: a clean rejection
                     with self._lock:
                         self._sent.pop(order.client_id, None)
+                    self._record_ref_quietly(order.client_id, None)
                     raise _order_error("close position", exc) from None
                 _log.warning("etoro.close_leg_refused", client_id=order.client_id,
                              error=str(exc))  # fmt: skip
-                sent.refused_units += units if units is not None else position.units
+                sent.refused_units += leg.units
                 continue
             close = obj(obj(answer).get("orderForClose"))
             order_id = integer(close.get("orderID"), default=0)
             if order_id:
                 sent.order_ids.append(order_id)
+                sent.unclear.remove(leg)
+            # no id in the answer: the leg stays unclear until the account settles it
+        self._record_ref_quietly(order.client_id, sent.close_ref())
         _log.info("etoro.order.close", client_id=order.client_id, env=self.env,
                   instrument_id=inst.id, legs=len(sent.order_ids))  # fmt: skip
+
+    def _settle_unclear(self, sent: _Sent) -> None:
+        """Settle close legs with no eToro order id from the account: a
+        waiting close order on the position gives the leg its id, a position
+        that shrank or went books the fill at the closed trade's rate, and a
+        position untouched past :data:`UNCLEAR_LEG_GRACE` means the leg
+        never reached eToro. Anything else stays unclear."""
+        snap = self._read("portfolio", self._account.snapshot)
+        waiting = {c.position_id: c.order_id for c in snap.pending_close}
+        held = {p.position_id: p.units for p in snap.positions}
+        now = self._clock()
+        history: list[dict[str, Any]] | None = None
+        still: list[_Leg] = []
+        for leg in sent.unclear:
+            order_id = waiting.get(leg.position_id)
+            if order_id:
+                if order_id not in sent.order_ids:
+                    sent.order_ids.append(order_id)
+                continue
+            gone = leg.held - held.get(leg.position_id, 0.0)
+            if gone > QTY_EPSILON:
+                if history is None:
+                    since = min(x.planned_at for x in sent.unclear) - _HISTORY_SLACK
+                    found: list[dict[str, Any]] = self._read(
+                        "trade history", lambda s=since: self._account.history(s.date())
+                    )
+                    history = found
+                price = _closed_rate(history or [], leg)
+                if price is None:
+                    still.append(leg)  # not in the history yet
+                    continue
+                sent.settled.append((leg.position_id, min(leg.units, gone), price))
+                continue
+            if now - leg.planned_at >= UNCLEAR_LEG_GRACE:
+                _log.warning("etoro.close_leg_never_arrived", position_id=leg.position_id)
+                sent.refused_units += leg.units
+                continue
+            still.append(leg)
+        sent.unclear = still
 
     # ---- order states --------------------------------------------------------------------
 
@@ -500,8 +617,10 @@ class EtoroBroker:
         )
 
     def _close_state(self, client_id: str, sent: _Sent) -> BrokerOrderState:
-        units = 0.0
-        notional = 0.0
+        if sent.unclear:
+            self._settle_unclear(sent)
+        units = sum(u for _, u, _ in sent.settled)
+        notional = sum(u * price for _, u, price in sent.settled)
         working = False
         rejected = 0
         for order_id in sent.order_ids:
@@ -523,19 +642,21 @@ class EtoroBroker:
             elif filled <= QTY_EPSILON and integer(info.get("statusID"), default=0) not in (7, 8):
                 working = True
         state: OrderState
-        if working:
+        if sent.unclear:
+            state = "unknown"  # a leg may have executed: never settle it as rejected
+        elif working:
             state = "partially_filled" if units > QTY_EPSILON else "accepted"
         elif units >= sent.quantity - QTY_EPSILON:
             state = "filled"
         elif units > QTY_EPSILON:
             state = "cancelled"  # the rest was refused or cancelled
-        elif rejected or sent.refused_units > QTY_EPSILON or not sent.order_ids:
+        elif rejected or sent.refused_units > QTY_EPSILON or not (sent.order_ids or sent.settled):
             state = "rejected"
         else:
             state = "cancelled"
         return BrokerOrderState(
             client_id=client_id,
-            broker_order_id=CLOSE_PREFIX + ",".join(str(i) for i in sent.order_ids),
+            broker_order_id=sent.close_ref(),
             ticker=sent.ticker,
             side="sell",
             status=_COARSE[state],  # type: ignore[arg-type]
@@ -647,12 +768,28 @@ class EtoroBroker:
         row = rows[0]
         ref = str(row["broker_order_id"] or "")
         if ref.startswith(CLOSE_PREFIX):
-            ids = [int(x) for x in ref[len(CLOSE_PREFIX) :].split(",") if x.strip().isdigit()]
-            return _Sent("close", row["ticker"], "sell", float(row["quantity"]), ids)
+            return _parse_close(ref, row["ticker"], float(row["quantity"]))
         if row["side"] == "sell":
             return None  # a close whose ids were never recorded
         ids = [int(ref)] if ref.isdigit() else []
         return _Sent("open", row["ticker"], "buy", float(row["quantity"]), ids)
+
+    def _record_ref(self, client_id: str, ref: str | None) -> None:
+        """Write a close's legs to its ledger row (no ledger: nothing)."""
+        if self._state is None:
+            return
+        self._state.execute(
+            "UPDATE orders SET broker_order_id = ? WHERE client_id = ?", [ref, client_id]
+        )
+
+    def _record_ref_quietly(self, client_id: str, ref: str | None) -> None:
+        """:meth:`_record_ref` after a post: reconciliation writes the same
+        legs again, so a failed write only logs."""
+        try:
+            self._record_ref(client_id, ref)
+        except Exception as exc:
+            _log.warning("etoro.close_legs_not_recorded", client_id=client_id,
+                         error=type(exc).__name__)  # fmt: skip
 
     def _owners(self) -> dict[tuple[str, int], str]:
         """eToro order ids -> our client ids, for working orders."""
@@ -705,6 +842,46 @@ def _close_plan(
             plan.append((position, round(left, 8)))
             left = 0.0
     return plan
+
+
+def _parse_close(ref: str, ticker: str, quantity: float) -> _Sent:
+    """A close's ``broker_order_id``: ``<id>`` an eToro close order,
+    ``=<position>:<units>:<price>`` a leg settled from the account and
+    ``?<position>:<units>:<held>:<epoch>`` a leg with no id yet."""
+    sent = _Sent("close", ticker, "sell", quantity)
+    for raw in ref[len(CLOSE_PREFIX) :].split(","):
+        part = raw.strip()
+        try:
+            if part.isdigit():
+                sent.order_ids.append(int(part))
+            elif part.startswith("="):
+                pid, units, price = part[1:].split(":")
+                sent.settled.append((int(pid), float(units), float(price)))
+            elif part.startswith("?"):
+                pid, units, held, epoch = part[1:].split(":")
+                sent.unclear.append(
+                    _Leg(int(pid), float(units), float(held),
+                         datetime.fromtimestamp(int(epoch), UTC))
+                )  # fmt: skip
+        except ValueError:
+            _log.warning("etoro.close_ref_unreadable", part=part)
+    return sent
+
+
+def _closed_rate(history: list[dict[str, Any]], leg: _Leg) -> float | None:
+    """The close rate of the newest closed trade of the leg's position
+    since the leg was planned."""
+    best: tuple[datetime, float] | None = None
+    for row in history:
+        if integer(row.get("positionId", row.get("positionID"))) != leg.position_id:
+            continue
+        closed = _time(row.get("closeTimestamp"))
+        rate = num(row.get("closeRate"))
+        if closed is None or rate is None or closed < leg.planned_at - _HISTORY_SLACK:
+            continue
+        if best is None or closed > best[0]:
+            best = (closed, rate)
+    return best[1] if best else None
 
 
 def _broker_error(op: str, exc: ProviderError) -> BrokerError:
