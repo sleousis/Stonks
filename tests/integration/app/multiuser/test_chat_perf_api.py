@@ -163,3 +163,32 @@ def test_two_turns_share_the_prompt_prefix_and_the_time_comes_last(
     assert a.index('<skill trust="user" name="cash-check"') < a.index("Today is")
     assert a.rstrip().endswith(".")  # the per-turn line is the last one
     assert tools_one == tools_two
+
+
+# ---- CHAT-PERF-14: the status line within 300 ms of send ---------------------------------
+
+STATUS_WITHIN_MS = 300
+
+
+def test_chat_perf_14_a_warm_turn_starts_its_status_line_within_300_ms_of_send(
+    app, client, people, model
+):
+    """The server half of the fluency target: with the model warm and the
+    default tools, the turn's RUN_STARTED (from which the console's status
+    line has words, CHAT-STREAM-4) is in the log within 300 ms of the send.
+    The console shows its own line from the moment you send."""
+    alice = people["alice"]["headers"]
+    cid = _chat(client, alice)
+    model.turns = [Script(text="Warm."), Script(text="Ready.")]
+    _wait(app, _send(client, alice, cid, "warm up", "c-00000001").json()["turn"]["id"])
+    sent_at = time.time() * 1000
+    turn = _send(client, alice, cid, "and now?", "c-00000002").json()["turn"]["id"]
+    _wait(app, turn)
+    events = app.state.services.assistant_chat.events
+    events.flush(cid)
+    started = next(
+        w
+        for w in events.replay(cid, 0) or []
+        if w.get("type") == "RUN_STARTED" and w.get("runId") == turn
+    )
+    assert started["timestamp"] - sent_at < STATUS_WITHIN_MS, started
