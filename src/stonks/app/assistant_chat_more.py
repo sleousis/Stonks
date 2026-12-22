@@ -27,6 +27,7 @@ from stonks.app.assistant_views import (
 from stonks.assistant import skills as skills_mod
 from stonks.assistant.attachments import Attachment, AttachmentError, AttachmentStore
 from stonks.assistant.events import ChatEvent
+from stonks.assistant.markup import plain_label
 from stonks.assistant.skills import Skill, SkillError, SkillStore
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -352,28 +353,76 @@ class ChatExtrasMixin:
         self,
         owner_id: str,
         skill_id: str | None,
-    ) -> tuple[str, Skill | None]:
-        """The system prompt's per-turn part: date and time zone, the person's
-        instructions and the chat's skill, each marked as the person's words."""
+    ) -> tuple[str, str, Skill | None]:
+        """The system prompt's per-chat and per-turn parts: the person's
+        instructions and the chat's skill (each marked as the person's
+        words), then apart the date, time, time zone and market state. The per-turn part
+        goes after everything stable, so two turns share the prompt prefix
+        (CHAT-PERF-13, CHAT-MEM-9)."""
         prefs = self._prefs_view(owner_id)
         zone = prefs.time_zone
         try:
             now = datetime.now(ZoneInfo(zone))
         except (ZoneInfoNotFoundError, ValueError):
             now = datetime.now(UTC)
-        lines = [f"Today is {now:%A %Y-%m-%d}, {now:%H:%M} in {zone}."]
+        lines: list[str] = []
         if prefs.instructions.strip():
             body = prefs.instructions.replace("</instructions", "&lt;/instructions")
             lines.append(f'<instructions trust="user">\n{body}\n</instructions>')
         skill = self.skill_store.get(owner_id, skill_id) if skill_id else None
         if skill is not None:
             lines.append(skills_mod.prompt_block(skill))
-        return "\n".join(lines), skill
+        # the date, time and market state change every turn, so they go last
+        tail = [f"Today is {now:%A %Y-%m-%d}, {now:%H:%M} in {zone}."]
+        tail.extend(self.market_lines(owner_id, now, zone))
+        return "\n".join(lines), "\n".join(tail), skill
+
+    #: At most this many markets in the turn context.
+    MAX_MARKETS = 3
+
+    def market_lines(self, owner_id: str, now: datetime, zone: str) -> list[str]:
+        """The market's state today by its calendar, one line per market
+        (CHAT-MEM-9, CHAT-MKT-6, CHAT-MKT-8): the live books' submit
+        calendar, then the markets of the person's open suggestions. A
+        calendar that fails is left out, never the turn."""
+        from stonks.production import trading_moments as moments
+        from stonks.scheduling.calendar import UnknownCalendarError, get_calendar
+
+        calendars: dict[str, Any] = {}
+        try:
+            cal = get_calendar(self._ctx.settings.production.live.submit.calendar)
+            calendars[cal.name] = cal
+        except UnknownCalendarError:
+            pass
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT DISTINCT ticker FROM order_drafts WHERE owner_id = ?"
+                " AND status IN ('pending', 'needs_recheck') ORDER BY ticker LIMIT 20",
+                [owner_id],
+            )
+        for r in rows:
+            cal = moments.ticker_calendar(str(r["ticker"]))
+            if cal is not None:
+                calendars.setdefault(cal.name, cal)
+        lines: list[str] = []
+        for cal in list(calendars.values())[: self.MAX_MARKETS]:
+            try:
+                lines.append(moments.market_line(cal, now, zone))
+            except Exception as exc:
+                _log.warning("assistant_chat.market_line_failed", calendar=cal.name, error=str(exc))
+        if lines:
+            lines.append(
+                'Answer questions about "today" and the next session from these lines,'
+                " never from the weekday alone."
+            )
+        return lines
 
     # ---- titles ------------------------------------------------------------------------------
 
     def maybe_title(self, conversation_id: str, owner_id: str) -> None:
-        """After the first answer, a short model title (lowest priority)."""
+        """After the first answer, a short model title (lowest priority). It
+        gives way the moment a person's turn waits for the model, and the
+        first words of the first message stay the title (CHAT-FAIL-29)."""
         conv = self.store.conversation(conversation_id)
         if (
             not self.config.auto_titles
@@ -397,21 +446,39 @@ class ChatExtrasMixin:
             text = "\n".join(
                 f"{m.role}: {m.content[:500]}" for m in path if m.role in ("user", "assistant")
             )
-            model = await self._model(False)
+            model = await self._model(False, self.side_config(conv))
             parts: list[str] = []
+            scheduler = self.runtime.scheduler
+
+            async def write() -> None:
+                async for chunk in model.stream(
+                    [ChatMessage("system", TITLE_PROMPT), ChatMessage("user", text[:4000])],
+                    [],
+                    max_tokens=24,
+                    temperature=0.2,
+                ):
+                    if isinstance(chunk, str):
+                        parts.append(chunk)
+                    elif isinstance(chunk, ModelTurn) and not parts:
+                        parts.append(chunk.text)
+
             with anyio.fail_after(60):
-                async with slot():
-                    async for chunk in model.stream(
-                        [ChatMessage("system", TITLE_PROMPT), ChatMessage("user", text[:4000])],
-                        [],
-                        max_tokens=24,
-                        temperature=0.2,
-                    ):
-                        if isinstance(chunk, str):
-                            parts.append(chunk)
-                        elif isinstance(chunk, ModelTurn) and not parts:
-                            parts.append(chunk.text)
-            title = " ".join("".join(parts).replace('"', "").split())[:60].rstrip(".")
+                async with slot(), anyio.create_task_group() as tg:
+
+                    async def give_way() -> None:
+                        # a person's turn never waits for a title (CHAT-FAIL-29)
+                        await scheduler.until_interactive_waits()
+                        parts.clear()
+                        tg.cancel_scope.cancel()
+
+                    async def title_then_stop() -> None:
+                        await write()
+                        tg.cancel_scope.cancel()
+
+                    tg.start_soon(give_way)
+                    tg.start_soon(title_then_stop)
+            # plain words only, never markdown or HTML (CHAT-MSG-12)
+            title = plain_label("".join(parts), 60)
             fresh = self.store.conversation(conversation_id)
             if not title or fresh is None or fresh.title_source != "fallback":
                 return  # the person renamed it meanwhile: theirs wins
@@ -433,12 +500,85 @@ MENTION_KINDS = (
     "factor",
     "chat",
 )
+#: What a message may reference: the picker's kinds, and ``run`` for a lab run.
+REF_KINDS = (*MENTION_KINDS, "run")
 
 
 class MentionsMixin:
     if TYPE_CHECKING:
         # The host is AssistantChatService: its attributes, typed loosely here.
         def __getattr__(self, name: str) -> Any: ...
+
+    def resolve_refs(
+        self, principal: Principal, refs: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """The @ chips of a message, resolved here with an owner check
+        (CHAT-CONV-11): each gets the server's label, and one the person
+        cannot see (another person's portfolio, a deleted watchlist) is kept
+        as a gone chip with its id only, so its name and data never reach
+        the model. An unknown kind is refused."""
+        out: list[dict[str, Any]] = []
+        for ref in refs:
+            kind, ref_id = str(ref.get("kind", "")), str(ref.get("id", ""))
+            if kind not in REF_KINDS:
+                raise ChatError(f"Unknown reference kind {kind!r}.", code="invalid", status=422)
+            try:
+                label = self._ref_label(principal, "lab_run" if kind == "run" else kind, ref_id)
+            except Exception as exc:  # fails closed: unreadable means not shown
+                _log.warning("assistant_chat.ref_failed", kind=kind, error=str(exc))
+                label = None
+            out.append(
+                {"kind": kind, "id": ref_id, "label": label or ref_id, "gone": label is None}
+            )
+        return out
+
+    def _ref_label(self, principal: Principal, kind: str, ref_id: str) -> str | None:
+        """The label of one thing the person may name, or None."""
+        uid = principal.user_id
+        owned = {
+            "portfolio": (
+                "SELECT name FROM portfolios WHERE id = ? AND owner_id = ? AND status != 'archived'"
+            ),
+            "watchlist": "SELECT name FROM watchlists WHERE id = ? AND owner_id = ?",
+            "screen": "SELECT name FROM screens WHERE id = ? AND owner_id = ?",
+            "chat": (
+                "SELECT CASE WHEN title = '' THEN 'New chat' ELSE title END"
+                " FROM assistant_conversations WHERE id = ? AND owner_id = ?"
+                " AND deleted_at IS NULL"
+            ),
+        }
+        shared = {
+            "strategy": "SELECT id FROM strategies WHERE id = ?",
+            "lab_run": "SELECT id FROM lab_runs WHERE id = ?",
+        }
+        if kind in owned or kind in shared:
+            sql = owned.get(kind) or shared[kind]
+            args = [ref_id, uid] if kind in owned else [ref_id]
+            with self._ctx.state() as state:
+                rows = state.sql(sql, args)
+            return str(rows[0][0]) if rows else None
+        if kind == "ticker":
+            from stonks.app.market import MarketDataService
+
+            page = MarketDataService(self._ctx).instruments(
+                q=ref_id, include_delisted=True, limit=1, offset=0
+            )
+            hit = next((i for i in page.items if i.id.upper() == ref_id.upper()), None)
+            return hit.id if hit is not None else None
+        if kind == "factor":
+            from stonks.factors.registry import factor_catalog
+
+            return ref_id if ref_id in factor_catalog() else None
+        if kind == "universe":
+            from stonks.app.universe_access import UniverseAccess
+            from stonks.universes.store import UniverseStore
+
+            if ref_id not in set(UniverseAccess(self._ctx).visible_ids(principal, [ref_id])):
+                return None
+            with self._ctx.lake() as lake:
+                found = next((d for d in UniverseStore(lake).list() if d.id == ref_id), None)
+            return (found.name or found.id) if found is not None else None
+        return None
 
     def mentions(
         self,

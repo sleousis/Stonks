@@ -11,6 +11,7 @@ import { GuardedSection } from '../../shared/ui/guarded-section';
 import { LeftOutNote } from '../../shared/ui/figure-notes';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
+import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { InsightsNav } from './insights-nav';
 import { msg, t } from '../../core/i18n/translate';
@@ -86,6 +87,7 @@ export function findings(r: BehaviourView, currency: string | null): string[] {
     ErrorState,
     EmptyState,
     LeftOutNote,
+    PermissionNote,
   ],
   template: `
     <app-page-header [title]="'Behaviour' | t" [description]="standfirst()">
@@ -119,6 +121,8 @@ export function findings(r: BehaviourView, currency: string | null): string[] {
       >
         @if (canOrder()) {
           <a class="btn" routerLink="/orders/new">{{ 'Place an order' | t }}</a>
+        } @else {
+          <app-permission-note permission="portfolio.manage" [action]="orderAction" />
         }
       </app-empty-state>
     } @else {
@@ -388,6 +392,7 @@ export class BehaviourPage {
 
   /** A viewer places no orders, so the empty page offers none (REQ-BOOKS-ROLE-2). */
   protected readonly canOrder = computed(() => this.session.can('portfolio.manage'));
+  protected readonly orderAction = msg('Place an order');
   protected readonly book = computed(() => bookState(this.ctx));
 
   protected readonly report = resource({

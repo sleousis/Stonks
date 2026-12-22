@@ -26,8 +26,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.jobs import Job, JobContext, JobRunner
-from stonks.app.reasons import Reason
+from stonks.app.reasons import PersonReason, Reason, person_reason
 from stonks.app.serialize import UtcDatetime
+from stonks.auth.principal import Principal
 from stonks.core.progress import step
 from stonks.ops.audit import PRUNE_REASON, BackupAction, Outcome, audit_backup
 from stonks.ops.backup import (
@@ -50,11 +51,22 @@ PREPARE_JOB = "backup_prepare"
 #: Who a backup nobody asked for by name is audited under (the scheduler's
 #: in-process job, a direct call).
 SYSTEM_ACTOR = "service:system"
+#: The reason of a backup a script asked for without one. A nightly backup
+#: never stops on a missing word (as a restore, REQ-OPS-XC-8).
+SCRIPT_REASON = "none given (backup from a script)"
 
 
 def restore_phrase(backup_id: str) -> str:
     """What an admin types to confirm a restore."""
     return f"RESTORE {backup_id}"
+
+
+class BackupStart(BaseModel):
+    """``POST /api/backups``: why. A signed-in browser session has to say."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: PersonReason = None
 
 
 class BackupResultView(BaseModel):
@@ -89,6 +101,9 @@ class RestoreRequest(BaseModel):
     #: Type ``RESTORE <backup id>`` exactly.
     confirmation: str = Field(max_length=100)
     reason: Reason
+    #: Bring back assistant chats purged after the backup (CHAT-PRIV-11).
+    #: Off: they are purged again.
+    keep_purged_chats: bool = False
 
 
 class RestoreResultView(BaseModel):
@@ -107,6 +122,10 @@ class RestoreResultView(BaseModel):
     #: since the backup that were revoked again.
     tokens_working: int = 0
     tokens_revoked: int = 0
+    #: Assistant chats purged after the backup that the backup holds, and
+    #: whether they were kept (an admin confirmed) or purged again.
+    purged_chats_back: int = 0
+    purged_chats_kept: bool = False
     #: How to switch the install to the restored data.
     next_steps: list[str]
 
@@ -150,12 +169,25 @@ class BackupService:
         owner_id: str | None = None,
         during_drain: bool = False,
         actor: str | None = None,
+        reason: str | None = None,
     ) -> Job:
         """Queue a backup. ``during_drain``: the deploy's own backup, the one
         job a drained app still starts (REQ-OPS-CD-18). ``actor`` is who the
         audit rows name (default: the owner, else the scheduler)."""
         params = {"actor": actor or _actor_of(owner_id, SCHEDULER_ACTOR)}
+        if reason:
+            params["reason"] = reason
         return self._runner.submit(BACKUP_JOB, params, owner_id=owner_id, during_drain=during_drain)
+
+    def submit_as(self, body: BackupStart | None, principal: Principal) -> Job:
+        """Queue a backup for ``principal``, with the reason on its audit
+        row (REQ-QUAL-LIFT-2)."""
+        reason = body.reason if body else None
+        if not reason and principal.via == "session":
+            person_reason(principal, None)
+        if not reason and principal.kind == "human":
+            reason = SCRIPT_REASON
+        return self.submit(owner_id=principal.user_id, actor=principal.actor, reason=reason)
 
     def run(
         self,
@@ -163,6 +195,7 @@ class BackupService:
         cancel: Callable[[], None] | None = None,
         actor: str = SYSTEM_ACTOR,
         job_id: str | None = None,
+        reason: str | None = None,
     ) -> BackupResultView:
         """Back up through the server's lake. ``cancel`` (the job's
         ``check_cancelled``) is called in every loop of the backup, so a
@@ -170,15 +203,20 @@ class BackupService:
         backup and each backup it pruned are audited under ``actor``,
         a failed one too (REQ-OPS-BAK-20)."""
         job = {"job_id": job_id} if job_id else {}
+        why = {"reason": reason} if reason else {}
         try:
             with self._ctx.lake() as lake:
                 result = run_configured_backup(self._ctx.settings, lake=lake, cancel=cancel)
         except Exception as exc:
-            self._audit(actor, "backup.create", None, "failed", {**job, "error": str(exc)})
+            self._audit(actor, "backup.create", None, "failed", {**job, **why, "error": str(exc)})
             raise
         backup_id = result.ref.id
         self._audit(
-            actor, "backup.create", backup_id, "succeeded", {**job, "pruned": result.pruned}
+            actor,
+            "backup.create",
+            backup_id,
+            "succeeded",
+            {**job, **why, "pruned": result.pruned},
         )
         for old in result.pruned:
             self._audit(
@@ -234,11 +272,17 @@ class BackupService:
             "backup_id": backup_id,
             "actor": _actor_of(owner_id, SYSTEM_ACTOR),
             "reason": request.reason,
+            "keep_purged_chats": request.keep_purged_chats,
         }
         return self._runner.submit(RESTORE_JOB, params, owner_id=owner_id)
 
     def restore(
-        self, backup_id: str, *, actor: str = SYSTEM_ACTOR, reason: str | None = None
+        self,
+        backup_id: str,
+        *,
+        actor: str = SYSTEM_ACTOR,
+        reason: str | None = None,
+        keep_purged_chats: bool = False,
     ) -> RestoreResultView:
         """Restore into a new folder beside the backups; audited under
         ``actor`` with the ``reason`` whether it works or not
@@ -255,6 +299,7 @@ class BackupService:
                     DataPaths.under(data_dir),
                     deletions_from=Path(self._ctx.settings.state.path),
                     settings=self._ctx.settings,
+                    keep_purged_chats=keep_purged_chats,
                 )
             except RestoreError as exc:
                 raise ValidationError(str(exc)) from None
@@ -273,6 +318,8 @@ class BackupService:
             deletions_replayed=len(result.secured.deletions_replayed),
             tokens_working=result.secured.tokens_working,
             tokens_revoked=result.secured.tokens_revoked,
+            purged_chats_back=result.secured.purged_chats_back,
+            purged_chats_kept=result.secured.purged_chats_kept,
             halted_portfolios=[h.portfolio_id for h in result.secured.halted],
             next_steps=[
                 "Stop every Stonks process (server, scheduler, CLI).",
@@ -316,7 +363,10 @@ class BackupService:
         # The backup reports its own steps (state, lake, bars, manifest,
         # verify, prune) under the job's root.
         actor = str(params.get("actor") or SCHEDULER_ACTOR)
-        return self.run(cancel=ctx.check_cancelled, actor=actor, job_id=ctx.job_id)
+        reason = params.get("reason")
+        return self.run(
+            cancel=ctx.check_cancelled, actor=actor, job_id=ctx.job_id, reason=reason or None
+        )
 
     def _handle_prepare(self, params: dict[str, Any], ctx: JobContext) -> PrepareResultView:
         settings = self._ctx.settings
@@ -337,7 +387,12 @@ class BackupService:
         backup_id = str(params["backup_id"])
         actor = str(params.get("actor") or SYSTEM_ACTOR)
         with step("restore", "Restoring", detail=backup_id):
-            return self.restore(backup_id, actor=actor, reason=params.get("reason"))
+            return self.restore(
+                backup_id,
+                actor=actor,
+                reason=params.get("reason"),
+                keep_purged_chats=bool(params.get("keep_purged_chats")),
+            )
 
 
 def _actor_of(owner_id: str | None, default: str) -> str:

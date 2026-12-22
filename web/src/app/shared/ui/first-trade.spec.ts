@@ -7,7 +7,11 @@ import { FirstTrade } from './first-trade';
 import { NoBook } from './no-book';
 
 function session(canManage: boolean) {
-  return { me: signal(null), can: () => canManage };
+  return {
+    me: signal(null),
+    can: () => canManage,
+    whyNot: () => (canManage ? null : 'Traders only.'),
+  };
 }
 
 function links(component: typeof FirstTrade | typeof NoBook, canManage: boolean, inputs = {}) {
@@ -32,6 +36,13 @@ describe('FirstTrade (REQ-BOOKS-JRN-27)', () => {
 
   it('offers a viewer only what a viewer may do', () => {
     expect(links(FirstTrade, false, { message: 'x' })).toEqual(['/strategies']);
+  });
+
+  it('says which role places an order (REQ-UX-ROLE-10)', () => {
+    links(FirstTrade, false, { message: 'x' });
+    const note = document.querySelector('.permission-note');
+    expect(note?.textContent).toContain('Place an order');
+    expect(note?.textContent).toContain('Traders only.');
   });
 });
 

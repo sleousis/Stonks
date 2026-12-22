@@ -6,6 +6,7 @@ import {
   approveOrderDraft,
   createOrderDraft,
   listOrderDrafts,
+  recheckOrderDraft,
   rejectOrderDraft,
 } from './generated/sdk.gen';
 import type { OrderDraftCreate } from './generated/types.gen';
@@ -37,6 +38,11 @@ export class OrderDraftsService {
   /** Silent: the drafts page shows a refusal on the draft's own ticket. */
   approve(id: string) {
     return unwrap(approveOrderDraft({ path: { draft_id: id }, headers: SILENT_HEADERS }));
+  }
+
+  /** Draft an expired or moved suggestion again at a fresh quote (CHAT-GENUI-10). */
+  recheck(id: string) {
+    return unwrap(recheckOrderDraft({ path: { draft_id: id }, headers: SILENT_HEADERS }));
   }
 
   reject(id: string, note?: string) {

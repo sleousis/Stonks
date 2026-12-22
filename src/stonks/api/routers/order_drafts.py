@@ -87,3 +87,20 @@ def reject_order_draft(
     principal: PrincipalDep,
 ) -> OrderDraftView:
     return services.order_drafts.reject(principal, draft_id, body)
+
+
+@router.post(
+    "/{draft_id}/recheck",
+    status_code=201,
+    response_model=OrderDraftView,
+    operation_id="recheckOrderDraft",
+    dependencies=needs(Permission.PORTFOLIO_TRADE),
+)
+def recheck_order_draft(
+    draft_id: DraftId, services: ServicesDep, principal: PrincipalDep
+) -> OrderDraftView:
+    """Draft an expired suggestion, or one whose price moved, again at a
+    fresh quote. The new draft goes through the same price band and caps
+    and needs its own review; the old one can never be approved. Asking
+    twice returns the same new draft."""
+    return services.order_drafts.recheck(principal, draft_id)

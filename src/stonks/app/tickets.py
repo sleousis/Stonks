@@ -4,6 +4,10 @@
 - Reading needs ``read`` and shows your own portfolios' tickets only.
   Another person's ticket reads as missing (404). MCP and API tokens can
   read them.
+- A portfolio somebody shared with you (:mod:`stonks.accounts.shares`) adds
+  its tickets when you ask for them (``shared``), read only, each naming who
+  shared it. Deciding them reads as missing (404), admins included
+  (REQ-EXEC-TKT-18). The broker's account figures are left out.
 - Approving needs ``orders.approve``: a signed-in browser with a fresh
   second factor. One code covers every ticket approved while it is fresh,
   so a batch takes one code. Nothing is approved through MCP or an API
@@ -20,7 +24,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
@@ -29,6 +33,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.accounts import Scope
 from stonks.accounts.audit import AuditLog
+from stonks.accounts.shares import SharedPortfolio, shared_with
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.drain_gates import APPROVAL_HELD_MESSAGE, OrderGate
@@ -67,6 +72,11 @@ TicketStatusName = Literal[
     "failed",
 ]
 _ID = r"^tkt_[a-f0-9]{8,32}$"
+
+DecidedWith = Literal["code", "typed"]
+#: The credential of an approval's audit row, to how it was confirmed.
+_CONFIRMED_WITH: dict[str, DecidedWith] = {"session": "code", "cli": "typed"}
+_AUDIT_BATCH = 500
 
 #: What the CLI asks you to type before it approves tickets.
 APPROVE_PHRASE = "APPROVE TICKETS"
@@ -124,6 +134,12 @@ class TicketView(StrategyNamed, BookStamped, Priced):
     decided_by: str | None
     decided_at: UtcDatetime | None
     decision_reason: str | None
+    decided_with: DecidedWith | None = Field(
+        default=None,
+        description="How an approval was confirmed (REQ-UX-AUDIT-3): ``code`` with a fresh"
+        " second factor in the browser, ``typed`` with the typed phrase on the server. Null"
+        " for a rejection, an automatic decision and one made before this was recorded.",
+    )
     submitted_at: UtcDatetime | None
     status_reason: str | None
     created_at: UtcDatetime
@@ -134,6 +150,14 @@ class TicketView(StrategyNamed, BookStamped, Priced):
     exchange_time_zone: str | None = Field(
         default=None,
         description="The IANA zone of the ticker's exchange, for the send-by tooltip.",
+    )
+    shared_by: str | None = Field(
+        default=None,
+        description="Who shared the portfolio with you. Null on your own. Set: you only read it.",
+    )
+    shared_currency: str | None = Field(
+        default=None,
+        description="The currency of a portfolio shared with you. Null on your own.",
     )
 
 
@@ -193,6 +217,8 @@ def _view(
     costs: OrderCostEstimator | None = None,
     *,
     stamps: BookStamps,
+    confirmed: dict[str, DecidedWith] | None = None,
+    shared: SharedPortfolio | None = None,
 ) -> TicketView:
     reason = dict(t.reason)
     reference = t.preview.get("reference_price")
@@ -201,7 +227,7 @@ def _view(
     return TicketView(
         id=t.id,
         portfolio_id=t.portfolio_id,
-        portfolio_name=names.get(t.portfolio_id, t.portfolio_id),
+        portfolio_name=shared.name if shared else names.get(t.portfolio_id, t.portfolio_id),
         tick_id=t.tick_id,
         as_of=t.as_of,
         client_id=t.client_id,
@@ -214,7 +240,9 @@ def _view(
         position_effect=effect if effect in ("open", "close") else None,
         reference_price=reference,
         notional=t.preview.get("notional"),
-        what_if=t.preview.get("what_if"),
+        what_if=None if shared else t.preview.get("what_if"),
+        shared_by=shared.owner_name if shared else None,
+        shared_currency=shared.base_currency if shared else None,
         reason=reason,
         rules=rules,
         hold=t.hold,
@@ -224,6 +252,8 @@ def _view(
         decided_by=t.decided_by,
         decided_at=t.decided_at,
         decision_reason=t.decision_reason,
+        # From the owner's own audit trail, so a reader they share with gets none.
+        decided_with=None if shared else (confirmed or {}).get(t.id),
         submitted_at=t.submitted_at,
         status_reason=t.status_reason,
         created_at=t.created_at,
@@ -238,6 +268,30 @@ def _view(
         exchange_time_zone=exchange_zone(t.ticker),
         **stamps.get(t.portfolio_id, t.strategy_id).fields(),
     )
+
+
+def _confirmed(state: SqliteState, tickets: Sequence[Ticket]) -> dict[str, DecidedWith]:
+    """How each approved ticket was confirmed, from the approval's
+    ``audit_log`` row: it names the credential the approval came through. A
+    browser session approves only with a fresh second factor (the policy
+    refuses it otherwise), the shell only with the typed phrase."""
+    decided = [t for t in tickets if t.decided_by and t.decided_at]
+    ids = [t.id for t in decided]
+    books = sorted({t.portfolio_id for t in decided})
+    marks = ",".join("?" * len(books))
+    out: dict[str, DecidedWith] = {}
+    for start in range(0, len(ids), _AUDIT_BATCH):
+        batch = ids[start : start + _AUDIT_BATCH]
+        for r in state.sql(
+            "SELECT target_id, credential_kind FROM audit_log WHERE action = 'ticket.approve'"
+            f" AND target_kind = 'order_ticket' AND portfolio_id IN ({marks})"
+            f" AND target_id IN ({','.join('?' * len(batch))})",
+            [*books, *batch],
+        ):
+            way = _CONFIRMED_WITH.get(r["credential_kind"] or "")
+            if way is not None:
+                out[str(r["target_id"])] = way
+    return out
 
 
 @contextmanager
@@ -271,18 +325,36 @@ class TicketService:
         status: str | None = None,
         portfolio_id: str | None = None,
         tick_id: str | None = None,
+        shared: bool = False,
     ) -> list[TicketView]:
-        """Your tickets, newest first."""
+        """Your tickets, newest first. ``shared`` adds the tickets of the
+        portfolios other people share with you."""
         _allow(principal, Permission.READ)
         with self._ctx.state() as state:
             names = self._portfolios(state, principal)
-            ids = list(names) if portfolio_id is None else [portfolio_id]
-            if portfolio_id is not None and portfolio_id not in names:
+            theirs = self._shared(state, principal) if shared else {}
+            ids = [*names, *theirs] if portfolio_id is None else [portfolio_id]
+            if (
+                portfolio_id is not None
+                and portfolio_id not in names
+                and portfolio_id not in theirs
+            ):
                 raise NotFoundError(f"portfolio {portfolio_id!r} not found")
             tickets = list_tickets(state, portfolio_ids=ids, status=status, tick_id=tick_id)
             costs = self._costs()
             stamps = BookStamps(state, self._ctx.settings)
-            views = [_view(t, names, costs, stamps=stamps) for t in tickets]
+            sure = _confirmed(state, tickets)
+            views = [
+                _view(
+                    t,
+                    names,
+                    costs,
+                    stamps=stamps,
+                    confirmed=sure,
+                    shared=theirs.get(t.portfolio_id),
+                )
+                for t in tickets
+            ]
         price_views(self._ctx, views)
         return views
 
@@ -291,10 +363,12 @@ class TicketService:
         with self._ctx.state() as state, _errors():
             names = self._portfolios(state, principal)
             ticket = get_ticket(state, ticket_id)
-            if ticket.portfolio_id not in names:
+            theirs = self._shared(state, principal).get(ticket.portfolio_id)
+            if ticket.portfolio_id not in names and theirs is None:
                 raise TicketNotFound(f"ticket {ticket_id!r} not found")
             stamps = BookStamps(state, self._ctx.settings)
-            view = _view(ticket, names, self._costs(), stamps=stamps)
+            sure = _confirmed(state, [ticket])
+            view = _view(ticket, names, self._costs(), stamps=stamps, confirmed=sure, shared=theirs)
         price_views(self._ctx, [view])
         return view
 
@@ -366,7 +440,8 @@ class TicketService:
                 )
             costs = self._costs()
             stamps = BookStamps(state, self._ctx.settings)
-            views = [_view(t, names, costs, stamps=stamps) for t in tickets]
+            sure = _confirmed(state, tickets)
+            views = [_view(t, names, costs, stamps=stamps, confirmed=sure) for t in tickets]
         price_views(self._ctx, views)
         return TicketList(items=views)
 
@@ -415,8 +490,14 @@ class TicketService:
     # ---- helpers -------------------------------------------------------------------
 
     @staticmethod
+    def _shared(state: SqliteState, principal: Who) -> dict[str, SharedPortfolio]:
+        """The portfolios whose tickets the caller may only read."""
+        return {p.id: p for p in shared_with(state, _scope(principal))}
+
+    @staticmethod
     def _portfolios(state: SqliteState, principal: Who) -> dict[str, str]:
-        """The portfolios whose tickets the caller may see, with names."""
+        """The caller's own portfolios, with names: the ones whose tickets
+        they may decide."""
         scope = _scope(principal)
         if scope.is_service:
             rows = state.sql("SELECT id, name FROM portfolios")

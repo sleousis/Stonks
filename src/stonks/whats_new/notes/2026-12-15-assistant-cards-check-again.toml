@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "Clearer cards in the assistant chat"
+el = "Πιο καθαρές κάρτες στη συνομιλία με τον βοηθό"
+
+[body]
+en = "Your holdings and profit and loss now show as tables marked PAPER or LIVE, with a link to the matching page. A suggested order shows whether it passes your risk checks, and once it expires Re-check price makes a new one at today's price. A finished strategy test shows whether it passed."
+el = "Οι θέσεις και τα κέρδη ή οι ζημιές σας εμφανίζονται ως πίνακες με την ένδειξη PAPER ή LIVE, με σύνδεσμο στη σχετική σελίδα. Μια προτεινόμενη εντολή δείχνει αν περνά τους ελέγχους κινδύνου σας, και όταν λήξει το Νέος έλεγχος τιμής φτιάχνει νέα με τη σημερινή τιμή. Μια δοκιμή στρατηγικής δείχνει αν πέρασε."
