@@ -10246,5 +10246,9 @@
   "Pick a block to change it, or add one with a lane’s Add button.": "Διαλέξτε ένα μπλοκ για να το αλλάξετε ή προσθέστε ένα με το κουμπί Προσθήκη μιας στήλης.",
   "Map size": "Μέγεθος χάρτη",
   "Map of your strategy": "Χάρτης της στρατηγικής σας",
-  "Your strategy, lane by lane": "Η στρατηγική σας, στήλη στήλη"
+  "Your strategy, lane by lane": "Η στρατηγική σας, στήλη στήλη",
+  "Prices from {day}": "Τιμές της {day}",
+  "The newest price came from a backup source": "Η πιο πρόσφατη τιμή ήρθε από εφεδρική πηγή",
+  "Our price source gave no new prices": "Η πηγή τιμών μας δεν έδωσε νέες τιμές",
+  "New real-money buys are stopped: our price source gave no new prices.": "Οι νέες αγορές με πραγματικά χρήματα έχουν σταματήσει: η πηγή τιμών μας δεν έδωσε νέες τιμές."
 }
