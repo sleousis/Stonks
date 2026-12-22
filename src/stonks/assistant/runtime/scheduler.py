@@ -1,7 +1,8 @@
 """The model scheduler: one model call at a time (design section 6.1).
 
 A local model server serves one request at a time (``OLLAMA_NUM_PARALLEL=1``),
-so calls wait here in priority classes: chat turns first, then briefings
+so calls wait here in priority classes: chat turns on a live portfolio during
+the pre-open rush (CHAT-MKT-7), other chat turns, then briefings
 and research, then titles and summaries (CHAT-FAIL-10, CHAT-FAIL-29).
 First in, first out inside a class. A waiter hears its position every time
 it changes; a cancelled waiter (Stop) leaves the line at once.
@@ -17,8 +18,16 @@ from typing import Literal
 
 import anyio
 
-Priority = Literal["interactive", "briefing", "research", "title"]
-RANK: dict[str, int] = {"interactive": 0, "briefing": 1, "research": 1, "title": 2}
+Priority = Literal["live_rush", "interactive", "briefing", "research", "title"]
+#: ``live_rush``: a chat turn on a live portfolio during the pre-open rush
+#: goes ahead of other chat turns (CHAT-MKT-7).
+RANK: dict[str, int] = {
+    "live_rush": -1,
+    "interactive": 0,
+    "briefing": 1,
+    "research": 1,
+    "title": 2,
+}
 
 #: Called with the number of calls ahead of this one.
 PositionCallback = Callable[[int], None]
