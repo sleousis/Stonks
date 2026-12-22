@@ -190,6 +190,31 @@ def test_tool_card(browse, stack, viewport):
     shot(page, "03-tool-card", viewport)
 
 
+def test_follow_up_chips_fill_the_composer(browse, stack, viewport):
+    """CHAT-CONV-17: after an answer, up to three follow-up chips, a
+    checking prompt first. A tap puts the text in the message box and sends
+    nothing. Once you send again, the earlier chips are gone."""
+    visit = browse(person_for(stack, viewport, "follow"))
+    page = open_chat(visit)
+    send(page, "What is in my portfolio? [[scenario:tool_read]]")
+    wait_idle(page)
+    chips = page.locator("app-follow-up-chips .chip")
+    expect(chips.first).to_have_text("Show the data behind this.")
+    assert 1 <= chips.count() <= 3
+    expect(page.locator("app-follow-up-chips")).to_contain_text("this portfolio")
+    no_sideways_scroll(page)
+    shot(page, "03b-follow-ups", viewport)
+    asked = page.locator("app-user-message").count()
+    chips.first.click()
+    expect(box(page)).to_have_value("Show the data behind this.")
+    page.wait_for_timeout(300)
+    expect(page.locator("app-user-message")).to_have_count(asked)
+    send(page, "Thanks [[scenario:plain]]")
+    expect(page.locator("app-follow-up-chips")).to_have_count(0)
+    wait_idle(page)
+    stop_and_settle(page)
+
+
 def test_stop_mid_stream_keeps_the_partial_answer(browse, stack, viewport):
     """CHAT-QUEUE-4, CHAT-FAIL-5, CHAT-A11Y-4: Stop keeps the partial text,
     labels it Stopped, offers Retry, and Send comes back."""
