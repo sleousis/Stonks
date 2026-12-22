@@ -28,8 +28,7 @@ export function shapedBy(f: AnswerFacts | null): string[] {
     lines.push(t('Your instructions, version {v}', { v: f.instructionsVersion }));
   if (f.attachments?.length)
     lines.push(t('Attachments: {names}', { names: f.attachments.join(', ') }));
-  if (f.memories?.length)
-    lines.push(t('Memories used: {items}', { items: f.memories.join(', ') }));
+  if (f.memories?.length) lines.push(t('Memories used: {items}', { items: f.memories.join(', ') }));
   if (f.tools?.length) lines.push(t('Tools: {names}', { names: f.tools.join(', ') }));
   const speed: string[] = [];
   if (f.tokensPerSecond) speed.push(t('{n} tok/s', { n: Math.round(f.tokensPerSecond) }));

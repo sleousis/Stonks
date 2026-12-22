@@ -78,7 +78,8 @@ class ExpectationView(BaseModel):
     yearly_return_high: float | None
     worst_drop: float | None
     turnover_annual: float | None
-    cost_annual: float | None
+    #: Trading costs of one year as a share of the book, never an amount.
+    drag_annual: float | None
     #: What the tests never recorded.
     missing: list[str] = Field(default_factory=list)
 
@@ -264,6 +265,6 @@ def _expectation_view(e: Expectation | None) -> ExpectationView | None:
         yearly_return_high=e.yearly_return_high,
         worst_drop=e.worst_drop,
         turnover_annual=e.turnover_annual,
-        cost_annual=e.cost_annual,
+        drag_annual=e.cost_annual,
         missing=list(e.missing),
     )

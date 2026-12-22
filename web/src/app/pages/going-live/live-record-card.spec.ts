@@ -61,7 +61,7 @@ const RECORD: LiveRecordView = {
     yearly_return_high: 0.3,
     worst_drop: 0.2,
     turnover_annual: 4,
-    cost_annual: 0.004,
+    drag_annual: 0.004,
     missing: [],
   },
   events: [

@@ -8054,13 +8054,13 @@ export type ExecAlgoAssumption = {
  */
 export type ExpectationView = {
     /**
-     * Cost Annual
-     */
-    cost_annual: number | null;
-    /**
      * Created At
      */
     created_at: string;
+    /**
+     * Drag Annual
+     */
+    drag_annual: number | null;
     /**
      * First Day
      */

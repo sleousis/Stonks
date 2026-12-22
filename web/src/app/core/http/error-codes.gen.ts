@@ -783,6 +783,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  would_short: {
+    status: 409,
+    meaning: 'The suggested sell is larger than the free position, so it would open a short.',
+    action: 'Sell at most what the portfolio holds.',
+    refusal: true,
+    generic: false,
+  },
   wrong_password: {
     status: 422,
     meaning: 'Your password is wrong.',

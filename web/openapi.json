@@ -14828,7 +14828,11 @@
       "ExpectationView": {
         "description": "What the tests expected at the move to real money, frozen then.",
         "properties": {
-          "cost_annual": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "drag_annual": {
             "anyOf": [
               {
                 "type": "number"
@@ -14837,11 +14841,7 @@
                 "type": "null"
               }
             ],
-            "title": "Cost Annual"
-          },
-          "created_at": {
-            "title": "Created At",
-            "type": "string"
+            "title": "Drag Annual"
           },
           "first_day": {
             "format": "date",
@@ -14934,7 +14934,7 @@
           "yearly_return_high",
           "worst_drop",
           "turnover_annual",
-          "cost_annual"
+          "drag_annual"
         ],
         "title": "ExpectationView",
         "type": "object"
@@ -128405,6 +128405,14 @@
       "generic": false,
       "meaning": "The live book's submit window is closed.",
       "refusal": false,
+      "status": 409
+    },
+    {
+      "action": "Sell at most what the portfolio holds.",
+      "code": "would_short",
+      "generic": false,
+      "meaning": "The suggested sell is larger than the free position, so it would open a short.",
+      "refusal": true,
       "status": 409
     },
     {

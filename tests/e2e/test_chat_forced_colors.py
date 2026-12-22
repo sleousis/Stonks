@@ -98,11 +98,11 @@ def test_focus_ring_and_stop_keep_their_shape(browse, stack, viewport):
         expect(meter.first).to_have_attribute("aria-label", re.compile(r"\d+% used"))
 
 
-def _paper_book(visit, name: str) -> str:
+def _paper_book(visit, name: str, *, cash: int = 10000) -> str:
     resp = visit.api(
         "POST",
         "/api/portfolios",
-        data=json.dumps({"name": name, "initial_cash": 10000}),
+        data=json.dumps({"name": name, "initial_cash": cash}),
         headers={"Content-Type": "application/json"},
     )
     assert resp.ok, resp.text()
@@ -142,13 +142,15 @@ def test_figure_marks_keep_a_glyph_and_a_line(browse, stack, viewport):
 
 
 def test_failed_check_keeps_its_mark_and_edge(browse, stack, viewport):
-    """A suggested order that fails a check shows a cross and a solid edge."""
+    """A suggested order that fails a check shows a cross and a solid edge.
+    The book cannot pay for one share. A sell of a stock it does not hold
+    would never reach a card (CHAT-SAFE-31)."""
     visit = browse(person(stack, viewport, "forced-fail"))
-    pid = _paper_book(visit, "Forced failed book")
+    pid = _paper_book(visit, "Forced failed book", cash=10)
     order = {
         "portfolio_id": pid,
         "ticker": "AAA.US",
-        "side": "sell",
+        "side": "buy",
         "quantity": 1,
         "reason": "Asked in the chat",
         "retry_key": f"e2e-forced-fail-{viewport}",
@@ -166,7 +168,7 @@ def test_failed_check_keeps_its_mark_and_edge(browse, stack, viewport):
     )
     page = open_chat(visit)
     _forced(page)
-    send(page, f"Sell one Alpha Arcs {mark}")
+    send(page, f"Draft a buy of one Alpha Arcs {mark}")
     ask = page.locator("app-confirm-card section[role='group']")
     expect(ask).to_be_visible(timeout=20_000)
     ask.get_by_role("button").first.click()
