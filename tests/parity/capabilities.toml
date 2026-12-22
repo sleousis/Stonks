@@ -1055,7 +1055,7 @@ id = "portfolios.risk_limits"
 domain = "portfolio"
 title = "Set a portfolio's own risk limits, which only tighten, with a reason"
 routes = ["GET /api/portfolios/{portfolio_id}/risk-limits", "PUT /api/portfolios/{portfolio_id}/risk-limits"]
-console = { limited = "API only for now: the console sets the owner's limits for every book (REQ-ACCT-PF-6 notes the missing form)" }
+console = ["getPortfolioRiskLimits", "setPortfolioRiskLimits"]
 cli = { limited = "traders manage their own portfolios in the console" }
 mcp = { limited = "a person sets the limits of their book, an assistant should not" }
 
