@@ -29,6 +29,7 @@ from stonks.universes.base import (
     IndexSourceFactory,
     RefreshContext,
     SourceFactory,
+    StoredMembership,
     UniverseDefinition,
 )
 from stonks.universes.instruments import apply_symbol_changes
@@ -144,11 +145,18 @@ def _refresh(
     universe_id = definition.id
     provider = provider_for(definition.kind)
     spec = provider.parse_spec(definition.spec)
+    through = store.rebalanced_through(universe_id)
+    previous = (
+        StoredMembership(tuple(store.membership(universe_id)), through)
+        if through is not None and through <= as_of
+        else None
+    )
     ctx = RefreshContext(
         lake=lake,
         as_of=as_of,
         source=source_factory,
         index_source=index_source_factory or build_index_source,
+        previous=previous,
     )
     out = provider.materialize(spec, ctx)
     if provider.resolves_member_keys and out.spans:
@@ -166,6 +174,7 @@ def _refresh(
         apply_symbol_changes(lake)  # ids follow a change whose day came
         tickers = {s.ticker for s in out.spans}
         current = {s.ticker for s in out.spans if s.end_date is None or s.end_date > ctx.as_of}
+        store.set_rebalanced_through(universe_id, out.rebalanced_through)
         store.mark_refreshed(universe_id, len(tickers))
         diff = MemberDiff.between(before, lake.members_as_of(universe_id, ctx.as_of))
     for warning in out.warnings:

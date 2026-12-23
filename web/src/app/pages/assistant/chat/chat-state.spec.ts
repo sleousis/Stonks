@@ -367,6 +367,36 @@ describe('chat-state reducer', () => {
     expect(s.messages[1].outcome?.suggestedOrders).toBe(0);
   });
 
+  it('CHAT-CONV-17: follow-up chips land on their answer, live and from the detail view', () => {
+    const base = run(answerScript('trn_1', 1, 2, ['Growth is up.']), withUser());
+    const items = [
+      { kind: 'check' as const, text: 'Show the data behind this.' },
+      { kind: 'topic' as const, text: 'Explain this in simpler words.' },
+    ];
+    const s = run(
+      [ev({ type: 'CUSTOM', name: 'stonks.follow_ups', value: { messageId: 2, items } })],
+      base,
+    );
+    expect(s.messages[1].followUps).toEqual(items);
+    const stored = fromDetail({
+      id: 'cnv_1',
+      lastSeq: 3,
+      messages: [
+        { id: 1, role: 'user', content: 'Q', createdAt: '2026-12-05T10:00:00Z' },
+        {
+          id: 2,
+          role: 'assistant',
+          content: 'Growth is up.',
+          createdAt: '2026-12-05T10:00:01Z',
+          turnId: 'trn_1',
+          meta: { ending: 'answered', followUps: items },
+        },
+      ],
+      queue: { conversationId: 'cnv_1', items: [] },
+    });
+    expect(stored.messages[1].followUps).toEqual(items);
+  });
+
   it('CHAT-QUEUE-11: the queue is the server snapshot', () => {
     const s = reduce(
       initialState('cnv_1'),

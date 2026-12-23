@@ -20,6 +20,9 @@ For each portfolio with tickets due:
 4. The pre-open gap check (roadmap 19.14, ``production/live/gap.py``): an
    opening ticket whose latest pre-open quote moved beyond the portfolio's
    ``price_band`` since the decision is held, and the owner is alerted.
+   A broker with no pre-open quotes (eToro, Alpaca) is measured against
+   the freshest lake bar instead, when the caller gives the lake
+   (``lake_quotes``), and the run leaves an audit row the stage gate reads.
    The job runs again later in the window (``live_submit_recheck`` and
    ``live_submit_last_check``), so a held ticket goes out when the price
    came back or the quote arrived, and expires otherwise (REQ-EXEC-TKT-8).
@@ -71,12 +74,19 @@ from stonks.execution.order_state import (
     mark_unknown,
     write_state,
 )
-from stonks.execution.reconcile import NOT_FOUND_REASON, reconcile_order
+from stonks.execution.reconcile import never_arrived, reconcile_order, revive_never_arrived
 from stonks.logging import get_logger
 from stonks.production.halts import active_halts
 from stonks.production.live.checks import CheckResult, Publish, submit_gate
-from stonks.production.live.gap import gap_limit, is_opening, preopen_holds
+from stonks.production.live.gap import (
+    PREOPEN_FROM_LAKE_ACTION,
+    LakeQuotes,
+    gap_limit,
+    is_opening,
+    preopen_holds,
+)
 from stonks.production.live.settings import LiveSettings
+from stonks.production.send_lock import renew, send_lock
 from stonks.production.submit_combos import (
     held_by_unknown,
     no_answer_reason,
@@ -151,6 +161,7 @@ def submit_tickets(
     risk: RiskPolicy | None = None,
     live: LiveSettings | None = None,
     publish: Publish | None = None,
+    lake_quotes: LakeQuotes | None = None,
 ) -> SubmitResult:
     """Send every approved ticket inside its window (of ``portfolio_id``
     when given). Never raises for one portfolio's broker.
@@ -159,10 +170,11 @@ def submit_tickets(
     portfolio's own and its owner's limits tighten it, and its
     ``price_band`` sets the gap check. ``live``: ``[production.live]`` for
     the submit gate. ``publish``: where alerts go (the configured router by
-    default)."""
+    default). ``lake_quotes``: the freshest lake bars, read only for the
+    opening tickets the broker gave no pre-open quote for."""
     from stonks.options.live.notices import option_ticket_notices
 
-    run = _Run(risk=risk, live=live or LiveSettings(), publish=publish)
+    run = _Run(risk=risk, live=live or LiveSettings(), publish=publish, lake_quotes=lake_quotes)
     with option_ticket_notices(state, publish):
         return _submit_all(state, open_broker, clock, portfolio_id, run)
 
@@ -202,10 +214,7 @@ def _submit_all(
 ENDED: frozenset[str] = TERMINAL - {"filled"}
 
 
-def _never_arrived(state: SqliteState, client_id: str) -> bool:
-    """The order was marked rejected only because the broker never saw it."""
-    rows = state.sql("SELECT status_reason FROM orders WHERE client_id = ?", [client_id])
-    return bool(rows) and rows[0]["status_reason"] == NOT_FOUND_REASON
+_never_arrived = never_arrived
 
 
 @dataclass(frozen=True)
@@ -213,9 +222,66 @@ class _Run:
     risk: RiskPolicy | None
     live: LiveSettings
     publish: Publish | None
+    lake_quotes: LakeQuotes | None = None
 
 
 def _submit_portfolio(
+    state: SqliteState,
+    portfolio_id: str,
+    tickets: list[Ticket],
+    open_broker: BrokerOpener,
+    clock: Clock,
+    run: _Run,
+) -> PortfolioSubmit:
+    # one pass per portfolio at a time: a second pass leaves the tickets
+    # approved for the next one, and the kill switch waits on this lock
+    with send_lock(state, portfolio_id) as taken:
+        if not taken:
+            _log.warning("submit.busy", portfolio_id=portfolio_id)
+            return PortfolioSubmit(portfolio_id, "skipped", reason=BUSY_REASON)
+        return _submit_locked(state, portfolio_id, tickets, open_broker, clock, run)
+
+
+#: Why a pass skipped a portfolio another pass is sending for.
+BUSY_REASON = "another send for this portfolio is running; its tickets wait for the next pass"
+
+
+@dataclass(frozen=True)
+class _Stops:
+    """What stops a ticket now: the halts in force, the book, the strategies."""
+
+    book_running: bool
+    stop_all: bool
+    stop_buys: bool
+    running: frozenset[str]
+
+    def holds(self, ticket: Ticket) -> bool:
+        if self.book_running and _option_close(ticket):
+            # ADV9: a halt stops every option open, but a close still goes
+            # out: a short option left open can be assigned (P40)
+            return False
+        # a stopped strategy's exits still go out (P28): only its opens wait
+        stopped = ticket.strategy_id is not None and ticket.strategy_id not in self.running
+        return self.stop_all or ((stopped or self.stop_buys) and not _reduces(ticket))
+
+
+def _stops_now(state: SqliteState, portfolio_id: str, owner: Any, clock: Clock) -> _Stops:
+    halts = active_halts(
+        state,
+        today(clock),
+        portfolio_id=portfolio_id,
+        user_id=owner["owner_id"] if owner else None,
+    )
+    book_running = _book_running(state, portfolio_id)
+    return _Stops(
+        book_running=book_running,
+        stop_all=any(h.halt == "all" for h in halts) or not book_running,
+        stop_buys=any(h.halt == "buys" for h in halts),
+        running=frozenset(_running_strategies(state, portfolio_id)),
+    )
+
+
+def _submit_locked(
     state: SqliteState,
     portfolio_id: str,
     tickets: list[Ticket],
@@ -268,31 +334,9 @@ def _submit_with(
         [portfolio_id],
     )
     owner = rows[0] if rows else None
-    halts = active_halts(
-        state,
-        today(clock),
-        portfolio_id=portfolio_id,
-        user_id=owner["owner_id"] if owner else None,
-    )
-    book_running = _book_running(state, portfolio_id)
-    stop_all = any(h.halt == "all" for h in halts) or not book_running
-    stop_buys = any(h.halt == "buys" for h in halts)
-    running = _running_strategies(state, portfolio_id)
-
-    sendable: list[Ticket] = []
-    held = 0
-    for ticket in tickets:
-        if book_running and _option_close(ticket):
-            # ADV9: a halt stops every option open, but a close still goes
-            # out: a short option left open can be assigned (P40)
-            sendable.append(ticket)
-            continue
-        # a stopped strategy's exits still go out (P28): only its opens wait
-        stopped = ticket.strategy_id is not None and ticket.strategy_id not in running
-        if stop_all or ((stopped or stop_buys) and not _reduces(ticket)):
-            held += 1
-            continue
-        sendable.append(ticket)
+    stops = _stops_now(state, portfolio_id, owner, clock)
+    sendable = [t for t in tickets if not stops.holds(t)]
+    held = len(tickets) - len(sendable)
     if held:
         log.warning("submit.held_by_halt", held=held)
 
@@ -300,20 +344,30 @@ def _submit_with(
     held += combo_held
     stock_like = [t for t in sendable if not is_option_id(t.ticker)]
     limit = gap_limit(_price_band(run.risk, owner))
-    reasons = preopen_holds(
-        [t.order for t in stock_like], _preopen_quotes(broker, stock_like, limit, log), limit
-    )
+    quotes = _preopen_quotes(broker, stock_like, limit, log)
+    quotes = _with_lake_quotes(state, portfolio_id, stock_like, quotes, limit, run, clock, log)
+    reasons = preopen_holds([t.order for t in stock_like], quotes, limit)
     gapped = [t for t in sendable if t.client_id in reasons]
     if gapped:
         log.warning("submit.held_by_gap", tickets=[t.id for t in gapped])
         _alert_gaps(state, portfolio_id, gapped, reasons, clock, run.publish)
 
     unknown_held: list[str] = []
+    halted_late = 0
 
     def _waits(order: list[Ticket]) -> bool:
+        nonlocal halted_late
+        # read before each send: a kill switch pressed during this pass
+        # holds every ticket still to go (finding 164)
+        now_stops = _stops_now(state, portfolio_id, owner, clock)
+        if any(now_stops.holds(t) for t in order):
+            halted_late += len(order)
+            log.warning("submit.held_by_halt", tickets=[t.id for t in order])
+            return True
         # read before each send: an order of this run may have gone unknown
         underlying = held_by_unknown(state, portfolio_id, order)
         if underlying is None:
+            renew(state, portfolio_id)
             return False
         unknown_held.extend(t.id for t in order)
         log.warning("submit.held_by_unknown", underlying=underlying, tickets=[t.id for t in order])
@@ -339,7 +393,7 @@ def _submit_with(
         status,
         sent=sent,
         failed=failed,
-        held=held + len(gapped) + len(unknown_held),
+        held=held + len(gapped) + len(unknown_held) + halted_late,
         gap_held=tuple(t.id for t in gapped),
         unknown_held=tuple(unknown_held),
         report_id=report_id,
@@ -390,6 +444,51 @@ def _preopen_quotes(
     except Exception as exc:
         log.warning("submit.quotes_failed", error=str(exc))
         return {}
+
+
+def _with_lake_quotes(
+    state: SqliteState,
+    portfolio_id: str,
+    tickets: Sequence[Ticket],
+    quotes: Mapping[str, Quote],
+    limit: float | None,
+    run: _Run,
+    clock: Clock,
+    log: Any,
+) -> Mapping[str, Quote]:
+    """``quotes`` with the freshest lake bar of each opening ticket the
+    broker gave no usable quote for. Each run that uses one leaves an
+    audit row, so the stage gate can say the check was weaker here."""
+    if limit is None or run.lake_quotes is None:
+        return quotes
+    missing = sorted(
+        {t.ticker for t in tickets if is_opening(t.order) and not _usable(quotes.get(t.ticker))}
+    )
+    if not missing:
+        return quotes
+    found = {k: q for k, q in run.lake_quotes(missing, clock.now()).items() if _usable(q)}
+    if not found:
+        return quotes
+    log.info("submit.preopen_from_lake", tickers=sorted(found))
+    try:
+        from stonks.accounts.audit import AuditLog
+
+        AuditLog(state).record(
+            "system:submit",
+            PREOPEN_FROM_LAKE_ACTION,
+            "portfolio",
+            portfolio_id,
+            portfolio_id=portfolio_id,
+            details={"tickers": sorted(found)},
+        )
+    except Exception as exc:  # the audit row never stops the send
+        log.warning("submit.audit_failed", error=str(exc))
+    return {**quotes, **found}
+
+
+def _usable(quote: Quote | None) -> bool:
+    ref = quote.reference if quote is not None else None
+    return ref is not None and ref > 0
 
 
 def _alert_gaps(
@@ -517,7 +616,6 @@ def _send(
     """Send one ticket's order. ``known``: the order was sent before (a
     crash after the send): the ticket just follows it."""
     from stonks.execution.algos import algo_name_of
-    from stonks.production.tick import _record_order
 
     order = ticket.order
     cid = order.client_id
@@ -539,16 +637,15 @@ def _send(
         _log.warning("submit.ended_order", client_id=cid, state=existing)
         set_ticket_status(state, ticket.id, "failed", now=clock.now(), reason=reason)
         return "failed"
-    if existing is not None:
+    if existing is not None or not claim_orders(state, [order], ticket.portfolio_id):
         set_ticket_status(state, ticket.id, "submitted", now=clock.now())
         return "known"
-    with state.transaction():
-        _record_order(state, order, status="pending", portfolio_id=ticket.portfolio_id)
     try:
         broker.place_order(order)
     except OrderRejectedError as exc:
         _log.warning("submit.rejected", client_id=cid, error=str(exc))
         with state.transaction():
+            revive_never_arrived(state, cid, clock.now())
             write_state(state, cid, "rejected", reason=str(exc)[:500], clock=clock)
             set_ticket_status(state, ticket.id, "failed", now=clock.now(), reason=str(exc))
         return "failed"
@@ -562,12 +659,16 @@ def _send(
             else f"submit outcome unknown: {exc}"[:500]
         )
         with state.transaction():
+            revive_never_arrived(state, cid, clock.now())
             mark_unknown(state, cid, reason, clock=clock)
             set_ticket_status(
                 state, ticket.id, "submitted", now=clock.now(), reason="outcome unknown"
             )
         return "failed"
     with state.transaction():
+        # a reconcile that ran while the send was in flight may have called
+        # it never arrived: it did (finding 171)
+        revive_never_arrived(state, cid, clock.now())
         write_state(state, cid, "submitted", clock=clock)
         set_ticket_status(state, ticket.id, "submitted", now=clock.now())
     try:
@@ -576,3 +677,25 @@ def _send(
     except Exception as exc:
         _log.warning("submit.sync_failed", client_id=cid, error=str(exc))
     return "sent"
+
+
+def claim_orders(state: SqliteState, orders: Sequence[Order], portfolio_id: str) -> bool:
+    """Write ``orders`` as ``pending``, the claim to send them, only when
+    none of them is known yet (or each was rejected as never arrived). One
+    write transaction: of two passes that both read no row, one claims and
+    the other sends nothing (finding 165)."""
+    from stonks.production.tick import _record_order
+
+    with state.transaction():
+        for order in orders:
+            rows = state.sql(
+                "SELECT status, status_reason FROM orders WHERE client_id = ?", [order.client_id]
+            )
+            if rows and not (
+                rows[0]["status"] == "rejected" and never_arrived(state, order.client_id)
+            ):
+                _log.warning("submit.already_claimed", client_id=order.client_id)
+                return False
+        for order in orders:
+            _record_order(state, order, status="pending", portfolio_id=portfolio_id)
+    return True
