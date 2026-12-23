@@ -59,6 +59,7 @@ def test_default_jobs_build():
         "calendars_refresh",
         "model_retrain",
         "lab_verify",
+        "ideas_recheck",
         "live_submit",
         "live_submit_recheck",
         "live_submit_last_check",

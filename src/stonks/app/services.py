@@ -34,6 +34,7 @@ from stonks.app.drain_gates import ChatStreams, OrderGate, RequestTracker
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.factors import FactorService
 from stonks.app.http_metrics import HttpMetrics
+from stonks.app.ideas_recheck import IdeasRecheckService
 from stonks.app.indices import IndexService
 from stonks.app.ingest import IngestService
 from stonks.app.insights import InsightsService
@@ -296,6 +297,7 @@ class Services:
     strategies: StrategyService
     model_versions: ModelVersionService
     lab_verify: LabVerifyService
+    ideas_recheck: IdeasRecheckService
     market: MarketDataService
     indices: IndexService
     orders: OrdersService
@@ -483,6 +485,7 @@ class Services:
             strategies=strategies,
             model_versions=ModelVersionService(context, runner),
             lab_verify=LabVerifyService(context, runner, objectives=lab_objectives()),
+            ideas_recheck=IdeasRecheckService(context, runner),
             market=market,
             indices=IndexService(context, runner),
             orders=orders,

@@ -1,0 +1,11 @@
+kind = "new"
+link = "/ops/schedule"
+audience = "admins"
+
+[title]
+en = "Built-in ideas are checked again every month"
+el = "Οι έτοιμες ιδέες ελέγχονται ξανά κάθε μήνα"
+
+[body]
+en = "Each ready-made strategy idea is tested again on recent prices about once a month. When its result changes a lot, you get a message that says what changed. The Schedule page shows when the next check runs."
+el = "Κάθε έτοιμη ιδέα στρατηγικής δοκιμάζεται ξανά με πρόσφατες τιμές περίπου μία φορά τον μήνα. Όταν το αποτέλεσμά της αλλάξει πολύ, λαμβάνετε μήνυμα που λέει τι άλλαξε. Η σελίδα Πρόγραμμα δείχνει πότε γίνεται ο επόμενος έλεγχος."

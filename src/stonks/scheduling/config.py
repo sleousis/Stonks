@@ -82,7 +82,7 @@ class JobConfig(BaseModel):
     #: A registered job action (``ingest_prices``, ``tick``, ``health``,
     #: ``report``, ``universes_refresh``, ``backup``, ``connections_sync``,
     #: ``price_alerts``, ``screen_alerts``, ``calendars_refresh``,
-    #: ``model_retrain``, ``lab_verify``, ``backfill_topup``,
+    #: ``model_retrain``, ``lab_verify``, ``ideas_recheck``, ``backfill_topup``,
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
     #: ``pnl_agreement``, ``ingest_funds``, ``slo_report``,
@@ -131,6 +131,9 @@ def default_jobs() -> list[JobConfig]:
     ``lab_verify`` reruns every active strategy's lab result from its stored
     manifest on Sunday and alerts when a restatement moved one beyond
     ``[lab.verify] tolerance``; it skips while none is active.
+    ``ideas_recheck`` (Sunday 09:00 UTC) runs each built-in idea not checked
+    for 30 days on current data, so each is checked about once a month,
+    and skips while no idea has a stored result.
     ``live_submit`` (open minus 20 minutes) sends approved order tickets and
     skips while none is open. ``live_submit_recheck`` (open minus 12) and
     ``live_submit_last_check`` (open minus 5) check the held ones again. ``live_stops`` (open plus 30 minutes) places
@@ -344,6 +347,13 @@ def default_jobs() -> list[JobConfig]:
             name="lab_verify",
             action="lab_verify",
             trigger=DailyTriggerConfig(at=time(7, 0), weekdays=[6]),
+        ),
+        # REQ-LEAD-IDEA-3: weekly, so an idea that could not run is tried
+        # again soon. Each idea is due 30 days after its last check.
+        JobConfig(
+            name="ideas_recheck",
+            action="ideas_recheck",
+            trigger=DailyTriggerConfig(at=time(9, 0), weekdays=[6]),
         ),
         JobConfig(
             name="ibkr_reauth_reminder",

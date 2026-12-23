@@ -218,6 +218,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `calendars_refresh`: earnings, dividend and economic calendars, then the event alerts (see [calendars](calendars.md)) | 06:00 UTC daily | none |
 | `model_retrain`: refit strategies that learn from data into candidate versions (see [Model lifecycle](model-lifecycle.md)) | Saturday 06:00 UTC | none |
 | `lab_verify`: rerun each active strategy's lab result on today's data and alert when a restatement moved it (see [Strategy lab](blocks/03_strategy_lab.md#lab-verify-roadmap-239)) | Sunday 07:00 UTC | none |
+| `ideas_recheck`: run each built-in idea not checked for 30 days on current data, at most 10 a run, and alert when a result moved (see [Built-in ideas](strategies/ideas.md#checked-again-every-month)) | Sunday 09:00 UTC | none |
 | `live_submit`: send approved order tickets (see Live trading) | open - 20 min | none |
 | `live_submit_recheck`, `live_submit_last_check`: check the held tickets again | open - 12 min, open - 5 min | none |
 | `live_submit_europe`, `live_submit_europe_last_check`: send the tickets of European listings, each in its own exchange's window | Xetra open - 20 min, - 5 min | none |

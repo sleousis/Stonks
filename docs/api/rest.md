@@ -540,6 +540,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
+| GET | `/api/ideas/checks` | List Checks | sign-in |  | list[[IdeaCheckView](#ideacheckview)] |
+| POST | `/api/ideas/recheck` | Start Recheck | `lab.run` | [RecheckRequest](#recheckrequest) \| null | [Job](#job) |
+| GET | `/api/ideas/recheck/jobs/{job_id}/result` | Get Recheck Result | sign-in |  | [RecheckResultView](#recheckresultview) |
 | POST | `/api/lab/backtests` | Start Backtest | `lab.run` | [BacktestRequest](#backtestrequest) | [Job](#job) |
 | GET | `/api/lab/backtests/{job_id}/result` | Get Backtest Result | sign-in |  | [BacktestResult](#backtestresult) |
 | GET | `/api/lab/cost-models` | List Cost Models | sign-in |  | list[[CostModelPreset](#costmodelpreset)] |
@@ -5175,6 +5178,20 @@ IBKR Pro Tiered, US stocks and ETFs. Source: the page above (minimum USD 0.35 pe
 | `minimum` | number | no |  |
 | `monthly_shares` | number | no |  |
 | `tiers` | list[list[any]] | no |  |
+
+### IdeaCheckView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `changes` | list[string] | yes |  |
+| `checked_at` | date-time | yes |  |
+| `error` | string \| null | yes |  |
+| `idea_id` | string | yes |  |
+| `moved` | boolean | yes |  |
+| `state` | "no_result" \| "held_up" \| "did_not_hold_up" | yes |  |
+| `tolerance` | number | yes |  |
+| `window_end` | date \| null | yes |  |
+| `window_start` | date \| null | yes |  |
 
 ### ImageUpload
 
@@ -9959,6 +9976,28 @@ Where one person stands on the way to real money.
 | `tax_total` | number \| null | yes |  |
 | `total_cost` | number | yes |  |
 | `turnover` | number | yes | Traded value over the book's value. |
+
+### RecheckRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `alert` | boolean | no |  |
+| `every_days` | integer | no |  |
+| `ids` | list[string] | no |  |
+| `limit` | integer | no |  |
+| `tolerance` | number \| null | no |  |
+
+### RecheckResultView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `alerted` | boolean | no |  |
+| `checked` | list[string] | yes |  |
+| `failed` | list[string] | yes |  |
+| `left_for_next_run` | integer | no |  |
+| `moved` | list[string] | yes |  |
+| `no_result` | integer | no |  |
+| `not_due` | integer | no |  |
 
 ### ReconcileReportView
 

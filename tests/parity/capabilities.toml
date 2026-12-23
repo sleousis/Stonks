@@ -2490,6 +2490,33 @@ cli = ["stonks starter install", "stonks starter list"]
 mcp = { limited = "an install step for the admin, run once by stonks users bootstrap" }
 
 [[capability]]
+id = "ideas.builtin"
+domain = "strategies"
+title = "Built-in ideas: list them with their stored results, run the build check, rerun their tests"
+routes = []
+console = { limited = "a build and research step; the stored results ship with the release" }
+cli = ["stonks ideas list", "stonks ideas check", "stonks ideas run"]
+mcp = { limited = "a build and research step; the stored results ship with the release" }
+
+[[capability]]
+id = "ideas.recheck"
+domain = "strategies"
+title = "Check the built-in ideas again on current data and say what moved (monthly)"
+routes = ["POST /api/ideas/recheck", "GET /api/ideas/recheck/jobs/{job_id}/result"]
+console = { limited = "an operator check, run weekly by the ideas_recheck job, which alerts on a move" }
+cli = { limited = "the ideas_recheck job runs it: stonks schedule run-now ideas_recheck" }
+mcp = { limited = "an operator check, run weekly by the ideas_recheck job, which alerts on a move" }
+
+[[capability]]
+id = "ideas.checks"
+domain = "strategies"
+title = "The newest check of each built-in idea: its date, how it stands and what changed"
+routes = ["GET /api/ideas/checks"]
+console = { limited = "shown in the library, which waits for the owner's answer LEAD5" }
+cli = "stonks ideas list"
+mcp = { limited = "shown in the library, which waits for the owner's answer LEAD5" }
+
+[[capability]]
 id = "onboarding.system"
 domain = "ops"
 title = "Admin install checklist: data source key, first data load, backup, scheduler"
