@@ -213,6 +213,8 @@ export const routes: Routes = withConsent([
     loadChildren: () => import('./pages/notifications/notifications.routes'),
   },
   { path: 'journal', loadChildren: () => import('./pages/journal/journal.routes') },
+  // Regular investing plans (Gap 2 of docs/requirements/lead.md)
+  { path: 'plans', loadChildren: () => import('./pages/plans/plans.routes') },
   // 20: the AI assistant
   { path: 'assistant', loadChildren: () => import('./pages/assistant/assistant.routes') },
   // 20.7 and 20.8: event calendars and news, the screener

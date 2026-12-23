@@ -28603,6 +28603,31 @@
         "title": "MistakeFlagsView",
         "type": "object"
       },
+      "MixTarget": {
+        "additionalProperties": false,
+        "description": "A fixed mix: each ticker's share of the plan, adding up to 100%.",
+        "properties": {
+          "kind": {
+            "const": "mix",
+            "default": "mix",
+            "title": "Kind",
+            "type": "string"
+          },
+          "weights": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Ticker to its share of the plan, as a fraction (0.6 is 60%). The shares add up to 1.",
+            "title": "Weights",
+            "type": "object"
+          }
+        },
+        "required": [
+          "weights"
+        ],
+        "title": "MixTarget",
+        "type": "object"
+      },
       "ModelAdminAction": {
         "additionalProperties": false,
         "properties": {
@@ -32855,6 +32880,37 @@
         "title": "Page[PasskeyView]",
         "type": "object"
       },
+      "Page_PlanView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlanView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[PlanView]",
+        "type": "object"
+      },
       "Page_PlaybookView_": {
         "properties": {
           "items": {
@@ -35816,6 +35872,206 @@
         "title": "PersonView",
         "type": "object"
       },
+      "PlanActionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "pause",
+              "resume",
+              "skip",
+              "end"
+            ],
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "PlanActionRequest",
+        "type": "object"
+      },
+      "PlanBuyLineView": {
+        "properties": {
+          "entered_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entered At"
+          },
+          "entered_by_you": {
+            "default": false,
+            "description": "The person typed what they bought. Their own record, never a Stonks fill.",
+            "title": "Entered By You",
+            "type": "boolean"
+          },
+          "entered_fee": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entered Fee"
+          },
+          "entered_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entered Price"
+          },
+          "entered_shares": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entered Shares"
+          },
+          "fill_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fill Price"
+          },
+          "filled_shares": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filled Shares"
+          },
+          "money": {
+            "description": "The money of the line, in the plan's currency.",
+            "title": "Money",
+            "type": "number"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "order_client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The order of a simulated portfolio for the line.",
+            "title": "Order Client Id"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The price the shares were worked out at.",
+            "title": "Price"
+          },
+          "price_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The date of that price.",
+            "title": "Price Date"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the line buys nothing.",
+            "title": "Reason"
+          },
+          "shares": {
+            "description": "About how many whole shares to buy.",
+            "title": "Shares",
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "done",
+              "changed",
+              "skipped",
+              "ordered",
+              "refused"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "trade_date": {
+            "description": "The open day of the ticker's exchange for the date.",
+            "format": "date",
+            "title": "Trade Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "trade_date",
+          "shares",
+          "money",
+          "price",
+          "price_date",
+          "status"
+        ],
+        "title": "PlanBuyLineView",
+        "type": "object"
+      },
       "PlanConfirm": {
         "additionalProperties": false,
         "properties": {
@@ -35942,6 +36198,249 @@
           "written"
         ],
         "title": "PlanConfirmResult",
+        "type": "object"
+      },
+      "PlanCreate": {
+        "additionalProperties": false,
+        "description": "A new plan: its terms and the portfolio it puts money into.",
+        "properties": {
+          "amount": {
+            "description": "The money of each due date.",
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000000.0,
+            "title": "Amount",
+            "type": "number"
+          },
+          "cadence": {
+            "enum": [
+              "weekly",
+              "monthly",
+              "quarterly"
+            ],
+            "title": "Cadence",
+            "type": "string"
+          },
+          "currency": {
+            "description": "The currency of amount.",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "first_date": {
+            "description": "The first due date. Later dates keep its day.",
+            "format": "date",
+            "title": "First Date",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "portfolio_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "runs_as": {
+            "default": "remind",
+            "description": "simulated: the plan deposits and buys on a simulated portfolio. remind: you get a list on the due date and buy at your own broker.",
+            "enum": [
+              "simulated",
+              "remind"
+            ],
+            "title": "Runs As",
+            "type": "string"
+          },
+          "target": {
+            "discriminator": {
+              "mapping": {
+                "mix": "#/components/schemas/MixTarget",
+                "strategy": "#/components/schemas/StrategyTarget"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MixTarget"
+              },
+              {
+                "$ref": "#/components/schemas/StrategyTarget"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "required": [
+          "amount",
+          "currency",
+          "cadence",
+          "first_date",
+          "target",
+          "portfolio_id"
+        ],
+        "title": "PlanCreate",
+        "type": "object"
+      },
+      "PlanDateView": {
+        "properties": {
+          "amount": {
+            "description": "The plan's amount put in on this date.",
+            "title": "Amount",
+            "type": "number"
+          },
+          "carried_in": {
+            "description": "What earlier dates carried into this one.",
+            "title": "Carried In",
+            "type": "number"
+          },
+          "carried_out": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the plan carries after it.",
+            "title": "Carried Out"
+          },
+          "due_date": {
+            "format": "date",
+            "title": "Due Date",
+            "type": "string"
+          },
+          "late_days": {
+            "default": 0,
+            "title": "Late Days",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PlanBuyLineView"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "state": {
+            "enum": [
+              "working",
+              "bought",
+              "reminded",
+              "carried",
+              "skipped",
+              "missed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "work_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Date"
+          }
+        },
+        "required": [
+          "due_date",
+          "state",
+          "version",
+          "amount",
+          "carried_in"
+        ],
+        "title": "PlanDateView",
+        "type": "object"
+      },
+      "PlanLineMark": {
+        "additionalProperties": false,
+        "description": "What you did with one line of a list.",
+        "properties": {
+          "fee": {
+            "anyOf": [
+              {
+                "maximum": 1000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The fee you paid.",
+            "title": "Fee"
+          },
+          "mark": {
+            "enum": [
+              "done",
+              "changed",
+              "skipped"
+            ],
+            "title": "Mark",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The price you paid.",
+            "title": "Price"
+          },
+          "shares": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Shares bought (changed; done defaults to the list).",
+            "title": "Shares"
+          }
+        },
+        "required": [
+          "mark"
+        ],
+        "title": "PlanLineMark",
         "type": "object"
       },
       "PlanLineView": {
@@ -36072,6 +36571,83 @@
         "title": "PlanLineView",
         "type": "object"
       },
+      "PlanNextView": {
+        "description": "What the next date will do, worked out with today's prices.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "carried": {
+            "description": "Money earlier dates carry into it.",
+            "title": "Carried",
+            "type": "number"
+          },
+          "due_date": {
+            "description": "The next due date.",
+            "format": "date",
+            "title": "Due Date",
+            "type": "string"
+          },
+          "estimated_fees": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cost model's fees and spread for the listed buys.",
+            "title": "Estimated Fees"
+          },
+          "fee_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "estimated_fees over the amount.",
+            "title": "Fee Share"
+          },
+          "fee_warning": {
+            "default": false,
+            "description": "The fees are above 1% of the amount.",
+            "title": "Fee Warning",
+            "type": "boolean"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PlanBuyLineView"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "skipped": {
+            "description": "You chose to skip this date.",
+            "title": "Skipped",
+            "type": "boolean"
+          },
+          "trade_date": {
+            "description": "The day it is worked: the next open day of the tickers.",
+            "format": "date",
+            "title": "Trade Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "due_date",
+          "trade_date",
+          "skipped",
+          "amount",
+          "carried"
+        ],
+        "title": "PlanNextView",
+        "type": "object"
+      },
       "PlanRequest": {
         "additionalProperties": false,
         "properties": {
@@ -36149,6 +36725,69 @@
         "title": "PlanRequest",
         "type": "object"
       },
+      "PlanRunRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          }
+        },
+        "title": "PlanRunRequest",
+        "type": "object"
+      },
+      "PlanRunView": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "missed": {
+            "title": "Missed",
+            "type": "integer"
+          },
+          "plans": {
+            "title": "Plans",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          },
+          "worked": {
+            "title": "Worked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "as_of",
+          "plans",
+          "worked",
+          "skipped",
+          "missed",
+          "waiting",
+          "failed"
+        ],
+        "title": "PlanRunView",
+        "type": "object"
+      },
       "PlanTarget": {
         "additionalProperties": false,
         "properties": {
@@ -36212,6 +36851,195 @@
           "estimated_tax"
         ],
         "title": "PlanTaxView",
+        "type": "object"
+      },
+      "PlanTerms": {
+        "additionalProperties": false,
+        "description": "Everything a plan does on a due date.",
+        "properties": {
+          "amount": {
+            "description": "The money of each due date.",
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000000.0,
+            "title": "Amount",
+            "type": "number"
+          },
+          "cadence": {
+            "enum": [
+              "weekly",
+              "monthly",
+              "quarterly"
+            ],
+            "title": "Cadence",
+            "type": "string"
+          },
+          "currency": {
+            "description": "The currency of amount.",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "first_date": {
+            "description": "The first due date. Later dates keep its day.",
+            "format": "date",
+            "title": "First Date",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "runs_as": {
+            "default": "remind",
+            "description": "simulated: the plan deposits and buys on a simulated portfolio. remind: you get a list on the due date and buy at your own broker.",
+            "enum": [
+              "simulated",
+              "remind"
+            ],
+            "title": "Runs As",
+            "type": "string"
+          },
+          "target": {
+            "discriminator": {
+              "mapping": {
+                "mix": "#/components/schemas/MixTarget",
+                "strategy": "#/components/schemas/StrategyTarget"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MixTarget"
+              },
+              {
+                "$ref": "#/components/schemas/StrategyTarget"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "required": [
+          "amount",
+          "currency",
+          "cadence",
+          "first_date",
+          "target"
+        ],
+        "title": "PlanTerms",
+        "type": "object"
+      },
+      "PlanView": {
+        "properties": {
+          "carried": {
+            "description": "What the plan carries into its next date.",
+            "title": "Carried",
+            "type": "number"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "holdings": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Shares the plan bought so far, per ticker.",
+            "title": "Holdings",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "money": {
+            "description": "paper: a simulated portfolio, no real money moves. real: you buy at your own broker with your own money.",
+            "enum": [
+              "paper",
+              "real"
+            ],
+            "title": "Money",
+            "type": "string"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanNextView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "portfolio_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Name"
+          },
+          "skip_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skip Date"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "paused",
+              "ended"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "terms": {
+            "$ref": "#/components/schemas/PlanTerms"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "portfolio_id",
+          "status",
+          "version",
+          "terms",
+          "money",
+          "carried",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "PlanView",
         "type": "object"
       },
       "PlateauOverlayView": {
@@ -51398,6 +52226,29 @@
           "updated_at"
         ],
         "title": "StrategySummary",
+        "type": "object"
+      },
+      "StrategyTarget": {
+        "additionalProperties": false,
+        "description": "One strategy the portfolio follows: the plan only adds money for it\nto invest (REQ-LEAD-PLAN-9).",
+        "properties": {
+          "kind": {
+            "const": "strategy",
+            "default": "strategy",
+            "title": "Kind",
+            "type": "string"
+          },
+          "strategy_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Strategy Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "strategy_id"
+        ],
+        "title": "StrategyTarget",
         "type": "object"
       },
       "StreamHealthView": {
@@ -102401,6 +103252,896 @@
           "execution"
         ],
         "x-permission": "data.read"
+      }
+    },
+    "/api/plans": {
+      "get": {
+        "description": "Your plans, ended ones last, each with its next date.",
+        "operationId": "listPlans",
+        "parameters": [
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_PlanView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Plans",
+        "tags": [
+          "plans"
+        ]
+      },
+      "post": {
+        "description": "A new plan: an amount, a currency, a cadence, a first date, one of your\nportfolios and a target (a fixed mix with weights, or a strategy the\nportfolio follows). It runs on a simulated portfolio or as reminders.",
+        "operationId": "createPlan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Plan",
+        "tags": [
+          "plans"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/plans/run": {
+      "post": {
+        "description": "Work every due plan date of every person now (the scheduler runs this\nafter the closes are in, before the trading run).",
+        "operationId": "runPlans",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PlanRunRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanRunView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Run Plans",
+        "tags": [
+          "plans"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
+    "/api/plans/{plan_id}": {
+      "get": {
+        "description": "One plan with what its next date will buy at today's prices.",
+        "operationId": "getPlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Plan",
+        "tags": [
+          "plans"
+        ]
+      },
+      "put": {
+        "description": "New terms from the next due date. The old version is kept.",
+        "operationId": "changePlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanTerms"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Change Plan",
+        "tags": [
+          "plans"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/plans/{plan_id}/actions": {
+      "post": {
+        "description": "pause, resume, skip (the next date only) or end.",
+        "operationId": "actOnPlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Act On Plan",
+        "tags": [
+          "plans"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/plans/{plan_id}/dates": {
+      "get": {
+        "description": "Every date of the plan, newest first: what happened and why, with its list.",
+        "operationId": "listPlanDates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlanDateView"
+                  },
+                  "title": "Response Listplandates",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Plan Dates",
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/api/plans/{plan_id}/dates/{due_date}/catch-up": {
+      "post": {
+        "description": "Buy a missed date after all. Works once.",
+        "operationId": "catchUpPlanDate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "due_date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Due Date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDateView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Catch Up Plan Date",
+        "tags": [
+          "plans"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/plans/{plan_id}/dates/{due_date}/lines/{ticker}": {
+      "post": {
+        "description": "Mark a line of a list done (bought as listed at the price you type),\nchanged (another number of shares) or skipped. What you type is your own\nrecord, never a Stonks fill.",
+        "operationId": "markPlanLine",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "due_date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Due Date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "title": "Ticker",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanLineMark"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanBuyLineView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Mark Plan Line",
+        "tags": [
+          "plans"
+        ],
+        "x-permission": "portfolio.manage"
       }
     },
     "/api/platform": {

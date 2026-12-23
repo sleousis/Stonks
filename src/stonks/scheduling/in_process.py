@@ -370,6 +370,13 @@ def in_process_price_alerts(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", out.as_dict())
 
 
+@IN_PROCESS_ACTIONS.register("plans")
+def in_process_plans(ctx: RunContext) -> JobOutcome:
+    """Every due plan date of every person (REQ-LEAD-PLAN-2)."""
+    out = _executor(ctx).services.plans.run(as_of=ctx.fire.as_of)
+    return JobOutcome("succeeded", out.as_dict())
+
+
 @IN_PROCESS_ACTIONS.register("account_cleanup")
 def in_process_account_cleanup(ctx: RunContext) -> JobOutcome:
     """Open sign-up housekeeping on the server's state file."""

@@ -62,6 +62,7 @@ export TOKEN=stk_...</code></pre>
     <li><a href="#options">options</a></li>
     <li><a href="#orders">orders</a></li>
     <li><a href="#people">people</a></li>
+    <li><a href="#plans">plans</a></li>
     <li><a href="#platform">platform</a></li>
     <li><a href="#pnl">pnl</a></li>
     <li><a href="#portfolio">portfolio</a></li>
@@ -363,6 +364,11 @@ export TOKEN=stk_...</code></pre>
   <h3>List People Needing Attention</h3>
   <p><code>GET /api/people</code>. It needs the <code>users.read</code> permission.</p>
   <pre tabindex="0"><code>curl -s "$STONKS/api/people" \
+  -H "Authorization: Bearer $TOKEN"</code></pre>
+  <h2 id="plans">plans</h2>
+  <h3>List Plans</h3>
+  <p><code>GET /api/plans</code>. Any signed-in user may call it.</p>
+  <pre tabindex="0"><code>curl -s "$STONKS/api/plans" \
   -H "Authorization: Bearer $TOKEN"</code></pre>
   <h2 id="platform">platform</h2>
   <h3>Host, GPU, containers and log counts from the platform monitor</h3>
