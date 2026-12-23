@@ -14,6 +14,10 @@ The tax side closes lots oldest first in every book, so a UK book's share
 matching or a chosen lot method, which find another cost by law or by
 choice, raise no false warning while its trades, fees, splits and rates are
 still checked.
+
+Shares only a holdings export explains were bought at an unknown cost. Tax
+finds no gain on their sale, while the journal and the report count from the
+export's price. Those sales are left out of every figure.
 """
 
 from __future__ import annotations
@@ -29,13 +33,14 @@ from stonks.app.tax import TaxService
 from stonks.connections.outside_trades import HOLDING_ID_BASE
 from stonks.fx import load_fx_rates
 from stonks.insights.realised import (
+    Realised,
     RealisedAgreement,
     compare_realised,
     in_base,
     journal_realised,
     per_currency,
 )
-from stonks.journal.trips import build_trades, load_ledger
+from stonks.journal.trips import JournalTrade, build_trades, load_ledger, openings_in_trade_currency
 from stonks.logging import get_logger
 
 _log = get_logger(__name__)
@@ -88,22 +93,30 @@ class PnlAgreementService:
         from the journal, tax and the period report."""
         with self._ctx.state() as state:
             ledger = load_ledger(state, portfolio_id)
-        now = datetime.combine(end, time.max, UTC)
-        trades = [
-            t for t in build_trades(ledger, bars=None, now=now) if t.trade_id < HOLDING_ID_BASE
-        ]
-        currencies = self._tax.trade_currencies(sorted({t.ticker for t in trades}))
-        journal = journal_realised(trades, start, end, currencies, default_currency=base)
-        tax = self._tax.realised_before_wash(portfolio_id, start, end)
-        wanted = {r.currency for r in (*journal, *tax)} - {base}
-        convert = None
-        if wanted:
+        currencies = self._tax.trade_currencies(sorted({f.ticker for f in ledger.fills}))
+        wanted = {*currencies.values(), *(f.currency for f in ledger.fills if f.currency)}
+        fx = None
+        if wanted - {base}:
             with self._ctx.lake() as lake:
-                convert = load_fx_rates(lake, {*wanted, base}, end=end).convert
+                fx = load_fx_rates(lake, {*wanted, base}, end=end)
+        convert = fx.convert if fx is not None else _same_currency
+        now = datetime.combine(end, time.max, UTC)
+        trades = build_trades(openings_in_trade_currency(ledger, fx), bars=None, now=now)
+
+        def closed(legs: list[JournalTrade]) -> list[Realised]:
+            return journal_realised(legs, start, end, currencies, default_currency=base)
+
+        journal = closed([t for t in trades if t.trade_id < HOLDING_ID_BASE])
+        # what the report counts on shares whose cost is unknown
+        unknown = in_base(
+            closed([t for t in trades if t.trade_id >= HOLDING_ID_BASE]), base, convert
+        )
+        report = self._reports.realised(portfolio_id, start, end)
+        tax = self._tax.realised_before_wash(portfolio_id, start, end)
         figures = {
-            "journal": in_base(journal, base, convert or _same_currency),
-            "tax": in_base(tax, base, convert or _same_currency),
-            "report": self._reports.realised(portfolio_id, start, end),
+            "journal": in_base(journal, base, convert),
+            "tax": in_base(tax, base, convert),
+            "report": None if report is None or unknown is None else report - unknown,
         }
         result = compare_realised(per_currency(journal), per_currency(tax), figures)
         return BookAgreement(portfolio_id, start, end, result)

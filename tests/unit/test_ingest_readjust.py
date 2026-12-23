@@ -154,6 +154,29 @@ def test_a_batch_that_fills_a_hole_moves_the_newer_bars_too(lake):
     assert len(_adj(lake)) == 10
 
 
+def test_a_filled_hole_waits_for_the_actions_too(lake):
+    """REQ-DATA-ADJ-6: the bars on both sides of the hole keep their basis
+    that day and the filled day joins them on it. The next run moves all."""
+    seed_daily_bars(lake, "A.US", date(2025, 6, 2), date(2025, 6, 13), close=100.0)
+    lake.con.execute("DELETE FROM bars WHERE CAST(timestamp AS DATE) = DATE '2025-06-10'")
+    IngestPipeline(_DownActions(), lake, clock=_day(19)).run_company_data(["A.US"], ("splits",))
+    served = [_bar(d, 100.0, 98.0) for d in (date(2025, 6, 9), date(2025, 6, 10))]
+
+    def fill(day: int):
+        source = FakeListingSource(prices={"A.US": served})
+        return IngestPipeline(source, lake, clock=_day(day)).run_prices(
+            ["A.US"], until=date(2025, 6, 10)
+        )
+
+    held = fill(19)
+    assert len(_adj(lake)) == 10
+    assert set(_adj(lake).round(6)) == {100.0}
+    assert held.quality is not None
+    assert held.quality["adjustment_held"] == {"A.US": pytest.approx(0.98)}
+    fill(20)
+    assert set(_adj(lake).round(6)) == {98.0}
+
+
 def test_each_bar_follows_the_overlap_next_to_it(lake):
     """The bars after the hole are on the new basis already, and the batch
     shows it with a day from their side."""

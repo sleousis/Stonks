@@ -1097,11 +1097,13 @@ class TaxService:
         adjustment, for the agreement check with the journal
         (REQ-BOOKS-PNL-16). The same fills, splits and fees as the tax files,
         closed oldest lot first: UK share matching and a chosen lot method
-        find another cost by law or by choice, which is no error."""
+        find another cost by law or by choice, which is no error. A sale of
+        shares whose cost is unknown has no gain, so it is left out."""
         inputs = self._lot_inputs(portfolio_id, SYSTEM_CLOCK.now())
         plain = TaxSettings(jurisdiction="us", lot_method="fifo", wash_sales=False)
         disposals = realized_disposals(inputs.fills, plain, None, inputs.splits)
-        return tax_realised(disposals, start, end, default_currency=inputs.base)
+        known = [d for d in disposals if d.cost_known]
+        return tax_realised(known, start, end, default_currency=inputs.base)
 
     def trade_currencies(self, tickers: list[str]) -> dict[str, str]:
         """Each ticker's trade currency in its major unit, as fills are
@@ -1511,8 +1513,9 @@ def _imported(state: SqliteState, portfolio_id: str, kind: str) -> list[Any]:
 
 def _outside_fill(trade: OutsideTrade) -> TaxFill:
     """A synced or imported trade as a lot fill. Price and fee are in the
-    currency its source named (a DEGIRO trade's account currency), the
-    instrument is its ticker, or its ISIN when no ticker maps."""
+    currency its source named (a DEGIRO trade's account currency) in its
+    major unit, so a row in pence meets closes in pounds. The instrument
+    is its ticker, or its ISIN when no ticker maps."""
     return TaxFill(
         id=trade.ledger_id,
         ticker=trade.symbol,

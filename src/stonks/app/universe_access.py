@@ -11,8 +11,10 @@
   universe a person may not see answers like one that does not exist.
 - A universe with no owner row (stored before ownership existed, or by a
   path that names no person) is readable by everyone and belongs to the
-  admins: only an admin may change, share or delete it. The shell records
-  its own admin as the owner of a universe it makes.
+  admins: only an admin may change, share or delete it, so a person who
+  just signed up cannot rewrite a list others rely on (REQ-UNIV-SET-17).
+  An admin who turns its switch becomes its owner. The shell records its
+  own admin as the owner of a universe it makes.
 - The newest change of each universe, who and when, is in
   ``universe_changes`` and on the view.
 - Every change to a definition writes an append-only audit row with the
@@ -169,8 +171,8 @@ class UniverseAccess:
         row = self.rows().get(universe_id)
         if row is None:
             raise PermissionDenied(
-                f"universe {universe_id!r} has no owner on record, so it belongs to "
-                "the admins; only an admin may change it. Make your own copy to change the list"
+                f"universe {universe_id!r} has no owner, so it belongs to the admins; "
+                "only an admin may change it. Make your own copy to change the list"
             )
         if row[0] != principal.user_id:
             raise PermissionDenied(

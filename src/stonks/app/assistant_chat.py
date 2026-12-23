@@ -124,7 +124,7 @@ from stonks.assistant.settings import AssistantConfig, loaded_placement, slow_mo
 from stonks.assistant.tools import ToolBridge
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
-from stonks.core.clock import SYSTEM_CLOCK
+from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.logging import get_logger
 from stonks.production.order_drafts import withdraw_for_conversation
 
@@ -534,7 +534,7 @@ class AssistantChatService(
         with self._ctx.state() as state:
             gate = guard.gate_for(state, principal.user_id, cfg.envelope)
             try:
-                halts = chat_halts(state, principal.user_id, SYSTEM_CLOCK.now().date())
+                halts = chat_halts(state, principal.user_id, today(SYSTEM_CLOCK))
             except Exception as exc:  # the status still answers; the gate already fails closed
                 _log.warning("assistant_chat.halts_failed", error=type(exc).__name__)
                 halts = []

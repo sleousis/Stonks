@@ -831,6 +831,7 @@ class IngestPipeline:
         hole behind them. Each bar follows the last common day at or before
         it (the oldest one for the bars before them all), so a dividend the
         vendor restated inside the batch never moves the bars after it.
+
         Returns the batch to store: ``clean``, or ``clean`` on the old basis
         when the rescale has to wait for the splits and dividends."""
         tolerance = self._adjustment_tolerance
@@ -849,26 +850,19 @@ class IngestPipeline:
             return clean
         factors = np.array([new[d] / old[d] for d in common])
         factors[np.abs(factors - 1.0) <= tolerance] = 1.0
-
-        def factor_at(at: pd.Series) -> np.ndarray:
-            nearest = np.searchsorted(
-                pd.DatetimeIndex(common).to_numpy(), pd.to_datetime(at).to_numpy(), side="right"
-            )
-            return factors[np.maximum(nearest - 1, 0)]
-
         rest = self._lake.get_bars(ticker, Interval.DAY_1, datetime(1900, 1, 1), _FAR)
         rest = rest[~pd.to_datetime(rest["timestamp"]).dt.normalize().isin(days.dt.normalize())]
-        scale = factor_at(cast(pd.Series, rest["timestamp"]))
+        scale = _scale_at(pd.to_datetime(rest["timestamp"]), common, factors)
         rest = rest.assign(adj_close=rest["adj_close"] * scale)
         rest = cast(pd.DataFrame, rest[scale != 1.0])
-        moved = float(factors[factors != 1.0][0])
+        factor = float(factors[factors != 1.0][0])
         if not rest.empty and actions_failed_on(
             self._lake, ticker, self._clock().astimezone(UTC).date()
         ):
-            quality.adjustment_held[ticker] = moved
-            self._log.warning("bars.readjust_held", ticker=ticker, factor=moved)
-            return clean.assign(adj_close=clean["adj_close"] / factor_at(days))
-        quality.readjusted[ticker] = moved
+            quality.adjustment_held[ticker] = factor
+            self._log.warning("bars.readjust_held", ticker=ticker, factor=factor)
+            return clean.assign(adj_close=clean["adj_close"] / _scale_at(days, common, factors))
+        quality.readjusted[ticker] = factor
         if rest.empty:
             return clean
         self._lake.upsert_bars(rest, interval=Interval.DAY_1)
@@ -878,7 +872,7 @@ class IngestPipeline:
             batch_from=str(first.date()),
             batch_to=str(last.date()),
             bars=len(rest),
-            factor=moved,
+            factor=factor,
         )
         return clean
 
@@ -1348,6 +1342,17 @@ def _ratios(days: pd.Series, frame: pd.DataFrame) -> dict[date, float]:
         if ratio is not None:
             out[cast(date, pd.Timestamp(day).date())] = ratio
     return out
+
+
+def _scale_at(
+    days: pd.Series | pd.DatetimeIndex, common: Sequence[date], factors: np.ndarray
+) -> np.ndarray:
+    """The factor of each of ``days``: the one of the last ``common`` day at
+    or before it, and the first one for the days before them all."""
+    nearest = np.searchsorted(
+        pd.DatetimeIndex(common).to_numpy(), pd.to_datetime(days).to_numpy(), side="right"
+    )
+    return factors[np.maximum(nearest - 1, 0)]
 
 
 def _prices_to_df(rows: Iterable[RawPriceBar]) -> pd.DataFrame:
