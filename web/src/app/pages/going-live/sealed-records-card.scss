@@ -31,6 +31,10 @@ p {
   display: block;
 }
 
+p.error {
+  color: var(--down);
+}
+
 .year {
   display: grid;
   gap: var(--space-2);

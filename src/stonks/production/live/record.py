@@ -255,9 +255,14 @@ class ReplayRun(NamedTuple):
     curve: Sequence[float]
     fills: Sequence[Fill] = ()
 
+    @classmethod
+    def of(cls, found: ReplayRun | tuple[Sequence[date], Sequence[float]]) -> ReplayRun:
+        """What a :data:`BacktestRunner` gave, with no fills when it named none."""
+        return found if isinstance(found, ReplayRun) else cls(found[0], found[1])
+
 
 #: Runs a backtest: ``(strategies, weights, start book, first day, day)``
-#: to a :class:`ReplayRun` (or its first two or three parts).
+#: to a :class:`ReplayRun` (or its dates and curve alone).
 BacktestRunner = Callable[
     [Sequence[Any], Sequence[float], Book, date, date],
     "ReplayRun | tuple[Sequence[date], Sequence[float]]",
@@ -286,7 +291,7 @@ class BacktestReplay:
         self._load = load
         self._run = run
         self._cash_rate = cash_rate
-        self._runs: dict[tuple[str, date, date], ReplayRun | str] = {}
+        self._runs: dict[tuple[str, date, date], ReplayRun] = {}
 
     def returns(
         self, state: SqliteState, portfolio_id: str, first_day: date, day: date
@@ -299,9 +304,12 @@ class BacktestReplay:
     ) -> ReplayRun | str:
         """The whole replay through ``day``, or the reason there is none."""
         key = (portfolio_id, first_day, day)
-        if key not in self._runs:
-            self._runs[key] = self._replay(state, portfolio_id, first_day, day)
-        return self._runs[key]
+        if (kept := self._runs.get(key)) is not None:
+            return kept
+        found = self._replay(state, portfolio_id, first_day, day)
+        if not isinstance(found, str):  # what kept it from running may be put right
+            self._runs[key] = found
+        return found
 
     def _replay(
         self, state: SqliteState, portfolio_id: str, first_day: date, day: date
@@ -319,7 +327,7 @@ class BacktestReplay:
             book = Book(cash=book.cash * rate, positions=book.positions)
         frozen = expectations[0].strategies
         strategies = [self._load(s) for s in frozen]
-        return ReplayRun(*self._run(strategies, [s.weight for s in frozen], book, first_day, day))
+        return ReplayRun.of(self._run(strategies, [s.weight for s in frozen], book, first_day, day))
 
 
 def session_returns(dates: Sequence[date], curve: Sequence[float]) -> dict[date, float]:

@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.accounts import Role, owned_portfolio
 from stonks.accounts.audit import AuditLog
+from stonks.accounts.models import NotFound
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.insights import benchmark_closes
@@ -215,7 +216,10 @@ class RecordService:
     def of_portfolio(self, principal: Principal, portfolio_id: str) -> list[RecordView]:
         require(principal, Permission.READ)
         with self._ctx.state() as state:
-            portfolio = owned_portfolio(state, principal.scope, portfolio_id)
+            try:
+                portfolio = owned_portfolio(state, principal.scope, portfolio_id)
+            except NotFound as exc:
+                raise NotFoundError(str(exc)) from exc
             return [self._view(state, r) for r in list_records(state, portfolio.id)]
 
     def set_timestamps(self, principal: Principal, record_id: str, on: bool) -> RecordView:
@@ -336,9 +340,9 @@ class RecordService:
         not yours read the same."""
         try:
             record = get_record(state, record_id)
-        except RecordError as exc:
+            owned_portfolio(state, principal.scope, record.portfolio_id)
+        except (RecordError, NotFound) as exc:
             raise NotFoundError(f"record {record_id!r} not found") from exc
-        owned_portfolio(state, principal.scope, record.portfolio_id)
         return record
 
     def _audit(

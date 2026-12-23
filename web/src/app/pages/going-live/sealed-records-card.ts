@@ -30,6 +30,8 @@ import { type PillTone, StatusPill } from '../../shared/ui/status-pill';
 import { BLOCKER_WORDS } from './publish-words';
 
 type Decision = RecordReportView['decision'];
+/** Where on the card a refused call says why. */
+type Place = 'stamps' | 'label' | 'public';
 
 /** What a report says by the rule written before the start (REQ-LEAD-PROOF-2). */
 export const DECISION_WORDS: Record<Decision, string> = {
@@ -110,7 +112,7 @@ export class SealedRecordsCard {
   );
   /** Asked only when there is a record to publish. */
   protected readonly gate = resource({
-    params: () => (this.shown().length > 0 ? {} : undefined),
+    params: () => this.shown().length > 0 || undefined,
     loader: () => this.api.publishing(),
   });
 
@@ -118,7 +120,7 @@ export class SealedRecordsCard {
   protected readonly busy = signal<string | null>(null);
   private readonly labels = signal<Readonly<Record<string, string>>>({});
   private readonly files = signal<{ record: string; view: PublicFilesView } | null>(null);
-  private readonly failed = signal<{ record: string; text: string } | null>(null);
+  private readonly failed = signal<{ record: string; place: Place; text: string } | null>(null);
   /** The person ticked that they looked at the files on screen. */
   protected readonly read = signal(false);
 
@@ -167,9 +169,9 @@ export class SealedRecordsCard {
     return shown?.record === r.id ? shown.view : null;
   }
 
-  protected problem(r: RecordView): string | null {
+  protected problem(r: RecordView, place: Place): string | null {
     const failed = this.failed();
-    return failed?.record === r.id ? failed.text : null;
+    return failed?.record === r.id && failed.place === place ? failed.text : null;
   }
 
   protected save(file: PublicFileView): void {
@@ -181,13 +183,13 @@ export class SealedRecordsCard {
     const label = this.labelOf(r).trim();
     if (!label) return;
     this.drop();
-    await this.run(r, async () => {
+    await this.run(r, 'label', async () => {
       this.files.set({ record: r.id, view: await this.api.files(r.id, label) });
     });
   }
 
   protected async toggleStamps(r: RecordView): Promise<void> {
-    await this.run(r, async () =>
+    await this.run(r, 'stamps', async () =>
       this.replace(await this.api.setTimestamps(r.id, !r.timestamps.on)),
     );
     this.gate.reload();
@@ -205,7 +207,7 @@ export class SealedRecordsCard {
       confirmLabel: msg('Publish these files'),
     });
     if (!go) return;
-    await this.run(r, async () => {
+    await this.run(r, 'public', async () => {
       this.replace(
         await this.api.publish(r.id, { label: files.label, files_hash: files.files_hash }),
       );
@@ -223,7 +225,7 @@ export class SealedRecordsCard {
       tone: 'danger',
     });
     if (!go) return;
-    await this.run(r, async () => {
+    await this.run(r, 'public', async () => {
       this.replace(await this.api.withdraw(r.id));
       this.drop();
       this.toast.success(t('The record is withdrawn.'));
@@ -240,13 +242,13 @@ export class SealedRecordsCard {
     this.shown.update((all) => all.map((r) => (r.id === next.id ? next : r)));
   }
 
-  private async run(r: RecordView, work: () => Promise<unknown>): Promise<void> {
+  private async run(r: RecordView, place: Place, work: () => Promise<unknown>): Promise<void> {
     this.busy.set(r.id);
     this.failed.set(null);
     try {
       await work();
     } catch (err) {
-      this.failed.set({ record: r.id, text: errorMessage(err) });
+      this.failed.set({ record: r.id, place, text: errorMessage(err) });
     } finally {
       this.busy.set(null);
     }

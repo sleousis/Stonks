@@ -31,6 +31,15 @@ An API or MCP backtest whose strategy is `not_fitted` or `outside_universe` is r
 
 A backtest reads the history before its window through the point-in-time view, so a strategy with a long lookback acts from the first day. Nothing trades before the start.
 
+## Checked again every week
+
+Stored prices are sometimes corrected later. Every Saturday the `trial_reruns` job runs each strategy on trial again, with its exact version, over the days since it went on trial. The Results tab draws the rerun next to the test book.
+
+- It counts no look at the data and changes no strategy.
+- A past day whose return moved is named under the chart with its old and new value, and kept for good. Only the day that moved is named, not the days after it that carry the change along.
+- After a change of the strategy's settings, fitted model or of the Stonks code, the next rerun starts a new comparison. So new code is never taken for corrected data.
+- A rerun that fails keeps the last line and says so.
+
 ## Reference
 
 | Id | What it does |

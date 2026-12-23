@@ -379,7 +379,7 @@ def _checks(r: PublicRecord, w: Words, declared: str) -> str:
         ("record.json", w.figures_file),
     )
     return (
-        f"<h2>{w.checks}</h2>\n<ul>\n"
+        f'<h2>{w.checks}</h2>\n<ul class="facts">\n'
         + "".join(f"<li>{i}</li>\n" for i in items)
         + '</ul>\n<p class="links">'
         + "".join(f'<a href="{href}">{text}</a>' for href, text in links)

@@ -306,7 +306,7 @@ export class CompareWith {
 
   /** Read once the panel is open, or a stored choice needs a name. */
   private readonly catalog = resource({
-    params: () => (this.open() || this.strategies().length > 0 ? {} : undefined),
+    params: () => this.open() || this.strategies().length > 0 || undefined,
     loader: () => this.strategiesApi.list({ limit: 200 }),
   });
   protected readonly choices = computed(() => {

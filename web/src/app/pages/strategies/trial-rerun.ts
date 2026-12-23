@@ -26,8 +26,10 @@ import { DayPipe } from '../../shared/format.pipes';
     @if (r.missing) {
       <p role="status">
         {{
-          'The line is from the rerun before, since the last one failed. The next one runs on Saturday.'
-            | t
+          (r.points.length
+            ? 'The line is from the rerun before, since the last one failed. The next one runs on Saturday.'
+            : 'The last rerun failed, so there is no line yet. The next one runs on Saturday.'
+          ) | t
         }}
       </p>
     }

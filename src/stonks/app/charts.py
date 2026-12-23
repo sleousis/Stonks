@@ -51,6 +51,7 @@ DEFAULT_ROLLING_WINDOW = 63
 MIN_ROLLING_WINDOW, MAX_ROLLING_WINDOW = 5, 252
 #: Most lines a person adds to a return chart (REQ-LEAD-GAP-8).
 MAX_RETURN_LINES = 4
+LineKind = Literal["ticker", "strategy"]
 #: Value every compared series starts at.
 REBASE = 100.0
 
@@ -86,7 +87,7 @@ class ReturnPointView(BaseModel):
 
 
 class ReturnLineView(BaseModel):
-    kind: Literal["ticker", "strategy"]
+    kind: LineKind
     id: str
     #: As people read it. A ticker without a name keeps its id.
     name: str
@@ -95,7 +96,7 @@ class ReturnLineView(BaseModel):
 
 
 class MissingLineView(BaseModel):
-    kind: Literal["ticker", "strategy"]
+    kind: LineKind
     id: str
     name: str
     reason: Literal["unknown", "no_values", "starts_later"]
@@ -322,7 +323,8 @@ class ChartService:
             raise ValidationError(f"add at most {MAX_RETURN_LINES} lines")
         lines: list[ReturnLineView] = []
         missing: list[MissingLineView] = []
-        for kind, wanted in (("ticker", tickers), ("strategy", strategies)):
+        kinds: list[tuple[LineKind, list[str]]] = [("ticker", tickers), ("strategy", strategies)]
+        for kind, wanted in kinds:
             if not wanted:
                 continue
             read = self._price_curves if kind == "ticker" else self._book_curves
@@ -348,7 +350,7 @@ class ChartService:
                 str(i): n if isinstance(n, str) and n.strip() else str(i)
                 for i, n in zip(known["id"], known["name"], strict=True)
             }
-            curves = {t: benchmark_closes(lake, t, start, end) for t in tickers}
+            curves: dict[str, Closes] = {t: benchmark_closes(lake, t, start, end) for t in tickers}
         return names, curves
 
     def _book_curves(
@@ -366,7 +368,7 @@ class ChartService:
                 for r in state.sql(f"SELECT id FROM strategies WHERE id IN ({marks})", strategies)
             }
             names = {i: n for i, n in strategy_names(state, known).items() if i in known}
-            curves = {
+            curves: dict[str, Closes] = {
                 s: [(r.day, r.total_value) for r in load_pnl(state, strategy_id=s) if r.day <= end]
                 for s in sorted(known)
             }
@@ -387,7 +389,7 @@ def _once(values: Iterable[str]) -> list[str]:
 
 
 def _return_line(
-    kind: Literal["ticker", "strategy"],
+    kind: LineKind,
     line_id: str,
     name: str | None,
     curve: Closes,

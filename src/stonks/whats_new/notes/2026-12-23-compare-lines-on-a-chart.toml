@@ -1,0 +1,10 @@
+kind = "new"
+link = "/strategies"
+
+[title]
+en = "Add other lines to a result chart"
+el = "Προσθέστε άλλες γραμμές στο γράφημα αποτελεσμάτων"
+
+[body]
+en = "Under a strategy's Results chart, and under your real-money result, you can add up to four shares, funds or other strategies over the same dates. Stonks remembers your choice on this device."
+el = "Κάτω από το γράφημα αποτελεσμάτων μιας στρατηγικής, και κάτω από το αποτέλεσμά σας με πραγματικά χρήματα, μπορείτε να προσθέσετε έως τέσσερις μετοχές, κεφάλαια ή άλλες στρατηγικές για τις ίδιες ημερομηνίες. Το Stonks θυμάται την επιλογή σας σε αυτή τη συσκευή."

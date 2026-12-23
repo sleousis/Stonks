@@ -284,7 +284,7 @@ _PUBLIC_FIELDS = {
     "seq": 5,
     "record": "rec_other",
     "kind": "correction",
-    "v": 2,
+    "v": 3,
 }
 
 

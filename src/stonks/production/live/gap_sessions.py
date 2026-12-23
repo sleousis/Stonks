@@ -532,17 +532,15 @@ def store_gap_days(
 ) -> None:
     now = iso_now(clock)
     with state.transaction():
-        state.executemany(
-            f"INSERT INTO {TABLE} (portfolio_id, session_date, value, gap, parts_json,"
-            " computed_at) VALUES (?, ?, ?, ?, ?, ?)"
-            " ON CONFLICT (portfolio_id, session_date) DO UPDATE SET value = excluded.value,"
-            " gap = excluded.gap, parts_json = excluded.parts_json,"
-            " computed_at = excluded.computed_at",
-            [
-                [portfolio_id, s.day.isoformat(), s.value, s.gap, json.dumps(s.parts), now]
-                for s in splits
-            ],
-        )
+        for s in splits:
+            state.execute(
+                f"INSERT INTO {TABLE} (portfolio_id, session_date, value, gap, parts_json,"
+                " computed_at) VALUES (?, ?, ?, ?, ?, ?)"
+                " ON CONFLICT (portfolio_id, session_date) DO UPDATE SET value = excluded.value,"
+                " gap = excluded.gap, parts_json = excluded.parts_json,"
+                " computed_at = excluded.computed_at",
+                [portfolio_id, s.day.isoformat(), s.value, s.gap, json.dumps(s.parts), now],
+            )
 
 
 def gap_days(state: SqliteState, portfolio_id: str) -> list[SessionSplit]:

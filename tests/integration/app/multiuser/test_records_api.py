@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from stonks.accounts import PortfolioRepository, Scope
-from stonks.api.deps import current_principal
+from stonks.api.deps import current_principal, require_token
 from stonks.core.clock import FixedClock
 from stonks.records import declare_record, list_entries, seal_due
 from stonks.records.timestamps import set_outside_timestamps
@@ -65,6 +65,7 @@ def _as(client: TestClient, person: dict, **kw) -> TestClient:
     factor by default."""
     who = session_principal(person["id"], person["role"], **kw)
     client.app.dependency_overrides[current_principal] = lambda: who
+    client.app.dependency_overrides[require_token] = lambda: None
     return client
 
 

@@ -10494,5 +10494,7 @@
   "Compared over the same dates": "Σύγκριση για τις ίδιες ημερομηνίες",
   "After session {n}": "Μετά τη συνεδρίαση {n}",
   "Only these files would be at {address}": "Μόνο αυτά τα αρχεία θα ήταν στη διεύθυνση {address}",
-  "The line is from the rerun before, since the last one failed. The next one runs on Saturday.": "Η γραμμή είναι από την προηγούμενη επανάληψη, επειδή η τελευταία απέτυχε. Η επόμενη γίνεται το Σάββατο."
+  "The line is from the rerun before, since the last one failed. The next one runs on Saturday.": "Η γραμμή είναι από την προηγούμενη επανάληψη, επειδή η τελευταία απέτυχε. Η επόμενη γίνεται το Σάββατο.",
+  "It is closed again until this is done:": "Είναι πάλι κλειστό μέχρι να γίνει αυτό:",
+  "The last rerun failed, so there is no line yet. The next one runs on Saturday.": "Η τελευταία επανάληψη απέτυχε, οπότε δεν υπάρχει γραμμή ακόμη. Η επόμενη γίνεται το Σάββατο."
 }

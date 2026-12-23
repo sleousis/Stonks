@@ -184,6 +184,13 @@ def test_a_failed_legal_check_never_opens_it_and_a_later_one_closes_it(state, re
         _publish(state, record, settings)
 
 
+def test_a_check_may_be_dated_today_where_the_person_lives(state):
+    late = FixedClock(datetime(2027, 1, 10, 22, 30, tzinfo=UTC))  # the 11th in Berlin
+    done = record_check(state, "legal_check", done_on=date(2027, 1, 11), passed=True, note="n",
+                        actor="a", clock=late)  # fmt: skip
+    assert done.done_on == date(2027, 1, 11)
+
+
 def test_a_check_has_a_past_day_and_a_note_and_is_kept_for_good(state):
     with pytest.raises(RecordError, match="future"):
         record_check(state, "legal_check", done_on=date(2027, 2, 1), passed=True, note="n",

@@ -118,6 +118,8 @@ The move to `live_small` freezes the expectation in `live_expectations`: the str
 
 `stonks live record <portfolio>`, `GET /api/portfolios/{id}/live/record` and the going-live page show the three lines from the same start with the test's range, the gap in one sentence, one phrase (On track, Below what its test suggested, Too early to tell), whether the result is proof yet, the frozen expectation, and every change, deposit, manual order and halt with its date and reason. None of these restarts the record.
 
+**Why the two results differ.** The gate days job also splits each session's gap between the portfolio and its replayed test into causes, in money, and keeps it in `live_gap_days`: commissions and taxes, price, currency, orders a rule blocked or rounded, orders not filled, halts and human actions, revised data, and what no cause explains. A quantity that was missed or blocked stays with its cause until the two hold the same again. The page adds the sessions up per calendar month. A month is Explained when the last part stays within 10 basis points of the value or 20% of the gap, whichever is larger (REQ-LEAD-GAP-10). When that part passes `[production.live.return_gap_alert] limit_pct` (0.5%) over 20 sessions, the owner gets one alert and trading goes on (REQ-LEAD-GAP-11).
+
 ## 2. The IBKR broker adapter
 
 ### Why ib_async and IB Gateway

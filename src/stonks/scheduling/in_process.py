@@ -692,7 +692,7 @@ def in_process_live_gate_days(ctx: RunContext) -> JobOutcome:
     through the server's own lake connection."""
     from stonks.scheduling.local import live_gate_days_outcome
 
-    return live_gate_days_outcome(ctx, _executor(ctx).services.context.lake)
+    return live_gate_days_outcome(ctx, lambda: _executor(ctx).services.context.lake())
 
 
 @IN_PROCESS_ACTIONS.register("trial_reruns")

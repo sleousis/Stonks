@@ -57,6 +57,12 @@ describe('PublishingGateCard', () => {
     expect(el.textContent).toContain('Publishing is off');
   });
 
+  it('says it is closed again when a later check fails while the switch is on', async () => {
+    await render({ ...OFF, switch_on: true, blockers: [{ code: 'legal_check', text: 'x' }] });
+    expect(el.querySelector('.waits')!.textContent).toContain('closed again');
+    expect(flip().disabled).toBe(false);
+  });
+
   it('turns on only after a question, once nothing is missing', async () => {
     await render({ ...OFF, blockers: [] });
     const ask = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);

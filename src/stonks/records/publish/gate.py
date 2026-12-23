@@ -15,7 +15,7 @@ the switch is a new row and is kept for good.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timedelta
 from typing import Literal
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
@@ -60,7 +60,8 @@ def record_check(
     """Record the date and outcome of a legal check or of the data
     vendor's written agreement. The newest row of a kind counts."""
     now = iso_now(clock)
-    if done_on.isoformat() > now[:10]:
+    # the day may have begun already where the person lives (UTC+14 at most)
+    if done_on > (datetime.fromisoformat(now) + timedelta(hours=14)).date():
         raise RecordError("the day of the check is in the future")
     if not note.strip():
         raise RecordError("say who gave the answer and where it is kept")

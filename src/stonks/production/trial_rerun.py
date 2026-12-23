@@ -117,8 +117,8 @@ def rerun_trials(
             continue  # its first full session is still ahead
         version = version_id(handle, model_version(handle.id), code)
         try:
-            found = ReplayRun(
-                *run(
+            found = ReplayRun.of(
+                run(
                     [registry.load(handle.id)],
                     [1.0],
                     Book(cash=initial_cash, positions={}),

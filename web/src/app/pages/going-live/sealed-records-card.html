@@ -115,6 +115,9 @@
           <span>{{ 'Let an outside service note the time' | t }}</span>
           <span class="track" aria-hidden="true"><span class="thumb"></span></span>
         </button>
+        @if (problem(r, 'stamps'); as e) {
+          <p class="error" role="alert">{{ e }}</p>
+        }
         <p class="muted">
           {{
             'It proves the record existed then. Only a fingerprint of the newest entry leaves Stonks, never a figure or a name.'
@@ -175,13 +178,13 @@
               [id]="'label-' + r.id"
               [value]="labelOf(r)"
               [attr.aria-describedby]="'label-hint-' + r.id"
-              [attr.aria-invalid]="problem(r) ? 'true' : null"
+              [attr.aria-invalid]="problem(r, 'label') ? 'true' : null"
               (input)="setLabel(r, $any($event.target).value)"
             />
             <span class="hint" [id]="'label-hint-' + r.id">{{
               'Up to 60 characters. Your name, an amount or an account number is refused.' | t
             }}</span>
-            @if (problem(r); as e) {
+            @if (problem(r, 'label'); as e) {
               <span class="error" role="alert">{{ e }}</span>
             }
           </div>
@@ -252,6 +255,9 @@
               </label>
             }
           </div>
+        }
+        @if (problem(r, 'public'); as e) {
+          <p class="error" role="alert">{{ e }}</p>
         }
         <div class="actions">
           @if (filesOf(r); as f) {

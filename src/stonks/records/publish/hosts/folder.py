@@ -12,8 +12,11 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 
+from stonks.logging import get_logger
 from stonks.records.publish.hosts import PublicHost, PublicHostError, register_host
 from stonks.records.settings import PublishSettings
+
+_log = get_logger("stonks.records.publish.folder")
 
 #: Slugs and file names are ours, and still never leave the folder.
 _SAFE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -50,4 +53,8 @@ class FolderHost(PublicHost):
                 if old.is_file() and old.name not in files:
                     old.unlink()
         except OSError as exc:
-            raise PublicHostError(f"the public files could not be written ({exc})") from exc
+            # the raw error names a path on the server: for its log only
+            _log.warning("records.publish_folder_failed", error=str(exc))
+            raise PublicHostError(
+                "the public files could not be written, an admin finds the reason in the server log"
+            ) from exc

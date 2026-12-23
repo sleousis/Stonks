@@ -24,7 +24,7 @@ def _at(day: date) -> FixedClock:
 
 @pytest.fixture
 def registry(state, tmp_path):
-    reg = StrategyRegistry(state=state, artifacts_dir=tmp_path / "artifacts", clock=_at(SINCE))
+    reg = StrategyRegistry(state=state, artifacts_dir=tmp_path / "artifacts", clock=_at(SINCE).now)
     reg.register(BuyAndHold({"ticker": "UP.US", "allocation": 1.0}), reports=[], strategy_id="mom")
     return reg
 

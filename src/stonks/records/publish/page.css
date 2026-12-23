@@ -44,6 +44,8 @@ h1 {
   font: 600 0.75rem/1 "Martian Mono", ui-monospace, monospace; letter-spacing: 0.12em;
 }
 .stamp.real { background: var(--brass-fill); border-color: var(--brass-fill); color: var(--on-brass); }
+/* The mono face has Latin only: a Greek stamp uses the text face. */
+.stamp:lang(el) { font-family: Archivo, system-ui, "Segoe UI", sans-serif; letter-spacing: 0.06em; }
 h2 {
   margin: 3rem 0 0; padding-top: 0.75rem; border-top: 2px solid var(--edge);
   font: 650 1.0625rem/1.2 Archivo, system-ui, sans-serif; letter-spacing: -0.01em;
@@ -66,7 +68,7 @@ figure { margin: 1.25rem 0 0; }
 .plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .plot path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .own { stroke: var(--ink); }
-.own.real { stroke: var(--brass-fill); }
+.own.real { stroke: var(--brass); }
 .index { stroke: var(--muted); stroke-dasharray: 5 4; }
 .zero { stroke: var(--rule); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .top, .low, .axis { color: var(--muted); font-size: 0.8125rem; }
@@ -76,6 +78,8 @@ figure { margin: 1.25rem 0 0; }
 .key svg { width: 1.75rem; height: 0.5rem; margin-right: 0.5rem; vertical-align: middle; }
 .key path { fill: none; stroke-width: 2; }
 p, li { max-width: 65ch; }
+.facts { margin: 1rem 0 0; padding-left: 1.2em; }
+.facts li { padding: 0.15rem 0; }
 details { margin-top: 1.25rem; }
 summary { cursor: pointer; padding: 0.7rem 0; font-weight: 600; }
 table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }

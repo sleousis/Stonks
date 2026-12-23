@@ -210,6 +210,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `restore_drill`: restore the newest copy from the bucket, or the newest local backup while off-machine backup is off, into a scratch folder, timed against the RTO. It runs when the last drill is 30 days old | Sunday 06:30 UTC | none |
 | `sample_check`: a random sample of stored prices, splits, dividends and statement values against a second source, both match rates stored, an alert to the admins under 99% or 97% (see [EDGAR](edgar.md#sample-check-against-a-second-source)). It runs when the last run is 28 days old and skips while `[production.sample_check]` is off | Sunday 07:30 UTC | none |
 | `connections_sync`: broker connections whose sync is due | every hour | none |
+| `trial_reruns`: every strategy on trial runs again over its days on trial with today's data. It counts no look, and a past day that revised data moved is kept with its old and new value (see [Strategies](strategies/README.md#checked-again-every-week)) | Saturday 09:00 UTC | none |
 | `record_timestamps`: an outside timestamp for the newest sealed entry of each record whose owner turned them on (see Declared and sealed records); skips while none has | every hour | none |
 | `broker_health`: probes each IB Gateway (see Live trading) | every 5 minutes | none |
 | `ibkr_reauth_reminder`: push to approve the weekly IBKR login | Sunday 18:00 New York | none |
@@ -232,7 +233,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `pnl_agreement`: compare each book's realised P&L of the year in the journal and in tax (before wash sales, Stonks' own share and option fills only, UK books left out because share matching differs from lots) and alert the admins, once a day, when they differ by a cent or more. Nothing changes | 05:15 UTC | none |
 | `slo_report`: warn the admins when a quarter's error budget is spent, once per service level, and send the 28-day results once a week ([slo.md](slo.md)) | 08:30 UTC | none |
 | `options_expiry_watch`: alert on a short option still in the money on its expiry day (see Live options) | close - 60 min | none |
-| `live_gate_days`: the live stages' gate metrics for the session, and the real-money record's three returns (see Live trading) | close + 75 min | none |
+| `live_gate_days`: the live stages' gate metrics for the session, the real-money record's three returns and the gap between them split by cause (see Live trading) | close + 75 min | none |
 | `live_margin`: the margin cushion of each margin account, with an alert when it is thin (see Margin accounts) | every 30 minutes | none |
 | `algo_slices`: sends the due child slices of TWAP and VWAP orders Stonks works itself (see [execution algos](execution-algos.md)) | every 5 minutes | none |
 | `halt_cancels`: sends the cancels the kill switch could not send while the broker gateway was down | every 2 minutes | none |
@@ -805,7 +806,7 @@ The scheduler runs the delivery worker, and `stonks serve` runs it while no sche
 | `risk` | Halts, limits, broker drift and failures. | high on real money |
 | `risk` | A live stage moved: the owner, and the admins when real money is involved. | high when real money is left, else normal |
 | `risk` | Live orders cost more than the cost model expects over the newest 20 fills (`[production.live.tca_alert]`): the owner and the admins. | normal |
-| `risk` | The part of a real result's gap to its replayed test that no cause explains passed 0.5% of its value over 20 sessions (`[production.live.return_gap_alert]`): the owner only, once per run, with the dates that carry most of it. Not sent yet, because no replayed test is stored per session (REQ-LEAD-GAP-1). | normal |
+| `risk` | The part of a real result's gap to its replayed test that no cause explains passed 0.5% of its value over 20 sessions (`[production.live.return_gap_alert]`): the owner only, once per run, with the dates that carry most of it. | normal |
 | `briefing` | The assistant's morning note, with its own switches apart from `system`. A teaser that opens the briefing's own conversation. | normal |
 
 A delivery older than its category allows is marked `expired` and never sent, on any channel, whether it waited for a retry or for quiet hours: `signal`, `price_alert` and `briefing` 12 hours, the rest 24 hours (`TTL_SECONDS` in `notify/events.py`).
@@ -1457,16 +1458,21 @@ In the console: Real-money settings of the portfolio, the Stage card and Order p
 
 ### Declared and sealed records
 
-A record is a portfolio's result that its trader declared before the first session: the strategy versions, the rules, the comparison index and a start date after today. After each trading run the `record_seal` hook seals every new session of every record in two layers. The private layer keeps the day's value, cash flows, fills, fees, stage and versions with a secret salt. The public layer keeps the return in percent, the date, the stage, the counts, the private hash and the hash of the public entry before it, so the entries form one chain. Neither layer is ever changed or deleted. A late fill or a corrected value adds a correction entry with the old and new figures and the reason, beside the original. The public layer stays on this PC.
+A record is a portfolio's result that its trader declared before the first session: the strategy versions, the rules, the comparison index and a start date after today. After each trading run the `record_seal` hook seals every new session of every record in two layers. The private layer keeps the day's value, cash flows, fills, fees, stage and versions with a secret salt. The public layer keeps the return in percent, the date, the stage, the counts, the private hash and the hash of the public entry before it, so the entries form one chain. Neither layer is ever changed or deleted. A late fill or a corrected value adds a correction entry with the old and new figures and the reason, beside the original. The public layer stays on this PC until its owner publishes it (see [Public records](public-records.md)).
 
 ```
-uv run stonks record declare --portfolio ID --name "..." --benchmark SPY.US --start YYYY-MM-DD --version STRATEGY=VERSION [--rules JSON]
+uv run stonks record declare --portfolio ID --name "..." --benchmark SPY.US --start YYYY-MM-DD --version STRATEGY=VERSION [--rules JSON] [--stop-at-drop 0.2]
 uv run stonks record list | show ID [--public] | seal ID [--through D]
 uv run stonks record correct ID --session D --reason "..."
 uv run stonks record verify ID [--json]   # exit code 1 names the first session that differs
 uv run stonks record timestamps ID [--on|--off] [--json]   # outside timestamps: switch and status
 uv run stonks record stamp   # send the due outside timestamps now
+uv run stonks record progress ID [--json] | reports ID   # the way to a full year, the fixed reports
 ```
+
+**Reports.** Declaring a record also seals when its reports come (after sessions 20, 60, 120 and 252), its quit rule and what its tests expect. The quit rule is `--stop-at-drop`, or the tightest limit its strategies' tests give. Each report compares the result with that expectation once, says keep, watch or stop, and is never changed. The trading run writes it, and the Going live page shows all four.
+
+**A full year.** `progress` counts the real-money sessions towards 252, names every session that was not sealed, and gives the share the broker check matched (99% needed) and the months checked against a statement. Paper sessions do not count.
 
 `verify` works out both layers of every entry again from the ledger and names the first session that was changed, removed, added or reordered. It cannot catch a chain the PC's owner rebuilt in full from an edited ledger. Outside timestamps close that gap.
 

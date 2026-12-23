@@ -237,6 +237,23 @@ describe('SealedRecordsCard', () => {
     expect(el.textContent).toContain('the word Withdrawn');
   });
 
+  it('says why a publish was refused, by the button and not by the label', async () => {
+    await render([RECORD]);
+    await look();
+    const tickBox = el.querySelector<HTMLInputElement>('.files input[type="checkbox"]')!;
+    tickBox.checked = true;
+    tickBox.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    button('Publish these files')!.click();
+    (await nextRequest(http, '/api/records/rec_1/publish', 'POST')).flush(
+      { type: 'about:blank', title: 'Conflict', status: 409, detail: 'the files changed' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle();
+    expect(el.querySelector('#label-rec_1')!.getAttribute('aria-invalid')).toBeNull();
+    expect(el.querySelector('p.error[role="alert"]')).toBeTruthy();
+  });
+
   it('says why a label was refused, beside the label', async () => {
     await render([RECORD]);
     const label = el.querySelector<HTMLInputElement>('#label-rec_1')!;

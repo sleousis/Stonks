@@ -79,7 +79,14 @@ const CHECKS: readonly CheckCopy[] = [
           </p>
           @if (g.blockers.length) {
             <div class="waits">
-              <p>{{ 'It cannot be turned on yet:' | t }}</p>
+              <p>
+                {{
+                  (g.switch_on
+                    ? 'It is closed again until this is done:'
+                    : 'It cannot be turned on yet:'
+                  ) | t
+                }}
+              </p>
               <ul>
                 @for (b of g.blockers; track b.code) {
                   <li>{{ blockerWords[b.code] | t }}</li>

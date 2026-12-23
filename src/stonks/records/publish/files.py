@@ -257,9 +257,9 @@ def withdrawn_files(
 ) -> PublicFiles:
     """What stays after the owner withdraws: the label, the dates and the
     word Withdrawn. No figure, no hash and no proof."""
-    from stonks.records.publish.page import render_withdrawn
+    from stonks.records.publish.page import Lang, render_withdrawn
 
-    pages = {
+    pages: dict[str, Lang] = {
         "index.html": "en",
         "index.el.html": "el",
     }

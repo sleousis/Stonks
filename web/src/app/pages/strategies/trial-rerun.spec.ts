@@ -50,5 +50,7 @@ describe('TrialRerun', () => {
     const failed = render({ ...RERUN, moves: [], missing: 'x' });
     expect(failed).toContain('the last one failed');
     expect(failed).not.toContain('No past day has moved');
+    const never = render({ ...RERUN, points: [], moves: [], missing: 'x' });
+    expect(never).toContain('there is no line yet');
   });
 });

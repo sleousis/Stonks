@@ -150,9 +150,9 @@ export function recordSeries(view: LiveRecordView): ChartSeries[] {
  * The real-money record of one portfolio (docs/requirements/lead.md, Gap 1):
  * one chart of the real result next to the replayed test, the model book
  * and the test's range, up to four lines the person adds, the total gap in
- * one sentence and split by cause per month, one phrase by the shared rule, whether it is proof yet, the expectation frozen at the move
- * to real money, and every change, deposit, order by hand and halt with its
- * date and reason.
+ * one sentence and split by cause per month, one phrase by the shared rule,
+ * whether it is proof yet, the expectation frozen at the move to real money,
+ * and every change, deposit, order by hand and halt with its date and reason.
  */
 @Component({
   selector: 'app-live-record-card',
