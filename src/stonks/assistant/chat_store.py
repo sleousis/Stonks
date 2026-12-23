@@ -351,6 +351,20 @@ def _interrupt(r: Any) -> InterruptRow:
     )
 
 
+def path_to(messages: Iterable[MessageRow], leaf_id: int | None) -> list[MessageRow]:
+    """Root to ``leaf_id`` among a chat's ``messages``, oldest first."""
+    by_id = {m.id: m for m in messages}
+    out: list[MessageRow] = []
+    current = leaf_id
+    seen: set[int] = set()
+    while current is not None and current in by_id and current not in seen:
+        seen.add(current)
+        out.append(by_id[current])
+        current = by_id[current].parent_id
+    out.reverse()
+    return out
+
+
 class ChatStore:
     def __init__(self, state_factory: StateFactory) -> None:
         self._state = state_factory
@@ -611,18 +625,7 @@ class ChatStore:
 
     def path(self, conversation_id: str, leaf_id: int | None) -> list[MessageRow]:
         """Root to ``leaf_id``: the messages of one branch, oldest first."""
-        if leaf_id is None:
-            return []
-        by_id = {m.id: m for m in self.all_messages(conversation_id)}
-        out: list[MessageRow] = []
-        current: int | None = leaf_id
-        seen: set[int] = set()
-        while current is not None and current in by_id and current not in seen:
-            seen.add(current)
-            out.append(by_id[current])
-            current = by_id[current].parent_id
-        out.reverse()
-        return out
+        return [] if leaf_id is None else path_to(self.all_messages(conversation_id), leaf_id)
 
     def newest_leaf_under(self, conversation_id: str, message_id: int) -> int:
         """The newest message in the subtree under ``message_id`` (itself if none)."""
@@ -764,9 +767,9 @@ class ChatStore:
 
     def running_snapshot(self, conversation_id: str) -> RunningSnapshot:
         """The running turn, its start seq, last status and usage, and the
-        chat's last seq, read in one transaction: a turn that ends between
+        chat's last seq, read in one snapshot: a turn that ends between
         the reads can never lose its RUN_FINISHED for a reattaching client."""
-        with self._open() as state, state.transaction():
+        with self._open() as state, state.snapshot():
             last = state.sql(
                 "SELECT last_seq FROM assistant_conversations WHERE id = ?", [conversation_id]
             )
