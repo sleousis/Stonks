@@ -146,19 +146,19 @@ export function updatedLabel(at: number | null, now: number): string {
   return t('Updated {h} h ago', { h: Math.floor(s / 3600) });
 }
 
-/** The small "Updated 2 min ago" line under a page title. */
+/** The small "Updated 2 min ago" line under a page title. It keeps its room
+ * before the first load, so the page does not move when it speaks. */
 @Component({
   selector: 'app-updated-ago',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `@if (label(); as l) {
-    <span class="updated">{{ l }}</span>
-  }`,
+  template: `<span class="updated">{{ label() }}</span>`,
   styles: `
     :host {
       display: block;
     }
     .updated {
-      display: inline-block;
+      display: block;
+      min-height: 1lh;
       margin-top: var(--space-1);
       font-size: var(--text-xs);
       color: var(--muted);

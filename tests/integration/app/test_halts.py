@@ -493,8 +493,12 @@ def test_a_failed_check_refuses_the_resume_unless_overridden(services, people, s
     halt = halts.engage_kill(people["owner"], KillSwitchRequest(scope="global", reason="r"))
     assert not halts.resume_checks(people["owner"], halt.id).passed
     body = ResumeRequest(confirmation=RESUME_PHRASE, reason="back")
-    with pytest.raises(ConflictError, match=r"gateway up.*Fix them"):
+    with pytest.raises(ConflictError, match=r"gateway up.*Fix them") as refused:
         halts.resume_kill(people["owner"], halt.id, body)
+    # REQ-PORT-UX-8: the next step names the console's checkbox in plain words,
+    # never "tick", which reads as the production tick.
+    assert "check Resume anyway" in str(refused.value)
+    assert "tick" not in str(refused.value)
     forced = ResumeRequest(confirmation=RESUME_PHRASE, reason="back", override_checks=True)
     assert halts.resume_kill(people["owner"], halt.id, forced).active is False
     [row] = _audit(settings, "kill_switch.resume")

@@ -16,6 +16,8 @@ from tests.integration.app.conftest import FakeDataSource
 
 WAIT = 30.0
 
+pytestmark = pytest.mark.usefixtures("no_trading_due")
+
 
 def _fresh(settings) -> Services:
     source = FakeDataSource()

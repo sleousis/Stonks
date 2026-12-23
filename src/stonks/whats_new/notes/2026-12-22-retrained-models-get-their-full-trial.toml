@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/strategies"
+
+[title]
+en = "A retrained model gets its full trial"
+el = "Ένα μοντέλο που ξαναεκπαιδεύτηκε ολοκληρώνει τη δοκιμή του"
+
+[body]
+en = "The weekly retrain no longer replaces a new model version while it is still on trial. A version now keeps running beside the live one until it has the 20 test days the swap check needs, so it can actually be swapped in."
+el = "Η εβδομαδιαία επανεκπαίδευση δεν αντικαθιστά πλέον μια νέα έκδοση μοντέλου όσο είναι ακόμη σε δοκιμή. Η έκδοση συνεχίζει να τρέχει δίπλα στην ενεργή μέχρι να συμπληρώσει τις 20 ημέρες δοκιμής που χρειάζεται ο έλεγχος αλλαγής, ώστε να μπορεί πραγματικά να μπει στη θέση της."

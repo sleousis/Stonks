@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/strategies"
+
+[title]
+en = "Studio strategies no longer take over a shared portfolio"
+el = "Οι στρατηγικές του Studio δεν παίρνουν πια ένα κοινό χαρτοφυλάκιο"
+
+[body]
+en = "A strategy built in the Studio ranks its names by a figure such as a price or a rate of change. That figure used to be its score, so a large one could take a whole portfolio from strategies that forecast a real return. Its score now keeps the same order but stays under 1%."
+el = "Μια στρατηγική του Studio κατατάσσει τα σύμβολά της με έναν αριθμό, όπως μια τιμή ή έναν ρυθμό μεταβολής. Αυτός ο αριθμός ήταν η βαθμολογία της, έτσι ένας μεγάλος αριθμός μπορούσε να πάρει όλο το χαρτοφυλάκιο από στρατηγικές που προβλέπουν πραγματική απόδοση. Η βαθμολογία της κρατά τώρα την ίδια σειρά αλλά μένει κάτω από 1%."
