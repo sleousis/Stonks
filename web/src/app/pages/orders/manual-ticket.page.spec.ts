@@ -433,6 +433,24 @@ describe('ManualTicketPage', () => {
     expect(el.querySelector<HTMLInputElement>('#mo-qty')!.value).toBe('');
   });
 
+  it('asks before leaving with a typed order, and not once it is placed (REQ-UX-PAGE-12)', async () => {
+    setup();
+    const el = await render({ ticker: 'AAA.US', side: 'buy' });
+    const page = fixture.componentInstance;
+    // A prefilled ticker is not typed input.
+    expect(page.hasUnsavedChanges()).toBe(false);
+    type(el, '#mo-reason', 'earnings dip');
+    expect(page.hasUnsavedChanges()).toBe(true);
+    type(el, '#mo-qty', '10');
+    button(el, 'Review order').click();
+    (await nextRequest(http, '/api/orders/manual/preview', 'POST')).flush(result());
+    (await nextRequest(http, '/api/orders/manual', 'POST')).flush(
+      result({ status: 'filled', fill_price: 25 }),
+    );
+    await settle();
+    expect(page.hasUnsavedChanges()).toBe(false);
+  });
+
   it('sends one order for a double tap, the button off until the answer (REQ-UX-MONEY-12)', async () => {
     setup();
     const el = await render();

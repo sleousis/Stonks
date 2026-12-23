@@ -27,13 +27,14 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.accounts import Scope
 from stonks.accounts.audit import AuditLog
 from stonks.accounts.shares import SharedPortfolio, shared_with
+from stonks.app.action_source import ActionSource, via_source
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.drain_gates import APPROVAL_HELD_MESSAGE, OrderGate
@@ -140,6 +141,12 @@ class TicketView(StrategyNamed, BookStamped, Priced):
         " second factor in the browser, ``typed`` with the typed phrase on the server. Null"
         " for a rejection, an automatic decision and one made before this was recorded.",
     )
+    decided_source: ActionSource | None = Field(
+        default=None,
+        description="Where a person approved or rejected it (REQ-UX-XAREA-3): ``console``,"
+        " ``telegram``, ``cli`` (the server's shell), ``api`` (a token) or ``assistant``. Null"
+        " for an automatic decision, a shared reader and one made before this was recorded.",
+    )
     submitted_at: UtcDatetime | None
     status_reason: str | None
     created_at: UtcDatetime
@@ -217,13 +224,14 @@ def _view(
     costs: OrderCostEstimator | None = None,
     *,
     stamps: BookStamps,
-    confirmed: dict[str, DecidedWith] | None = None,
+    confirmed: dict[str, _Decision] | None = None,
     shared: SharedPortfolio | None = None,
 ) -> TicketView:
     reason = dict(t.reason)
     reference = t.preview.get("reference_price")
     rules = list(reason.pop("rules", []) or [])
     effect = reason.get("position_effect")
+    decision = (confirmed or {}).get(t.id, _NO_DECISION)
     return TicketView(
         id=t.id,
         portfolio_id=t.portfolio_id,
@@ -253,7 +261,8 @@ def _view(
         decided_at=t.decided_at,
         decision_reason=t.decision_reason,
         # From the owner's own audit trail, so a reader they share with gets none.
-        decided_with=None if shared else (confirmed or {}).get(t.id),
+        decided_with=None if shared else decision.way,
+        decided_source=None if shared else decision.source,
         submitted_at=t.submitted_at,
         status_reason=t.status_reason,
         created_at=t.created_at,
@@ -270,27 +279,44 @@ def _view(
     )
 
 
-def _confirmed(state: SqliteState, tickets: Sequence[Ticket]) -> dict[str, DecidedWith]:
-    """How each approved ticket was confirmed, from the approval's
-    ``audit_log`` row: it names the credential the approval came through. A
+class _Decision(NamedTuple):
+    """How a person's decision was confirmed, and where it was made."""
+
+    way: DecidedWith | None
+    source: ActionSource | None
+
+
+_NO_DECISION = _Decision(None, None)
+
+
+def _confirmed(state: SqliteState, tickets: Sequence[Ticket]) -> dict[str, _Decision]:
+    """How each decided ticket was confirmed and where, from the decision's
+    ``audit_log`` row: it names the credential the decision came through. A
     browser session approves only with a fresh second factor (the policy
-    refuses it otherwise), the shell only with the typed phrase."""
-    decided = [t for t in tickets if t.decided_by and t.decided_at]
+    refuses it otherwise), the shell only with the typed phrase. The
+    credential also says where it was made ("Approved in Telegram",
+    REQ-UX-XAREA-3). An automatic decision has no source."""
+    decided = [
+        t
+        for t in tickets
+        if t.decided_by and t.decided_at and not t.decided_by.startswith("service:")
+    ]
     ids = [t.id for t in decided]
     books = sorted({t.portfolio_id for t in decided})
     marks = ",".join("?" * len(books))
-    out: dict[str, DecidedWith] = {}
+    out: dict[str, _Decision] = {}
     for start in range(0, len(ids), _AUDIT_BATCH):
         batch = ids[start : start + _AUDIT_BATCH]
         for r in state.sql(
-            "SELECT target_id, credential_kind FROM audit_log WHERE action = 'ticket.approve'"
+            "SELECT target_id, action, credential_kind FROM audit_log"
+            " WHERE action IN ('ticket.approve', 'ticket.reject')"
             f" AND target_kind = 'order_ticket' AND portfolio_id IN ({marks})"
             f" AND target_id IN ({','.join('?' * len(batch))})",
             [*books, *batch],
         ):
-            way = _CONFIRMED_WITH.get(r["credential_kind"] or "")
-            if way is not None:
-                out[str(r["target_id"])] = way
+            kind = r["credential_kind"] or ""
+            way = _CONFIRMED_WITH.get(kind) if r["action"] == "ticket.approve" else None
+            out[str(r["target_id"])] = _Decision(way, via_source(kind))
     return out
 
 

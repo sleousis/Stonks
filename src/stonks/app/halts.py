@@ -62,6 +62,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from stonks.accounts import NotFound, Role, Scope, owned_portfolio
 from stonks.accounts.audit import AuditLog
+from stonks.app.action_source import VIA_SOURCE, ActionSource
 from stonks.app.context import AppContext
 from stonks.app.deprecation import NotesDeprecatedFields
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
@@ -166,17 +167,9 @@ class ClearHaltRequest(BaseModel):
 
 
 #: Where a halt was turned on or off, for "Stopped in Telegram" (REQ-UX-XAREA-3).
-HaltSource = Literal["console", "telegram", "cli", "api", "assistant", "system"]
+HaltSource = ActionSource
 
-_VIA_SOURCE: dict[str, HaltSource] = {
-    "session": "console",
-    "telegram": "telegram",
-    "token": "api",
-    "legacy": "api",
-    "cli": "cli",
-    "assistant": "assistant",
-    "scheduler": "system",
-}
+_VIA_SOURCE = VIA_SOURCE
 
 
 class HaltView(BaseModel):

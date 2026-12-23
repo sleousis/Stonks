@@ -4,7 +4,7 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 import { provideApi } from '../../api/provide-api';
 import { nextRequest, tick } from '../../../testing/http';
@@ -117,6 +117,18 @@ describe('TcaSummary', () => {
     const table = el.querySelector('table')!;
     expect(table.textContent).toContain('Ticker');
     expect(table.textContent).toContain('AAPL.US');
+  });
+
+  it('keeps the grouping in the address, so Back and a shared link return to it (REQ-UX-NAV-12)', async () => {
+    await flushSummaries('strategy');
+    Array.from(el.querySelectorAll<HTMLButtonElement>('[role=radio]'))
+      .find((b) => b.textContent?.trim() === 'By ticker')!
+      .click();
+    fixture.detectChanges();
+    const req = await nextRequest(controller, '/api/tca/summary');
+    req.flush(summary({ by: 'ticker', groups: [group({ key: 'AAPL.US' })] }));
+    await settle();
+    expect(TestBed.inject(Router).url).toContain('costs_by=ticker');
   });
 
   it('counts the orders left out for want of a decision price', async () => {

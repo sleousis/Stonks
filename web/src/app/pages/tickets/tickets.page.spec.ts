@@ -370,6 +370,14 @@ describe('TicketsPage', () => {
     expect(el.textContent).toContain('Auto');
   });
 
+  it('opens History and its range from the address, so Back and a shared link return there (REQ-UX-NAV-12)', async () => {
+    params.next(convertToParamMap({ view: 'history', range: '30' }));
+    const el = await render([ticket({ status: 'filled', hold: null, decided_by: 'service:system' })]);
+    expect(el.querySelector('#approvals-tab-history')!.getAttribute('aria-selected')).toBe('true');
+    const picked = el.querySelector('.history-range [aria-checked="true"]');
+    expect(picked?.textContent).toContain('30 days');
+  });
+
   it('says what became of each ticket in words (REQ-EXEC-TKT-15)', async () => {
     const el = await render([
       ticket({ status: 'expired', hold: null }),

@@ -1,7 +1,7 @@
 import type { HaltView } from '../../api/models';
 import type { TicketStatus, TicketView } from '../../api/tickets.service';
 import { formatDateTime, marketDateTime } from '../../core/format/format';
-import { haltHolding, haltKindText } from '../../core/halts/halt-view';
+import { haltHolding, haltKindText, haltSourceText } from '../../core/halts/halt-view';
 import { msg, t } from '../../core/i18n/translate';
 import { type RuleNumbers, ruleNumbersText } from '../../shared/rule-numbers';
 import type { PillForm, PillTone } from '../../shared/ui/status-pill';
@@ -84,11 +84,18 @@ export function sharedTicketDetail(ticket: TicketView): string {
   }
 }
 
-/** Who decided, in trader words: the system for auto books, else the person. */
-export function deciderWords(actor: string | null | undefined): string {
+/**
+ * Who decided, in trader words: the system for auto books, else the person,
+ * and where when not in the console ("You, in Telegram", REQ-UX-XAREA-3).
+ */
+export function deciderWords(
+  actor: string | null | undefined,
+  source: TicketView['decided_source'] = null,
+): string {
   if (!actor) return '–';
   if (actor.startsWith('service:')) return t('Automatic');
-  return t('You');
+  const where = haltSourceText(source ?? null);
+  return where ? `${t('You')}, ${where}` : t('You');
 }
 
 /** How an approval was confirmed, in trader words (REQ-UX-AUDIT-3). */
@@ -150,7 +157,11 @@ export function ticketStatusDetail(
       const halt = haltHolding(halts, ticket, meId);
       return halt
         ? t('Held by {halt}. Nothing is sent until it ends.', { halt: haltKindText(halt.kind) })
-        : t('Approved. It goes to your broker before the open.');
+        : decidedWhere(ticket)
+          ? t('Approved {where}. It goes to your broker before the open.', {
+              where: decidedWhere(ticket),
+            })
+          : t('Approved. It goes to your broker before the open.');
     }
     case 'submitted':
       return ticket.submitted_at
@@ -163,13 +174,16 @@ export function ticketStatusDetail(
     case 'rejected': {
       const why = (ticket.decision_reason ?? ticket.status_reason ?? '').trim();
       const auto = ticket.decided_by?.startsWith('service:') ?? false;
+      const where = auto ? null : decidedWhere(ticket);
       if (why) {
-        return auto
-          ? t('Rejected automatically: {why}. Nothing was sent.', { why })
+        if (auto) return t('Rejected automatically: {why}. Nothing was sent.', { why });
+        return where
+          ? t('Rejected by you {where}: {why}. Nothing was sent.', { where, why })
           : t('Rejected by you: {why}. Nothing was sent.', { why });
       }
-      return auto
-        ? t('Rejected automatically: no reason given. Nothing was sent.')
+      if (auto) return t('Rejected automatically: no reason given. Nothing was sent.');
+      return where
+        ? t('Rejected by you {where}: no reason given. Nothing was sent.', { where })
         : t('Rejected by you: no reason given. Nothing was sent.');
     }
     case 'failed':
@@ -179,4 +193,9 @@ export function ticketStatusDetail(
     default:
       return ticket.status_reason || null;
   }
+}
+
+/** "in Telegram", "on the server": where a person decided, when not the console. */
+function decidedWhere(ticket: Pick<TicketView, 'decided_source'>): string | null {
+  return haltSourceText(ticket.decided_source ?? null);
 }

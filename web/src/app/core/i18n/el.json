@@ -10342,5 +10342,11 @@
   "Real orders, behind stage checks, risk rules and the Stop trading switch.": "Πραγματικές εντολές, πίσω από ελέγχους σταδίων, κανόνες κινδύνου και τον διακόπτη Διακοπή συναλλαγών.",
   "Not financial advice.": "Δεν αποτελεί επενδυτική συμβουλή.",
   "Source: Stonks data ({tools}), as of {day}.": "Πηγή: δεδομένα του Stonks ({tools}), στις {day}.",
-  "Source: Stonks data, as of {day}.": "Πηγή: δεδομένα του Stonks, στις {day}."
+  "Source: Stonks data, as of {day}.": "Πηγή: δεδομένα του Stonks, στις {day}.",
+  "Can't hold? Type instead": "Δεν μπορείτε να κρατήσετε; Πληκτρολογήστε",
+  "Discard what you typed?": "Να απορριφθούν όσα πληκτρολογήσατε;",
+  "What you typed on this page is not saved or sent yet. Leaving drops it.": "Όσα πληκτρολογήσατε σε αυτή τη σελίδα δεν έχουν αποθηκευτεί ούτε σταλεί. Αν φύγετε, χάνονται.",
+  "Approved {where}. It goes to your broker before the open.": "Εγκρίθηκε {where}. Πηγαίνει στον μεσίτη σας πριν από το άνοιγμα.",
+  "Rejected by you {where}: {why}. Nothing was sent.": "Την απορρίψατε {where}: {why}. Δεν στάλθηκε τίποτα.",
+  "Rejected by you {where}: no reason given. Nothing was sent.": "Την απορρίψατε {where} χωρίς λόγο. Δεν στάλθηκε τίποτα."
 }

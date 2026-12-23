@@ -24,6 +24,7 @@ import { jobLabel } from '../../core/schedule/job-labels';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { SettingsDraft } from './settings-draft';
+import { warnBeforeUnload } from '../../core/router/unsaved-changes';
 
 /** A field's value as the input holds it: text for numbers and lists, a flag for switches. */
 type Raw = string | boolean;
@@ -1149,7 +1150,7 @@ export class SystemSettings {
 
   /** The browser asks before a reload or close drops unsaved edits (F91). */
   protected warnOnLeave(event: BeforeUnloadEvent): void {
-    if (this.changedCount() > 0) event.preventDefault();
+    warnBeforeUnload(event, this.changedCount() > 0);
   }
 
   /**
