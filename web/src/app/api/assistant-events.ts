@@ -241,7 +241,7 @@ export interface ToolMeta {
   durationMs?: number;
   trimmed?: { shownChars: number; totalChars: number };
   external?: boolean;
-  change?: { summary: string; link?: string; undo?: boolean };
+  change?: { summary: string; link?: string; undo?: boolean; undone?: boolean };
   jobId?: string;
   /** running: server epoch ms the tool started. */
   startedAt?: number;
@@ -450,7 +450,13 @@ export interface Notice {
 
 export interface Outcome {
   runId: RunId;
-  changes: { summary: string; toolCallId: string; link?: string; undo: boolean }[];
+  changes: {
+    summary: string;
+    toolCallId: string;
+    link?: string;
+    undo: boolean;
+    undone?: boolean;
+  }[];
   suggestedOrders: number;
   ordersPlaced: 0;
 }

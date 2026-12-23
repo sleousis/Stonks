@@ -743,6 +743,19 @@ export const summarizeAssistantConversation = <ThrowOnError extends boolean = fa
 });
 
 /**
+ * Undo Tool Call
+ *
+ * Undo a change the assistant made without asking (a price alert, a
+ * started job) by running its inverse as you, once. 409 when the change
+ * has no inverse, was already undone or the inverse failed.
+ */
+export const undoAssistantToolCall = <ThrowOnError extends boolean = false>(options: Options<UndoAssistantToolCallData, ThrowOnError>): RequestResult<UndoAssistantToolCallResponses, UndoAssistantToolCallErrors, ThrowOnError> => (options.client ?? client).post<UndoAssistantToolCallResponses, UndoAssistantToolCallErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/assistant/conversations/{conversation_id}/tool-calls/{tool_call_id}/undo',
+    ...options
+});
+
+/**
  * List Turns
  *
  * The trace of one of your conversations: each turn's model, prompt
@@ -751,6 +764,20 @@ export const summarizeAssistantConversation = <ThrowOnError extends boolean = fa
 export const listAssistantTurns = <ThrowOnError extends boolean = false>(options: Options<ListAssistantTurnsData, ThrowOnError>): RequestResult<ListAssistantTurnsResponses, ListAssistantTurnsErrors, ThrowOnError> => (options.client ?? client).get<ListAssistantTurnsResponses, ListAssistantTurnsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/assistant/conversations/{conversation_id}/turns',
+    ...options
+});
+
+/**
+ * List Created Objects
+ *
+ * Your newest 1000 price alerts, strategy drafts, jobs or watchlists
+ * that a chat created, each with the chat it came from, so their pages
+ * can say Created by assistant and link back. Chats in Recently deleted
+ * are left out.
+ */
+export const listAssistantCreatedObjects = <ThrowOnError extends boolean = false>(options: Options<ListAssistantCreatedObjectsData, ThrowOnError>): RequestResult<ListAssistantCreatedObjectsResponses, ListAssistantCreatedObjectsErrors, ThrowOnError> => (options.client ?? client).get<ListAssistantCreatedObjectsResponses, ListAssistantCreatedObjectsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/assistant/created-objects',
     ...options
 });
 

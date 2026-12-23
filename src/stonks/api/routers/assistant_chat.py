@@ -37,6 +37,8 @@ from stonks.app.assistant_views import (
     ConversationDetailView,
     ConversationUpdate,
     ConversationView,
+    CreatedKind,
+    CreatedObjectView,
     DefaultModelSet,
     EvalCandidateView,
     FeedbackSet,
@@ -70,6 +72,7 @@ from stonks.app.assistant_views import (
     SummarizeRequest,
     ToolCatalogView,
     ToolResultView,
+    ToolUndoView,
     TurnAccepted,
     TurnStopView,
     TurnTraceView,
@@ -548,6 +551,36 @@ async def get_tool_result(
 ) -> ToolResultView:
     """A tool's full result (the model saw a shortened one)."""
     return services.assistant_chat.tool_result(principal, tool_call_id)
+
+
+@router.get(
+    "/created-objects",
+    response_model=list[CreatedObjectView],
+    operation_id="listAssistantCreatedObjects",
+)
+async def list_created_objects(
+    services: ServicesDep, principal: PrincipalDep, kind: CreatedKind
+) -> list[CreatedObjectView]:
+    """Your newest 1000 price alerts, strategy drafts, jobs or watchlists
+    that a chat created, each with the chat it came from, so their pages
+    can say Created by assistant and link back. Chats in Recently deleted
+    are left out."""
+    return services.assistant_chat.created_objects(principal, kind)
+
+
+@router.post(
+    "/conversations/{conversation_id}/tool-calls/{tool_call_id}/undo",
+    response_model=ToolUndoView,
+    operation_id="undoAssistantToolCall",
+    dependencies=READ,
+)
+async def undo_tool_call(
+    conversation_id: str, tool_call_id: str, services: ServicesDep, principal: PrincipalDep
+) -> ToolUndoView:
+    """Undo a change the assistant made without asking (a price alert, a
+    started job) by running its inverse as you, once. 409 when the change
+    has no inverse, was already undone or the inverse failed."""
+    return await services.assistant_chat.undo_tool_call(principal, conversation_id, tool_call_id)
 
 
 @router.post(
