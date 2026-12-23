@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "The assistant says when it will be slow"
+el = "Ο βοηθός λέει πότε θα είναι αργός"
+
+[body]
+en = "When the computer running the assistant has to share the work with its main processor, the chat now says so as soon as you open it. Answers get more time before they count as stuck, and one tap turns Thinking off so answers come sooner."
+el = "Όταν ο υπολογιστής που τρέχει τον βοηθό πρέπει να μοιραστεί τη δουλειά με τον κύριο επεξεργαστή του, η συνομιλία το λέει μόλις την ανοίξετε. Οι απαντήσεις έχουν περισσότερο χρόνο πριν θεωρηθούν κολλημένες, και με ένα πάτημα απενεργοποιείτε τη Σκέψη ώστε οι απαντήσεις να έρχονται πιο γρήγορα."
