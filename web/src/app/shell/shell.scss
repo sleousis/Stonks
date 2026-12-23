@@ -53,11 +53,23 @@ main {
     animation: page-enter var(--dur-page) var(--ease-out) both;
   }
 
+  // No page yet: nothing for the footer to stand under, and it would jump
+  // away as soon as one came (REQ-UX-PAGE-8).
+  > router-outlet + .app-footer {
+    display: none;
+  }
+
   @include bp.phone {
-    // Phones: a whole window under the header, so the footer starts below the
-    // fold and no page pushes it out of sight as it fills.
+    // Phones: the page itself takes a whole window under the header, so the
+    // footer starts below the fold and no page pushes it out of sight as it
+    // fills, however many lines the footer has.
     min-height: 100dvh;
     padding-top: var(--space-5);
+
+    &:not(.bare) > router-outlet + :not(.app-footer) {
+      min-height: calc(100dvh - var(--chrome-phone-h) - var(--space-5));
+      align-content: start;
+    }
   }
 }
 
@@ -104,6 +116,8 @@ main.bare {
       display: inline-flex;
       align-items: center;
       min-height: var(--touch-min);
+      // The links wrap on a phone: a 44px row each, never one over the next.
+      margin-block: 0;
       font-size: var(--text-sm);
     }
   }

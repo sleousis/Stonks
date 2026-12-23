@@ -13,6 +13,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { OrderDraftsService } from '../../../api/order-drafts.service';
 import { ANNOUNCER, SHEET_STACK, STATUS_PORT } from '../contracts';
@@ -71,6 +72,7 @@ export function recallScroll(key: string): number | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     TranslatePipe,
+    RouterLink,
     ConfirmCard,
     Composer,
     HistoryDivider,
@@ -92,6 +94,16 @@ export function recallScroll(key: string): number | null {
       (scroll)="onScroll()"
     >
       <div class="column">
+        @if (session.source(); as src) {
+          <p class="branched">
+            {{ 'Copied from another chat.' | t }}
+            <a
+              [routerLink]="['/assistant', src.conversationId]"
+              [queryParams]="src.messageId ? { m: src.messageId } : {}"
+              >{{ 'Open the original' | t }}</a
+            >
+          </p>
+        }
         @if (session.loading() && !session.messages().length) {
           <p class="loading" aria-hidden="true">{{ 'Loading the chat' | t }}</p>
         } @else if (session.loadError(); as e) {
@@ -159,7 +171,12 @@ export function recallScroll(key: string): number | null {
             {{ 'Jump to latest' | t }}
           </button>
         }
-        <app-switch-strip [now]="now()" />
+        <app-switch-strip
+          [now]="now()"
+          [chatModel]="session.modelId()"
+          [thinking]="session.state().conversation.thinking ?? false"
+          (thinkingOff)="session.setThinking(false)"
+        />
         <app-plan-card />
         @if (recap(); as r) {
           @if (!session.away()) {
@@ -271,6 +288,15 @@ export function recallScroll(key: string): number | null {
       color: var(--muted);
       font-size: var(--text-xs);
     }
+    .branched {
+      margin: var(--space-3) 0 0;
+      color: var(--muted);
+      font-size: var(--text-xs);
+    }
+    .branched a {
+      display: inline-block;
+      padding-block: var(--space-2);
+    }
     .loading {
       padding: var(--space-8) 0;
       color: var(--muted);
@@ -320,12 +346,16 @@ export class ChatView {
   readonly focusMessageId = input<number | null>(null);
   /** The search words that opened this chat at a message: the match is marked (CHAT-LIST-6). */
   readonly focusQuery = input<string | null>(null);
+  /** The next new chat is temporary (CHAT-PRIV-9). */
+  readonly temporary = input(false);
   readonly conversationCreated = output<string>();
   readonly titleChanged = output<string>();
   /** Chat settings the server confirmed (Thinking), for the header chip and the Tools sheet (CHAT-CONV-10). */
   readonly settingsChanged = output<{ thinking?: boolean; model?: string | null }>();
 
   protected readonly session = inject(ChatSession);
+  /** The context share the running or last watched turn reported (CHAT-MEM-5). */
+  readonly liveContextPct = computed(() => this.session.contextPct());
   private readonly status = inject(STATUS_PORT);
   private readonly sheets = inject(SHEET_STACK);
   private readonly announcer = inject(ANNOUNCER);
@@ -386,6 +416,10 @@ export class ChatView {
     const destroyRef = inject(DestroyRef);
     // Open the chat for each id; keep the old one's scroll position.
     let openedKey: string | null = null;
+    effect(() => {
+      const on = this.temporary();
+      untracked(() => this.session.newChatTemporary(on));
+    });
     effect(() => {
       const id = this.conversationId();
       const key = this.draftKey();

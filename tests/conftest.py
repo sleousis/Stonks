@@ -12,6 +12,8 @@
 - No network (TT-05): ``pytest-socket`` lets sockets connect only to
   loopback (``--allow-hosts`` in ``pyproject.toml``). Tests marked ``live``
   get the network back.
+- Flaky tests listed in ``tests/quarantine.toml`` still run, but as
+  non-strict ``xfail``, so they cannot fail a run (REQ-QUAL-TEST-11).
 - CLI output is plain text everywhere. Typer forces colored output when it
   sees ``GITHUB_ACTIONS`` and decides at import time, so colors are turned
   off here, before any test imports the CLI.
@@ -31,6 +33,7 @@ from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from stonks.strategies._wrapping import TRUSTED_INNER_PREFIXES
 from tests.fixtures.db_templates import copy_migrated_lake, fast_state_migrate
+from tools import quarantine
 
 # Test modules define stub inner strategies for the wrappers; the app only
 # trusts the catalog and registered user strategies (REQ-STRAT-CAT-7).
@@ -94,6 +97,18 @@ def _fast_state_migrations(request: pytest.FixtureRequest, monkeypatch: pytest.M
     monkeypatch.setattr(SqliteState, "migrate", fast_state_migrate)
 
 
+@pytest.fixture(autouse=True)
+def _forget_log_secrets() -> Iterator[None]:
+    """A test that configures logging with its settings' secrets (some are
+    short words such as ``test``) must not scrub them from the next test's
+    lines on the same worker."""
+    import stonks.logging as stonks_logging
+
+    kept = stonks_logging._SECRETS
+    yield
+    stonks_logging._SECRETS = kept
+
+
 # Test-run switches, not app settings: they must survive the isolation.
 _TEST_SWITCHES = frozenset({"STONKS_UPDATE_GOLDEN", "STONKS_RUN_LIVE_TESTS", "STONKS_UX_SHOTS"})
 
@@ -134,6 +149,9 @@ def _isolate_environment(request: pytest.FixtureRequest, monkeypatch: pytest.Mon
     for name in [n for n in os.environ if _is_isolated_var(n)]:
         monkeypatch.delenv(name)
     monkeypatch.setattr(dotenv, "load_dotenv", lambda *a, **k: False)
+    # The values the log scrubber removes are process-wide. A CLI test with a
+    # fake key must not scrub that word from the lines of a later test.
+    monkeypatch.setattr("stonks.logging._SECRETS", ())
     # Lab survival tests run their backtests in-process unless a test asks
     # for a pool (``max_workers=...``): the suite already runs in parallel,
     # and in-process runs keep spy strategies' class-level records visible.
@@ -170,8 +188,10 @@ def _roomy_disk(path: object) -> DiskSpace:
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     """Live tests get the network back (TT-05). Browser journeys (``e2e``)
     run only when the marker expression names them (``-m e2e``), so the
-    default run stays fast and needs no browser."""
+    default run stays fast and needs no browser. Quarantined flaky tests
+    (``tests/quarantine.toml``, REQ-QUAL-TEST-11) run as non-strict xfail."""
     enable_network_for_live_tests(items)
+    quarantine.mark_items(items, quarantine.load(quarantine.ROOT / quarantine.QUARANTINE_FILE))
     # The long paper soak (``soak``) is opt in the same way (-m soak).
     markexpr = config.option.markexpr or ""
     opt_in = [m for m in ("e2e", "soak") if m not in markexpr]

@@ -49,6 +49,17 @@ def register(t: ToolContext) -> None:
         return await t.get(f"/api/portfolios/{seg(portfolio_id)}/live/path")
 
     @server.tool(annotations=READ)
+    async def get_live_record(portfolio_id: LivePortfolio) -> dict[str, Any]:
+        """A portfolio's real-money record since its first day at live_small:
+        per session its own return, its test book's and a replayed test's
+        (a missing one with its reason), the test's range, the gap in one
+        sentence, one phrase (On track, Below what its test suggested, Too
+        early to tell), whether it is proof yet, the expectation frozen at
+        the move to real money, and every change, deposit, manual order and
+        halt with its date and reason."""
+        return await t.get(f"/api/portfolios/{seg(portfolio_id)}/live/record")
+
+    @server.tool(annotations=READ)
     async def get_live_allocation(portfolio_id: LivePortfolio) -> dict[str, Any]:
         """How much Stonks may trade in a live portfolio, set by hand by its
         owner (amount null: not set, so nothing opens)."""

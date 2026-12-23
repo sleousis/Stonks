@@ -36,6 +36,8 @@ MAPPING = {
     "headers": ["When", "What", "Amount"],
     "mapping": {"date": "When", "type": "What", "amount": "Amount"},
 }
+#: A one-factor ranking system tree.
+RANKING = {"root": {"children": [{"factor": "$close"}]}}
 
 
 @dataclass(frozen=True)
@@ -69,6 +71,12 @@ CASES: dict[str, Case] = {
     ),
     "importIndexHistory": Case(
         "POST", "/api/universes/index-history", {"index_id": "toy", "content": "nope"}, status=422
+    ),
+    "deleteIndexHistoryDay": Case(
+        "DELETE",
+        "/api/universes/index-history/toy/2026-01-05",
+        params={"reason": "x y"},
+        status=403,
     ),
     "listUniverseExchanges": _get("/api/universes/exchanges", 200),
     "getUniverseRefreshResult": _get("/api/universes/refresh/{refresh}/result", 404),
@@ -140,6 +148,22 @@ CASES: dict[str, Case] = {
         status=404,
     ),
     "getFactorTearsheetResult": _get("/api/factors/tearsheets/{tearsheet}/result", 404),
+    # ranking systems (REQ-LEAD-RANK-1)
+    "listRankingSystems": _get("/api/factors/rankings", 200),
+    "createRankingSystem": Case(
+        "POST", "/api/factors/rankings", {"name": "Mine too", "spec": RANKING}, status=201
+    ),
+    "getRankingSystem": _get("/api/factors/rankings/{ranking}", 404),
+    "updateRankingSystem": Case(
+        "PATCH", "/api/factors/rankings/{ranking}", {"name": "x"}, status=404
+    ),
+    "deleteRankingSystem": Case("DELETE", "/api/factors/rankings/{ranking}", status=404),
+    "getRankingScores": Case(
+        "POST",
+        "/api/factors/rankings/{ranking}/scores",
+        {"universe": ["UP.US"], "as_of": "2026-03-31"},
+        status=404,
+    ),
     # calendars
     "getCalendar": _get("/api/calendars", 404, scope="holdings", portfolio_id="{portfolio}"),
     "getNews": _get("/api/calendars/news", 404, scope="holdings", portfolio_id="{portfolio}"),
@@ -249,6 +273,9 @@ def alice_ids(client, people, settings) -> dict[str, str]:
         "/api/screener/screens", {"name": f"{SECRET} screen", "spec": {"universe_id": uid}}
     )["id"]
     ids["screen_job"] = done("/api/screener/jobs", {"screen_id": ids["screen"]})
+    ids["ranking"] = post("/api/factors/rankings", {"name": f"{SECRET} ranking", "spec": RANKING})[
+        "id"
+    ]
     on = client.put(
         f"/api/screener/screens/{ids['screen']}/alert", json={"cadence": "daily"}, headers=headers
     )

@@ -22,6 +22,7 @@ import { ChatSession } from './chat-session';
 import { type ChatMessage, type VersionInfo, versionOf } from './chat-state';
 import { COPY } from './copy';
 import type { EndingAction } from './ending-line';
+import { FollowUpChips } from './follow-up-chips';
 import type { FeedbackChoice, MessageAction, OtherModel } from './message-actions';
 import { MessageAnswer } from './message-answer';
 import { ReturnLines } from './return-lines';
@@ -82,7 +83,7 @@ export function messageActionEntry(message: HTMLElement): HTMLElement | null {
 @Component({
   selector: 'app-transcript',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, MessageAnswer, ReturnLines, StatusLine, UserMessage],
+  imports: [TranslatePipe, FollowUpChips, MessageAnswer, ReturnLines, StatusLine, UserMessage],
   host: { '(keydown)': 'onKey($event)' },
   template: `
     <div
@@ -166,6 +167,10 @@ export function messageActionEntry(message: HTMLElement): HTMLElement | null {
               (compute)="computeFigure($event)"
               (openLink)="openLink($event)"
             />
+            @if (m.key === followUpKey() && m.followUps?.length) {
+              <!-- Only under the newest finished answer. A tap fills the composer (CHAT-CONV-17). -->
+              <app-follow-up-chips [items]="m.followUps ?? []" (pick)="session.suggest($event)" />
+            }
           }
         </article>
         @if (m.id !== null && m.id === returnAfter()) {
@@ -306,6 +311,14 @@ export class Transcript {
   protected readonly latestUserKey = computed(
     () => [...this.messages()].reverse().find((m) => m.role === 'user')?.key ?? null,
   );
+  /** The newest answer, once it finished and nothing was sent after it: its chips show. */
+  protected readonly followUpKey = computed(() => {
+    if (this.running()) return null;
+    const last = this.messages().at(-1);
+    return last?.role === 'assistant' && !last.streaming && last.ending === 'answered'
+      ? last.key
+      : null;
+  });
   private readonly lastUser = computed(
     () => [...this.messages()].reverse().find((m) => m.role === 'user' && m.id !== null) ?? null,
   );
@@ -479,10 +492,10 @@ export class Transcript {
         this.announcer.announce(COPY['C-EDIT-3']);
         return;
       }
-      const drafts = m.parts
-        .flatMap((p) => (p.kind === 'tools' ? p.ids : []))
-        .flatMap((id) => this.state().tools[id]?.orderIds ?? [])
-        .filter((id) => this.state().orders[id]?.status === 'pending');
+      // The server lists the open drafts this answer replaces (pending or
+      // needing a recheck); it refuses a regenerate that leaves one out
+      // (CHAT-QUEUE-13).
+      const drafts = m.id === null ? [] : await this.openDrafts(m.id);
       if (drafts.length && this.confirm) {
         const ok = await this.confirm.confirm({
           title: COPY['C-ORD-11'](drafts.length),
@@ -495,8 +508,16 @@ export class Transcript {
       await this.session.regenerate(m, drafts, model);
     } else if (a === 'branch' && m.id !== null) {
       const id = await this.session.branchToNew(m.id);
-      if (id) void this.router?.navigate(['/assistant'], { queryParams: { c: id } });
+      if (id) void this.router?.navigate(['/assistant', id]);
     }
+  }
+
+  /** The open drafts after this message, as the server lists them. */
+  private async openDrafts(messageId: number): Promise<string[]> {
+    const impact = await this.session.branchImpact(messageId);
+    return (impact.pendingOrders ?? [])
+      .map((o: { draftId?: string; draft_id?: string }) => o.draftId ?? o.draft_id ?? '')
+      .filter(Boolean);
   }
 
   protected feedback(m: ChatMessage, f: FeedbackChoice): void {

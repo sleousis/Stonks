@@ -405,7 +405,12 @@ class ExecutionService:
             )
         rules = {o.client_id: [a for a in adjustments if a["ticker"] == o.ticker] for o in allowed}
         with self._ctx.state() as state:
-            window = submit_window(plan.as_of, self._ctx.settings.production.live.submit)
+            submit = self._ctx.settings.production.live.submit
+            as_of = plan.as_of
+
+            def window(order: Any) -> Any:
+                return submit_window(as_of, submit, order.ticker)
+
             written = write_tickets(
                 state,
                 allowed,
@@ -542,6 +547,9 @@ class ExecutionService:
                 lots = {}
                 for lot in opened:
                     lots.setdefault(lot.ticker, []).append(lot)
+                # shares of unknown cost (a holdings export) have no gain to show
+                unknown = {lot.ticker for lot in opened if not lot.cost_known}
+                lots = {t: held for t, held in lots.items() if t not in unknown}
         rates = None
         if body.short_term_rate is not None or body.long_term_rate is not None:
             rates = {"short": body.short_term_rate or 0.0, "long": body.long_term_rate or 0.0}

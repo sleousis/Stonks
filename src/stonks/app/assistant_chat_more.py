@@ -5,7 +5,7 @@ kept apart so each file reads in one sitting."""
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,6 +16,9 @@ from stonks.accounts.timezones import user_zone_name
 from stonks.app.assistant_views import (
     AttachmentView,
     ChatError,
+    MemoryCreate,
+    MemoryUpdate,
+    MemoryView,
     MentionPage,
     MentionView,
     PrefsUpdate,
@@ -30,8 +33,10 @@ from stonks.app.assistant_views import (
     ToolRefView,
 )
 from stonks.assistant import skills as skills_mod
+from stonks.assistant import turn_context as turn_context_mod
 from stonks.assistant.attachments import Attachment, AttachmentError, AttachmentStore
 from stonks.assistant.events import ChatEvent
+from stonks.assistant.follow_ups import build_follow_ups
 from stonks.assistant.markup import plain_label
 from stonks.assistant.skills import Skill, SkillError, SkillStore
 from stonks.auth.policy import Permission, require
@@ -39,6 +44,20 @@ from stonks.auth.principal import Principal
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.app.assistant_chat")
+
+#: A person keeps at most this many memories.
+MAX_MEMORIES = 50
+
+
+def _memory_view(row: Any) -> MemoryView:
+    return MemoryView(
+        id=row.id,
+        text=row.text,
+        source_conversation_id=row.source_conversation_id,
+        created_at=datetime.fromisoformat(row.created_at),
+        updated_at=datetime.fromisoformat(row.updated_at),
+    )
+
 
 TITLE_PROMPT = (
     "Give this chat a title of at most six plain words, no quotes, no punctuation at the end. "
@@ -127,6 +146,28 @@ class ChatExtrasMixin:
         # The host is AssistantChatService: its attributes, typed loosely here.
         def __getattr__(self, name: str) -> Any: ...
 
+    # ---- follow-up chips (CHAT-CONV-17) --------------------------------------------------
+
+    def _follow_ups(self, conversation_id: str, state: Any) -> list[dict[str, str]]:
+        """The chips under a finished answer, from the tools it called. Any chip
+        shown earlier in this chat is left out. A failure here never harms the
+        answer: it just has no chips."""
+        try:
+            shown = [
+                str(c.get("text", ""))
+                for m in self.store.all_messages(conversation_id)
+                for c in (m.meta.get("followUps") or [])
+                if isinstance(c, dict)
+            ]
+            # every tool the answer called, in order, even one that failed:
+            # the answer still speaks about that subject
+            tools = [str(t.get("tool", "")) for t in state.trace]
+            tools += [str(p.get("tool", "")) for p in state.tool_payloads]
+            return [c.as_dict() for c in build_follow_ups(tools=tools, shown=shown)]
+        except Exception as exc:
+            _log.warning("assistant.follow_ups_failed", error=type(exc).__name__)
+            return []
+
     # ---- skills -------------------------------------------------------------------------
 
     @property
@@ -214,7 +255,9 @@ class ChatExtrasMixin:
                 conv.tool_categories, order_tools=gate.order_tools
             )
             research_only = conv.research_only or conv.mode == "research"
-        research_only = research_only or gate.research_only
+        # a viewer's turn offers reads only (CHAT-SAFE-8)
+        viewer = principal.role.value == "viewer"
+        research_only = research_only or gate.research_only or viewer
         bridge = self._bridge(principal)
         try:
             import anyio
@@ -479,19 +522,30 @@ class ChatExtrasMixin:
         self,
         owner_id: str,
         skill_id: str | None,
+        *,
+        portfolio_id: str | None = None,
+        memory: bool = True,
     ) -> tuple[str, str, Skill | None]:
-        """The system prompt's per-chat and per-turn parts: the person's
-        instructions and the chat's skill (each marked as the person's
-        words), then apart the date, time, time zone and market state. The per-turn part
-        goes after everything stable, so two turns share the prompt prefix
-        (CHAT-PERF-13, CHAT-MEM-9)."""
+        """The system prompt's per-chat and per-turn parts. The per-chat
+        part: the pinned portfolio (CHAT-MEM-10), saved memories as
+        untrusted data (CHAT-MEM-12), then the person's instructions and the
+        chat's skill, each marked as the person's words (CHAT-MEM-11). The
+        per-turn part, apart: date, zone and market sessions (CHAT-MEM-9).
+        It goes after everything stable, so two turns share the prompt
+        prefix (CHAT-PERF-13)."""
         prefs = self._prefs_view(owner_id)
+        cfg = self._ctx.settings.assistant
         zone = prefs.time_zone
-        try:
-            now = datetime.now(ZoneInfo(zone))
-        except (ZoneInfoNotFoundError, ValueError):
-            now = datetime.now(UTC)
-        lines: list[str] = []
+        portfolio = self._pinned_portfolio(owner_id, portfolio_id) if portfolio_id else None
+        memories = [m.text for m in self.store.memories(owner_id)] if memory else []
+        now = datetime.now(UTC)
+        tail_lines = [turn_context_mod.build(now=now, time_zone=zone, exchanges=())]
+        tail_lines.extend(self.market_lines(owner_id, now, zone, cfg.context_exchanges))
+        stable = turn_context_mod.build(
+            now=now, time_zone=zone, exchanges=(), portfolio=portfolio, memories=memories
+        )
+        _, _, rest = stable.partition("\n")
+        lines: list[str] = [rest] if rest else []
         if prefs.instructions.strip():
             body = prefs.instructions.replace("</instructions", "&lt;/instructions")
             lines.append(f'<instructions trust="user">\n{body}\n</instructions>')
@@ -504,21 +558,25 @@ class ChatExtrasMixin:
             lines.append(index)
         if skill is not None:
             lines.append(skills_mod.prompt_block(skill))
-        # the date, time and market state change every turn, so they go last
-        tail = [f"Today is {now:%A %Y-%m-%d}, {now:%H:%M} in {zone}."]
-        tail.extend(self.market_lines(owner_id, now, zone))
-        return "\n".join(lines), "\n".join(tail), skill
+        return "\n".join(lines), "\n".join(tail_lines), skill
 
     #: At most this many markets in the turn context.
-    MAX_MARKETS = 3
+    MAX_MARKETS = 5
 
-    def market_lines(self, owner_id: str, now: datetime, zone: str) -> list[str]:
+    def market_lines(
+        self, owner_id: str, now: datetime, zone: str, exchanges: Sequence[str] = ()
+    ) -> list[str]:
         """The market's state today by its calendar, one line per market
         (CHAT-MEM-9, CHAT-MKT-6, CHAT-MKT-8): the live books' submit
-        calendar, then the markets of the person's open suggestions. A
-        calendar that fails is left out, never the turn."""
+        calendar, the markets of the person's open suggestions, then the
+        exchanges named in ``[assistant] context_exchanges``. A calendar that
+        fails is left out, never the turn."""
         from stonks.production import trading_moments as moments
-        from stonks.scheduling.calendar import UnknownCalendarError, get_calendar
+        from stonks.scheduling.calendar import (
+            UnknownCalendarError,
+            calendar_for_exchange,
+            get_calendar,
+        )
 
         calendars: dict[str, Any] = {}
         try:
@@ -536,6 +594,12 @@ class ChatExtrasMixin:
             cal = moments.ticker_calendar(str(r["ticker"]))
             if cal is not None:
                 calendars.setdefault(cal.name, cal)
+        for code in exchanges:
+            try:
+                cal = calendar_for_exchange(code)
+            except UnknownCalendarError:
+                continue
+            calendars.setdefault(cal.name, cal)
         lines: list[str] = []
         for cal in list(calendars.values())[: self.MAX_MARKETS]:
             try:
@@ -548,6 +612,75 @@ class ChatExtrasMixin:
                 " never from the weekday alone."
             )
         return lines
+
+    def instructions_version(self, owner_id: str) -> int | None:
+        """The version of the instructions a turn runs with; None when empty."""
+        prefs = self._prefs_view(owner_id)
+        return prefs.instructions_version if prefs.instructions.strip() else None
+
+    def _pinned_portfolio(
+        self, owner_id: str, portfolio_id: str
+    ) -> tuple[str, str, str | None] | None:
+        """Name, base currency and tax region of the chat's portfolio, when it
+        is the person's own; None otherwise or when the read fails."""
+        try:
+            with self._ctx.state() as state:
+                rows = state.sql(
+                    "SELECT p.name, p.base_currency, t.jurisdiction FROM portfolios p"
+                    " LEFT JOIN portfolio_tax_settings t ON t.portfolio_id = p.id"
+                    " WHERE p.id = ? AND p.owner_id = ?",
+                    [portfolio_id, owner_id],
+                )
+        except Exception as exc:  # the context never stops a turn
+            _log.warning("assistant.pinned_portfolio_failed", error=type(exc).__name__)
+            return None
+        if not rows:
+            return None
+        r = rows[0]
+        return str(r["name"]), str(r["base_currency"] or "USD"), r["jurisdiction"] or "us"
+
+    # ---- memories (CHAT-MEM-12) ------------------------------------------------------------
+
+    def memories(self, principal: Principal) -> list[MemoryView]:
+        require(principal, Permission.READ)
+        return [_memory_view(m) for m in self.store.memories(principal.user_id)]
+
+    def save_memory(self, principal: Principal, body: MemoryCreate) -> MemoryView:
+        """Keep a note only because the person asked: the /remember command
+        or the settings sheet. The model has no tool that writes here."""
+        require(principal, Permission.READ)
+        if len(self.store.memories(principal.user_id)) >= MAX_MEMORIES:
+            raise ChatError(
+                f"You can keep up to {MAX_MEMORIES} memories. Delete one first.",
+                code="quota",
+                status=409,
+            )
+        cid = body.conversation_id
+        if cid is not None and self._owned(principal, cid).temporary:
+            # a temporary chat is never used for memory (CHAT-PRIV-9)
+            raise ChatError(
+                "A temporary chat is not kept, so nothing from it is saved to memory.",
+                code="temporary",
+                status=409,
+            )
+        row = self.store.add_memory(principal.user_id, body.text, conversation_id=cid)
+        if cid is not None:
+            self.events.append(
+                cid, ChatEvent("notice", {"kind": "memory_saved", "data": {"id": row.id}})
+            )
+        return _memory_view(row)
+
+    def update_memory(self, principal: Principal, memory_id: str, body: MemoryUpdate) -> MemoryView:
+        require(principal, Permission.READ)
+        row = self.store.update_memory(principal.user_id, memory_id, body.text)
+        if row is None:
+            raise ChatError("No such memory.", code="not_found", status=404)
+        return _memory_view(row)
+
+    def delete_memory(self, principal: Principal, memory_id: str) -> None:
+        require(principal, Permission.READ)
+        if not self.store.delete_memory(principal.user_id, memory_id):
+            raise ChatError("No such memory.", code="not_found", status=404)
 
     def skill_loader(self, owner_id: str) -> Callable[[str], str | None]:
         """``load_skill`` for one person's turn: a body by name, built-in or

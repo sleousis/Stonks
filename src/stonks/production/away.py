@@ -104,7 +104,7 @@ def _tickets(state: SqliteState, start: date, end: date) -> list[AwayItem]:
                     f"{r['side'].capitalize()} {r['quantity']:g} {r['ticker']} in"
                     f" {r['portfolio_id']}, until {r['expires_at']}"
                 ),
-                link="/tickets",
+                link="/orders/approvals",
             )
         )
     return out

@@ -259,7 +259,12 @@ export function fakeSession(initial: Partial<ChatState> = {}) {
     interrupts: computed(() => state().interrupts),
     pendingInterrupt: computed(() => state().interrupts[0] ?? null),
     status: computed(() => state().status),
-    returned: signal<{ text: string; attachmentIds: string[]; quote?: boolean } | null>(null),
+    returned: signal<{
+      text: string;
+      attachmentIds: string[];
+      quote?: boolean;
+      suggestion?: boolean;
+    } | null>(null),
     hasMore: signal(false),
     loadingOlder: signal(false),
     olderError: signal<string | null>(null),
@@ -268,6 +273,7 @@ export function fakeSession(initial: Partial<ChatState> = {}) {
     connection: signal<'open'>('open'),
     created: signal<string | null>(null),
     title: signal<string | null>(null),
+    source: signal<{ conversationId: string; messageId: number | null } | null>(null),
     lastStopFrom: signal<'composer' | 'elsewhere' | null>(null),
     lastStopKey: signal<string | null>(null),
     stopping: signal(false),
@@ -317,6 +323,7 @@ export function fakeSession(initial: Partial<ChatState> = {}) {
     feedback: vi.fn(async () => undefined),
     open: vi.fn(async () => undefined),
     quote: vi.fn(),
+    suggest: vi.fn(),
     dispose: vi.fn(),
     // ---- keys (composer)
     mode: computed(() => {
@@ -328,6 +335,7 @@ export function fakeSession(initial: Partial<ChatState> = {}) {
       return true;
     }),
     newChatMode: vi.fn(),
+    newChatTemporary: vi.fn(),
     sendNow: vi.fn(async () => undefined),
     btw: vi.fn(
       async () =>

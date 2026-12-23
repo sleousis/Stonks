@@ -25,6 +25,8 @@ from tests.integration.app.conftest import FakeDataSource
 
 WAIT = 30.0
 
+pytestmark = pytest.mark.usefixtures("no_trading_due")
+
 
 def _request(**extra) -> DrainRequest:
     return DrainRequest(origin="deploy", reason="test", deadline_s=600, expiry_s=600, **extra)
@@ -512,6 +514,27 @@ def test_approved_tickets_in_their_submit_window_refuse_the_drain(settings, seed
             svc.drain.start(_request(), actor="test")
         [blocker] = [b for b in svc.drain.blockers() if b.kind == "submit_window"]
         assert blocker.hard
+    finally:
+        svc.shutdown()
+
+
+def test_a_trading_job_due_soon_refuses_the_drain(settings, seeded, monkeypatch):
+    """REQ-OPS-CD-50: from ``trading_lead_minutes`` before the job on."""
+    from datetime import UTC, datetime, timedelta
+
+    from stonks.app.schedule import ScheduleService
+
+    lead = timedelta(minutes=settings.deploy.trading_lead_minutes)
+    due = datetime.now(UTC) + lead + timedelta(minutes=5)
+    monkeypatch.setattr(ScheduleService, "next_trading_fire", lambda self, now=None: ("tick", due))
+    svc = _fresh(settings, FakeDataSource())
+    try:
+        assert not svc.drain.blockers()
+        due -= timedelta(minutes=10)
+        [blocker] = svc.drain.blockers()
+        assert blocker.kind == "trading_due" and blocker.hard
+        with pytest.raises(DrainRefused, match="is due at"):
+            svc.drain.start(_request(), actor="test")
     finally:
         svc.shutdown()
 

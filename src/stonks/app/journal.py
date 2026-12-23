@@ -5,7 +5,8 @@ scopes it to the caller and converts money to the portfolio's base currency.
 Reads take a portfolio the caller already resolved (``PortfolioService.resolve``
 in the API, which makes another user's portfolio a 404). A trade id is the
 id of the fill that opened it, or ``ACTIVITY_ID_BASE`` plus the id of the
-synced or imported activity that opened it (REQ-BOOKS-JRN-23). A trade of
+synced or imported activity that opened it (REQ-BOOKS-JRN-23), or from
+``HOLDING_ID_BASE`` on for shares only a holdings export explains. A trade of
 another portfolio reads as missing. A review whose trade is gone (an import
 undo) is orphaned: kept, listed by :meth:`JournalService.orphaned_reviews`
 and never shown on another trade (REQ-BOOKS-JRN-24). Playbooks belong to
@@ -33,8 +34,10 @@ from stonks.app.strategy_names import strategy_title
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
-from stonks.core.options import is_option_id, parse_contract_id
+from stonks.connections.outside_trades import HOLDING_ID_BASE
+from stonks.core.options import is_option_id
 from stonks.fx import day_range, stale_rate_day
+from stonks.fx.units import money_units
 from stonks.journal.analytics import (
     MISTAKE_DAYS,
     CalendarBucket,
@@ -80,6 +83,7 @@ from stonks.journal.trips import (
     Ledger,
     Source,
     build_trades,
+    openings_in_trade_currency,
 )
 
 if TYPE_CHECKING:
@@ -865,6 +869,7 @@ class JournalService:
             entries = {t.trade_id for t in build_trades(ledger, bars=None, now=self._clock())}
             if trade_id not in entries:
                 raise NotFoundError(f"trade {trade_id} not found")
+            _refuse_export_opening(trade_id)
             if len(list_review_images(state, portfolio_id, trade_id)) >= MAX_IMAGES:
                 raise ConflictError(f"a trade review holds at most {MAX_IMAGES} images")
             try:
@@ -1075,6 +1080,7 @@ class JournalService:
             ]
             if not legs:
                 raise NotFoundError(f"trade {trade_id} not found")
+            _refuse_export_opening(trade_id)
             if request.playbook_id is not None:
                 owner = self._portfolio_owner(state, portfolio_id)
                 playbook = get_playbook(state, request.playbook_id)
@@ -1300,7 +1306,9 @@ class JournalService:
             segments = return_segments(state, portfolio_id)
         tickers = sorted({f.ticker for f in ledger.fills})
         start = min((f.filled_at for f in ledger.fills), default=now)
-        bars, currencies, fx, marks = self._market(tickers, start, now, base)
+        reported = {f.currency for f in ledger.fills if f.currency}
+        bars, currencies, fx, marks = self._market(tickers, start, now, base, reported)
+        ledger = openings_in_trade_currency(ledger, fx)
         foreign = _foreign_priced(ledger, currencies)
         if bars is not None and foreign:
             bars = pd.DataFrame(bars[~bars["ticker"].isin(sorted(foreign))])
@@ -1341,10 +1349,16 @@ class JournalService:
         )
 
     def _market(
-        self, tickers: Sequence[str], start: datetime, now: datetime, base: str
+        self,
+        tickers: Sequence[str],
+        start: datetime,
+        now: datetime,
+        base: str,
+        reported: Iterable[str] = (),
     ) -> tuple[pd.DataFrame | None, dict[str, str], FxRates | None, dict[str, tuple[float, date]]]:
-        """Daily bars from the first entry day, instrument currencies, FX and
-        the latest quote mark (per share, with its day) of each option."""
+        """Daily bars from the first entry day, instrument currencies, FX
+        (also for the ``reported`` currencies of outside trades) and the
+        latest quote mark (per share, with its day) of each option."""
         from stonks.core.interval import Interval
         from stonks.fx import load_fx_rates
 
@@ -1354,25 +1368,19 @@ class JournalService:
         hi = datetime.combine(now.date(), time.max)
         frames: list[pd.DataFrame] = []
         fx: FxRates | None = None
-        options = {t: parse_contract_id(t) for t in tickers if is_option_id(t)}
-        wanted = {*tickers, *(c.underlying for c in options.values())} - set(options)
+        options = {t for t in tickers if is_option_id(t)}
         with self._context.lake() as lake:
+            # fills are in the major unit (pounds), so are the bars they meet
+            units = money_units(lake, tickers)
             for ticker in (t for t in tickers if t not in options):
                 df = lake.get_bars(ticker, Interval.DAY_1, lo, hi)
                 if not df.empty:
-                    frames.append(df.assign(ticker=ticker))
-            cur = lake.sql(
-                "SELECT id, currency FROM instruments WHERE id = ANY(?) AND currency IS NOT NULL",
-                [sorted(wanted)],
-            )
-            currencies = {
-                str(i): str(c).upper() for i, c in zip(cur["id"], cur["currency"], strict=True)
-            }
-            for cid, contract in options.items():
-                currencies[cid] = currencies.get(contract.underlying, contract.currency)
+                    frames.append(units.bars_in_major(df, ticker=ticker).assign(ticker=ticker))
+            currencies = dict(units.currencies)
             marks = option_marks(lake, sorted(options)) if options else {}
-            if any(c != base for c in currencies.values()):
-                fx = load_fx_rates(lake, {*currencies.values(), base})
+            needed = {*currencies.values(), *reported, base}
+            if needed != {base}:
+                fx = load_fx_rates(lake, needed)
         bars = pd.concat(frames, ignore_index=True) if frames else None
         return bars, currencies, fx, marks
 
@@ -1520,6 +1528,16 @@ def _sorted_by(trades: Sequence[JournalTrade], sort: str, direction: str) -> lis
 def _in_base(t: JournalTrade, pnl_base: float) -> JournalTrade:
     """``t`` with its P&L in the base currency, for group results."""
     return replace(t, pnl=pnl_base)
+
+
+def _refuse_export_opening(trade_id: int) -> None:
+    """A review belongs to the row that opened its trade. Shares only a
+    holdings export explains have none until their buys are imported."""
+    if trade_id >= HOLDING_ID_BASE:
+        raise ConflictError(
+            "a review needs the trade that bought these shares: they came from a holdings"
+            " export, so import that trade first"
+        )
 
 
 def _foreign_priced(ledger: Ledger, currencies: dict[str, str]) -> set[str]:

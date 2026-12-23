@@ -177,8 +177,17 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
         "universe import-index sp500 history.csv",
         [("POST", "/api/universes/index-history", {"index_id": "sp500", "format": "csv"})],
     ),
+    (
+        "universe delete-index-day sp500 2026-01-05 --reason wrong",
+        [("DELETE", "/api/universes/index-history/sp500/2026-01-05?reason=wrong", None)],
+    ),
     ("screener save cheap --spec {}", [("POST", "/api/screener/screens", {"name": "cheap"})]),
     ("screener delete scr_1", [("DELETE", "/api/screener/screens/scr_1", None)]),
+    (
+        'factors ranking save top --spec {"root":{"children":[{"factor":"$close"}]}}',
+        [("POST", "/api/factors/rankings", {"name": "top"})],
+    ),
+    ("factors ranking delete rks_1", [("DELETE", "/api/factors/rankings/rks_1", None)]),
     (
         "screener universe cheap --screen scr_1 --mode snapshot",
         [("POST", "/api/screener/universes", {"screen_id": "scr_1", "refresh": True})],
@@ -249,6 +258,7 @@ def answers(app, tmp_path) -> FakeApp:
         "/api/universes/mine": _UNIVERSE,
         "/api/universes/index-history": {"constituents": 1, "changes": 0},
         "/api/screener/screens": {"id": "scr_1", "name": "cheap"},
+        "/api/factors/rankings": {"id": "rks_1", "name": "top", "factor_count": 1},
         "/api/screener/universes": {"universe": _UNIVERSE, "warnings": [], "refresh_job": _JOB},
         "/api/price-alerts/evaluate": alerts,
         "/api/orders/manual": _ORDER,
@@ -338,10 +348,13 @@ def test_pinned_lab_params_go_along(app):
 #: Read the lake, or only print. While the app holds it they end with one
 #: sentence and exit code 3: the console and the API show the same thing.
 READS = {
-    "audit filed-facts", "calendars earnings-check", "calendars news", "calendars show",
+    "audit filed-facts", "audit filing-review draw", "audit filing-review score", "audit sample-check", "calendars earnings-check", "calendars news", "calendars show",
     "data quarantine list",
     "db info", "factors bench", "factors check", "factors dataset", "factors list",
-    "factors ranktest", "factors show", "factors tearsheet", "factors values", "ingest exchanges", "lab ic",
+    "factors rank-gap", "factors ranking list", "factors ranking scores", "factors ranking show",
+    "factors ranktest", "factors ranktest-verify", "factors show", "factors tearsheet",
+    "factors values", "ingest exchanges",
+    "lab ic",
     "lab importance", "lab objectives", "lab tuners", "live preview", "options backtest",
     "options chain", "options covered-calls", "options strategies", "options stress",
     "options surface", "orders list", "orders preview", "plan preview", "pnl",
@@ -355,7 +368,7 @@ READS = {
 STATE_ONLY_GROUPS = {
     "algos", "halts", "imports", "journal", "live", "price-alerts", "reconcile", "registry",
     "screener", "settings", "starter", "tca", "tax", "telegram", "tickets", "users", "cash-flows",
-    "golive", "assistant", "backup", "schedule", "ingest backfill", "security",
+    "golive", "assistant", "backup", "schedule", "ingest backfill", "security", "record",
 }  # fmt: skip
 #: The lake work of these is the running app's own, so there is nothing to
 #: send: it migrates at start and fills the benchmarks after every run.

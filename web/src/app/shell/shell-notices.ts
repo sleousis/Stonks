@@ -7,6 +7,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { RELOAD_PAGE } from '../core/pwa/app-update.service';
 import { ConnectivityService } from '../core/pwa/connectivity.service';
 import { OutagesService } from '../core/status/outages.service';
+import { PressService } from '../core/status/press.service';
 import { UpdateBannerService } from '../core/status/update-banner.service';
 
 /** What each outage means for the person reading, by component key. */
@@ -45,7 +46,8 @@ export function outageText(o: Pick<OutageView, 'key' | 'message' | 'since'>): st
  * - A part behind Stonks is down, and since when (REQ-UX-RESIL-8). The rest
  *   of the console works, so this is one quiet line.
  *
- * Offline, the page says it and these lines rest.
+ * Offline, the page says it and these lines rest. A line comes and goes only
+ * between presses, so it never moves a button someone is pressing.
  */
 @Component({
   selector: 'app-shell-notices',
@@ -53,11 +55,11 @@ export function outageText(o: Pick<OutageView, 'key' | 'message' | 'since'>): st
   imports: [TranslatePipe],
   template: `
     <div role="status">
-      @if (lost(); as l) {
+      @if (shown().lost; as l) {
         <p class="notice lost" data-notice="lost">
           <strong>{{ l.title }}</strong> {{ l.text }}
         </p>
-      } @else if (stale()) {
+      } @else if (shown().stale) {
         <p class="notice lost" data-notice="stale">
           <span>{{
             'Stonks answers again. This page was kept because you are typing, so its figures may be old.'
@@ -67,14 +69,14 @@ export function outageText(o: Pick<OutageView, 'key' | 'message' | 'since'>): st
             {{ 'Reload the page' | t }}
           </button>
         </p>
-      } @else if (connectivity.online() && update.banner()) {
+      } @else if (shown().update) {
         <p class="notice" data-notice="update">
           <strong>{{ 'Stonks is updating.' | t }}</strong>
           {{ 'It goes away for about a minute and comes back on its own. Your work is kept.' | t }}
         </p>
-      } @else if (connectivity.online() && outages.outages().length) {
+      } @else if (shown().outages.length) {
         <div class="notice" data-notice="outage">
-          @for (o of outages.outages(); track o.key) {
+          @for (o of shown().outages; track o.key) {
             <p>{{ text(o) }}</p>
           }
         </div>
@@ -115,15 +117,15 @@ export function outageText(o: Pick<OutageView, 'key' | 'message' | 'since'>): st
   `,
 })
 export class ShellNotices {
-  protected readonly connectivity = inject(ConnectivityService);
-  protected readonly outages = inject(OutagesService);
-  protected readonly update = inject(UpdateBannerService);
+  private readonly connectivity = inject(ConnectivityService);
+  private readonly outages = inject(OutagesService);
+  private readonly update = inject(UpdateBannerService);
   protected readonly reload = inject(RELOAD_PAGE);
   /** Stonks came back while someone was typing: the page was not read again. */
   readonly stale = input(false);
   protected readonly text = outageText;
 
-  protected readonly lost = computed(() => {
+  private readonly lost = computed(() => {
     const api = this.connectivity.api();
     if (api === 'ok' || !this.connectivity.online()) return null;
     const at = this.connectivity.lostAt();
@@ -142,4 +144,11 @@ export class ShellNotices {
       ),
     };
   });
+
+  protected readonly shown = inject(PressService).hold(() => ({
+    lost: this.lost(),
+    stale: this.stale(),
+    update: this.connectivity.online() && this.update.banner() !== null,
+    outages: this.connectivity.online() ? this.outages.outages() : [],
+  }));
 }

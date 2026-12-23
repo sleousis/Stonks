@@ -94,6 +94,8 @@ BROKER_JOBS = (
     "live_submit",
     "live_submit_recheck",
     "live_submit_last_check",
+    "live_submit_europe",
+    "live_submit_europe_last_check",
     "live_stops",
     "stop_watch",
     "live_gate_days",

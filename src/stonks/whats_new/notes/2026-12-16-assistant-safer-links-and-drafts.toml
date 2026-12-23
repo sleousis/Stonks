@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "Safer links and suggestions in the assistant"
+el = "Πιο ασφαλείς σύνδεσμοι και προτάσεις στον βοηθό"
+
+[body]
+en = "A link to another website asks once before it opens. The assistant no longer suggests an order for a paused portfolio and tells you why. If you sign out, a running answer stops."
+el = "Ένας σύνδεσμος προς άλλον ιστότοπο ρωτά μία φορά πριν ανοίξει. Ο βοηθός δεν προτείνει πια εντολή για χαρτοφυλάκιο σε παύση και σας λέει γιατί. Αν αποσυνδεθείτε, μια απάντηση σε εξέλιξη σταματά."

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 import { provideFakeChart } from '../../../../testing/fake-chart';
 import { ConfirmService } from '../../../core/confirm/confirm.service';
@@ -170,6 +170,49 @@ describe('Transcript', () => {
     );
   });
 
+  it('CHAT-QUEUE-13: regenerate asks before withdrawing the open drafts the server lists, then sends their ids', async () => {
+    const { f, session, confirm } = setup();
+    session.branchImpact.mockResolvedValue({
+      pendingOrders: [{ draftId: 'drf_1' }, { draftId: 'drf_2' }],
+      approvedOrders: [],
+      writes: [],
+    });
+    const answer = session.messages()[1];
+    await (
+      f.componentInstance as unknown as { action: (m: unknown, a: string) => Promise<void> }
+    ).action(answer, 'regenerate');
+    expect(session.branchImpact).toHaveBeenCalledWith(2);
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmLabel: COPY['C-ORD-11-confirm'] }),
+    );
+    expect(session.regenerate).toHaveBeenCalledWith(answer, ['drf_1', 'drf_2'], undefined);
+  });
+
+  it('CHAT-QUEUE-13: keeping the drafted order does not regenerate', async () => {
+    const { f, session, confirm } = setup();
+    confirm.mockResolvedValueOnce(false);
+    session.branchImpact.mockResolvedValue({
+      pendingOrders: [{ draftId: 'drf_1' }],
+      approvedOrders: [],
+      writes: [],
+    });
+    await (
+      f.componentInstance as unknown as { action: (m: unknown, a: string) => Promise<void> }
+    ).action(session.messages()[1], 'regenerate');
+    expect(session.regenerate).not.toHaveBeenCalled();
+  });
+
+  it('CHAT-QUEUE-10: Branch in new chat opens the copy', async () => {
+    const { f, session } = setup();
+    const router = TestBed.inject(Router);
+    const go = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    await (
+      f.componentInstance as unknown as { action: (m: unknown, a: string) => Promise<void> }
+    ).action(session.messages()[1], 'branch');
+    expect(session.branchToNew).toHaveBeenCalledWith(2);
+    expect(go).toHaveBeenCalledWith(['/assistant', 'cnv_2']);
+  });
+
   it('CHAT-A11Y-23: switching versions announces "Version i of n"', async () => {
     const { f, session, said } = setup();
     session.state.update((s) => ({
@@ -281,6 +324,36 @@ describe('Transcript', () => {
     expect(
       el.querySelector('app-message-answer [data-version-of]')?.getAttribute('aria-label'),
     ).toBe('Version 2 of 2');
+  });
+
+  it('CHAT-CONV-17: follow-up chips sit under the newest finished answer and fill the composer', () => {
+    const { f, el, session } = setup();
+    const items = [
+      { kind: 'check' as const, text: 'Show the data behind this.' },
+      { kind: 'topic' as const, text: 'Explain this in simpler words.' },
+    ];
+    session.state.update((s) => ({
+      ...s,
+      messages: s.messages.map((m) =>
+        m.id === 2 ? { ...m, ending: 'answered' as const, followUps: items } : m,
+      ),
+    }));
+    f.detectChanges();
+    const chips = el.querySelectorAll<HTMLButtonElement>('app-follow-up-chips .chip');
+    expect(chips).toHaveLength(2);
+    chips[0].click();
+    expect(session.suggest).toHaveBeenCalledWith('Show the data behind this.');
+    expect(session.send).not.toHaveBeenCalled();
+    // Once you send again, the chips of the earlier answer go away.
+    session.state.update((s) => ({
+      ...s,
+      messages: [
+        ...s.messages,
+        newMessage({ key: 'c:3', role: 'user', id: 3, text: 'next', createdAt: AT }),
+      ],
+    }));
+    f.detectChanges();
+    expect(el.querySelector('app-follow-up-chips')).toBeNull();
   });
 
   it('CHAT-A11Y-4: closing an edit hands focus back to the composer', () => {
