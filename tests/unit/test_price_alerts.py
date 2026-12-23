@@ -208,9 +208,9 @@ def test_an_owner_hears_that_an_alert_waits_for_a_price(state, lake):
         as_of = date(2026, 3, 1) + timedelta(days=day)
         out = run_price_alerts(state, lake, as_of=as_of, publish=router.publish, now=NOW)
         assert out.stale == 1 and out.fired == 0
-    feed = state.sql("SELECT user_id, title, body FROM alerts")
+    feed = state.sql("SELECT user_id, title, message FROM alerts")
     assert [(r["user_id"], r["title"]) for r in feed] == [(alice, "No recent price for OLD.US")]
-    assert "OLD.US cannot fire until a new price arrives" in feed[0]["body"]
+    assert "OLD.US cannot fire until a new price arrives" in feed[0]["message"]
 
 
 def test_a_stale_notice_names_a_few_tickers_and_counts_the_rest():

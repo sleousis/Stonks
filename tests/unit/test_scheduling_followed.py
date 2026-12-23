@@ -36,7 +36,9 @@ def settings(tmp_path) -> Settings:
 
 def _user(state: SqliteState, name: str) -> str:
     return (
-        UserRepository(state).create(f"{name}@example.com", name, Role.TRADER, password_hash="x").id
+        UserRepository(state)
+        .create(display_name=name, role=Role.TRADER, actor="t", email=f"{name}@example.com")
+        .id
     )
 
 

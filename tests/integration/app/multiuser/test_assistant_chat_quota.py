@@ -81,7 +81,8 @@ def test_a_new_version_of_an_answer_counts_too(app, client, people, model, allow
     detail = client.get(f"{API}/{cid}", headers=alice["headers"]).json()
     answer = detail["messages"][-1]["id"]
     regenerate = f"/api/assistant/messages/{answer}/regenerate"
-    again = client.post(regenerate, json={}, headers=alice["headers"])
+    version = {"clientMessageId": "c-00000003"}
+    again = client.post(regenerate, json=version, headers=alice["headers"])
     assert again.status_code == 202, again.text
     _wait(app, again.json()["turn"]["id"])
     retry = {"clientMessageId": "c-00000002"}
@@ -89,7 +90,7 @@ def test_a_new_version_of_an_answer_counts_too(app, client, people, model, allow
     assert retried.status_code == 202, retried.text
     _wait(app, retried.json()["turn"]["id"])
     assert _used(app, alice["id"]) == 3
-    _refused(client.post(regenerate, json={}, headers=alice["headers"]))
+    _refused(client.post(regenerate, json=version, headers=alice["headers"]))
     for step in ("retry", "refresh", "continue", "keep-going"):
         path = f"/api/assistant/turns/{tid}/{step}"
         _refused(

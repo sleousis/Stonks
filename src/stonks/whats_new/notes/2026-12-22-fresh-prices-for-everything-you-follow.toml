@@ -1,5 +1,5 @@
 kind = "fixed"
-link = "/notifications/price-alerts"
+link = "/notifications"
 
 [title]
 en = "Fresh prices for everything you follow"
