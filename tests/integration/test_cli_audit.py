@@ -181,6 +181,7 @@ def test_audit_filed_facts_compares_with_the_sec_data_set(tmp_path, monkeypatch)
     assert "sample: 1 active and 0 delisted (50 delisted short)" in sampled.output
     assert "EarningsPerShareDiluted" not in sampled.output
 
+
 def test_audit_sample_check_compares_a_sample_with_a_second_source(tmp_path, monkeypatch):
     """`stonks audit sample-check` (REQ-LEAD-HIST-13): statement values
     against the SEC's figures and prices against a second source, read
