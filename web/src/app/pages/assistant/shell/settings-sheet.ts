@@ -15,6 +15,7 @@ import { errorMessage } from '../../../core/http/api-error';
 import { ToastService } from '../../../core/notify/toast.service';
 import { saveFile } from '../../../shared/ui/export-button';
 import type { Prefs } from './models';
+import { MemoryList } from './memory-list';
 import { PanelSheet } from './panel-sheet';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { msg, t } from '../../../core/i18n/translate';
@@ -30,7 +31,7 @@ export const RETENTION_CHOICES: readonly { value: number | null; label: string }
 
 /**
  * Assistant settings (spec 9.10): custom instructions saved as a version
- * (CHAT-MEM-11), the single-key shortcuts switch (CHAT-KEY-3), notify when
+ * (CHAT-MEM-11), your saved memories (CHAT-MEM-12), the single-key shortcuts switch (CHAT-KEY-3), notify when
  * an answer is ready (off by default, CHAT-PHONE-10), how long chats are
  * kept (CHAT-PRIV-7) and Export all (CHAT-PRIV-8). A save another tab made
  * first comes back as 409 and the sheet loads it instead of overwriting.
@@ -38,7 +39,7 @@ export const RETENTION_CHOICES: readonly { value: number | null; label: string }
 @Component({
   selector: 'app-settings-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, PanelSheet],
+  imports: [TranslatePipe, PanelSheet, MemoryList],
   template: `
     <app-panel-sheet [open]="open()" [title]="'Assistant settings' | t" (dismiss)="dismiss.emit()">
       @if (prefs(); as p) {
@@ -70,6 +71,8 @@ export const RETENTION_CHOICES: readonly { value: number | null; label: string }
             {{ 'Save instructions' | t }}
           </button>
         </form>
+
+        <app-memory-list [open]="open()" />
 
         <ul class="rows">
           <li class="row">

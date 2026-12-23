@@ -6,7 +6,12 @@
   their first rows plus ``{"truncated": true, "total": n, "shown": k}``,
   long strings keep their start; the JSON stays valid (CHAT-MEM-4).
 - :func:`fit_history`: whole turns dropped oldest first until the prompt
-  fits 80% of the context window (CHAT-MEM-3).
+  fits 80% of the context window (CHAT-MEM-3). A newest turn that cannot
+  fit on its own raises :class:`ContextOverflow` instead (CHAT-MEM-2).
+- :func:`effective_context`: the window really loaded (CHAT-MEM-1).
+- :func:`summary_due`: past 70% of the budget, a summary starts (CHAT-MEM-6).
+- :func:`truncated_prompt`: the server read fewer tokens than were sent
+  (CHAT-MEM-8).
 """
 
 from __future__ import annotations
@@ -17,13 +22,59 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from stonks.assistant.model import ChatMessage, ToolSpec
+from stonks.assistant.model import ChatMessage, ModelError, ToolSpec
 
 CHARS_PER_TOKEN = 3.6
+#: An image costs about as much as a short page of text.
+IMAGE_TOKENS = 800
 LIST_ROWS = 20
 STRING_CHARS = 2000
 #: The prompt may use this share of the context; the rest is for the answer.
 PROMPT_SHARE = 0.8
+#: Past this share of the prompt budget, older turns are summarised.
+SUMMARY_SHARE = 0.7
+#: A reported prompt under this share of the estimate was cut by the server.
+TRUNCATED_SHARE = 0.5
+
+
+class ContextOverflow(ModelError):
+    """The newest message with the fixed prompt and the answer reserve does
+    not fit the loaded context, so the turn is refused, never sent."""
+
+    def __init__(self, needed: int, budget: int) -> None:
+        super().__init__(f"the prompt needs about {needed} tokens, the budget is {budget}")
+        self.needed = needed
+        self.budget = budget
+
+
+def effective_context(num_ctx: int, loaded: int | None) -> int:
+    """The context the model really has: the loaded window when the server
+    reports a smaller one than the setting asks for."""
+    if loaded is None or loaded <= 0:
+        return num_ctx
+    return min(num_ctx, loaded)
+
+
+def prompt_budget(context_tokens: int, reserve_tokens: int) -> int:
+    """Tokens the prompt may use: at most 80% of the context, and the
+    answer reserve always fits after it."""
+    return min(int(context_tokens * PROMPT_SHARE), context_tokens - reserve_tokens)
+
+
+def summary_due(prompt_tokens: int, context_tokens: int, reserve_tokens: int) -> bool:
+    """Whether the last prompt passed 70% of the budget."""
+    budget = prompt_budget(context_tokens, reserve_tokens)
+    return prompt_tokens > 0 and budget > 0 and prompt_tokens > budget * SUMMARY_SHARE
+
+
+def truncated_prompt(*, reported: int | None, estimated: int, context_tokens: int) -> bool:
+    """Whether the server cut the prompt: it read far fewer tokens than the
+    estimate, or it filled its whole window."""
+    if not reported:
+        return False
+    if reported >= context_tokens:
+        return True
+    return reported < estimated * TRUNCATED_SHARE
 
 
 def estimate_tokens(text: str, ratio: float = 1.0) -> int:
@@ -34,8 +85,7 @@ def message_tokens(message: ChatMessage, ratio: float = 1.0) -> int:
     calls = "".join(
         json.dumps({"n": c.name, "a": c.arguments}, default=str) for c in message.tool_calls
     )
-    # every image costs about as much as a short page of text
-    return estimate_tokens(message.content + calls, ratio) + 4 + 800 * len(message.images)
+    return estimate_tokens(message.content + calls, ratio) + 4 + IMAGE_TOKENS * len(message.images)
 
 
 def tools_tokens(tools: Sequence[ToolSpec], ratio: float = 1.0) -> int:
@@ -112,13 +162,16 @@ def fit_history(
     """The newest whole turns that fit; ``(messages, turns dropped)``.
 
     The prompt never passes 80% of the context, and the rest must hold the
-    answer reserve. The newest turn (the new message) always stays."""
-    budget = min(int(context_tokens * PROMPT_SHARE), context_tokens - reserve_tokens)
-    budget -= fixed_tokens
+    answer reserve. The newest turn (the new message) always stays, and
+    when it cannot fit with the fixed part, :class:`ContextOverflow`."""
+    total = prompt_budget(context_tokens, reserve_tokens)
+    budget = total - fixed_tokens
     kept: list[Sequence[ChatMessage]] = []
     used = 0
     for i, turn in enumerate(reversed(turns)):
         cost = sum(message_tokens(m, ratio) for m in turn)
+        if i == 0 and cost > budget:
+            raise ContextOverflow(fixed_tokens + cost, total)
         if i > 0 and used + cost > budget:
             break
         kept.append(turn)
