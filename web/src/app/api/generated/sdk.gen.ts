@@ -6314,6 +6314,36 @@ export const chooseLiveStops = <ThrowOnError extends boolean = false>(options: O
 });
 
 /**
+ * Get Portfolio Risk Limits
+ *
+ * One of your portfolios' own risk limits, next to the system and
+ * owner limits and what the book follows.
+ */
+export const getPortfolioRiskLimits = <ThrowOnError extends boolean = false>(options: Options<GetPortfolioRiskLimitsData, ThrowOnError>): RequestResult<GetPortfolioRiskLimitsResponses, GetPortfolioRiskLimitsErrors, ThrowOnError> => (options.client ?? client).get<GetPortfolioRiskLimitsResponses, GetPortfolioRiskLimitsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/portfolios/{portfolio_id}/risk-limits',
+    ...options
+});
+
+/**
+ * Set Portfolio Risk Limits
+ *
+ * Replace one of your portfolios' own risk limits (a partial risk
+ * policy, ``{}`` clears them). They only make the system and owner limits
+ * stricter: a looser value is listed in ``ignored``. Needs a ``reason``.
+ * A broker portfolio needs the trader role.
+ */
+export const setPortfolioRiskLimits = <ThrowOnError extends boolean = false>(options: Options<SetPortfolioRiskLimitsData, ThrowOnError>): RequestResult<SetPortfolioRiskLimitsResponses, SetPortfolioRiskLimitsErrors, ThrowOnError> => (options.client ?? client).put<SetPortfolioRiskLimitsResponses, SetPortfolioRiskLimitsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/portfolios/{portfolio_id}/risk-limits',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * List Shares
  *
  * The people who may read the order tickets of one of your portfolios.
@@ -6350,6 +6380,25 @@ export const unsharePortfolio = <ThrowOnError extends boolean = false>(options: 
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/portfolios/{portfolio_id}/shares/{share_id}',
     ...options
+});
+
+/**
+ * Set Portfolio Status
+ *
+ * Pause, resume or archive one of your portfolios. A paused portfolio
+ * trades nothing while its broker syncs and values go on. An archived one
+ * is read-only until it is active again. Leaving active pauses its approve
+ * and auto follows, and a resume leaves them paused. Needs a ``reason``.
+ * A broker portfolio needs the trader role.
+ */
+export const setPortfolioStatus = <ThrowOnError extends boolean = false>(options: Options<SetPortfolioStatusData, ThrowOnError>): RequestResult<SetPortfolioStatusResponses, SetPortfolioStatusErrors, ThrowOnError> => (options.client ?? client).put<SetPortfolioStatusResponses, SetPortfolioStatusErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/portfolios/{portfolio_id}/status',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**

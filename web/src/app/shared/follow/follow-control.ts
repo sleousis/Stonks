@@ -27,7 +27,13 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { MODES, modeLabel } from '../governance-labels';
 import { strategyDisplayName } from '../strategy-names';
 import { HelpTip } from '../ui/help-tip';
-import { blockerDetail, gateChecklist, isGatedMode, lockedModesLine } from './follow-rules';
+import {
+  blockerDetail,
+  gateChecklist,
+  isGatedMode,
+  lockedModesLine,
+  pausedNote,
+} from './follow-rules';
 
 let nextId = 0;
 
@@ -98,8 +104,8 @@ type Confirmed = Pick<SubscriptionUpdate, 'reason' | 'confirm_portfolio_name'>;
       }
     </fieldset>
 
-    @if (current().paused_reason) {
-      <p class="note">{{ 'Automatic is paused.' | t }} {{ current().paused_reason }}</p>
+    @if (paused(); as note) {
+      <p class="note callout" data-tone="warn">{{ note }}</p>
     }
     @if (showHelp()) {
       <p class="help">{{ help() | t }} <app-help-tip [term]="modeWord()" /></p>
@@ -253,10 +259,6 @@ type Confirmed = Pick<SubscriptionUpdate, 'reason' | 'confirm_portfolio_name'>;
       color: var(--muted);
     }
     .note {
-      padding: var(--space-2) var(--space-3);
-      border-left: 3px solid var(--warn);
-      border-radius: var(--r-sheet);
-      background: var(--warn-soft);
       font-size: var(--text-sm);
     }
     @media (max-width: 30rem) {
@@ -313,6 +315,8 @@ export class FollowControl {
   protected readonly shownModes = computed(() =>
     this.lockedLine() ? MODES.filter((m) => !isGatedMode(m.value)) : MODES,
   );
+  /** Why a gated follow stopped on its own, and how it starts again. */
+  protected readonly paused = computed(() => pausedNote(this.current()));
   /** Paper days so far and anything else the gate reported. */
   protected readonly detail = computed(() =>
     this.lockedLine() ? blockerDetail(this.current()) : null,
