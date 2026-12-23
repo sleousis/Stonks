@@ -78,16 +78,10 @@
                 <li [attr.data-state]="checkState(c)">
                   <span class="check-name">{{ checkLabel(c.name) | t }}</span>
                   <app-status-pill
-                    [status]="checkState(c) === 'none' ? 'not_yet' : checkState(c)"
+                    [status]="checkPill[checkState(c)].status"
                     [label]="checkWords[checkState(c)] | t"
                     form="receipt"
-                    [tone]="
-                      checkState(c) === 'pass'
-                        ? 'positive'
-                        : checkState(c) === 'fail'
-                          ? 'negative'
-                          : 'neutral'
-                    "
+                    [tone]="checkPill[checkState(c)].tone"
                   />
                   <span class="check-detail">{{ c.detail | t }}</span>
                 </li>
@@ -106,7 +100,7 @@
             <p class="muted">
               {{ 'Checked just now, at' | t }}
               <span class="num">{{ dateTime(r.computed_at) }}</span>.
-              {{ 'A check with no data yet does not hold you back.' | t }}
+              {{ 'A warning, or a check with no data yet, does not hold you back.' | t }}
             </p>
             <form
               class="form-grid"
