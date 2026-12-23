@@ -9,6 +9,7 @@ with canned data."""
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 import typer
@@ -59,6 +60,8 @@ def evaluate(
     if matrix:
         if model is not None or thinking is not None:
             raise typer.BadParameter("--matrix runs the catalog models, thinking off and on")
+        if record and case:
+            raise typer.BadParameter("--record with --matrix needs every case")
         _run_matrix(base_url, case, record, shared)
         return
     model = model or _DEFAULT_MODEL
@@ -137,7 +140,7 @@ def _run_matrix(base_url: str | None, case: list[str], record: bool, shared: boo
     unknown = sorted(set(case) - known)
     if unknown:
         raise typer.BadParameter(f"unknown cases: {unknown}; known: {sorted(known)}")
-    config = AssistantConfig(base_url=base_url or "http://fake.local")
+    config = AssistantConfig(base_url=base_url or "http://fake.local", **_catalog())
 
     def model_for(c: Any, spec: AssistantModelSpec, think: bool) -> Any:
         if base_url is None:
@@ -168,6 +171,7 @@ def _run_matrix(base_url: str | None, case: list[str], record: bool, shared: boo
         )
     Console().print(table)
     if record:
+        run_at = datetime.now(UTC)
         for spec in config.models:
             for think in (False, True):
                 cell = [o for o in outcomes if o.model == spec.id and o.think_asked == think]
@@ -179,6 +183,7 @@ def _run_matrix(base_url: str | None, case: list[str], record: bool, shared: boo
                     source="live" if base_url else "fake",
                     digest=_digest(base_url, spec.model) if base_url else None,
                     thinking=think,
+                    run_at=run_at,
                 )
                 Console().print(
                     f"recorded {entry['model']} thinking {'on' if think else 'off'}:"
@@ -193,6 +198,17 @@ def _thinking_label(asked: bool, on: bool) -> str:
     if asked and not on:
         return "on (not supported)"
     return "on" if asked else "off"
+
+
+def _catalog() -> dict[str, Any]:
+    """The models of this install's ``[[assistant.models]]``; the shipped
+    ones when no config can be read."""
+    from stonks.config import load_settings
+
+    try:
+        return {"models": load_settings().assistant.models}
+    except Exception:
+        return {}
 
 
 def _shared_cases_dir() -> Any:

@@ -43,7 +43,7 @@ import tempfile
 import time
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -1390,11 +1390,13 @@ def record_baseline(
     source: str,
     digest: str | None = None,
     thinking: bool | None = None,
+    run_at: datetime | None = None,
     path: Path = BASELINE_PATH,
 ) -> dict[str, Any]:
-    """Append one eval result to the baseline file and return it."""
+    """Append one eval result to the baseline file and return it. The two
+    results of a matrix run share ``run_at``: the default-model gate then
+    takes the lower rates of the two."""
     import json
-    from datetime import UTC, datetime
 
     from stonks.assistant.prompt import PROMPT_VERSION
 
@@ -1407,7 +1409,7 @@ def record_baseline(
         "tool_call_validity": validity,
         "cases": len(outcomes),
         "source": source,
-        "run_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "run_at": (run_at or datetime.now(UTC)).isoformat(timespec="seconds"),
     }
     if thinking is not None:
         entry["thinking"] = thinking
