@@ -28,12 +28,12 @@ from stonks.connections.activity_match import matched_import_ids
 from stonks.connections.outside_trades import (
     ACTIVITY_ID_BASE,
     OutsideTrade,
+    opening_holdings,
     outside_trades,
 )
 from stonks.core.jurisdictions import Jurisdiction
-from stonks.core.options import is_option_id, parse_contract_id
-from stonks.fx import FxRates, RatesUsed, load_fx_rates, normalize_currency
-from stonks.fx.units import price_scales
+from stonks.fx import FxRates, RatesUsed, load_fx_rates
+from stonks.fx.units import money_units
 from stonks.insights.realised import Realised, tax_realised
 from stonks.options.live.events import settled_fills
 from stonks.store.bars import prices_relation
@@ -222,6 +222,11 @@ class TaxYearView(BaseModel):
     estimated_tax: float
     disposals: int
     unconverted: int = Field(description="Disposals left out for want of an FX rate.")
+    cost_unknown: int = Field(
+        default=0,
+        description="Disposals left out because their cost is unknown: the shares came from a "
+        "holdings export and no purchase trade of them is imported.",
+    )
     rates: TaxRatesView = Field(description="The rates of this year (rates carry their year).")
     exempt: bool = Field(
         default=False, description="The jurisdiction exempts these gains: the estimate is 0."
@@ -481,7 +486,7 @@ class TaxService:
                 raise ValidationError(f"no close for {ticker} in the lake; give the price")
             price_day, price = mark
         inputs = self._lot_inputs(portfolio_id)
-        currency = self._trade_currencies([ticker]).get(ticker) or inputs.base
+        currency = self._currencies([ticker]).get(ticker) or inputs.base
         got = preview_trade(
             inputs.fills,
             inputs.settings,
@@ -495,6 +500,11 @@ class TaxService:
             past_picks=inputs.picks,
             splits=inputs.splits,
         )
+        if any(not lot.cost_known for lot in got.lots):
+            raise ValidationError(
+                f"the cost of these {ticker} shares is unknown: they came from a holdings export"
+                " and no purchase trade of them is imported, so no gain can be worked out"
+            )
         return TaxPreviewView(
             portfolio_id=portfolio_id,
             ticker=ticker,
@@ -566,6 +576,7 @@ class TaxService:
             estimated_tax=got.estimated_tax,
             disposals=got.disposals,
             unconverted=got.unconverted,
+            cost_unknown=got.cost_unknown,
             rates=TaxRatesView(short_term=got.rates.short_term, long_term=got.rates.long_term),
             exempt=got.exempt,
             exemption=rules.exemption if got.exempt else None,
@@ -672,16 +683,18 @@ class TaxService:
         adjustment, for the agreement check with the journal
         (REQ-BOOKS-PNL-16). The same fills, splits and fees as the tax files,
         closed oldest lot first: UK share matching and a chosen lot method
-        find another cost by law or by choice, which is no error."""
+        find another cost by law or by choice, which is no error. A sale of
+        shares whose cost is unknown has no gain, so it is left out."""
         inputs = self._lot_inputs(portfolio_id)
         plain = TaxSettings(jurisdiction="us", lot_method="fifo", wash_sales=False)
         disposals = realized_disposals(inputs.fills, plain, None, inputs.splits)
-        return tax_realised(disposals, start, end, default_currency=inputs.base)
+        known = [d for d in disposals if d.cost_known]
+        return tax_realised(known, start, end, default_currency=inputs.base)
 
     def trade_currencies(self, tickers: list[str]) -> dict[str, str]:
         """Each ticker's trade currency in its major unit, as fills are
         priced (unknown ones left out)."""
-        return self._trade_currencies(tickers)
+        return self._currencies(tickers)
 
     def _lot_inputs(self, portfolio_id: str) -> _LotInputs:
         """The portfolio's fills (fees in the trade currency), lot picks,
@@ -707,6 +720,7 @@ class TaxService:
             )
             outside = outside_trades(state, portfolio_id)
             settled = settled_fills(state, portfolio_id)
+            opening = opening_holdings(state, portfolio_id, outside)
         splits = [
             TaxSplit(
                 ticker=r["ticker"],
@@ -715,7 +729,7 @@ class TaxService:
             )
             for r in split_rows
         ]
-        currencies = self._trade_currencies(sorted({r["ticker"] for r in raw}))
+        currencies = self._currencies(sorted({r["ticker"] for r in raw}))
         fee_fx = self._fx(
             {*currencies.values(), *(r["fee_currency"] for r in raw if r["fee_currency"])},
             view.base_currency,
@@ -757,6 +771,22 @@ class TaxService:
             for r in raw
         ]
         fills.extend(_outside_fill(t) for t in outside)
+        # shares a holdings export lists that no trade explains: held, at an
+        # unknown cost (never the export's price, which is not what they cost)
+        fills.extend(
+            TaxFill(
+                id=h.ledger_id,
+                ticker=h.symbol,
+                side="buy",
+                quantity=h.quantity,
+                price=0.0,
+                fee=0.0,
+                filled_at=h.opened_at,
+                currency=h.currency,
+                cost_known=False,
+            )
+            for h in opening
+        )
         picks: dict[int, list[tuple[int, float]]] = {}
         for r in pick_rows:
             picks.setdefault(int(r["sell_fill_id"]), []).append(
@@ -888,32 +918,18 @@ class TaxService:
 
     # ---- lake reads -----------------------------------------------------------------
 
-    def _trade_currencies(self, tickers: list[str]) -> dict[str, str]:
-        """:meth:`_currencies` in the major unit. Production trades a London
-        stock in pounds while the lake quotes it in pence (``fx.units``), so
-        a fill read as pence would count a hundredth of its gain."""
-        return {t: normalize_currency(c)[0] for t, c in self._currencies(tickers).items()}
-
     def _currencies(self, tickers: list[str]) -> dict[str, str]:
-        """Each ticker's currency. An option trades in its underlying's, else
-        in its contract's own."""
+        """Each ticker's money currency in the major unit (``GBP`` for a
+        London quote in pence), the unit Stonks' fills are in. An option
+        trades in its underlying's, else in its contract's own."""
         if not tickers:
             return {}
-        options = {t: parse_contract_id(t) for t in tickers if is_option_id(t)}
-        wanted = sorted({*tickers, *(c.underlying for c in options.values())} - set(options))
         with self._ctx.lake() as lake:
-            df = lake.sql(
-                "SELECT id, currency FROM instruments WHERE id = ANY(?) AND currency IS NOT NULL",
-                [wanted],
-            )
-        known = {str(i): str(c) for i, c in zip(df["id"], df["currency"], strict=True)}
-        for cid, contract in options.items():
-            known[cid] = known.get(contract.underlying, contract.currency)
-        return known
+            return dict(money_units(lake, tickers).currencies)
 
     def _marks(self, tickers: list[str], day: date) -> dict[str, tuple[date, float]]:
         """The latest daily close on or before ``day`` per ticker, with its
-        day, in the major unit as fills are (pounds, not pence)."""
+        day, in the major unit like the lots it values."""
         if not tickers:
             return {}
         with self._ctx.lake() as lake:
@@ -923,11 +939,11 @@ class TaxService:
                 " WHERE ticker = ANY(?) AND date <= ? AND close IS NOT NULL GROUP BY ticker",
                 [tickers, day],
             )
-            scales = price_scales(lake, tickers)
+            units = money_units(lake, tickers)
         return {
             str(r["ticker"]): (
                 pd.to_datetime(str(r["day"])).date(),
-                float(r["close"]) * scales.get(str(r["ticker"]), 1.0),
+                units.price(str(r["ticker"]), float(r["close"])),
             )
             for r in df.to_dict("records")
         }
@@ -962,8 +978,9 @@ def _imported(state: SqliteState, portfolio_id: str, kind: str) -> list[Any]:
 
 def _outside_fill(trade: OutsideTrade) -> TaxFill:
     """A synced or imported trade as a lot fill. Price and fee are in the
-    currency its source named (a DEGIRO trade's account currency), the
-    instrument is its ticker, or its ISIN when no ticker maps."""
+    currency its source named (a DEGIRO trade's account currency) in its
+    major unit, so a row in pence meets closes in pounds. The instrument
+    is its ticker, or its ISIN when no ticker maps."""
     return TaxFill(
         id=trade.ledger_id,
         ticker=trade.symbol,

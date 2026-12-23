@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/journal"
+
+[title]
+en = "London shares in pounds in tax files and the journal"
+el = "Οι μετοχές του Λονδίνου σε λίρες στα φορολογικά αρχεία και στο ημερολόγιο"
+
+[body]
+en = "London prices arrive in pence, but your trades are in pounds. Tax files, the tax preview, the trade journal and trade costs now use pounds for both, so a gain on a London share is no longer shown 100 times too small."
+el = "Οι τιμές του Λονδίνου έρχονται σε πένες, αλλά οι συναλλαγές σας είναι σε λίρες. Τα φορολογικά αρχεία, η προεπισκόπηση φόρου, το ημερολόγιο συναλλαγών και το κόστος συναλλαγών χρησιμοποιούν πλέον λίρες και για τα δύο, οπότε ένα κέρδος σε μετοχή του Λονδίνου δεν εμφανίζεται πια 100 φορές μικρότερο."
