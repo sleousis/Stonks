@@ -17,7 +17,7 @@ session cookie (plus `X-CSRF-Token` on writes) or `Authorization: Bearer stk_...
 The Auth column names the permission a route checks (see `docs/security.md`).
 "sign-in" means any signed-in user.
 
-Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
+Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [reconcile](#reconcile-endpoints) · [records](#records-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
 
 ## account endpoints
 
@@ -279,6 +279,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/charts/compare` | Compare Charts | sign-in |  | [CompareView](#compareview) |
 | GET | `/api/charts/forecast-models` | List Fan Models | `lab.run` |  | list[[ForecastModelView](#forecastmodelview)] |
+| GET | `/api/charts/returns` | Return Lines | `data.read` |  | [ReturnLinesView](#returnlinesview) |
 | GET | `/api/charts/{ticker}` | Get Chart | sign-in |  | [ChartView](#chartview) |
 | GET | `/api/charts/{ticker}/forecast` | Get Forecast Fan | `lab.run` |  | [ForecastFanView](#forecastfanview) |
 
@@ -448,10 +449,12 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/health/price-check` | Latest Price Check | sign-in |  | [PriceCheckView](#pricecheckview) \| null |
 | POST | `/api/health/price-check/run` | Run Price Check | `operations.run` | [PriceCheckRunBody](#pricecheckrunbody) | [PriceCheckRunView](#pricecheckrunview) |
 | GET | `/api/health/ready` | Readiness probe (state migrated, lake present) | none |  | [ProbeView](#probeview) |
+| POST | `/api/health/real-money-records/run` | Run Real Money Records | `operations.run` | [RerunBody](#rerunbody) | [RealMoneyRecordsView](#realmoneyrecordsview) |
 | GET | `/api/health/report` | Health Report | sign-in |  | [HealthReportView](#healthreportview) |
 | POST | `/api/health/run` | Run Health Checks | `operations.run` | [HealthRunRequest](#healthrunrequest) | [HealthReportView](#healthreportview) |
 | GET | `/api/health/sample-check` | Latest Sample Check | sign-in |  | [SampleCheckView](#samplecheckview) \| null |
 | POST | `/api/health/sample-check/run` | Run Sample Check | `operations.run` | [SampleCheckRunBody](#samplecheckrunbody) | [SampleCheckRunView](#samplecheckrunview) |
+| POST | `/api/health/trial-reruns/run` | Run Trial Reruns | `operations.run` | [RerunBody](#rerunbody) | [TrialRerunsView](#trialrerunsview) |
 
 ## ingest endpoints
 
@@ -822,6 +825,21 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/reconcile/reports` | List Reconcile Reports | `data.read` |  | [Page_ReconcileReportView_](#page_reconcilereportview_) |
 | GET | `/api/reconcile/reports/{report_id}` | Get Reconcile Report | `data.read` |  | [ReconcileReportView](#reconcilereportview) |
+
+## records endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#records)
+
+| Method | Path | Summary | Auth | Request | Response |
+|--------|------|---------|------|---------|----------|
+| GET | `/api/portfolios/{portfolio_id}/records` | List Records | `data.read` |  | list[[RecordView](#recordview)] |
+| GET | `/api/records/publishing` | Get Publishing | `data.read` |  | [PublishingView](#publishingview) |
+| POST | `/api/records/publishing/checks` | Add Publish Check | `settings.manage` | [PublishCheckBody](#publishcheckbody) | [PublishingView](#publishingview) |
+| PUT | `/api/records/publishing/switch` | Set Publish Switch | `settings.manage` | [PublishSwitchBody](#publishswitchbody) | [PublishingView](#publishingview) |
+| GET | `/api/records/{record_id}/public-files` | Preview Files | `data.read` |  | [PublicFilesView](#publicfilesview) |
+| POST | `/api/records/{record_id}/publish` | Publish Record | `records.publish` | [PublishBody](#publishbody) | [RecordView](#recordview) |
+| PUT | `/api/records/{record_id}/timestamps` | Set Timestamps | `portfolio.trade` | [RecordTimestampsBody](#recordtimestampsbody) | [RecordView](#recordview) |
+| POST | `/api/records/{record_id}/withdraw` | Withdraw Record | `portfolio.trade` |  | [RecordView](#recordview) |
 
 ## requests endpoints
 
@@ -4737,6 +4755,27 @@ How a conversion before a buy is sized and costed.
 | `quote_currency` | string | yes |  |
 | `rate` | number \| null | yes |  |
 
+### GapMonthView
+
+One calendar month of the gap between the real result and its replayed test, split by cause (REQ-LEAD-GAP-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `explained` | boolean | yes |  |
+| `gap_bps` | number | yes |  |
+| `limit_bps` | number | yes |  |
+| `month` | string | yes |  |
+| `parts` | list[[GapPartView](#gappartview)] | yes |  |
+| `sessions` | integer | yes |  |
+| `verdict` | "Explained" \| "Not explained" | yes |  |
+
+### GapPartView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `bps` | number | yes |  |
+| `part` | "costs" \| "price" \| "currency" \| "blocked_or_rounded" \| "not_filled" \| "halts_and_people" \| "revised_data" \| "unexplained" | yes |  |
+
 ### GateCheckView
 
 | Field | Type | Required | Description |
@@ -6174,6 +6213,7 @@ One page of the instruments listed on ``as_of``.
 | `events` | list[[RecordEventView](#recordeventview)] | yes |  |
 | `expectation` | [ExpectationView](#expectationview) \| null | yes |  |
 | `first_day` | date \| null | yes |  |
+| `gap_months` | list[[GapMonthView](#gapmonthview)] | no |  |
 | `gap_sentence` | string | yes |  |
 | `phrase` | "on_track" \| "below_test" \| "too_early" | yes |  |
 | `phrase_reason` | string | yes |  |
@@ -6827,6 +6867,16 @@ A scheduled trading run that did not finish within :data:`MISSED_RUN_GRACE` of i
 | `due_at` | date-time | yes |  |
 | `job` | string | yes |  |
 | `reason` | string | yes |  |
+
+### MissingLineView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `first_day` | date \| null | no |  |
+| `id` | string | yes |  |
+| `kind` | "ticker" \| "strategy" | yes |  |
+| `name` | string | yes |  |
+| `reason` | "unknown" \| "no_values" \| "starts_later" | yes |  |
 
 ### MistakeFlagView
 
@@ -9472,6 +9522,88 @@ The paper a published factor comes from (roadmap 23.13).
 | `name` | string | yes |  |
 | `needs_gateway` | boolean | yes |  |
 
+### PublicFileView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `content` | string | yes |  |
+| `name` | string | yes |  |
+| `sha256` | string | yes |  |
+| `size` | integer | yes |  |
+
+### PublicFilesView
+
+The exact files that would be public. Nothing is public yet.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `address` | string | yes |  |
+| `files` | list[[PublicFileView](#publicfileview)] | yes |  |
+| `files_hash` | string | yes |  |
+| `index_shown` | boolean | yes |  |
+| `label` | string | yes |  |
+
+### PublicationView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `address` | string | yes |  |
+| `changed_at` | string | yes |  |
+| `label` | string | yes |  |
+| `public` | boolean | yes |  |
+
+### PublishBlockerView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `code` | "legal_check" \| "outside_timestamps" \| "host" \| "address" | yes |  |
+| `text` | string | yes |  |
+
+### PublishBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `files_hash` | string | yes |  |
+| `label` | string | yes |  |
+
+### PublishCheckBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `done_on` | date | yes |  |
+| `kind` | "legal_check" \| "data_agreement" | yes |  |
+| `note` | string | yes |  |
+| `passed` | boolean | yes |  |
+
+### PublishCheckView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `done_on` | date | yes |  |
+| `note` | string \| null | yes |  |
+| `passed` | boolean | yes |  |
+| `recorded_at` | string | yes |  |
+
+### PublishSwitchBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `on` | boolean | yes |  |
+
+### PublishingView
+
+Whether this install may publish records (REQ-LEAD-PUB-10).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `base_url` | string | yes |  |
+| `blockers` | list[[PublishBlockerView](#publishblockerview)] | yes |  |
+| `data_agreement` | [PublishCheckView](#publishcheckview) \| null | yes |  |
+| `index_allowed` | boolean | yes |  |
+| `legal_check` | [PublishCheckView](#publishcheckview) \| null | yes |  |
+| `open` | boolean | yes |  |
+| `switch_on` | boolean | yes |  |
+
 ### PurgeResult
 
 | Field | Type | Required | Description |
@@ -9758,6 +9890,12 @@ Every gate left between paper and live for one portfolio, in order.
 | `ready` | boolean | yes |  |
 | `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
 
+### RealMoneyRecordsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `recorded` | integer | yes |  |
+
 ### RealMoneyView
 
 Where one person stands on the way to real money.
@@ -9831,6 +9969,75 @@ Where one person stands on the way to real money.
 | `test_high` | number \| null | no |  |
 | `test_low` | number \| null | no |  |
 
+### RecordProgressView
+
+How far the record is from a full year (REQ-LEAD-PROOF-1).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `full` | boolean | yes |  |
+| `gaps` | list[string] | yes |  |
+| `months` | integer | yes |  |
+| `months_checked` | integer | yes |  |
+| `reconciled` | integer | yes |  |
+| `reconciled_needed_pct` | number | yes |  |
+| `reconciled_pct` | number \| null | yes |  |
+| `sessions` | integer | yes |  |
+| `sessions_needed` | integer | yes |  |
+
+### RecordReportView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `after_sessions` | integer | yes |  |
+| `created_at` | string | yes |  |
+| `decision` | "keep" \| "watch" \| "stop" | yes |  |
+| `expected_high` | number \| null | yes |  |
+| `expected_low` | number \| null | yes |  |
+| `expected_worst_drop` | number \| null | yes |  |
+| `missing` | integer | yes |  |
+| `proof_needed` | integer \| null | yes |  |
+| `proof_sessions` | integer | yes |  |
+| `reason` | string | yes |  |
+| `result` | number \| null | yes |  |
+| `session` | date | yes |  |
+| `stop_at_drop` | number \| null | yes |  |
+| `worst_drop` | number \| null | yes |  |
+
+### RecordTimestampsBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `on` | boolean | yes |  |
+
+### RecordTimestampsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `last_error` | string \| null | yes |  |
+| `newest_seq` | integer \| null | yes |  |
+| `on` | boolean | yes |  |
+| `overdue` | boolean | yes |  |
+| `stamped_at` | string \| null | yes |  |
+| `stamped_seq` | integer \| null | yes |  |
+
+### RecordView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `declared_on` | date | yes |  |
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+| `portfolio_id` | string | yes |  |
+| `progress` | [RecordProgressView](#recordprogressview) | yes |  |
+| `publication` | [PublicationView](#publicationview) \| null | yes |  |
+| `reports` | list[[RecordReportView](#recordreportview)] | yes |  |
+| `reports_after_sessions` | list[integer] | yes |  |
+| `sessions` | integer | yes |  |
+| `start_date` | date | yes |  |
+| `stop_at_drop` | number \| null | yes |  |
+| `timestamps` | [RecordTimestampsView](#recordtimestampsview) | yes |  |
+
 ### RecoveryCodesView
 
 | Field | Type | Required | Description |
@@ -9897,6 +10104,30 @@ What became of one POST, looked up by its ``Idempotency-Key``.
 | `body` | any \| null | no |  |
 | `state` | "done" \| "running" \| "unknown" | yes |  |
 | `status` | integer \| null | no |  |
+
+### RerunBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date \| null | no |  |
+
+### RerunMoveView
+
+A past value that revised data moved.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `day` | date | yes |  |
+| `found_at` | string | yes |  |
+| `new` | number | yes |  |
+| `old` | number | yes |  |
+
+### RerunPointView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `day` | date | yes |  |
+| `value` | number | yes |  |
 
 ### ResearchProposalView
 
@@ -10183,6 +10414,32 @@ One return with everything needed to read it (GIPS, REQ-BOOKS-PNL-10).
 | `method` | "TWR" \| "MWR" | yes | TWR (time weighted, deposits and withdrawals taken out) or MWR (money weighted, their timing included). |
 | `start_day` | date | yes | The first date it covers. |
 | `value` | number | yes | The return, 0.05 = +5%. |
+
+### ReturnLineView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `kind` | "ticker" \| "strategy" | yes |  |
+| `name` | string | yes |  |
+| `points` | list[[ReturnPointView](#returnpointview)] | yes |  |
+| `total_return` | number | yes |  |
+
+### ReturnLinesView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `end` | date | yes |  |
+| `lines` | list[[ReturnLineView](#returnlineview)] | yes |  |
+| `missing` | list[[MissingLineView](#missinglineview)] | yes |  |
+| `start` | date | yes |  |
+
+### ReturnPointView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `day` | date | yes |  |
+| `value` | number | yes |  |
 
 ### ReviewImageView
 
@@ -12369,6 +12626,7 @@ A group's money figures in the portfolio's base currency (roadmap 20.5), each or
 | `monthly_returns` | list[[MonthlyReturn](#monthlyreturn)] | yes |  |
 | `paper` | [PaperFigures](#paperfigures) | yes |  |
 | `recent_trades` | list[[ShadowDecisionView](#shadowdecisionview)] | yes |  |
+| `rerun` | [TrialRerunView](#trialrerunview) \| null | no |  |
 | `status_history` | list[[StatusChangeView](#statuschangeview)] | yes |  |
 | `strategy` | [StrategyDetail](#strategydetail) | yes |  |
 
@@ -12887,6 +13145,28 @@ Which of a draft's names the daily trading run trades (REQ-FLOW-TEST-10).
 | `n_traded_daily` | integer | yes | How many names the daily trading run trades. |
 | `n_untraded` | integer | yes | How many of them the daily trading run does not trade. |
 | `untraded` | list[string] | yes | Up to 5 of those. |
+
+### TrialRerunView
+
+The exact version on trial, rerun over its days on trial with today's data (REQ-LEAD-GAP-9). It counts no look.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `missing` | string \| null | yes |  |
+| `moves` | list[[RerunMoveView](#rerunmoveview)] | yes |  |
+| `points` | list[[RerunPointView](#rerunpointview)] | yes |  |
+| `ran_at` | string | yes |  |
+| `since` | date | yes |  |
+| `through` | date \| null | yes |  |
+
+### TrialRerunsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `failed` | list[string] | yes |  |
+| `moved` | dict[str, integer] | yes |  |
+| `ran` | integer | yes |  |
+| `reason` | string \| null | no |  |
 
 ### TripLineView
 

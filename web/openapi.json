@@ -17360,6 +17360,85 @@
         "title": "FxRateView",
         "type": "object"
       },
+      "GapMonthView": {
+        "description": "One calendar month of the gap between the real result and its\nreplayed test, split by cause (REQ-LEAD-GAP-10).",
+        "properties": {
+          "explained": {
+            "title": "Explained",
+            "type": "boolean"
+          },
+          "gap_bps": {
+            "title": "Gap Bps",
+            "type": "number"
+          },
+          "limit_bps": {
+            "title": "Limit Bps",
+            "type": "number"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/GapPartView"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "sessions": {
+            "title": "Sessions",
+            "type": "integer"
+          },
+          "verdict": {
+            "enum": [
+              "Explained",
+              "Not explained"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "sessions",
+          "gap_bps",
+          "parts",
+          "limit_bps",
+          "explained",
+          "verdict"
+        ],
+        "title": "GapMonthView",
+        "type": "object"
+      },
+      "GapPartView": {
+        "properties": {
+          "bps": {
+            "title": "Bps",
+            "type": "number"
+          },
+          "part": {
+            "enum": [
+              "costs",
+              "price",
+              "currency",
+              "blocked_or_rounded",
+              "not_filled",
+              "halts_and_people",
+              "revised_data",
+              "unexplained"
+            ],
+            "title": "Part",
+            "type": "string"
+          }
+        },
+        "required": [
+          "part",
+          "bps"
+        ],
+        "title": "GapPartView",
+        "type": "object"
+      },
       "GateCheckView": {
         "properties": {
           "detail": {
@@ -25764,6 +25843,13 @@
             ],
             "title": "First Day"
           },
+          "gap_months": {
+            "items": {
+              "$ref": "#/components/schemas/GapMonthView"
+            },
+            "title": "Gap Months",
+            "type": "array"
+          },
           "gap_sentence": {
             "title": "Gap Sentence",
             "type": "string"
@@ -28923,6 +29009,55 @@
           "reason"
         ],
         "title": "MissedRunView",
+        "type": "object"
+      },
+      "MissingLineView": {
+        "properties": {
+          "first_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Day"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ticker",
+              "strategy"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "unknown",
+              "no_values",
+              "starts_later"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "reason"
+        ],
+        "title": "MissingLineView",
         "type": "object"
       },
       "MistakeFlagView": {
@@ -41853,6 +41988,290 @@
         "title": "ProviderView",
         "type": "object"
       },
+      "PublicFileView": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "size",
+          "sha256",
+          "content"
+        ],
+        "title": "PublicFileView",
+        "type": "object"
+      },
+      "PublicFilesView": {
+        "description": "The exact files that would be public. Nothing is public yet.",
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/PublicFileView"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "files_hash": {
+            "title": "Files Hash",
+            "type": "string"
+          },
+          "index_shown": {
+            "title": "Index Shown",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "files_hash",
+          "address",
+          "files",
+          "index_shown"
+        ],
+        "title": "PublicFilesView",
+        "type": "object"
+      },
+      "PublicationView": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "changed_at": {
+            "title": "Changed At",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "public": {
+            "title": "Public",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "public",
+          "label",
+          "address",
+          "changed_at"
+        ],
+        "title": "PublicationView",
+        "type": "object"
+      },
+      "PublishBlockerView": {
+        "properties": {
+          "code": {
+            "enum": [
+              "legal_check",
+              "outside_timestamps",
+              "host",
+              "address"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text"
+        ],
+        "title": "PublishBlockerView",
+        "type": "object"
+      },
+      "PublishBody": {
+        "additionalProperties": false,
+        "properties": {
+          "files_hash": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Files Hash",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "files_hash"
+        ],
+        "title": "PublishBody",
+        "type": "object"
+      },
+      "PublishCheckBody": {
+        "additionalProperties": false,
+        "properties": {
+          "done_on": {
+            "format": "date",
+            "title": "Done On",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "legal_check",
+              "data_agreement"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Note",
+            "type": "string"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "done_on",
+          "passed",
+          "note"
+        ],
+        "title": "PublishCheckBody",
+        "type": "object"
+      },
+      "PublishCheckView": {
+        "properties": {
+          "done_on": {
+            "format": "date",
+            "title": "Done On",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "recorded_at": {
+            "title": "Recorded At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "done_on",
+          "passed",
+          "note",
+          "recorded_at"
+        ],
+        "title": "PublishCheckView",
+        "type": "object"
+      },
+      "PublishSwitchBody": {
+        "additionalProperties": false,
+        "properties": {
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "title": "PublishSwitchBody",
+        "type": "object"
+      },
+      "PublishingView": {
+        "description": "Whether this install may publish records (REQ-LEAD-PUB-10).",
+        "properties": {
+          "base_url": {
+            "title": "Base Url",
+            "type": "string"
+          },
+          "blockers": {
+            "items": {
+              "$ref": "#/components/schemas/PublishBlockerView"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
+          "data_agreement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublishCheckView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "index_allowed": {
+            "title": "Index Allowed",
+            "type": "boolean"
+          },
+          "legal_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublishCheckView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "open": {
+            "title": "Open",
+            "type": "boolean"
+          },
+          "switch_on": {
+            "title": "Switch On",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "open",
+          "switch_on",
+          "blockers",
+          "legal_check",
+          "data_agreement",
+          "index_allowed",
+          "base_url"
+        ],
+        "title": "PublishingView",
+        "type": "object"
+      },
       "PurgeResult": {
         "properties": {
           "purged": {
@@ -43101,6 +43520,19 @@
         "title": "RealMoneyPathView",
         "type": "object"
       },
+      "RealMoneyRecordsView": {
+        "properties": {
+          "recorded": {
+            "title": "Recorded",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "recorded"
+        ],
+        "title": "RealMoneyRecordsView",
+        "type": "object"
+      },
       "RealMoneyView": {
         "description": "Where one person stands on the way to real money.",
         "properties": {
@@ -43508,6 +43940,370 @@
         "title": "RecordPointView",
         "type": "object"
       },
+      "RecordProgressView": {
+        "description": "How far the record is from a full year (REQ-LEAD-PROOF-1).",
+        "properties": {
+          "full": {
+            "title": "Full",
+            "type": "boolean"
+          },
+          "gaps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Gaps",
+            "type": "array"
+          },
+          "months": {
+            "title": "Months",
+            "type": "integer"
+          },
+          "months_checked": {
+            "title": "Months Checked",
+            "type": "integer"
+          },
+          "reconciled": {
+            "title": "Reconciled",
+            "type": "integer"
+          },
+          "reconciled_needed_pct": {
+            "title": "Reconciled Needed Pct",
+            "type": "number"
+          },
+          "reconciled_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reconciled Pct"
+          },
+          "sessions": {
+            "title": "Sessions",
+            "type": "integer"
+          },
+          "sessions_needed": {
+            "title": "Sessions Needed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sessions",
+          "sessions_needed",
+          "gaps",
+          "reconciled",
+          "reconciled_pct",
+          "reconciled_needed_pct",
+          "months",
+          "months_checked",
+          "full"
+        ],
+        "title": "RecordProgressView",
+        "type": "object"
+      },
+      "RecordReportView": {
+        "properties": {
+          "after_sessions": {
+            "title": "After Sessions",
+            "type": "integer"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "keep",
+              "watch",
+              "stop"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "expected_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected High"
+          },
+          "expected_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Low"
+          },
+          "expected_worst_drop": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Worst Drop"
+          },
+          "missing": {
+            "title": "Missing",
+            "type": "integer"
+          },
+          "proof_needed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proof Needed"
+          },
+          "proof_sessions": {
+            "title": "Proof Sessions",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "session": {
+            "format": "date",
+            "title": "Session",
+            "type": "string"
+          },
+          "stop_at_drop": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop At Drop"
+          },
+          "worst_drop": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Drop"
+          }
+        },
+        "required": [
+          "after_sessions",
+          "session",
+          "decision",
+          "reason",
+          "result",
+          "worst_drop",
+          "expected_low",
+          "expected_high",
+          "expected_worst_drop",
+          "stop_at_drop",
+          "missing",
+          "proof_sessions",
+          "proof_needed",
+          "created_at"
+        ],
+        "title": "RecordReportView",
+        "type": "object"
+      },
+      "RecordTimestampsBody": {
+        "additionalProperties": false,
+        "properties": {
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "title": "RecordTimestampsBody",
+        "type": "object"
+      },
+      "RecordTimestampsView": {
+        "properties": {
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "newest_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Newest Seq"
+          },
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          },
+          "overdue": {
+            "title": "Overdue",
+            "type": "boolean"
+          },
+          "stamped_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stamped At"
+          },
+          "stamped_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stamped Seq"
+          }
+        },
+        "required": [
+          "on",
+          "newest_seq",
+          "stamped_seq",
+          "stamped_at",
+          "overdue",
+          "last_error"
+        ],
+        "title": "RecordTimestampsView",
+        "type": "object"
+      },
+      "RecordView": {
+        "properties": {
+          "declared_on": {
+            "format": "date",
+            "title": "Declared On",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "portfolio_id": {
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/RecordProgressView"
+          },
+          "publication": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicationView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/RecordReportView"
+            },
+            "title": "Reports",
+            "type": "array"
+          },
+          "reports_after_sessions": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Reports After Sessions",
+            "type": "array"
+          },
+          "sessions": {
+            "title": "Sessions",
+            "type": "integer"
+          },
+          "start_date": {
+            "format": "date",
+            "title": "Start Date",
+            "type": "string"
+          },
+          "stop_at_drop": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop At Drop"
+          },
+          "timestamps": {
+            "$ref": "#/components/schemas/RecordTimestampsView"
+          }
+        },
+        "required": [
+          "id",
+          "portfolio_id",
+          "name",
+          "start_date",
+          "declared_on",
+          "sessions",
+          "reports_after_sessions",
+          "stop_at_drop",
+          "progress",
+          "reports",
+          "timestamps",
+          "publication"
+        ],
+        "title": "RecordView",
+        "type": "object"
+      },
       "RecoveryCodesView": {
         "properties": {
           "recovery_codes": {
@@ -43751,6 +44547,74 @@
           "state"
         ],
         "title": "RequestOutcome",
+        "type": "object"
+      },
+      "RerunBody": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          }
+        },
+        "title": "RerunBody",
+        "type": "object"
+      },
+      "RerunMoveView": {
+        "description": "A past value that revised data moved.",
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "found_at": {
+            "title": "Found At",
+            "type": "string"
+          },
+          "new": {
+            "title": "New",
+            "type": "number"
+          },
+          "old": {
+            "title": "Old",
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "old",
+          "new",
+          "found_at"
+        ],
+        "title": "RerunMoveView",
+        "type": "object"
+      },
+      "RerunPointView": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "value"
+        ],
+        "title": "RerunPointView",
         "type": "object"
       },
       "ResearchProposalView": {
@@ -45198,6 +46062,101 @@
           "label"
         ],
         "title": "ReturnFigure",
+        "type": "object"
+      },
+      "ReturnLineView": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ticker",
+              "strategy"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnPointView"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "total_return": {
+            "title": "Total Return",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "points",
+          "total_return"
+        ],
+        "title": "ReturnLineView",
+        "type": "object"
+      },
+      "ReturnLinesView": {
+        "properties": {
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnLineView"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/MissingLineView"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "lines",
+          "missing"
+        ],
+        "title": "ReturnLinesView",
+        "type": "object"
+      },
+      "ReturnPointView": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "value"
+        ],
+        "title": "ReturnPointView",
         "type": "object"
       },
       "ReviewImageView": {
@@ -56382,6 +57341,16 @@
             "title": "Recent Trades",
             "type": "array"
           },
+          "rerun": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrialRerunView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "status_history": {
             "items": {
               "$ref": "#/components/schemas/StatusChangeView"
@@ -59066,6 +60035,107 @@
           "n_traded_daily"
         ],
         "title": "TrialCheckView",
+        "type": "object"
+      },
+      "TrialRerunView": {
+        "description": "The exact version on trial, rerun over its days on trial with today's\ndata (REQ-LEAD-GAP-9). It counts no look.",
+        "properties": {
+          "missing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          },
+          "moves": {
+            "items": {
+              "$ref": "#/components/schemas/RerunMoveView"
+            },
+            "title": "Moves",
+            "type": "array"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/RerunPointView"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "ran_at": {
+            "title": "Ran At",
+            "type": "string"
+          },
+          "since": {
+            "format": "date",
+            "title": "Since",
+            "type": "string"
+          },
+          "through": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Through"
+          }
+        },
+        "required": [
+          "since",
+          "through",
+          "ran_at",
+          "missing",
+          "points",
+          "moves"
+        ],
+        "title": "TrialRerunView",
+        "type": "object"
+      },
+      "TrialRerunsView": {
+        "properties": {
+          "failed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Failed",
+            "type": "array"
+          },
+          "moved": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Moved",
+            "type": "object"
+          },
+          "ran": {
+            "title": "Ran",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "ran",
+          "failed",
+          "moved"
+        ],
+        "title": "TrialRerunsView",
         "type": "object"
       },
       "TripLineView": {
@@ -81569,6 +82639,136 @@
         "x-permission": "lab.run"
       }
     },
+    "/api/charts/returns": {
+      "get": {
+        "description": "Up to four tickers or strategies as growth of 1 over exactly the\ndates of a return chart: a ticker's adjusted price, a strategy's test\nbook. One with no value on the first day is in ``missing`` with the\nreason.",
+        "operationId": "getReturnLines",
+        "parameters": [
+          {
+            "description": "the first day of the chart the lines join",
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "description": "the first day of the chart the lines join",
+              "format": "date",
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          {
+            "description": "its last day",
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "description": "its last day",
+              "format": "date",
+              "title": "End",
+              "type": "string"
+            }
+          },
+          {
+            "description": "comma-separated instrument ids",
+            "in": "query",
+            "name": "tickers",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "comma-separated instrument ids",
+              "maxLength": 400,
+              "title": "Tickers",
+              "type": "string"
+            }
+          },
+          {
+            "description": "comma-separated strategy ids",
+            "in": "query",
+            "name": "strategies",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "comma-separated strategy ids",
+              "maxLength": 1000,
+              "title": "Strategies",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnLinesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Return Lines",
+        "tags": [
+          "charts"
+        ],
+        "x-permission": "data.read"
+      }
+    },
     "/api/charts/{ticker}": {
       "get": {
         "description": "Bars of one ticker (the latest ``limit`` in the window), your fills\nof it in one of your portfolios (default your own book; none when you\nhave no portfolio) and every strategy's signal events for it.",
@@ -88986,6 +90186,94 @@
         ]
       }
     },
+    "/api/health/real-money-records/run": {
+      "post": {
+        "description": "The scheduled record of each real-money portfolio after a session:\nits own return, its model book's and its replayed test's, with the gap\nbetween them split by cause (REQ-LEAD-GAP-1, -10). It sends no order.",
+        "operationId": "runRealMoneyRecords",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RerunBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RealMoneyRecordsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Run Real Money Records",
+        "tags": [
+          "health"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
     "/api/health/report": {
       "get": {
         "description": "Every ``stonks health`` check: bar freshness, stuck ticks and ingest\nruns, recent ingest failures, open halts. Always 200; see ``healthy``.\n``degraded_blocks`` lists each slow or offline block with a sentence\n(P49): a stale backfill status, slow state queries, an offline\nassistant model, a lab job with no progress.\nRead-only: it never opens or clears the operational halt.",
@@ -89341,6 +90629,94 @@
           }
         ],
         "summary": "Run Sample Check",
+        "tags": [
+          "health"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
+    "/api/health/trial-reruns/run": {
+      "post": {
+        "description": "The weekly rerun of each strategy on trial over its days on trial\n(REQ-LEAD-GAP-9). It counts no look and changes no strategy.",
+        "operationId": "runTrialReruns",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RerunBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialRerunsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Run Trial Reruns",
         "tags": [
           "health"
         ],
@@ -108960,6 +110336,100 @@
         "x-permission": "live.manage"
       }
     },
+    "/api/portfolios/{portfolio_id}/records": {
+      "get": {
+        "description": "The declared records of your portfolio, each with its progress to a\nfull year, its reports, its outside timestamps and whether it is\npublic. Another person's portfolio is a 404.",
+        "operationId": "listRecords",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RecordView"
+                  },
+                  "title": "Response Listrecords",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Records",
+        "tags": [
+          "records"
+        ],
+        "x-permission": "data.read"
+      }
+    },
     "/api/portfolios/{portfolio_id}/shares": {
       "get": {
         "description": "The people who may read the order tickets of one of your portfolios.",
@@ -110792,6 +112262,653 @@
           "reconcile"
         ],
         "x-permission": "data.read"
+      }
+    },
+    "/api/records/publishing": {
+      "get": {
+        "description": "Whether this install may publish records, and what still keeps it\noff: the legal check, outside timestamps, a host and an address.",
+        "operationId": "getRecordPublishing",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Publishing",
+        "tags": [
+          "records"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/records/publishing/checks": {
+      "post": {
+        "description": "Record the date and outcome of the legal check on public results, or\nof the data vendor's written agreement. Admins with a fresh second\nfactor. It publishes nothing.",
+        "operationId": "addRecordPublishCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishCheckBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Add Publish Check",
+        "tags": [
+          "records"
+        ],
+        "x-permission": "settings.manage"
+      }
+    },
+    "/api/records/publishing/switch": {
+      "put": {
+        "description": "Turn the install's publish switch. On is refused (409) while a\npassed legal check, outside timestamps, a host or an address is\nmissing. Each record still waits for its own owner.",
+        "operationId": "setRecordPublishSwitch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishSwitchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Publish Switch",
+        "tags": [
+          "records"
+        ],
+        "x-permission": "settings.manage"
+      }
+    },
+    "/api/records/{record_id}/public-files": {
+      "get": {
+        "description": "The exact files that would be public under this label, with one hash\nover all of them. Nothing leaves this install. Refused (422) when a\nfile would hold something private.",
+        "operationId": "previewRecordFiles",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Record Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "the public label",
+            "in": "query",
+            "name": "label",
+            "required": true,
+            "schema": {
+              "description": "the public label",
+              "maxLength": 60,
+              "minLength": 1,
+              "title": "Label",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicFilesView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Files",
+        "tags": [
+          "records"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/records/{record_id}/publish": {
+      "post": {
+        "description": "Publish exactly the files you saw (their ``files_hash``). Only the\nportfolio's own owner, in a signed-in browser with a fresh second\nfactor. Refused (409) while publishing is off for the install, or when\nthe files changed since you looked.",
+        "operationId": "publishRecord",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Record Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Publish Record",
+        "tags": [
+          "records"
+        ],
+        "x-permission": "records.publish"
+      }
+    },
+    "/api/records/{record_id}/timestamps": {
+      "put": {
+        "description": "Turn outside timestamps of your record on or off. Only the hash of\nits newest public entry is ever sent.",
+        "operationId": "setRecordTimestamps",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Record Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordTimestampsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Timestamps",
+        "tags": [
+          "records"
+        ],
+        "x-permission": "portfolio.trade"
+      }
+    },
+    "/api/records/{record_id}/withdraw": {
+      "post": {
+        "description": "Take your public record down. The page keeps its label, its dates\nand the word Withdrawn. Copies others saved stay with them. It works\nwhile publishing is off for the install.",
+        "operationId": "withdrawRecord",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Record Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Withdraw Record",
+        "tags": [
+          "records"
+        ],
+        "x-permission": "portfolio.trade"
       }
     },
     "/api/requests/{key}": {

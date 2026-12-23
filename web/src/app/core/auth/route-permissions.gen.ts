@@ -31,6 +31,7 @@ export type RoutePermission =
   | 'portfolio.totals'
   | 'portfolio.trade'
   | 'public'
+  | 'records.publish'
   | 'risk.override'
   | 'risk.reset'
   | 'settings.manage'
@@ -115,6 +116,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/brokers/gateways': 'data.read',
   'GET /api/charts/{ticker}/forecast': 'lab.run',
   'GET /api/charts/forecast-models': 'lab.run',
+  'GET /api/charts/returns': 'data.read',
   'GET /api/console/events': 'data.read',
   'GET /api/console/first-screen': 'data.read',
   'GET /api/controls-review': 'settings.read',
@@ -173,11 +175,14 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/portfolios/{portfolio_id}/live/rules': 'data.read',
   'GET /api/portfolios/{portfolio_id}/live/stage': 'data.read',
   'GET /api/portfolios/{portfolio_id}/live/stops': 'data.read',
+  'GET /api/portfolios/{portfolio_id}/records': 'data.read',
   'GET /api/portfolios/{portfolio_id}/shares': 'data.read',
   'GET /api/portfolios/{portfolio_id}/trading-scope': 'data.read',
   'GET /api/portfolios/trading-modes': 'data.read',
   'GET /api/reconcile/reports': 'data.read',
   'GET /api/reconcile/reports/{report_id}': 'data.read',
+  'GET /api/records/{record_id}/public-files': 'data.read',
+  'GET /api/records/publishing': 'data.read',
   'GET /api/requests/{key}': 'data.read',
   'GET /api/risk/greeks': 'data.read',
   'GET /api/risk/intraday': 'data.read',
@@ -315,8 +320,10 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/halts/strategy-stops': 'killswitch.user',
   'POST /api/halts/strategy-stops/{stop_id}/resume': 'killswitch.user',
   'POST /api/health/price-check/run': 'operations.run',
+  'POST /api/health/real-money-records/run': 'operations.run',
   'POST /api/health/run': 'operations.run',
   'POST /api/health/sample-check/run': 'operations.run',
+  'POST /api/health/trial-reruns/run': 'operations.run',
   'POST /api/ingest/backfill/pause': 'operations.run',
   'POST /api/ingest/backfill/resume': 'operations.run',
   'POST /api/ingest/backfill/retry': 'operations.run',
@@ -383,6 +390,9 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/price-alerts': 'notifications.manage',
   'POST /api/price-alerts/evaluate': 'operations.run',
   'POST /api/push/subscriptions': 'notifications.self',
+  'POST /api/records/{record_id}/publish': 'records.publish',
+  'POST /api/records/{record_id}/withdraw': 'portfolio.trade',
+  'POST /api/records/publishing/checks': 'settings.manage',
   'POST /api/retirement-choices/{choice_id}/answer': 'portfolio.trade',
   'POST /api/schedule/{job}/run-now': 'operations.run',
   'POST /api/screener/alerts/evaluate': 'operations.run',
@@ -462,6 +472,8 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'PUT /api/portfolios/{portfolio_id}/live/path/steps/{step}': 'portfolio.trade',
   'PUT /api/portfolios/{portfolio_id}/live/stops': 'live.manage',
   'PUT /api/portfolios/{portfolio_id}/trading-scope': 'paper.manage',
+  'PUT /api/records/{record_id}/timestamps': 'portfolio.trade',
+  'PUT /api/records/publishing/switch': 'settings.manage',
   'PUT /api/risk/limits': 'portfolio.manage',
   'PUT /api/screener/screens/{screen_id}/alert': 'notifications.manage',
   'PUT /api/settings/system/{key}': 'settings.manage',

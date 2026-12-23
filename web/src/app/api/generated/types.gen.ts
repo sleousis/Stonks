@@ -9514,6 +9514,57 @@ export type FxRateView = {
 };
 
 /**
+ * GapMonthView
+ *
+ * One calendar month of the gap between the real result and its
+ * replayed test, split by cause (REQ-LEAD-GAP-10).
+ */
+export type GapMonthView = {
+    /**
+     * Explained
+     */
+    explained: boolean;
+    /**
+     * Gap Bps
+     */
+    gap_bps: number;
+    /**
+     * Limit Bps
+     */
+    limit_bps: number;
+    /**
+     * Month
+     */
+    month: string;
+    /**
+     * Parts
+     */
+    parts: Array<GapPartView>;
+    /**
+     * Sessions
+     */
+    sessions: number;
+    /**
+     * Verdict
+     */
+    verdict: 'Explained' | 'Not explained';
+};
+
+/**
+ * GapPartView
+ */
+export type GapPartView = {
+    /**
+     * Bps
+     */
+    bps: number;
+    /**
+     * Part
+     */
+    part: 'costs' | 'price' | 'currency' | 'blocked_or_rounded' | 'not_filled' | 'halts_and_people' | 'revised_data' | 'unexplained';
+};
+
+/**
  * GateCheckView
  */
 export type GateCheckView = {
@@ -13832,6 +13883,10 @@ export type LiveRecordView = {
      */
     first_day: string | null;
     /**
+     * Gap Months
+     */
+    gap_months?: Array<GapMonthView>;
+    /**
      * Gap Sentence
      */
     gap_sentence: string;
@@ -15617,6 +15672,32 @@ export type MissedRunView = {
      * Reason
      */
     reason: string;
+};
+
+/**
+ * MissingLineView
+ */
+export type MissingLineView = {
+    /**
+     * First Day
+     */
+    first_day?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: 'ticker' | 'strategy';
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Reason
+     */
+    reason: 'unknown' | 'no_values' | 'starts_later';
 };
 
 /**
@@ -23061,6 +23142,190 @@ export type ProviderView = {
 };
 
 /**
+ * PublicFileView
+ */
+export type PublicFileView = {
+    /**
+     * Content
+     */
+    content: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Sha256
+     */
+    sha256: string;
+    /**
+     * Size
+     */
+    size: number;
+};
+
+/**
+ * PublicFilesView
+ *
+ * The exact files that would be public. Nothing is public yet.
+ */
+export type PublicFilesView = {
+    /**
+     * Address
+     */
+    address: string;
+    /**
+     * Files
+     */
+    files: Array<PublicFileView>;
+    /**
+     * Files Hash
+     */
+    files_hash: string;
+    /**
+     * Index Shown
+     */
+    index_shown: boolean;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
+ * PublicationView
+ */
+export type PublicationView = {
+    /**
+     * Address
+     */
+    address: string;
+    /**
+     * Changed At
+     */
+    changed_at: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Public
+     */
+    public: boolean;
+};
+
+/**
+ * PublishBlockerView
+ */
+export type PublishBlockerView = {
+    /**
+     * Code
+     */
+    code: 'legal_check' | 'outside_timestamps' | 'host' | 'address';
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
+ * PublishBody
+ */
+export type PublishBody = {
+    /**
+     * Files Hash
+     */
+    files_hash: string;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
+ * PublishCheckBody
+ */
+export type PublishCheckBody = {
+    /**
+     * Done On
+     */
+    done_on: string;
+    /**
+     * Kind
+     */
+    kind: 'legal_check' | 'data_agreement';
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Passed
+     */
+    passed: boolean;
+};
+
+/**
+ * PublishCheckView
+ */
+export type PublishCheckView = {
+    /**
+     * Done On
+     */
+    done_on: string;
+    /**
+     * Note
+     */
+    note: string | null;
+    /**
+     * Passed
+     */
+    passed: boolean;
+    /**
+     * Recorded At
+     */
+    recorded_at: string;
+};
+
+/**
+ * PublishSwitchBody
+ */
+export type PublishSwitchBody = {
+    /**
+     * On
+     */
+    on: boolean;
+};
+
+/**
+ * PublishingView
+ *
+ * Whether this install may publish records (REQ-LEAD-PUB-10).
+ */
+export type PublishingView = {
+    /**
+     * Base Url
+     */
+    base_url: string;
+    /**
+     * Blockers
+     */
+    blockers: Array<PublishBlockerView>;
+    data_agreement: PublishCheckView | null;
+    /**
+     * Index Allowed
+     */
+    index_allowed: boolean;
+    legal_check: PublishCheckView | null;
+    /**
+     * Open
+     */
+    open: boolean;
+    /**
+     * Switch On
+     */
+    switch_on: boolean;
+};
+
+/**
  * PurgeResult
  */
 export type PurgeResult = {
@@ -23718,6 +23983,16 @@ export type RealMoneyPathView = {
 };
 
 /**
+ * RealMoneyRecordsView
+ */
+export type RealMoneyRecordsView = {
+    /**
+     * Recorded
+     */
+    recorded: number;
+};
+
+/**
  * RealMoneyView
  *
  * Where one person stands on the way to real money.
@@ -23939,6 +24214,197 @@ export type RecordPointView = {
 };
 
 /**
+ * RecordProgressView
+ *
+ * How far the record is from a full year (REQ-LEAD-PROOF-1).
+ */
+export type RecordProgressView = {
+    /**
+     * Full
+     */
+    full: boolean;
+    /**
+     * Gaps
+     */
+    gaps: Array<string>;
+    /**
+     * Months
+     */
+    months: number;
+    /**
+     * Months Checked
+     */
+    months_checked: number;
+    /**
+     * Reconciled
+     */
+    reconciled: number;
+    /**
+     * Reconciled Needed Pct
+     */
+    reconciled_needed_pct: number;
+    /**
+     * Reconciled Pct
+     */
+    reconciled_pct: number | null;
+    /**
+     * Sessions
+     */
+    sessions: number;
+    /**
+     * Sessions Needed
+     */
+    sessions_needed: number;
+};
+
+/**
+ * RecordReportView
+ */
+export type RecordReportView = {
+    /**
+     * After Sessions
+     */
+    after_sessions: number;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Decision
+     */
+    decision: 'keep' | 'watch' | 'stop';
+    /**
+     * Expected High
+     */
+    expected_high: number | null;
+    /**
+     * Expected Low
+     */
+    expected_low: number | null;
+    /**
+     * Expected Worst Drop
+     */
+    expected_worst_drop: number | null;
+    /**
+     * Missing
+     */
+    missing: number;
+    /**
+     * Proof Needed
+     */
+    proof_needed: number | null;
+    /**
+     * Proof Sessions
+     */
+    proof_sessions: number;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Result
+     */
+    result: number | null;
+    /**
+     * Session
+     */
+    session: string;
+    /**
+     * Stop At Drop
+     */
+    stop_at_drop: number | null;
+    /**
+     * Worst Drop
+     */
+    worst_drop: number | null;
+};
+
+/**
+ * RecordTimestampsBody
+ */
+export type RecordTimestampsBody = {
+    /**
+     * On
+     */
+    on: boolean;
+};
+
+/**
+ * RecordTimestampsView
+ */
+export type RecordTimestampsView = {
+    /**
+     * Last Error
+     */
+    last_error: string | null;
+    /**
+     * Newest Seq
+     */
+    newest_seq: number | null;
+    /**
+     * On
+     */
+    on: boolean;
+    /**
+     * Overdue
+     */
+    overdue: boolean;
+    /**
+     * Stamped At
+     */
+    stamped_at: string | null;
+    /**
+     * Stamped Seq
+     */
+    stamped_seq: number | null;
+};
+
+/**
+ * RecordView
+ */
+export type RecordView = {
+    /**
+     * Declared On
+     */
+    declared_on: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    progress: RecordProgressView;
+    publication: PublicationView | null;
+    /**
+     * Reports
+     */
+    reports: Array<RecordReportView>;
+    /**
+     * Reports After Sessions
+     */
+    reports_after_sessions: Array<number>;
+    /**
+     * Sessions
+     */
+    sessions: number;
+    /**
+     * Start Date
+     */
+    start_date: string;
+    /**
+     * Stop At Drop
+     */
+    stop_at_drop: number | null;
+    timestamps: RecordTimestampsView;
+};
+
+/**
  * RecoveryCodesView
  */
 export type RecoveryCodesView = {
@@ -24074,6 +24540,54 @@ export type RequestOutcome = {
      * Status
      */
     status?: number | null;
+};
+
+/**
+ * RerunBody
+ */
+export type RerunBody = {
+    /**
+     * As Of
+     */
+    as_of?: string | null;
+};
+
+/**
+ * RerunMoveView
+ *
+ * A past value that revised data moved.
+ */
+export type RerunMoveView = {
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Found At
+     */
+    found_at: string;
+    /**
+     * New
+     */
+    new: number;
+    /**
+     * Old
+     */
+    old: number;
+};
+
+/**
+ * RerunPointView
+ */
+export type RerunPointView = {
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Value
+     */
+    value: number;
 };
 
 /**
@@ -24901,6 +25415,68 @@ export type ReturnFigure = {
      * Value
      *
      * The return, 0.05 = +5%.
+     */
+    value: number;
+};
+
+/**
+ * ReturnLineView
+ */
+export type ReturnLineView = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: 'ticker' | 'strategy';
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Points
+     */
+    points: Array<ReturnPointView>;
+    /**
+     * Total Return
+     */
+    total_return: number;
+};
+
+/**
+ * ReturnLinesView
+ */
+export type ReturnLinesView = {
+    /**
+     * End
+     */
+    end: string;
+    /**
+     * Lines
+     */
+    lines: Array<ReturnLineView>;
+    /**
+     * Missing
+     */
+    missing: Array<MissingLineView>;
+    /**
+     * Start
+     */
+    start: string;
+};
+
+/**
+ * ReturnPointView
+ */
+export type ReturnPointView = {
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Value
      */
     value: number;
 };
@@ -30890,6 +31466,7 @@ export type TearSheetView = {
      * Recent Trades
      */
     recent_trades: Array<ShadowDecisionView>;
+    rerun?: TrialRerunView | null;
     /**
      * Status History
      */
@@ -32388,6 +32965,63 @@ export type TrialCheckView = {
      * Up to 5 of those.
      */
     untraded: Array<string>;
+};
+
+/**
+ * TrialRerunView
+ *
+ * The exact version on trial, rerun over its days on trial with today's
+ * data (REQ-LEAD-GAP-9). It counts no look.
+ */
+export type TrialRerunView = {
+    /**
+     * Missing
+     */
+    missing: string | null;
+    /**
+     * Moves
+     */
+    moves: Array<RerunMoveView>;
+    /**
+     * Points
+     */
+    points: Array<RerunPointView>;
+    /**
+     * Ran At
+     */
+    ran_at: string;
+    /**
+     * Since
+     */
+    since: string;
+    /**
+     * Through
+     */
+    through: string | null;
+};
+
+/**
+ * TrialRerunsView
+ */
+export type TrialRerunsView = {
+    /**
+     * Failed
+     */
+    failed: Array<string>;
+    /**
+     * Moved
+     */
+    moved: {
+        [key: string]: number;
+    };
+    /**
+     * Ran
+     */
+    ran: number;
+    /**
+     * Reason
+     */
+    reason?: string | null;
 };
 
 /**
@@ -44166,6 +44800,72 @@ export type ListFanModelsResponses = {
 
 export type ListFanModelsResponse = ListFanModelsResponses[keyof ListFanModelsResponses];
 
+export type GetReturnLinesData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Start
+         *
+         * the first day of the chart the lines join
+         */
+        start: string;
+        /**
+         * End
+         *
+         * its last day
+         */
+        end: string;
+        /**
+         * Tickers
+         *
+         * comma-separated instrument ids
+         */
+        tickers?: string;
+        /**
+         * Strategies
+         *
+         * comma-separated strategy ids
+         */
+        strategies?: string;
+    };
+    url: '/api/charts/returns';
+};
+
+export type GetReturnLinesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetReturnLinesError = GetReturnLinesErrors[keyof GetReturnLinesErrors];
+
+export type GetReturnLinesResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReturnLinesView;
+};
+
+export type GetReturnLinesResponse = GetReturnLinesResponses[keyof GetReturnLinesResponses];
+
 export type GetChartData = {
     body?: never;
     path: {
@@ -47749,6 +48449,47 @@ export type GetReadinessResponses = {
 
 export type GetReadinessResponse = GetReadinessResponses[keyof GetReadinessResponses];
 
+export type RunRealMoneyRecordsData = {
+    body: RerunBody;
+    path?: never;
+    query?: never;
+    url: '/api/health/real-money-records/run';
+};
+
+export type RunRealMoneyRecordsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RunRealMoneyRecordsError = RunRealMoneyRecordsErrors[keyof RunRealMoneyRecordsErrors];
+
+export type RunRealMoneyRecordsResponses = {
+    /**
+     * Successful Response
+     */
+    200: RealMoneyRecordsView;
+};
+
+export type RunRealMoneyRecordsResponse = RunRealMoneyRecordsResponses[keyof RunRealMoneyRecordsResponses];
+
 export type GetHealthReportData = {
     body?: never;
     path?: never;
@@ -47921,6 +48662,47 @@ export type RunSampleCheckResponses = {
 };
 
 export type RunSampleCheckResponse = RunSampleCheckResponses[keyof RunSampleCheckResponses];
+
+export type RunTrialRerunsData = {
+    body: RerunBody;
+    path?: never;
+    query?: never;
+    url: '/api/health/trial-reruns/run';
+};
+
+export type RunTrialRerunsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RunTrialRerunsError = RunTrialRerunsErrors[keyof RunTrialRerunsErrors];
+
+export type RunTrialRerunsResponses = {
+    /**
+     * Successful Response
+     */
+    200: TrialRerunsView;
+};
+
+export type RunTrialRerunsResponse = RunTrialRerunsResponses[keyof RunTrialRerunsResponses];
 
 export type ListBackfillFailedUnitsData = {
     body?: never;
@@ -57161,6 +57943,54 @@ export type ChooseLiveStopsResponses = {
 
 export type ChooseLiveStopsResponse = ChooseLiveStopsResponses[keyof ChooseLiveStopsResponses];
 
+export type ListRecordsData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/records';
+};
+
+export type ListRecordsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListRecordsError = ListRecordsErrors[keyof ListRecordsErrors];
+
+export type ListRecordsResponses = {
+    /**
+     * Response Listrecords
+     *
+     * Successful Response
+     */
+    200: Array<RecordView>;
+};
+
+export type ListRecordsResponse = ListRecordsResponses[keyof ListRecordsResponses];
+
 export type ListPortfolioSharesData = {
     body?: never;
     path: {
@@ -58061,6 +58891,320 @@ export type GetReconcileReportResponses = {
 };
 
 export type GetReconcileReportResponse = GetReconcileReportResponses[keyof GetReconcileReportResponses];
+
+export type GetRecordPublishingData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/records/publishing';
+};
+
+export type GetRecordPublishingErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetRecordPublishingError = GetRecordPublishingErrors[keyof GetRecordPublishingErrors];
+
+export type GetRecordPublishingResponses = {
+    /**
+     * Successful Response
+     */
+    200: PublishingView;
+};
+
+export type GetRecordPublishingResponse = GetRecordPublishingResponses[keyof GetRecordPublishingResponses];
+
+export type AddRecordPublishCheckData = {
+    body: PublishCheckBody;
+    path?: never;
+    query?: never;
+    url: '/api/records/publishing/checks';
+};
+
+export type AddRecordPublishCheckErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type AddRecordPublishCheckError = AddRecordPublishCheckErrors[keyof AddRecordPublishCheckErrors];
+
+export type AddRecordPublishCheckResponses = {
+    /**
+     * Successful Response
+     */
+    200: PublishingView;
+};
+
+export type AddRecordPublishCheckResponse = AddRecordPublishCheckResponses[keyof AddRecordPublishCheckResponses];
+
+export type SetRecordPublishSwitchData = {
+    body: PublishSwitchBody;
+    path?: never;
+    query?: never;
+    url: '/api/records/publishing/switch';
+};
+
+export type SetRecordPublishSwitchErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetRecordPublishSwitchError = SetRecordPublishSwitchErrors[keyof SetRecordPublishSwitchErrors];
+
+export type SetRecordPublishSwitchResponses = {
+    /**
+     * Successful Response
+     */
+    200: PublishingView;
+};
+
+export type SetRecordPublishSwitchResponse = SetRecordPublishSwitchResponses[keyof SetRecordPublishSwitchResponses];
+
+export type PreviewRecordFilesData = {
+    body?: never;
+    path: {
+        /**
+         * Record Id
+         */
+        record_id: string;
+    };
+    query: {
+        /**
+         * Label
+         *
+         * the public label
+         */
+        label: string;
+    };
+    url: '/api/records/{record_id}/public-files';
+};
+
+export type PreviewRecordFilesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PreviewRecordFilesError = PreviewRecordFilesErrors[keyof PreviewRecordFilesErrors];
+
+export type PreviewRecordFilesResponses = {
+    /**
+     * Successful Response
+     */
+    200: PublicFilesView;
+};
+
+export type PreviewRecordFilesResponse = PreviewRecordFilesResponses[keyof PreviewRecordFilesResponses];
+
+export type PublishRecordData = {
+    body: PublishBody;
+    path: {
+        /**
+         * Record Id
+         */
+        record_id: string;
+    };
+    query?: never;
+    url: '/api/records/{record_id}/publish';
+};
+
+export type PublishRecordErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PublishRecordError = PublishRecordErrors[keyof PublishRecordErrors];
+
+export type PublishRecordResponses = {
+    /**
+     * Successful Response
+     */
+    200: RecordView;
+};
+
+export type PublishRecordResponse = PublishRecordResponses[keyof PublishRecordResponses];
+
+export type SetRecordTimestampsData = {
+    body: RecordTimestampsBody;
+    path: {
+        /**
+         * Record Id
+         */
+        record_id: string;
+    };
+    query?: never;
+    url: '/api/records/{record_id}/timestamps';
+};
+
+export type SetRecordTimestampsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetRecordTimestampsError = SetRecordTimestampsErrors[keyof SetRecordTimestampsErrors];
+
+export type SetRecordTimestampsResponses = {
+    /**
+     * Successful Response
+     */
+    200: RecordView;
+};
+
+export type SetRecordTimestampsResponse = SetRecordTimestampsResponses[keyof SetRecordTimestampsResponses];
+
+export type WithdrawRecordData = {
+    body?: never;
+    path: {
+        /**
+         * Record Id
+         */
+        record_id: string;
+    };
+    query?: never;
+    url: '/api/records/{record_id}/withdraw';
+};
+
+export type WithdrawRecordErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type WithdrawRecordError = WithdrawRecordErrors[keyof WithdrawRecordErrors];
+
+export type WithdrawRecordResponses = {
+    /**
+     * Successful Response
+     */
+    200: RecordView;
+};
+
+export type WithdrawRecordResponse = WithdrawRecordResponses[keyof WithdrawRecordResponses];
 
 export type GetRequestOutcomeData = {
     body?: never;
