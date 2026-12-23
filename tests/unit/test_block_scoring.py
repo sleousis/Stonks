@@ -170,6 +170,36 @@ def test_block_matches_one_by_one(lakes, name, which, fast, gap, ticker):
     assert many_report.equity_curve == pytest.approx(one_report.equity_curve, rel=1e-12)
 
 
+@pytest.mark.parametrize(("fast", "slow"), [(5, 30), (10, 26), (2, 27), (7, 41)])
+def test_a_flat_price_is_no_crossing_whatever_was_paid_out_later(tmp_path, fast, slow):
+    """Equal closes have equal averages. A dividend after the flat stretch
+    scales the block's closes, and rounding alone must not open a trade."""
+    lake = DuckDBLake(tmp_path / "lake.duckdb")
+    lake.migrate()
+    try:
+        _seed(lake, 5, split=False)
+        dividend = {"ticker": "D.US", "ex_date": DAYS[100].date(), "amount": 0.37}
+        empty = dict.fromkeys(("pay_date", "record_date", "declaration_date"))
+        lake.upsert_dividends(pd.DataFrame([{**dividend, "currency": "USD", **empty}]))
+
+        def make() -> MACrossoverStrategy:
+            return MACrossoverStrategy(
+                {"fast": fast, "slow": slow, "interval": "1d", "ticker": "D.US"}
+            )
+
+        one, (_, one_engine) = _scores(lake, make, block=False)
+        many, (_, many_engine) = _scores(lake, make, block=True)
+        differ = [k for k in one if (one[k] is None) != (many[k] is None)]
+        assert differ == []
+        assert _fills(one_engine) == _fills(many_engine)
+        flat = [
+            v for (_, day), v in many.items() if DAYS[20 + slow] <= pd.Timestamp(day) < DAYS[70]
+        ]
+        assert all(v is None for v in flat)
+    finally:
+        lake.close()
+
+
 def test_a_subclass_that_changes_the_one_by_one_path_scores_one_by_one(tmp_path):
     class Shifted(Momentum):
         def _lookback_return(self, ticker, as_of, lake):  # type: ignore[override]
