@@ -31,6 +31,7 @@ __all__ = [
     "MixPlan",
     "PlanBook",
     "mix_plan_running",
+    "mix_tickers",
     "paper_days",
     "plan_book",
     "record_paper_day",
@@ -116,3 +117,11 @@ def mix_plan_running(state: SqliteState, portfolio_id: str) -> MixPlan | None:
         acts=plan.terms.acts != "remind",
         paper_days=paper_days(state, plan.id),
     )
+
+
+def mix_tickers(state: SqliteState, portfolio_id: str) -> list[str]:
+    """What the fixed mix plan that runs the portfolio buys (empty without one)."""
+    from stonks.plans.runner import load_plan
+
+    plan = mix_plan_running(state, portfolio_id)
+    return load_plan(state, plan.plan_id).terms.tickers if plan is not None else []

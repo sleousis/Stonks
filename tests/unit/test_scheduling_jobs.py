@@ -62,6 +62,9 @@ def test_default_jobs_build():
         "live_submit",
         "live_submit_recheck",
         "live_submit_last_check",
+        "live_submit_europe",
+        "live_submit_europe_last_check",
+        "record_timestamps",
         "live_stops",
         "stop_watch",
         "options_live",
@@ -90,7 +93,10 @@ def test_default_jobs_build():
         "api_housekeeping",
         "offsite_backup",
         "restore_drill",
+        "sample_check",
     }
+    # REQ-LEAD-HIST-13: checked each Sunday, run when a month has passed
+    assert by_name["sample_check"].trigger == DailyTrigger(time(7, 30), weekdays=frozenset({6}))
     tick = by_name["tick"]
     # 21.2.5: the engine runs from before the open to after the close
     start, stop = by_name["engine_start"], by_name["engine_stop"]

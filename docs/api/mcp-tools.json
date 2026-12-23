@@ -365,6 +365,142 @@
     },
     {
       "annotations": {
+        "destructive": true,
+        "idempotent": false,
+        "open_world": false,
+        "read_only": false
+      },
+      "description": "Change a plan from its next date. What you leave out stays. A plan\nthat trades real money gets a draft instead, which you apply in the\nweb app. Without confirm=true returns what the new terms would do.",
+      "input_schema": {
+        "properties": {
+          "acts": {
+            "anyOf": [
+              {
+                "enum": [
+                  "remind",
+                  "ask",
+                  "auto"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "remind: a list on the due date, you buy yourself; ask: waits for your yes, on paper; auto: does it by itself, on paper",
+            "title": "Acts"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Amount"
+          },
+          "cadence": {
+            "anyOf": [
+              {
+                "enum": [
+                  "weekly",
+                  "monthly",
+                  "quarterly"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cadence"
+          },
+          "confirm": {
+            "default": false,
+            "description": "must be true to apply; false (default) returns a preview only",
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "drift_band": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "drift before a rebalance is suggested (0.05 is 5 points)",
+            "title": "Drift Band"
+          },
+          "first_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "YYYY-MM-DD",
+            "title": "First Date"
+          },
+          "mix": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "ticker to its share, 0.6 is 60%, adding up to 1",
+            "title": "Mix"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Name"
+          },
+          "plan_id": {
+            "description": "a plan id from list_plans",
+            "title": "Plan Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "title": "change_planArguments",
+        "type": "object"
+      },
+      "name": "change_plan",
+      "needs_confirm": true
+    },
+    {
+      "annotations": {
         "destructive": false,
         "idempotent": true,
         "open_world": false,
@@ -677,6 +813,134 @@
     },
     {
       "annotations": {
+        "destructive": true,
+        "idempotent": false,
+        "open_world": false,
+        "read_only": false
+      },
+      "description": "Create a regular investing plan. It starts as reminders or on\npaper, never with real orders. Without confirm=true returns what the\nfirst date would buy, how long to save for an expensive share, and\nany problem, and saves nothing.",
+      "input_schema": {
+        "properties": {
+          "acts": {
+            "default": "remind",
+            "description": "remind: a list on the due date, you buy yourself; ask: waits for your yes, on paper; auto: does it by itself, on paper",
+            "enum": [
+              "remind",
+              "ask",
+              "auto"
+            ],
+            "title": "Acts",
+            "type": "string"
+          },
+          "amount": {
+            "description": "the money of each due date",
+            "exclusiveMinimum": 0,
+            "title": "Amount",
+            "type": "number"
+          },
+          "cadence": {
+            "enum": [
+              "weekly",
+              "monthly",
+              "quarterly"
+            ],
+            "title": "Cadence",
+            "type": "string"
+          },
+          "confirm": {
+            "default": false,
+            "description": "must be true to apply; false (default) returns a preview only",
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "currency": {
+            "description": "like EUR",
+            "title": "Currency",
+            "type": "string"
+          },
+          "drift_band": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "drift before a rebalance is suggested (0.05 is 5 points)",
+            "title": "Drift Band"
+          },
+          "first_date": {
+            "description": "YYYY-MM-DD, later dates keep its day",
+            "title": "First Date",
+            "type": "string"
+          },
+          "mix": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "ticker to its share, 0.6 is 60%, adding up to 1",
+            "title": "Mix"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Name"
+          },
+          "portfolio_id": {
+            "description": "one of your portfolios",
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "strategy_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "or a strategy the portfolio follows",
+            "title": "Strategy Id"
+          }
+        },
+        "required": [
+          "portfolio_id",
+          "amount",
+          "currency",
+          "cadence",
+          "first_date"
+        ],
+        "title": "create_planArguments",
+        "type": "object"
+      },
+      "name": "create_plan",
+      "needs_confirm": true
+    },
+    {
+      "annotations": {
         "destructive": false,
         "idempotent": false,
         "open_world": false,
@@ -831,6 +1095,39 @@
         "type": "object"
       },
       "name": "create_price_alert",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": false,
+        "open_world": false,
+        "read_only": false
+      },
+      "description": "Save a ranking system under a name, unique per person: up to 50\nfactors or formulas with weights, groups and directions.",
+      "input_schema": {
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "spec": {
+            "additionalProperties": true,
+            "description": "the tree: {\"root\": {\"children\": [...]}, \"missing\": \"middle\" or \"lowest\"}. A child is a factor {\"factor\": \"mom_12_1\", \"weight\": 2, \"direction\": \"higher\" or \"lower\"} or a group {\"kind\": \"group\", \"name\": \"Value\", \"weight\": 1, \"children\": [...]}. At most 50 factors",
+            "title": "Spec",
+            "type": "object"
+          }
+        },
+        "required": [
+          "name",
+          "spec"
+        ],
+        "title": "create_ranking_systemArguments",
+        "type": "object"
+      },
+      "name": "create_ranking_system",
       "needs_confirm": false
     },
     {
@@ -1069,6 +1366,36 @@
         "type": "object"
       },
       "name": "delete_price_alert",
+      "needs_confirm": true
+    },
+    {
+      "annotations": {
+        "destructive": true,
+        "idempotent": false,
+        "open_world": false,
+        "read_only": false
+      },
+      "description": "Delete one of your ranking systems. Without confirm=true returns\na preview.",
+      "input_schema": {
+        "properties": {
+          "confirm": {
+            "default": false,
+            "description": "must be true to apply; false (default) returns a preview only",
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "ranking_id": {
+            "title": "Ranking Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ranking_id"
+        ],
+        "title": "delete_ranking_systemArguments",
+        "type": "object"
+      },
+      "name": "delete_ranking_system",
       "needs_confirm": true
     },
     {
@@ -2892,6 +3219,31 @@
         "open_world": false,
         "read_only": true
       },
+      "description": "A portfolio's real-money record since its first day at live_small:\nper session its own return, its test book's and a replayed test's\n(a missing one with its reason), the test's range, the gap in one\nsentence, one phrase (On track, Below what its test suggested, Too\nearly to tell), whether it is proof yet, the expectation frozen at\nthe move to real money, and every change, deposit, manual order and\nhalt with its date and reason.",
+      "input_schema": {
+        "properties": {
+          "portfolio_id": {
+            "description": "a portfolio id of yours (pf_...)",
+            "title": "Portfolio Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portfolio_id"
+        ],
+        "title": "get_live_recordArguments",
+        "type": "object"
+      },
+      "name": "get_live_record",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
       "description": "One of your portfolios on its latest trading day: one-day 95% and\n99% VaR and expected shortfall (fractions of value, loss positive),\nthe rolling VaR violation ratio (1.0 is right, outside 0.5 to 1.5\nmeans the risk model is off) with its Kupiec p-value, and per\nstrategy sleeve the same plus the alpha-decay check against the\nbacktest's IR.",
       "input_schema": {
         "properties": {
@@ -3502,6 +3854,56 @@
         "open_world": false,
         "read_only": true
       },
+      "description": "One plan: its terms, what the next date would buy and why, the\ntickers it stopped buying, its drift and its open drafts.",
+      "input_schema": {
+        "properties": {
+          "plan_id": {
+            "description": "a plan id from list_plans",
+            "title": "Plan Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "title": "get_planArguments",
+        "type": "object"
+      },
+      "name": "get_plan",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "The trades of a full rebalance of what a plan holds, with their\ncost and tax. Nothing is ordered: a plan never sells by itself.",
+      "input_schema": {
+        "properties": {
+          "plan_id": {
+            "description": "a plan id from list_plans",
+            "title": "Plan Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "title": "get_plan_rebalanceArguments",
+        "type": "object"
+      },
+      "name": "get_plan_rebalance",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
       "description": "Daily P&L of one of your portfolios (last snapshot per UTC day). Returns\nand drawdown are measured from inception even when since trims the rows.\n``returns`` holds the TWR and MWR, each with the dates it covers and\n\"annualized\" when it is per year. The rows' changes are plain changes\nin value, deposits and withdrawals in them.",
       "input_schema": {
         "properties": {
@@ -3714,6 +4116,90 @@
         "type": "object"
       },
       "name": "get_price_check",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "Each universe name's score from 0 (worst) to 100 (best) with one\nof your ranking systems, known at the close of as_of, best first,\nwith how many of its factors each name lacked. Research only, not a\nsignal.",
+      "input_schema": {
+        "properties": {
+          "as_of": {
+            "description": "YYYY-MM-DD",
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "ranking_id": {
+            "title": "Ranking Id",
+            "type": "string"
+          },
+          "universe": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "instrument ids; or name a stored universe_id",
+            "title": "Universe"
+          },
+          "universe_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "a stored universe id (or give universe)",
+            "title": "Universe Id"
+          }
+        },
+        "required": [
+          "ranking_id",
+          "as_of"
+        ],
+        "title": "get_ranking_scoresArguments",
+        "type": "object"
+      },
+      "name": "get_ranking_scores",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "One of your ranking systems with its tree.",
+      "input_schema": {
+        "properties": {
+          "ranking_id": {
+            "title": "Ranking Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ranking_id"
+        ],
+        "title": "get_ranking_systemArguments",
+        "type": "object"
+      },
+      "name": "get_ranking_system",
       "needs_confirm": false
     },
     {
@@ -4025,6 +4511,37 @@
         "type": "object"
       },
       "name": "get_strategy_history",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "Each strategy one of your portfolios follows: its own\ntime-weighted return, yearly return (over a year or more), Sharpe\nratio and worst drop.",
+      "input_schema": {
+        "properties": {
+          "portfolio_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "one of your portfolios (not found otherwise); default: your own book",
+            "title": "Portfolio Id"
+          }
+        },
+        "title": "get_strategy_returnsArguments",
+        "type": "object"
+      },
+      "name": "get_strategy_returns",
       "needs_confirm": false
     },
     {
@@ -5841,6 +6358,47 @@
         "open_world": false,
         "read_only": true
       },
+      "description": "Every past due date of a plan, newest first: bought, carried,\nskipped or missed, with the reason and each line.",
+      "input_schema": {
+        "properties": {
+          "plan_id": {
+            "description": "a plan id from list_plans",
+            "title": "Plan Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "title": "list_plan_datesArguments",
+        "type": "object"
+      },
+      "name": "list_plan_dates",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "Your regular investing plans: amount, schedule, mix or strategy,\nhow each acts and whether it uses paper or real money.",
+      "input_schema": {
+        "properties": {},
+        "title": "list_plansArguments",
+        "type": "object"
+      },
+      "name": "list_plans",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
       "description": "Your playbooks: the setups you trade, with their rules.",
       "input_schema": {
         "properties": {
@@ -6089,6 +6647,22 @@
         "type": "object"
       },
       "name": "list_quarantined_bars",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "Your ranking systems, oldest first: weighted trees of factors.",
+      "input_schema": {
+        "properties": {},
+        "title": "list_ranking_systemsArguments",
+        "type": "object"
+      },
+      "name": "list_ranking_systems",
       "needs_confirm": false
     },
     {
@@ -7772,6 +8346,70 @@
       },
       "name": "reject_model_version",
       "needs_confirm": true
+    },
+    {
+      "annotations": {
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": true
+      },
+      "description": "The plan's own terms over past prices, beside the same deposits\nkept in cash and put into a benchmark. The past does not say what\ncomes next.",
+      "input_schema": {
+        "properties": {
+          "benchmark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "one ticker to compare with",
+            "title": "Benchmark"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "YYYY-MM-DD, default today",
+            "title": "End"
+          },
+          "plan_id": {
+            "description": "a plan id from list_plans",
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "YYYY-MM-DD, default 5 years ago",
+            "title": "Start"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "title": "replay_planArguments",
+        "type": "object"
+      },
+      "name": "replay_plan",
+      "needs_confirm": false
     },
     {
       "annotations": {
@@ -10462,6 +11100,49 @@
     {
       "annotations": {
         "destructive": true,
+        "idempotent": false,
+        "open_world": false,
+        "read_only": false
+      },
+      "description": "Pause, resume or end a plan, or skip its next date. A plan that\ntrades real money gets a draft instead, which you apply in the web\napp. Without confirm=true returns the plan and changes nothing.",
+      "input_schema": {
+        "properties": {
+          "action": {
+            "description": "skip leaves out only the next date; end is for good",
+            "enum": [
+              "pause",
+              "resume",
+              "skip",
+              "end"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "confirm": {
+            "default": false,
+            "description": "must be true to apply; false (default) returns a preview only",
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "plan_id": {
+            "description": "a plan id from list_plans",
+            "title": "Plan Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id",
+          "action"
+        ],
+        "title": "set_plan_stateArguments",
+        "type": "object"
+      },
+      "name": "set_plan_state",
+      "needs_confirm": true
+    },
+    {
+      "annotations": {
+        "destructive": true,
         "idempotent": true,
         "open_world": false,
         "read_only": false
@@ -11199,6 +11880,58 @@
         "type": "object"
       },
       "name": "update_price_alert",
+      "needs_confirm": false
+    },
+    {
+      "annotations": {
+        "destructive": true,
+        "idempotent": true,
+        "open_world": false,
+        "read_only": false
+      },
+      "description": "Rename one of your ranking systems, replace its tree, or both.",
+      "input_schema": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Name"
+          },
+          "ranking_id": {
+            "title": "Ranking Id",
+            "type": "string"
+          },
+          "spec": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "description": "the tree: {\"root\": {\"children\": [...]}, \"missing\": \"middle\" or \"lowest\"}. A child is a factor {\"factor\": \"mom_12_1\", \"weight\": 2, \"direction\": \"higher\" or \"lower\"} or a group {\"kind\": \"group\", \"name\": \"Value\", \"weight\": 1, \"children\": [...]}. At most 50 factors",
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Spec"
+          }
+        },
+        "required": [
+          "ranking_id"
+        ],
+        "title": "update_ranking_systemArguments",
+        "type": "object"
+      },
+      "name": "update_ranking_system",
       "needs_confirm": false
     },
     {

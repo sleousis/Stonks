@@ -1,0 +1,10 @@
+kind = "new"
+link = "/assistant"
+
+[title]
+en = "The assistant remembers what you ask it to"
+el = "Ο βοηθός θυμάται ό,τι του ζητάτε"
+
+[body]
+en = "Type /remember and a short note, and every chat reads it. You can edit or delete your notes in the assistant settings, or turn them off for one chat. The assistant also knows today's date, whether the markets are open and your portfolio's currency, and it tells you when a chat gets too long."
+el = "Γράψτε /remember και μια σύντομη σημείωση, και κάθε συνομιλία θα τη διαβάζει. Μπορείτε να αλλάξετε ή να σβήσετε τις σημειώσεις σας στις ρυθμίσεις του βοηθού, ή να τις κλείσετε για μία συνομιλία. Ο βοηθός ξέρει επίσης τη σημερινή ημερομηνία, αν οι αγορές είναι ανοιχτές και το νόμισμα του χαρτοφυλακίου σας, και σας λέει όταν μια συνομιλία μεγαλώνει πολύ."

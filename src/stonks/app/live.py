@@ -51,6 +51,7 @@ from stonks.app.actors import actor_names
 from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.live_record import LiveRecordView
 from stonks.app.portfolio import PortfolioView
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
@@ -62,8 +63,10 @@ from stonks.logging import get_logger
 from stonks.production.live.alerts import notify_stage_change
 from stonks.production.live.allocation import AllocationError, get_allocation, set_allocation
 from stonks.production.live.gates import GateCheck, GateFacts, GateReport, gate_days, gate_report
+from stonks.production.live.owner_steps import UnknownStepError, owner_steps, tick_step
 from stonks.production.live.paper_limits import paper_algo_warnings
-from stonks.production.live.path import PathPlace, PathState, real_money_path
+from stonks.production.live.path import PathPlace, PathState, RealMoneyPath, real_money_path
+from stonks.production.live.path_dates import PathTimeline, StrategyPaper
 from stonks.production.live.preview import LivePreview, PreviewError, live_book, run_preview
 from stonks.production.live.stages import (
     LiveStage,
@@ -385,6 +388,27 @@ class PathItemView(BaseModel):
     place: PathPlace | None
     value: Any = None
     required: Any = None
+    #: The earliest date this gate can pass, counted in sessions of the
+    #: portfolio's exchange from today's progress (REQ-LEAD-START-1).
+    due: date | None = None
+
+
+class OwnerStepView(BaseModel):
+    """A step Stonks cannot see, ticked by the portfolio's owner
+    (REQ-LEAD-START-2)."""
+
+    key: str
+    title: str
+    detail: str
+    #: The guide, a path in this install's docs.
+    guide: str
+    done: bool
+    #: When the latest tick or untick was given.
+    at: UtcDatetime | None = None
+
+
+class OwnerStepBody(BaseModel):
+    done: bool
 
 
 class RealMoneyPathView(BaseModel):
@@ -397,6 +421,14 @@ class RealMoneyPathView(BaseModel):
     #: Every item is done: the portfolio trades real money.
     ready: bool
     items: list[PathItemView]
+    #: The earliest date of the first real order (REQ-LEAD-START-1), and
+    #: the sessions of the portfolio's exchange until then.
+    first_real_order: date | None = None
+    first_real_order_sessions: int | None = None
+    #: The exchange calendar the dates are counted in.
+    calendar: str | None = None
+    #: The steps Stonks cannot see, with the owner's ticks.
+    owner_steps: list[OwnerStepView] = Field(default_factory=list)
 
 
 class UnprotectedPositionView(BaseModel):
@@ -1011,6 +1043,7 @@ class LiveService:
             blockers = real_money_blockers(
                 state, portfolio.owner_id, settings.accounts.signup.versions
             )
+            calendar = settings.production.live.submit.calendar
             path = real_money_path(
                 state,
                 portfolio.id,
@@ -1019,14 +1052,59 @@ class LiveService:
                 account_blockers=blockers,
                 settings=settings.production.live.stages,
                 today=date.fromisoformat(report.computed_at[:10]),
+                timeline=self._timeline(state, portfolio.id, calendar),
+                owner_steps=owner_steps(state, portfolio.id),
             )
-        return RealMoneyPathView(
-            portfolio_id=path.portfolio_id,
-            stage=path.stage,
-            next_key=path.next_key,
-            ready=path.ready,
-            items=[PathItemView.model_validate(i, from_attributes=True) for i in path.items],
-        )
+        return _path_view(path, calendar)
+
+    def tick_owner_step(
+        self, principal: Principal, portfolio_id: str, step: str, body: OwnerStepBody
+    ) -> RealMoneyPathView:
+        """The owner ticks (or unticks) a step Stonks cannot see. Only the
+        portfolio's owner: it is their own word (S10)."""
+        require(principal, Permission.PORTFOLIO_TRADE)
+        with self._ctx.state() as state:
+            portfolio = self._portfolio(state, principal, portfolio_id)
+            if portfolio.owner_id != principal.user_id:
+                raise ConflictError("only the portfolio's owner ticks its steps")
+            try:
+                tick_step(state, portfolio.id, step, done=body.done, actor=principal.actor)
+            except UnknownStepError as exc:
+                raise NotFoundError(f"no step {step!r} on the path") from exc
+        return self.path(principal, portfolio_id)
+
+    def _timeline(
+        self, state: SqliteState, portfolio_id: str, calendar: str
+    ) -> PathTimeline | None:
+        """The approval check's paper count per followed strategy, and the
+        exchange calendar, for the dates of the path. ``None`` (no dates)
+        when the calendar cannot be read."""
+        from stonks.app.replay import book_strategies
+        from stonks.production.golive import load_paper_period, required_paper_days
+        from stonks.scheduling.calendar import get_calendar
+
+        try:
+            cal = get_calendar(calendar)
+        except Exception as exc:
+            _log.warning("live.path_calendar_unreadable", calendar=calendar, error=str(exc))
+            return None
+        registry = self._ctx.registry_on(state)
+        policy = self._ctx.settings.golive
+        papers: list[StrategyPaper] = []
+        for sid in book_strategies(state, portfolio_id):
+            try:
+                period = load_paper_period(state, registry, sid)
+            except KeyError:
+                continue
+            papers.append(
+                StrategyPaper(
+                    strategy_id=sid,
+                    days=period.days,
+                    need=required_paper_days(period.reports, policy),
+                    active=period.status == "active",
+                )
+            )
+        return PathTimeline(strategies=tuple(papers), calendar=cal)
 
     def promote(
         self, principal: Principal, portfolio_id: str, body: StagePromoteBody
@@ -1080,8 +1158,77 @@ class LiveService:
                 )
             except StageError as exc:
                 raise ConflictError(str(exc)) from exc
+            if body.to_stage == "live_small":
+                self._freeze_expectation(state, portfolio, change.id)
             notify_stage_change(state, change)
             return _stage_view(state, portfolio_id, 30)
+
+    def record(self, principal: Principal, portfolio_id: str) -> LiveRecordView:
+        """The portfolio's real-money record: three returns per session,
+        the test's range, one phrase, proof so far, the frozen expectation
+        and the events (docs/requirements/lead.md, Gap 1)."""
+        from stonks.app.live_record import build_record_view
+
+        require(principal, Permission.READ)
+        with self._ctx.state() as state:
+            portfolio = self._portfolio(state, principal, portfolio_id)
+            return build_record_view(
+                state, portfolio.id, min_sessions=self._ctx.settings.golive.min_days
+            )
+
+    def _freeze_expectation(self, state: SqliteState, portfolio: Portfolio, change_id: int) -> None:
+        """REQ-LEAD-GAP-5: what the tests expect, stored for good with the
+        move to ``live_small``. A figure it cannot read is stored as
+        missing, and the move goes ahead."""
+        from stonks.production.live.expectation import (
+            ExpectedStrategy,
+            build_expectation,
+            freeze_expectation,
+        )
+        from stonks.registry.versions import ModelVersionRegistry
+
+        registry = self._ctx.registry_on(state)
+        handles = {h.id: h for h in registry.list_all()}
+        versions = ModelVersionRegistry.on(registry)
+        subs = state.sql(
+            "SELECT strategy_id, weight, mode FROM subscriptions WHERE portfolio_id = ?"
+            " AND enabled = 1 AND mode IN ('paper', 'approve', 'auto') ORDER BY strategy_id",
+            [portfolio.id],
+        )
+        followed = []
+        for sub in subs:
+            sid = sub["strategy_id"]
+            handle = handles.get(sid)
+            try:
+                live_version: int | None = versions.live(sid).version
+            except (StopIteration, KeyError):
+                live_version = None
+            followed.append(
+                (
+                    ExpectedStrategy(
+                        strategy_id=sid,
+                        weight=float(sub["weight"]),
+                        mode=sub["mode"],
+                        version=live_version,
+                        params=dict(handle.params) if handle else {},
+                    ),
+                    registry.get_reports(sid) if handle else [],
+                )
+            )
+        allocation = get_allocation(state, portfolio.id)
+        expectation = build_expectation(
+            portfolio.id,
+            datetime.now(UTC).date(),
+            followed,
+            {
+                "allocation": None
+                if allocation is None
+                else {"amount": allocation.amount, "currency": allocation.currency},
+                "limits": dict(portfolio.risk_policy),
+                "stages": self._ctx.settings.production.live.stages.model_dump(mode="json"),
+            },
+        )
+        freeze_expectation(state, expectation, stage_change_id=change_id)
 
     def _promotion_preview(self, principal: Principal, portfolio_id: str) -> PromotionPreviewView:
         """The live book's next orders at the moment of a promotion
@@ -1192,8 +1339,58 @@ class LiveService:
             allocation_set=get_allocation(state, portfolio.id) is not None,
             profile_set=get_profile(state, portfolio.id) is not None,
             stops_on=stop_settings_for(state, settings.production.risk, portfolio.id)(None).enabled,
-            extra_checks=(self._replay(state, portfolio.id),),
+            extra_checks=(self._replay(state, portfolio.id), *self._buyable(state, portfolio)),
         )
+
+    def _buyable(self, state: SqliteState, portfolio: Portfolio) -> tuple[GateCheck, ...]:
+        """REQ-LEAD-START-3: on the way into broker paper, every instrument
+        a followed strategy can choose must be one the account may buy."""
+        if next_stage(get_stage(state, portfolio.id)) != "broker_paper":
+            return ()
+        try:
+            return (self._buyable_check(state, portfolio),)
+        except Exception as exc:  # shown, never hidden
+            _log.warning("live.buyable_check_failed", portfolio_id=portfolio.id, error=str(exc))
+            return (GateCheck("instruments_buyable", False, f"the check could not run: {exc}"),)
+
+    def _buyable_check(self, state: SqliteState, portfolio: Portfolio) -> GateCheck:
+        from stonks.accounts.rules import AccountRuleInputs
+        from stonks.accounts.rules.buyable import strategy_choices, unbuyable
+        from stonks.accounts.rules.inputs import kid_flags, restricted_tickers
+        from stonks.app.replay import book_strategies
+        from stonks.plans.books import mix_tickers
+        from stonks.production.live.context import instrument_facts
+        from stonks.production.live.gates import buyable_check
+        from stonks.production.universe import EmptyUniverseError, production_tickers
+
+        profile = get_profile(state, portfolio.id)
+        if profile is None:
+            return buyable_check(None)
+        settings = self._ctx.settings
+        today = datetime.now(UTC).date()
+        registry = self._ctx.registry_on(state)
+        handles = {h.id: h for h in registry.list_all()}
+        with self._ctx.lake() as lake:
+            try:
+                universe = production_tickers(lake, settings.production.universe, today)
+            except EmptyUniverseError:
+                universe = []
+            choices = {
+                sid: strategy_choices(handles[sid].params, universe)
+                for sid in book_strategies(state, portfolio.id)
+                if sid in handles
+            }
+            if tickers := mix_tickers(state, portfolio.id):  # REQ-LEAD-COST-5
+                choices["the plan"] = tickers
+            facts = instrument_facts(lake, sorted({t for c in choices.values() for t in c}))
+        inputs = AccountRuleInputs(
+            profile=profile,
+            as_of=today,
+            instruments=facts,
+            restricted=restricted_tickers(state, portfolio.id),
+            kid_available=kid_flags(state, profile.jurisdiction),
+        )
+        return buyable_check({sid: unbuyable(inputs, tickers) for sid, tickers in choices.items()})
 
     def _replay(self, state: SqliteState, portfolio_id: str) -> GateCheck:
         """Roadmap 23.15: the book's strategies replayed over the last
@@ -1236,6 +1433,22 @@ def _open_broker(context: AppContext, portfolio: Portfolio) -> Any:
     from stonks.execution.brokers import make_broker
 
     return make_broker(settings, Book(cash=0.0), ibkr_role="api")
+
+
+def _path_view(path: RealMoneyPath, calendar: str) -> RealMoneyPathView:
+    return RealMoneyPathView(
+        portfolio_id=path.portfolio_id,
+        stage=path.stage,
+        next_key=path.next_key,
+        ready=path.ready,
+        items=[PathItemView.model_validate(i, from_attributes=True) for i in path.items],
+        first_real_order=path.first_real_order,
+        first_real_order_sessions=path.first_real_order_sessions,
+        calendar=calendar if path.first_real_order is not None else None,
+        owner_steps=[
+            OwnerStepView.model_validate(st, from_attributes=True) for st in path.owner_steps
+        ],
+    )
 
 
 def _profile_view(p: AccountProfile) -> AccountProfileView:

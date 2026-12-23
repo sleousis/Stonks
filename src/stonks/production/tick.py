@@ -2361,7 +2361,7 @@ def _write_book_tickets(
         portfolio_id=book.portfolio_id,
         tick_id=run.tick_id,
         as_of=run.as_of,
-        window=submit_window(run.as_of, run.settings.live.submit),
+        window=lambda o: submit_window(run.as_of, run.settings.live.submit, o.ticker),
         hold=lambda o: ticket_hold(
             o,
             approve_strategies=approve,
@@ -2956,6 +2956,8 @@ def _notify_signals(run: _TickRun) -> list[NotifySignal]:
                 strategy_id=sub.strategy_id,
                 portfolio_id=sub.portfolio_id,
                 picks=tuple(picks),
+                ranks_names=getattr(signals.instances.get(sub.strategy_id), "ranks_names", False)
+                is True,
             )
         )
     return out

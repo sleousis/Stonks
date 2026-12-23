@@ -1,0 +1,10 @@
+kind = "better"
+link = "/going-live"
+
+[title]
+en = "See what your amount will cost before real money"
+el = "Δείτε τι θα κοστίσει το ποσό σας πριν τα πραγματικά χρήματα"
+
+[body]
+en = "Before your first step to real money, Going live now shows about what the amount you set would pay in fees a year, and how many orders would be too small to buy one share. It only warns. Orders for European shares now go out before their own exchange opens."
+el = "Πριν το πρώτο βήμα προς πραγματικά χρήματα, το Προς πραγματικά χρήματα δείχνει πλέον περίπου πόσα θα πληρώνατε τον χρόνο σε χρεώσεις με το ποσό σας, και πόσες εντολές θα ήταν πολύ μικρές για να αγοράσουν μία μετοχή. Είναι μόνο προειδοποίηση. Οι εντολές για ευρωπαϊκές μετοχές φεύγουν πλέον πριν ανοίξει το δικό τους χρηματιστήριο."

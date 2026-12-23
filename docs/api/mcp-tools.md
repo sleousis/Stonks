@@ -14,18 +14,22 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`cancel_job`](#cancel_job) | job | no |
 | [`cancel_order`](#cancel_order) | guarded | yes |
 | [`change_order`](#change_order) | guarded | yes |
+| [`change_plan`](#change_plan) | guarded | yes |
 | [`check_factor_expression`](#check_factor_expression) | read | no |
 | [`check_flow`](#check_flow) | read | no |
 | [`check_model_swap`](#check_model_swap) | read | no |
 | [`compare_tickers`](#compare_tickers) | read | no |
 | [`confirm_rebalance`](#confirm_rebalance) | guarded | yes |
 | [`create_draft`](#create_draft) | job | no |
+| [`create_plan`](#create_plan) | guarded | yes |
 | [`create_price_alert`](#create_price_alert) | job | no |
+| [`create_ranking_system`](#create_ranking_system) | job | no |
 | [`create_screen`](#create_screen) | job | no |
 | [`create_universe`](#create_universe) | guarded | yes |
 | [`create_watchlist`](#create_watchlist) | job | no |
 | [`delete_draft`](#delete_draft) | guarded | yes |
 | [`delete_price_alert`](#delete_price_alert) | guarded | yes |
+| [`delete_ranking_system`](#delete_ranking_system) | guarded | yes |
 | [`delete_screen`](#delete_screen) | guarded | yes |
 | [`delete_screen_alert`](#delete_screen_alert) | guarded | yes |
 | [`delete_universe`](#delete_universe) | guarded | yes |
@@ -72,6 +76,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_live_gate_report`](#get_live_gate_report) | read | no |
 | [`get_live_margin`](#get_live_margin) | read | no |
 | [`get_live_path`](#get_live_path) | read | no |
+| [`get_live_record`](#get_live_record) | read | no |
 | [`get_live_risk`](#get_live_risk) | read | no |
 | [`get_live_rules`](#get_live_rules) | read | no |
 | [`get_live_stage`](#get_live_stage) | read | no |
@@ -88,12 +93,16 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_options_live`](#get_options_live) | read | no |
 | [`get_order_tca`](#get_order_tca) | read | no |
 | [`get_period_report`](#get_period_report) | read | no |
+| [`get_plan`](#get_plan) | read | no |
+| [`get_plan_rebalance`](#get_plan_rebalance) | read | no |
 | [`get_pnl`](#get_pnl) | read | no |
 | [`get_pnl_calendar`](#get_pnl_calendar) | read | no |
 | [`get_portfolio`](#get_portfolio) | read | no |
 | [`get_portfolio_greeks`](#get_portfolio_greeks) | read | no |
 | [`get_portfolio_totals`](#get_portfolio_totals) | read | no |
 | [`get_price_check`](#get_price_check) | read | no |
+| [`get_ranking_scores`](#get_ranking_scores) | read | no |
+| [`get_ranking_system`](#get_ranking_system) | read | no |
 | [`get_reconcile_report`](#get_reconcile_report) | read | no |
 | [`get_research_session`](#get_research_session) | read | no |
 | [`get_risk_policy`](#get_risk_policy) | read | no |
@@ -106,6 +115,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_strategy_agreement`](#get_strategy_agreement) | read | no |
 | [`get_strategy_flow`](#get_strategy_flow) | read | no |
 | [`get_strategy_history`](#get_strategy_history) | read | no |
+| [`get_strategy_returns`](#get_strategy_returns) | read | no |
 | [`get_stream_status`](#get_stream_status) | read | no |
 | [`get_studio_capabilities`](#get_studio_capabilities) | read | no |
 | [`get_tax_settings`](#get_tax_settings) | read | no |
@@ -150,12 +160,15 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`list_option_underlyings`](#list_option_underlyings) | read | no |
 | [`list_order_drafts`](#list_order_drafts) | read | no |
 | [`list_orders`](#list_orders) | read | no |
+| [`list_plan_dates`](#list_plan_dates) | read | no |
+| [`list_plans`](#list_plans) | read | no |
 | [`list_playbooks`](#list_playbooks) | read | no |
 | [`list_portfolio_snapshots`](#list_portfolio_snapshots) | read | no |
 | [`list_portfolios`](#list_portfolios) | read | no |
 | [`list_price_alert_events`](#list_price_alert_events) | read | no |
 | [`list_price_alerts`](#list_price_alerts) | read | no |
 | [`list_quarantined_bars`](#list_quarantined_bars) | read | no |
+| [`list_ranking_systems`](#list_ranking_systems) | read | no |
 | [`list_reconcile_reports`](#list_reconcile_reports) | read | no |
 | [`list_research_sessions`](#list_research_sessions) | read | no |
 | [`list_risk_snapshots`](#list_risk_snapshots) | read | no |
@@ -193,6 +206,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`refresh_universe`](#refresh_universe) | guarded | yes |
 | [`register_draft`](#register_draft) | guarded | yes |
 | [`reject_model_version`](#reject_model_version) | guarded | yes |
+| [`replay_plan`](#replay_plan) | read | no |
 | [`retire_strategy`](#retire_strategy) | guarded | yes |
 | [`retrain_models`](#retrain_models) | guarded | yes |
 | [`risk_snapshots`](#risk_snapshots) | read | no |
@@ -211,6 +225,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`search_instruments`](#search_instruments) | read | no |
 | [`set_event_alerts`](#set_event_alerts) | guarded | yes |
 | [`set_execution_algo`](#set_execution_algo) | guarded | yes |
+| [`set_plan_state`](#set_plan_state) | guarded | yes |
 | [`set_screen_alert`](#set_screen_alert) | job | no |
 | [`shadow_strategy`](#shadow_strategy) | guarded | yes |
 | [`start_research`](#start_research) | job | no |
@@ -221,6 +236,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`trade_journal`](#trade_journal) | read | no |
 | [`update_draft`](#update_draft) | job | no |
 | [`update_price_alert`](#update_price_alert) | job | no |
+| [`update_ranking_system`](#update_ranking_system) | job | no |
 | [`update_screen`](#update_screen) | job | no |
 | [`update_subscription`](#update_subscription) | guarded | yes |
 | [`update_universe`](#update_universe) | guarded | yes |
@@ -741,6 +757,22 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 |-------|------|----------|---------|-------------|
 | `portfolio_id` | string | yes |  | a portfolio id of yours (pf_...) |
 
+### `get_live_record`
+
+A portfolio's real-money record since its first day at live_small:
+per session its own return, its test book's and a replayed test's
+(a missing one with its reason), the test's range, the gap in one
+sentence, one phrase (On track, Below what its test suggested, Too
+early to tell), whether it is proof yet, the expectation frozen at
+the move to real money, and every change, deposit, manual order and
+halt with its date and reason.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `portfolio_id` | string | yes |  | a portfolio id of yours (pf_...) |
+
 ### `get_live_risk`
 
 One of your portfolios on its latest trading day: one-day 95% and
@@ -951,6 +983,28 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | `portfolio_id` | string \| null | no | `null` | one of your portfolios (not found otherwise); default: your own book |
 | `benchmark` | string \| null | no | `null` | ticker beta is measured against; default SPY.US |
 
+### `get_plan`
+
+One plan: its terms, what the next date would buy and why, the
+tickers it stopped buying, its drift and its open drafts.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `plan_id` | string | yes |  | a plan id from list_plans |
+
+### `get_plan_rebalance`
+
+The trades of a full rebalance of what a plan holds, with their
+cost and tax. Nothing is ordered: a plan never sells by itself.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `plan_id` | string | yes |  | a plan id from list_plans |
+
 ### `get_pnl`
 
 Daily P&L of one of your portfolios (last snapshot per UTC day). Returns
@@ -1024,6 +1078,32 @@ before the first check.
 Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 
 No inputs.
+
+### `get_ranking_scores`
+
+Each universe name's score from 0 (worst) to 100 (best) with one
+of your ranking systems, known at the close of as_of, best first,
+with how many of its factors each name lacked. Research only, not a
+signal.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `ranking_id` | string | yes |  |  |
+| `as_of` | date | yes |  | YYYY-MM-DD |
+| `universe` | list[string] \| null | no | `null` | instrument ids; or name a stored universe_id |
+| `universe_id` | string \| null | no | `null` | a stored universe id (or give universe) |
+
+### `get_ranking_system`
+
+One of your ranking systems with its tree.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `ranking_id` | string | yes |  |  |
 
 ### `get_reconcile_report`
 
@@ -1150,6 +1230,18 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `strategy_id` | string | yes |  |  |
+
+### `get_strategy_returns`
+
+Each strategy one of your portfolios follows: its own
+time-weighted return, yearly return (over a year or more), Sharpe
+ratio and worst drop.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `portfolio_id` | string \| null | no | `null` | one of your portfolios (not found otherwise); default: your own book |
 
 ### `get_stream_status`
 
@@ -1655,6 +1747,26 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | `limit` | integer | no | `50` | page size |
 | `offset` | integer | no | `0` | rows to skip |
 
+### `list_plan_dates`
+
+Every past due date of a plan, newest first: bought, carried,
+skipped or missed, with the reason and each line.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `plan_id` | string | yes |  | a plan id from list_plans |
+
+### `list_plans`
+
+Your regular investing plans: amount, schedule, mix or strategy,
+how each acts and whether it uses paper or real money.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+No inputs.
+
 ### `list_playbooks`
 
 Your playbooks: the setups you trade, with their rules.
@@ -1725,6 +1837,14 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | `include_released` | boolean | no | `false` |  |
 | `limit` | integer | no | `50` | page size |
 | `offset` | integer | no | `0` | rows to skip |
+
+### `list_ranking_systems`
+
+Your ranking systems, oldest first: weighted trees of factors.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+No inputs.
 
 ### `list_reconcile_reports`
 
@@ -2117,6 +2237,21 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | `price` | number \| null | no | `null` | Default: latest close |
 | `portfolio_id` | string \| null | no | `null` | one of your portfolios (not found otherwise); default: your own book |
 
+### `replay_plan`
+
+The plan's own terms over past prices, beside the same deposits
+kept in cash and put into a benchmark. The past does not say what
+comes next.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `plan_id` | string | yes |  | a plan id from list_plans |
+| `start` | string \| null | no | `null` | YYYY-MM-DD, default 5 years ago |
+| `end` | string \| null | no | `null` | YYYY-MM-DD, default today |
+| `benchmark` | string \| null | no | `null` | one ticker to compare with |
+
 ### `risk_snapshots`
 
 Deprecated alias of list_risk_snapshots. Daily risk snapshots of one of your portfolios, newest first:
@@ -2325,6 +2460,18 @@ Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no
 | `trigger_mode` | "once" \| "every" \| null | no | `null` | once (default) turns the alert off after it fires; every fires again |
 | `cooldown_hours` | integer \| null | no | `null` | every: hours between firings (default 24) |
 | `expires_on` | string \| null | no | `null` | the last day checked, YYYY-MM-DD |
+
+### `create_ranking_system`
+
+Save a ranking system under a name, unique per person: up to 50
+factors or formulas with weights, groups and directions.
+
+Safety: writes, non-destructive, not idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `name` | string | yes |  |  |
+| `spec` | object | yes |  | the tree: {"root": {"children": [...]}, "missing": "middle" or "lowest"}. A child is a factor {"factor": "mom_12_1", "weight": 2, "direction": "higher" or "lower"} or a group {"kind": "group", "name": "Value", "weight": 1, "children": [...]}. At most 50 factors |
 
 ### `create_screen`
 
@@ -2655,6 +2802,18 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
 | `cooldown_hours` | integer \| null | no | `null` | every: hours between firings (default 24) |
 | `expires_on` | string \| null | no | `null` | the last day checked, YYYY-MM-DD |
 
+### `update_ranking_system`
+
+Rename one of your ranking systems, replace its tree, or both.
+
+Safety: writes, destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `ranking_id` | string | yes |  |  |
+| `name` | string \| null | no | `null` |  |
+| `spec` | object \| null | no | `null` | the tree: {"root": {"children": [...]}, "missing": "middle" or "lowest"}. A child is a factor {"factor": "mom_12_1", "weight": 2, "direction": "higher" or "lower"} or a group {"kind": "group", "name": "Value", "weight": 1, "children": [...]}. At most 50 factors |
+
 ### `update_screen`
 
 Rename one of your saved screens, replace its spec, or both.
@@ -2759,6 +2918,26 @@ Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes*
 | `allow_reduce` | boolean | no | `false` |  |
 | `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
 
+### `change_plan`
+
+Change a plan from its next date. What you leave out stays. A plan
+that trades real money gets a draft instead, which you apply in the
+web app. Without confirm=true returns what the new terms would do.
+
+Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes**.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `plan_id` | string | yes |  | a plan id from list_plans |
+| `amount` | number \| null | no | `null` |  |
+| `cadence` | "weekly" \| "monthly" \| "quarterly" \| null | no | `null` |  |
+| `first_date` | string \| null | no | `null` | YYYY-MM-DD |
+| `mix` | object \| null | no | `null` | ticker to its share, 0.6 is 60%, adding up to 1 |
+| `acts` | "remind" \| "ask" \| "auto" \| null | no | `null` | remind: a list on the due date, you buy yourself; ask: waits for your yes, on paper; auto: does it by itself, on paper |
+| `name` | string \| null | no | `null` |  |
+| `drift_band` | number \| null | no | `null` | drift before a rebalance is suggested (0.05 is 5 points) |
+| `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
+
 ### `confirm_rebalance`
 
 Write one order ticket per trade of the plan. Each waits for the
@@ -2775,6 +2954,29 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 | `strategy_id` | string \| null | no | `null` |  |
 | `targets` | object \| null | no | `null` | your own targets, ticker to weight, e.g. {"AAPL.US": 0.3} |
 | `min_trade_value` | number | no | `0.0` |  |
+| `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
+
+### `create_plan`
+
+Create a regular investing plan. It starts as reminders or on
+paper, never with real orders. Without confirm=true returns what the
+first date would buy, how long to save for an expensive share, and
+any problem, and saves nothing.
+
+Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes**.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `portfolio_id` | string | yes |  | one of your portfolios |
+| `amount` | number | yes |  | the money of each due date |
+| `currency` | string | yes |  | like EUR |
+| `cadence` | "weekly" \| "monthly" \| "quarterly" | yes |  |  |
+| `first_date` | string | yes |  | YYYY-MM-DD, later dates keep its day |
+| `mix` | object \| null | no | `null` | ticker to its share, 0.6 is 60%, adding up to 1 |
+| `strategy_id` | string \| null | no | `null` | or a strategy the portfolio follows |
+| `acts` | "remind" \| "ask" \| "auto" | no | `"remind"` | remind: a list on the due date, you buy yourself; ask: waits for your yes, on paper; auto: does it by itself, on paper |
+| `name` | string \| null | no | `null` |  |
+| `drift_band` | number \| null | no | `null` | drift before a rebalance is suggested (0.05 is 5 points) |
 | `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
 
 ### `create_universe`
@@ -2817,6 +3019,18 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `alert_id` | string | yes |  |  |
+| `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
+
+### `delete_ranking_system`
+
+Delete one of your ranking systems. Without confirm=true returns
+a preview.
+
+Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes**.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `ranking_id` | string | yes |  |  |
 | `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
 
 ### `delete_screen`
@@ -3253,6 +3467,20 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 | `algo` | "adaptive" \| "twap" \| "vwap" | yes |  |  |
 | `params` | object \| null | no | `null` | the algo's parameters |
 | `strategy_id` | string \| null | no | `null` | only this strategy's orders |
+| `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
+
+### `set_plan_state`
+
+Pause, resume or end a plan, or skip its next date. A plan that
+trades real money gets a draft instead, which you apply in the web
+app. Without confirm=true returns the plan and changes nothing.
+
+Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes**.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `plan_id` | string | yes |  | a plan id from list_plans |
+| `action` | "pause" \| "resume" \| "skip" \| "end" | yes |  | skip leaves out only the next date; end is for good |
 | `confirm` | boolean | no | `false` | must be true to apply; false (default) returns a preview only |
 
 ### `shadow_strategy`
