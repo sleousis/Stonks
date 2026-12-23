@@ -71,6 +71,8 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   'tokens.revoke': { roles: ALL, scopes: ALL_SCOPES },
   'mfa.recovery_codes': { roles: ALL, scopes: ['read'] },
   'password.change': { roles: ALL, scopes: ['read'] },
+  // End your own sessions, tokens or Telegram link: asks for a fresh code.
+  'access.end': { roles: ALL, scopes: ['read'], sessionOnly: true },
   'orders.approve': { roles: TRADERS, scopes: ['trade'], sessionOnly: true },
   // Let one blocked manual order through once (REQ-PORT-PRE-11).
   'risk.override': { roles: TRADERS, scopes: ['trade'], sessionOnly: true },

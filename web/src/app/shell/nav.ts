@@ -133,23 +133,25 @@ export class NavState {
       if (this.activeItem() && !this.onAccount()) this.lastTab.set(this.current());
     });
     const destroyRef = inject(DestroyRef);
+    // Each count waits until the API answers: not while a first password an
+    // admin set waits to be replaced (REQ-ACCT-AUTH-12).
     let watching = false;
     effect(() => {
-      if (watching || !this.approves()) return;
+      if (watching || !this.approves() || !this.session.canRead()) return;
       watching = true;
       this.tickets.watch(destroyRef);
     });
     let watchingSignups = false;
     effect(() => {
       // Only a signed-in admin: open reads (dev) show People but have no one to approve.
-      if (watchingSignups || !this.session.isAdmin()) return;
+      if (watchingSignups || !this.session.isAdmin() || !this.session.canRead()) return;
       watchingSignups = true;
       this.signups.watch(destroyRef);
     });
     let watchingNews = false;
     effect(() => {
       // Only a signed-in person has notes to have seen.
-      if (watchingNews || !this.session.me()) return;
+      if (watchingNews || !this.session.me() || !this.session.canRead()) return;
       watchingNews = true;
       this.news.watch(destroyRef);
     });

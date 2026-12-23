@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { AssistantService } from '../../api/assistant.service';
@@ -21,7 +21,14 @@ describe('FeatureFlagsService', () => {
   function create() {
     TestBed.configureTestingModule({
       providers: [
-        { provide: SessionService, useValue: { me, isAdmin: () => me()?.role === 'admin' } },
+        {
+          provide: SessionService,
+          useValue: {
+            me,
+            isAdmin: () => me()?.role === 'admin',
+            canRead: computed(() => !!me() && !me()?.password_change_due),
+          },
+        },
         { provide: AssistantService, useValue: { status } },
         { provide: OptionsService, useValue: { underlyings } },
         { provide: StreamService, useValue: { status: stream } },
@@ -50,6 +57,19 @@ describe('FeatureFlagsService', () => {
     expect(status).toHaveBeenCalledTimes(1);
     expect(flags.on('assistant')).toBe(false);
     expect(flags.assistantOff()).toBe(true);
+  });
+
+  it('reads nothing while a first password waits to be replaced (REQ-ACCT-AUTH-12)', async () => {
+    create();
+    me.set({ ...TRADER, password_change_due: true });
+    TestBed.tick();
+    await tick();
+    expect(status).not.toHaveBeenCalled();
+    expect(underlyings).not.toHaveBeenCalled();
+    me.set(TRADER);
+    TestBed.tick();
+    await tick();
+    expect(status).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the feature when the status cannot be read', async () => {

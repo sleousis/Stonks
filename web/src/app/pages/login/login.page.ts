@@ -24,6 +24,7 @@ import { OnboardingService } from '../../api/onboarding.service';
 import { safeNext } from '../../core/auth/auth.guards';
 import { AuthTokenService } from '../../core/auth/auth-token.service';
 import { WrongCodes } from '../../core/auth/clock-hint';
+import { PASSWORD_MAX, PASSWORD_MIN, passwordPolicy } from '../../core/auth/passwords';
 import { SessionService } from '../../core/auth/session.service';
 import { passkeyErrorText } from '../../core/auth/webauthn';
 import { FormKeeperService } from '../../core/forms/form-keeper.service';
@@ -49,6 +50,8 @@ import {
   consentLead,
   deletionDay,
   documentList,
+  fieldCodes,
+  fieldMessage,
   problemCode,
 } from '../signup/signup-copy';
 import { SignupState } from '../signup/signup-state';
@@ -61,12 +64,21 @@ import { QrCode } from './qr-code';
  * - `enrol`: first login, set up the authenticator app from a QR code.
  * - `verify`: a code from the app, or a recovery code.
  * - `codes`: the ten recovery codes, shown once.
+ * - `new-password`: replace the first password an admin set, before anything else opens.
  * - `push`: offer alerts on this device, once, to someone whose setup guide is done. A new
  *   person goes to the guide instead, which asks after they follow a strategy.
  * - `consent`: accept the Terms, Privacy or Risk notice that changed (open sign-up, 5.8).
  */
 export type LoginStep =
-  'loading' | 'password' | 'keep' | 'enrol' | 'verify' | 'codes' | 'push' | 'consent';
+  | 'loading'
+  | 'password'
+  | 'keep'
+  | 'enrol'
+  | 'verify'
+  | 'codes'
+  | 'new-password'
+  | 'push'
+  | 'consent';
 
 const HEADINGS: Record<LoginStep, string> = {
   loading: msg('Signing in'),
@@ -75,6 +87,7 @@ const HEADINGS: Record<LoginStep, string> = {
   enrol: msg('Set up your authenticator app'),
   verify: msg('Enter your code'),
   codes: msg('Save your recovery codes'),
+  'new-password': msg('Choose your own password'),
   push: msg('Get alerts on this device?'),
   consent: msg('Before you continue'),
 };
@@ -87,6 +100,7 @@ const FLOW_STEP: Record<LoginStep, 1 | 2 | 3 | null> = {
   enrol: 2,
   verify: 2,
   codes: 3,
+  'new-password': 3,
   push: 3,
   consent: 3,
 };
@@ -205,6 +219,13 @@ export class LoginPage implements OnInit {
   protected readonly codeForm = this.fb.group({
     code: ['', [Validators.required, Validators.maxLength(64)]],
   });
+  protected readonly newPasswordForm = this.fb.group({
+    current: ['', [Validators.required, Validators.maxLength(1024)]],
+    next: ['', [Validators.required, passwordPolicy(PASSWORD_MIN, PASSWORD_MAX)]],
+  });
+  protected readonly showNew = signal(false);
+  /** What the server said about the new password, until it is edited. */
+  private readonly newRefused = signal<string | null>(null);
   protected readonly tokenForm = this.fb.group({
     token: ['', [Validators.required, Validators.maxLength(512)]],
   });
@@ -221,11 +242,13 @@ export class LoginPage implements OnInit {
     // The consent guard and the interceptor send people here mid-session.
     effect(() => {
       if (this.step() === 'consent') untracked(() => void this.startConsent());
+      if (this.step() === 'new-password') untracked(() => void this.startNewPassword());
     });
+    this.newPasswordForm.controls.next.valueChanges.subscribe(() => this.newRefused.set(null));
   }
 
   ngOnInit(): void {
-    if (this.step() === 'consent') {
+    if (this.step() === 'consent' || this.step() === 'new-password') {
       this.current.set('loading');
       return;
     }
@@ -283,7 +306,8 @@ export class LoginPage implements OnInit {
       const codes = await this.withClockHint(() => this.session.confirmEnrolment(this.code()));
       this.codeForm.reset();
       this.recoveryCodes.set(codes);
-      this.go(codes.length ? 'codes' : 'push');
+      if (codes.length) this.go('codes');
+      else await this.continueAfterCodes();
     });
   }
 
@@ -352,16 +376,23 @@ export class LoginPage implements OnInit {
   }
 
   /**
-   * The codes are saved. A new person goes straight to the setup guide: it
-   * has them follow a strategy, then asks about alerts, so the browser asks
-   * once there is something to send (REQ-UX-PHONE-13). Anyone else gets the
-   * offer here.
+   * The codes are saved. The first password an admin set is replaced first.
+   * Then a new person goes straight to the setup guide: it has them follow a
+   * strategy, then asks about alerts, so the browser asks once there is
+   * something to send (REQ-UX-PHONE-13). Anyone else gets the offer here.
    */
   protected async afterCodes(): Promise<void> {
-    await this.run(async () => {
-      if (await this.guideWaits()) await this.router.navigateByUrl('/welcome');
-      else this.offerPush();
-    });
+    await this.run(() => this.continueAfterCodes());
+  }
+
+  /** {@link afterCodes} for a step already inside `run`, which would refuse a second one. */
+  private async continueAfterCodes(): Promise<void> {
+    if (this.session.passwordChangeDue()) {
+      this.go('new-password');
+      return;
+    }
+    if (await this.guideWaits()) await this.router.navigateByUrl('/welcome');
+    else this.offerPush();
   }
 
   /** The guide has steps left, and the person was not heading anywhere else. */
@@ -417,6 +448,51 @@ export class LoginPage implements OnInit {
       }
       this.tokenForm.reset();
       await this.finish();
+    });
+  }
+
+  /** Sent here by a guard or the API: the first password still stands. */
+  private async startNewPassword(): Promise<void> {
+    this.current.set('loading');
+    const status = await this.session.load();
+    if (status !== 'signed-in') this.go('password');
+    else await this.finish();
+  }
+
+  protected newPasswordError(): string | null {
+    const refused = this.newRefused();
+    if (refused) return refused;
+    const c = this.newPasswordForm.controls.next;
+    if (!c.touched || c.valid) return null;
+    return t(c.getError('password') === 'too_long' ? COPY.D7.long : COPY.D7.short);
+  }
+
+  protected async changeFirstPassword(): Promise<void> {
+    if (this.newPasswordForm.invalid) {
+      this.newPasswordForm.markAllAsTouched();
+      return;
+    }
+    const { current, next } = this.newPasswordForm.getRawValue();
+    await this.run(async () => {
+      try {
+        await this.session.changeFirstPassword(current, next);
+      } catch (err) {
+        const words = fieldMessage(fieldCodes(err)['password'] ?? '');
+        if (words) {
+          this.newRefused.set(words);
+          return;
+        }
+        if (problemCode(err) === 'invalid_credentials') {
+          throw new Error(t('The password you were given did not match. Type it again.'), {
+            cause: err,
+          });
+        }
+        throw err;
+      }
+      this.newPasswordForm.reset();
+      // A first sign-in goes on to the alerts offer, a later one to the page.
+      if (this.recoveryCodes().length) await this.continueAfterCodes();
+      else await this.finish();
     });
   }
 
@@ -516,6 +592,10 @@ export class LoginPage implements OnInit {
   }
 
   private async finish(): Promise<void> {
+    if (this.session.passwordChangeDue()) {
+      this.go('new-password');
+      return;
+    }
     await this.router.navigateByUrl(safeNext(this.next()));
   }
 
