@@ -90,7 +90,7 @@ def blocked_tickers(
 
 def refusal(blocked: Sequence[Unbuyable]) -> str:
     """One sentence naming up to five instruments and their reasons."""
-    named = "; ".join(f"{b.ticker}: {b.reason}" for b in blocked[:MAX_NAMES])
+    named = ", ".join(f"{b.ticker}: {b.reason}" for b in blocked[:MAX_NAMES])
     more = f" and {len(blocked) - MAX_NAMES} more" if len(blocked) > MAX_NAMES else ""
     return f"your account may not buy {named}{more}"
 

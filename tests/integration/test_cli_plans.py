@@ -90,7 +90,7 @@ def test_a_change_that_needs_a_second_factor_waits_as_a_draft(cli, monkeypatch):
     from stonks.auth.errors import StepUpRequired
 
     run, pid = cli
-    plan_id = run(*_new(pid)).split()[0]
+    plan_id = run(*_new(pid)).split()[0].rstrip(":")
 
     def refuse(self, *args, **kwargs):
         raise StepUpRequired("needs a fresh second factor")

@@ -10612,5 +10612,6 @@
   "It starts on paper, beside your broker portfolio. After its paper days, the steps on Going live and your account checks you can let it buy with real money. Nobody has to approve that but you.": "Ξεκινά με εικονικά χρήματα, δίπλα στο χαρτοφυλάκιο του χρηματιστή σας. Μετά τις εικονικές ημέρες, τα βήματα στη σελίδα «Προς πραγματικά χρήματα» και τους ελέγχους του λογαριασμού σας μπορείτε να το αφήσετε να αγοράζει με πραγματικά χρήματα. Κανείς άλλος δεν χρειάζεται να το εγκρίνει.",
   "past 1 percentage point": "πάνω από 1 ποσοστιαία μονάδα",
   "Largest gap after, in percentage points": "Μεγαλύτερη απόκλιση μετά, σε ποσοστιαίες μονάδες",
-  "Dates worked: {n}, from {start} to {end}. Fees: {fees}. Still in cash: {carried}.": "Ημερομηνίες που εκτελέστηκαν: {n}, από {start} έως {end}. Προμήθειες: {fees}. Ακόμη σε μετρητά: {carried}."
+  "Dates worked: {n}, from {start} to {end}. Fees: {fees}. Still in cash: {carried}.": "Ημερομηνίες που εκτελέστηκαν: {n}, από {start} έως {end}. Προμήθειες: {fees}. Ακόμη σε μετρητά: {carried}.",
+  "There you can add your tax rates to see the tax too.": "Εκεί μπορείτε να βάλετε τους φορολογικούς σας συντελεστές για να δείτε και τον φόρο."
 }

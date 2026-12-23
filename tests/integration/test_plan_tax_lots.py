@@ -58,8 +58,9 @@ def book(tmp_path_factory):
 
 
 def _rows(text: str) -> list[dict[str, str]]:
-    lines = [ln for ln in text.splitlines() if ln and not ln.startswith("#")]
-    return list(csv.DictReader(io.StringIO("\n".join(lines))))
+    """The rows of a tax file, without the notes above them."""
+    header, *rows = [r for r in csv.reader(io.StringIO(text)) if r and not r[0].startswith("#")]
+    return [dict(zip(header, r, strict=True)) for r in rows]
 
 
 def test_each_fill_is_one_lot(book):

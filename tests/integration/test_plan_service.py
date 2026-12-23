@@ -60,7 +60,7 @@ def _body(world: PlanWorld, pid: str, mix: dict[str, float], **over) -> PlanPrev
 def _restrict(world: PlanWorld, pid: str, ticker: str) -> None:
     """The account may not buy ``ticker``: it is on its restricted list."""
     with world.state() as state:
-        set_profile(state, AccountProfile(portfolio_id=pid, jurisdiction="US"), actor="t")
+        set_profile(state, AccountProfile(portfolio_id=pid, jurisdiction="us"), actor="t")
         cols = {r["name"] for r in state.sql("PRAGMA table_info(account_restricted)")}
         row = {
             "portfolio_id": pid,
@@ -184,7 +184,8 @@ def test_a_plan_outside_its_band_suggests_a_rebalance_and_never_sells(world):
     view = world.plans.rebalance(world.me(), plan.id)
     sides = {ln.ticker: ln.side for ln in view.trades.lines if ln.quantity}
     assert sides["AAA.US"] == "sell" and view.trades.total_cost > 0
-    assert view.tax_known and view.trades.tax_total is not None
+    [sell] = [ln for ln in view.trades.lines if ln.side == "sell"]
+    assert view.tax_known and sell.tax is not None and sell.tax.gain > 0  # lot by lot
     assert set(view.targets) == {"AAA.US", "BBB.US"} and sum(view.targets.values()) <= 1.0
     assert world.sql("SELECT 1 FROM orders WHERE side = 'sell'") == []
     # a wider band of the person's own asks for nothing
@@ -525,6 +526,8 @@ def test_an_order_that_ended_early_keeps_what_it_bought(real, monkeypatch):
         )
     ticket = SimpleNamespace(
         status="cancelled",
+        hold=None,
+        decided_at=None,
         client_id="c1",
         ticker="AAA.US",
         status_reason=None,
