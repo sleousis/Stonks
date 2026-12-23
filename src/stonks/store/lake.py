@@ -3427,7 +3427,7 @@ class DuckDBLake:
         self, df: pd.DataFrame, *, known_at: datetime | None = None
     ) -> int:
         """Upsert the latest estimates, and keep each changed row as a new
-        version in ``analyst_forecasts_versions`` (DuckDB 036,
+        version in ``analyst_forecasts_versions`` (DuckDB 035,
         REQ-LEAD-HIST-5) stamped ``known_at`` (now, naive UTC, by default),
         so the next refresh no longer erases the history."""
         if df.empty:
@@ -3467,7 +3467,7 @@ class DuckDBLake:
         return count
 
     def get_analyst_forecast_versions(self, ticker: str) -> pd.DataFrame:
-        """Every stored version of ``ticker``'s estimates (DuckDB 036): the
+        """Every stored version of ``ticker``'s estimates (DuckDB 035): the
         table's columns and ``known_at``, oldest first. Estimates seen
         before the versions existed are not here: nobody knows when they
         were seen (REQ-LEAD-HIST-5)."""

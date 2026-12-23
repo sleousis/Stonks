@@ -35,12 +35,12 @@ __all__ = [
 
 STATEMENT_KEY: tuple[str, ...] = ("ticker", "period_end", "frequency")
 KNOWN_AT = "known_at"
-#: The evidence grade of a statement version (DuckDB 036, REQ-LEAD-HIST-1).
+#: The evidence grade of a statement version (DuckDB 035, REQ-LEAD-HIST-1).
 #: Reads that return statement rows leave it out. The versions keep it.
 GRADE = "evidence_grade"
 #: One macro observation's identity within a series (DuckDB 025).
 MACRO_KEY: tuple[str, ...] = ("observation_date",)
-#: One estimate period of a ticker (DuckDB 036).
+#: One estimate period of a ticker (DuckDB 035).
 ESTIMATE_KEY: tuple[str, ...] = ("ticker", "period_end", "period_relative")
 
 

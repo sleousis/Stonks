@@ -131,6 +131,53 @@ def working_order_ids(
     return [r["client_id"] for r in rows]
 
 
+def sweep_after_sends(
+    broker: object,
+    state: SqliteState,
+    first: CancelSummary,
+    *,
+    portfolio_id: str,
+    openings_only: bool = False,
+    global_fallback: bool = False,
+    wait: float | None = None,
+) -> CancelSummary:
+    """The kill switch's second sweep (finding 164). Waits up to ``wait``
+    seconds for a send in flight on ``portfolio_id`` to end (its send lock),
+    then cancels what is still working beyond ``first``. When the wait runs
+    out, whatever is still working is reported failed, so the
+    ``halt_cancels`` job tries it again once the broker lists it. Never
+    raises for the lock."""
+    from stonks.production import send_lock as locks
+
+    wait = locks.KILL_WAIT_SECONDS if wait is None else wait
+    with locks.send_lock(state, portfolio_id, wait=wait) as taken:
+        left = [
+            c
+            for c in working_order_ids(state, portfolio_id, openings_only=openings_only)
+            if c not in first.cancelled
+        ]
+        if not left:
+            return first
+        again = cancel_working_orders(
+            broker,
+            state,
+            portfolio_id=portfolio_id,
+            openings_only=openings_only,
+            global_fallback=global_fallback,
+        )
+        failed = list(again.failed)
+        if not taken:
+            _log.warning("cancel.sends_still_running", portfolio_id=portfolio_id)
+            still = working_order_ids(state, portfolio_id, openings_only=openings_only)
+            failed += [c for c in still if c not in again.cancelled and c not in failed]
+    return CancelSummary(
+        cancelled=(*first.cancelled, *(c for c in again.cancelled if c not in first.cancelled)),
+        not_cancelled=tuple(c for c in again.not_cancelled if c not in failed),
+        failed=tuple(failed),
+        unsupported=again.unsupported,
+    )
+
+
 def _cancel_all_then_sync(
     cancel_all: Callable[[], int],
     broker: OrderStateSource,

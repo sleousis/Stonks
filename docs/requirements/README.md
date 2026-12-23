@@ -4,7 +4,7 @@ This folder is the one list of what Stonks must do. Each area file holds numbere
 
 Owner correction (2026-12-06): Stonks has **open sign-up**. Anyone who reaches the platform can register an account, and an admin can still create accounts. Every file follows that. Sign-up itself is [acct.md](acct.md) section 15 (REG). The cross-cutting bar for it is [quality.md](quality.md) section 4 (OPEN).
 
-Owner decisions (2026-12-06): the owner answered every open question, recorded in [decisions.md](decisions.md). Stonks is a family install on the owner's home PC, reached over Tailscale, with the owner's EODHD key serving everyone and no per-person quotas or sign-up rate limits.
+Owner decisions (2026-12-06): the owner answered every open question, recorded in [decisions.md](decisions.md). Stonks is a family install on the owner's home PC, reached over Tailscale, with the owner's EODHD key serving everyone and no per-person quotas or sign-up rate limits. Live prices are narrower since 2026-12-22 (LEAD7): only the holder of the key sees them until the vendor agrees in writing.
 
 ## How to read a row
 
@@ -13,38 +13,15 @@ Owner decisions (2026-12-06): the owner answered every open question, recorded i
 | ID | `REQ-<AREA>-<SUB>-<n>`, for example `REQ-ACCT-REG-4`. The assistant chat uses `CHAT-<SUB>-<n>`. Numbers are stable: a new row takes the next number in its sub-area, and a number is never reused. |
 | Requirement | One testable sentence. |
 | Priority | `must`: v1 ships without it only by an owner decision. `should`: v1 target. `could`: later, or if cheap. `goal` marks a retired row kept so its ID stays stable; it is not counted. |
-| Status | `existing`: the code does it today, and the row cites the code or test. `partial`: built in part, the gap is named. `new`: not built. A note may follow the word (`existing: src/...`). The assistant chat file has no status column ("No status" in the index). |
+| Status | `existing`: the code does it today, and the row cites the code or test. `partial`: built in part, the gap is named. `new`: not built. A note may follow the word (`existing: src/...`). The assistant chat file has no status column ("No status" in the totals). |
 | Evidence | Paths are relative to the repo root. Some files define short forms in their "How to read this" section (`svc` = `src/stonks/auth/service.py`, `tu/` = `tests/unit/`). |
 | Source | Where the requirement comes from: code, a doc, a principle (`P12`), an external standard, the owner, or "Intent review" for rows from the open sign-up and cross-area review of 2026-12-06. |
 
 Each file ends with "Conflicts resolved" and "Out of scope". Owner answers are in [decisions.md](decisions.md), and any new open question goes into [open-questions.md](open-questions.md).
 
-## Index
+## Totals
 
-The table is generated. Run `uv run python -m tools.requirements_check --write-index` after changing rows.
-
-<!-- requirements-index:start -->
-| Area | Covers | Total | Must | Should | Could | Existing | Partial | New | No status |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| [DATA](data.md) | Data | 172 | 117 | 47 | 8 | 153 | 11 | 8 | 0 |
-| [UNIV](univ.md) | Universes, screener, calendars, factors and market pages | 148 | 93 | 50 | 5 | 105 | 18 | 25 | 0 |
-| [LAB](lab.md) | Research lab | 171 | 128 | 37 | 6 | 148 | 8 | 15 | 0 |
-| [STRAT](strat.md) | Strategies, Studio, registry and model lifecycle | 192 | 132 | 50 | 10 | 155 | 19 | 18 | 0 |
-| [FLOW](flow.md) | Visual strategy building (Strategy Studio flows) | 144 | 112 | 31 | 1 | 44 | 18 | 82 | 0 |
-| [PORT](port.md) | Portfolio, risk, tick, halts and P&L | 157 | 127 | 27 | 3 | 145 | 7 | 5 | 0 |
-| [EXEC](exec.md) | Execution | 181 | 124 | 49 | 8 | 163 | 14 | 4 | 0 |
-| [ACCT](acct.md) | Accounts, auth and settings | 191 | 142 | 43 | 6 | 177 | 11 | 3 | 0 |
-| [NOTIF](notif.md) | Notifications and alerts | 163 | 104 | 49 | 10 | 120 | 13 | 30 | 0 |
-| [BOOKS](books.md) | Books | 191 | 148 | 38 | 5 | 175 | 9 | 7 | 0 |
-| [ADV](adv.md) | Advanced trading | 193 | 129 | 56 | 8 | 161 | 16 | 16 | 0 |
-| [UX](ux.md) | Console experience | 195 | 144 | 48 | 3 | 172 | 13 | 10 | 0 |
-| [OPS](ops.md) | Operations | 240 | 156 | 76 | 8 | 194 | 14 | 32 | 0 |
-| [API](api.md) | Interfaces (REST API, MCP, CLI, OpenAPI client, docs) | 165 | 95 | 56 | 14 | 137 | 22 | 6 | 0 |
-| [QUAL](quality.md) | Quality | 156 | 122 | 32 | 2 | 130 | 16 | 10 | 0 |
-| [LEAD](lead.md) | Beyond the competitors | 225 | 147 | 68 | 10 | 15 | 72 | 138 | 0 |
-| [CHAT](assistant-chat.md) | Assistant chat | 484 | 280 | 181 | 23 | 0 | 0 | 0 | 484 |
-| **Total** | | **3368** | **2300** | **938** | **130** | **2194** | **281** | **409** | **484** |
-<!-- requirements-index:end -->
+`uv run python -m tools.requirements_check` prints the totals per area, by priority and by status. They are not stored in this file, so two PRs that each finish a row do not conflict here. [Files](#files) lists the areas.
 
 ## Cross-area journeys
 
@@ -73,7 +50,7 @@ The journeys below cross several files. Each step names the rows that carry it.
 - A PR that changes behaviour updates the rows it touches in the same PR: a new row for new behaviour, `new` or `partial` to `existing` with the code and test as evidence, a changed sentence when the behaviour changes. Docs are always current.
 - Never renumber or reuse an ID. A dropped requirement keeps its row with priority `goal` or a note that it was retired.
 - An answered open question is applied to its rows, deleted from [open-questions.md](open-questions.md) and recorded in [decisions.md](decisions.md).
-- `uv run python -m tools.requirements_check` checks the folder: IDs well formed, unique and in the right file, valid priorities and statuses, every `existing` row citing a path that exists, and this index up to date. It prints the counts. Add `--warnings` to list cited paths that no longer exist. The unit test `tests/unit/test_requirements_check.py` runs the same check in CI, so a moved file or a stale index fails the build.
+- `uv run python -m tools.requirements_check` checks the folder: IDs well formed, unique and in the right file, valid priorities and statuses, every `existing` row citing a path that exists, and no totals stored in this file. It prints the totals. Add `--warnings` to list cited paths that no longer exist. The unit test `tests/unit/test_requirements_check.py` runs the same check in CI, so a moved file or a bad row fails the build.
 
 ## Files
 
@@ -96,4 +73,4 @@ The journeys below cross several files. Each step names the rows that carry it.
 | [lead.md](lead.md) | What makes Stonks better than its competitors: a real-money record, regular investing, a library, more routes, live prices, crypto, options, ranking ([plan](../design/beyond-competitors.md)) |
 | [assistant-chat.md](assistant-chat.md) | The assistant chat |
 | [decisions.md](decisions.md) | The owner's answers to the open questions and the rows each changed, and the choices Claude made for the Studio and for LEAD |
-| [open-questions.md](open-questions.md) | Questions still waiting for the owner |
+| [open-questions.md](open-questions.md) | Questions still waiting for the owner, and the steps only a person can do |

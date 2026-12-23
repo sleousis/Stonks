@@ -495,7 +495,7 @@ class PointInTimeLake:
         return self._statement("cash_flow_statement", ticker)
 
     def _read_get_analyst_forecasts(self, ticker: str) -> pd.DataFrame:
-        """Estimates as Stonks had seen them by the decision (DuckDB 036):
+        """Estimates as Stonks had seen them by the decision (DuckDB 035):
         per period the newest version seen by then, and nothing before the
         first stored version (REQ-LEAD-HIST-5)."""
         versions = self._cached(

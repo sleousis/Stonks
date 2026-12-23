@@ -26,7 +26,7 @@ flowchart TB
 | Turn | `assistant/chat_loop.py` | Model calls, tool calls, guards, cards, timeouts. |
 | Model | `assistant/ollama.py`, `assistant/model.py` | Native Ollama `/api/chat`, or any OpenAI-compatible server. |
 | Widgets | `assistant/widgets/` | One module per kind. A tool result becomes `{kind, data}`. |
-| Skills | `assistant/skills.py` | Built-ins and people's own, every version kept. |
+| Skills | `assistant/skills.py`, `assistant/builtin_skills/` | Built-ins (one file each) and people's own, every version kept. |
 | Attachments | `assistant/attachments.py` | Files outside served paths, images re-encoded. |
 | Suggested orders | `assistant/suggested.py` | A draft as a card, built from the stored row. |
 
@@ -61,6 +61,7 @@ new field is optional, so an older page keeps working.
 | `STEP_STARTED`, `STEP_FINISHED` | Each step of the turn | `step:<n>` |
 | `stonks.stop_ack` | Stop is pressed | `writeRunning` |
 | `stonks.grounding` | The answer is written | Each figure with its status and source, `asOf`, `stale`, `asKnownOn`, `notChecked`, `memoryClaims` |
+| `stonks.follow_ups` | An answer ends well | `messageId` and up to 3 `items`, each `kind` (`check` first, then `topic`) and its English `text`. Also kept as `followUps` in the answer's meta (CHAT-CONV-17) |
 | `RUN_FINISHED`, `RUN_ERROR` | The turn ends | `usage` for the whole turn |
 
 Phases:
@@ -380,7 +381,10 @@ the oldest half with a summary in the prompt; the originals stay readable.
   native Ollama when `/api/version` answers.
 - Widgets: add a module to `assistant/widgets/` with `KIND`, `TOOLS` and
   `shape()`. No list to edit.
-- Skills: built-ins live in `assistant/skills.py`; people's own in SQLite.
+- Skills: a built-in is one `*.md` file in `assistant/builtin_skills/`. People's own live in SQLite.
+  The prompt lists only names and descriptions. A body loads when the skill is picked
+  or the model calls `load_skill`. A built-in can declare `steps`, read tools that code
+  runs in order before the model writes the summary.
 
 ## Admin
 

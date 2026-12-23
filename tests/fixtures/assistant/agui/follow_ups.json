@@ -1,0 +1,45 @@
+{
+  "name": "follow_ups",
+  "threadId": "cnv_0123456789abcdef",
+  "input": [
+    {
+      "kind": "follow_ups",
+      "runId": "trn_00112233aabbccdd",
+      "data": {
+        "messageId": 12,
+        "items": [
+          {
+            "kind": "check",
+            "text": "Show the data behind this."
+          },
+          {
+            "kind": "topic",
+            "text": "What drove the change in this portfolio?"
+          }
+        ]
+      }
+    }
+  ],
+  "wire": [
+    {
+      "type": "CUSTOM",
+      "name": "stonks.follow_ups",
+      "value": {
+        "messageId": 12,
+        "items": [
+          {
+            "kind": "check",
+            "text": "Show the data behind this."
+          },
+          {
+            "kind": "topic",
+            "text": "What drove the change in this portfolio?"
+          }
+        ]
+      },
+      "runId": "trn_00112233aabbccdd",
+      "seq": 1,
+      "timestamp": 1765000000010
+    }
+  ]
+}
