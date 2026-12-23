@@ -135,19 +135,32 @@ class MemoryGuard:
         #: while armed.
         self._tripped_at: datetime | None = None
         self._trip_used = 0
+        #: Whether the last sample read memory short (over
+        #: :data:`RESET_FRACTION` of the limit); new research jobs wait then.
+        self._short = False
 
     @property
     def tripped(self) -> bool:
         return self._tripped_at is not None
 
+    def holds_starts(self) -> bool:
+        """Whether a queued research job should wait before it starts: the
+        last sample read memory over :data:`RESET_FRACTION` of the limit, or
+        the guard tripped and memory has not fallen back yet. A job started
+        then would only be stopped (REQ-LEAD-RANK-20)."""
+        return self._short or self._tripped_at is not None
+
     def check(self) -> list[str]:
         """One sample: the ids of the jobs it asked to stop."""
         limit = self._limit()
         if not limit:
+            self._short = False
             return []
         used = self._probe()
         if used is None:
+            self._short = False
             return []
+        self._short = used > limit * RESET_FRACTION
         if self._tripped_at is not None and used < limit * RESET_FRACTION:
             _log.info("jobs.memory_guard_rearmed", used_gb=round(used / GB, 2))
             self._tripped_at = None

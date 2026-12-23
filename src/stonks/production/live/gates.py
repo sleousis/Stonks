@@ -38,6 +38,7 @@ import numpy as np
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
 from stonks.core.progress import counted
 from stonks.logging import get_logger
+from stonks.production.live.amount_costs import amount_checks
 from stonks.production.live.paper_limits import (
     PAPER_SIMULATOR_LIMITS,
     PAPER_STAGE,
@@ -607,6 +608,44 @@ def _gate_gateway_readonly(g: GateInput) -> list[GateCheck]:
     ]
 
 
+def buyable_check(found: Mapping[str, Sequence[Any]] | None) -> GateCheck:
+    """REQ-LEAD-START-3: no strategy the portfolio follows can choose an
+    instrument the account may not buy. ``found`` maps each strategy to
+    the :class:`~stonks.accounts.rules.buyable.Unbuyable` instruments it
+    can choose (``None``: there is no account profile to ask, which its own
+    check already blocks). The report names each instrument, the
+    strategies that can choose it and why the account may not buy it."""
+    if found is None:
+        return GateCheck(
+            "instruments_buyable", None, "set the account profile to check what it may buy"
+        )
+    by_ticker: dict[str, tuple[list[str], str]] = {}
+    for strategy_id in sorted(found):
+        for item in found[strategy_id]:
+            ids, _ = by_ticker.setdefault(item.ticker, ([], item.reason))
+            ids.append(strategy_id)
+    if not by_ticker:
+        return GateCheck(
+            "instruments_buyable",
+            True,
+            "the account may buy every instrument the strategies can choose",
+            value=0,
+            required=0,
+        )
+    named = [
+        f"{ticker} ({', '.join(ids)}): {reason}"
+        for ticker, (ids, reason) in sorted(by_ticker.items())
+    ]
+    return GateCheck(
+        "instruments_buyable",
+        False,
+        f"the account may not buy {counted(len(by_ticker), 'instrument')} the strategies can"
+        f" choose: {'; '.join(named)}",
+        value=sorted(by_ticker),
+        required=0,
+    )
+
+
 def _gate_broker_paper(g: GateInput) -> list[GateCheck]:
     """Gate 2 (gateway_readonly to broker_paper, REQ-EXEC-STAGE-14): the
     gateway was connected for enough sessions, every one reconciled
@@ -752,6 +791,13 @@ def _gate_live_small(g: GateInput) -> list[GateCheck]:
         _drill(g.state, g.portfolio_id, g.today, settings.drill_max_age_days),
         _uptime(metrics, settings),
         _tracking(metrics, settings),
+        *amount_checks(
+            g.state,
+            g.portfolio_id,
+            since=stage_since(g.state, g.portfolio_id),
+            sessions=int(metrics["sessions"]),
+            settings=settings,
+        ),
     ]
 
 
