@@ -17,6 +17,12 @@ currency than the base goes through :func:`fund_buy` first:
    that is refused or does not fill is cancelled and the buy is refused
    (``OrderRejectedError``): a buy is never sent without its money.
 
+A plan date funds all its buys first with :func:`fund_batch`
+(``IbkrBroker.prefund``): what the buys need is summed per currency and
+converted once, with the ``orderRef`` of the batch plus ``/fx/<currency>``,
+so the buys that follow find their money and convert nothing more
+(REQ-LEAD-COST-3).
+
 Each conversion is recorded (the audit log, never pruned). Conversions
 stay out of the stock ledger: the broker leaves ``CASH`` contracts out of
 positions, open orders and executions. IBKR's own statements hold them.
@@ -40,7 +46,12 @@ from stonks.execution.brokers.ibkr.client import (
     IbOrderRequest,
     IbSnapshot,
 )
-from stonks.execution.fx_conversion import FxFunding, pair_for, plan_conversion
+from stonks.execution.fx_conversion import (
+    FxFunding,
+    needs_by_currency,
+    pair_for,
+    plan_conversion,
+)
 from stonks.logging import get_logger
 
 if TYPE_CHECKING:
@@ -91,29 +102,90 @@ def fund_buy(broker: IbkrBroker, order: Order, currency: str, account: str) -> N
             _log.info("ibkr.fx.already_converted", client_id=order.client_id)
             held = need
         else:
-            held += _convert(broker, funding, order, ref, base, foreign, need - held, account)
+            held += _convert(
+                broker,
+                funding,
+                order.client_id + FX_SUFFIX,
+                order.ticker,
+                ref,
+                base,
+                foreign,
+                need - held,
+                account,
+            )
     broker.fx_cash[foreign] = held - need
+
+
+def fund_batch(broker: IbkrBroker, orders: Sequence[Order], group_id: str, account: str) -> None:
+    """Make the money for every buy in ``orders`` ready with at most one
+    conversion per currency (REQ-LEAD-COST-3). What is held goes first.
+    The buys sent after it spend what this made ready and convert nothing
+    more. Raises ``OrderRejectedError`` when a buy has no price or a
+    conversion cannot be made: none of the buys should go out then."""
+    funding = broker.fx_funding
+    if funding is None:
+        return
+    base = funding.base_currency.upper()
+    needs: list[tuple[str, float]] = []
+    for order in orders:
+        if order.side != "buy":
+            continue
+        price = order.limit_price or order.decision_price
+        if price is None:
+            raise OrderRejectedError(
+                f"the buy of {order.ticker} has no price to size the date's conversion"
+            )
+        currency = broker.resolver.resolve(order.ticker).contract.currency
+        needs.append((currency, order.quantity * price))
+    for foreign, need in needs_by_currency(needs, base=base).items():
+        held = broker.fx_cash.get(foreign)
+        if held is None:
+            held = max(broker.fetch_account().cash_by_currency.get(foreign, 0.0), 0.0)
+        if held < need:
+            key = f"{group_id}{FX_SUFFIX}/{foreign}"
+            ref = broker.broker_ref(key)
+            earlier = broker.find_trade(ref)
+            if earlier is not None:
+                if earlier.status != "Filled":
+                    raise OrderRejectedError(
+                        f"the {base} to {foreign} conversion for {group_id} did not fill earlier"
+                    )
+                _log.info("ibkr.fx.batch_already_converted", group_id=group_id)
+                held = need
+            else:
+                held += _convert(
+                    broker,
+                    funding,
+                    key,
+                    f"the buys of {group_id}",
+                    ref,
+                    base,
+                    foreign,
+                    need - held,
+                    account,
+                )
+        broker.fx_cash[foreign] = held
 
 
 def _convert(
     broker: IbkrBroker,
     funding: FxFunding,
-    order: Order,
+    client_id: str,
+    label: str,
     ref: str,
     base: str,
     foreign: str,
     shortfall: float,
     account: str,
 ) -> float:
-    """Convert ``shortfall`` (plus the buffer) into ``foreign``. Returns the
-    amount converted."""
+    """Convert ``shortfall`` (plus the buffer) into ``foreign`` for
+    ``label`` (a ticker, or a batch of buys). ``client_id`` is the id the
+    conversion is known by. Returns the amount converted."""
     first, second = pair_for(base, foreign)
     contract = _pair_contract(broker, first, second)
     quote = _pair_price(broker, funding, contract, first, second)
     if quote is None:
-        raise OrderRejectedError(
-            f"no {first}.{second} rate to size the conversion for {order.ticker}"
-        )
+        raise OrderRejectedError(f"no {first}.{second} rate to size the conversion for {label}")
     rate = quote if first == foreign else 1.0 / quote  # base per unit of foreign
     plan = plan_conversion(
         shortfall, base=base, foreign=foreign, rate=rate, settings=funding.settings
@@ -128,10 +200,10 @@ def _convert(
         order_ref=ref,
         account=account,
     )
-    broker.remember_ref(ref, order.client_id + FX_SUFFIX)
+    broker.remember_ref(ref, client_id)
     facts = {
-        "client_id": order.client_id,
-        "ticker": order.ticker,
+        "client_id": client_id.removesuffix(FX_SUFFIX),
+        "ticker": label,
         "pair": f"{first}.{second}",
         "action": action,
         "quantity": quantity,
@@ -148,20 +220,19 @@ def _convert(
     except (IbApiError, ConnectionError, TimeoutError) as exc:
         _record(funding, facts, "refused", str(exc))
         raise OrderRejectedError(
-            f"the {base} to {foreign} conversion for {order.ticker} was not placed: {exc}"
+            f"the {base} to {foreign} conversion for {label} was not placed: {exc}"
         ) from exc
     trade = _await_fill(broker, ref, funding.settings.fill_wait_seconds)
     if trade is None or trade.status != "Filled":
         _cancel(broker, ref, trade)
         _record(funding, facts, "unfilled", trade.status if trade is not None else "not found")
         raise OrderRejectedError(
-            f"the {base} to {foreign} conversion for {order.ticker} did not fill; "
-            "the buy is not sent"
+            f"the {base} to {foreign} conversion for {label} did not fill; the buy is not sent"
         )
     _record(funding, facts, "filled", None)
     _log.info(
         "ibkr.fx.converted",
-        client_id=order.client_id,
+        client_id=facts["client_id"],
         pair=facts["pair"],
         action=action,
         quantity=quantity,

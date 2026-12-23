@@ -20,7 +20,7 @@ ticket says "about".
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -32,6 +32,7 @@ __all__ = [
     "FxFunding",
     "conversion_note",
     "max_foreign_for",
+    "needs_by_currency",
     "pair_for",
     "plan_conversion",
 ]
@@ -122,6 +123,20 @@ def plan_conversion(
         base_amount=base_amount,
         cost=_cost(base_amount, settings) if short > 0 else 0.0,
     )
+
+
+def needs_by_currency(needs: Iterable[tuple[str, float]], *, base: str) -> dict[str, float]:
+    """What a batch of buys needs in each currency other than ``base``,
+    summed, so a plan date converts at most once per currency
+    (REQ-LEAD-COST-3). ``needs`` holds ``(currency, amount)`` pairs."""
+    home = base.upper()
+    out: dict[str, float] = {}
+    for currency, amount in needs:
+        cur = currency.upper()
+        if cur == home or not (math.isfinite(amount) and amount > 0):
+            continue
+        out[cur] = out.get(cur, 0.0) + amount
+    return dict(sorted(out.items()))
 
 
 def max_foreign_for(base_cash: float, *, rate: float, settings: FxConversionSettings) -> float:

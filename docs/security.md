@@ -71,6 +71,7 @@ Every route that changes something names one permission. A test walks the route 
 | `risk.override` | trader, admin | trade, fresh second factor, browser only | let one blocked manual order of your own portfolio through once: one named pre-trade limit is left out for that order, with a reason, audited, and the limit never changes (REQ-PORT-PRE-11) |
 | `orders.live` | trader, admin | trade, step-up | a manual order on a book that trades real money (checked by the service on top of `portfolio.trade`) |
 | `subscription.auto_enable` | trader, admin | trade, step-up | switch a subscription to auto |
+| `plan.raise` | trader, admin | trade, step-up | put more at stake on a real-money plan: make it, raise its amount, buy more often, change its mix, currency or portfolio, or move it to Automatic. Pausing, lowering or ending it never needs it (REQ-LEAD-PLAN-8) |
 | `connection.manage` | trader, admin | trade, step-up | connect or delete a broker |
 | `killswitch.user` | trader, admin | trade | turn the kill switch on for your books |
 | `killswitch.global` | admin | admin | turn the kill switch on or off for every book |
