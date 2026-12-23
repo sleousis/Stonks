@@ -1,4 +1,4 @@
-import type { PnlRowView, TearSheetView } from '../../api/models';
+import type { PnlRowView, TearSheetView, TrialRerunView } from '../../api/models';
 import { MISSING, formatDate, formatNumber, formatPercent } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import type { ChartSeries } from '../../shared/chart/chart-engine';
@@ -42,6 +42,37 @@ export function curveSeries(
       pane: 1,
       format: 'percent',
       points: curve.map((r) => ({ time: r.day, value: r.drawdown })),
+    },
+  ];
+}
+
+/**
+ * The version on trial, rerun once a week with today's data
+ * (REQ-LEAD-GAP-9), from the test book's value on the day the rerun starts
+ * so the two lines leave from one point. Empty before the first rerun.
+ */
+export function rerunSeries(
+  rerun: TrialRerunView | null | undefined,
+  curve: readonly PnlRowView[],
+  currency: string | null | undefined,
+): ChartSeries[] {
+  const points = rerun?.points ?? [];
+  if (points.length < 2 || !curve.length) return [];
+  const first = curve[0].day;
+  const shared = points.filter((p) => p.day >= first);
+  if (shared.length < 2) return [];
+  const from = [...curve].reverse().find((r) => r.day <= shared[0].day) ?? curve[0];
+  const scale = from.total_value / shared[0].value;
+  return [
+    {
+      id: 'rerun',
+      label: t("Rerun with today's data"),
+      kind: 'line',
+      color: 'ink',
+      dashed: true,
+      format: 'money',
+      currency,
+      points: shared.map((p) => ({ time: p.day, value: p.value * scale })),
     },
   ];
 }

@@ -1,11 +1,13 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, input } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 
 import type { LiveRecordView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import type { ChartSeries } from '../../shared/chart/chart-engine';
+import { compareStorageKey } from '../../shared/chart/compare-with';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { nextRequest, tick } from '../../../testing/http';
 import { LiveRecordCard, eventMarks, phraseTone, recordSeries } from './live-record-card';
@@ -170,6 +172,67 @@ describe('LiveRecordCard', () => {
     expect(events[1].textContent).toContain('news day');
     // the number links each row to its mark on the chart
     expect(events.map((li) => li.querySelector('.mark')!.textContent!.trim())).toEqual(['1', '2']);
+  });
+
+  it('says why the result differs from its test, month by month (REQ-LEAD-GAP-10)', async () => {
+    const el = await render({
+      ...RECORD,
+      gap_months: [
+        {
+          month: '2026-12',
+          sessions: 2,
+          gap_bps: -42,
+          limit_bps: 10,
+          explained: false,
+          verdict: 'Not explained',
+          parts: [
+            { part: 'costs', bps: -12 },
+            { part: 'unexplained', bps: -30 },
+          ],
+        },
+      ],
+    });
+    const month = el.querySelector('[data-month="2026-12"]')!;
+    expect(month.textContent).toContain('December 2026');
+    expect(month.textContent).toContain('Not explained');
+    expect(month.querySelector('[data-part="costs"]')!.textContent).toContain('0.12%');
+  });
+
+  it('draws the lines a person adds, over the dates of the record (REQ-LEAD-GAP-8)', async () => {
+    const key = compareStorageKey('none');
+    localStorage.setItem(key, JSON.stringify([{ kind: 'ticker', id: 'SPY.US' }]));
+    try {
+      const el = await render(RECORD);
+      const asked = await nextRequest(http, '/api/charts/returns');
+      expect(asked.request.urlWithParams).toContain('start=2026-12-14');
+      expect(asked.request.urlWithParams).toContain('end=2026-12-16');
+      asked.flush({
+        start: '2026-12-14',
+        end: '2026-12-16',
+        missing: [],
+        lines: [
+          {
+            kind: 'ticker',
+            id: 'SPY.US',
+            name: 'US companies',
+            total_return: 0.03,
+            points: [
+              { day: '2026-12-14', value: 1 },
+              { day: '2026-12-16', value: 1.03 },
+            ],
+          },
+        ],
+      });
+      await tick();
+      fixture.detectChanges();
+      await tick();
+      expect(el.querySelector('app-compare-with .results')!.textContent).toContain('US companies');
+      const chart = fixture.debugElement.query(By.directive(StubChart))
+        .componentInstance as StubChart;
+      expect(chart.series().at(-1)).toMatchObject({ label: 'US companies', format: 'percent' });
+    } finally {
+      localStorage.removeItem(key);
+    }
   });
 
   it('says how far past the need a proven result is', async () => {

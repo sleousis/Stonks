@@ -1,0 +1,283 @@
+@if (records.error(); as err) {
+  <app-error-state
+    [title]="'Could not load your sealed records' | t"
+    [error]="err"
+    (retry)="records.reload()"
+  />
+}
+@for (r of shown(); track r.id) {
+  <section class="page-section" [attr.aria-labelledby]="'sealed-' + r.id">
+    <div class="section-head">
+      <h2 [id]="'sealed-' + r.id">{{ 'Sealed record, {name}' | t: { name: r.name } }}</h2>
+      <app-status-pill
+        [status]="r.publication?.public ? 'active' : 'disabled'"
+        [tone]="r.publication?.public ? 'info' : 'neutral'"
+        [label]="(r.publication?.public ? 'Public' : 'Only you see it') | t"
+      />
+    </div>
+    <div class="section-body stack">
+      <p>
+        {{
+          'Declared on {day}, before its first session. Every session is sealed when it ends, so a later change shows.'
+            | t: { day: (r.declared_on | day) }
+        }}
+      </p>
+
+      <div class="year">
+        <div class="year-line">
+          <span>{{ 'Real money sessions' | t }}</span>
+          <span class="num">{{ r.progress.sessions }} / {{ r.progress.sessions_needed }}</span>
+        </div>
+        <span
+          class="bar"
+          role="progressbar"
+          [attr.aria-label]="'Real money sessions' | t"
+          aria-valuemin="0"
+          [attr.aria-valuemax]="r.progress.sessions_needed"
+          [attr.aria-valuenow]="min(r.progress.sessions, r.progress.sessions_needed)"
+          ><span [style.width.%]="share(r)"></span
+        ></span>
+        <p class="muted small">
+          {{
+            (r.progress.full
+              ? 'A full year, with every session sealed and checked.'
+              : 'A full year is what a result needs before it says much. Paper sessions do not count.'
+            ) | t
+          }}
+        </p>
+      </div>
+
+      <dl class="facts">
+        <div>
+          <dt>{{ 'Sessions missing' | t }}</dt>
+          <dd class="num">{{ r.progress.gaps.length }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'Matched with the broker' | t }}</dt>
+          <dd>
+            <span class="num">{{ matched(r) }}</span>
+            <span class="sub">{{
+              '{n} needed' | t: { n: percent(r.progress.reconciled_needed_pct, 0) }
+            }}</span>
+          </dd>
+        </div>
+        <div>
+          <dt>{{ 'Months checked against a statement' | t }}</dt>
+          <dd class="num">{{ r.progress.months_checked }} / {{ r.progress.months }}</dd>
+        </div>
+      </dl>
+
+      <section class="part" [attr.aria-labelledby]="'reports-' + r.id">
+        <h3 [id]="'reports-' + r.id">{{ 'Reports, fixed at the start' | t }}</h3>
+        <p class="muted">
+          @if (r.stop_at_drop !== null) {
+            {{
+              'Its own rule, written before the first session: stop after a drop of {drop}.'
+                | t: { drop: percent(r.stop_at_drop * 100) }
+            }}
+          } @else {
+            {{ 'No stop rule was written before the first session.' | t }}
+          }
+        </p>
+        <ol class="reports">
+          @for (row of reportRows(r); track row.after) {
+            <li [attr.data-after]="row.after">
+              <span class="after">{{ 'After session {n}' | t: { n: row.after } }}</span>
+              @if (row.report; as p) {
+                <app-status-pill
+                  [status]="p.decision"
+                  [tone]="decisionTone[p.decision]"
+                  [label]="decisionWords[p.decision] | t"
+                  form="receipt"
+                />
+                <span class="says">
+                  <span class="num">{{ signed(p.result) }}</span>
+                  <span class="sub">{{ reportWords(p) }}</span>
+                </span>
+              } @else {
+                <span class="muted later">{{ 'Not yet' | t }}</span>
+              }
+            </li>
+          }
+        </ol>
+      </section>
+
+      <section class="part" [attr.aria-labelledby]="'stamps-' + r.id">
+        <h3 [id]="'stamps-' + r.id">{{ 'Outside timestamps' | t }}</h3>
+        <button
+          type="button"
+          class="switch-control"
+          role="switch"
+          [attr.aria-checked]="r.timestamps.on"
+          [disabled]="busy() === r.id || !session.can('portfolio.trade')"
+          (click)="toggleStamps(r)"
+        >
+          <span>{{ 'Let an outside service note the time' | t }}</span>
+          <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+        </button>
+        <p class="muted">
+          {{
+            'It proves the record existed then. Only a fingerprint of the newest entry leaves Stonks, never a figure or a name.'
+              | t
+          }}
+        </p>
+        @if (r.timestamps.on) {
+          <p>
+            @if (r.timestamps.stamped_at; as at) {
+              {{ 'Last noted on {when}.' | t: { when: (at | dateTime) } }}
+            } @else {
+              {{ 'The first one comes within a day.' | t }}
+            }
+            @if (r.timestamps.overdue) {
+              <strong>{{ 'The newest entry still waits for one.' | t }}</strong>
+            }
+          </p>
+        }
+      </section>
+
+      <section class="part" [attr.aria-labelledby]="'public-' + r.id">
+        <h3 [id]="'public-' + r.id">{{ 'Show it to others' | t }}</h3>
+        @if (r.publication; as p) {
+          @if (p.public) {
+            <p>
+              {{
+                'Public as {label} since {when}.'
+                  | t: { label: p.label, when: (p.changed_at | dateTime) }
+              }}
+              <a [href]="p.address" target="_blank" rel="noopener">{{
+                'Open the public page' | t
+              }}</a>
+            </p>
+          } @else {
+            <p>
+              {{
+                'Withdrawn on {when}. Its page keeps the label, the dates and the word Withdrawn.'
+                  | t: { when: (p.changed_at | dateTime) }
+              }}
+            </p>
+          }
+        } @else {
+          <p>
+            {{
+              'You can publish it as plain files on another host. They hold percentages, dates and proofs, and no name, amount, ticker or order.'
+                | t
+            }}
+          </p>
+        }
+
+        <form class="label-form" novalidate (submit)="$event.preventDefault(); look(r)">
+          <div class="field">
+            <label [for]="'label-' + r.id">{{ 'Public label' | t }}</label>
+            <input
+              class="input"
+              maxlength="60"
+              autocomplete="off"
+              [id]="'label-' + r.id"
+              [value]="labelOf(r)"
+              [attr.aria-describedby]="'label-hint-' + r.id"
+              [attr.aria-invalid]="problem(r) ? 'true' : null"
+              (input)="setLabel(r, $any($event.target).value)"
+            />
+            <span class="hint" [id]="'label-hint-' + r.id">{{
+              'Up to 60 characters. Your name, an amount or an account number is refused.' | t
+            }}</span>
+            @if (problem(r); as e) {
+              <span class="error" role="alert">{{ e }}</span>
+            }
+          </div>
+          <button class="btn" type="submit" [disabled]="busy() === r.id || !labelOf(r).trim()">
+            {{ 'See the public files' | t }}
+          </button>
+        </form>
+
+        @if (filesOf(r); as f) {
+          <div class="files" role="group" [attr.aria-label]="'The exact public files' | t">
+            <p>
+              {{
+                'Only these files would be at {address}'
+                  | t: { address: f.address || ('an address not set yet' | t) }
+              }}
+            </p>
+            @if (!f.index_shown) {
+              <p class="muted">
+                {{ 'They show no index line until the data vendor has agreed in writing.' | t }}
+              </p>
+            }
+            <ul>
+              @for (file of f.files; track file.name) {
+                <li>
+                  <details>
+                    <summary>
+                      <span class="file num">{{ file.name }}</span>
+                      <span class="num size">{{ kilobytes(file.size) }}</span>
+                    </summary>
+                    <pre
+                      tabindex="0"
+                      [attr.aria-label]="'Contents of {file}' | t: { file: file.name }"
+                      >{{ readable(file.content) }}</pre>
+                  </details>
+                  <button
+                    type="button"
+                    class="btn btn-compact"
+                    [attr.aria-label]="'Download {file}' | t: { file: file.name }"
+                    (click)="save(file)"
+                  >
+                    {{ 'Download' | t }}
+                  </button>
+                </li>
+              }
+            </ul>
+            @if (gate.hasValue() && !gate.value().open) {
+              <div class="closed" role="note">
+                <p>
+                  <strong>{{ 'Publishing is off for this install.' | t }}</strong>
+                  {{ 'An admin turns it on under Settings, System.' | t }}
+                </p>
+                <ul class="plain">
+                  @for (b of gate.value().blockers; track b.code) {
+                    <li>{{ blockerWords[b.code] | t }}</li>
+                  }
+                </ul>
+              </div>
+            } @else if (session.can('records.publish')) {
+              <label class="check">
+                <input
+                  type="checkbox"
+                  [checked]="read()"
+                  (change)="read.set($any($event.target).checked)"
+                />
+                <span>{{
+                  'I looked at these files. Anyone can read them and keep a copy.' | t
+                }}</span>
+              </label>
+            }
+          </div>
+        }
+        <div class="actions">
+          @if (filesOf(r); as f) {
+            @if (gate.hasValue() && gate.value().open && session.can('records.publish')) {
+              <button
+                type="button"
+                class="btn btn-primary"
+                [disabled]="!read() || busy() === r.id"
+                (click)="publish(r, f)"
+              >
+                {{ (r.publication?.public ? 'Publish the new files' : 'Publish these files') | t }}
+              </button>
+            }
+          }
+          @if (r.publication?.public) {
+            <button
+              type="button"
+              class="btn btn-danger"
+              [disabled]="busy() === r.id"
+              (click)="withdraw(r)"
+            >
+              {{ 'Withdraw it' | t }}
+            </button>
+          }
+        </div>
+      </section>
+    </div>
+  </section>
+}

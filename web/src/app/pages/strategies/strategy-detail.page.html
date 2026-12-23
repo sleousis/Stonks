@@ -181,9 +181,21 @@
                   <app-time-series-chart
                     [ariaLabel]="'Test book value, with drawdown below' | t"
                     [summary]="resultsSummary()"
-                    [series]="chartSeries()"
+                    [series]="resultsSeries()"
                     [height]="300"
                   />
+                  @if (curveRange(); as c) {
+                    <app-compare-with
+                      idPrefix="results"
+                      [own]="r.strategy.id"
+                      [start]="c.start"
+                      [end]="c.end"
+                      (linesChange)="compared.set($event)"
+                    />
+                  }
+                  @if (r.rerun; as again) {
+                    <app-trial-rerun [rerun]="again" />
+                  }
                 }
               </div>
             </section>

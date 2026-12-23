@@ -5,18 +5,26 @@ import {
   inject,
   input,
   resource,
+  signal,
 } from '@angular/core';
 
 import { LiveService } from '../../api/live.service';
-import type { LiveRecordView, RecordEventView, RecordPointView } from '../../api/models';
+import type {
+  LiveRecordView,
+  RecordEventView,
+  RecordPointView,
+  ReturnLineView,
+} from '../../api/models';
 import { formatPercent } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { ChartMark, ChartSeries } from '../../shared/chart/chart-engine';
+import { CompareWith, compareLines } from '../../shared/chart/compare-with';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { DayPipe } from '../../shared/format.pipes';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { GapMonths } from './gap-months';
 
 export type RecordPhrase = LiveRecordView['phrase'];
 
@@ -141,15 +149,24 @@ export function recordSeries(view: LiveRecordView): ChartSeries[] {
 /**
  * The real-money record of one portfolio (docs/requirements/lead.md, Gap 1):
  * one chart of the real result next to the replayed test, the model book
- * and the test's range, the total gap in one sentence, one phrase by the
- * shared rule, whether it is proof yet, the expectation frozen at the move
+ * and the test's range, up to four lines the person adds, the total gap in
+ * one sentence and split by cause per month, one phrase by the shared rule, whether it is proof yet, the expectation frozen at the move
  * to real money, and every change, deposit, order by hand and halt with its
  * date and reason.
  */
 @Component({
   selector: 'app-live-record-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TimeSeriesChart, StatusPill, ErrorState, LoadingState, TranslatePipe, DayPipe],
+  imports: [
+    TimeSeriesChart,
+    CompareWith,
+    GapMonths,
+    StatusPill,
+    ErrorState,
+    LoadingState,
+    TranslatePipe,
+    DayPipe,
+  ],
   templateUrl: './live-record-card.html',
   styleUrl: './live-record-card.scss',
 })
@@ -169,8 +186,18 @@ export class LiveRecordCard {
 
   protected readonly phraseWords = PHRASE_WORDS;
   protected readonly tone = phraseTone;
+  /** The lines the person added, over the record's own dates (REQ-LEAD-GAP-8). */
+  protected readonly compared = signal<readonly ReturnLineView[]>([]);
+  protected readonly range = computed(() => {
+    if (!this.view.hasValue()) return null;
+    const { first_day: start, points } = this.view.value();
+    const end = points.at(-1)?.day;
+    return start && end && start < end ? { start, end } : null;
+  });
   protected readonly series = computed(() =>
-    this.view.hasValue() ? recordSeries(this.view.value()) : [],
+    this.view.hasValue()
+      ? [...recordSeries(this.view.value()), ...compareLines(this.compared())]
+      : [],
   );
   protected readonly chartSummary = computed(() =>
     this.view.hasValue() ? this.view.value().gap_sentence : null,

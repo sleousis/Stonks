@@ -22,6 +22,7 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { DisplayPrefs } from '../../shared/ui/display-prefs';
 import { GuardedSection } from '../../shared/ui/guarded-section';
+import { PublishingGateCard } from '../going-live/publishing-gate-card';
 import { SystemSettings } from './system-settings';
 import { AdminDetail } from '../../shared/ui/admin-detail';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -74,6 +75,7 @@ const THEME_WORDS: Record<ThemeMode, string> = {
     AdminDetail,
     GuardedSection,
     SystemSettings,
+    PublishingGateCard,
     DisplayPrefs,
     PageHeader,
     PageTabs,
@@ -89,7 +91,7 @@ const THEME_WORDS: Record<ThemeMode, string> = {
   styleUrl: './settings.page.scss',
 })
 export class SettingsPage {
-  private readonly session = inject(SessionService);
+  protected readonly session = inject(SessionService);
   private readonly system = inject(SystemService);
   private readonly ingestApi = inject(IngestService);
   private readonly labApi = inject(LabService);
