@@ -57,6 +57,7 @@
     true,
     {
      "cagr_oos": 0.20076455075757837,
+     "cost_drag_annual": 0.001051867108533801,
      "final_return_oos": 0.05558868425548491,
      "kurtosis": 3.622042650037109,
      "lot_max_drift": 0.0,
@@ -79,7 +80,8 @@
      "sharpe_se": 0.1115413351262494,
      "skew": 0.09086969976138931,
      "sr_per_bar": 0.11954913575983647,
-     "trade_expectancy": 0.0
+     "trade_expectancy": 0.0,
+     "turnover_annual": 3.249676808359738
     }
    ]
   },

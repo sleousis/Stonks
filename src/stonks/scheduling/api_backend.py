@@ -419,6 +419,15 @@ def api_plans(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", {k: view.get(k) for k in keys})
 
 
+@API_ACTIONS.register("record_timestamps")
+def api_record_timestamps(ctx: RunContext) -> JobOutcome:
+    """Outside timestamps of sealed records (REQ-LEAD-SEAL-4). State only,
+    so it runs here like in every backend."""
+    from stonks.scheduling.local import record_timestamps_outcome
+
+    return record_timestamps_outcome(ctx.settings)
+
+
 @API_ACTIONS.register("account_cleanup")
 def api_account_cleanup(ctx: RunContext) -> JobOutcome:
     """Open sign-up housekeeping. State only (SQLite takes several writers),
@@ -483,6 +492,18 @@ def api_price_check(ctx: RunContext) -> JobOutcome:
         "/api/health/price-check/run", {"as_of": ctx.fire.as_of.isoformat()}
     )
     return price_check_outcome(ctx, view)
+
+
+@API_ACTIONS.register("sample_check")
+def api_sample_check(ctx: RunContext) -> JobOutcome:
+    """The server holds the lake, so it samples
+    (``POST /api/health/sample-check/run``)."""
+    from stonks.scheduling.local import sample_check_outcome
+
+    if not ctx.settings.production.sample_check.enabled:
+        return JobOutcome("skipped", {"reason": "disabled"})
+    view = _executor(ctx).client.post("/api/health/sample-check/run", {"force": False})
+    return sample_check_outcome(ctx, view)
 
 
 @API_ACTIONS.register("briefings")

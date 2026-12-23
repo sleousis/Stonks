@@ -62,6 +62,7 @@ from stonks.api.routers import (
     portfolio,
     portfolios,
     price_alerts,
+    ranking,
     reconcile,
     requests,
     retirement_choices,
@@ -143,6 +144,8 @@ API_ROUTERS: list[APIRouter] = [
     notifications.router,
     schedule.router,
     signals.router,
+    # before factors: /api/factors/rankings is not a factor id
+    ranking.router,
     factors.router,
     options.router,
     universes.router,

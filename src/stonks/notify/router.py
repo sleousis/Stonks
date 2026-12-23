@@ -49,7 +49,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal, get_args
@@ -66,6 +66,7 @@ from stonks.notify.events import (
     Event,
     Urgency,
     clean_text,
+    name_some,
     urgency_words,
 )
 from stonks.notify.mutes import MuteStore
@@ -462,6 +463,72 @@ def notify_signal(
     """
     notice = SignalNotice(strategy_id, ticker, kind, as_of, urgency)
     return router.publish(_signal_event(router, notice))
+
+
+@dataclass(frozen=True)
+class RebalanceNotice:
+    """One ranking strategy's whole rebalance in one alert
+    (REQ-LEAD-RANK-16): the names to buy and to sell, each with its rank
+    in the universe that day (``None`` when it has none, such as a name
+    that left the universe)."""
+
+    strategy_id: str
+    as_of: str  # ISO date of the tick
+    buys: tuple[tuple[str, int | None], ...]
+    sells: tuple[tuple[str, int | None], ...]
+    #: Names ranked that day (``None``: not known).
+    ranked: int | None = None
+
+    def __post_init__(self) -> None:
+        if not self.strategy_id or not self.as_of:
+            raise ValueError("a rebalance needs a strategy and an as-of date")
+        if not self.buys and not self.sells:
+            raise ValueError("a rebalance needs a name to buy or to sell")
+
+
+def _ranked_names(names: Sequence[tuple[str, int | None]]) -> str:
+    return name_some(f"{t} #{r}" if r is not None else f"{t} (unranked)" for t, r in names)
+
+
+def rebalance_text(notice: RebalanceNotice) -> tuple[str, str]:
+    """``(title words, body)`` of a rebalance, before the strategy's name
+    and standing: ``buy 2, sell 1`` and ``Buy NVDA.US #1, AAPL.US #4. Sell
+    XOM.US #212. Ranks out of 480.``"""
+    parts = []
+    words = []
+    if notice.buys:
+        parts.append(f"Buy {_ranked_names(notice.buys)}.")
+        words.append(f"buy {len(notice.buys)}")
+    if notice.sells:
+        parts.append(f"Sell {_ranked_names(notice.sells)}.")
+        words.append(f"sell {len(notice.sells)}")
+    if notice.ranked:
+        parts.append(f"Ranks out of {notice.ranked}.")
+    return ", ".join(words), " ".join(parts)
+
+
+def notify_rebalance(router: NotificationRouter, notice: RebalanceNotice) -> PublishResult:
+    """Tell a ranking strategy's notify-mode subscribers about one
+    rebalance in one alert. Idempotent per ``(strategy, as_of)``."""
+    from stonks.app.strategy_names import strategy_names
+
+    rows = router.state.sql("SELECT status FROM strategies WHERE id = ?", [notice.strategy_id])
+    status = rows[0]["status"] if rows else None
+    name = strategy_names(router.state, [notice.strategy_id])[notice.strategy_id]
+    words, text = rebalance_text(notice)
+    standing = SIGNAL_STANDING.get(status or "", "")
+    tail = f"{' ' + standing if standing else ''} Decided on {notice.as_of}."
+    return router.publish(
+        Event(
+            category="signal",
+            title=f"{name}: rebalance, {words}",
+            body=clean_text(text, BODY_MAX - len(tail)) + tail,
+            audience=Audience.subscribers(notice.strategy_id),
+            dedupe_key=f"signal:{notice.strategy_id}:rebalance:{notice.as_of}",
+            deep_link=f"/strategies/{quote(notice.strategy_id, safe='')}",
+            strategy_id=notice.strategy_id,
+        )
+    )
 
 
 def notify_signals(
