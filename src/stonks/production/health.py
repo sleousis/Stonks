@@ -505,7 +505,7 @@ def coin_freshness(
         name = f"coin_freshness:{coin}"
         last = latest.get(coin)
         if last is None:
-            checks.append(HealthCheck(name=name, ok=False, detail="a live coin with no daily bars"))
+            checks.append(HealthCheck(name=name, ok=False, detail="no daily bars"))
             continue
         age = (today - last).days
         checks.append(

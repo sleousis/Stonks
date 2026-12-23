@@ -447,7 +447,7 @@ export function plainDetail(check: HealthCheckView): string {
   }
   let m: RegExpExecArray | null;
   if (isFreshness(check.name) || check.name === 'freshness') {
-    if (d === 'no daily bars' || d === 'a live coin with no daily bars') return t('No daily prices stored yet.');
+    if (d === 'no daily bars') return t('No daily prices stored yet.');
     if ((m = /^latest bar (\S+) \((\d+)d old/.exec(d))) {
       return plural(
         Number(m[2]),
