@@ -180,7 +180,7 @@ def _seen_at(observation: Observation) -> str:
     """When the price was seen (REQ-NOTIF-PRICE-11): a date is a daily close."""
     if "T" in observation.observed_at:
         at = datetime.fromisoformat(observation.observed_at).astimezone(UTC)
-        return f", live at {at:%H:%M} UTC on {at.date().isoformat()}"
+        return f", at {at:%H:%M} UTC on {at.date().isoformat()}"
     return f", on the close of {observation.observed_at}"
 
 

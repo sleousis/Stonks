@@ -69,7 +69,7 @@ def test_a_live_price_crosses_the_level_against_the_last_close(setup):
     assert setup.price(99.5) == []
     [fired] = setup.price(100.5, 1)
     assert fired.title == "UP.US crossed above 100"
-    assert "live at 15:01 UTC on 2026-04-02" in setup.sent[0].body
+    assert ", at 15:01 UTC on 2026-04-02" in setup.sent[0].body
     # a once rule is spent
     assert setup.price(99.0, 2) == [] and setup.price(101.0, 3) == []
     assert len(setup.sent) == 1
