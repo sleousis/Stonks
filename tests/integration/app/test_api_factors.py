@@ -145,3 +145,51 @@ def test_values_over_the_cap_of_names_are_refused(client, monkeypatch):
     body = {"factor": "ROC20", "universe_id": "fac", "as_of": "2026-03-02"}
     res = client.post("/api/factors/values", json=body, headers=AUTH)
     assert res.status_code == 422 and "cap of 5" in res.json()["detail"]
+
+
+def test_value_sources_name_the_source_of_each_statement_value(client, settings):
+    """REQ-LEAD-HIST-12: a factor value can name its source, filing and grade."""
+    import pandas as pd
+
+    from stonks.store.lake import DuckDBLake
+
+    lake = DuckDBLake(settings.lake.path)
+    try:
+        lake.upsert_income_statement(
+            pd.DataFrame(
+                [
+                    {
+                        "ticker": TICKERS[0],
+                        "period_end": "2025-12-31",
+                        "frequency": "A",
+                        "filing_date": "2026-02-20",
+                        "revenue": 95.0,
+                        "net_income": 10.0,
+                    }
+                ]
+            )
+        )
+    finally:
+        lake.close()
+    got = client.post(
+        "/api/factors/sources",
+        json={"factor": "piotroski_f", "ticker": TICKERS[0], "as_of": "2026-03-02"},
+        headers=AUTH,
+    )
+    assert got.status_code == 200, got.text
+    body = got.json()
+    assert body["statements"] == ["income_statement", "balance_sheet", "cash_flow_statement"]
+    items = {s["line_item"]: s for s in body["sources"]}
+    assert items["revenue"]["source"] == "vendor" and items["revenue"]["grade"]
+    prices = client.post(
+        "/api/factors/sources",
+        json={"factor": "ROC20", "ticker": TICKERS[0], "as_of": "2026-03-02"},
+        headers=AUTH,
+    )
+    assert prices.json() == {
+        "factor_id": "ROC20",
+        "ticker": TICKERS[0],
+        "as_of": "2026-03-02",
+        "statements": [],
+        "sources": [],
+    }

@@ -25,6 +25,7 @@ DATA_ACTIONS: dict[str, str] = {
     "ingest_fx": "Exchange rates",
     "backfill_topup": "Backfill top-up",
     "options_chain_snapshot": "Option chains",
+    "estimates_refresh": "Analyst estimates",
 }
 
 

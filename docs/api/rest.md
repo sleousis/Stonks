@@ -621,6 +621,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/market/breadth` | Get Breadth | `data.read` |  | [BreadthView](#breadthview) |
 | GET | `/api/market/coverage` | List Coverage | sign-in |  | [Page_CoverageRow_](#page_coveragerow_) |
 | GET | `/api/market/data-coverage` | Get Data Coverage | sign-in |  | [DataCoverage](#datacoverage) |
+| GET | `/api/market/history-coverage` | Get History Coverage | sign-in |  | [HistoryCoverage](#historycoverage) |
 | GET | `/api/market/indices` | List Indices | sign-in |  | list[[IndexView](#indexview)] |
 | POST | `/api/market/indices/{index_id}/fetch` | Start Index Fetch | `lab.run` |  | [Job](#job) |
 | GET | `/api/market/indices/{index_id}/members` | Get Index Members | sign-in |  | [IndexMembersView](#indexmembersview) |
@@ -1915,6 +1916,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `end` | date | yes |  |
 | `equity` | list[[EquityPoint](#equitypoint)] | yes |  |
 | `es_95` | number \| null | no |  |
+| `evidence` | [EvidenceView](#evidenceview) \| null | no |  |
 | `final_return` | number \| null | yes |  |
 | `fitness` | number \| null | no |  |
 | `interval` | string | yes |  |
@@ -3356,6 +3358,17 @@ What stops the account being deleted now (empty and false: nothing) and what a d
 | `portfolios` | list[[PortfolioBlockerView](#portfolioblockerview)] | yes |  |
 | `stays_at_broker` | list[[StayingPositionView](#stayingpositionview)] | yes |  |
 
+### DelistedMatchRow
+
+US stocks delisted in one year (REQ-LEAD-HIST-11).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `delisted` | integer | yes |  |
+| `loaded` | integer | yes |  |
+| `matched` | integer | yes |  |
+| `year` | integer | yes |  |
+
 ### DemoPointView
 
 | Field | Type | Required | Description |
@@ -4247,6 +4260,20 @@ A model with a recorded eval (CHAT-OBS-8), best passing first.
 | `label` | string | yes |  |
 | `topic` | string | yes |  |
 
+### EvidenceView
+
+How point in time the data behind a result is, per year (REQ-LEAD-HIST-2 to -4, :mod:`stonks.lab.evidence`).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `by_table` | dict[str, list[[YearCoverageView](#yearcoverageview)]] | no |  |
+| `coverage` | list[[YearCoverageView](#yearcoverageview)] | no |  |
+| `estimates` | list[[YearGradesView](#yeargradesview)] | no |  |
+| `non_us` | [NonUsNoteView](#nonusnoteview) \| null | no |  |
+| `sectors` | list[[YearGradesView](#yeargradesview)] | no |  |
+| `sentence` | string | no |  |
+| `statements` | list[[YearGradesView](#yeargradesview)] | no |  |
+
 ### ExchangeView
 
 An exchange our instruments name, for the exchange picker.
@@ -4356,6 +4383,27 @@ The owner's own holdings and hand-placed orders: never drift.
 | `count` | integer | yes |  |
 | `name` | string | yes |  |
 
+### FactorSourcesRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `factor` | string | yes |  |
+| `periods` | integer | no |  |
+| `ticker` | string | yes |  |
+
+### FactorSourcesView
+
+Where the statement values behind one factor value came from (REQ-LEAD-HIST-12).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | string | yes |  |
+| `factor_id` | string | yes |  |
+| `sources` | list[[ValueSourceView](#valuesourceview)] | yes |  |
+| `statements` | list[string] | yes |  |
+| `ticker` | string | yes |  |
+
 ### FactorTearSheetRequest
 
 | Field | Type | Required | Description |
@@ -4379,7 +4427,9 @@ The owner's own holdings and hand-placed orders: never drift.
 |-------|------|----------|-------------|
 | `alpha_beta` | [AlphaBetaView](#alphabetaview) | no |  |
 | `coverage` | number \| null | no |  |
+| `coverage_by_year` | list[[YearCoverageView](#yearcoverageview)] | no |  |
 | `every_bars` | integer | yes |  |
+| `evidence` | [EvidenceView](#evidenceview) | no |  |
 | `factor` | [FactorView](#factorview) | yes |  |
 | `horizons` | list[[HorizonSummaryView](#horizonsummaryview)] | no |  |
 | `ic_by_group` | dict[str, list[[GroupICView](#groupicview)]] | no |  |
@@ -4442,6 +4492,7 @@ The owner's own holdings and hand-placed orders: never drift.
 | `lookback_bars` | integer | yes |  |
 | `provenance` | [ProvenanceView](#provenanceview) \| null | no |  |
 | `set` | string \| null | no |  |
+| `statements` | list[string] | no |  |
 
 ### FailedDeliveryView
 
@@ -5096,6 +5147,14 @@ A ticker the reader's portfolios hold.
 | `live` | boolean | yes | At least one of the portfolios trades real money. |
 | `ticker` | string | yes |  |
 
+### HistoryCoverage
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `delisted_us` | list[[DelistedMatchRow](#delistedmatchrow)] | no |  |
+| `first_estimate_day` | date \| null | no |  |
+| `markets` | list[[MarketHistoryRow](#markethistoryrow)] | no |  |
+
 ### HistoryRecord
 
 One line of ``history.jsonl`` per finished deploy attempt (CD-25).
@@ -5316,7 +5375,7 @@ A bar run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what
 | `indicators` | list[string] | no |  |
 | `interval` | string \| null | no |  |
 | `intraday_since` | date \| null | no |  |
-| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "statement_audit" | yes |  |
+| `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "statement_audit" \| "estimates" | yes |  |
 | `markets` | list[string] | no |  |
 | `pairs` | list[string] | no |  |
 | `reason` | string \| null | no | Why, kept in the audit log. Required when a person asks, 422 without it. |
@@ -6673,6 +6732,21 @@ The margin and buying power the order would use, from the broker's what-if.
 | `next_open` | date-time | yes |  |
 | `timestamp` | date-time | yes |  |
 
+### MarketHistoryRow
+
+The history the lake holds for one market.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `delisted_names` | integer | no |  |
+| `first_as_filed_year` | integer \| null | no |  |
+| `first_delisted_year` | integer \| null | no |  |
+| `first_live_statement_year` | integer \| null | no |  |
+| `first_price_year` | integer \| null | no |  |
+| `first_statement_year` | integer \| null | no |  |
+| `market` | string | yes |  |
+| `names` | integer | no |  |
+
 ### MarketSessionsView
 
 | Field | Type | Required | Description |
@@ -7072,6 +7146,16 @@ Why a backtest traded nothing (``stonks.backtest.no_trades``).
 | `code` | "not_fitted" \| "outside_universe" \| "no_bars" \| "short_history" \| "missing_data" \| "no_earnings" \| "earnings_unranked" \| "no_signals" \| "no_orders" \| "no_fills" | yes |  |
 | `message` | string | yes |  |
 | `params` | dict[str, string \| integer] | no |  |
+
+### NonUsNoteView
+
+Statements of non-US names are point in time only from ``first_live`` (null: never stored live), REQ-LEAD-HIST-4.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `first_live` | string \| null | no |  |
+| `sentence` | string | no |  |
+| `tickers` | list[string] | no |  |
 
 ### NotLookedThroughView
 
@@ -9126,6 +9210,7 @@ The BL-37 data preflight of a lab run. A run only starts with no errors, so a re
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `evidence` | [EvidenceView](#evidenceview) \| null | no |  |
 | `issues` | list[[PreflightIssueView](#preflightissueview)] | yes |  |
 | `ok` | boolean | yes |  |
 | `skipped` | boolean | yes |  |
@@ -13342,6 +13427,21 @@ Smoke-run on these lake tickers (sample data when empty), over the last ``bars``
 | `message` | string | yes |  |
 | `path` | string | yes |  |
 
+### ValueSourceView
+
+One statement value a decision reads and where it came from.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `accession_number` | string \| null | no |  |
+| `filing_date` | date \| null | no |  |
+| `frequency` | string | yes |  |
+| `grade` | string \| null | no |  |
+| `line_item` | string | yes |  |
+| `period_end` | date | yes |  |
+| `source` | "sec" \| "vendor" | yes |  |
+| `statement` | string | yes |  |
+
 ### VapidKeyView
 
 | Field | Type | Required | Description |
@@ -13631,6 +13731,31 @@ The server's ``[lab.offload]`` timing, which the worker follows.
 | `summary` | string | yes |  |
 | `tool` | string | yes |  |
 | `toolCallId` | string | yes |  |
+
+### YearCoverageView
+
+Members with a value in one year, active and since-delisted apart.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `active` | integer | yes |  |
+| `active_with_value` | integer | yes |  |
+| `delisted` | integer | yes |  |
+| `delisted_with_value` | integer | yes |  |
+| `gap_points` | number \| null | no |  |
+| `warn` | boolean | no |  |
+| `year` | integer | yes |  |
+
+### YearGradesView
+
+The values a result could read in one year, per evidence grade (``as_filed``, ``seen_live``, ``loaded_later``, ``date_assumed``).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `counts` | dict[str, integer] | no |  |
+| `point_in_time` | boolean | no |  |
+| `total` | integer | no |  |
+| `year` | integer | yes |  |
 
 ### stonks__api__routers__auth__VerifyView
 

@@ -1752,6 +1752,7 @@ export type BacktestResult = {
      * Es 95
      */
     es_95?: number | null;
+    evidence?: EvidenceView | null;
     /**
      * Final Return
      */
@@ -5664,6 +5665,30 @@ export type DeletionCheckView = {
 };
 
 /**
+ * DelistedMatchRow
+ *
+ * US stocks delisted in one year (REQ-LEAD-HIST-11).
+ */
+export type DelistedMatchRow = {
+    /**
+     * Delisted
+     */
+    delisted: number;
+    /**
+     * Loaded
+     */
+    loaded: number;
+    /**
+     * Matched
+     */
+    matched: number;
+    /**
+     * Year
+     */
+    year: number;
+};
+
+/**
  * DemoPointView
  */
 export type DemoPointView = {
@@ -8104,6 +8129,42 @@ export type EventAlertSwitchView = {
 };
 
 /**
+ * EvidenceView
+ *
+ * How point in time the data behind a result is, per year
+ * (REQ-LEAD-HIST-2 to -4, :mod:`stonks.lab.evidence`).
+ */
+export type EvidenceView = {
+    /**
+     * By Table
+     */
+    by_table?: {
+        [key: string]: Array<YearCoverageView>;
+    };
+    /**
+     * Coverage
+     */
+    coverage?: Array<YearCoverageView>;
+    /**
+     * Estimates
+     */
+    estimates?: Array<YearGradesView>;
+    non_us?: NonUsNoteView | null;
+    /**
+     * Sectors
+     */
+    sectors?: Array<YearGradesView>;
+    /**
+     * Sentence
+     */
+    sentence?: string;
+    /**
+     * Statements
+     */
+    statements?: Array<YearGradesView>;
+};
+
+/**
  * ExchangeView
  *
  * An exchange our instruments name, for the exchange picker.
@@ -8380,6 +8441,57 @@ export type FactorSetView = {
 };
 
 /**
+ * FactorSourcesRequest
+ */
+export type FactorSourcesRequest = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Factor
+     */
+    factor: string;
+    /**
+     * Periods
+     */
+    periods?: number;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
+ * FactorSourcesView
+ *
+ * Where the statement values behind one factor value came from
+ * (REQ-LEAD-HIST-12).
+ */
+export type FactorSourcesView = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Factor Id
+     */
+    factor_id: string;
+    /**
+     * Sources
+     */
+    sources: Array<ValueSourceView>;
+    /**
+     * Statements
+     */
+    statements: Array<string>;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * FactorTearSheetRequest
  */
 export type FactorTearSheetRequest = {
@@ -8437,9 +8549,14 @@ export type FactorTearSheetView = {
      */
     coverage?: number | null;
     /**
+     * Coverage By Year
+     */
+    coverage_by_year?: Array<YearCoverageView>;
+    /**
      * Every Bars
      */
     every_bars: number;
+    evidence?: EvidenceView;
     factor: FactorView;
     /**
      * Horizons
@@ -8631,6 +8748,10 @@ export type FactorView = {
      * Set
      */
     set?: string | null;
+    /**
+     * Statements
+     */
+    statements?: Array<string>;
 };
 
 /**
@@ -10478,6 +10599,24 @@ export type HeldTickerView = {
 };
 
 /**
+ * HistoryCoverage
+ */
+export type HistoryCoverage = {
+    /**
+     * Delisted Us
+     */
+    delisted_us?: Array<DelistedMatchRow>;
+    /**
+     * First Estimate Day
+     */
+    first_estimate_day?: string | null;
+    /**
+     * Markets
+     */
+    markets?: Array<MarketHistoryRow>;
+};
+
+/**
  * HistoryRecord
  *
  * One line of ``history.jsonl`` per finished deploy attempt (CD-25).
@@ -11081,7 +11220,7 @@ export type IngestStart = {
     /**
      * Kind
      */
-    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options' | 'funds' | 'macro' | 'tvl' | 'fx' | 'filings' | 'insiders' | 'holdings' | 'facts' | 'aggregate' | 'all_intervals' | 'statement_audit';
+    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options' | 'funds' | 'macro' | 'tvl' | 'fx' | 'filings' | 'insiders' | 'holdings' | 'facts' | 'aggregate' | 'all_intervals' | 'statement_audit' | 'estimates';
     /**
      * Markets
      */
@@ -15197,6 +15336,46 @@ export type MarketClockView = {
 };
 
 /**
+ * MarketHistoryRow
+ *
+ * The history the lake holds for one market.
+ */
+export type MarketHistoryRow = {
+    /**
+     * Delisted Names
+     */
+    delisted_names?: number;
+    /**
+     * First As Filed Year
+     */
+    first_as_filed_year?: number | null;
+    /**
+     * First Delisted Year
+     */
+    first_delisted_year?: number | null;
+    /**
+     * First Live Statement Year
+     */
+    first_live_statement_year?: number | null;
+    /**
+     * First Price Year
+     */
+    first_price_year?: number | null;
+    /**
+     * First Statement Year
+     */
+    first_statement_year?: number | null;
+    /**
+     * Market
+     */
+    market: string;
+    /**
+     * Names
+     */
+    names?: number;
+};
+
+/**
  * MarketSessionsView
  */
 export type MarketSessionsView = {
@@ -16283,6 +16462,27 @@ export type NoTradesView = {
     params?: {
         [key: string]: string | number;
     };
+};
+
+/**
+ * NonUsNoteView
+ *
+ * Statements of non-US names are point in time only from ``first_live``
+ * (null: never stored live), REQ-LEAD-HIST-4.
+ */
+export type NonUsNoteView = {
+    /**
+     * First Live
+     */
+    first_live?: string | null;
+    /**
+     * Sentence
+     */
+    sentence?: string;
+    /**
+     * Tickers
+     */
+    tickers?: Array<string>;
 };
 
 /**
@@ -21985,6 +22185,7 @@ export type PreflightIssueView = {
  * errors, so a result carries warnings (and ``ok`` true).
  */
 export type PreflightView = {
+    evidence?: EvidenceView | null;
     /**
      * Issues
      */
@@ -33585,6 +33786,46 @@ export type ValidationIssue = {
 };
 
 /**
+ * ValueSourceView
+ *
+ * One statement value a decision reads and where it came from.
+ */
+export type ValueSourceView = {
+    /**
+     * Accession Number
+     */
+    accession_number?: string | null;
+    /**
+     * Filing Date
+     */
+    filing_date?: string | null;
+    /**
+     * Frequency
+     */
+    frequency: string;
+    /**
+     * Grade
+     */
+    grade?: string | null;
+    /**
+     * Line Item
+     */
+    line_item: string;
+    /**
+     * Period End
+     */
+    period_end: string;
+    /**
+     * Source
+     */
+    source: 'sec' | 'vendor';
+    /**
+     * Statement
+     */
+    statement: string;
+};
+
+/**
  * VapidKeyView
  */
 export type VapidKeyView = {
@@ -34296,6 +34537,69 @@ export type WriteRefView = {
      * Toolcallid
      */
     toolCallId: string;
+};
+
+/**
+ * YearCoverageView
+ *
+ * Members with a value in one year, active and since-delisted apart.
+ */
+export type YearCoverageView = {
+    /**
+     * Active
+     */
+    active: number;
+    /**
+     * Active With Value
+     */
+    active_with_value: number;
+    /**
+     * Delisted
+     */
+    delisted: number;
+    /**
+     * Delisted With Value
+     */
+    delisted_with_value: number;
+    /**
+     * Gap Points
+     */
+    gap_points?: number | null;
+    /**
+     * Warn
+     */
+    warn?: boolean;
+    /**
+     * Year
+     */
+    year: number;
+};
+
+/**
+ * YearGradesView
+ *
+ * The values a result could read in one year, per evidence grade
+ * (``as_filed``, ``seen_live``, ``loaded_later``, ``date_assumed``).
+ */
+export type YearGradesView = {
+    /**
+     * Counts
+     */
+    counts?: {
+        [key: string]: number;
+    };
+    /**
+     * Point In Time
+     */
+    point_in_time?: boolean;
+    /**
+     * Total
+     */
+    total?: number;
+    /**
+     * Year
+     */
+    year: number;
 };
 
 /**
@@ -52584,6 +52888,47 @@ export type GetDataCoverageResponses = {
 };
 
 export type GetDataCoverageResponse = GetDataCoverageResponses[keyof GetDataCoverageResponses];
+
+export type GetHistoryCoverageData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/market/history-coverage';
+};
+
+export type GetHistoryCoverageErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetHistoryCoverageError = GetHistoryCoverageErrors[keyof GetHistoryCoverageErrors];
+
+export type GetHistoryCoverageResponses = {
+    /**
+     * Successful Response
+     */
+    200: HistoryCoverage;
+};
+
+export type GetHistoryCoverageResponse = GetHistoryCoverageResponses[keyof GetHistoryCoverageResponses];
 
 export type ListIndicesData = {
     body?: never;

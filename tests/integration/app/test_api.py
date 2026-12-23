@@ -236,6 +236,9 @@ def test_market_routes(client):
     assert client.get("/api/market/coverage", params={"sort": "nope"}).status_code == 422
     kinds = client.get("/api/market/data-coverage").json()
     assert kinds == {"fundamentals": False, "calendars": False, "news": False, "options": False}
+    history = client.get("/api/market/history-coverage").json()  # REQ-LEAD-HIST-7
+    assert history["first_estimate_day"] is None
+    assert all("first_as_filed_year" in m for m in history["markets"])
 
 
 def test_orders_ticks_routes(client, seeded):

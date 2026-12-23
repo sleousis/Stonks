@@ -205,6 +205,15 @@ cli = "stonks db info"
 mcp = { limited = "the console's empty pages say when a data plan is missing; MCP reads the data itself" }
 
 [[capability]]
+id = "market.history_coverage"
+domain = "data"
+title = "How far back each market's history goes: prices, delisted names, statements and statements as filed"
+routes = ["GET /api/market/history-coverage"]
+console = "getHistoryCoverage"
+cli = { limited = "a table on the Data page, counted live from the lake" }
+mcp = { limited = "the Data page shows it; MCP reads the data itself" }
+
+[[capability]]
 id = "catalog"
 domain = "data"
 title = "Strategy classes, intervals and asset classes"
@@ -517,6 +526,15 @@ routes = [
 console = ["getFactorValues", "startFactorValues", "getFactorValuesResult"]
 cli = "stonks factors values"
 mcp = "get_factor_values"
+
+[[capability]]
+id = "factors.sources"
+domain = "lab"
+title = "Where the statement values behind a factor value came from: SEC filing or vendor, with the evidence grade"
+routes = ["POST /api/factors/sources"]
+console = ["getFactorValueSources"]
+cli = "stonks factors sources"
+mcp = "get_factor_value_sources"
 
 [[capability]]
 id = "factors.tearsheet"

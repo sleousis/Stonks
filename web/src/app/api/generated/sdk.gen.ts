@@ -4775,6 +4775,20 @@ export const getDataCoverage = <ThrowOnError extends boolean = false>(options?: 
 });
 
 /**
+ * Get History Coverage
+ *
+ * Per market, the first year of daily prices, the delisted names, and
+ * the first year of statements, of statements stored live and of
+ * statements read from the filing itself, counted from the lake. Also the
+ * first day with stored analyst estimates.
+ */
+export const getHistoryCoverage = <ThrowOnError extends boolean = false>(options?: Options<GetHistoryCoverageData, ThrowOnError>): RequestResult<GetHistoryCoverageResponses, GetHistoryCoverageErrors, ThrowOnError> => (options?.client ?? client).get<GetHistoryCoverageResponses, GetHistoryCoverageErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/market/history-coverage',
+    ...options
+});
+
+/**
  * List Indices
  *
  * Indices to add tickers from: every index whose history is stored,

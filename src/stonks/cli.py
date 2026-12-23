@@ -894,6 +894,9 @@ def ingest_edgar(
     until_d = date.fromisoformat(until) if until else None
     with _open_lake(settings.lake.path) as lake:
         lake.migrate()
+        from stonks.ingest.sec_match import delisted_us_ciks
+
+        source.use_ciks(delisted_us_ciks(lake))  # delisted names (REQ-LEAD-HIST-11)
         pipeline = build_ingest_pipeline(settings, source, lake)
         if "filings" in chosen:
             forms = list(settings.sources.edgar.forms) or None
@@ -2059,6 +2062,11 @@ def audit_filed_facts_cmd(
     tolerance: float = typer.Option(0.005, "--tolerance", min=0.0, help="0.005 is 0.5%"),
     min_match_rate: float = typer.Option(0.99, "--min-match-rate", min=0.0, max=1.0),
     misses_csv: Path | None = _MISSES_CSV_OPT,
+    sample: bool = typer.Option(
+        False,
+        "--sample",
+        help="the fixed sample: 200 US companies, 50 of them delisted, five line items",
+    ),
 ) -> None:
     """Check the statement figures stored as filed against the SEC's own
     data set for the same filings (REQ-LEAD-HIST-10). Reads the lake only.
@@ -2070,7 +2078,17 @@ def audit_filed_facts_cmd(
     reference = read_financial_statement_data_set(data_set)
     lake = DuckDBLake(lake_path or _settings().lake.path, read_only=True)
     try:
-        stored = lake.get_filed_facts(_parse_tickers(tickers) if tickers else None)
+        if sample:
+            from stonks.store.filed_facts_sample import SAMPLE_LINE_ITEMS, choose_sample
+
+            chosen = choose_sample(lake)
+            console.print(
+                f"sample: {len(chosen.active)} active and {len(chosen.delisted)} delisted"
+                + (f" ({chosen.delisted_short} delisted short)" if chosen.delisted_short else "")
+            )
+            stored = lake.get_filed_facts(chosen.tickers, line_items=SAMPLE_LINE_ITEMS)
+        else:
+            stored = lake.get_filed_facts(_parse_tickers(tickers) if tickers else None)
     finally:
         lake.close()
     result = check_filed_facts(

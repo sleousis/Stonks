@@ -19,6 +19,7 @@ import {
   riskFigures,
   tradeFigures,
 } from './result-figures';
+import { EvidenceSection } from './evidence-section';
 import { FlowResult } from './flow-result';
 import { noTradesText } from './no-trades';
 import { TestCheckNote } from './test-check-note';
@@ -50,6 +51,7 @@ export function chartTime(timestamp: string, interval: string): string {
   selector: 'app-backtest-result',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    EvidenceSection,
     FlowResult,
     ResearchOnly,
     TestCheckNote,
@@ -75,6 +77,7 @@ export function chartTime(timestamp: string, interval: string): string {
           <p lead>{{ why }}</p>
         }
         <div more class="stack">
+          <app-evidence-section [evidence]="r.evidence" [coverage]="null" />
           @if (r.trade_stats) {
             <app-figure-grid [label]="'Trade figures' | t" [figures]="tradeStats()" />
           }
@@ -146,6 +149,8 @@ export function chartTime(timestamp: string, interval: string): string {
           {{ 'No equity curve: the window had fewer than two bars.' | t }}
         </p>
       }
+
+      <app-evidence-section [evidence]="r.evidence" [coverage]="null" />
 
       <section aria-labelledby="bt-risk-title">
         <h3 id="bt-risk-title">{{ 'Risk' | t }}</h3>
