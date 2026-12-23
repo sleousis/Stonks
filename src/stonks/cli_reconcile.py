@@ -277,4 +277,10 @@ def months_cmd(
         if m.differences:
             console.print(f"{m.month}:")
             for d in m.differences:
-                console.print(f"  {d.kind} {d.key}: {d.detail}")
+                console.print(f"  {d.kind} {d.key}: {d.detail}", markup=False)
+        if n := m.unclaimed_flows:
+            console.print(
+                f"{m.month}: {n} deposit{'' if n == 1 else 's'} or withdrawal{'' if n == 1 else 's'} "
+                "on the statement that this portfolio never recorded. If the money is the "
+                "portfolio's, record it with `stonks cash-flows record`."
+            )

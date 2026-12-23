@@ -13,15 +13,18 @@ What counts as the portfolio's own:
   reference Stonks wrote. The owner's own trades in a shared account are
   left out, as in the end-of-day check (``execution/drift.py``). Each must
   match in quantity and price, and its commission must match the fee the
-  ledger booked.
+  ledger booked. A statement that gives no price or no commission for a
+  fill proves nothing about it, so that differs too.
 - **Dividends.** The ledger books a dividend on its ex-date and the broker
   pays it later, so a payment up to ``dividend_lag_days`` after the
-  ex-date matches it, also across a month end. A dividend the broker paid
-  on a ticker Stonks traded and the ledger never booked differs.
+  ex-date matches it, also across a month end. A payment is what arrived:
+  the rows of one ticker and day added up, tax withheld included. A
+  dividend the broker paid on a ticker Stonks traded and the ledger never
+  booked differs.
 - **Cash flows.** Each deposit and withdrawal the portfolio recorded must
   be in the statement within ``flow_lag_days``. The account may also hold
-  the owner's own money, so a statement deposit no record claims is left
-  out.
+  the owner's own money, so a statement deposit no record claims does not
+  differ. It is counted in ``MonthCheck.unclaimed_flows`` and shown.
 
 :func:`compare_month` is pure. :func:`check_closed_months` reads the
 ledger, compares the months that ended and stores a row in
@@ -32,6 +35,7 @@ check calls it and never fails because of it.
 from __future__ import annotations
 
 import json
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
@@ -66,6 +70,8 @@ MONTH_STATUSES: tuple[str, ...] = ("checked", "differs", "waiting", "no_statemen
 ItemKind = Literal["fill", "fee", "dividend", "cash_flow"]
 
 _EPS = 1e-9
+#: The key in ``compared`` for flows the portfolio never recorded.
+UNCLAIMED = "unclaimed_flows"
 
 
 @dataclass(frozen=True)
@@ -166,6 +172,12 @@ class MonthCheck:
     #: The last day the statements cover without a hole from the month's start.
     statement_to: date | None = None
 
+    @property
+    def unclaimed_flows(self) -> int:
+        """Deposits and withdrawals on the statement that the portfolio
+        never recorded. They may be the owner's own, so they do not differ."""
+        return int(self.compared.get(UNCLAIMED, 0))
+
 
 def month_label(check: MonthCheck) -> str:
     """The words a month says, in English (the console translates)."""
@@ -218,11 +230,44 @@ def _unique_executions(statements: Sequence[BrokerStatement]) -> list[StatementE
 
 
 def _unique_cash(statements: Sequence[BrokerStatement]) -> list[StatementCash]:
-    seen: dict[tuple[Any, ...], StatementCash] = {}
+    """The statements' cash rows, each once. A row that two statements both
+    list counts once. Two equal rows inside one statement are two payments."""
+    first: dict[tuple[Any, ...], StatementCash] = {}
+    most: Counter[tuple[Any, ...]] = Counter()
     for s in statements:
+        here: Counter[tuple[Any, ...]] = Counter()
         for c in s.cash:
-            seen.setdefault((c.kind, c.amount, c.date, c.symbol, c.currency), c)
-    return list(seen.values())
+            key = (c.kind, c.amount, c.date, c.symbol, c.currency)
+            first.setdefault(key, c)
+            here[key] += 1
+        most |= here
+    return [first[key] for key in most.elements()]
+
+
+@dataclass(frozen=True, eq=False)
+class _Payment:
+    """What arrived for one ticker on one day: its dividends less the tax
+    withheld from them. Compared by identity."""
+
+    symbol: str
+    day: date
+    amount: float
+
+
+def _payments(rows: Iterable[StatementCash], held: set[str]) -> list[_Payment]:
+    """Dividend and tax rows of the ``held`` tickers, added up per ticker
+    and day. A payment and its reversal on the same day leave nothing."""
+    totals: dict[tuple[str, date, str | None], float] = {}
+    for c in rows:
+        if c.kind not in ("dividend", "tax") or c.date is None or _root(c.symbol) not in held:
+            continue
+        key = (_root(c.symbol), c.date, c.currency)
+        totals[key] = totals.get(key, 0.0) + c.amount
+    return [
+        _Payment(symbol, day, amount)
+        for (symbol, day, _), amount in totals.items()
+        if abs(amount) > _EPS
+    ]
 
 
 def compare_month(
@@ -243,7 +288,7 @@ def compare_month(
         return MonthCheck(month=label, status=status, statement_to=covering)
 
     differences: list[MonthDifference] = []
-    compared = {"fills": 0, "fees": 0, "dividends": 0, "cash_flows": 0}
+    compared = {"fills": 0, "fees": 0, "dividends": 0, "cash_flows": 0, UNCLAIMED: 0}
 
     def inside(day: date | None) -> bool:
         return day is not None and start <= day <= end
@@ -253,11 +298,15 @@ def compare_month(
     listed = {e.exec_id for e in executions}
     by_exec = {f.exec_id: f for f in ledger.fills if f.exec_id}
     for e in executions:
-        ours = e.exec_id in by_exec or (e.order_ref or "") in ledger.refs
-        if not ours or not inside(e.trade_date):
+        f = by_exec.get(e.exec_id)
+        if f is None and (e.order_ref or "") not in ledger.refs:
+            continue
+        # a row with no trade date is placed by the ledger's day, and in
+        # every month when the ledger never booked it
+        day = e.trade_date or (f.day if f is not None else start)
+        if not inside(day):
             continue
         compared["fills"] += 1
-        f = by_exec.get(e.exec_id)
         if f is None:
             differences.append(
                 MonthDifference(
@@ -270,9 +319,8 @@ def compare_month(
             )
             continue
         differences += _fill_differences(e, f, tolerances)
-        if e.commission is not None:
-            compared["fees"] += 1
-            differences += _fee_difference(e, f, tolerances)
+        compared["fees"] += 1
+        differences += _fee_difference(e, f, tolerances)
     for f in ledger.fills:
         if not inside(f.day) or (f.exec_id and f.exec_id in listed):
             continue
@@ -289,11 +337,8 @@ def compare_month(
 
     # ---- dividends
     held = {_root(f.ticker) for f in ledger.fills} | {_root(d.ticker) for d in ledger.dividends}
-    paid = [
-        c
-        for c in _unique_cash(statements)
-        if c.kind == "dividend" and c.date is not None and _root(c.symbol) in held
-    ]
+    cash = _unique_cash(statements)
+    paid = _payments(cash, held)
     matched, unmatched_ledger = _match_dividends(ledger.dividends, paid, tolerances)
     pending = 0
     for d in ledger.dividends:
@@ -326,29 +371,33 @@ def compare_month(
                     f"the ledger booked a {d.ticker} dividend the broker never paid",
                 )
             )
-    claimed = set(matched.values()) | {id(c) for c in unmatched_ledger.values()}
-    for c in paid:
-        if not inside(c.date) or id(c) in claimed:
+    claimed = {id(p) for p in (*matched.values(), *unmatched_ledger.values())}
+    for p in paid:
+        if not inside(p.day) or id(p) in claimed:
             continue
         compared["dividends"] += 1
         differences.append(
             MonthDifference(
                 "dividend",
-                f"{c.symbol} {c.date.isoformat() if c.date else ''}",
+                f"{p.symbol} {p.day.isoformat()}",
                 None,
-                c.amount,
-                f"the broker paid a {c.symbol} dividend the ledger never booked",
+                p.amount,
+                f"the broker paid {p.amount:g} on {p.symbol} that the ledger never booked",
             )
         )
 
     # ---- cash flows
-    deposits = [c for c in _unique_cash(statements) if c.kind == "deposit" and c.date is not None]
+    deposits = [c for c in cash if c.kind == "deposit" and c.date is not None]
     used: set[int] = set()
+    # every recorded flow takes its deposit, so one booked near a month's end
+    # leaves none over for the next month
     for flow in sorted(ledger.flows, key=lambda x: x.day):
+        hit = _match_flow(flow, deposits, used, tolerances)
+        if hit is not None:
+            used.add(hit)
         if not inside(flow.day):
             continue
         compared["cash_flows"] += 1
-        hit = _match_flow(flow, deposits, used, tolerances)
         if hit is None:
             differences.append(
                 MonthDifference(
@@ -360,8 +409,7 @@ def compare_month(
                     f"of {abs(flow.amount):g} near {flow.day.isoformat()}",
                 )
             )
-        else:
-            used.add(hit)
+    compared[UNCLAIMED] = sum(1 for i, c in enumerate(deposits) if i not in used and inside(c.date))
 
     differences.sort(key=lambda d: (d.kind, d.key))
     if differences:
@@ -394,7 +442,15 @@ def _fill_differences(
             )
         ]
     if e.cash is None or abs(e.quantity) <= _EPS:
-        return []
+        return [
+            MonthDifference(
+                "fill",
+                e.exec_id,
+                f.price,
+                None,
+                f"the statement gives no price for the {f.ticker} fill",
+            )
+        ]
     price = abs(e.cash / e.quantity)
     if abs(price - f.price) > tolerances.price * max(price, _EPS) + _EPS:
         return [
@@ -413,7 +469,8 @@ def _fee_difference(
     e: StatementExecution, f: LedgerFill, tolerances: MonthTolerances
 ) -> list[MonthDifference]:
     if e.commission is None:
-        return []
+        detail = f"the statement gives no commission for the {f.ticker} fill"
+        return [MonthDifference("fee", e.exec_id, f.fee, None, detail)]
     if f.fee is None:
         detail = f"no commission booked, the statement says {e.commission:g}"
     elif e.commission_currency and f.fee_currency and e.commission_currency != f.fee_currency:
@@ -430,43 +487,42 @@ def _fee_difference(
 
 def _match_dividends(
     booked: Sequence[LedgerDividend],
-    paid: Sequence[StatementCash],
+    paid: Sequence[_Payment],
     tolerances: MonthTolerances,
-) -> tuple[dict[LedgerDividend, int], dict[LedgerDividend, StatementCash]]:
+) -> tuple[dict[LedgerDividend, _Payment], dict[LedgerDividend, _Payment]]:
     """Pair each booked dividend with a payment of the same ticker inside
     its window: first an equal amount, then the nearest other payment
-    (which then differs). Returns ``(matched by id of payment, paired with
-    a different amount)``."""
+    (which then differs). Returns ``(matched, paired with a different
+    amount)``."""
     lag = timedelta(days=tolerances.dividend_lag_days)
     taken: set[int] = set()
-    matched: dict[LedgerDividend, int] = {}
+    matched: dict[LedgerDividend, _Payment] = {}
 
-    def window(d: LedgerDividend) -> list[StatementCash]:
+    def window(d: LedgerDividend) -> list[_Payment]:
         return [
-            c
-            for c in paid
-            if id(c) not in taken
-            and _root(c.symbol) == _root(d.ticker)
-            and c.date is not None
-            and d.ex_date <= c.date <= d.ex_date + lag
+            p
+            for p in paid
+            if id(p) not in taken
+            and p.symbol == _root(d.ticker)
+            and d.ex_date <= p.day <= d.ex_date + lag
         ]
 
     ordered = sorted(booked, key=lambda d: (d.ex_date, d.ticker))
     for d in ordered:
-        for c in window(d):
-            if abs(c.amount - d.amount) <= tolerances.amount + _EPS:
-                matched[d] = id(c)
-                taken.add(id(c))
+        for p in window(d):
+            if abs(p.amount - d.amount) <= tolerances.amount + _EPS:
+                matched[d] = p
+                taken.add(id(p))
                 break
-    different: dict[LedgerDividend, StatementCash] = {}
+    different: dict[LedgerDividend, _Payment] = {}
     for d in ordered:
         if d in matched:
             continue
         candidates = window(d)
         if candidates:
-            c = min(candidates, key=lambda x: x.date or d.ex_date)
-            different[d] = c
-            taken.add(id(c))
+            p = min(candidates, key=lambda x: x.day)
+            different[d] = p
+            taken.add(id(p))
     return matched, different
 
 

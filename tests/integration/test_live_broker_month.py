@@ -94,7 +94,13 @@ def test_a_month_that_matches_is_marked_checked(state, gw):
     }
     [mark] = month_marks(state, PF)
     assert (mark.month, mark.status) == ("2026-09", "checked")
-    assert dict(mark.compared) == {"fills": 1, "fees": 1, "dividends": 0, "cash_flows": 1}
+    assert dict(mark.compared) == {
+        "fills": 1,
+        "fees": 1,
+        "dividends": 0,
+        "cash_flows": 1,
+        "unclaimed_flows": 0,
+    }
 
 
 def test_a_month_that_differs_says_how_many_items_and_never_halts(state, gw):
@@ -183,7 +189,9 @@ def test_the_cli_lists_the_marks(state, gw, monkeypatch):
     from stonks import cli_reconcile
 
     broker, exec_id = bought(state, gw)
-    eod(state, broker, OCT_EOD, settings=SETTINGS, statements=lambda: [september(ours(exec_id))])
+    own = StatementCash(kind="deposit", amount=750.0, date=date(2026, 9, 8))
+    report = september(ours(exec_id), cash=[own])
+    eod(state, broker, OCT_EOD, settings=SETTINGS, statements=lambda: [report])
 
     class Kept:
         """The test's state, left open when the command closes it."""
@@ -200,6 +208,7 @@ def test_the_cli_lists_the_marks(state, gw, monkeypatch):
     out = CliRunner().invoke(cli_reconcile.app, ["months", "--portfolio", PF], env=wide)
     assert out.exit_code == 0, out.output
     assert "2026-09" in out.output and "Checked against the broker" in out.output, out.output
+    assert "1 deposit or withdrawal on the statement" in out.output, out.output
 
     out = CliRunner().invoke(cli_reconcile.app, ["months", "--portfolio", PF, "--json"])
     assert out.exit_code == 0, out.output

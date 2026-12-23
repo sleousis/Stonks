@@ -30,4 +30,4 @@ The portfolio comes from the same synthetic prices as the demo portfolio in the 
 
 ## Putting it online
 
-Building writes files only. Nothing in Stonks uploads them. Stonks itself stays private (decision S8), and whether people outside the family may see Stonks at all is open question LEAD3 in [open-questions.md](requirements/open-questions.md). Put the tour on a public host only after that answer.
+Building writes files only. Nothing in Stonks uploads them. Stonks itself stays private (decision S8), and running it still needs the owner's written permission (decision LEAD3 in [decisions.md](requirements/decisions.md)). Whether to put the tour on a public host is the owner's choice, and nobody has made it yet.

@@ -111,11 +111,16 @@ def show(
     record_id: str = typer.Argument(..., help="the record id"),
     public: bool = typer.Option(False, "--public", help="print the public layer as JSON lines"),
 ) -> None:
-    """Every sealed entry of a record, or its public layer."""
-    from stonks.records import list_entries
+    """Every sealed entry of a record and each ended month against the
+    broker's statement (REQ-LEAD-SEAL-7), or its public layer."""
+    from stonks.production.live.broker_month import month_label, month_marks
+    from stonks.records import get_record, list_entries
 
     with _state() as state:
+        record = cli_common.call(lambda: get_record(state, record_id))
         entries = cli_common.call(lambda: list_entries(state, record_id))
+        first = f"{record.start_date:%Y-%m}"
+        marks = [m for m in month_marks(state, record.portfolio_id) if m.month >= first]
     if public:
         for e in entries:
             typer.echo(json.dumps({**e.public, "public_hash": e.public_hash}, sort_keys=True))
@@ -132,6 +137,8 @@ def show(
             str(e.private.get("reason", "")),
         )
     console.print(table)
+    for m in reversed(marks):
+        console.print(f"{m.month}: {month_label(m)}")
 
 
 @app.command("seal")

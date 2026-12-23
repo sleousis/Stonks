@@ -5,6 +5,7 @@ match the statement, or the month says how many items differ."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -96,7 +97,13 @@ def test_a_month_that_matches_in_full_is_checked():
     out = compare_month(FEB, [s], book, TOL)
     assert out.month == "2026-02"
     assert out.status == "checked" and out.differences == ()
-    assert dict(out.compared) == {"fills": 1, "fees": 1, "dividends": 1, "cash_flows": 1}
+    assert dict(out.compared) == {
+        "fills": 1,
+        "fees": 1,
+        "dividends": 1,
+        "cash_flows": 1,
+        "unclaimed_flows": 0,
+    }
     assert month_label(out) == "Checked against the broker"
 
 
@@ -203,6 +210,7 @@ def test_the_owners_own_trades_dividends_and_deposits_are_left_out():
     out = compare_month(FEB, [s], book, TOL)
     assert out.status == "checked", out.differences
     assert out.compared["dividends"] == 0
+    assert out.unclaimed_flows == 1  # the 99 is shown, never hidden
 
 
 def test_items_of_other_months_are_not_compared():
@@ -220,3 +228,66 @@ def test_differences_inside_the_tolerances_match():
         [LedgerFlow(date(2026, 2, 5), 5000.005)],
     )
     assert compare_month(FEB, [s], book, TOL).status == "checked"
+
+
+def test_a_statement_that_gives_no_price_or_commission_proves_nothing():
+    """A month says Checked only when every fill and fee was really compared."""
+    for gap, kind in (({"commission": None}, "fee"), ({"cash": None}, "fill")):
+        s = statement([replace(execution(), **gap)])
+        out = compare_month(FEB, [s], ledger([fill()]), TOL)
+        assert (out.status, [d.kind for d in out.differences]) == ("differs", [kind])
+
+
+def test_an_execution_with_no_trade_date_is_still_compared():
+    s = statement([replace(execution(price=101.0), trade_date=None)])
+    out = compare_month(FEB, [s], ledger([fill()]), TOL)
+    assert (out.status, out.compared["fills"]) == ("differs", 1)
+    # booked in February, so March does not look at it
+    assert compare_month(date(2026, 3, 1), [s], ledger([fill()]), TOL).status == "checked"
+    # never booked at all: no month may say Checked
+    lost = statement([replace(execution(), trade_date=None)])
+    assert compare_month(FEB, [lost], ledger(), TOL).status == "differs"
+
+
+def tax(amount=-0.375, *, day=date(2026, 2, 20), symbol="AAPL"):
+    return StatementCash(kind="tax", amount=amount, date=day, currency="USD", symbol=symbol)
+
+
+def test_a_dividend_is_compared_with_what_arrived_after_tax():
+    s = statement(cash=[dividend_paid(2.5), tax()])
+
+    def month(booked):
+        book = ledger(dividends=[LedgerDividend("AAPL.US", date(2026, 2, 12), booked)])
+        return compare_month(FEB, [s], book, TOL)
+
+    assert month(2.125).status == "checked"
+    [d] = month(2.5).differences  # credited in full, yet the broker kept the tax
+    assert (d.kind, d.ours, d.broker) == ("dividend", 2.5, 2.125)
+
+
+def test_tax_with_no_dividend_the_ledger_knows_differs():
+    s = statement([execution()], [tax()])
+    out = compare_month(FEB, [s], ledger([fill()]), TOL)
+    assert [(d.kind, d.broker) for d in out.differences] == [("dividend", -0.375)]
+
+
+def test_a_corrected_dividend_counts_as_its_total():
+    rows = [dividend_paid(2.5), dividend_paid(-2.5), dividend_paid(2.6)]
+    book = ledger(dividends=[LedgerDividend("AAPL.US", date(2026, 2, 12), 2.6)])
+    assert compare_month(FEB, [statement(cash=rows)], book, TOL).status == "checked"
+
+
+def test_a_dividend_paid_twice_differs_but_one_listed_by_two_statements_does_not():
+    book = ledger(dividends=[LedgerDividend("AAPL.US", date(2026, 2, 12), 2.5)])
+    twice = statement(cash=[dividend_paid(), dividend_paid()])
+    assert compare_month(FEB, [twice], book, TOL).status == "differs"
+    once = statement(cash=[dividend_paid()])
+    assert compare_month(FEB, [once, once], book, TOL).status == "checked"
+
+
+def test_a_deposit_recorded_near_a_month_end_is_unclaimed_in_neither_month():
+    s = statement(cash=[deposit(day=date(2026, 3, 1))])
+    book = ledger(flows=[LedgerFlow(date(2026, 2, 27), 5000.0)])
+    for month in (FEB, date(2026, 3, 1)):
+        out = compare_month(month, [s], book, TOL)
+        assert (out.status, out.unclaimed_flows) == ("checked", 0)

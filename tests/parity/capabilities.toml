@@ -1465,9 +1465,9 @@ id = "reconcile.months"
 domain = "risk"
 title = "See each ended month of a live portfolio checked against the broker's statement"
 routes = []
-console = { limited = "shown on the record page once records are on main (REQ-LEAD-SEAL-7), the end-of-day check writes it" }
+console = { limited = "read from the shell until a record page shows it (REQ-LEAD-SEAL-7), the end-of-day check writes it" }
 cli = "stonks reconcile months"
-mcp = { limited = "shown on the record page once records are on main (REQ-LEAD-SEAL-7), the end-of-day check writes it" }
+mcp = { limited = "read from the shell until a record page shows it (REQ-LEAD-SEAL-7), the end-of-day check writes it" }
 
 [[capability]]
 id = "reconcile.settle_stop"
