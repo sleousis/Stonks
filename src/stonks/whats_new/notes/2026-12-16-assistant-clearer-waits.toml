@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "The assistant says how long the model usually takes to start"
+el = "Ο βοηθός λέει πόσο συνήθως αργεί να ξεκινήσει το μοντέλο"
+
+[body]
+en = "While the model starts, the chat shows its usual start time and tells you when this start is slower than usual. Long answers show the step they are on, such as Step 3 of up to 8. When you press Keep going, the chat counts the extra steps, and Continue picks up a cut answer without repeating it."
+el = "Όσο ξεκινά το μοντέλο, η συνομιλία δείχνει τον συνηθισμένο χρόνο εκκίνησης και σας λέει όταν αργεί περισσότερο από ό,τι συνήθως. Οι μεγάλες απαντήσεις δείχνουν σε ποιο βήμα βρίσκονται, για παράδειγμα Βήμα 3 από έως 8. Όταν πατάτε Συνεχίστε, η συνομιλία μετρά και τα επιπλέον βήματα, και η Συνέχεια πιάνει μια κομμένη απάντηση χωρίς να την επαναλαμβάνει."

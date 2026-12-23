@@ -38,6 +38,8 @@ export interface AssistantStatus {
   loading?: boolean;
   /** When that load started (ISO time). */
   loadingSince?: string | null;
+  /** The model's usual load time in seconds, null until known (CHAT-STREAM-6). */
+  loadEstimateSeconds?: number | null;
 }
 
 export interface AttachmentLimits {
