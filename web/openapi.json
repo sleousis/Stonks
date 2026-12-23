@@ -4764,6 +4764,11 @@
             "title": "As Of",
             "type": "string"
           },
+          "closed": {
+            "default": 0,
+            "title": "Closed",
+            "type": "integer"
+          },
           "failed": {
             "default": 0,
             "title": "Failed",
@@ -46712,6 +46717,11 @@
             "title": "Enabled",
             "type": "boolean"
           },
+          "failures": {
+            "default": 0,
+            "title": "Failures",
+            "type": "integer"
+          },
           "last_as_of": {
             "anyOf": [
               {
@@ -46735,9 +46745,32 @@
             ],
             "title": "Last Error"
           },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
           "matched": {
             "title": "Matched",
             "type": "integer"
+          },
+          "paused": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused"
           },
           "screen_id": {
             "title": "Screen Id",
