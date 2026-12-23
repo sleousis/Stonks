@@ -87,7 +87,7 @@ describe('DraftShip', () => {
         // REQ-STRAT-STUDIO-13 and REQ-STRAT-SEC-6: who will see it, what approval needs.
         points: [
           expect.stringContaining('Everyone on this install will see'),
-          expect.stringMatching(/without robustness reports.*lab run with the Full tests/),
+          expect.stringMatching(/lab run with the Full tests.*robustness reports.*override/),
         ],
       }),
     );
@@ -96,6 +96,15 @@ describe('DraftShip', () => {
     req.flush(registered('shadow'));
     await tick();
     expect(emitted.at(-1)?.strategy_status).toBe('shadow');
+  });
+
+  it('says a code draft takes no robustness reports to its trial', async () => {
+    setup(makeDraft({ kind: 'code' }), false);
+    buttonNamed(LIFECYCLE.paper.label).click();
+    await tick();
+    const said = confirm.mock.calls[0][0].points.join(' ');
+    expect(said).toMatch(/starts without robustness reports.*override/);
+    expect(said).not.toContain('newest lab run');
   });
 
   it('names the stocks the daily run does not trade before the trial (REQ-FLOW-TEST-10)', async () => {

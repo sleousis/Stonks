@@ -2018,7 +2018,7 @@
   "warnings": [
    "draft is already registered as s1; applying fails",
    "this puts a strategy on trial: it runs a test book, never traded until approved",
-   "it starts with no survival reports, so approving it will need a lab run with the `promotion` suite",
+   "a rule draft takes the survival reports of its newest lab run when that run passed on the same rules. Without one it starts with none, and approving it needs an override",
    "everyone on this install will see its name, rules and results; only the draft is private"
   ],
   "next_step": "Nothing was changed. Call again with confirm=true to apply.",
