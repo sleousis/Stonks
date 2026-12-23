@@ -410,6 +410,15 @@ def api_price_alerts(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", {k: view.get(k) for k in keys})
 
 
+@API_ACTIONS.register("plans")
+def api_plans(ctx: RunContext) -> JobOutcome:
+    """The server holds the lake and the order path, so it works the plans
+    (``POST /api/plans/run``)."""
+    view = _executor(ctx).client.post("/api/plans/run", {"as_of": ctx.fire.as_of.isoformat()})
+    keys = ("plans", "worked", "skipped", "missed", "waiting", "failed")
+    return JobOutcome("succeeded", {k: view.get(k) for k in keys})
+
+
 @API_ACTIONS.register("account_cleanup")
 def api_account_cleanup(ctx: RunContext) -> JobOutcome:
     """Open sign-up housekeeping. State only (SQLite takes several writers),

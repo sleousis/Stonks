@@ -86,7 +86,7 @@ class JobConfig(BaseModel):
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
     #: ``pnl_agreement``, ``ingest_funds``, ``slo_report``,
-    #: ``notification_digest``).
+    #: ``notification_digest``, ``plans``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -219,6 +219,14 @@ def default_jobs() -> list[JobConfig]:
             name="screen_alerts",
             action="screen_alerts",
             trigger=SessionTriggerConfig(offset_minutes=42),
+        ),
+        # Regular investing plans on the same closes: deposits, buys and
+        # reminders of the day, before the trading run invests a strategy
+        # plan's money (REQ-LEAD-PLAN-2).
+        JobConfig(
+            name="plans",
+            action="plans",
+            trigger=SessionTriggerConfig(offset_minutes=43),
         ),
         # The second-source price check on the closes the ingest stored,
         # before the tick reads its holds (roadmap 23.6). Skips while
