@@ -1,4 +1,4 @@
-<app-page-header [title]="'Portfolio overview' | t" [description]="description()">
+<app-page-header [title]="'Portfolio overview' | t" [description]="description()" [phoneLines]="2">
   <app-book-stamp stamp />
   <app-updated-ago [at]="auto.updatedAt()" />
   <!-- Also while the portfolio loads, so the header keeps its height. -->
@@ -54,6 +54,7 @@
         [loading]="insights.isLoading() && !insights.hasValue()"
         [value]="insights.hasValue() ? num(insights.value().exposure.beta) : '–'"
         [detail]="betaDetail()"
+        [sample]="betaSample"
       />
       <app-stat-tile
         [label]="'Gross exposure' | t"
@@ -61,6 +62,7 @@
         [loading]="insights.isLoading() && !insights.hasValue()"
         [value]="insights.hasValue() ? pct(insights.value().exposure.gross) : '–'"
         [detail]="netDetail()"
+        [sample]="netSample"
       />
       <app-stat-tile
         [label]="'Largest holding' | t"
