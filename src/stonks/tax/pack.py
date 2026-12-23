@@ -20,6 +20,7 @@ from typing import Any, Literal
 
 from stonks.fx import FxRates
 from stonks.tax.export import (
+    COST_UNKNOWN,
     DIVIDEND_COLUMNS,
     ESTIMATE_NOTICE,
     GAINS_COLUMNS,
@@ -101,7 +102,14 @@ class PackFile:
 
     @property
     def unconverted(self) -> int:
-        return sum(1 for r in self.rows if r[self.base_column] == "")
+        return sum(
+            1 for r in self.rows if r[self.base_column] == "" and r.get("gap") != COST_UNKNOWN
+        )
+
+    @property
+    def cost_unknown(self) -> list[str]:
+        """The tickers of rows whose cost is unknown, once each."""
+        return sorted({str(r["ticker"]) for r in self.rows if r.get("gap") == COST_UNKNOWN})
 
 
 def fee_rows(charges: Iterable[Charge], year: int, base: str, fx: FxRates) -> list[dict[str, Any]]:
@@ -224,6 +232,11 @@ def build_pack(
         line = f"- {f.name}: {f.about}. {count} {'row' if count == 1 else 'rows'}"
         if f.unconverted:
             line += f", {f.unconverted} with no {base} amount because no exchange rate is stored"
+        if unknown := f.cost_unknown:
+            line += (
+                f", and an unknown cost for {', '.join(unknown)}: these shares came from a"
+                " holdings export and no purchase trade of them is imported"
+            )
         lines.append(line + ".")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:

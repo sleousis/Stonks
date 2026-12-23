@@ -79,6 +79,7 @@ def test_the_job_records_the_session_and_alerts_a_dirty_week(tmp_path):
         "recorded": 1,
         "clean": 0,
         "dirty_weeks": ["pf_default"],
+        "real_money_records": 0,  # broker paper is not real money yet
     }
     with SqliteState(settings.state.path) as state:
         assert len(gate_days(state, "pf_default")) == 5
