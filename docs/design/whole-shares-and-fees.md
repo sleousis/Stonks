@@ -137,4 +137,4 @@ liquidity = "taker"
 
 `CostModelSettings.for_crypto_exchange(name)` builds the same settings in code. The route
 is chosen for the whole install today. A choice per portfolio comes with the exchange
-connection (REQ-LEAD-COIN-5), which waits for the owner's answer to LEAD6.
+connection (REQ-LEAD-COIN-5), which is not built yet.

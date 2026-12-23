@@ -28,6 +28,7 @@ import {
   amountLine,
   moneyLine,
   planTitle,
+  reasonText,
   targetLine,
 } from './plan-text';
 
@@ -177,7 +178,7 @@ interface Marking {
                       @if (line.shares > 0) {
                         {{ shares(line.shares) }}
                       } @else {
-                        <span class="muted words">{{ line.reason }}</span>
+                        <span class="muted words">{{ reason(line.reason) }}</span>
                       }
                     </td>
                     <td class="num">
@@ -317,7 +318,7 @@ interface Marking {
                   }
                 </div>
                 @if (d.reason) {
-                  <p class="reason">{{ d.reason }}</p>
+                  <p class="reason">{{ reason(d.reason) }}</p>
                 }
                 @if (d.state === 'missed' && p.status !== 'ended') {
                   <button
@@ -642,6 +643,11 @@ export class PlanPage {
   shares = (n: number) => (n === 1 ? t('1 share') : t('{n} shares', { n }));
   late = (n: number) => (n === 1 ? t('1 trading day late') : t('{n} trading days late', { n }));
 
+  /** Why nothing was bought, in the console language. */
+  reason(text: string | null | undefined): string {
+    return text ? reasonText(text) : '';
+  }
+
   lineText(line: PlanBuyLineView, p: PlanView): string {
     if (line.entered_by_you) {
       return t('{n} at {price}', {
@@ -656,7 +662,7 @@ export class PlanPage {
       });
     }
     if (line.status === 'refused') return line.note ?? t('Refused');
-    if (line.status === 'skipped') return line.reason ?? t('Skipped');
+    if (line.status === 'skipped') return this.reason(line.reason) || t('Skipped');
     const at = this.price(line.price, p);
     return line.shares === 1
       ? t('about 1 share at {price}', { price: at })

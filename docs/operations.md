@@ -201,6 +201,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `price_alerts`: every person's price alerts against the new closes | close + 40 min | none |
 | `notification_digest`: every daily summary whose local time has passed | every 15 min | none |
 | `screen_alerts`: every due saved-screen alert on the new closes | close + 42 min | none |
+| `plans`: the regular investing plans of the day: the deposit and the buys on a simulated portfolio, or the list to buy by hand. A date that has to wait for a running trading run stays open for the next one | close + 43 min | none |
 | `price_check`: held and signalled tickers against a second source (see Second-source price check) | close + 42 min | none |
 | `tick` | close + 45 min | 60 min |
 | `report`: `reports/latest.html` next to the state DB | close + 90 min | none |
