@@ -454,6 +454,18 @@ export interface Outcome {
   ordersPlaced: 0;
 }
 
+/** A follow-up chip under an answer (CHAT-CONV-17): a tap fills the composer, never sends. */
+export interface FollowUp {
+  kind: 'check' | 'topic';
+  /** The English catalogue text; the console shows it in the desk's language. */
+  text: string;
+}
+
+export interface FollowUpsValue {
+  messageId: number;
+  items: FollowUp[];
+}
+
 export type QueueItemState = 'queued' | 'held' | 'waiting_other_chat' | 'waiting_edit' | 'starting';
 
 export interface QueueItem {
@@ -505,6 +517,7 @@ export type CustomEvent =
   | (Base & { type: 'CUSTOM'; name: 'stonks.grounding'; value: Grounding })
   | (Base & { type: 'CUSTOM'; name: 'stonks.notice'; value: Notice })
   | (Base & { type: 'CUSTOM'; name: 'stonks.outcome'; value: Outcome })
+  | (Base & { type: 'CUSTOM'; name: 'stonks.follow_ups'; value: FollowUpsValue })
   | (Base & { type: 'CUSTOM'; name: 'stonks.queue'; value: QueueSnapshot })
   | (Base & { type: 'CUSTOM'; name: 'stonks.conversation'; value: ConversationChange })
   | (Base & { type: 'CUSTOM'; name: 'stonks.user_message'; value: UserMessageEcho })

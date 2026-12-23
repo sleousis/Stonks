@@ -257,6 +257,18 @@ SINGLE: dict[str, list[dict[str, Any]]] = {
             },
         )
     ],
+    "follow_ups": [
+        ev(
+            "follow_ups",
+            {
+                "messageId": 12,
+                "items": [
+                    {"kind": "check", "text": "Show the data behind this."},
+                    {"kind": "topic", "text": "What drove the change in this portfolio?"},
+                ],
+            },
+        )
+    ],
     "queue": [
         ev(
             "queue",

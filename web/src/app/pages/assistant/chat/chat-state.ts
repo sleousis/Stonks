@@ -3,6 +3,7 @@ import type {
   ConversationChange,
   Ending,
   ErrorCode,
+  FollowUp,
   Grounding,
   Interrupt,
   Notice,
@@ -134,6 +135,8 @@ export interface ChatMessage {
   rowIds: number[];
   /** The ending summary of a turn watched live (C-LIVE-2). */
   summary: TurnSummary | null;
+  /** Follow-up chips under a finished answer (CHAT-CONV-17). */
+  followUps?: FollowUp[];
 }
 
 export interface VersionInfo {
@@ -762,6 +765,15 @@ function reduceCustom(
     }
     case 'stonks.outcome':
       return updateAnswer(s, event.value.runId, (m) => ({ ...m, outcome: event.value }));
+    case 'stonks.follow_ups': {
+      const items = event.value.items;
+      const next = updateAnswerByMessageId(s, event.value.messageId, (m) => ({
+        ...m,
+        followUps: items,
+      }));
+      if (next !== s || !event.runId) return next;
+      return updateAnswer(s, event.runId, (m) => ({ ...m, followUps: items }));
+    }
     case 'stonks.queue':
       return { ...s, queue: withUnsentRows(event.value, s.queue) };
     case 'stonks.conversation': {
@@ -1216,6 +1228,7 @@ export function fromDetail(detail: DetailLike, previous?: ChatState): ChatState 
       grounding: (meta['grounding'] as Grounding | undefined) ?? target.grounding,
       outcome: (meta['outcome'] as Outcome | undefined) ?? target.outcome,
       notices: [...target.notices, ...asArray<Notice>(meta['notices'])],
+      followUps: meta['followUps'] ? asArray<FollowUp>(meta['followUps']) : target.followUps,
       info: (meta['info'] as AnswerInfo | undefined) ?? target.info,
       textEndedAt: at,
       feedback: m.feedback ?? target.feedback,

@@ -326,6 +326,36 @@ describe('Transcript', () => {
     ).toBe('Version 2 of 2');
   });
 
+  it('CHAT-CONV-17: follow-up chips sit under the newest finished answer and fill the composer', () => {
+    const { f, el, session } = setup();
+    const items = [
+      { kind: 'check' as const, text: 'Show the data behind this.' },
+      { kind: 'topic' as const, text: 'Explain this in simpler words.' },
+    ];
+    session.state.update((s) => ({
+      ...s,
+      messages: s.messages.map((m) =>
+        m.id === 2 ? { ...m, ending: 'answered' as const, followUps: items } : m,
+      ),
+    }));
+    f.detectChanges();
+    const chips = el.querySelectorAll<HTMLButtonElement>('app-follow-up-chips .chip');
+    expect(chips).toHaveLength(2);
+    chips[0].click();
+    expect(session.suggest).toHaveBeenCalledWith('Show the data behind this.');
+    expect(session.send).not.toHaveBeenCalled();
+    // Once you send again, the chips of the earlier answer go away.
+    session.state.update((s) => ({
+      ...s,
+      messages: [
+        ...s.messages,
+        newMessage({ key: 'c:3', role: 'user', id: 3, text: 'next', createdAt: AT }),
+      ],
+    }));
+    f.detectChanges();
+    expect(el.querySelector('app-follow-up-chips')).toBeNull();
+  });
+
   it('CHAT-A11Y-4: closing an edit hands focus back to the composer', () => {
     const { f } = setup();
     const back = vi.fn();

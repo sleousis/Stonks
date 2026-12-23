@@ -171,7 +171,12 @@ export function recallScroll(key: string): number | null {
             {{ 'Jump to latest' | t }}
           </button>
         }
-        <app-switch-strip [now]="now()" />
+        <app-switch-strip
+          [now]="now()"
+          [chatModel]="session.modelId()"
+          [thinking]="session.state().conversation.thinking ?? false"
+          (thinkingOff)="session.setThinking(false)"
+        />
         <app-plan-card />
         @if (recap(); as r) {
           @if (!session.away()) {
