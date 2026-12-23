@@ -46,6 +46,17 @@ export const MODEL_COPY = {
   // Placement after a load (CHAT-MODEL-18)
   partial: (to: string) =>
     t('{to} is running partly on the processor, so answers will be slow', { to }),
+  // Slow mode on a chat that opens on such a model (CHAT-FAIL-19)
+  slowModePartial: (to: string) =>
+    t('Slow mode: {to} is running partly on the processor, so answers will be slow', { to }),
+  slowModeCpu: (to: string) =>
+    t('Slow mode: {to} is running on the processor only, so answers will be slow', { to }),
+  get slowModeNote() {
+    return t('Answers get more time before they count as stuck');
+  },
+  get thinkingOff() {
+    return t('Turn Thinking off');
+  },
   // Ends (CHAT-MODEL-7, -12, -22, -24)
   get cancelled() {
     return t('Switch cancelled');

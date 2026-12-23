@@ -1989,6 +1989,13 @@ class AssistantChatService(
             notice = {"kind": disclaimer.NOTICE_KIND, "messageId": mid, "data": {}}
             meta["notices"] = [notice]
             emit(ChatEvent("notice", notice, run_id=plan.turn_id))
+        if ending == "answered" and state.text.strip():
+            chips = self._follow_ups(plan.conversation_id, state)
+            if chips:  # CHAT-CONV-17: tap to put in the composer, never sent
+                meta["followUps"] = chips
+                emit(
+                    ChatEvent("follow_ups", {"messageId": mid, "items": chips}, run_id=plan.turn_id)
+                )
         self.store.update_message(mid, meta=meta)
         if ending == "answered":
             self.maybe_title(plan.conversation_id, plan.owner_id)
