@@ -5964,6 +5964,7 @@ Counts of one trading run over every book, for admins only.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `almost_same_as` | [StrategyTwin](#strategytwin) \| null | no |  |
 | `book_trades` | integer | yes |  |
 | `class_path` | string | yes |  |
 | `figures` | [StrategyFigures](#strategyfigures) | yes |  |
@@ -5986,6 +5987,7 @@ Counts of one trading run over every book, for admins only.
 | `as_of` | date \| null | yes |  |
 | `rows` | list[[LeaderboardRow](#leaderboardrow)] | yes |  |
 | `sort` | "verdict" \| "sharpe" \| "return" \| "drawdown" \| "trades" | yes |  |
+| `track_record` | [TrackRecord](#trackrecord) \| null | no |  |
 
 ### LedgerRunDetail
 
@@ -11986,6 +11988,17 @@ One strategy the portfolio follows: the plan only adds money for it to invest (R
 | `kind` | "strategy" | no |  |
 | `strategy_id` | string | yes |  |
 
+### StrategyTwin
+
+The entry a strategy folds under, and why.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `correlation` | number \| null | no | The correlation of their daily test returns, when it counted. |
+| `reason` | "same_rules" \| "correlated" | yes | same_rules: the same rules. correlated: daily test returns moved together. |
+| `shared_days` | integer \| null | no | Test days both have, when the correlation counted. |
+| `strategy_id` | string | yes | The strategy this one is almost the same as. |
+
 ### StreamHealthView
 
 | Field | Type | Required | Description |
@@ -12968,6 +12981,17 @@ Paper books or real-money books alone, in the totals currency.
 | `durationMs` | integer | yes |  |
 | `status` | string | yes |  |
 | `tool` | string | yes |  |
+
+### TrackRecord
+
+Strategies that finished their paper period, and how many held up.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `finished` | integer | yes | Strategies of every status that finished their paper period. |
+| `held_up` | integer \| null | yes | How many of them did as well as their test suggested. Null below min_shown finished. |
+| `min_shown` | integer | no | Finished paper periods needed before a share is shown. |
+| `shown` | boolean | yes | True from min_shown finished paper periods. |
 
 ### TradableScopeSettings
 
