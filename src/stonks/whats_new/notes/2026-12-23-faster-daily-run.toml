@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "The daily run scores your strategies faster"
+el = "Η καθημερινή εκτέλεση βαθμολογεί τις στρατηγικές πιο γρήγορα"
+
+[body]
+en = "The daily run now reads each price history once and shares it between all strategies. In our test with 20 strategies, scoring took under a second instead of 13. The signals stay exactly the same."
+el = "Η καθημερινή εκτέλεση διαβάζει πλέον κάθε ιστορικό τιμών μία φορά και το μοιράζεται σε όλες τις στρατηγικές. Στη δοκιμή μας με 20 στρατηγικές, η βαθμολόγηση κράτησε κάτω από ένα δευτερόλεπτο αντί για 13. Τα σήματα μένουν ακριβώς ίδια."

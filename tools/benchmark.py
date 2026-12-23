@@ -1715,7 +1715,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--years", type=int, default=5, help="storage: years of daily bars")
     parser.add_argument("--strategies", default="1,5,20", help="tick: active strategies")
     parser.add_argument("--portfolios", default="1,5,20", help="tick: portfolios")
-    parser.add_argument("--ticks", type=int, default=4, help="tick: ticks timed per case")
+    parser.add_argument(
+        "--ticks",
+        type=int,
+        default=4,
+        help="tick: ticks timed per case; tick-reads: signal phases timed, with the last "
+        "of --strategies on --count (100) tickers",
+    )
     parser.add_argument("--presets", default="quick,standard,promotion", help="lab: presets")
     parser.add_argument("--budget", type=int, default=10, help="lab: tuning trials")
     parser.add_argument("--workers", type=int, default=1, help="lab: pool processes")
@@ -1740,8 +1746,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="ingest: tickers (5000); bars: tickers (50); registry: strategies (10000); "
-        "imports: rows (20000); books: fills (5000); rules, permutations: tickers (10); "
-        "tick-reads: tickers (100)",
+        "imports: rows (20000); books: fills (5000); rules, permutations: tickers (10)",
     )
     return parser
 
