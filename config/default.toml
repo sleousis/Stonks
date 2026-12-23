@@ -1377,7 +1377,8 @@ dormant_grace_days = 30
 [sandbox]
 # Code strategies ([api] allow_code_strategies) run in a locked-down worker
 # process: no secrets, no network, no other processes, no reads of the data
-# directory, writes only in its own temp directory (docs/security.md).
+# directory, writes only in its own temp directory (docs/security.md). They can
+# be turned on only when Stonks runs on Linux, as in its Docker image.
 kind = "subprocess"
 memory_mb = 2048              # memory the worker may commit
 cpu_seconds = 3600            # CPU time over the worker's life

@@ -90,6 +90,7 @@ from stonks.ops.crash_watch import CrashWatch
 from stonks.platform_view.service import PlatformService, build_platform_service
 from stonks.production.tick import recover_interrupted_ticks
 from stonks.quotas.service import QuotaService
+from stonks.sandbox.boundary import code_strategies_blocked, code_strategies_on
 from stonks.signup.mailer import mailer_from_env
 from stonks.signup.password_screen import ConfiguredScreen
 from stonks.signup.service import SignupService
@@ -566,7 +567,7 @@ class Services:
     def start(self, *, need_lake: bool = False) -> None:
         """Migrate both stores, fail jobs a previous process left behind and
         let registered code strategies be imported by class path while
-        ``api.allow_code_strategies`` is on (see ``app.user_strategies``).
+        Python strategies are on (see ``app.user_strategies``).
         A lake that does not open leaves the app serving without it, unless
         ``need_lake`` (``AppContext.start``)."""
         self.context.start(need_lake=need_lake)
@@ -588,8 +589,10 @@ class Services:
             context = self.context
             self._user_finder = install_for(
                 context.settings,
-                enabled=lambda: context.settings.api.allow_code_strategies,
+                enabled=lambda: code_strategies_on(context.settings),
             )
+            if context.settings.api.allow_code_strategies and (why := code_strategies_blocked()):
+                _log.warning("code_strategies.stay_off", reason=why)
         # The model slot reads what the model server holds in the background
         # and marks switches a previous process left open (CHAT-MODEL-22).
         self.assistant.start()

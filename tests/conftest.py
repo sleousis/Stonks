@@ -97,6 +97,15 @@ def _fast_state_migrations(request: pytest.FixtureRequest, monkeypatch: pytest.M
     monkeypatch.setattr(SqliteState, "migrate", fast_state_migrate)
 
 
+@pytest.fixture(autouse=True)
+def _code_strategies_allowed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Python strategies can be turned on only on Linux
+    (``stonks.sandbox.boundary``). Their tests run on every machine."""
+    from stonks.sandbox import boundary
+
+    monkeypatch.setattr(boundary, "PLATFORM", "linux")
+
+
 # Test-run switches, not app settings: they must survive the isolation.
 _TEST_SWITCHES = frozenset({"STONKS_UPDATE_GOLDEN", "STONKS_RUN_LIVE_TESTS", "STONKS_UX_SHOTS"})
 

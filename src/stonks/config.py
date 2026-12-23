@@ -689,7 +689,9 @@ class ApiConfig(BaseModel):
     ui_dist: Path = Path("web/dist")
     token: SecretStr | None = Field(default_factory=_api_token_from_env)
     # Strategy Studio: allow user Python strategies. Any trader may write
-    # one; each runs in the locked-down sandbox of [sandbox]. Off by default.
+    # one; each runs in the locked-down sandbox of [sandbox]. Off by default,
+    # and on Linux only: ask stonks.sandbox.boundary.code_strategies_on,
+    # never this field.
     allow_code_strategies: bool = False
     # SIGTERM (``docker stop``, a service stop) drains the app first and it
     # leaves once drained, or after this many seconds with the normal

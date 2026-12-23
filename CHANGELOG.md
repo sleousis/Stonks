@@ -24,6 +24,12 @@ Going back to 1.0.0 after this upgrade means restoring the backup taken before i
 
 - state migration 073: old assistant chats become a tree of messages, and turns a crash left running are closed.
 - state migration 078: an API token without an end date gets one.
+- state migration 128: the answers kept for repeated requests in the last 24 hours are cleared.
+
+### Code strategies and lab workers
+
+- Upgrading: `[api] allow_code_strategies` works only when Stonks runs on Linux, as in its Docker image. On Windows and macOS it stays off, and the console says why.
+- Upgrading: a lab worker on another machine must run the same Stonks version as the server. The server checks each upload, and a strategy that saves a model file goes on trial only when a worker on the server trained it.
 
 ### Checks
 
