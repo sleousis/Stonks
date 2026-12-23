@@ -7,10 +7,11 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Path, Query, Response
 
 from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.charts import (
     DEFAULT_CHART_BARS,
@@ -31,6 +32,7 @@ from stonks.app.forecast_fan import (
     ForecastFanView,
     ForecastModelView,
 )
+from stonks.app.jobs import Job
 from stonks.auth.policy import Permission
 
 router = APIRouter(
@@ -103,6 +105,24 @@ def get_forecast_fan(
     labelled with the model, its cutoff and "research only". Traders and
     admins only; viewers get a 403 (Owner ADV7)."""
     return ForecastFanService(services.context).fan(principal, ticker, model=model, horizon=horizon)
+
+
+@router.post(
+    "/{ticker}/fetch",
+    **JOB_CREATED,
+    operation_id="fetchChartData",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def fetch_chart_data(
+    ticker: Annotated[str, Path(max_length=40, description="instrument id, e.g. AAPL.US")],
+    services: ServicesDep,
+    principal: PrincipalDep,
+    response: Response,
+) -> Job:
+    """Queue a job that fetches the ticker's missing daily bars over about
+    three years, delisted names included, for a chart that has none
+    (REQ-UNIV-MKT-10). Traders and admins only (``lab.run``)."""
+    return accepted(services.chart_fetch.submit(ticker, owner_id=principal.user_id), response)
 
 
 @router.get("/{ticker}", response_model=ChartView, operation_id="getChart")

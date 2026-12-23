@@ -2498,6 +2498,19 @@ export const getChart = <ThrowOnError extends boolean = false>(options: Options<
 });
 
 /**
+ * Fetch Chart Data
+ *
+ * Queue a job that fetches the ticker's missing daily bars over about
+ * three years, delisted names included, for a chart that has none
+ * (REQ-UNIV-MKT-10). Traders and admins only (``lab.run``).
+ */
+export const fetchChartData = <ThrowOnError extends boolean = false>(options: Options<FetchChartDataData, ThrowOnError>): RequestResult<FetchChartDataResponses, FetchChartDataErrors, ThrowOnError> => (options.client ?? client).post<FetchChartDataResponses, FetchChartDataErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/charts/{ticker}/fetch',
+    ...options
+});
+
+/**
  * Get Forecast Fan
  *
  * A model's quantile bands for the next ``horizon`` daily closes,

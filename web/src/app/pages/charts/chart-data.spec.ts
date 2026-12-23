@@ -1,6 +1,16 @@
 import type { ChartView } from '../../api/models';
+import { formatDate } from '../../core/format/format';
 import { newCandleWindow } from '../../shared/chart/chart-engine';
-import { chartData, chartSummary, dayOf, sma, toCandles, toMarkers } from './chart-data';
+import {
+  barRows,
+  chartData,
+  chartSummary,
+  dayOf,
+  freshness,
+  sma,
+  toCandles,
+  toMarkers,
+} from './chart-data';
 
 function bar(day: string, close: number, open = close) {
   return {
@@ -145,5 +155,46 @@ describe('chart data', () => {
     expect(text).toContain('+30.00%');
     expect(text).toContain('2 of your fills and 2 strategy signals');
     expect(chartSummary('X', { ...data, candles: [] })).toBe('No prices for X in this range.');
+  });
+
+  it('draws live fills in brass and paper fills in the usual colours (MKT-5)', () => {
+    const opts = { bars: 10, averages: [], fills: true, signals: true, volume: true };
+    const paper = chartData({ ...VIEW, trading: 'paper' }, opts).markers;
+    expect(paper.some((m) => m.live)).toBe(false);
+    const live = chartData({ ...VIEW, trading: 'live' }, opts).markers;
+    const fills = live.filter((m) => m.kind === 'buy' || m.kind === 'sell');
+    expect(fills.length).toBe(2);
+    expect(fills.every((m) => m.live)).toBe(true);
+    // Signals are research, never money.
+    expect(live.filter((m) => m.kind !== 'buy' && m.kind !== 'sell').some((m) => m.live)).toBe(
+      false,
+    );
+  });
+
+  it('states the newest bar, and says stale when its market has closed since (MKT-8)', () => {
+    const d = formatDate;
+    expect(freshness(VIEW)).toEqual({ text: `Newest bar ${d('2026-03-06')}.`, stale: false });
+    const stale = freshness({ ...VIEW, stale: true, last_session: '2026-03-10' });
+    expect(stale?.stale).toBe(true);
+    expect(stale?.text).toBe(
+      `Stale: the newest bar is ${d('2026-03-06')}, but its market last closed on ${d('2026-03-10')}.`,
+    );
+    const gone = freshness({ ...VIEW, delisted: true, delisted_on: '2026-03-09' });
+    expect(gone).toEqual({
+      text: `Newest bar ${d('2026-03-06')}. Delisted on ${d('2026-03-09')}, so no bars come after it.`,
+      stale: false,
+    });
+    expect(freshness({ ...VIEW, bars: [] })).toBeNull();
+  });
+
+  it('lists the shown bars newest first for the table (MKT-12)', () => {
+    const data = chartData(VIEW, {
+      bars: 2,
+      averages: [],
+      fills: false,
+      signals: false,
+      volume: true,
+    });
+    expect(barRows(data).map((c) => c.time)).toEqual(['2026-03-05', '2026-03-04']);
   });
 });
