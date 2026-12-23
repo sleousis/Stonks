@@ -205,12 +205,15 @@ export function markFigures(
             b.className = verified ? 'fig-src' : 'fig-flag';
             b.setAttribute(MARK_ATTR, verified ? 'src' : 'flag');
             b.setAttribute('aria-label', label);
-            b.setAttribute('aria-expanded', 'false');
             b.textContent = verified ? '•' : '?';
             if (verified) span.after(b);
             else span.appendChild(b);
+            // A mark with a source opens it when a handler is given. Every
+            // other mark is a disclosure that shows its words on tap.
+            const opens = Boolean(onSource && f.source);
+            if (!opens) b.setAttribute('aria-expanded', 'false');
             b.addEventListener('click', () =>
-              onSource ? onSource(f, b) : toggleNote(span, b, label),
+              opens ? onSource!(f, b) : toggleNote(span, b, label),
             );
             if (!verified) {
               const { onCompute, onLink } = actions;
