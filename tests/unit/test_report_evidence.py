@@ -37,6 +37,6 @@ def test_the_section_names_the_years_and_the_tables():
     assert "Not point in time: statements in 2019." in html
     assert "loaded later 75%, kept at filing 25%" in html
     assert "sector labels" in html and "date assumed 100%" in html
-    assert "analyst estimates" in html and "kept at filing 100%" in html
+    assert "analyst estimates" in html and "kept that year 100%" in html
     assert "Balance sheet" in html and "25%" in html and "fewer delisted names" in html
     assert "<b>" not in html  # escaped

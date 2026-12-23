@@ -51,6 +51,7 @@ export function shortTables(
 /** One column of the year table: a kind of data and its rows by year. */
 interface GradeColumn {
   label: string;
+  words: Record<string, string>;
   rows: ReadonlyMap<number, YearGradesView>;
 }
 
@@ -75,6 +76,8 @@ const GRADE_LABELS: Record<string, string> = {
   loaded_later: msg('loaded later'),
   date_assumed: msg('date assumed'),
 };
+/** Sector labels and estimates are never filed, only kept. */
+const KEPT_LABELS: Record<string, string> = { ...GRADE_LABELS, seen_live: msg('kept that year') };
 
 /**
  * How point in time the data behind a result is (REQ-LEAD-HIST-2 to -4):
@@ -95,7 +98,7 @@ const GRADE_LABELS: Record<string, string> = {
         <h3 id="ts-evidence-title">{{ 'How trustworthy the history is' | t }}</h3>
         @if (sentence(); as s) {
           <p class="callout" data-tone="warn" role="status">{{ s }}</p>
-        } @else {
+        } @else if (gradeYears().length && !e?.non_us) {
           <p class="note">{{ 'Every year reads values as they were known then.' | t }}</p>
         }
         @if (e?.non_us; as n) {
@@ -151,12 +154,12 @@ const GRADE_LABELS: Record<string, string> = {
                   <tbody>
                     @for (y of gradeYears(); track y) {
                       <tr>
-                        <th scope="row" class="figure">{{ y }}</th>
+                        <th scope="row" class="num">{{ y }}</th>
                         @for (c of gradeColumns(); track c.label) {
                           <td>
                             @for (g of shares(c, y); track g.grade) {
                               <span class="grade"
-                                >{{ g.label }} <span class="figure">{{ g.share }}</span></span
+                                >{{ g.label }} <span class="num">{{ g.share }}</span></span
                               >
                             } @empty {
                               <span class="muted">{{ 'No value' | t }}</span>
@@ -189,13 +192,13 @@ const GRADE_LABELS: Record<string, string> = {
                   <tbody>
                     @for (y of coverageYears(); track y) {
                       <tr>
-                        <th scope="row" class="figure">{{ y }}</th>
+                        <th scope="row" class="num">{{ y }}</th>
                         @for (g of coverageGroups(); track g.label) {
                           @let c = g.rows.get(y);
-                          <td class="end figure">
+                          <td class="end num-text">
                             {{ part(c?.active_with_value, c?.active) }}
                           </td>
-                          <td class="end figure" [class.short]="c?.warn">
+                          <td class="end num-text" [class.short]="c?.warn">
                             {{ part(c?.delisted_with_value, c?.delisted) }}
                           </td>
                         }
@@ -232,6 +235,9 @@ const GRADE_LABELS: Record<string, string> = {
       font-size: var(--text-sm);
       max-width: 70ch;
     }
+    details {
+      min-width: 0;
+    }
     summary {
       display: flex;
       align-items: center;
@@ -244,14 +250,11 @@ const GRADE_LABELS: Record<string, string> = {
     .table-scroll + .table-scroll {
       margin-top: var(--space-4);
     }
-    tbody th {
+    tbody th.num {
       height: var(--row-h);
+      text-align: left;
       color: var(--ink-2);
-      font-size: inherit;
-    }
-    .figure {
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
+      font-size: var(--mono-scale);
     }
     .grade + .grade {
       margin-left: var(--space-3);
@@ -276,9 +279,9 @@ export class EvidenceSection {
   protected readonly gradeColumns = computed<GradeColumn[]>(() => {
     const e = this.evidence();
     return [
-      { label: msg('Company figures'), rows: byYear(e?.statements) },
-      { label: msg('Sector labels'), rows: byYear(e?.sectors) },
-      { label: msg('Analyst estimates'), rows: byYear(e?.estimates) },
+      { label: msg('Company figures'), words: GRADE_LABELS, rows: byYear(e?.statements) },
+      { label: msg('Sector labels'), words: KEPT_LABELS, rows: byYear(e?.sectors) },
+      { label: msg('Analyst estimates'), words: KEPT_LABELS, rows: byYear(e?.estimates) },
     ].filter((c) => c.rows.size > 0);
   });
   protected readonly gradeYears = computed(() => yearsOf(this.gradeColumns()));
@@ -331,7 +334,7 @@ export class EvidenceSection {
     if (!row) return [];
     return gradeShares(row).map((g) => ({
       grade: g.grade,
-      label: t(GRADE_LABELS[g.grade] ?? g.grade),
+      label: t(column.words[g.grade] ?? g.grade),
       share: formatPercent(g.share, { digits: 0 }),
     }));
   }

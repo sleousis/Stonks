@@ -30,9 +30,11 @@ _TABLE_WORDS = {
 }
 
 
-def _mix(counts: dict[str, int], total: int) -> str:
+def _mix(kind: str, counts: dict[str, int], total: int) -> str:
+    # sector labels and estimates are never filed, only kept
+    words = _GRADE_WORDS if kind == "statements" else _GRADE_WORDS | {"seen_live": "kept that year"}
     shares = sorted(counts.items(), key=lambda kv: -kv[1])
-    return ", ".join(f"{_GRADE_WORDS.get(g, g)} {n / (total or 1):.0%}" for g, n in shares)
+    return ", ".join(f"{words.get(g, g)} {n / (total or 1):.0%}" for g, n in shares)
 
 
 def _share(part: int, whole: int) -> str:
@@ -50,7 +52,7 @@ def render_evidence_section(evidence: dict[str, Any] | None) -> str:
         parts.append(f'<p class="muted">{e(non_us["sentence"])}</p>')
     for kind, words in _KINDS.items():
         grades = [
-            [e(str(g["year"])), e(_mix(g.get("counts") or {}, int(g.get("total") or 0)))]
+            [e(str(g["year"])), e(_mix(kind, g.get("counts") or {}, int(g.get("total") or 0)))]
             for g in evidence.get(kind) or []
         ]
         if grades:

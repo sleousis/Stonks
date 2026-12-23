@@ -43,33 +43,33 @@ export function shareCell(part: number, whole: number): string {
           </header>
           <div class="section-body">
             <div
-              class="scroll"
+              class="table-scroll"
               tabindex="0"
               role="region"
               [attr.aria-label]="'Stored history per market' | t"
             >
-              <table>
+              <table class="table">
                 <thead>
                   <tr>
                     <th scope="col">{{ 'Market' | t }}</th>
-                    <th scope="col" class="right">{{ 'Names' | t }}</th>
-                    <th scope="col" class="right">{{ 'First prices' | t }}</th>
-                    <th scope="col" class="right">{{ 'Delisted names' | t }}</th>
-                    <th scope="col" class="right">{{ 'First statements' | t }}</th>
-                    <th scope="col" class="right">{{ 'First kept at filing' | t }}</th>
-                    <th scope="col" class="right">{{ 'First read from a filing' | t }}</th>
+                    <th scope="col" class="end">{{ 'Names' | t }}</th>
+                    <th scope="col" class="end">{{ 'First prices' | t }}</th>
+                    <th scope="col" class="end">{{ 'Delisted names' | t }}</th>
+                    <th scope="col" class="end">{{ 'First statements' | t }}</th>
+                    <th scope="col" class="end">{{ 'First kept at filing' | t }}</th>
+                    <th scope="col" class="end">{{ 'First read from a filing' | t }}</th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (m of h.markets ?? []; track m.market) {
                     <tr>
                       <th scope="row">{{ m.market }}</th>
-                      <td class="num right">{{ count(m.names) }}</td>
-                      <td class="num right">{{ year(m.first_price_year) }}</td>
-                      <td class="num right">{{ count(m.delisted_names) }}</td>
-                      <td class="num right">{{ year(m.first_statement_year) }}</td>
-                      <td class="num right">{{ year(m.first_live_statement_year) }}</td>
-                      <td class="num right">{{ year(m.first_as_filed_year) }}</td>
+                      <td class="num">{{ count(m.names) }}</td>
+                      <td class="num">{{ year(m.first_price_year) }}</td>
+                      <td class="num">{{ count(m.delisted_names) }}</td>
+                      <td class="num">{{ year(m.first_statement_year) }}</td>
+                      <td class="num">{{ year(m.first_live_statement_year) }}</td>
+                      <td class="num">{{ year(m.first_as_filed_year) }}</td>
                     </tr>
                   }
                 </tbody>
@@ -86,27 +86,27 @@ export function shareCell(part: number, whole: number): string {
                 {{ 'US companies that were delisted, matched to their SEC filings' | t }}
               </h3>
               <div
-                class="scroll"
+                class="table-scroll"
                 tabindex="0"
                 role="region"
                 aria-labelledby="history-delisted-title"
               >
-                <table>
+                <table class="table">
                   <thead>
                     <tr>
                       <th scope="col">{{ 'Year delisted' | t }}</th>
-                      <th scope="col" class="right">{{ 'Companies' | t }}</th>
-                      <th scope="col" class="right">{{ 'Matched' | t }}</th>
-                      <th scope="col" class="right">{{ 'Figures loaded' | t }}</th>
+                      <th scope="col" class="end">{{ 'Companies' | t }}</th>
+                      <th scope="col" class="end">{{ 'Matched' | t }}</th>
+                      <th scope="col" class="end">{{ 'Figures loaded' | t }}</th>
                     </tr>
                   </thead>
                   <tbody>
                     @for (d of h.delisted_us ?? []; track d.year) {
                       <tr>
                         <th scope="row" class="num">{{ d.year }}</th>
-                        <td class="num right">{{ count(d.delisted) }}</td>
-                        <td class="num right">{{ share(d.matched, d.delisted) }}</td>
-                        <td class="num right">{{ share(d.loaded, d.delisted) }}</td>
+                        <td class="num">{{ count(d.delisted) }}</td>
+                        <td class="num">{{ share(d.matched, d.delisted) }}</td>
+                        <td class="num">{{ share(d.loaded, d.delisted) }}</td>
                       </tr>
                     }
                   </tbody>
@@ -138,23 +138,15 @@ export function shareCell(part: number, whole: number): string {
       max-width: 100%;
       margin-top: 1.5rem;
     }
-    .scroll {
-      overflow-x: auto;
-      max-width: 100%;
+    tbody th {
+      height: var(--row-h);
+      color: var(--ink);
+      font-size: var(--text-md);
+      font-weight: var(--weight-semibold);
     }
-    table {
-      border-collapse: collapse;
-      min-width: 100%;
-    }
-    th,
-    td {
-      padding: 0.4rem 0.6rem;
-      border-bottom: 1px solid var(--rule);
+    tbody th.num {
       text-align: left;
-      white-space: nowrap;
-    }
-    .right {
-      text-align: right;
+      font-size: var(--mono-scale);
     }
     .sub {
       margin: 1.25rem 0 0.5rem;

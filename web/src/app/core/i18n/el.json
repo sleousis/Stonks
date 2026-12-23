@@ -9903,6 +9903,7 @@
   "Statements of non-US names are not point in time before {day}, so a result on earlier years is not clean.": "Οι οικονομικές καταστάσεις τίτλων εκτός ΗΠΑ δεν είναι σε χρονικό σημείο πριν από {day}, οπότε ένα αποτέλεσμα σε προηγούμενα έτη δεν είναι καθαρό.",
   "Statements of non-US names were never kept at filing, so no year is clean.": "Οι οικονομικές καταστάσεις τίτλων εκτός ΗΠΑ δεν κρατήθηκαν ποτέ κατά την κατάθεση, οπότε κανένα έτος δεν είναι καθαρό.",
   "Year by year": "Ανά έτος",
+  "kept that year": "κρατήθηκε εκείνο το έτος",
   "What was known, per year": "Τι ήταν γνωστό, ανά έτος",
   "Names with a value, per year": "Τίτλοι με τιμή, ανά έτος",
   "Company figures": "Στοιχεία εταιρειών",

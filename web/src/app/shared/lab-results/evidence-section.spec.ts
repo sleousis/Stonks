@@ -138,6 +138,15 @@ describe('EvidenceSection', () => {
     expect(el.textContent).toContain('In 2023 delisted names have a value less often');
   });
 
+  it('claims no clean year when nothing was graded or the non-US names are not clean', () => {
+    const clean = 'Every year reads values as they were known then.';
+    expect(render(null, [SHORT]).textContent).not.toContain(clean);
+    TestBed.resetTestingModule();
+    const el = render({ ...EVIDENCE, statements: [CLEAN], sectors: [] });
+    expect(el.textContent).not.toContain(clean);
+    expect(el.textContent).toContain('not point in time before');
+  });
+
   it('stays hidden without data to grade', () => {
     const el = render(null);
     expect(el.querySelector('section')).toBeNull();
