@@ -48,6 +48,7 @@ describe('ManualTicketPage', () => {
   let confirm: Mock<(o: ConfirmOptions) => Promise<boolean>>;
   let ensure: Mock<(reason?: string) => Promise<boolean>>;
   const live = signal(false);
+  const checkStamps = vi.fn();
 
   function setup(isLive = false, kind: 'simulated' | 'broker' = 'simulated') {
     live.set(isLive);
@@ -69,7 +70,9 @@ describe('ManualTicketPage', () => {
             options: computed(() => [current()]),
             live: computed(() => live()),
             selectedId: computed(() => 'pf_1'),
+            state: () => 'ready',
             query: () => ({ portfolio_id: 'pf_1' }),
+            checkStamps,
           },
         },
         { provide: StepUpService, useValue: { ensure } },
@@ -956,6 +959,24 @@ describe('ManualTicketPage', () => {
       expect(ensure).not.toHaveBeenCalled();
       http.expectNone('/api/orders/manual/overrides');
     });
+
+    it('does not ask for a pick while the portfolios cannot be read', async () => {
+      setup();
+      Object.assign(TestBed.inject(PortfolioContextService), {
+        query: () => ({}),
+        current: signal(null),
+        state: signal('failed'),
+        load: vi.fn(async () => undefined),
+      });
+      const el = await render();
+      await refuse(el);
+      button(el, 'Let it through once').click();
+      await settle();
+      // There is no picker then, so the message says what is wrong instead.
+      const said = el.querySelector('.failure')?.textContent;
+      expect(said).toContain('Could not load your portfolios. Try again in a moment.');
+      expect(said).not.toContain('Pick a portfolio');
+    });
   });
 
   it('shows real money once the check says so, whatever the list said', async () => {
@@ -968,6 +989,8 @@ describe('ManualTicketPage', () => {
     await settle();
     expect(confirm.mock.calls[0][0].ticket!.live).toBe(true);
     expect(el.querySelector('.ticket-sheet')?.classList).toContain('live');
+    // The rail above says what the list says, so the list is checked too.
+    expect(checkStamps).toHaveBeenCalledWith([expect.objectContaining({ live: true })]);
   });
 
   it('starts from the ticker and side in the address', async () => {

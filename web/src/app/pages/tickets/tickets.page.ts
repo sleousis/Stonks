@@ -827,6 +827,8 @@ export class TicketsPage {
       this.ticketCount.set(this.waiting().length, this.pendingDrafts().length);
     }
   });
+  /** The rail says PAPER or LIVE from the portfolio list, so a stale one is read again. */
+  private readonly stamps = effect(() => this.portfolios.checkStamps(this.waiting()));
   protected readonly groups = computed<Group[]>(() =>
     ticketRuns(this.waiting(), this.portfolios.options()),
   );

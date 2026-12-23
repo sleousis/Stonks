@@ -8,6 +8,7 @@ import { provideApi } from '../../api/provide-api';
 import { nextRequest, page } from '../../../testing/http';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { SessionService } from '../auth/session.service';
+import { bookState } from '../../shared/ui/no-book';
 import { PortfolioContextService } from './portfolio-context.service';
 
 const LIST = [
@@ -179,6 +180,47 @@ describe('PortfolioContextService', () => {
       await vi.advanceTimersByTimeAsync(2000);
       await answer(page([...live, { id: 'pf_b', name: 'Second', trading: 'paper' }]));
       expect(ctx.options().length).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads the list again when a server stamp disagrees with it', async () => {
+    const paper = { id: 'pf_1', name: 'Main', trading: 'paper', is_default: true };
+    await load([paper]);
+    // The same answer, and a portfolio this person does not see: nothing to read.
+    ctx.checkStamps([
+      { portfolio_id: 'pf_1', live: false },
+      { portfolio_id: 'pf_other', live: true },
+    ]);
+    await Promise.resolve();
+    controller.expectNone((r) => r.url.startsWith('/api/portfolios'));
+    // Moved to real money in another tab or from the shell.
+    ctx.checkStamps([{ portfolio_id: 'pf_1', live: true }]);
+    (await nextRequest(controller, '/api/portfolios')).flush(page([{ ...paper, trading: 'live' }]));
+    await vi.waitFor(() => expect(ctx.live()).toBe(true));
+  });
+
+  it('a list that failed keeps its pages while it is asked again', async () => {
+    vi.useFakeTimers();
+    try {
+      const answer = async (body: object, status = 200) => {
+        controller
+          .expectOne((r) => r.url.startsWith('/api/portfolios'))
+          .flush(body, { status, statusText: 'x' });
+        await vi.advanceTimersByTimeAsync(0);
+      };
+      void ctx.load();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(bookState(ctx)).toBe('pending');
+      await answer({ title: 'x', status: 500 }, 500);
+      expect(bookState(ctx)).toBe('ready');
+      // The retry: a half-written order must not go away with its page.
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(ctx.state()).toBe('loading');
+      expect(bookState(ctx)).toBe('ready');
+      await answer(page(LIST));
+      expect(bookState(ctx)).toBe('ready');
     } finally {
       vi.useRealTimers();
     }

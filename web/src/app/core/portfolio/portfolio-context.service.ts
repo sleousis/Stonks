@@ -1,4 +1,12 @@
-import { DestroyRef, Injectable, computed, inject, linkedSignal, signal } from '@angular/core';
+import {
+  DestroyRef,
+  Injectable,
+  computed,
+  inject,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core';
 
 import type { LiveStageView } from '../../api/models';
 import { type PortfolioRef, PortfoliosService } from '../../api/portfolios.service';
@@ -45,10 +53,16 @@ export class PortfolioContextService {
   /** Bumped per read, so a forced re-read wins over one still running. */
   private generation = 0;
   private failures = 0;
+  private readonly askedBeforeSignal = signal(false);
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly options = this.optionsSignal.asReadonly();
   readonly state = this.stateSignal.asReadonly();
+  /**
+   * A read of the list has failed, so a running one is a repeat. Pages stay
+   * up during it: taking them away would lose a half-written order.
+   */
+  readonly askedBefore = this.askedBeforeSignal.asReadonly();
   /**
    * The chosen portfolio id, or null for the default. Null until the list
    * has loaded and still holds the stored choice, so a stale id is never sent.
@@ -136,6 +150,20 @@ export class PortfolioContextService {
     return this.load(true);
   }
 
+  /**
+   * Orders and tickets carry the server's own PAPER or LIVE. One that
+   * disagrees with the list means the stage changed somewhere else (another
+   * tab, the shell), so the list is read again and every stamp follows.
+   */
+  checkStamps(rows: readonly { portfolio_id: string; live: boolean }[]): void {
+    const list = untracked(this.optionsSignal);
+    const stale = rows.some((row) => {
+      const book = list.find((p) => p.id === row.portfolio_id);
+      return !!book && (book.trading === 'live') !== row.live;
+    });
+    if (stale) untracked(() => void this.load(true));
+  }
+
   /** `{ portfolio_id }` for a read's query, or `{}` for the default portfolio. */
   query(): { portfolio_id?: string } {
     const id = this.selectedId();
@@ -164,6 +192,7 @@ export class PortfolioContextService {
         return;
       }
       this.optionsSignal.set([]);
+      this.askedBeforeSignal.set(true);
       this.stateSignal.set(missing ? 'missing' : 'failed');
       if (!missing) this.scheduleRetry();
     }

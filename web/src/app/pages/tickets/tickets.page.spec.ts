@@ -205,6 +205,24 @@ describe('TicketsPage', () => {
     expect(card.textContent).not.toContain('$');
   });
 
+  it('reads the portfolios again when a ticket says real money and the list says paper', async () => {
+    const ctx = TestBed.inject(PortfolioContextService);
+    const paper = { id: 'pf_live', name: 'Growth', live_stage: 'broker_paper' as const };
+    const loading = ctx.load();
+    (await nextRequest(controller, '/api/portfolios')).flush(
+      page([book({ ...paper, trading: 'paper' })]),
+    );
+    await loading;
+    const el = await render([ticket({ live: true })]);
+    expect(el.querySelector('.run-head app-mode-stamp')?.textContent).toContain('LIVE');
+    (await nextRequest(controller, '/api/portfolios')).flush(
+      page([book({ ...paper, trading: 'live', live_stage: 'live_small' })]),
+    );
+    await tick();
+    // The rail above the tickets says the same.
+    expect(ctx.live()).toBe(true);
+  });
+
   it('states the code step only when approving will ask for one (flow 2)', async () => {
     let el = await render([ticket()]);
     expect(el.querySelector('.lead')!.textContent).toContain(

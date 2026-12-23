@@ -69,7 +69,10 @@ describe('SuggestedOrders', () => {
   let confirm: Mock<(o: ConfirmOptions) => Promise<boolean>>;
   let ensure: Mock<(reason?: string) => Promise<boolean>>;
 
+  const checkStamps = vi.fn();
+
   function setup(trading: 'paper' | 'live' = 'paper') {
+    checkStamps.mockClear();
     ensure = vi.fn(async () => true);
     const options = signal([book({ id: 'pf_1', name: 'Tess book', trading })]);
     TestBed.configureTestingModule({
@@ -80,7 +83,7 @@ describe('SuggestedOrders', () => {
         provideFakeTax(),
         {
           provide: PortfolioContextService,
-          useValue: { options: computed(() => options()), query: () => ({}) },
+          useValue: { options: computed(() => options()), query: () => ({}), checkStamps },
         },
         { provide: StepUpService, useValue: { ensure } },
       ],
@@ -126,6 +129,12 @@ describe('SuggestedOrders', () => {
     expect(ticket.textContent).toContain('Suggested by the assistant');
     expect(ticket.textContent).toContain('PAPER');
     expect(ticket.classList).not.toContain('live');
+  });
+
+  it('checks PAPER or LIVE of each order against the portfolio list', async () => {
+    setup();
+    await render([draft({ live: true })]);
+    expect(checkStamps).toHaveBeenCalledWith([expect.objectContaining({ live: true })]);
   });
 
   it('names an order you added yourself as yours, not as suggested (flow 2)', async () => {
@@ -312,6 +321,7 @@ describe('assistant suggestions in Approvals', () => {
           useValue: {
             options: signal([book({ id: 'pf_1', name: 'Tess book' })]),
             query: () => ({}),
+            checkStamps: vi.fn(),
           },
         },
         { provide: StepUpService, useValue: { ensure: vi.fn() } },

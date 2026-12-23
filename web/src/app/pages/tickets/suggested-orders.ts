@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   input,
   output,
@@ -410,6 +411,11 @@ export class SuggestedOrders {
   readonly drafts = input.required<readonly OrderDraftView[]>();
   /** An order was approved or rejected: read the list again. */
   readonly changed = output<void>();
+
+  constructor() {
+    // The rail says PAPER or LIVE from the portfolio list, so a stale one is read again.
+    effect(() => this.ctx.checkStamps(this.drafts()));
+  }
 
   protected readonly busy = signal<string | null>(null);
   /** The last failure per suggested order, shown on its card. */

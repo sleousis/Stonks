@@ -1312,6 +1312,7 @@ export class ManualTicketPage implements OnInit {
       });
       this.preview.set(result);
       this.refusal.set(null);
+      this.ctx.checkStamps([result]);
       return result;
     } catch (err) {
       this.showFailure(err);
@@ -1457,7 +1458,11 @@ export class ManualTicketPage implements OnInit {
     if (!this.ctx.current()) await this.ctx.load(true);
     const portfolio = this.ctx.current()?.id;
     if (!portfolio) {
-      this.failure.set(t('Pick a portfolio first.'));
+      this.failure.set(
+        this.ctx.state() === 'failed'
+          ? t('Could not load your portfolios. Try again in a moment.')
+          : t('Pick a portfolio first.'),
+      );
       return;
     }
     const rule = [...refused.adjustments].sort(
