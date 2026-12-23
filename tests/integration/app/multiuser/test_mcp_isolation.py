@@ -55,6 +55,7 @@ async def test_mcp_tools_never_show_or_change_another_users_rows(
         f"{tag}JOB",
         f"{tag}LIST",
         f"{tag}SCREEN",
+        f"{tag}PLAN",
         f"{tag}-secret",
         *other.ids.values(),
     ]

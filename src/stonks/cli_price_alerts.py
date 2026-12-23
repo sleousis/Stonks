@@ -15,7 +15,7 @@ from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common
-from stonks.cli_common import call, parse_day
+from stonks.cli_common import call, parse_day, person_principal
 from stonks.cli_forward import through_app
 
 app = typer.Typer(help="Price alerts on tickers and watchlists", no_args_is_help=True)
@@ -35,27 +35,6 @@ def _service() -> tuple[Any, Any]:
     from stonks.app.price_alerts import PriceAlertService
 
     return cli_common.service(PriceAlertService)
-
-
-def _principal(context: Any, user: str) -> Any:
-    """The person as a principal acting from the shell (their role's scopes)."""
-    from stonks.accounts import NotFound, UserRepository
-    from stonks.auth.principal import ROLE_SCOPES, Principal
-
-    with context.state() as state:
-        users = UserRepository(state)
-        try:
-            found = users.get_by_email(user) if "@" in user else users.get(user)
-        except NotFound:
-            raise typer.BadParameter(f"no user {user!r}", param_hint="--user") from None
-    return Principal.create(
-        user_id=found.id,
-        kind=found.kind,
-        role=found.role,
-        scopes=ROLE_SCOPES[found.role],
-        mfa_fresh=False,
-        via="cli",
-    )
 
 
 def _target(rule: Any) -> str:
@@ -87,7 +66,7 @@ def _print_when(after: int | None) -> None:
 def list_rules(user: str = _USER) -> None:
     """A person's rules, with the price each last saw."""
     context, service = _service()
-    rules = call(lambda: service.list(_principal(context, user)))
+    rules = call(lambda: service.list(person_principal(context, user)))
     if not rules:
         console.print("no price alerts")
         return
@@ -135,7 +114,7 @@ def create(
     from stonks.app.price_alerts import PriceAlertCreate
 
     context, service = _service()
-    principal = _principal(context, user)
+    principal = person_principal(context, user)
     try:
         body = PriceAlertCreate(
             condition=condition,  # type: ignore[arg-type]
@@ -160,7 +139,7 @@ def create(
 def delete(alert_id: str = typer.Argument(...), user: str = _USER) -> None:
     """Delete one of the person's rules."""
     context, service = _service()
-    principal = _principal(context, user)
+    principal = person_principal(context, user)
     call(lambda: service.delete(principal, alert_id))
     console.print(f"deleted {alert_id}")
 
@@ -169,7 +148,7 @@ def delete(alert_id: str = typer.Argument(...), user: str = _USER) -> None:
 def events(user: str = _USER, limit: int = typer.Option(20, "--limit", min=1, max=500)) -> None:
     """When the person's rules fired, newest first."""
     context, service = _service()
-    principal = _principal(context, user)
+    principal = person_principal(context, user)
     page = call(lambda: service.events(principal, rule_id=None, limit=limit, offset=0))
     if not page.items:
         console.print("no price alert has fired yet")

@@ -128,6 +128,29 @@ def shell_principal() -> Principal:
     )
 
 
+def person_principal(context: AppContext, user: str) -> Principal:
+    """The person ``--user`` names (email or id), acting from the shell with
+    their role's scopes. Never a fresh second factor."""
+    from stonks.accounts import NotFound, UserRepository
+    from stonks.auth import Principal
+    from stonks.auth.principal import ROLE_SCOPES
+
+    with context.state() as state:
+        users = UserRepository(state)
+        try:
+            found = users.get_by_email(user) if "@" in user else users.get(user)
+        except NotFound:
+            raise typer.BadParameter(f"no user {user!r}", param_hint="--user") from None
+    return Principal.create(
+        user_id=found.id,
+        kind=found.kind,
+        role=found.role,
+        scopes=ROLE_SCOPES[found.role],
+        mfa_fresh=False,
+        via="cli",
+    )
+
+
 class ExitCode(IntEnum):
     """Every exit code a ``stonks`` command uses (REQ-API-CLI-18).
 

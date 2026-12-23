@@ -95,7 +95,9 @@ def real_money_books(state: SqliteState, strategy_id: str | None = None) -> int:
     """How many active portfolios at ``live_small`` or ``live_scale`` have
     an enabled approve or automatic follow (of ``strategy_id`` when given):
     the books whose orders are real money, whatever the system broker is.
-    A paused follow counts too, so a ticket never understates real money."""
+    A paused follow counts too, so a ticket never understates real money.
+    A fixed mix plan that orders at its broker counts as well, and belongs
+    to no strategy (REQ-LEAD-PLAN-3)."""
     if not stages_enabled(state):
         return 0
     marks = ", ".join("?" * len(REAL_MONEY))
@@ -107,7 +109,24 @@ def real_money_books(state: SqliteState, strategy_id: str | None = None) -> int:
         f" AND s.enabled = 1 AND s.mode IN ('approve', 'auto'){where}",
         [*sorted(REAL_MONEY), *([] if strategy_id is None else [strategy_id])],
     )
-    return int(rows[0]["n"]) if rows else 0
+    follows = int(rows[0]["n"]) if rows else 0
+    return follows + (_real_money_plans(state) if strategy_id is None else 0)
+
+
+def _real_money_plans(state: SqliteState) -> int:
+    """The portfolios at a real-money stage whose fixed mix plan orders at
+    the broker (0 on a state DB before migration 135)."""
+    if not state.sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'invest_plans'"):
+        return 0
+    marks = ", ".join("?" * len(REAL_MONEY))
+    rows = state.sql(
+        "SELECT COUNT(DISTINCT p.id) AS n FROM portfolios p"
+        " JOIN invest_plans i ON i.portfolio_id = p.id"
+        f" WHERE p.status = 'active' AND p.live_stage IN ({marks}) AND i.status != 'ended'"
+        " AND json_extract(i.terms_json, '$.book') = 'broker'",
+        sorted(REAL_MONEY),
+    )
+    return int(rows[0]["n"])
 
 
 def get_stage(state: SqliteState, portfolio_id: str) -> LiveStage:

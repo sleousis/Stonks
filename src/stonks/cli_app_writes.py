@@ -553,6 +553,14 @@ def cash_flows_record(
     )
 
 
+def plans_run(app: RunningApp) -> None:
+    out = app.post("/api/plans/run", {}, what="plans run")
+    app.done(
+        f"plans {out['plans']}, worked {out['worked']}, skipped {out['skipped']}, "
+        f"missed {out['missed']}, waiting {out['waiting']}, failed {out['failed']}"
+    )
+
+
 # ---- operations -----------------------------------------------------------------------
 
 

@@ -5112,6 +5112,88 @@
         "title": "BtwView",
         "type": "object"
       },
+      "BuyableView": {
+        "description": "Whether your account may buy the instruments with real money.",
+        "properties": {
+          "asked": {
+            "default": 0,
+            "description": "How many instruments were checked.",
+            "title": "Asked",
+            "type": "integer"
+          },
+          "blocked": {
+            "default": 0,
+            "description": "How many your account may not buy.",
+            "title": "Blocked",
+            "type": "integer"
+          },
+          "buyable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True when every instrument is.",
+            "title": "Buyable"
+          },
+          "checked": {
+            "description": "False: Stonks does not know enough about your account.",
+            "title": "Checked",
+            "type": "boolean"
+          },
+          "jurisdiction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jurisdiction"
+          },
+          "names": {
+            "description": "Up to 5 of them, each with its reason.",
+            "items": {
+              "$ref": "#/components/schemas/UnbuyableName"
+            },
+            "title": "Names",
+            "type": "array"
+          },
+          "not_checked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What to fill in, or why not.",
+            "title": "Not Checked"
+          },
+          "portfolio_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The portfolio that was asked.",
+            "title": "Portfolio Id"
+          }
+        },
+        "required": [
+          "checked"
+        ],
+        "title": "BuyableView",
+        "type": "object"
+      },
       "CalendarBucketView": {
         "properties": {
           "end": {
@@ -34841,6 +34923,7 @@
               {
                 "enum": [
                   "follows",
+                  "plans",
                   "strategies",
                   "connections",
                   "profile",
@@ -35900,6 +35983,49 @@
         "title": "PlanActionRequest",
         "type": "object"
       },
+      "PlanAnswer": {
+        "additionalProperties": false,
+        "description": "Your answer to a list that asked first.",
+        "properties": {
+          "yes": {
+            "title": "Yes",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "yes"
+        ],
+        "title": "PlanAnswer",
+        "type": "object"
+      },
+      "PlanBrokerPath": {
+        "description": "What a plan still needs before it may buy at your broker.",
+        "properties": {
+          "missing": {
+            "description": "Every open point, in plain words. Empty when ready.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "paper_days": {
+            "title": "Paper Days",
+            "type": "integer"
+          },
+          "paper_days_needed": {
+            "title": "Paper Days Needed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "paper_days",
+          "paper_days_needed",
+          "missing"
+        ],
+        "title": "PlanBrokerPath",
+        "type": "object"
+      },
       "PlanBuyLineView": {
         "properties": {
           "entered_at": {
@@ -35953,6 +36079,17 @@
             ],
             "title": "Entered Shares"
           },
+          "fill_fee": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fill Fee"
+          },
           "fill_price": {
             "anyOf": [
               {
@@ -35974,6 +36111,35 @@
               }
             ],
             "title": "Filled Shares"
+          },
+          "held_back": {
+            "default": 0.0,
+            "description": "Money of this date kept for the ticker, which cannot be bought.",
+            "title": "Held Back",
+            "type": "number"
+          },
+          "listed_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listed Price"
+          },
+          "listed_shares": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What an open list said before a split changed it.",
+            "title": "Listed Shares"
           },
           "money": {
             "description": "The money of the line, in the plan's currency.",
@@ -36000,7 +36166,7 @@
                 "type": "null"
               }
             ],
-            "description": "The order of a simulated portfolio for the line.",
+            "description": "The order for the line.",
             "title": "Order Client Id"
           },
           "price": {
@@ -36041,8 +36207,14 @@
             "title": "Reason"
           },
           "shares": {
-            "description": "About how many whole shares to buy.",
+            "description": "About how many shares to buy.",
             "title": "Shares",
+            "type": "number"
+          },
+          "split_factor": {
+            "default": 1.0,
+            "description": "Today's shares per share of the line, after later splits.",
+            "title": "Split Factor",
             "type": "number"
           },
           "status": {
@@ -36060,6 +36232,18 @@
           "ticker": {
             "title": "Ticker",
             "type": "string"
+          },
+          "ticket_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its order ticket at a broker.",
+            "title": "Ticket Id"
           },
           "trade_date": {
             "description": "The open day of the ticker's exchange for the date.",
@@ -36212,12 +36396,33 @@
         "additionalProperties": false,
         "description": "A new plan: its terms and the portfolio it puts money into.",
         "properties": {
+          "acts": {
+            "default": "remind",
+            "description": "remind: you get a list on the due date and buy at your own broker. ask: the plan prepares the date and waits for your yes. auto: the plan does it by itself.",
+            "enum": [
+              "remind",
+              "ask",
+              "auto"
+            ],
+            "title": "Acts",
+            "type": "string"
+          },
           "amount": {
             "description": "The money of each due date.",
             "exclusiveMinimum": 0.0,
             "maximum": 1000000000.0,
             "title": "Amount",
             "type": "number"
+          },
+          "book": {
+            "default": "paper",
+            "description": "Where ask and auto buy. paper: a simulated portfolio, or the paper account beside a portfolio at a broker. broker: orders at the portfolio's broker, after the paper days, the live stages and your account checks.",
+            "enum": [
+              "paper",
+              "broker"
+            ],
+            "title": "Book",
+            "type": "string"
           },
           "cadence": {
             "enum": [
@@ -36233,6 +36438,14 @@
             "pattern": "^[A-Z]{3}$",
             "title": "Currency",
             "type": "string"
+          },
+          "drift_band": {
+            "default": 0.05,
+            "description": "How far one ticker may move from its share of the mix, as a fraction (0.05 is 5 percentage points), before the plan page suggests a full rebalance. A plan never sells by itself.",
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Drift Band",
+            "type": "number"
           },
           "first_date": {
             "description": "The first due date. Later dates keep its day.",
@@ -36256,16 +36469,6 @@
             "maxLength": 64,
             "minLength": 1,
             "title": "Portfolio Id",
-            "type": "string"
-          },
-          "runs_as": {
-            "default": "remind",
-            "description": "simulated: the plan deposits and buys on a simulated portfolio. remind: you get a list on the due date and buy at your own broker.",
-            "enum": [
-              "simulated",
-              "remind"
-            ],
-            "title": "Runs As",
             "type": "string"
           },
           "target": {
@@ -36304,6 +36507,35 @@
             "description": "The plan's amount put in on this date.",
             "title": "Amount",
             "type": "number"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "enum": [
+                  "waiting",
+                  "approved",
+                  "declined"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ask me first on paper: waiting for your yes, or what you said.",
+            "title": "Answer"
+          },
+          "book": {
+            "default": "own",
+            "description": "Whose money the date used: own (you bought at your own broker), paper, broker_paper (your broker's paper account) or real.",
+            "enum": [
+              "own",
+              "paper",
+              "broker_paper",
+              "real"
+            ],
+            "title": "Book",
+            "type": "string"
           },
           "carried_in": {
             "description": "What earlier dates carried into this one.",
@@ -36389,10 +36621,188 @@
         "title": "PlanDateView",
         "type": "object"
       },
+      "PlanDraftCreate": {
+        "additionalProperties": false,
+        "description": "A change to a plan for the person to look at first.",
+        "properties": {
+          "action": {
+            "enum": [
+              "change",
+              "pause",
+              "resume",
+              "skip",
+              "end"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "terms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanTerms"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The new terms, for change."
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "PlanDraftCreate",
+        "type": "object"
+      },
+      "PlanDraftView": {
+        "properties": {
+          "action": {
+            "enum": [
+              "change",
+              "pause",
+              "resume",
+              "skip",
+              "end"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "you, the assistant or an API token.",
+            "title": "Created By",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "plan_id": {
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "applied",
+              "discarded"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "terms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanTerms"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "plan_id",
+          "action",
+          "status",
+          "created_by",
+          "created_at"
+        ],
+        "title": "PlanDraftView",
+        "type": "object"
+      },
+      "PlanDriftView": {
+        "description": "How far what the plan holds is from its mix (REQ-LEAD-BUY-6).",
+        "properties": {
+          "band": {
+            "description": "The distance you allow before a rebalance is suggested.",
+            "title": "Band",
+            "type": "number"
+          },
+          "largest": {
+            "description": "The largest distance of one ticker, as a fraction.",
+            "title": "Largest",
+            "type": "number"
+          },
+          "suggest": {
+            "description": "A ticker is outside the band.",
+            "title": "Suggest",
+            "type": "boolean"
+          },
+          "weights": {
+            "items": {
+              "$ref": "#/components/schemas/PlanWeightView"
+            },
+            "title": "Weights",
+            "type": "array"
+          }
+        },
+        "required": [
+          "largest",
+          "band",
+          "suggest"
+        ],
+        "title": "PlanDriftView",
+        "type": "object"
+      },
+      "PlanLimitCutView": {
+        "properties": {
+          "allowed": {
+            "title": "Allowed",
+            "type": "number"
+          },
+          "asked": {
+            "title": "Asked",
+            "type": "number"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "rule": {
+            "title": "Rule",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "rule",
+          "asked",
+          "allowed",
+          "reason"
+        ],
+        "title": "PlanLimitCutView",
+        "type": "object"
+      },
       "PlanLineMark": {
         "additionalProperties": false,
         "description": "What you did with one line of a list.",
         "properties": {
+          "counted": {
+            "anyOf": [
+              {
+                "enum": [
+                  "old",
+                  "new"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "After a split: whether your numbers count shares from before it (old) or after it (new). Asked for with a 409 when they look like old shares.",
+            "title": "Counted"
+          },
           "fee": {
             "anyOf": [
               {
@@ -36656,6 +37066,368 @@
         "title": "PlanNextView",
         "type": "object"
       },
+      "PlanOutcomeView": {
+        "properties": {
+          "deposited": {
+            "title": "Deposited",
+            "type": "number"
+          },
+          "money_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Return on the money put in.",
+            "title": "Money Return"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "return_is_yearly": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "False: a range shorter than a year.",
+            "title": "Return Is Yearly"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          },
+          "worst_fall": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Fall"
+          }
+        },
+        "required": [
+          "name",
+          "deposited",
+          "value",
+          "money_return",
+          "return_is_yearly",
+          "worst_fall"
+        ],
+        "title": "PlanOutcomeView",
+        "type": "object"
+      },
+      "PlanPreviewAsk": {
+        "additionalProperties": false,
+        "description": "Terms to try before they are saved.",
+        "properties": {
+          "acts": {
+            "default": "remind",
+            "description": "remind: you get a list on the due date and buy at your own broker. ask: the plan prepares the date and waits for your yes. auto: the plan does it by itself.",
+            "enum": [
+              "remind",
+              "ask",
+              "auto"
+            ],
+            "title": "Acts",
+            "type": "string"
+          },
+          "amount": {
+            "description": "The money of each due date.",
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000000.0,
+            "title": "Amount",
+            "type": "number"
+          },
+          "book": {
+            "default": "paper",
+            "description": "Where ask and auto buy. paper: a simulated portfolio, or the paper account beside a portfolio at a broker. broker: orders at the portfolio's broker, after the paper days, the live stages and your account checks.",
+            "enum": [
+              "paper",
+              "broker"
+            ],
+            "title": "Book",
+            "type": "string"
+          },
+          "cadence": {
+            "enum": [
+              "weekly",
+              "monthly",
+              "quarterly"
+            ],
+            "title": "Cadence",
+            "type": "string"
+          },
+          "currency": {
+            "description": "The currency of amount.",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "drift_band": {
+            "default": 0.05,
+            "description": "How far one ticker may move from its share of the mix, as a fraction (0.05 is 5 percentage points), before the plan page suggests a full rebalance. A plan never sells by itself.",
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Drift Band",
+            "type": "number"
+          },
+          "first_date": {
+            "description": "The first due date. Later dates keep its day.",
+            "format": "date",
+            "title": "First Date",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "plan_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "They would change this plan.",
+            "title": "Plan Id"
+          },
+          "portfolio_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Portfolio Id",
+            "type": "string"
+          },
+          "target": {
+            "discriminator": {
+              "mapping": {
+                "mix": "#/components/schemas/MixTarget",
+                "strategy": "#/components/schemas/StrategyTarget"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MixTarget"
+              },
+              {
+                "$ref": "#/components/schemas/StrategyTarget"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "required": [
+          "amount",
+          "currency",
+          "cadence",
+          "first_date",
+          "target",
+          "portfolio_id"
+        ],
+        "title": "PlanPreviewAsk",
+        "type": "object"
+      },
+      "PlanPreviewView": {
+        "description": "What a plan would do, before it is saved.",
+        "properties": {
+          "buyable": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BuyableView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limits": {
+            "description": "Limits of the portfolio that would cut a buy.",
+            "items": {
+              "$ref": "#/components/schemas/PlanLimitCutView"
+            },
+            "title": "Limits",
+            "type": "array"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanNextView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problems": {
+            "description": "Why these terms cannot be saved. Empty when they can.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "saving": {
+            "items": {
+              "$ref": "#/components/schemas/PlanSavingView"
+            },
+            "title": "Saving",
+            "type": "array"
+          }
+        },
+        "title": "PlanPreviewView",
+        "type": "object"
+      },
+      "PlanRebalanceView": {
+        "description": "The trades of a full rebalance of what the plan holds. Nothing is\nordered: a plan never sells by itself.",
+        "properties": {
+          "drift": {
+            "$ref": "#/components/schemas/PlanDriftView"
+          },
+          "targets": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Weights of the whole portfolio, for the rebalancing planner. Empty when you trade by hand at your own broker.",
+            "title": "Targets",
+            "type": "object"
+          },
+          "tax_known": {
+            "description": "False: the plan has no tax lots for what you bought.",
+            "title": "Tax Known",
+            "type": "boolean"
+          },
+          "trades": {
+            "$ref": "#/components/schemas/RebalancePlanView"
+          }
+        },
+        "required": [
+          "drift",
+          "trades",
+          "tax_known"
+        ],
+        "title": "PlanRebalanceView",
+        "type": "object"
+      },
+      "PlanReplayPoint": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "deposited": {
+            "title": "Deposited",
+            "type": "number"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "value",
+          "deposited"
+        ],
+        "title": "PlanReplayPoint",
+        "type": "object"
+      },
+      "PlanReplayView": {
+        "description": "The plan's own terms over past prices, beside cash and a benchmark.",
+        "properties": {
+          "benchmark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanOutcomeView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "carried": {
+            "title": "Carried",
+            "type": "number"
+          },
+          "cash": {
+            "$ref": "#/components/schemas/PlanOutcomeView"
+          },
+          "curve": {
+            "items": {
+              "$ref": "#/components/schemas/PlanReplayPoint"
+            },
+            "title": "Curve",
+            "type": "array"
+          },
+          "dates": {
+            "description": "Due dates worked.",
+            "title": "Dates",
+            "type": "integer"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "fees": {
+            "title": "Fees",
+            "type": "number"
+          },
+          "invested": {
+            "title": "Invested",
+            "type": "number"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PlanOutcomeView"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "dates",
+          "invested",
+          "fees",
+          "carried",
+          "plan",
+          "cash"
+        ],
+        "title": "PlanReplayView",
+        "type": "object"
+      },
       "PlanRequest": {
         "additionalProperties": false,
         "properties": {
@@ -36796,6 +37568,91 @@
         "title": "PlanRunView",
         "type": "object"
       },
+      "PlanSavingView": {
+        "description": "A ticker whose one share costs more than the plan's amount.",
+        "properties": {
+          "dates": {
+            "description": "About how many dates of saving until the first share.",
+            "title": "Dates",
+            "type": "integer"
+          },
+          "far": {
+            "default": false,
+            "description": "Longer than can be worked out: decades.",
+            "title": "Far",
+            "type": "boolean"
+          },
+          "months": {
+            "description": "The same as months.",
+            "title": "Months",
+            "type": "integer"
+          },
+          "price": {
+            "title": "Price",
+            "type": "number"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "price",
+          "dates",
+          "months"
+        ],
+        "title": "PlanSavingView",
+        "type": "object"
+      },
+      "PlanStopView": {
+        "description": "A ticker the plan does not buy now. Its share of the money is kept.",
+        "properties": {
+          "kept": {
+            "default": 0.0,
+            "description": "The money kept for it so far.",
+            "title": "Kept",
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "delisted",
+              "merged",
+              "suspended",
+              "not_buyable"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "kind",
+          "reason"
+        ],
+        "title": "PlanStopView",
+        "type": "object"
+      },
       "PlanTarget": {
         "additionalProperties": false,
         "properties": {
@@ -36865,12 +37722,33 @@
         "additionalProperties": false,
         "description": "Everything a plan does on a due date.",
         "properties": {
+          "acts": {
+            "default": "remind",
+            "description": "remind: you get a list on the due date and buy at your own broker. ask: the plan prepares the date and waits for your yes. auto: the plan does it by itself.",
+            "enum": [
+              "remind",
+              "ask",
+              "auto"
+            ],
+            "title": "Acts",
+            "type": "string"
+          },
           "amount": {
             "description": "The money of each due date.",
             "exclusiveMinimum": 0.0,
             "maximum": 1000000000.0,
             "title": "Amount",
             "type": "number"
+          },
+          "book": {
+            "default": "paper",
+            "description": "Where ask and auto buy. paper: a simulated portfolio, or the paper account beside a portfolio at a broker. broker: orders at the portfolio's broker, after the paper days, the live stages and your account checks.",
+            "enum": [
+              "paper",
+              "broker"
+            ],
+            "title": "Book",
+            "type": "string"
           },
           "cadence": {
             "enum": [
@@ -36886,6 +37764,14 @@
             "pattern": "^[A-Z]{3}$",
             "title": "Currency",
             "type": "string"
+          },
+          "drift_band": {
+            "default": 0.05,
+            "description": "How far one ticker may move from its share of the mix, as a fraction (0.05 is 5 percentage points), before the plan page suggests a full rebalance. A plan never sells by itself.",
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Drift Band",
+            "type": "number"
           },
           "first_date": {
             "description": "The first due date. Later dates keep its day.",
@@ -36904,16 +37790,6 @@
               }
             ],
             "title": "Name"
-          },
-          "runs_as": {
-            "default": "remind",
-            "description": "simulated: the plan deposits and buys on a simulated portfolio. remind: you get a list on the due date and buy at your own broker.",
-            "enum": [
-              "simulated",
-              "remind"
-            ],
-            "title": "Runs As",
-            "type": "string"
           },
           "target": {
             "discriminator": {
@@ -36946,6 +37822,28 @@
       },
       "PlanView": {
         "properties": {
+          "book": {
+            "description": "Whose money the next date uses.",
+            "enum": [
+              "own",
+              "paper",
+              "broker_paper",
+              "real"
+            ],
+            "title": "Book",
+            "type": "string"
+          },
+          "broker": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanBrokerPath"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A fixed mix plan on a portfolio at a broker."
+          },
           "carried": {
             "description": "What the plan carries into its next date.",
             "title": "Carried",
@@ -36955,6 +37853,32 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "drafts": {
+            "description": "Changes that wait for you to apply or discard them.",
+            "items": {
+              "$ref": "#/components/schemas/PlanDraftView"
+            },
+            "title": "Drafts",
+            "type": "array"
+          },
+          "drift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanDriftView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "halts": {
+            "description": "Halts in force. The plan buys nothing while one stands.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Halts",
+            "type": "array"
           },
           "holdings": {
             "additionalProperties": {
@@ -36969,7 +37893,7 @@
             "type": "string"
           },
           "money": {
-            "description": "paper: a simulated portfolio, no real money moves. real: you buy at your own broker with your own money.",
+            "description": "paper: a simulated portfolio or a broker's paper account, no real money moves. real: your own money, by hand or through your broker.",
             "enum": [
               "paper",
               "real"
@@ -37023,6 +37947,13 @@
             "title": "Status",
             "type": "string"
           },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/PlanStopView"
+            },
+            "title": "Stops",
+            "type": "array"
+          },
           "terms": {
             "$ref": "#/components/schemas/PlanTerms"
           },
@@ -37042,12 +37973,36 @@
           "status",
           "version",
           "terms",
+          "book",
           "money",
           "carried",
           "created_at",
           "updated_at"
         ],
         "title": "PlanView",
+        "type": "object"
+      },
+      "PlanWeightView": {
+        "properties": {
+          "now": {
+            "title": "Now",
+            "type": "number"
+          },
+          "target": {
+            "title": "Target",
+            "type": "number"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "target",
+          "now"
+        ],
+        "title": "PlanWeightView",
         "type": "object"
       },
       "PlateauOverlayView": {
@@ -59051,6 +60006,25 @@
         "title": "TurnView",
         "type": "object"
       },
+      "UnbuyableName": {
+        "properties": {
+          "reason": {
+            "description": "Why your account may not buy it.",
+            "title": "Reason",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "reason"
+        ],
+        "title": "UnbuyableName",
+        "type": "object"
+      },
       "UnderlyingGreeksView": {
         "properties": {
           "dollar_delta": {
@@ -78565,6 +79539,139 @@
           "brokers"
         ],
         "x-permission": "data.read"
+      }
+    },
+    "/api/buyable": {
+      "get": {
+        "description": "Whether your account may buy the `tickers`, or every instrument a\nstrategy can choose, with real money: up to 5 names with the reason. It\nasks the rules of `portfolio_id`, or of your oldest portfolio that says\nwhere your account is. `checked` is false when none does.",
+        "operationId": "checkBuyable",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tickers",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tickers"
+            }
+          },
+          {
+            "in": "query",
+            "name": "strategy_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Strategy Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "portfolio_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Portfolio Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyableView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Check Buyable",
+        "tags": [
+          "plans"
+        ]
       }
     },
     "/api/calendar-feed/{token}.ics": {
@@ -103371,7 +104478,7 @@
         ]
       },
       "post": {
-        "description": "A new plan: an amount, a currency, a cadence, a first date, one of your\nportfolios and a target (a fixed mix with weights, or a strategy the\nportfolio follows). It runs on a simulated portfolio or as reminders.",
+        "description": "A new plan: an amount, a currency, a cadence, a first date, one of your\nportfolios and a target (a fixed mix with weights, or a strategy the\nportfolio follows). It starts as reminders or on paper.",
         "operationId": "createPlan",
         "requestBody": {
           "content": {
@@ -103455,6 +104562,93 @@
           "plans"
         ],
         "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/plans/preview": {
+      "post": {
+        "description": "What these terms would do, before you save them: the first list and its\ncost, about how long to save for a share that costs more than the amount,\nthe limits that would cut a buy, and whether you may buy each ticker.\nNothing is saved. `plan_id`: they would change this plan.",
+        "operationId": "previewPlan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanPreviewAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanPreviewView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Plan",
+        "tags": [
+          "plans"
+        ]
       }
     },
     "/api/plans/run": {
@@ -103641,7 +104835,7 @@
         ]
       },
       "put": {
-        "description": "New terms from the next due date. The old version is kept.",
+        "description": "New terms from the next due date. The old version is kept. A plan\nthat trades real money asks for a fresh second factor when more money is\nat stake, and takes no change from an API token (409 `plan_draft_only`:\nsend a draft instead).",
         "operationId": "changePlan",
         "parameters": [
           {
@@ -103932,6 +105126,116 @@
         ]
       }
     },
+    "/api/plans/{plan_id}/dates/{due_date}/answer": {
+      "post": {
+        "description": "Say yes or no to a list that asked first. Yes puts the amount in and\nbuys the list on paper, no closes the date. At a broker you answer by\napproving the order tickets.",
+        "operationId": "answerPlanDate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "due_date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Due Date",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDateView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Answer Plan Date",
+        "tags": [
+          "plans"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
     "/api/plans/{plan_id}/dates/{due_date}/catch-up": {
       "post": {
         "description": "Buy a missed date after all. Works once.",
@@ -104034,7 +105338,7 @@
     },
     "/api/plans/{plan_id}/dates/{due_date}/lines/{ticker}": {
       "post": {
-        "description": "Mark a line of a list done (bought as listed at the price you type),\nchanged (another number of shares) or skipped. What you type is your own\nrecord, never a Stonks fill.",
+        "description": "Mark a line of a list done (bought as listed at the price you type),\nchanged (another number of shares) or skipped. What you type is your own\nrecord, never a Stonks fill. After a split, numbers that look like old\nshares are asked about first (409 `plan_split_question`): send them again\nwith `counted`.",
         "operationId": "markPlanLine",
         "parameters": [
           {
@@ -104150,6 +105454,535 @@
           "plans"
         ],
         "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/plans/{plan_id}/drafts": {
+      "post": {
+        "description": "Propose a change to a plan. It does nothing until you apply it. The\nonly way an API token, MCP or the assistant changes a real-money plan.",
+        "operationId": "draftPlanChange",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanDraftCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDraftView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Draft Plan Change",
+        "tags": [
+          "plans"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/plans/{plan_id}/drafts/{draft_id}/apply": {
+      "post": {
+        "description": "Make a proposed change now, with every check of one you typed.",
+        "operationId": "applyPlanDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Apply Plan Draft",
+        "tags": [
+          "plans"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/plans/{plan_id}/drafts/{draft_id}/discard": {
+      "post": {
+        "description": "Drop a proposed change.",
+        "operationId": "discardPlanDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Discard Plan Draft",
+        "tags": [
+          "plans"
+        ],
+        "x-permission": "portfolio.manage"
+      }
+    },
+    "/api/plans/{plan_id}/rebalance": {
+      "get": {
+        "description": "The trades of a full rebalance of what the plan holds, with their cost\nand tax. Nothing is ordered: a plan never sells by itself.",
+        "operationId": "rebalancePlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanRebalanceView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Rebalance Plan",
+        "tags": [
+          "plans"
+        ]
+      }
+    },
+    "/api/plans/{plan_id}/replay": {
+      "get": {
+        "description": "The plan's own terms over past prices (5 years by default), beside the\nsame deposits kept in cash and put into `benchmark`.",
+        "operationId": "replayPlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "benchmark",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Benchmark"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanReplayView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Replay Plan",
+        "tags": [
+          "plans"
+        ]
       }
     },
     "/api/platform": {

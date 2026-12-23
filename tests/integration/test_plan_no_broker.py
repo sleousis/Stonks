@@ -54,7 +54,7 @@ def _plan(client, owner, **over) -> dict:
         "cadence": "monthly",
         "first_date": AS_OF.isoformat(),
         "target": {"kind": "mix", "weights": {"RISE.US": 0.6, "WAVE.US": 0.4}},
-        "runs_as": "remind",
+        "acts": "remind",
         "portfolio_id": DEFAULT_PORTFOLIO_ID,
     } | over
     resp = client.post("/api/plans", json=body, headers=owner)
@@ -125,7 +125,7 @@ def test_a_simulated_plan_deposits_and_buys_once(client, owner, settings, spy, a
     services.plans._clock = lambda: FIXED
     services.manual_orders._clock = lambda: FIXED + timedelta(days=1)
     _load_prices(client, owner)
-    plan = _plan(client, owner, runs_as="simulated")
+    plan = _plan(client, owner, acts="auto")
     assert plan["money"] == "paper"
 
     for _ in range(3):  # the job again and again on the day

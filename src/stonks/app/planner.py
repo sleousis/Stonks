@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
@@ -34,7 +34,7 @@ from stonks.app.serialize import UtcDatetime
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import POLICY, Permission, require
 from stonks.auth.principal import Principal
-from stonks.backtest.costs import ExecAlgoAssumption
+from stonks.backtest.costs import ExecAlgoAssumption, Trade
 from stonks.core.types import Order, Portfolio
 from stonks.execution.algos import AlgoParamsError, algo_names, get_algo
 from stonks.execution.algos.settings import (
@@ -47,6 +47,8 @@ from stonks.execution.algos.settings import (
 from stonks.fx import load_fx_rates
 from stonks.fx.book import BookFx, book_fx
 from stonks.fx.units import instrument_currencies, price_scales
+from stonks.logging import get_logger
+from stonks.plans.runner import Ticketed
 from stonks.portfolio.lots import LotRule, book_lot_rule
 from stonks.portfolio.planner import PlanError, RebalancePlan, plan_rebalance
 from stonks.production.algo_slices import ParentView, list_parents
@@ -54,6 +56,8 @@ from stonks.production.manual import ManualBook
 from stonks.production.risk import RiskResult
 from stonks.store.bars import prices_relation
 from stonks.store.state import SqliteState
+
+_log = get_logger("stonks.app.planner")
 
 Who = Principal | Scope
 _TICKER = r"^[A-Za-z0-9._\-^=:]{1,40}$"
@@ -434,6 +438,205 @@ class ExecutionService:
             plan=view, key=key, ticket_ids=sorted(t.id for t in tickets), written=len(written)
         )
 
+    # ---- a plan's buys at the broker (REQ-LEAD-PLAN-3) -----------------------------------
+
+    def plan_lots(self, portfolio_id: str, tickers: list[str]) -> LotRule:
+        """The lots the portfolio's broker takes for ``tickers``."""
+        _account, book = self._book(Scope.service("plans"), portfolio_id)
+        with closing_broker(book.broker):
+            return self._lot_rule(book, tickers)
+
+    def settled_free_cash(self, portfolio_id: str, currency: str) -> float | None:
+        """The settled cash the broker reports as free, or ``None`` when it
+        cannot be read or is in another currency than ``currency``."""
+        from stonks.execution.brokers.base import AccountReader
+
+        try:
+            _account, book = self._book(Scope.service("plans"), portfolio_id)
+            with closing_broker(book.broker):
+                if not isinstance(book.broker, AccountReader):
+                    return None
+                account = book.broker.fetch_account()
+        except Exception as exc:  # no answer counts as no money, never as enough
+            _log.warning(
+                "planner.cash_unreadable", portfolio_id=portfolio_id, error=type(exc).__name__
+            )
+            return None
+        if account.currency.upper() != currency.upper():
+            return None
+        return max(0.0, min(account.settled_cash, account.available_funds))
+
+    def plan_limits(
+        self,
+        portfolio_id: str,
+        buys: Mapping[str, float],
+        prices: dict[str, float],
+        *,
+        money: float,
+        as_of: date,
+    ) -> list[Any]:
+        """The limits that would cut a plan's buys on a simulated book, with
+        the plan's ``money`` already in its cash. Nothing is written."""
+        account, book = self._book(Scope.service("plans"), portfolio_id)
+        orders = [
+            Order(
+                client_id=f"preview:{t}",
+                ticker=t,
+                side="buy",
+                quantity=shares,
+                portfolio_id=portfolio_id,
+                decision_price=prices[t],
+                position_effect="open",
+            )
+            for t, shares in buys.items()
+        ]
+        with self._ctx.state() as state:
+            holdings = self._holdings(state, account, book)
+            holdings = replace(holdings, cash=holdings.cash + money)
+            marks = prices | self._market(sorted(set(holdings.positions) - set(prices)), as_of)[0]
+            with self._ctx.lake() as lake:
+                risk = self._risk(state, lake, orders, book, holdings, marks, as_of)
+        return [a for a in risk.adjustments if a.cuts]
+
+    def rebalance_for_plan(
+        self, portfolio_id: str, wanted: Mapping[str, float], *, paper: bool
+    ) -> tuple[RebalancePlanView, dict[str, float]]:
+        """The planner's trades that bring the plan's tickers to ``wanted``
+        (money per ticker) and leave everything else in the portfolio as it
+        is, with the whole-portfolio targets that say so. ``paper``: in the
+        paper account of a portfolio at a broker."""
+        from stonks.app.plan_actions import paper_portfolio_id
+
+        who = Scope.service("plans")
+        if paper:
+            with self._ctx.state() as state:
+                asked = self._portfolio(state, who, portfolio_id)
+                portfolio_id = paper_portfolio_id(state, asked, create=False)
+        account, book = self._book(who, portfolio_id)
+        with closing_broker(book.broker):
+            today = self._clock().astimezone(UTC).date()
+            with self._ctx.state() as state:
+                holdings = self._holdings(state, account, book)
+            prices, _ = self._market(sorted(set(wanted) | set(holdings.positions)), today)
+            fx = self._book_fx(account, book, prices, today)
+            if fx is not None:
+                prices = fx.convert_prices(prices)
+            worth = {t: q * prices[t] for t, q in holdings.positions.items() if t in prices}
+            equity = holdings.cash + sum(worth.values())
+            if equity <= 0:
+                raise ConflictError("the portfolio has no value to rebalance")
+            money = {t: v for t, v in worth.items() if v > 0} | dict(wanted)
+            targets = {t: round(v / equity, 8) for t, v in money.items() if v > 0}
+            body = PlanRequest(
+                portfolio_id=portfolio_id,
+                source="targets",
+                targets=[PlanTarget(ticker=t, weight=min(w, 1.0)) for t, w in targets.items()],
+            )
+            view = self._plan(body, account, book)[0]
+        return view, targets
+
+    def plan_buys(
+        self,
+        portfolio_id: str,
+        buys: Mapping[str, tuple[str, float]],
+        *,
+        plan_id: str,
+        due: date,
+        as_of: date,
+        reason: str,
+        ask: bool,
+    ) -> dict[str, Ticketed]:
+        """One order ticket per buy of a regular investing plan, after every
+        risk rule of the book. ``buys`` maps a ticker to its client id and
+        its shares. ``ask`` holds the tickets for the person's approval,
+        else they go out in the next submit window. A client id that has a
+        ticket already keeps it, so a second call orders nothing twice."""
+        from stonks.production.tickets import submit_window, write_tickets
+
+        with self._ctx.state() as state:
+            out = _written_tickets(state, buys)
+        todo = {t: b for t, b in buys.items() if t not in out}
+        if not todo:
+            return out
+        account, book = self._book(Scope.service("plans"), portfolio_id)
+        with closing_broker(book.broker):
+            now = self._clock()
+            with self._ctx.state() as state:
+                holdings = self._holdings(state, account, book)
+            prices, classes = self._market(sorted(set(todo) | set(holdings.positions)), as_of)
+            fx = self._book_fx(account, book, prices, as_of)
+            if fx is not None:
+                prices = fx.convert_prices(prices)
+            costs = self._ctx.settings.backtest.costs.build()
+            orders = []
+            for ticker, (client_id, shares) in todo.items():
+                price = prices.get(ticker)
+                if price is None:
+                    out[ticker] = Ticketed(client_id=client_id, reason="there is no price for it")
+                    continue
+                cost = costs.cost(
+                    Trade(
+                        ticker=ticker,
+                        side="buy",
+                        quantity=shares,
+                        price=price,
+                        asset_class=classes.get(ticker, "equity"),  # type: ignore[arg-type]
+                    )
+                )
+                paid = abs(cost.fill_price - price) * shares + cost.fee
+                orders.append(
+                    Order(
+                        client_id=client_id,
+                        ticker=ticker,
+                        side="buy",
+                        quantity=shares,
+                        order_type="market",
+                        portfolio_id=account.id,
+                        decision_price=price,
+                        decided_at=now,
+                        decision_context={
+                            "trigger": PLANNER_TRIGGER,
+                            "source": "plan",
+                            "plan_id": plan_id,
+                            "due_date": due.isoformat(),
+                            "note": reason,
+                        },
+                        expected_cost_bps=paid / (price * shares) * 1e4,
+                        position_effect="open",
+                    )
+                )
+            if not orders:
+                return out
+            with self._ctx.state() as state, self._ctx.lake() as lake:
+                risk = self._risk(state, lake, orders, book, holdings, prices, as_of, fx)
+        adjustments = [a.as_dict() for a in risk.adjustments]
+        allowed = [_native(o, fx) for o in risk.orders]
+        with self._ctx.state() as state:
+            write_tickets(
+                state,
+                allowed,
+                portfolio_id=account.id,
+                tick_id=None,
+                as_of=as_of,
+                window=submit_window(as_of, self._ctx.settings.production.live.submit),
+                hold=lambda _o: "approve_mode" if ask else None,
+                now=now,
+                rules={
+                    o.client_id: [a for a in adjustments if a["ticker"] == o.ticker]
+                    for o in allowed
+                },
+            )
+            written = _written_tickets(state, todo)
+        for order in orders:
+            why = "; ".join(a["reason"] for a in adjustments if a["ticker"] == order.ticker)
+            made = written.get(order.ticker)
+            out[order.ticker] = (
+                Ticketed(client_id=order.client_id, reason=why or "a risk rule refused it")
+                if made is None
+                else replace(made, reason=why or None)
+            )
+        return out
+
     def _book(self, who: Who, portfolio_id: str) -> tuple[AccountPortfolio, ManualBook]:
         """The portfolio and the book its orders trade in: the tick's risk
         policy and broker (the same book manual orders use)."""
@@ -663,6 +866,18 @@ class ExecutionService:
             return owned_portfolio(state, _scope(who), portfolio_id)
         except NotFound as exc:
             raise NotFoundError(str(exc)) from None
+
+
+def _written_tickets(
+    state: SqliteState, buys: Mapping[str, tuple[str, float]]
+) -> dict[str, Ticketed]:
+    """The tickets that exist for a plan's buys, per ticker."""
+    marks = ",".join("?" for _ in buys)
+    rows = state.sql(
+        f"SELECT id, client_id, ticker, quantity FROM order_tickets WHERE client_id IN ({marks})",
+        [client_id for client_id, _ in buys.values()],
+    )
+    return {r["ticker"]: Ticketed(float(r["quantity"]), r["id"], r["client_id"]) for r in rows}
 
 
 def _native(order: Order, fx: BookFx | None) -> Order:

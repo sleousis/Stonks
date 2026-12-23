@@ -71,6 +71,7 @@ PAGES: dict[str, tuple[str, tuple[str, ...]]] = {
     "list_journal_trades": ("/journal", ()),
     "list_risk_snapshots": ("/insights/risk", ()),
     "list_cash_flows": ("/insights/cash-flows", ()),
+    "list_plans": ("/plans", ()),
     "list_halts": ("/ops/halts", ()),
     "list_jobs": ("/ops/jobs", ()),
     "run_screen": ("/screener", ()),

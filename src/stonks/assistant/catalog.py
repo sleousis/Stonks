@@ -77,6 +77,22 @@ CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
             }
         ),
     ),
+    "plans": (
+        "regular investing plans: a set amount into a mix or a followed strategy on a"
+        " schedule. List, try, create, change, pause, skip, end and replay them",
+        frozenset(
+            {
+                "list_plans",
+                "get_plan",
+                "list_plan_dates",
+                "replay_plan",
+                "get_plan_rebalance",
+                "create_plan",
+                "change_plan",
+                "set_plan_state",
+            }
+        ),
+    ),
     "journal": (
         "your trade journal and tax: trade costs, round trips, the P&L calendar, playbooks,"
         " tax settings, the tax year and exchange rates",
@@ -227,6 +243,7 @@ GROUP_CATEGORIES: dict[str, str] = {
     "studio": "studio",
     "halts": "risk",
     "risk": "risk",
+    "plans": "plans",
     "price_alerts": "alerts",
     "notifications": "alerts",
     "screen_alerts": "alerts",
@@ -423,6 +440,9 @@ REVIEWED_WRITES: dict[str, str] = {
     "mark_notifications_read": "the person's own feed; asks first so halt alerts stay seen",
     "engage_kill_switch": "an admin may stop trading for everyone; asks every time",
     "draft_order": "places nothing: the person approves the order in the web app",
+    "create_plan": "the person's own plan, as reminders or on paper; no real order; asks first",
+    "change_plan": "the person's own plan; with real money it only writes a draft; asks first",
+    "set_plan_state": "the person's own plan; with real money it only writes a draft; asks first",
 }
 
 #: Writes that ask every time, whatever the person said before.
@@ -731,6 +751,14 @@ LABELS: dict[str, str] = {
     "get_journal_breakdown": "Read results by group",
     "list_playbooks": "Read your playbooks",
     "list_cash_flows": "Read deposits and withdrawals",
+    "list_plans": "List your plans",
+    "get_plan": "Read a plan",
+    "list_plan_dates": "Read a plan's past dates",
+    "replay_plan": "Replay a plan over past prices",
+    "get_plan_rebalance": "Work out a plan's rebalance",
+    "create_plan": "Create a plan",
+    "change_plan": "Change a plan",
+    "set_plan_state": "Pause, resume, skip or end a plan",
     "get_tax_settings": "Read tax settings",
     "get_fx_rate": "Look up an exchange rate",
     "list_orders": "List orders",
@@ -1212,6 +1240,9 @@ _VERBS: dict[str, str] = {
     "cancel_job": "Cancel job",
     "create_watchlist": "Create watchlist",
     "update_watchlist": "Change watchlist",
+    "create_plan": "Create plan",
+    "change_plan": "Change plan",
+    "set_plan_state": "Change plan",
     "run_lab": "Start lab run",
     "run_sweep": "Start sweep",
     "start_research": "Start research",
@@ -1291,6 +1322,9 @@ _CHANGES: dict[str, tuple[str, str | None, str | None]] = {
     "create_watchlist": ("Created watchlist {name}", "/watchlists", None),
     "update_watchlist": ("Changed a watchlist", "/watchlists", None),
     "draft_order": ("Suggested an order for {ticker}", "/tickets", None),
+    "create_plan": ("Created a plan", "/plans", None),
+    "change_plan": ("Changed a plan, or left a draft of it", "/plans", None),
+    "set_plan_state": ("Changed a plan, or left a draft of it", "/plans", None),
 }
 
 

@@ -1,312 +1,154 @@
 """PlanService: regular investing plans (Gap 2 of docs/requirements/lead.md).
 
 A plan puts a set amount into one of your portfolios on a schedule
-(:mod:`stonks.plans`). This service is the one door for the API and the
-scheduler:
+(:mod:`stonks.plans`). This service is the one door for the API, the CLI,
+MCP and the scheduler:
 
 - Every call is scoped to the caller: another person's plan reads as
   missing (404), admins included.
-- Reading needs ``data.read``. Creating, changing, pausing, skipping,
-  ending, marking a list and buying a missed date need ``portfolio.manage``,
-  like deposits.
+- Reading needs ``data.read``. Everything else a person does with a plan
+  needs ``portfolio.manage``, like deposits.
 - A plan on a fixed mix runs a portfolio alone (REQ-LEAD-PLAN-9): a
   portfolio that follows strategies which trade takes none, and a second
   mix plan on one portfolio is refused. A plan on a strategy needs the
   portfolio to follow that strategy.
-- ``simulated`` plans need a simulated portfolio in the plan's currency.
-  Their deposit goes through :class:`~stonks.app.cash_flows.CashFlowService`
-  and their buys through
-  :class:`~stonks.app.manual_orders.ManualOrdersService`, so every check a
-  deposit or an order passes, a plan passes too.
-- ``remind`` plans move no money. The person buys at their own broker
-  with their own money and marks each line (REQ-LEAD-MSG-2).
+- **The way to real money (REQ-LEAD-PLAN-3).** A plan starts as reminders
+  or on paper. ``book = "broker"`` is saved only when nothing of
+  :meth:`PlanService.broker_missing` is left: the plan's own paper days, a
+  live stage that sends orders, a connection that can trade and the
+  person's account checks. No admin has a part in it, and a fixed mix needs
+  no lab test because it claims no edge. Putting more real money at stake
+  asks for a fresh second factor (:mod:`stonks.app.plan_changes`).
+- **Drafts (REQ-LEAD-EASE-3).** An API token, MCP, the assistant and
+  Telegram can read and draft on a real-money plan. Only a signed-in
+  person changes one.
 - Running every due plan (``run``) is an operator action
   (``operations.run``), used by the scheduler.
+
+What a date does is in :mod:`stonks.app.plan_actions`, what a plan would do
+in :mod:`stonks.app.plan_previews`.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import Any, Literal
+from typing import Any, ClassVar, NoReturn
 
-from pydantic import BaseModel, ConfigDict, Field
-
-from stonks.accounts import NotFound, Scope, owned_portfolio
+from stonks.accounts import NotFound, owned_portfolio
 from stonks.accounts import Portfolio as AccountPortfolio
+from stonks.app import plan_previews as previews
+from stonks.app.buyable import blocked_tickers, refusal
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
-from stonks.app.serialize import UtcDatetime
+from stonks.app.plan_actions import AppPlanActions
+from stonks.app.plan_changes import PlanSnapshot, require_plan_change
+from stonks.app.plan_views import (
+    PlanAction,
+    PlanBrokerPath,
+    PlanBuyLineView,
+    PlanCreate,
+    PlanDateView,
+    PlanDraftCreate,
+    PlanDraftView,
+    PlanLineMark,
+    PlanNextView,
+    PlanPreviewAsk,
+    PlanPreviewView,
+    PlanRebalanceView,
+    PlanReplayView,
+    PlanRunView,
+    PlanStopView,
+    PlanView,
+    SplitQuestionView,
+    aware,
+    line_view,
+)
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.logging import get_logger
 from stonks.notify.events import Event
-from stonks.plans import runner
+from stonks.plans import drafts, runner
+from stonks.plans.books import paper_days, plan_book, stage_sends
 from stonks.plans.guard import follows_trading, mix_plan_on
-from stonks.plans.runner import Fill, PlanRow, RunSummary
-from stonks.plans.schedule import open_day
-from stonks.plans.sizing import REASONS, size_lines
+from stonks.plans.runner import PlanRow, RunSummary
+from stonks.plans.splits import SplitQuestion
+from stonks.plans.stops import open_stops
 from stonks.plans.store import change_plan, create_plan, set_status, skip_next
 from stonks.plans.terms import MixTarget, PlanTerms, StrategyTarget
-from stonks.scheduling.calendar import (
-    MarketCalendar,
-    UnknownCalendarError,
-    calendar_for_ticker,
-    get_calendar,
-)
 from stonks.store.state import SqliteState
+
+__all__ = [
+    "DRAFT_ONLY",
+    "DraftOnlyError",
+    "PlanService",
+    "PlanServices",
+    "SplitQuestionError",
+]
 
 _log = get_logger("stonks.app.plans")
 
-#: Prices are read however old: each line shows the date of its price.
-_ANY_AGE_DAYS = 36_500
-
-#: The share of the amount above which the fee estimate warns.
-FEE_WARN_SHARE = 0.01
-
-PlanAction = Literal["pause", "resume", "skip", "end"]
-
-
-class PlanCreate(PlanTerms):
-    """A new plan: its terms and the portfolio it puts money into."""
-
-    portfolio_id: str = Field(min_length=1, max_length=64)
+#: Who may only draft a change to a real-money plan.
+DRAFT_ONLY: Mapping[str, str] = {
+    "token": "an API token",
+    "legacy": "an API token",
+    "assistant": "the assistant",
+    "telegram": "Telegram",
+}
 
 
-class PlanBuyLineView(BaseModel):
-    ticker: str
-    trade_date: date = Field(description="The open day of the ticker's exchange for the date.")
-    shares: float = Field(description="About how many whole shares to buy.")
-    money: float = Field(description="The money of the line, in the plan's currency.")
-    price: float | None = Field(description="The price the shares were worked out at.")
-    price_date: date | None = Field(description="The date of that price.")
-    reason: str | None = Field(default=None, description="Why the line buys nothing.")
-    status: Literal["open", "done", "changed", "skipped", "ordered", "refused"]
-    entered_by_you: bool = Field(
-        default=False,
-        description="The person typed what they bought. Their own record, never a Stonks fill.",
-    )
-    entered_shares: float | None = None
-    entered_price: float | None = None
-    entered_fee: float | None = None
-    entered_at: UtcDatetime | None = None
-    order_client_id: str | None = Field(
-        default=None, description="The order of a simulated portfolio for the line."
-    )
-    filled_shares: float | None = None
-    fill_price: float | None = None
-    note: str | None = None
+class DraftOnlyError(ConflictError):
+    """A change to a real-money plan from outside the app. Send it as a
+    draft, which the person applies in the app."""
+
+    title = "Only a draft from here"
+    code: ClassVar[str] = "plan_draft_only"
 
 
-class PlanDateView(BaseModel):
-    due_date: date
-    state: Literal["working", "bought", "reminded", "carried", "skipped", "missed"]
-    reason: str | None = None
-    work_date: date | None = None
-    late_days: int = 0
-    version: int
-    amount: float = Field(description="The plan's amount put in on this date.")
-    carried_in: float = Field(description="What earlier dates carried into this one.")
-    carried_out: float | None = Field(default=None, description="What the plan carries after it.")
-    lines: list[PlanBuyLineView] = Field(default_factory=list)
+class SplitQuestionError(ConflictError):
+    """The numbers typed for a line look like shares from before a split.
+    Nothing was stored: send them again with ``counted``."""
+
+    title = "Old shares or new shares?"
+    code: ClassVar[str] = "plan_split_question"
+
+    def __init__(self, question: SplitQuestion) -> None:
+        super().__init__(str(question))
+        self.question = SplitQuestionView.of(question)
+
+    def problem_extensions(self) -> dict[str, Any]:
+        return {"split": self.question.model_dump(mode="json")}
 
 
-class PlanNextView(BaseModel):
-    """What the next date will do, worked out with today's prices."""
+@dataclass(frozen=True)
+class PlanServices:
+    """The services a plan uses for its orders and checks, for a process
+    without the whole app (the scheduler, the CLI)."""
 
-    due_date: date = Field(description="The next due date.")
-    trade_date: date = Field(description="The day it is worked: the next open day of the tickers.")
-    skipped: bool = Field(description="You chose to skip this date.")
-    amount: float
-    carried: float = Field(description="Money earlier dates carry into it.")
-    lines: list[PlanBuyLineView] = Field(default_factory=list)
-    estimated_fees: float | None = Field(
-        default=None, description="The cost model's fees and spread for the listed buys."
-    )
-    fee_share: float | None = Field(default=None, description="estimated_fees over the amount.")
-    fee_warning: bool = Field(default=False, description="The fees are above 1% of the amount.")
+    manual_orders: Any
+    execution: Any
+    buyable: Any
 
+    @classmethod
+    def build(cls, context: AppContext) -> PlanServices:
+        from stonks.app.buyable import BuyableService
+        from stonks.app.manual_orders import ManualOrdersService
+        from stonks.app.planner import ExecutionService
 
-class PlanView(BaseModel):
-    id: str
-    portfolio_id: str
-    portfolio_name: str | None = None
-    status: Literal["active", "paused", "ended"]
-    version: int
-    terms: PlanTerms
-    money: Literal["paper", "real"] = Field(
-        description="paper: a simulated portfolio, no real money moves. real: you buy at your"
-        " own broker with your own money."
-    )
-    skip_date: date | None = None
-    carried: float = Field(description="What the plan carries into its next date.")
-    holdings: dict[str, float] = Field(
-        default_factory=dict, description="Shares the plan bought so far, per ticker."
-    )
-    next: PlanNextView | None = None
-    created_at: UtcDatetime
-    updated_at: UtcDatetime
-
-
-class PlanLineMark(BaseModel):
-    """What you did with one line of a list."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    mark: Literal["done", "changed", "skipped"]
-    shares: float | None = Field(
-        default=None,
-        gt=0,
-        le=1e9,
-        description="Shares bought (changed; done defaults to the list).",
-    )
-    price: float | None = Field(default=None, gt=0, le=1e9, description="The price you paid.")
-    fee: float | None = Field(default=None, ge=0, le=1e9, description="The fee you paid.")
-
-
-class PlanRunView(BaseModel):
-    as_of: date
-    plans: int
-    worked: int
-    skipped: int
-    missed: int
-    waiting: int
-    failed: int
-
-
-def _aware(text: str) -> datetime:
-    value = datetime.fromisoformat(text)
-    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
-
-
-def _line_view(row: Mapping[str, Any]) -> PlanBuyLineView:
-    entered = row["status"] in ("done", "changed")
-    return PlanBuyLineView(
-        ticker=row["ticker"],
-        trade_date=date.fromisoformat(row["trade_date"]),
-        shares=float(row["shares"] or 0.0),
-        money=float(row["money"] or 0.0),
-        price=row["price"],
-        price_date=date.fromisoformat(row["price_date"]) if row["price_date"] else None,
-        reason=REASONS.get(row["reason"]) if row["reason"] else None,
-        status=row["status"],
-        entered_by_you=entered,
-        entered_shares=row["entered_shares"] if entered else None,
-        entered_price=row["entered_price"] if entered else None,
-        entered_fee=row["entered_fee"] if entered else None,
-        entered_at=_aware(row["entered_at"]) if entered and row["entered_at"] else None,
-        order_client_id=row["order_client_id"],
-        filled_shares=row["filled_shares"],
-        fill_price=row["fill_price"],
-        note=row["note"],
-    )
-
-
-class AppPlanActions:
-    """The real :class:`~stonks.plans.runner.PlanActions`: the lake's closes,
-    the cash flow service, the manual order service and the notification
-    router."""
-
-    def __init__(
-        self,
-        context: AppContext,
-        state: SqliteState,
-        publish: Callable[[Event], Any],
-        services: Any | None = None,
-    ) -> None:
-        self._ctx = context
-        self._state = state
-        self._publish = publish
-        self._services = services
-
-    def prices(
-        self, tickers: Sequence[str], day: date, currency: str
-    ) -> Mapping[str, tuple[float, date]]:
-        from stonks.fx import load_fx_rates
-        from stonks.fx.units import instrument_currencies
-        from stonks.production.prices import load_prices
-
-        if not tickers:
-            return {}
-        with self._ctx.lake() as lake:
-            book = load_prices(lake, [], list(tickers), day, max_staleness_days=_ANY_AGE_DAYS)
-            units = instrument_currencies(lake, set(tickers))
-            needed = {u for u in units.values() if u and u != currency}
-            rates = load_fx_rates(lake, needed | {currency}, end=day) if needed else None
-        out: dict[str, tuple[float, date]] = {}
-        for ticker, price in book.prices.items():
-            unit = units.get(ticker)
-            # A ticker with no stored currency is sized as the portfolio
-            # pipeline sizes it: in the book's own currency (fx.book).
-            if unit is not None and unit != currency:
-                rate = rates.rate(unit, currency, day) if rates is not None else None
-                if rate is None:
-                    continue  # no rate: never guessed, the line says so
-                price *= rate
-            out[ticker] = (price, book.bar_dates.get(ticker, day))
-        return out
-
-    def deposit(self, plan: PlanRow, due: date, amount: float, day: date) -> int:
-        """The date's deposit, made by the plan for its owner through
-        :meth:`~stonks.app.cash_flows.CashFlowService.record_for_plan`,
-        which writes it at most once per plan and date (REQ-LEAD-CASH-2).
-        A trading run that is still working leaves the date for the next run."""
-        from stonks.accounts import Role
-        from stonks.app.cash_flows import CashFlowService
-
-        users = self._state.sql("SELECT role FROM users WHERE id = ?", [plan.owner_id])
-        if not users:
-            raise LookupError(f"the owner of plan {plan.id} is gone")
-        owner = Scope(user_id=plan.owner_id, role=Role(users[0]["role"]))
-        done = CashFlowService(self._ctx).record_for_plan(
-            owner,
-            plan.portfolio_id,
-            plan_id=plan.id,
-            due=due,
-            amount=amount,
-            currency=plan.terms.currency,
-            flow_date=day,
+        return cls(
+            manual_orders=ManualOrdersService(context),
+            execution=ExecutionService(context),
+            buyable=BuyableService(context),
         )
-        if done.flow is None:
-            raise RuntimeError("a trading run is working; the date is worked at the next run")
-        return int(done.flow.id or 0)
-
-    def buy(self, plan: PlanRow, due: date, ticker: str, shares: float, day: date) -> Fill:
-        from stonks.app.manual_orders import ManualOrderRequest
-
-        if self._services is None:
-            raise RuntimeError("buying needs the app's order service")
-        key = runner.plan_client_key(plan.id, due, ticker)
-        result = self._services.manual_orders.place(
-            Scope.service("plans"),
-            ManualOrderRequest(
-                portfolio_id=plan.portfolio_id,
-                ticker=ticker,
-                side="buy",
-                quantity=shares,
-                reason=f"Regular investing: {plan.label}, date {due.isoformat()}",
-                client_id=key,
-            ),
-        )
-        if result.status in ("filled", "partially_filled"):
-            return Fill(
-                "filled", result.client_id, float(result.filled_quantity), result.fill_price
-            )
-        return Fill("refused", result.client_id, reason=result.reason or result.status)
-
-    def publish(self, event: Event) -> None:
-        self._publish(event)
-
-    def calendar(self, ticker: str | None) -> MarketCalendar:
-        if ticker is not None:
-            try:
-                return calendar_for_ticker(ticker)
-            except (UnknownCalendarError, ValueError):
-                pass
-        return get_calendar("XNYS")
 
 
 class PlanService:
+    @classmethod
+    def standalone(cls, context: AppContext) -> PlanService:
+        """The service in a process without the whole app."""
+        return cls(context, services=PlanServices.build(context))
+
     def __init__(
         self,
         context: AppContext,
@@ -340,12 +182,12 @@ class PlanService:
                     [principal.user_id],
                 )
             ]
-            return [self._view(state, runner.load_plan(state, i), preview=False) for i in ids]
+            return [self._view(state, runner.load_plan(state, i), full=False) for i in ids]
 
     def get(self, principal: Principal, plan_id: str) -> PlanView:
         require(principal, Permission.READ)
         with self._ctx.state() as state:
-            return self._view(state, self._owned(state, principal, plan_id), preview=True)
+            return self._view(state, self._owned(state, principal, plan_id))
 
     def dates(self, principal: Principal, plan_id: str) -> list[PlanDateView]:
         """Every date of the plan, newest first, each with its list."""
@@ -361,12 +203,14 @@ class PlanService:
             )
         by_date: dict[str, list[PlanBuyLineView]] = {}
         for line in lines:
-            by_date.setdefault(line["due_date"], []).append(_line_view(dict(line)))
+            by_date.setdefault(line["due_date"], []).append(line_view(dict(line)))
         return [
             PlanDateView(
                 due_date=date.fromisoformat(r["due_date"]),
                 state=r["state"],
                 reason=r["reason"],
+                book=r["book"],
+                answer=r["answer"],
                 work_date=date.fromisoformat(r["work_date"]) if r["work_date"] else None,
                 late_days=int(r["late_days"] or 0),
                 version=int(r["version"]),
@@ -378,14 +222,67 @@ class PlanService:
             for r in rows
         ]
 
+    def preview(self, principal: Principal, body: PlanPreviewAsk) -> PlanPreviewView:
+        """What these terms would do, before they are saved. Nothing is
+        written (REQ-LEAD-BUY-5, REQ-LEAD-COST-5)."""
+        require(principal, Permission.READ)
+        terms = _terms_of(body)
+        with self._ctx.state() as state:
+            plan = self._owned(state, principal, body.plan_id) if body.plan_id else None
+            account = self._portfolio(state, principal, body.portfolio_id)
+            problems: list[str] = []
+            try:
+                self._check(state, account, terms, plan=plan)
+            except (ConflictError, ValidationError) as exc:
+                problems.append(str(exc))
+            return previews.preview_terms(
+                self._ctx,
+                state,
+                self._actions(state),
+                self._services,
+                account,
+                terms,
+                today=self.today(),
+                plan=plan,
+                problems=problems,
+            )
+
+    def rebalance(self, principal: Principal, plan_id: str) -> PlanRebalanceView:
+        """The trades of a full rebalance of what the plan holds, with their
+        cost and tax. Nothing is ordered (REQ-LEAD-BUY-6)."""
+        require(principal, Permission.READ)
+        with self._ctx.state() as state:
+            plan = self._owned(state, principal, plan_id)
+            return previews.rebalance(
+                self._ctx, state, self._actions(state), self._services, plan, self.today()
+            )
+
+    def replay(
+        self,
+        principal: Principal,
+        plan_id: str,
+        *,
+        start: date | None = None,
+        end: date | None = None,
+        benchmark: str | None = None,
+    ) -> PlanReplayView:
+        """The plan's terms over past prices, beside the same deposits in
+        cash and in ``benchmark``."""
+        require(principal, Permission.READ)
+        with self._ctx.state() as state:
+            plan = self._owned(state, principal, plan_id)
+            return previews.replay(
+                self._ctx, self._actions(state), plan, self.today(), start, end, benchmark
+            )
+
     # ---- writes ------------------------------------------------------------------------
 
     def create(self, principal: Principal, body: PlanCreate) -> PlanView:
         require(principal, Permission.PORTFOLIO_MANAGE)
-        terms = PlanTerms.model_validate(body.model_dump(exclude={"portfolio_id"}))
+        terms = _terms_of(body)
         with self._ctx.state() as state:
             account = self._portfolio(state, principal, body.portfolio_id)
-            self._check(state, account, terms, plan_id=None)
+            self._check(state, account, terms, plan=None)
             try:
                 plan = create_plan(
                     state,
@@ -397,47 +294,64 @@ class PlanService:
                 )
             except ValueError as exc:
                 raise ValidationError(str(exc)) from None
-            return self._view(state, plan, preview=True)
+            return self._view(state, plan)
 
     def change(self, principal: Principal, plan_id: str, body: PlanTerms) -> PlanView:
         """New terms from the next due date. The old version stays."""
         require(principal, Permission.PORTFOLIO_MANAGE)
         with self._ctx.state() as state:
             plan = self._owned(state, principal, plan_id)
-            account = self._portfolio(state, principal, plan.portfolio_id)
-            self._check(state, account, body, plan_id=plan.id)
-            try:
-                plan = change_plan(
-                    state, plan.id, body, actor=principal.scope.actor, today=self.today()
-                )
-            except ValueError as exc:
-                raise ConflictError(str(exc)) from None
-            return self._view(state, plan, preview=True)
+            self._draft_only(state, principal, plan, body)
+            return self._view(state, self._change(state, principal, plan, body))
+
+    def _change(
+        self, state: SqliteState, principal: Principal, plan: PlanRow, terms: PlanTerms
+    ) -> PlanRow:
+        account = self._portfolio(state, principal, plan.portfolio_id)
+        self._check(state, account, terms, plan=plan)
+        active = plan.status == "active"
+        self._step_up(state, principal, plan, before=(plan.terms, active), after=(terms, active))
+        try:
+            return change_plan(
+                state, plan.id, terms, actor=principal.scope.actor, today=self.today()
+            )
+        except ValueError as exc:
+            raise ConflictError(str(exc)) from None
 
     def act(self, principal: Principal, plan_id: str, action: PlanAction) -> PlanView:
         """Pause, resume, skip the next date or end: one tap each."""
         require(principal, Permission.PORTFOLIO_MANAGE)
         with self._ctx.state() as state:
             plan = self._owned(state, principal, plan_id)
-            actor, today = principal.scope.actor, self.today()
-            try:
-                if action == "skip":
-                    plan = skip_next(state, plan.id, actor=actor, today=today)
-                else:
-                    if action == "resume":
-                        self._check_resume(state, plan)
-                    plan = set_status(state, plan.id, action, actor=actor, today=today)
-            except ValueError as exc:
-                raise ConflictError(str(exc)) from None
-            return self._view(state, plan, preview=True)
+            self._draft_only(state, principal, plan)
+            return self._view(state, self._act(state, principal, plan, action))
+
+    def _act(
+        self, state: SqliteState, principal: Principal, plan: PlanRow, action: PlanAction
+    ) -> PlanRow:
+        actor, today = principal.scope.actor, self.today()
+        try:
+            if action == "skip":
+                return skip_next(state, plan.id, actor=actor, today=today)
+            if action == "resume":
+                self._check_resume(state, principal, plan)
+            return set_status(state, plan.id, action, actor=actor, today=today)
+        except ValueError as exc:
+            raise ConflictError(str(exc)) from None
 
     def mark(
         self, principal: Principal, plan_id: str, due: date, ticker: str, body: PlanLineMark
     ) -> PlanBuyLineView:
         """Mark one line of a list: done, changed or skipped (REQ-LEAD-MSG-2)."""
         require(principal, Permission.PORTFOLIO_MANAGE)
+        today = self.today()
         with self._ctx.state() as state:
-            self._owned(state, principal, plan_id)
+            plan = self._owned(state, principal, plan_id)
+            try:
+                # a split since the daily run counts too (REQ-LEAD-PLAN-12)
+                runner.refresh_splits(state, self._actions(state), plan, today)
+            except Exception as exc:  # the lake is busy: the last run's lines stand
+                _log.warning("plans.splits_unread", plan_id=plan_id, error=type(exc).__name__)
             try:
                 row = runner.mark_line(
                     state,
@@ -448,7 +362,11 @@ class PlanService:
                     shares=body.shares,
                     price=body.price,
                     fee=body.fee,
+                    counted=body.counted,
+                    today=today,
                 )
+            except SplitQuestion as question:
+                raise SplitQuestionError(question) from None
             except LookupError as exc:
                 raise NotFoundError(str(exc)) from None
             except ValueError as exc:
@@ -456,24 +374,111 @@ class PlanService:
             self._audit(
                 state,
                 principal,
-                plan_id,
+                plan,
                 "plan.mark",
                 {"due_date": due.isoformat(), "ticker": ticker.upper(), **body.model_dump()},
             )
-        return _line_view(row)
+        return line_view(row)
+
+    def answer(self, principal: Principal, plan_id: str, due: date, *, yes: bool) -> PlanDateView:
+        """Yes or no to a paper list that asked first. At a broker the yes is
+        the approval of the order tickets, with its second factor."""
+        require(principal, Permission.PORTFOLIO_MANAGE)
+        with self._ctx.state() as state:
+            plan = self._owned(state, principal, plan_id)
+            self._draft_only(state, principal, plan)
+            try:
+                runner.answer_date(state, self._actions(state), plan_id, due, self.today(), yes=yes)
+            except ValueError as exc:
+                raise ConflictError(str(exc)) from None
+            details = {"due_date": due.isoformat(), "yes": yes}
+            self._audit(state, principal, plan, "plan.answer", details)
+        return self._date(principal, plan_id, due)
 
     def catch_up(self, principal: Principal, plan_id: str, due: date) -> PlanDateView:
         """Buy a missed date after all: one tap, once (REQ-LEAD-PLAN-6)."""
         require(principal, Permission.PORTFOLIO_MANAGE)
         with self._ctx.state() as state:
-            self._owned(state, principal, plan_id)
-            actions = self._actions(state)
+            plan = self._owned(state, principal, plan_id)
+            self._draft_only(state, principal, plan)
             try:
-                runner.catch_up(state, actions, plan_id, due, self.today())
+                runner.catch_up(state, self._actions(state), plan_id, due, self.today())
             except ValueError as exc:
                 raise ConflictError(str(exc)) from None
-            self._audit(state, principal, plan_id, "plan.catch_up", {"due_date": due.isoformat()})
+            self._audit(state, principal, plan, "plan.catch_up", {"due_date": due.isoformat()})
+        return self._date(principal, plan_id, due)
+
+    def _date(self, principal: Principal, plan_id: str, due: date) -> PlanDateView:
         return next(d for d in self.dates(principal, plan_id) if d.due_date == due)
+
+    # ---- drafts (REQ-LEAD-EASE-3) ----------------------------------------------------------
+
+    def draft(self, principal: Principal, plan_id: str, body: PlanDraftCreate) -> PlanDraftView:
+        """Propose a change. It does nothing until its owner applies it."""
+        require(principal, Permission.PORTFOLIO_MANAGE)
+        with self._ctx.state() as state:
+            plan = self._owned(state, principal, plan_id)
+            if body.terms is not None:
+                account = self._portfolio(state, principal, plan.portfolio_id)
+                self._check(state, account, body.terms, plan=plan)
+            try:
+                made = drafts.write_draft(
+                    state,
+                    plan,
+                    body.action,
+                    body.terms,
+                    created_by=DRAFT_ONLY.get(principal.via, "you"),
+                    actor=principal.scope.actor,
+                )
+            except ValueError as exc:
+                raise ConflictError(str(exc)) from None
+        return _draft_view(made)
+
+    def apply_draft(self, principal: Principal, plan_id: str, draft_id: str) -> PlanView:
+        """Make a proposed change, as if the person typed it now: every
+        check, and the second factor a real-money plan asks for."""
+        require(principal, Permission.PORTFOLIO_MANAGE)
+        with self._ctx.state() as state:
+            plan = self._owned(state, principal, plan_id)
+            found = self._open_draft(state, plan, draft_id)
+            self._draft_only(state, principal, plan, found.terms)
+            if found.terms is not None:
+                changed = self._change(state, principal, plan, found.terms)
+            else:
+                changed = self._act(state, principal, plan, found.action)  # type: ignore[arg-type]
+            drafts.close_draft(state, plan, draft_id, "applied", actor=principal.scope.actor)
+            return self._view(state, changed)
+
+    def discard_draft(self, principal: Principal, plan_id: str, draft_id: str) -> PlanView:
+        require(principal, Permission.PORTFOLIO_MANAGE)
+        with self._ctx.state() as state:
+            plan = self._owned(state, principal, plan_id)
+            self._open_draft(state, plan, draft_id)
+            drafts.close_draft(state, plan, draft_id, "discarded", actor=principal.scope.actor)
+            return self._view(state, plan)
+
+    @staticmethod
+    def _open_draft(state: SqliteState, plan: PlanRow, draft_id: str) -> drafts.Draft:
+        try:
+            found = drafts.get_draft(state, plan.id, draft_id)
+        except LookupError as exc:
+            raise NotFoundError(str(exc)) from None
+        if found.status != "open":
+            raise ConflictError(f"this change was {found.status} already")
+        return found
+
+    @staticmethod
+    def _draft_only(
+        state: SqliteState, principal: Principal, plan: PlanRow, terms: PlanTerms | None = None
+    ) -> None:
+        """Refuse a direct change from outside the app when the plan trades
+        real money, before or after it."""
+        who = DRAFT_ONLY.get(principal.via)
+        if who is None:
+            return
+        books = {plan_book(state, plan.portfolio_id, t) for t in (plan.terms, terms) if t}
+        if "real" in books:
+            _refuse_direct(who)
 
     # ---- the run -----------------------------------------------------------------------
 
@@ -484,7 +489,17 @@ class PlanService:
             require(principal, Permission.OPERATIONS_RUN)
         day = as_of or self.today()
         with self._ctx.state() as state:
+            self._rescale_tickets(state, day)
             return runner.run_plans(state, self._actions(state), day)
+
+    def _rescale_tickets(self, state: SqliteState, day: date) -> None:
+        """Waiting order tickets in new shares after a split (REQ-LEAD-PLAN-12)."""
+        from stonks.production.ticket_splits import lake_split_reader, rescale_waiting_tickets
+
+        try:
+            rescale_waiting_tickets(state, lake_split_reader(self._ctx.lake), day)
+        except Exception as exc:  # the submit job tries again before it sends
+            _log.warning("plans.ticket_splits_failed", error=type(exc).__name__)
 
     def run_view(self, principal: Principal, as_of: date | None = None) -> PlanRunView:
         day = as_of or self.today()
@@ -536,99 +551,236 @@ class PlanService:
         account: AccountPortfolio,
         terms: PlanTerms,
         *,
-        plan_id: str | None,
+        plan: PlanRow | None,
     ) -> None:
         """The rules a plan's terms must meet on its portfolio."""
-        if terms.runs_as == "simulated":
-            from stonks.production.live.stages import REAL_MONEY, get_stage
-
-            if account.kind == "broker" or get_stage(state, account.id) in REAL_MONEY:
-                raise ConflictError(
-                    "a plan runs on a simulated portfolio, or as reminders on a portfolio at a"
-                    " broker; choose reminders for this one"
-                )
-            if terms.currency != account.base_currency.upper():
-                raise ValidationError(
-                    f"a plan on this portfolio runs in its currency, {account.base_currency}"
-                )
+        if terms.acts != "remind":
+            self._check_acts(state, account, terms)
         if isinstance(terms.target, MixTarget):
-            follows = follows_trading(state, account.id)
-            if follows:
-                raise ConflictError(
-                    "this portfolio follows strategies that trade ("
-                    + ", ".join(follows[:3])
-                    + "), and a portfolio is run by a plan or by followed strategies, never"
-                    " both. Use a portfolio of its own for the mix"
-                )
-            other = mix_plan_on(state, account.id, other_than=plan_id)
-            if other is not None:
-                raise ConflictError(
-                    f"another fixed mix plan runs this portfolio ({other}); change that plan,"
-                    " or use a portfolio of its own"
-                )
+            self._check_mix(state, account, plan)
         elif isinstance(terms.target, StrategyTarget):
-            modes = (
-                ("paper", "approve", "auto")
-                if terms.runs_as == "simulated"
-                else ("notify", "paper", "approve", "auto")
-            )
-            marks = ",".join("?" for _ in modes)
-            rows = state.sql(
-                f"SELECT 1 FROM subscriptions WHERE portfolio_id = ? AND strategy_id = ?"
-                f" AND enabled = 1 AND mode IN ({marks}) LIMIT 1",
-                [account.id, terms.target.strategy_id, *modes],
-            )
-            if not rows:
+            self._check_strategy(state, account, terms, terms.target.strategy_id)
+        if terms.book == "broker":
+            missing = self.broker_missing(state, account, plan)
+            if missing:
                 raise ConflictError(
-                    f"this portfolio does not follow {terms.target.strategy_id}; follow it there"
-                    " first, and the plan adds money for it to invest"
+                    "this plan cannot buy at your broker yet: " + "; ".join(missing)
                 )
+        self._check_buyable(state, account, terms)
 
-    def _check_resume(self, state: SqliteState, plan: PlanRow) -> None:
-        """A mix plan resumes only while no strategy trades in its portfolio."""
+    def _check_acts(self, state: SqliteState, account: AccountPortfolio, terms: PlanTerms) -> None:
+        from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
+        from stonks.production.live.stages import REAL_MONEY, get_stage
+
+        external = self._ctx.settings.brokers.kind != "simulated"
+        if account.id == DEFAULT_PORTFOLIO_ID and external:
+            raise ConflictError(
+                "this portfolio trades at the system's own broker, so a plan on it can only"
+                " remind you; use a portfolio of its own"
+            )
+        simulated = account.kind != "broker"
+        if simulated and get_stage(state, account.id) in REAL_MONEY:
+            raise ConflictError("this portfolio trades real money, so a plan can only remind you")
+        if terms.currency != account.base_currency.upper():
+            raise ValidationError(
+                f"a plan on this portfolio runs in its currency, {account.base_currency}"
+            )
+
+    @staticmethod
+    def _check_mix(state: SqliteState, account: AccountPortfolio, plan: PlanRow | None) -> None:
+        follows = follows_trading(state, account.id)
+        if follows:
+            raise ConflictError(
+                "this portfolio follows strategies that trade ("
+                + ", ".join(follows[:3])
+                + "), and a portfolio is run by a plan or by followed strategies, never"
+                " both. Use a portfolio of its own for the mix"
+            )
+        other = mix_plan_on(state, account.id, other_than=plan.id if plan else None)
+        if other is not None:
+            raise ConflictError(
+                f"another fixed mix plan runs this portfolio ({other}); change that plan,"
+                " or use a portfolio of its own"
+            )
+
+    @staticmethod
+    def _check_strategy(
+        state: SqliteState, account: AccountPortfolio, terms: PlanTerms, strategy_id: str
+    ) -> None:
+        modes = ("paper", "approve", "auto")
+        if terms.acts == "remind":
+            modes = ("notify", *modes)
+        elif account.kind == "broker":
+            modes = ("paper",)  # its paper follow trades in the paper account
+        marks = ",".join("?" for _ in modes)
+        rows = state.sql(
+            f"SELECT 1 FROM subscriptions WHERE portfolio_id = ? AND strategy_id = ?"
+            f" AND enabled = 1 AND mode IN ({marks}) LIMIT 1",
+            [account.id, strategy_id, *modes],
+        )
+        if not rows:
+            raise ConflictError(
+                f"this portfolio does not follow {strategy_id}"
+                + (" on paper" if modes == ("paper",) else "")
+                + "; follow it there first, and the plan adds money for it to invest"
+            )
+
+    def _check_buyable(
+        self, state: SqliteState, account: AccountPortfolio, terms: PlanTerms
+    ) -> None:
+        """REQ-LEAD-COST-5: a plan with real money takes only what the
+        account may buy. On paper the page only says so."""
+        if plan_book(state, account.id, terms) == "paper":
+            return
+        blocked = []
+        try:
+            tickers = (
+                terms.tickers
+                if isinstance(terms.target, MixTarget)
+                else self._services.buyable.choices(state, terms.target.strategy_id)
+                if self._services is not None
+                else []
+            )
+            with self._ctx.lake() as lake:
+                blocked = blocked_tickers(state, lake, account.id, tickers, self.today()) or []
+        except NotFoundError:
+            raise
+        except Exception as exc:
+            # a reminder may be saved, an order at a broker may not go unchecked
+            _log.warning("plans.buyable_unread", error=type(exc).__name__)
+            if terms.book == "broker":
+                raise ConflictError(
+                    "what your account may buy could not be checked now; try again"
+                ) from None
+        if blocked:
+            raise ConflictError(
+                refusal(blocked) + ". A plan with real money takes only what you may buy"
+            )
+
+    def broker_missing(
+        self, state: SqliteState, account: AccountPortfolio, plan: PlanRow | None
+    ) -> list[str]:
+        """What is left before the plan may buy at the portfolio's broker."""
+        from stonks.accounts.real_money import real_money_blockers
+        from stonks.accounts.subscriptions import connection_blockers
+
+        if account.kind != "broker":
+            return ["the portfolio is simulated; use one linked to your broker"]
+        need = self._ctx.settings.production.live.stages.min_paper_days
+        have = paper_days(state, plan.id) if plan is not None else 0
+        out: list[str] = []
+        if have < need:
+            out.append(f"{have} of {need} paper days done")
+        if not stage_sends(state, account.id):
+            out.append("the portfolio's live stage sends no orders yet (its Go live tab)")
+        out += connection_blockers(state, account)
+        out += real_money_blockers(state, account.owner_id)
+        return out
+
+    def _step_up(
+        self,
+        state: SqliteState,
+        principal: Principal,
+        plan: PlanRow,
+        *,
+        before: tuple[PlanTerms, bool],
+        after: tuple[PlanTerms, bool],
+    ) -> None:
+        """Ask for a fresh second factor when more real money is at stake
+        (REQ-LEAD-PLAN-8). A plan that did not trade real money before
+        counts as a new one."""
+
+        def snap(terms: PlanTerms, active: bool) -> PlanSnapshot:
+            target = terms.target
+            return PlanSnapshot(
+                portfolio_id=plan.portfolio_id,
+                amount=terms.amount,
+                currency=terms.currency,
+                cadence=terms.cadence,
+                target=target.weights if isinstance(target, MixTarget) else target.strategy_id,
+                acts=terms.acts,
+                active=active,
+            )
+
+        now_real = plan_book(state, plan.portfolio_id, after[0]) == "real"
+        was_real = plan_book(state, plan.portfolio_id, before[0]) == "real"
+        reasons = require_plan_change(
+            principal,
+            snap(*before) if was_real else None,
+            snap(*after),
+            real_money=now_real,
+        )
+        if reasons:
+            self._audit(state, principal, plan, "plan.step_up", {"reasons": list(reasons)})
+
+    def _check_resume(self, state: SqliteState, principal: Principal, plan: PlanRow) -> None:
+        """A mix plan resumes only while no strategy trades in its portfolio,
+        and one at a broker only while it may still order there."""
         if isinstance(plan.terms.target, MixTarget) and follows_trading(state, plan.portfolio_id):
             raise ConflictError(
                 "strategies now trade in this portfolio, and a portfolio is run by a plan or by"
                 " followed strategies, never both"
             )
+        if plan.terms.book == "broker":
+            account = self._portfolio(state, principal, plan.portfolio_id)
+            missing = self.broker_missing(state, account, plan)
+            if missing:
+                raise ConflictError(
+                    "this plan cannot buy at your broker now: " + "; ".join(missing)
+                )
+        self._step_up(state, principal, plan, before=(plan.terms, False), after=(plan.terms, True))
 
     @staticmethod
     def _audit(
         state: SqliteState,
         principal: Principal,
-        plan_id: str,
+        plan: PlanRow,
         action: str,
         details: Mapping[str, Any],
     ) -> None:
         from stonks.accounts.audit import AuditLog
 
-        portfolio = state.sql("SELECT portfolio_id FROM invest_plans WHERE id = ?", [plan_id])
         with state.transaction():
             AuditLog(state).record(
                 principal.scope.actor,
                 action,
                 "plan",
-                plan_id,
-                portfolio_id=portfolio[0]["portfolio_id"] if portfolio else None,
+                plan.id,
+                portfolio_id=plan.portfolio_id,
                 details=dict(details),
             )
 
-    def _view(self, state: SqliteState, plan: PlanRow, *, preview: bool) -> PlanView:
+    # ---- the view ----------------------------------------------------------------------
+
+    def _view(self, state: SqliteState, plan: PlanRow, *, full: bool = True) -> PlanView:
+        """The plan. ``full`` adds what the next date buys, the drift and the
+        way to a broker, which read the lake."""
         row = state.sql("SELECT * FROM invest_plans WHERE id = ?", [plan.id])[0]
-        names = state.sql("SELECT name FROM portfolios WHERE id = ?", [plan.portfolio_id])
-        carried = runner.carried(state, plan.id)
-        held = runner.holdings(state, plan.id)
-        nxt = self._next(state, plan, carried, held) if preview else None
-        if not preview and plan.status != "ended":
+        names = state.sql(
+            "SELECT name, kind, owner_id FROM portfolios WHERE id = ?", [plan.portfolio_id]
+        )
+        book = plan_book(state, plan.portfolio_id, plan.terms)
+        carried = runner.carried(state, plan.id, book)
+        actions = self._actions(state)
+        nxt: PlanNextView | None = None
+        drift = None
+        broker: PlanBrokerPath | None = None
+        if plan.status != "ended":
             due = runner.next_date(state, plan, runner.versions(state, plan.id), self.today())
             if due is not None:
                 nxt = PlanNextView(
                     due_date=due,
-                    trade_date=runner.ready_day(plan.terms, due, self._actions(state)),
+                    trade_date=runner.ready_day(plan.terms, due, actions),
                     skipped=plan.skip_date == due,
                     amount=plan.terms.amount,
                     carried=carried,
                 )
+            if full:
+                if nxt is not None:
+                    nxt = previews.next_lines(self._ctx, state, actions, plan, nxt, self.today())
+                drift = previews.drift_view(self._ctx, state, actions, plan, self.today())
+                broker = self._broker_path(state, plan)
+        kept = runner.reserved(state, plan.id, book)
         return PlanView(
             id=plan.id,
             portfolio_id=plan.portfolio_id,
@@ -636,78 +788,79 @@ class PlanService:
             status=plan.status,
             version=plan.version,
             terms=plan.terms,
-            money="paper" if plan.terms.runs_as == "simulated" else "real",
+            book=book,
+            money="paper" if book in ("paper", "broker_paper") else "real",
             skip_date=plan.skip_date,
             carried=carried,
-            holdings=held,
+            holdings=runner.holdings(state, plan.id, book),
             next=nxt,
-            created_at=_aware(row["created_at"]),
-            updated_at=_aware(row["updated_at"]),
+            stops=[
+                PlanStopView(
+                    ticker=s.ticker,
+                    kind=s.kind,
+                    reason=s.reason,
+                    since=s.since,
+                    kept=kept.get(s.ticker, 0.0),
+                )
+                for s in open_stops(state, plan.id).values()
+            ],
+            halts=self._halts(state, plan),
+            drift=drift,
+            broker=broker,
+            drafts=[_draft_view(d) for d in drafts.open_drafts(state, plan.id)],
+            created_at=aware(row["created_at"]),
+            updated_at=aware(row["updated_at"]),
         )
 
-    def _next(
-        self, state: SqliteState, plan: PlanRow, carried: float, held: Mapping[str, float]
-    ) -> PlanNextView | None:
-        """The next date with what it would buy at today's prices
-        (REQ-LEAD-EASE-2). A lake that cannot answer leaves the list out."""
-        if plan.status == "ended":
-            return None
-        today = self.today()
-        due = runner.next_date(state, plan, runner.versions(state, plan.id), today)
-        if due is None:
-            return None
-        actions = self._actions(state)
-        terms = plan.terms
-        view = PlanNextView(
-            due_date=due,
-            trade_date=runner.ready_day(terms, due, actions),
-            skipped=plan.skip_date == due,
-            amount=terms.amount,
-            carried=carried,
+    def _halts(self, state: SqliteState, plan: PlanRow) -> list[str]:
+        """The halts that stop a plan's own buys (decision LEAD4: the
+        drawdown halt stops them too, and the plan page says so)."""
+        from stonks.production.halts import active_halts
+
+        if plan.terms.acts == "remind" or plan.status == "ended":
+            return []
+        halts = active_halts(
+            state, self.today(), portfolio_id=plan.portfolio_id, user_id=plan.owner_id
         )
-        if not isinstance(terms.target, MixTarget):
-            return view
+        return [h.reason for h in halts]
+
+    def _broker_path(self, state: SqliteState, plan: PlanRow) -> PlanBrokerPath | None:
+        """What a mix plan beside a broker still needs to buy there."""
+        if not isinstance(plan.terms.target, MixTarget):
+            return None
+        from stonks.accounts import Scope
+
         try:
-            quotes = actions.prices(terms.tickers, today, terms.currency)
-        except Exception as exc:  # the page still shows the date and the amount
-            _log.warning("plans.preview.no_prices", plan_id=plan.id, error=type(exc).__name__)
-            return view
-        sizing = size_lines(
-            terms.amount + carried,
-            terms.target.weights,
-            {t: q[0] for t, q in quotes.items()},
-            held,
+            account = owned_portfolio(state, Scope.service("plans"), plan.portfolio_id)
+        except NotFound:
+            return None
+        if account.kind != "broker":
+            return None
+        return PlanBrokerPath(
+            paper_days=paper_days(state, plan.id),
+            paper_days_needed=self._ctx.settings.production.live.stages.min_paper_days,
+            missing=self.broker_missing(state, account, plan),
         )
-        from stonks.execution.cost_estimate import OrderCostEstimator
 
-        estimator = OrderCostEstimator.from_settings(self._ctx.settings)
-        fees = 0.0
-        lines: list[PlanBuyLineView] = []
-        for line in sizing.lines:
-            quote = quotes.get(line.ticker)
-            if line.shares > 0:
-                cost = estimator.estimate(
-                    side="buy", quantity=line.shares, price=line.price, ticker=line.ticker
-                )
-                fees += cost.total if cost is not None else 0.0
-            lines.append(
-                PlanBuyLineView(
-                    ticker=line.ticker,
-                    trade_date=open_day(due, actions.calendar(line.ticker)),
-                    shares=line.shares,
-                    money=line.money,
-                    price=line.price,
-                    price_date=quote[1] if quote else None,
-                    reason=REASONS.get(line.reason) if line.reason else None,
-                    status="open" if line.shares > 0 else "skipped",
-                )
-            )
-        share = fees / terms.amount if terms.amount else None
-        return view.model_copy(
-            update={
-                "lines": lines,
-                "estimated_fees": round(fees, 2),
-                "fee_share": share,
-                "fee_warning": share is not None and share > FEE_WARN_SHARE,
-            }
-        )
+
+def _refuse_direct(who: str) -> NoReturn:
+    raise DraftOnlyError(
+        f"this plan trades real money, so {who} can only draft a change. Send it as a draft,"
+        " and apply it in the app"
+    )
+
+
+def _terms_of(body: PlanCreate) -> PlanTerms:
+    return PlanTerms.model_validate(body.model_dump(exclude={"portfolio_id", "plan_id"}))
+
+
+def _draft_view(d: drafts.Draft) -> PlanDraftView:
+    return PlanDraftView(
+        id=d.id,
+        plan_id=d.plan_id,
+        action=d.action,
+        terms=d.terms,
+        status=d.status,
+        created_by=d.created_by,
+        created_at=aware(d.created_at),
+    )

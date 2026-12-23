@@ -1,8 +1,12 @@
-"""Working a plan's due dates (REQ-LEAD-PLAN-2, -4 to -6, REQ-LEAD-MSG-1, -2).
+"""Working a plan's due dates (REQ-LEAD-PLAN-2 to -6, -10 to -12,
+REQ-LEAD-MSG-1 to -3).
 
 The ``plans`` scheduler job calls :func:`run_plans` once a trading day,
 after the closes are in and before the trading run. For every plan that
-has not ended it looks at each due date up to today:
+has not ended it first brings the plan up to date: splits since its lists
+(:mod:`stonks.plans.splits`) and tickers that cannot be bought any more
+(:mod:`stonks.plans.stops`, told the same day). Then it looks at each due
+date up to today:
 
 1. **Not ready yet.** A due date on a closed day waits for the next open
    day of each ticker's exchange (:func:`ready_day`).
@@ -13,24 +17,30 @@ has not ended it looks at each due date up to today:
    ``missed`` and the person is told. They can still buy it with one tap
    (:func:`catch_up`). When several dates are open, only the latest is
    worked and the older ones end ``missed``: an amount is never doubled
-   without a tap.
+   without a tap. A date at a broker whose stage or account checks do not
+   allow orders now ends ``missed`` too, with that reason.
 4. **Worked.** Otherwise the date is worked, in steps that each leave a
-   mark in ``invest_plan_dates`` and ``invest_plan_lines``:
+   mark in ``invest_plan_dates`` and ``invest_plan_lines``, so a second
+   run continues from the first step without its mark and never repeats
+   one. What the steps are depends on whose money it is
+   (:mod:`stonks.plans.books`):
 
-   - ``claim``: the date's row is inserted. Its primary key (plan, date)
-     makes a date worked at most once. A second run finds the row and
-     continues from the first step without its mark.
-   - ``deposit`` (simulated portfolio): the amount is recorded once
-     through :meth:`PlanActions.deposit`, which finds a deposit it already
-     made instead of making a second one.
-   - ``lines``: the list of the date (:mod:`stonks.plans.sizing`).
-   - ``orders`` (simulated mix): each line is bought once, by an order
-     whose client id is fixed by the plan, the date and the ticker.
-   - ``notify``: one message on the person's channels.
-   - ``finish``: the date's final state and what it carries.
+   - **By hand** (Remind me): the list, then one message.
+   - **On paper**: the deposit, the list, the buys, one message. Ask me
+     first writes the list and the message and waits: :func:`answer_date`
+     makes the deposit and the buys, or closes the date.
+   - **At the broker**: the list, sized to the settled free cash the broker
+     reports, then one order ticket per line, then one message. Ask me
+     first holds the tickets for the person's approval. The date stays
+     ``working`` until every ticket has its outcome, which a later run
+     reads. While the money is short the date waits and looks again on each
+     of the 5 trading days that follow.
 
 A plan on a followed strategy only adds money for the strategy to invest
 (REQ-LEAD-PLAN-9): it deposits, or reminds, and never buys.
+
+A list nobody answered is repeated once after :data:`REPEAT_AFTER_DAYS`
+days and then only stays open in the app.
 
 What the person marks on a reminder list (:func:`mark_line`) is their own
 record, labelled entered by you. It sets the plan's holdings and carry-over
@@ -42,27 +52,36 @@ and the next one is worked (P49).
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, Protocol
 
+from stonks.core.corporate_actions import Split
 from stonks.logging import get_logger
-from stonks.notify.events import Audience, Event
+from stonks.notify.events import Event
+from stonks.plans import messages
+from stonks.plans.books import AT_BROKER, PlanBook, plan_book, record_paper_day
 from stonks.plans.schedule import due_dates, next_due, open_day, trading_days_after
-from stonks.plans.sizing import REASONS, size_lines
+from stonks.plans.sizing import REASONS, BuyRules, size_lines
+from stonks.plans.splits import apply_splits, looks_old, splits_needed
+from stonks.plans.stops import TickerStop, mark_told, open_stops, sync_stops, untold_stops
 from stonks.plans.terms import MixTarget, PlanTerms
+from stonks.portfolio.plan_cash import plan_spend, short_cash_step
 from stonks.scheduling.calendar import MarketCalendar
 from stonks.store.state import SqliteState
 
 __all__ = [
     "CATCH_UP_TRADING_DAYS",
+    "REPEAT_AFTER_DAYS",
     "Fill",
     "PlanActions",
     "PlanRow",
+    "PlanTotals",
     "RunSummary",
+    "Ticketed",
     "Version",
+    "answer_date",
     "carried",
     "catch_up",
     "holdings",
@@ -71,8 +90,11 @@ __all__ = [
     "next_date",
     "plan_client_key",
     "ready_day",
+    "refresh_splits",
+    "reserved",
     "run_plans",
     "scheduled_dates",
+    "totals",
     "versions",
 ]
 
@@ -80,6 +102,8 @@ _log = get_logger("stonks.plans.runner")
 
 #: A date worked at most this many trading days late; later it is missed.
 CATCH_UP_TRADING_DAYS = 5
+#: An unanswered list is repeated once after this many days (REQ-LEAD-MSG-3).
+REPEAT_AFTER_DAYS = 2
 
 DateState = Literal["working", "bought", "reminded", "carried", "skipped", "missed"]
 LineMark = Literal["done", "changed", "skipped"]
@@ -87,6 +111,10 @@ LineMark = Literal["done", "changed", "skipped"]
 PAUSED = "the plan was paused"
 SKIPPED = "you skipped this date"
 LATER_WORKED = "a later date was worked, and two dates are never bought at once"
+DECLINED = "you said no to this date"
+NOT_ANSWERED = "you did not answer before the next date, so nothing was bought"
+MONEY_WAITS = "the money is not at your broker yet"
+MONEY_MISSED = "the money was not at your broker within 5 trading days, so nothing was bought"
 
 
 def _late(days: int) -> str:
@@ -120,18 +148,33 @@ class PlanRow:
 
 @dataclass(frozen=True)
 class Fill:
-    """What one plan order did on a simulated portfolio."""
+    """What one plan order did. ``price`` and ``fee`` are in the plan's
+    currency."""
 
     status: Literal["filled", "refused"]
     client_id: str | None
     shares: float = 0.0
     price: float | None = None
     reason: str | None = None
+    fee: float = 0.0
+    #: The day it filled (``None``: the day it is read). A split after it
+    #: still applies to its shares.
+    day: date | None = None
+
+
+@dataclass(frozen=True)
+class Ticketed:
+    """One buy as an order ticket: the shares the limits left, or why none."""
+
+    shares: float = 0.0
+    ticket_id: str | None = None
+    client_id: str | None = None
+    reason: str | None = None
 
 
 class PlanActions(Protocol):
     """What working a date needs from the rest of Stonks. The app gives
-    the real one (:mod:`stonks.app.plans`), tests a fake."""
+    the real one (:mod:`stonks.app.plan_actions`), tests a fake."""
 
     def prices(
         self, tickers: Sequence[str], day: date, currency: str
@@ -140,14 +183,52 @@ class PlanActions(Protocol):
         date, per ticker. A ticker with no close or no rate is left out."""
         ...
 
+    def rules(self, plan: PlanRow, book: PlanBook, tickers: Sequence[str]) -> BuyRules:
+        """The lots and the costs of the plan's book."""
+        ...
+
+    def statuses(self, plan: PlanRow, day: date) -> Mapping[str, TickerStop]:
+        """The tickers of the plan that cannot be bought on ``day``, and why."""
+        ...
+
+    def splits(self, tickers: Sequence[str], since: date, until: date) -> Sequence[Split]:
+        """The splits with ``since < ex_date <= until``."""
+        ...
+
     def deposit(self, plan: PlanRow, due: date, amount: float, day: date) -> int:
-        """Record the date's deposit on the simulated portfolio and return its
-        id. A second call for the same plan and date returns the first id."""
+        """Record the date's deposit on the paper book and return its id. A
+        second call for the same plan and date returns the first id."""
         ...
 
     def buy(self, plan: PlanRow, due: date, ticker: str, shares: float, day: date) -> Fill:
-        """Buy ``shares`` on the simulated portfolio. A second call for the
-        same plan, date and ticker returns the first order."""
+        """Buy ``shares`` on the paper book. A second call for the same plan,
+        date and ticker returns the first order."""
+        ...
+
+    def broker_blockers(self, plan: PlanRow) -> Sequence[str]:
+        """Why the plan may send no order to its broker now (its stage, the
+        person's account checks). Empty when it may."""
+        ...
+
+    def free_cash(self, plan: PlanRow) -> float | None:
+        """The settled free cash the broker reports, in the plan's currency
+        (``None`` when it cannot be read)."""
+        ...
+
+    def tickets(
+        self, plan: PlanRow, due: date, buys: Mapping[str, float], day: date, *, ask: bool
+    ) -> Mapping[str, Ticketed]:
+        """One order ticket per buy after every risk rule, held for the
+        person when ``ask``. A second call for the same plan and date finds
+        the tickets of the first."""
+        ...
+
+    def outcome(self, plan: PlanRow, ticket_id: str) -> Fill | None:
+        """What the ticket did, or ``None`` while it is still open."""
+        ...
+
+    def halted(self, plan: PlanRow, day: date) -> bool:
+        """Whether a halt of every order covers the plan's portfolio."""
         ...
 
     def publish(self, event: Event) -> None: ...
@@ -273,28 +354,60 @@ def _main_calendar(terms: PlanTerms, actions: PlanActions) -> MarketCalendar:
     return actions.calendar(terms.tickers[0] if terms.tickers else None)
 
 
-def carried(state: SqliteState, plan_id: str, before: date | None = None) -> float:
-    """The money the plan carries into a date: everything its finished dates
-    before ``before`` put in, less what was bought and less the lines still
-    waiting for the person's mark. Counted over all dates, so a line marked
-    skipped late still carries its money to the next worked date."""
-    sql = "SELECT * FROM invest_plan_dates WHERE plan_id = ? AND state != 'working'"
-    params: list[object] = [plan_id]
+@dataclass(frozen=True)
+class PlanTotals:
+    """A plan's money on one book, in cents. ``deposited`` is always
+    ``invested + fees + waiting + carried`` (REQ-LEAD-BUY-4)."""
+
+    deposited: int = 0
+    invested: int = 0
+    fees: int = 0
+    #: Money of lines that still wait for the person or for an order.
+    waiting: int = 0
+
+    @property
+    def carried(self) -> int:
+        return self.deposited - self.invested - self.fees - self.waiting
+
+    def __add__(self, other: PlanTotals) -> PlanTotals:
+        return PlanTotals(
+            self.deposited + other.deposited,
+            self.invested + other.invested,
+            self.fees + other.fees,
+            self.waiting + other.waiting,
+        )
+
+
+def _cents(value: object) -> int:
+    return round(float(value or 0.0) * 100)  # type: ignore[arg-type]
+
+
+def totals(
+    state: SqliteState, plan_id: str, book: PlanBook, before: date | None = None
+) -> PlanTotals:
+    """What the plan's finished dates on ``book`` before ``before`` put in,
+    bought, paid in fees and still wait for. Counted over all dates, so a
+    line marked skipped late still carries its money to the next one."""
+    sql = "SELECT * FROM invest_plan_dates WHERE plan_id = ? AND book = ? AND state != 'working'"
+    params: list[object] = [plan_id, book]
     if before is not None:
         sql += " AND due_date < ?"
         params.append(before.isoformat())
-    total = 0.0
+    out = PlanTotals()
     for row in state.sql(sql, params):
-        total += _net(state, dict(row))
-    return round(max(0.0, total), 2)
+        out += _date_totals(state, dict(row))
+    return out
 
 
-def _net(state: SqliteState, row: Mapping[str, object]) -> float:
-    """What one finished date leaves of its own amount: the amount, less
-    what it bought and less its lines still waiting for a mark."""
-    amount = float(row["amount"] or 0.0)  # type: ignore[arg-type]
-    if row["state"] in ("skipped", "missed"):
-        return 0.0
+def carried(state: SqliteState, plan_id: str, book: PlanBook, before: date | None = None) -> float:
+    """The money the plan carries into a date (never below zero)."""
+    return max(0, totals(state, plan_id, book, before).carried) / 100
+
+
+def _date_totals(state: SqliteState, row: Mapping[str, object]) -> PlanTotals:
+    if row["state"] in ("skipped", "missed") or row["answer"] in ("waiting", "declined"):
+        return PlanTotals()  # nothing was put in
+    amount = _cents(row["amount"])
     lines = state.sql(
         "SELECT * FROM invest_plan_lines WHERE plan_id = ? AND due_date = ?",
         [row["plan_id"], row["due_date"]],
@@ -302,30 +415,62 @@ def _net(state: SqliteState, row: Mapping[str, object]) -> float:
     if not lines:
         # a strategy plan: the money went in for the strategy, or the person
         # was reminded to add it at their broker
-        return 0.0 if row["state"] in ("bought", "reminded") else amount
-    out = 0.0
+        spent = amount if row["state"] in ("bought", "reminded") else 0
+        return PlanTotals(deposited=amount, invested=spent)
+    invested = fees = waiting = 0
     for line in lines:
         status = line["status"]
         if status == "ordered":
-            out += float(line["filled_shares"] or 0.0) * float(line["fill_price"] or 0.0)
+            invested += _cents(float(line["filled_shares"] or 0.0) * float(line["fill_price"] or 0))
+            fees += _cents(line["fill_fee"])
         elif status in ("done", "changed"):
-            out += float(line["entered_shares"] or 0.0) * float(line["entered_price"] or 0.0)
-            out += float(line["entered_fee"] or 0.0)
+            shares = float(line["entered_shares"] or 0.0)
+            invested += _cents(shares * float(line["entered_price"] or 0.0))
+            fees += _cents(line["entered_fee"])
         elif status == "open":
-            out += float(line["money"] or 0.0)
-    return amount - out
+            waiting += _cents(line["money"])
+    return PlanTotals(amount, invested, fees, waiting)
 
 
-def holdings(state: SqliteState, plan_id: str) -> dict[str, float]:
-    """What the plan bought so far: filled orders, and what the person marked
-    as bought on their lists."""
+def holdings(state: SqliteState, plan_id: str, book: PlanBook) -> dict[str, float]:
+    """What the plan bought so far on ``book``, in today's shares: filled
+    orders, and what the person marked as bought on their lists."""
     rows = state.sql(
-        "SELECT ticker, SUM(COALESCE(filled_shares, 0) + CASE WHEN status IN ('done', 'changed')"
-        " THEN COALESCE(entered_shares, 0) ELSE 0 END) AS shares"
-        " FROM invest_plan_lines WHERE plan_id = ? GROUP BY ticker",
-        [plan_id],
+        "SELECT l.ticker, SUM(l.split_factor * (COALESCE(l.filled_shares, 0) + CASE WHEN"
+        " l.status IN ('done', 'changed') THEN COALESCE(l.entered_shares, 0) ELSE 0 END))"
+        " AS shares FROM invest_plan_lines l JOIN invest_plan_dates d"
+        " ON d.plan_id = l.plan_id AND d.due_date = l.due_date"
+        " WHERE l.plan_id = ? AND d.book = ? GROUP BY l.ticker ORDER BY l.ticker",
+        [plan_id, book],
     )
-    return {r["ticker"]: float(r["shares"] or 0.0) for r in rows if (r["shares"] or 0) > 0}
+    return {
+        r["ticker"]: round(float(r["shares"] or 0.0), 8) for r in rows if (r["shares"] or 0) > 0
+    }
+
+
+def reserved(
+    state: SqliteState, plan_id: str, book: PlanBook, before: date | None = None
+) -> dict[str, float]:
+    """The money earlier dates kept for each ticker they could not buy,
+    since the last date that could."""
+    sql = (
+        "SELECT l.ticker, l.held_back, l.reason FROM invest_plan_lines l"
+        " JOIN invest_plan_dates d ON d.plan_id = l.plan_id AND d.due_date = l.due_date"
+        " WHERE l.plan_id = ? AND d.book = ? AND d.state NOT IN ('working', 'skipped', 'missed')"
+        " AND COALESCE(d.answer, '') NOT IN ('waiting', 'declined')"
+    )
+    params: list[object] = [plan_id, book]
+    if before is not None:
+        sql += " AND l.due_date < ?"
+        params.append(before.isoformat())
+    out: dict[str, float] = {}
+    for r in state.sql(sql + " ORDER BY l.due_date", params):
+        # a date that could buy the ticker used what was kept for it
+        blocked = r["reason"] in ("stopped", "no_price")
+        out[r["ticker"]] = (
+            out.get(r["ticker"], 0.0) + float(r["held_back"] or 0.0) if blocked else 0.0
+        )
+    return {t: round(v, 2) for t, v in out.items() if v > 0}
 
 
 def _date_row(state: SqliteState, plan_id: str, due: date) -> dict[str, Any] | None:
@@ -353,7 +498,9 @@ def run_plans(
         ids = [
             r["id"]
             for r in state.sql(
-                "SELECT id FROM invest_plans WHERE status != 'ended' ORDER BY created_at, id"
+                "SELECT id FROM invest_plans p WHERE status != 'ended' OR EXISTS (SELECT 1 FROM"
+                " invest_plan_dates d WHERE d.plan_id = p.id AND d.state = 'working')"
+                " ORDER BY created_at, id"
             )
         ]
     else:
@@ -377,18 +524,21 @@ def _run_one(
     crash: Crash,
 ) -> None:
     plan = load_plan(state, plan_id)
-    if plan.status == "ended":
-        return
+    refresh_splits(state, actions, plan, today)
+    if plan.status != "ended":
+        _refresh_stops(state, actions, plan, today)
     all_versions = versions(state, plan_id)
     open_dates: list[tuple[date, Version, date]] = []
     for due, version in scheduled_dates(all_versions, today):
         row = _date_row(state, plan_id, due)
         if row is not None and row["state"] != "working":
             continue
-        if row is not None:  # a run stopped half way: finish it
-            _work(state, actions, plan, version, due, today, int(row["late_days"] or 0), crash)
+        if row is not None:  # a run stopped half way, or orders at a broker
+            _continue(state, actions, plan, version, due, today, row, crash)
             summary.worked += 1
             _count(summary, state, plan_id, due)
+            continue
+        if plan.status == "ended":
             continue
         ready = ready_day(version.terms, due, actions)
         if ready > today:
@@ -414,25 +564,62 @@ def _run_one(
             candidates.append((due, version, late))
     if candidates:
         *older, (due, version, late) = candidates
-        worked = late <= CATCH_UP_TRADING_DAYS
+        refusal = _refusal(state, actions, plan, version, late)
         for old_due, old_version, old_late in older:
             too_late = old_late > CATCH_UP_TRADING_DAYS
-            reason = _late(old_late) if too_late or not worked else LATER_WORKED
+            reason = _late(old_late) if too_late else refusal or LATER_WORKED
             _close(state, plan, old_version, old_due, today, "missed", reason)
             summary.missed += 1
             missed.append(old_due)
-        if worked:
+        if refusal is None:
+            _close_unanswered(state, plan, due)
             _claim(state, plan, version, due, today, late)
             crash("claim")
-            _work(state, actions, plan, version, due, today, late, crash)
+            _work(state, actions, plan, version, due, today, crash)
             summary.worked += 1
             _count(summary, state, plan_id, due)
         else:
-            _close(state, plan, version, due, today, "missed", _late(late))
+            _close(state, plan, version, due, today, "missed", refusal)
             summary.missed += 1
             missed.append(due)
     if missed:
         _tell_missed(state, actions, plan, missed)
+    _repeat(state, actions, plan, all_versions, today)
+    _paper_day(state, actions, plan, today)
+
+
+def _continue(
+    state: SqliteState,
+    actions: PlanActions,
+    plan: PlanRow,
+    version: Version,
+    due: date,
+    today: date,
+    row: Mapping[str, Any],
+    crash: Crash,
+) -> None:
+    """Go on with a date that is being worked. One that still waited for its
+    money at the broker ends when the plan was paused or ended meanwhile."""
+    job = _Job(state, actions, plan, version.terms, due, today, row["book"], crash)
+    if plan.status != "active" and row["book"] in AT_BROKER and not job.lines():
+        reason = PAUSED if plan.status == "paused" else "the plan ended"
+        job.mark(state="skipped", reason=reason, amount=0)
+        return
+    _work(state, actions, plan, version, due, today, crash)
+
+
+def _refusal(
+    state: SqliteState, actions: PlanActions, plan: PlanRow, version: Version, late: int
+) -> str | None:
+    """Why the latest open date is not worked now: too late, or its broker
+    may get no order from this plan today."""
+    if late > CATCH_UP_TRADING_DAYS:
+        return _late(late)
+    if plan_book(state, plan.portfolio_id, version.terms) in AT_BROKER:
+        blockers = list(actions.broker_blockers(plan))
+        if blockers:
+            return "no order could go to your broker: " + "; ".join(blockers)
+    return None
 
 
 def _count(summary: RunSummary, state: SqliteState, plan_id: str, due: date) -> None:
@@ -453,15 +640,20 @@ def catch_up(state: SqliteState, actions: PlanActions, plan_id: str, due: date, 
         raise ValueError("only a missed date can be bought later")
     version = next(v for d, v in scheduled_dates(versions(state, plan_id), due) if d == due)
     if row["state"] == "missed":
+        refusal = _refusal(state, actions, plan, version, 0)
+        if refusal is not None:
+            raise ValueError(refusal)
+        book = plan_book(state, plan.portfolio_id, version.terms)
         with state.transaction():
             cur = state.execute(
                 "UPDATE invest_plan_dates SET state = 'working', reason = NULL, work_date = ?,"
-                " carried_in = ?, amount = ?, updated_at = ?"
+                " carried_in = ?, amount = ?, book = ?, notified_at = NULL, updated_at = ?"
                 " WHERE plan_id = ? AND due_date = ? AND state = 'missed'",
                 [
                     today.isoformat(),
-                    carried(state, plan_id),
+                    carried(state, plan_id, book),
                     version.terms.amount,
+                    book,
                     _now(),
                     plan_id,
                     due.isoformat(),
@@ -469,9 +661,130 @@ def catch_up(state: SqliteState, actions: PlanActions, plan_id: str, due: date, 
             )
             if cur.rowcount != 1:
                 raise ValueError("the date is being worked already")
-    _work(state, actions, plan, version, due, today, int(row["late_days"] or 0), _no_crash)
+    _work(state, actions, plan, version, due, today, _no_crash)
     final = _date_row(state, plan_id, due)
     return str(final["state"]) if final else "working"
+
+
+def answer_date(
+    state: SqliteState,
+    actions: PlanActions,
+    plan_id: str,
+    due: date,
+    today: date,
+    *,
+    yes: bool,
+) -> str:
+    """The person's yes or no to a list that asked first, once. Yes puts the
+    amount in and buys the list, no closes the date. Returns the date's
+    state."""
+    plan = load_plan(state, plan_id)
+    if plan.status == "ended":
+        raise ValueError("the plan has ended")
+    if yes and plan.status == "paused":
+        raise ValueError("the plan is paused, so nothing is bought until you resume it")
+    row = _date_row(state, plan_id, due)
+    if row is None or (row["answer"] != "waiting" and row["state"] != "working"):
+        raise ValueError("this date does not wait for an answer")
+    now = _now()
+    if row["answer"] == "waiting":
+        with state.transaction():
+            cur = state.execute(
+                "UPDATE invest_plan_dates SET answer = ?, answered_at = ?, state = ?, reason = ?,"
+                " updated_at = ? WHERE plan_id = ? AND due_date = ? AND answer = 'waiting'",
+                [
+                    "approved" if yes else "declined",
+                    now,
+                    "working" if yes else "skipped",
+                    None if yes else DECLINED,
+                    now,
+                    plan_id,
+                    due.isoformat(),
+                ],
+            )
+            if cur.rowcount != 1:
+                raise ValueError("this date is answered already")
+            if not yes:
+                _close_lines(state, plan_id, due)
+                _recarry(state, plan_id, due)
+    if yes:
+        refresh_splits(state, actions, plan, today)
+        version = next(v for d, v in scheduled_dates(versions(state, plan_id), due) if d == due)
+        _work(state, actions, plan, version, due, today, _no_crash)
+    final = _date_row(state, plan_id, due)
+    return str(final["state"]) if final else "working"
+
+
+def _close_lines(state: SqliteState, plan_id: str, due: date) -> None:
+    state.execute(
+        "UPDATE invest_plan_lines SET status = 'skipped', updated_at = ?"
+        " WHERE plan_id = ? AND due_date = ? AND status = 'open'",
+        [_now(), plan_id, due.isoformat()],
+    )
+
+
+def _close_unanswered(state: SqliteState, plan: PlanRow, before: date) -> None:
+    """A list that asked first and got no answer ends when a later date is
+    worked: two dates are never bought at once."""
+    rows = state.sql(
+        "SELECT due_date FROM invest_plan_dates WHERE plan_id = ? AND due_date < ?"
+        " AND answer = 'waiting'",
+        [plan.id, before.isoformat()],
+    )
+    for r in rows:
+        due = date.fromisoformat(r["due_date"])
+        with state.transaction():
+            state.execute(
+                "UPDATE invest_plan_dates SET answer = 'declined', state = 'skipped', reason = ?,"
+                " updated_at = ? WHERE plan_id = ? AND due_date = ? AND answer = 'waiting'",
+                [NOT_ANSWERED, _now(), plan.id, r["due_date"]],
+            )
+            _close_lines(state, plan.id, due)
+            _recarry(state, plan.id, due)
+
+
+# ---- up to date: splits and tickers that stopped ------------------------------------------
+
+
+def refresh_splits(state: SqliteState, actions: PlanActions, plan: PlanRow, today: date) -> int:
+    """Bring the plan's lines into today's shares (REQ-LEAD-PLAN-12)."""
+    tickers, since = splits_needed(state, plan.id)
+    if since is None or since >= today:
+        return 0
+    found = actions.splits(tickers, since, today)
+    if not found:
+        return 0
+    quotes = actions.prices(sorted({s.ticker for s in found}), today, plan.terms.currency)
+    return apply_splits(state, plan.id, found, today, quotes.get)
+
+
+def _refresh_stops(state: SqliteState, actions: PlanActions, plan: PlanRow, today: date) -> None:
+    """Stop or resume buying tickers, and say so the same day (REQ-LEAD-PLAN-11)."""
+    if not isinstance(plan.terms.target, MixTarget):
+        return
+    try:
+        found = actions.statuses(plan, today)
+    except Exception as exc:  # what stopped before stays stopped
+        _log.warning("plans.statuses.failed", plan_id=plan.id, error=str(exc))
+        return
+    cleared = sync_stops(state, plan.id, plan.owner_id, plan.terms.tickers, found, today)
+    if cleared:
+        _publish(actions, plan, messages.cleared_event(plan, cleared, today))
+    untold = untold_stops(state, plan.id)
+    if untold and _publish(actions, plan, messages.stopped_event(plan, untold, today)):
+        mark_told(state, plan.id, untold)
+
+
+def _paper_day(state: SqliteState, actions: PlanActions, plan: PlanRow, today: date) -> None:
+    """Count a session the plan held its mix on paper (REQ-LEAD-PLAN-3)."""
+    terms = plan.terms
+    if plan.status != "active" or not isinstance(terms.target, MixTarget):
+        return
+    if plan_book(state, plan.portfolio_id, terms) != "paper":
+        return
+    if not _main_calendar(terms, actions).is_trading_day(today) or actions.halted(plan, today):
+        return
+    record_paper_day(state, plan.id, plan.owner_id, today)
 
 
 # ---- steps -----------------------------------------------------------------------------
@@ -481,21 +794,23 @@ def _claim(
     state: SqliteState, plan: PlanRow, version: Version, due: date, today: date, late: int
 ) -> None:
     now = _now()
+    book = plan_book(state, plan.portfolio_id, version.terms)
     with state.transaction():
         state.execute(
-            "INSERT INTO invest_plan_dates (plan_id, due_date, owner_id, version, state,"
+            "INSERT INTO invest_plan_dates (plan_id, due_date, owner_id, version, state, book,"
             " work_date, late_days, amount, carried_in, created_at, updated_at)"
-            " VALUES (?, ?, ?, ?, 'working', ?, ?, ?, ?, ?, ?)"
+            " VALUES (?, ?, ?, ?, 'working', ?, ?, ?, ?, ?, ?, ?)"
             " ON CONFLICT (plan_id, due_date) DO NOTHING",
             [
                 plan.id,
                 due.isoformat(),
                 plan.owner_id,
                 version.version,
+                book,
                 today.isoformat(),
                 late,
                 version.terms.amount,
-                carried(state, plan.id, before=due),
+                carried(state, plan.id, book, before=due),
                 now,
                 now,
             ],
@@ -514,12 +829,13 @@ def _close(
     """A date that is not worked: skipped or missed. Its money is not put in,
     and what earlier dates carried stays carried."""
     now = _now()
-    keep = carried(state, plan.id, before=due)
+    book = plan_book(state, plan.portfolio_id, version.terms)
+    keep = carried(state, plan.id, book, before=due)
     with state.transaction():
         state.execute(
             "INSERT INTO invest_plan_dates (plan_id, due_date, owner_id, version, state, reason,"
-            " work_date, amount, carried_in, carried_out, created_at, updated_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)"
+            " book, work_date, amount, carried_in, carried_out, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)"
             " ON CONFLICT (plan_id, due_date) DO NOTHING",
             [
                 plan.id,
@@ -528,6 +844,7 @@ def _close(
                 version.version,
                 final,
                 reason,
+                book,
                 today.isoformat(),
                 keep,
                 keep,
@@ -544,78 +861,172 @@ def _work(
     version: Version,
     due: date,
     today: date,
-    late: int,
     crash: Crash,
 ) -> None:
-    terms = version.terms
     row = _date_row(state, plan.id, due)
     assert row is not None and row["state"] == "working"
-    money = float(row["amount"] or 0.0) + float(row["carried_in"] or 0.0)
-    simulated = terms.runs_as == "simulated"
-    if simulated and row["deposit_flow_id"] is None:
-        flow_id = actions.deposit(plan, due, terms.amount, today)
-        crash("deposit")
-        with state.transaction():
-            state.execute(
-                "UPDATE invest_plan_dates SET deposit_flow_id = ?, updated_at = ?"
+    job = _Job(state, actions, plan, version.terms, due, today, row["book"], crash)
+    if row["book"] == "paper":
+        _work_paper(job, row)
+    elif row["book"] in AT_BROKER:
+        _work_broker(job, row)
+    else:
+        _work_by_hand(job, row)
+
+
+@dataclass(frozen=True)
+class _Job:
+    """One date being worked."""
+
+    state: SqliteState
+    actions: PlanActions
+    plan: PlanRow
+    terms: PlanTerms
+    due: date
+    today: date
+    book: PlanBook
+    crash: Crash
+
+    @property
+    def key(self) -> list[object]:
+        return [self.plan.id, self.due.isoformat()]
+
+    def mark(self, **values: object) -> None:
+        """Write columns of the date's row."""
+        sets = ", ".join(f"{k} = ?" for k in values)
+        with self.state.transaction():
+            self.state.execute(
+                f"UPDATE invest_plan_dates SET {sets}, updated_at = ?"
                 " WHERE plan_id = ? AND due_date = ?",
-                [flow_id, _now(), plan.id, due.isoformat()],
+                [*values.values(), _now(), *self.key],
             )
-        crash("deposit-marked")
-    if isinstance(terms.target, MixTarget):
-        _lines(state, actions, plan, terms.target, due, today, money, terms.currency)
-        crash("lines")
-        if simulated:
-            _orders(state, actions, plan, due, today, crash)
-    if row["notified_at"] is None:
-        _tell_due(state, actions, plan, terms, due)
-        crash("notify")
-    _finish(state, plan.id, due, terms)
-    crash("finish")
+
+    def lines(self, where: str = "1 = 1") -> list[Any]:
+        return self.state.sql(
+            "SELECT * FROM invest_plan_lines WHERE plan_id = ? AND due_date = ?"
+            f" AND {where} ORDER BY ticker",
+            self.key,
+        )
 
 
-def _lines(
-    state: SqliteState,
-    actions: PlanActions,
-    plan: PlanRow,
-    target: MixTarget,
-    due: date,
-    today: date,
-    money: float,
-    currency: str,
-) -> None:
-    if state.sql(
-        "SELECT 1 FROM invest_plan_lines WHERE plan_id = ? AND due_date = ? LIMIT 1",
-        [plan.id, due.isoformat()],
-    ):
-        return  # the list of this date is written already
-    quotes = actions.prices(list(target.weights), today, currency)
+def _money(row: Mapping[str, Any]) -> float:
+    return float(row["amount"] or 0.0) + float(row["carried_in"] or 0.0)
+
+
+def _work_by_hand(job: _Job, row: Mapping[str, Any]) -> None:
+    if isinstance(job.terms.target, MixTarget):
+        _lines(job, job.terms.target, _money(row))
+        job.crash("lines")
+    _tell_once(job, row)
+    _finish(job)
+
+
+def _work_paper(job: _Job, row: Mapping[str, Any]) -> None:
+    target = job.terms.target
+    if job.terms.acts == "ask" and row["answer"] != "approved":
+        if isinstance(target, MixTarget):
+            _lines(job, target, _money(row))
+            job.crash("lines")
+        _tell_once(job, row)
+        job.mark(answer="waiting")
+        _finish(job)
+        return
+    if row["deposit_flow_id"] is None:
+        amount = float(row["amount"] or 0.0)
+        flow_id = job.actions.deposit(job.plan, job.due, amount, job.today)
+        job.crash("deposit")
+        job.mark(deposit_flow_id=flow_id)
+        job.crash("deposit-marked")
+    if isinstance(target, MixTarget):
+        _lines(job, target, _money(row))
+        job.crash("lines")
+        _orders(job)
+    _tell_once(job, row)
+    _finish(job)
+
+
+def _work_broker(job: _Job, row: Mapping[str, Any]) -> None:
+    """A date at the broker (module doc). It stays ``working`` until its
+    money is there and every ticket has its outcome."""
+    target = job.terms.target
+    assert isinstance(target, MixTarget)
+    if not job.lines():
+        wanted = _money(row)
+        spend = plan_spend(
+            float(row["amount"] or 0.0),
+            carry=float(row["carried_in"] or 0.0),
+            settled_free_cash=job.actions.free_cash(job.plan),
+        )
+        began = date.fromisoformat(row["work_date"])
+        waited = trading_days_after(_main_calendar(job.terms, job.actions), began, job.today)
+        step = short_cash_step(cash_ok=not spend.short, trading_days_after=waited)
+        if step == "retry":
+            if row["reason"] is None:
+                _publish(job.actions, job.plan, messages.money_short_event(job.plan, job.due))
+            job.mark(reason=MONEY_WAITS)
+            return
+        if step == "missed":
+            job.mark(state="missed", reason=MONEY_MISSED, amount=0)
+            _tell_missed(job.state, job.actions, job.plan, [job.due])
+            return
+        job.mark(reason=None)
+        _lines(job, target, wanted)
+        job.crash("lines")
+    waiting = job.lines("status = 'open' AND shares > 0 AND ticket_id IS NULL")
+    if waiting:
+        buys = {r["ticker"]: float(r["shares"]) for r in waiting}
+        made = job.actions.tickets(job.plan, job.due, buys, job.today, ask=job.terms.acts == "ask")
+        job.crash("tickets")
+        for ticker in buys:
+            _ticketed(job, ticker, made.get(ticker, Ticketed(reason="no order was made")))
+    _tell_once(job, row)
+    for line in job.lines("status = 'open' AND ticket_id IS NOT NULL"):
+        fill = job.actions.outcome(job.plan, line["ticket_id"])
+        if fill is not None:
+            _filled(job, line["ticker"], fill)
+    if not job.lines("status = 'open'"):
+        _finish(job)
+
+
+def _lines(job: _Job, target: MixTarget, money: float) -> None:
+    """Write the date's list, once."""
+    if job.lines():
+        return
+    state, plan, due = job.state, job.plan, job.due
+    quotes = job.actions.prices(list(target.weights), job.today, job.terms.currency)
     sizing = size_lines(
         money,
         target.weights,
         {t: q[0] for t, q in quotes.items()},
-        holdings(state, plan.id),
+        holdings(state, plan.id, job.book),
+        amount=job.terms.amount,
+        stopped=open_stops(state, plan.id).keys() & set(target.weights),
+        reserved=reserved(state, plan.id, job.book, before=due),
+        rules=job.actions.rules(plan, job.book, list(target.weights)),
     )
     now = _now()
     with state.transaction():
         for line in sizing.lines:
             quote = quotes.get(line.ticker)
+            trade_date = open_day(due, job.actions.calendar(line.ticker))
             state.execute(
                 "INSERT INTO invest_plan_lines (plan_id, due_date, owner_id, ticker, trade_date,"
-                " shares, money, price, price_date, reason, status, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                " shares, money, price, price_date, reason, held_back, basis_date, status,"
+                " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
                 " ON CONFLICT (plan_id, due_date, ticker) DO NOTHING",
                 [
                     plan.id,
                     due.isoformat(),
                     plan.owner_id,
                     line.ticker,
-                    open_day(due, actions.calendar(line.ticker)).isoformat(),
+                    trade_date.isoformat(),
                     line.shares,
                     line.money,
                     line.price,
                     quote[1].isoformat() if quote else None,
                     line.reason,
+                    line.held_back,
+                    (quote[1] if quote else job.today).isoformat(),
                     "open" if line.shares > 0 else "skipped",
                     now,
                     now,
@@ -623,86 +1034,99 @@ def _lines(
             )
 
 
-def _orders(
-    state: SqliteState,
-    actions: PlanActions,
-    plan: PlanRow,
-    due: date,
-    today: date,
-    crash: Crash,
-) -> None:
-    rows = state.sql(
-        "SELECT ticker, shares FROM invest_plan_lines WHERE plan_id = ? AND due_date = ?"
-        " AND status = 'open' AND shares > 0 ORDER BY ticker",
-        [plan.id, due.isoformat()],
-    )
-    for r in rows:
+def _filled(job: _Job, ticker: str, fill: Fill) -> None:
+    """What an order did, on its line. Its shares count from the day it filled."""
+    done = fill.status == "filled"
+    with job.state.transaction():
+        job.state.execute(
+            "UPDATE invest_plan_lines SET status = ?, order_client_id = COALESCE(?,"
+            " order_client_id), filled_shares = ?, fill_price = ?, fill_fee = ?, note = ?,"
+            " basis_date = ?, split_factor = 1, updated_at = ?"
+            " WHERE plan_id = ? AND due_date = ? AND ticker = ?",
+            [
+                "ordered" if done else "refused",
+                fill.client_id,
+                fill.shares if done else None,
+                fill.price,
+                fill.fee if done else None,
+                fill.reason,
+                (fill.day or job.today).isoformat(),
+                _now(),
+                *job.key,
+                ticker,
+            ],
+        )
+
+
+def _ticketed(job: _Job, ticker: str, made: Ticketed) -> None:
+    if made.ticket_id is None:
+        _filled(job, ticker, Fill("refused", made.client_id, reason=made.reason))
+        return
+    with job.state.transaction():
+        job.state.execute(
+            "UPDATE invest_plan_lines SET ticket_id = ?, order_client_id = ?, note = ?,"
+            " money = CASE WHEN shares > 0 THEN money * ? / shares ELSE money END, shares = ?,"
+            " updated_at = ? WHERE plan_id = ? AND due_date = ? AND ticker = ?",
+            [
+                made.ticket_id,
+                made.client_id,
+                made.reason,
+                made.shares,
+                made.shares,
+                _now(),
+                *job.key,
+                ticker,
+            ],
+        )
+
+
+def _orders(job: _Job) -> None:
+    for r in job.lines("status = 'open' AND shares > 0"):
+        ticker = r["ticker"]
         try:
-            fill = actions.buy(plan, due, r["ticker"], float(r["shares"]), today)
+            fill = job.actions.buy(job.plan, job.due, ticker, float(r["shares"]), job.today)
         except Exception as exc:  # a refused order carries its money
             fill = Fill(status="refused", client_id=None, reason=str(exc)[:300])
-        crash(f"order:{r['ticker']}")
-        with state.transaction():
-            state.execute(
-                "UPDATE invest_plan_lines SET status = ?, order_client_id = ?, filled_shares = ?,"
-                " fill_price = ?, note = ?, updated_at = ?"
-                " WHERE plan_id = ? AND due_date = ? AND ticker = ?",
-                [
-                    "ordered" if fill.status == "filled" else "refused",
-                    fill.client_id,
-                    fill.shares if fill.status == "filled" else None,
-                    fill.price,
-                    fill.reason,
-                    _now(),
-                    plan.id,
-                    due.isoformat(),
-                    r["ticker"],
-                ],
-            )
-        crash(f"order-marked:{r['ticker']}")
-
-
-def date_carry(state: SqliteState, plan_id: str, due: date) -> float:
-    """What the plan carries after ``due``: its money less what was bought,
-    by Stonks on a simulated portfolio or by the person on a list. An
-    unanswered line carries nothing until it is marked, so the next date
-    never doubles an amount without the person's tap."""
-    return carried(state, plan_id, before=date.fromordinal(due.toordinal() + 1))
+        job.crash(f"order:{ticker}")
+        _filled(job, ticker, fill)
+        job.crash(f"order-marked:{ticker}")
 
 
 def _recarry(state: SqliteState, plan_id: str, since: date) -> None:
     """Write again what each finished date from ``since`` on carries."""
     rows = state.sql(
-        "SELECT due_date FROM invest_plan_dates WHERE plan_id = ? AND due_date >= ?"
+        "SELECT due_date, book FROM invest_plan_dates WHERE plan_id = ? AND due_date >= ?"
         " AND state != 'working' ORDER BY due_date",
         [plan_id, since.isoformat()],
     )
     for r in rows:
-        day = date.fromisoformat(r["due_date"])
+        after = date.fromordinal(date.fromisoformat(r["due_date"]).toordinal() + 1)
         state.execute(
             "UPDATE invest_plan_dates SET carried_out = ?, updated_at = ?"
             " WHERE plan_id = ? AND due_date = ?",
-            [date_carry(state, plan_id, day), _now(), plan_id, r["due_date"]],
+            [carried(state, plan_id, r["book"], before=after), _now(), plan_id, r["due_date"]],
         )
 
 
-def _finish(state: SqliteState, plan_id: str, due: date, terms: PlanTerms) -> None:
-    lines = state.sql(
-        "SELECT status FROM invest_plan_lines WHERE plan_id = ? AND due_date = ?",
-        [plan_id, due.isoformat()],
-    )
-    statuses = [r["status"] for r in lines]
+def _finish(job: _Job) -> None:
+    """The date's final state, why, and what it carries."""
+    state, terms = job.state, job.terms
+    statuses = [r["status"] for r in job.lines()]
+    waiting = _date_row(state, job.plan.id, job.due)
+    asks = waiting is not None and waiting["answer"] == "waiting"
     reason: str | None = None
     final: DateState
-    if terms.runs_as == "remind":
+    if asks:
         final = "reminded"
-        if isinstance(terms.target, MixTarget) and statuses and "open" not in statuses:
-            final, reason = "carried", _carry_reason(state, plan_id, due)
+    elif job.book == "own":
+        final = "reminded"
+        if isinstance(terms.target, MixTarget) and "open" not in statuses:
+            final, reason = "carried", _carry_reason(job)
     elif isinstance(terms.target, MixTarget):
         if "ordered" in statuses:
             final = "bought"
         else:
-            final, reason = "carried", _carry_reason(state, plan_id, due)
+            final, reason = "carried", _carry_reason(job)
     else:
         final = "bought"
         reason = f"the money went in for {terms.target.strategy_id} to invest at its next run"
@@ -710,17 +1134,14 @@ def _finish(state: SqliteState, plan_id: str, due: date, terms: PlanTerms) -> No
         state.execute(
             "UPDATE invest_plan_dates SET state = ?, reason = COALESCE(?, reason),"
             " updated_at = ? WHERE plan_id = ? AND due_date = ? AND state = 'working'",
-            [final, reason, _now(), plan_id, due.isoformat()],
+            [final, reason, _now(), *job.key],
         )
-        _recarry(state, plan_id, due)
+        _recarry(state, job.plan.id, job.due)
+    job.crash("finish")
 
 
-def _carry_reason(state: SqliteState, plan_id: str, due: date) -> str:
-    rows = state.sql(
-        "SELECT ticker, reason, note FROM invest_plan_lines WHERE plan_id = ? AND due_date = ?"
-        " AND status IN ('skipped', 'refused') ORDER BY ticker",
-        [plan_id, due.isoformat()],
-    )
+def _carry_reason(job: _Job) -> str:
+    rows = job.lines("status IN ('skipped', 'refused')")
     if not rows:
         return "nothing was bought, so the money is carried to the next date"
     parts = [
@@ -733,82 +1154,30 @@ def _carry_reason(state: SqliteState, plan_id: str, due: date) -> str:
 # ---- messages --------------------------------------------------------------------------
 
 
-def _deep_link(plan_id: str, due: date) -> str:
-    return f"/plans/{plan_id}?date={due.isoformat()}"
-
-
-def _tell_due(
-    state: SqliteState, actions: PlanActions, plan: PlanRow, terms: PlanTerms, due: date
-) -> None:
-    """One message for a worked date on the person's channels (no amount:
-    the details open in the app)."""
-    if terms.runs_as == "remind":
-        if isinstance(terms.target, MixTarget):
-            title = f"Plan due: {plan.label}"
-            body = (
-                f"Your list for {due.isoformat()} is ready. Open it to see what to buy and"
-                " mark each line done, changed or skipped."
-            )
-        else:
-            title = f"Plan due: {plan.label}"
-            body = (
-                f"The date {due.isoformat()} has come. Add the money to the portfolio at your"
-                f" broker for {terms.target.strategy_id} to invest."
-            )
-        event = Event(
-            category="order",
-            title=title,
-            body=body,
-            audience=Audience.users(plan.owner_id),
-            dedupe_key=f"plan:{plan.id}:{due.isoformat()}",
-            deep_link=_deep_link(plan.id, due),
-            level="info",
-            urgency="normal",
-        )
-    else:
-        event = Event(
-            category="order",
-            title=f"Plan worked: {plan.label}",
-            body=f"The deposit and the buys of {due.isoformat()} are on the portfolio.",
-            audience=Audience.owner_of(plan.portfolio_id),
-            dedupe_key=f"plan:{plan.id}:{due.isoformat()}",
-            deep_link=_deep_link(plan.id, due),
-            level="info",
-            urgency="low",
-        )
+def _publish(actions: PlanActions, plan: PlanRow, event: Event) -> bool:
     try:
         actions.publish(event)
     except Exception as exc:  # the date still counts as worked; the list is in the app
-        _log.warning("plans.notify.failed", plan_id=plan.id, due=due.isoformat(), error=str(exc))
+        _log.warning("plans.notify.failed", plan_id=plan.id, error=str(exc))
+        return False
+    return True
+
+
+def _tell_once(job: _Job, row: Mapping[str, Any]) -> None:
+    """One message for a worked date on the person's channels (no amount:
+    the details open in the app)."""
+    if row["notified_at"] is not None:
         return
-    with state.transaction():
-        state.execute(
-            "UPDATE invest_plan_dates SET notified_at = ? WHERE plan_id = ? AND due_date = ?",
-            [_now(), plan.id, due.isoformat()],
-        )
+    event = messages.due_event(job.plan, job.terms, job.due, book=job.book)
+    if _publish(job.actions, job.plan, event):
+        job.mark(notified_at=_now())
+    job.crash("notify")
 
 
 def _tell_missed(
     state: SqliteState, actions: PlanActions, plan: PlanRow, missed: Sequence[date]
 ) -> None:
-    days = ", ".join(d.isoformat() for d in missed[:5])
-    event = Event(
-        category="order",
-        title=f"Plan date missed: {plan.label}",
-        body=(
-            f"Nothing was bought for {days}. Open the plan to see why, and buy a missed"
-            " date there if you still want it."
-        ),
-        audience=Audience.users(plan.owner_id),
-        dedupe_key=f"plan:{plan.id}:missed:{missed[-1].isoformat()}",
-        deep_link=_deep_link(plan.id, missed[-1]),
-        level="warning",
-        urgency="normal",
-    )
-    try:
-        actions.publish(event)
-    except Exception as exc:
-        _log.warning("plans.notify.failed", plan_id=plan.id, error=str(exc))
+    if not _publish(actions, plan, messages.missed_event(plan, missed)):
         return
     marks = ",".join("?" for _ in missed)
     with state.transaction():
@@ -817,6 +1186,46 @@ def _tell_missed(
             f" AND due_date IN ({marks})",
             [_now(), plan.id, *[d.isoformat() for d in missed]],
         )
+
+
+def _repeat(
+    state: SqliteState,
+    actions: PlanActions,
+    plan: PlanRow,
+    all_versions: Sequence[Version],
+    today: date,
+) -> None:
+    """Repeat the plan's latest list once when nobody answered it (REQ-LEAD-MSG-3)."""
+    rows = state.sql(
+        "SELECT d.* FROM invest_plan_dates d WHERE d.plan_id = ? AND d.state != 'skipped'"
+        " ORDER BY d.due_date DESC LIMIT 1",
+        [plan.id],
+    )
+    if not rows or rows[0]["state"] != "reminded":
+        return
+    row = rows[0]
+    if row["notified_at"] is None or row["repeated_at"] is not None:
+        return
+    if today < date.fromisoformat(row["work_date"]) + timedelta(days=REPEAT_AFTER_DAYS):
+        return
+    lines = state.sql(
+        "SELECT status FROM invest_plan_lines WHERE plan_id = ? AND due_date = ?",
+        [plan.id, row["due_date"]],
+    )
+    by_hand = bool(lines) and all(r["status"] in ("open", "skipped") for r in lines)
+    untouched = by_hand and any(r["status"] == "open" for r in lines)
+    if row["answer"] != "waiting" and not untouched:
+        return
+    version = next((v for v in all_versions if v.version == row["version"]), None)
+    if version is None:
+        return
+    due = date.fromisoformat(row["due_date"])
+    if _publish(actions, plan, messages.repeat_event(plan, version.terms, due)):
+        with state.transaction():
+            state.execute(
+                "UPDATE invest_plan_dates SET repeated_at = ? WHERE plan_id = ? AND due_date = ?",
+                [_now(), plan.id, row["due_date"]],
+            )
 
 
 # ---- marking a reminder list ------------------------------------------------------------
@@ -832,23 +1241,30 @@ def mark_line(
     shares: float | None = None,
     price: float | None = None,
     fee: float | None = None,
+    counted: Literal["old", "new"] | None = None,
+    today: date | None = None,
 ) -> dict[str, object]:
     """Mark one line of a reminder list: ``done`` (bought as listed, at the
     price typed), ``changed`` (bought a different number of shares) or
     ``skipped`` (not bought: its money is carried). The entry is the
     person's own record, entered by you, and moves the plan's holdings and
-    carry-over (REQ-LEAD-MSG-2)."""
+    carry-over (REQ-LEAD-MSG-2).
+
+    When the ticker split after the list was made and the numbers look like
+    old shares, :class:`~stonks.plans.splits.SplitQuestion` is raised and
+    nothing is stored (REQ-LEAD-PLAN-12). ``counted`` is the person's
+    answer: ``old`` numbers are turned into new shares first."""
     rows = state.sql(
-        "SELECT l.*, d.state AS date_state FROM invest_plan_lines l JOIN invest_plan_dates d"
+        "SELECT l.*, d.book FROM invest_plan_lines l JOIN invest_plan_dates d"
         " ON d.plan_id = l.plan_id AND d.due_date = l.due_date"
         " WHERE l.plan_id = ? AND l.due_date = ? AND l.ticker = ?",
         [plan_id, due.isoformat(), ticker],
     )
     if not rows:
         raise LookupError(f"no line {ticker} on {due.isoformat()}")
-    line = rows[0]
-    if line["status"] in ("ordered", "refused"):
-        raise ValueError("this line was worked on a simulated portfolio and cannot be marked")
+    line = dict(rows[0])
+    if line["book"] != "own":
+        raise ValueError("Stonks worked this line, so it cannot be marked by hand")
     if mark == "skipped":
         values: list[object] = [None, None, None]
     else:
@@ -856,18 +1272,29 @@ def mark_line(
             raise ValueError("type the price you paid")
         if fee is not None and fee < 0:
             raise ValueError("a fee is never negative")
-        if mark == "done":
-            shares = float(line["shares"]) if shares is None else shares
+        if counted is None:
+            question = looks_old(line, shares=shares, price=price)
+            if question is not None:
+                raise question
+        if shares is None and mark == "done":
+            old = counted == "old" and line["listed_shares"]
+            shares = float(line["listed_shares"] if old else line["shares"])
         if shares is None or shares <= 0:
             raise ValueError("type how many shares you bought")
-        values = [float(shares), float(price), float(fee or 0.0)]
+        if counted == "old":
+            factor = float(line["split_factor"] or 1.0)
+            shares, price = shares * factor, price / factor
+        values = [round(float(shares), 8), float(price), float(fee or 0.0)]
     now = _now()
+    basis, factor = line["basis_date"], line["split_factor"]
+    if mark != "skipped":  # what was typed counts from today, in today's shares
+        basis, factor = (today or datetime.now(UTC).date()).isoformat(), 1.0
     with state.transaction():
         state.execute(
             "UPDATE invest_plan_lines SET status = ?, entered_shares = ?, entered_price = ?,"
-            " entered_fee = ?, entered_at = ?, updated_at = ?"
+            " entered_fee = ?, entered_at = ?, basis_date = ?, split_factor = ?, updated_at = ?"
             " WHERE plan_id = ? AND due_date = ? AND ticker = ?",
-            [mark, *values, now, now, plan_id, due.isoformat(), ticker],
+            [mark, *values, now, basis, factor, now, plan_id, due.isoformat(), ticker],
         )
         _recarry(state, plan_id, due)
     return dict(
@@ -876,7 +1303,3 @@ def mark_line(
             [plan_id, due.isoformat(), ticker],
         )[0]
     )
-
-
-def terms_json(terms: PlanTerms) -> str:
-    return json.dumps(json.loads(terms.to_json()), sort_keys=True)

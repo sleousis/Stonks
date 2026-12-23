@@ -353,8 +353,8 @@ class SubscriptionRepository:
             if portfolio.status != "active":
                 reasons.append(f"the portfolio is {portfolio.status}")
             if portfolio.kind == "broker":
-                reasons += self._connection_blockers(portfolio)
-            reasons += self._halt_blockers(portfolio)
+                reasons += connection_blockers(self._state, portfolio)
+            reasons += halt_blockers(self._state, portfolio)
         if sub.paper_days_completed < MIN_PAPER_DAYS_FOR_AUTO:
             reasons.append(
                 f"{sub.paper_days_completed} of {MIN_PAPER_DAYS_FOR_AUTO} paper trading days"
@@ -367,40 +367,42 @@ class SubscriptionRepository:
         reasons += real_money_blockers(self._state, sub.user_id)
         return reasons
 
-    def _connection_blockers(self, portfolio: Portfolio) -> list[str]:
-        """The broker connection must be healthy and able to place orders."""
-        from stonks.connections.base import Capability
-        from stonks.connections.registry import provider_classes
 
-        if portfolio.broker_connection_id is None:
-            return ["the portfolio is not linked to a broker connection"]
-        rows = self._state.sql(
-            "SELECT provider, status FROM broker_connections WHERE id = ?",
-            [portfolio.broker_connection_id],
-        )
-        if not rows:
-            return ["the portfolio's broker connection is gone"]
-        provider, status = rows[0]["provider"], rows[0]["status"]
-        reasons: list[str] = []
-        if status != "active":
-            reasons.append(f"the broker connection is {status}")
-        cls = provider_classes().get(provider)
-        if cls is None or Capability.TRADE not in _offered(cls):
-            reasons.append(f"the {provider} connection cannot place orders")
-        return reasons
+def connection_blockers(state: SqliteState, portfolio: Portfolio) -> list[str]:
+    """Why the portfolio's broker connection cannot place orders now: it
+    must be linked, healthy and able to trade. A plan at the broker asks
+    the same (REQ-LEAD-PLAN-3)."""
+    from stonks.connections.base import Capability
+    from stonks.connections.registry import provider_classes
 
-    def _halt_blockers(self, portfolio: Portfolio) -> list[str]:
-        """No halt (kill switch, breaker, operational) in force for the
-        portfolio, its owner or everyone."""
-        from stonks.production.halts import active_halts, halts_enabled
+    if portfolio.broker_connection_id is None:
+        return ["the portfolio is not linked to a broker connection"]
+    rows = state.sql(
+        "SELECT provider, status FROM broker_connections WHERE id = ?",
+        [portfolio.broker_connection_id],
+    )
+    if not rows:
+        return ["the portfolio's broker connection is gone"]
+    provider, status = rows[0]["provider"], rows[0]["status"]
+    reasons: list[str] = []
+    if status != "active":
+        reasons.append(f"the broker connection is {status}")
+    cls = provider_classes().get(provider)
+    if cls is None or Capability.TRADE not in _offered(cls):
+        reasons.append(f"the {provider} connection cannot place orders")
+    return reasons
 
-        if not halts_enabled(self._state):
-            return []
-        today = datetime.now(UTC).date()
-        halts = active_halts(
-            self._state, today, portfolio_id=portfolio.id, user_id=portfolio.owner_id
-        )
-        return [f"trading is halted: {h.kind} ({h.target})" for h in halts]
+
+def halt_blockers(state: SqliteState, portfolio: Portfolio) -> list[str]:
+    """Every halt (kill switch, breaker, operational) in force for the
+    portfolio, its owner or everyone."""
+    from stonks.production.halts import active_halts, halts_enabled
+
+    if not halts_enabled(state):
+        return []
+    today = datetime.now(UTC).date()
+    halts = active_halts(state, today, portfolio_id=portfolio.id, user_id=portfolio.owner_id)
+    return [f"trading is halted: {h.kind} ({h.target})" for h in halts]
 
 
 def _offered(cls: Any) -> frozenset[Any]:

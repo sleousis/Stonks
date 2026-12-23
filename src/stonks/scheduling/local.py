@@ -55,7 +55,7 @@ universe trades on the fire's date (asset classes read from the lake).
 from __future__ import annotations
 
 import contextlib
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -519,16 +519,10 @@ def price_alerts_action(ctx: RunContext) -> JobOutcome:
 @register_action("plans")
 def plans_action(ctx: RunContext) -> JobOutcome:
     """Every due plan date of every person, in this process (REQ-LEAD-PLAN-2)."""
-    from types import SimpleNamespace
-
     from stonks.app.context import AppContext
-    from stonks.app.manual_orders import ManualOrdersService
     from stonks.app.plans import PlanService
 
-    context = AppContext(ctx.settings)
-    # Only the service a plan's buys use. Deposits build their own.
-    services = SimpleNamespace(manual_orders=ManualOrdersService(context))
-    out = PlanService(context, services=services).run(as_of=ctx.fire.as_of)
+    out = PlanService.standalone(AppContext(ctx.settings)).run(as_of=ctx.fire.as_of)
     return JobOutcome("succeeded", out.as_dict())
 
 
@@ -879,6 +873,7 @@ def live_submit_action(ctx: RunContext) -> JobOutcome:
     from stonks.production.live.gap import lake_quote_reader
     from stonks.production.settings_builder import submit_broker_opener
     from stonks.production.submit import submit_tickets
+    from stonks.production.ticket_splits import lake_split_reader, rescale_waiting_tickets
     from stonks.production.tickets import open_ticket_count, tickets_recorded
     from stonks.store.state import SqliteState
 
@@ -886,6 +881,12 @@ def live_submit_action(ctx: RunContext) -> JobOutcome:
     try:
         if not tickets_recorded(state) or not open_ticket_count(state):
             return JobOutcome("skipped", {"reason": "no_open_tickets"})
+        # a split since the decision: the ticket goes out in new shares
+        rescale_waiting_tickets(
+            state,
+            lake_split_reader(lambda: _open_lake_for_reading(ctx)),
+            datetime.now(UTC).date(),
+        )
         result = submit_tickets(
             state,
             submit_broker_opener(ctx.settings, state),

@@ -1197,9 +1197,13 @@ class LiveService:
 
     def _replay(self, state: SqliteState, portfolio_id: str) -> GateCheck:
         """Roadmap 23.15: the book's strategies replayed over the last
-        sessions. Blocks on no decision or all errors, never on P&L."""
+        sessions. Blocks on no decision or all errors, never on P&L. A
+        fixed mix plan has no strategy whose decisions could be replayed."""
         from stonks.app.replay import book_strategies, replay_gate_check, run_replay
+        from stonks.plans.books import mix_plan_running
 
+        if mix_plan_running(state, portfolio_id) is not None:
+            return GateCheck("recent_replay", True, "a fixed mix has no strategy to replay")
         try:
             report = run_replay(self._ctx, state, book_strategies(state, portfolio_id))
         except Exception as exc:  # a replay that cannot run is shown, not hidden

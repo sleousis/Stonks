@@ -455,6 +455,7 @@ class TicketService:
         from stonks.production.live.gap import lake_quote_reader
         from stonks.production.settings_builder import submit_broker_opener
         from stonks.production.submit import submit_tickets
+        from stonks.production.ticket_splits import lake_split_reader, rescale_waiting_tickets
 
         with self.order_gate.send(), self._ctx.state() as state:
             settings = self._ctx.settings
@@ -463,6 +464,9 @@ class TicketService:
                 "ticket.submit_due",
                 "order_ticket",
                 details={"reason": body.reason},
+            )
+            rescale_waiting_tickets(
+                state, lake_split_reader(self._ctx.lake), datetime.now(UTC).date()
             )
             result = submit_tickets(
                 state,

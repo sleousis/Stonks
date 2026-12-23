@@ -1,24 +1,32 @@
 """Your regular investing plans (Gap 2 of docs/requirements/lead.md): a set
-amount into one of your portfolios on a schedule, on a simulated portfolio
-or as reminders. Another person's plan is a 404, admins included."""
+amount into one of your portfolios on a schedule. A plan reminds you, asks
+you first or acts by itself, on paper or at your broker. Another person's
+plan is a 404, admins included."""
 
 from __future__ import annotations
 
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Path
+from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, ConfigDict
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
-from stonks.app.plans import (
+from stonks.app.plan_views import (
+    PlanAnswer,
     PlanBuyLineView,
     PlanCreate,
     PlanDateView,
+    PlanDraftCreate,
+    PlanDraftView,
     PlanLineMark,
+    PlanPreviewAsk,
+    PlanPreviewView,
+    PlanRebalanceView,
+    PlanReplayView,
     PlanRunView,
     PlanView,
 )
@@ -64,8 +72,19 @@ def list_plans(services: ServicesDep, principal: PrincipalDep, page: PageDep) ->
 def create_plan(body: PlanCreate, services: ServicesDep, principal: PrincipalDep) -> PlanView:
     """A new plan: an amount, a currency, a cadence, a first date, one of your
     portfolios and a target (a fixed mix with weights, or a strategy the
-    portfolio follows). It runs on a simulated portfolio or as reminders."""
+    portfolio follows). It starts as reminders or on paper."""
     return services.plans.create(principal, body)
+
+
+@router.post("/preview", response_model=PlanPreviewView, operation_id="previewPlan")
+def preview_plan(
+    body: PlanPreviewAsk, services: ServicesDep, principal: PrincipalDep
+) -> PlanPreviewView:
+    """What these terms would do, before you save them: the first list and its
+    cost, about how long to save for a share that costs more than the amount,
+    the limits that would cut a buy, and whether you may buy each ticker.
+    Nothing is saved. `plan_id`: they would change this plan."""
+    return services.plans.preview(principal, body)
 
 
 @router.post(
@@ -97,7 +116,10 @@ def get_plan(plan_id: PlanId, services: ServicesDep, principal: PrincipalDep) ->
 def change_plan(
     plan_id: PlanId, body: PlanTerms, services: ServicesDep, principal: PrincipalDep
 ) -> PlanView:
-    """New terms from the next due date. The old version is kept."""
+    """New terms from the next due date. The old version is kept. A plan
+    that trades real money asks for a fresh second factor when more money is
+    at stake, and takes no change from an API token (409 `plan_draft_only`:
+    send a draft instead)."""
     return services.plans.change(principal, plan_id, body)
 
 
@@ -120,6 +142,89 @@ def list_plan_dates(
 ) -> list[PlanDateView]:
     """Every date of the plan, newest first: what happened and why, with its list."""
     return services.plans.dates(principal, plan_id)
+
+
+@router.get("/{plan_id}/rebalance", response_model=PlanRebalanceView, operation_id="rebalancePlan")
+def rebalance_plan(
+    plan_id: PlanId, services: ServicesDep, principal: PrincipalDep
+) -> PlanRebalanceView:
+    """The trades of a full rebalance of what the plan holds, with their cost
+    and tax. Nothing is ordered: a plan never sells by itself."""
+    return services.plans.rebalance(principal, plan_id)
+
+
+@router.get("/{plan_id}/replay", response_model=PlanReplayView, operation_id="replayPlan")
+def replay_plan(
+    plan_id: PlanId,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    start: date | None = None,
+    end: date | None = None,
+    benchmark: Annotated[str | None, Query(max_length=40)] = None,
+) -> PlanReplayView:
+    """The plan's own terms over past prices (5 years by default), beside the
+    same deposits kept in cash and put into `benchmark`."""
+    return services.plans.replay(principal, plan_id, start=start, end=end, benchmark=benchmark)
+
+
+@router.post(
+    "/{plan_id}/drafts",
+    status_code=201,
+    response_model=PlanDraftView,
+    operation_id="draftPlanChange",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+def draft_plan_change(
+    plan_id: PlanId, body: PlanDraftCreate, services: ServicesDep, principal: PrincipalDep
+) -> PlanDraftView:
+    """Propose a change to a plan. It does nothing until you apply it. The
+    only way an API token, MCP or the assistant changes a real-money plan."""
+    return services.plans.draft(principal, plan_id, body)
+
+
+@router.post(
+    "/{plan_id}/drafts/{draft_id}/apply",
+    response_model=PlanView,
+    operation_id="applyPlanDraft",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+def apply_plan_draft(
+    plan_id: PlanId, draft_id: PlanId, services: ServicesDep, principal: PrincipalDep
+) -> PlanView:
+    """Make a proposed change now, with every check of one you typed."""
+    return services.plans.apply_draft(principal, plan_id, draft_id)
+
+
+@router.post(
+    "/{plan_id}/drafts/{draft_id}/discard",
+    response_model=PlanView,
+    operation_id="discardPlanDraft",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+def discard_plan_draft(
+    plan_id: PlanId, draft_id: PlanId, services: ServicesDep, principal: PrincipalDep
+) -> PlanView:
+    """Drop a proposed change."""
+    return services.plans.discard_draft(principal, plan_id, draft_id)
+
+
+@router.post(
+    "/{plan_id}/dates/{due_date}/answer",
+    response_model=PlanDateView,
+    operation_id="answerPlanDate",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+def answer_plan_date(
+    plan_id: PlanId,
+    due_date: date,
+    body: PlanAnswer,
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> PlanDateView:
+    """Say yes or no to a list that asked first. Yes puts the amount in and
+    buys the list on paper, no closes the date. At a broker you answer by
+    approving the order tickets."""
+    return services.plans.answer(principal, plan_id, due_date, yes=body.yes)
 
 
 @router.post(
@@ -151,5 +256,7 @@ def mark_plan_line(
 ) -> PlanBuyLineView:
     """Mark a line of a list done (bought as listed at the price you type),
     changed (another number of shares) or skipped. What you type is your own
-    record, never a Stonks fill."""
+    record, never a Stonks fill. After a split, numbers that look like old
+    shares are asked about first (409 `plan_split_question`): send them again
+    with `counted`."""
     return services.plans.mark(principal, plan_id, due_date, ticker, body)

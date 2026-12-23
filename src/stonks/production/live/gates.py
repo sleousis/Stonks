@@ -38,6 +38,7 @@ import numpy as np
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
 from stonks.core.progress import counted
 from stonks.logging import get_logger
+from stonks.plans.books import MixPlan, mix_plan_running
 from stonks.production.live.paper_limits import (
     PAPER_SIMULATOR_LIMITS,
     PAPER_STAGE,
@@ -560,8 +561,13 @@ def gate_report(
 
 def _gate_gateway_readonly(g: GateInput) -> list[GateCheck]:
     """Gate 1 (sim_paper to gateway_readonly): a broker, subscriptions that
-    finished their paper days, active strategies."""
+    finished their paper days, active strategies. A portfolio a fixed mix
+    plan runs has no follow: the plan's own paper days count instead, and
+    it needs no lab test because it claims no edge (REQ-LEAD-PLAN-3)."""
     settings, facts = g.settings, g.facts
+    plan = mix_plan_running(g.state, g.portfolio_id)
+    if plan is not None:
+        return _mix_plan_checks(plan, facts.broker_linked, settings.min_paper_days)
     subs = g.state.sql(
         "SELECT s.strategy_id, s.mode, s.paper_days_completed, st.status FROM subscriptions s"
         " LEFT JOIN strategies st ON st.id = s.strategy_id"
@@ -603,6 +609,42 @@ def _gate_gateway_readonly(g: GateInput) -> list[GateCheck]:
             "every subscribed strategy is active"
             if not inactive
             else f"not active: {', '.join(inactive)}",
+        ),
+    ]
+
+
+def _mix_plan_checks(plan: MixPlan, broker_linked: bool, need: int) -> list[GateCheck]:
+    runs = plan.acts and plan.status == "active"
+    return [
+        GateCheck(
+            "broker_linked",
+            broker_linked,
+            "the portfolio trades at a broker"
+            if broker_linked
+            else "link the portfolio to a broker connection first",
+        ),
+        GateCheck(
+            "subscriptions",
+            runs,
+            "a fixed mix plan runs this portfolio"
+            if runs
+            else "the plan of this portfolio is paused"
+            if plan.acts
+            else "the plan of this portfolio only reminds you; let it buy on paper first",
+            value=1 if runs else 0,
+            required=1,
+        ),
+        GateCheck(
+            "paper_days",
+            plan.paper_days >= need,
+            f"the plan held its mix on paper for {counted(plan.paper_days, 'session')}",
+            value=plan.paper_days,
+            required=need,
+        ),
+        GateCheck(
+            "strategies_active",
+            True,
+            "a fixed mix claims no edge, so it needs no lab test",
         ),
     ]
 

@@ -21,6 +21,7 @@ from stonks.app.backfill_topup import BackfillTopupService
 from stonks.app.backups import BackupService
 from stonks.app.briefings import BriefingService
 from stonks.app.brokers import BrokerConnector, BrokerService
+from stonks.app.buyable import BuyableService
 from stonks.app.calendar_feeds import CalendarFeedService
 from stonks.app.calendar_push import CalendarPushService
 from stonks.app.calendars import CalendarService
@@ -304,6 +305,7 @@ class Services:
     execution: ExecutionService
     price_alerts: PriceAlertService
     plans: PlanService
+    buyable: BuyableService
     retirement_choices: RetirementChoiceService
     ingest: IngestService
     ticks: TickService
@@ -488,6 +490,7 @@ class Services:
             execution=ExecutionService(context),
             price_alerts=PriceAlertService(context),
             plans=PlanService(context),
+            buyable=BuyableService(context),
             retirement_choices=RetirementChoiceService(context),
             ingest=IngestService(context, runner, after_prices=market.refresh_breadth),
             ticks=TickService(context, orders, runner),
