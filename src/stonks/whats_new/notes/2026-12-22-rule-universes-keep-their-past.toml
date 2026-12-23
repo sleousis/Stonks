@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/universes"
+
+[title]
+en = "Rule universes keep their past"
+el = "Τα σύμπαντα με κανόνα κρατούν το παρελθόν τους"
+
+[body]
+en = "A rule universe now picks its members only on its weekly, monthly or quarterly rebalance dates. A refresh in between changes nothing, and members picked on earlier dates stay as they were, so a backtest sees the same names every time you run it."
+el = "Ένα σύμπαν με κανόνα επιλέγει πλέον τα μέλη του μόνο στις εβδομαδιαίες, μηνιαίες ή τριμηνιαίες ημερομηνίες αναδιάρθρωσης. Μια ανανέωση ενδιάμεσα δεν αλλάζει τίποτα, και τα μέλη που επιλέχθηκαν σε προηγούμενες ημερομηνίες μένουν όπως ήταν, ώστε ένα backtest να βλέπει τα ίδια ονόματα κάθε φορά που το τρέχετε."

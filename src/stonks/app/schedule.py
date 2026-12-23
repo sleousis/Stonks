@@ -391,14 +391,16 @@ class ScheduleService:
         return best
 
     def trading_run_now(self) -> str | None:
-        """The trading job the hosted scheduler runs right now, if any."""
+        """The trading job the hosted scheduler runs right now, if any. Each
+        lane is checked on its own: a maintenance job on the general lane
+        never hides a trading job on the trading lane."""
         handle = self.handle
         scheduler = getattr(handle, "scheduler", None)
-        running = getattr(scheduler, "running", None)
-        if running is None:
+        running = getattr(scheduler, "running_jobs", None)
+        if not running:
             return None
         actions = {s.name: s.action for s in getattr(scheduler, "specs", [])}
-        return running if actions.get(running) in TRADING_ACTIONS else None
+        return next((name for name in running if actions.get(name) in TRADING_ACTIONS), None)
 
     # ---- hosting ------------------------------------------------------------------
 
@@ -826,16 +828,25 @@ class ScheduleService:
         )
 
     def _assistant_metrics(self) -> str:
-        """The assistant's model switches (CHAT-MODEL-36), when the slot runs."""
+        """The chat's turns, speed, queue and cuts (CHAT-OBS-4), and its model
+        switches (CHAT-MODEL-36) when the slot runs."""
         services = getattr(self, "_services", None)
+        text = ""
+        chat = getattr(services, "assistant_chat", None)
+        runtime = getattr(chat, "runtime", None)
+        if chat is not None and runtime is not None:
+            try:
+                text += runtime.metrics.render(queue_depth=chat.store.queue_depth())
+            except Exception as exc:
+                _log.warning("metrics.assistant_chat_failed", error_type=type(exc).__name__)
         slot = getattr(getattr(services, "assistant", None), "slot", None)
         if slot is None:
-            return ""
+            return text
         try:
-            return slot.metrics_text()
+            return text + slot.metrics_text()
         except Exception as exc:
             _log.warning("metrics.assistant_failed", error_type=type(exc).__name__)
-            return ""
+            return text
 
     def _engine_metrics(self) -> str:
         """Roadmap 21.3.4: stream and engine families from the engine's

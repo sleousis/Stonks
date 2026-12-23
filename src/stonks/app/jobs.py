@@ -136,6 +136,11 @@ StepStatus = Literal["pending", "running", "done", "failed", "cancelled", "skipp
 
 #: What a job says while a cancel it was asked for is on its way.
 CANCEL_REQUESTED_MESSAGE = "cancellation requested"
+#: At most one progress write per job per this many seconds (performance
+#: plan row 2). Each write takes the state write lock, and a busy job
+#: wrote twice a second before.
+PROGRESS_WRITE_SECONDS = 1.0
+
 #: A running cancellable job whose progress has not moved for this long
 #: reads as stalled (``Job.stalled_since``) unless the app sets its own
 #: limit (``[production.health] stalled_lab_job_minutes``, REQ-LAB-RUN-13).
@@ -313,7 +318,9 @@ class JobStore:
         self.queue_position: Callable[[str], int | None] | None = None
 
     def _state(self) -> SqliteState:
-        return SqliteState(self._path)
+        # Job rows are background bookkeeping (status, progress,
+        # heartbeats): NORMAL sync, never the ledger (performance plan row 2).
+        return SqliteState(self._path, durability="normal")
 
     # ---- writes ------------------------------------------------------------
 
@@ -545,17 +552,24 @@ class JobStore:
         return self._job(rows[0], tree=True)
 
     def latest_of_draft(
-        self, draft_id: str, kinds: Iterable[str], *, owner_id: str | None = None
+        self,
+        draft_id: str,
+        kinds: Iterable[str],
+        *,
+        owner_id: str | None = None,
+        succeeded: bool = False,
     ) -> Job | None:
         """The newest job of ``kinds`` queued for a Studio draft (its params
-        carry the ``draft_id``), whatever its status; ``None`` when there is
-        none or it was pruned. ``owner_id`` keeps to that person's jobs."""
+        carry the ``draft_id``), whatever its status unless ``succeeded``;
+        ``None`` when there is none or it was pruned. ``owner_id`` keeps to
+        that person's jobs."""
         wanted = sorted(set(kinds))
         marks = ", ".join("?" * len(wanted))
         mine, owner = (" AND owner_id = ?", [owner_id]) if owner_id is not None else ("", [])
+        done = " AND status = 'succeeded'" if succeeded else ""
         with self._state() as s:
             rows = s.sql(
-                f"SELECT * FROM jobs WHERE kind IN ({marks}){mine}"
+                f"SELECT * FROM jobs WHERE kind IN ({marks}){mine}{done}"
                 " AND json_extract(params_json, '$.draft_id') = ?"
                 " ORDER BY created_at DESC, rowid DESC LIMIT 1",
                 [*wanted, *owner, draft_id],
@@ -936,7 +950,7 @@ class ProgressWriter:
         self,
         store: JobStore,
         *,
-        interval: float = 0.5,
+        interval: float = PROGRESS_WRITE_SECONDS,
         beat_seconds: float = 15.0,
         error_log_seconds: float = 60.0,
         monotonic: Callable[[], float] = time.monotonic,
@@ -1095,7 +1109,7 @@ class JobRunner:
         secrets: Callable[[], Iterable[str]] = tuple,
         retry_delays: Sequence[float] = DEFAULT_RETRY_DELAYS,
         lab_executor: LabExecutor | None = None,
-        progress_interval: float = 0.5,
+        progress_interval: float = PROGRESS_WRITE_SECONDS,
         heartbeat_seconds: float = 15.0,
     ) -> None:
         """``max_workers`` bounds the general pool (unlocked jobs); every

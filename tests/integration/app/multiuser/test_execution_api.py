@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from stonks.accounts import PortfolioRepository, Scope
 from stonks.store.state import SqliteState
 
@@ -64,7 +66,8 @@ def test_a_plan_shows_trades_and_sends_nothing(client, settings, people):
     plan = r.json()
     [line] = [x for x in plan["lines"] if x["side"]]
     assert line["ticker"] == "UP.US" and line["side"] == "buy"
-    assert line["quantity"] == int(line["quantity"]) and line["quantity"] > 0
+    # a paper book sizes to [backtest.lots] as its tick does (fractional by default)
+    assert line["quantity"] > 0 and line["value"] <= 0.5 * 10_000.0 + 1e-6
     assert plan["turnover"] > 0 and plan["total_cost"] > 0  # realistic costs
     with SqliteState(settings.state.path) as state:
         assert state.sql("SELECT COUNT(*) FROM order_tickets")[0][0] == 0
@@ -156,3 +159,66 @@ def test_a_broker_portfolio_is_sized_from_the_broker_account(client, settings, p
     assert plan["equity"] == 50_000.0
     [line] = [x for x in plan["lines"] if x["side"]]
     assert line["value"] > 20_000.0
+
+
+def _euro_book_holding_dollars(settings, people, rate: float | None) -> str:
+    """A EUR portfolio at a broker; UP.US is quoted in USD. ``rate``: USD
+    per EUR known in the lake, ``None`` for no rate at all."""
+    from datetime import date
+
+    import pandas as pd
+
+    from stonks.store.lake import DuckDBLake
+
+    lake = DuckDBLake(settings.lake.path)
+    lake.con.execute("UPDATE instruments SET currency = 'USD' WHERE id = 'UP.US'")
+    if rate is not None:
+        lake.upsert_fx_rates(pd.DataFrame([{
+            "base_currency": "EUR", "quote_currency": "USD",
+            "observation_date": date(2026, 1, 2), "rate": rate, "source": "fake",
+        }]))  # fmt: skip
+    lake.close()
+    with SqliteState(settings.state.path) as state:
+        scope = Scope(user_id=people["alice"]["id"], role=people["alice"]["role"])
+        return (
+            PortfolioRepository(state)
+            .create(scope, name="Euro", kind="broker", base_currency="EUR", initial_cash=50_000.0)
+            .id
+        )
+
+
+def test_a_plan_sizes_a_foreign_ticker_in_the_books_currency(client, settings, people):
+    """A EUR book at a broker plans a USD stock at its EUR mark, as the
+    tick sizes it (REQ-PORT-CON-19), and the ticket keeps the USD price."""
+    from tests.unit.test_manual_orders import WorkingBroker
+
+    pf = _euro_book_holding_dollars(settings, people, rate=2.0)
+    _services_with_brokers(client, {pf: WorkingBroker(cash=50_000.0)})
+    body = {"portfolio_id": pf, "source": "targets",
+            "targets": [{"ticker": "UP.US", "weight": 0.5}]}  # fmt: skip
+    alice = people["alice"]["headers"]
+    r = client.post("/api/planner/plan", json=body, headers=alice)
+    assert r.status_code == 200, r.text
+    [line] = [x for x in r.json()["lines"] if x["side"]]
+    usd = line["price"] * 2.0
+    assert line["currency"] == "EUR"
+    assert line["quantity"] == int(25_000.0 / line["price"])  # sized on the EUR mark
+    assert line["value"] <= 25_000.0 + 1e-6
+    confirmed = client.post(
+        "/api/planner/confirm", json={**body, "reason": "rebalance"}, headers=alice
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    [ticket] = client.get(f"/api/tickets?portfolio_id={pf}", headers=alice).json()["items"]
+    assert ticket["reference_price"] == pytest.approx(usd)  # the broker reads USD
+
+
+def test_a_plan_without_a_rate_is_refused(client, settings, people):
+    from tests.unit.test_manual_orders import WorkingBroker
+
+    pf = _euro_book_holding_dollars(settings, people, rate=None)
+    _services_with_brokers(client, {pf: WorkingBroker(cash=50_000.0)})
+    body = {"portfolio_id": pf, "source": "targets",
+            "targets": [{"ticker": "UP.US", "weight": 0.5}]}  # fmt: skip
+    r = client.post("/api/planner/plan", json=body, headers=people["alice"]["headers"])
+    assert r.status_code == 422, r.text
+    assert "no FX rate from USD to EUR" in r.text

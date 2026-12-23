@@ -481,6 +481,15 @@ describe('TaxPage', () => {
     expect(stale[1]).toContain(`As of ${formatDate('2026-10-02')}`);
   });
 
+  it('says when sales are left out for an unknown cost (REQ-BOOKS-TAX-27)', async () => {
+    year = { ...YEAR, cost_unknown: 2 };
+    await render();
+    const notes = [...el.querySelectorAll('app-left-out-note')].map((n) => n.textContent);
+    expect(notes[0]).toContain(
+      '2 sales are left out: their cost is unknown. Import the trades that bought them.',
+    );
+  });
+
   it('retries only the dividends when they fail (REQ-BOOKS-X-5)', async () => {
     fixture = TestBed.createComponent(TaxPage);
     el = fixture.nativeElement;

@@ -60,6 +60,9 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: python3 -m tools.asvs_check --release "$VERSION"
+      # REQ-QUAL-TEST-11: no flaky test is left in quarantine at a release.
+      - name: Flaky test quarantine is empty
+        run: python3 -m tools.quarantine check --release
       # REQ-LEAD-BRK-10: every release proves again that a person with no
       # broker can create, test and follow a strategy with Telegram
       # signals, and that every broker adapter passes the broker checks
@@ -166,7 +169,7 @@ jobs:
             echo "docker pull ${{ needs.verify.outputs.image }}:${GITHUB_REF_NAME}"
             echo '```'
           } >> RELEASE_NOTES.md
-      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+      - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           body_path: RELEASE_NOTES.md
           prerelease: ${{ contains(github.ref_name, '-') }}

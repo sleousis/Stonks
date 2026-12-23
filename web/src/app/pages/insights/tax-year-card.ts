@@ -66,6 +66,9 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
           @if (y.unconverted > 0) {
             <app-left-out-note [text]="leftOut(y.unconverted)" />
           }
+          @if ((y.cost_unknown ?? 0) > 0) {
+            <app-left-out-note [text]="costUnknown(y.cost_unknown ?? 0)" />
+          }
           @if (y.fx_stale_day; as old) {
             <app-stale-note [day]="old" [text]="staleRate | t" />
           }
@@ -145,6 +148,12 @@ export class TaxYearCard {
     n === 1
       ? t('1 sale is left out: no exchange rate converts it.')
       : t('{n} sales are left out: no exchange rate converts them.', { n: formatNumber(n) });
+  protected readonly costUnknown = (n: number) =>
+    n === 1
+      ? t('1 sale is left out: its cost is unknown. Import the trade that bought it.')
+      : t('{n} sales are left out: their cost is unknown. Import the trades that bought them.', {
+          n: formatNumber(n),
+        });
   protected num(v: number): string {
     return formatNumber(v);
   }

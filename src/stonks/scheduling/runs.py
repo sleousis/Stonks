@@ -89,7 +89,7 @@ class RunStore:
 
     @contextmanager
     def _state(self) -> Iterator[SqliteState]:
-        state = SqliteState(self._path)
+        state = SqliteState(self._path, durability="normal")  # background rows
         try:
             state.execute("PRAGMA busy_timeout = 10000")
             yield state

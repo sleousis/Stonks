@@ -146,7 +146,7 @@ def ingest_edgar(
     until: str | None,
 ) -> None:
     chosen = set(split_csv(kinds))
-    for kind in ("filings", "insiders", "holdings"):
+    for kind in ("filings", "insiders", "holdings", "facts"):
         if kind not in chosen:
             continue
         names = {"filers": split_csv(filers)} if kind == "holdings" else {}
@@ -336,6 +336,13 @@ def universe_import_index(app: RunningApp, *, index_id: str, path: Path, fmt: st
     }
     view = app.post("/api/universes/index-history", body, what="index import")
     app.done(f"{index_id}: {view['constituents']} constituents, {view['changes']} changes")
+
+
+def universe_delete_index_day(app: RunningApp, *, index_id: str, day: str, reason: str) -> None:
+    path = f"/api/universes/index-history/{_seg(index_id)}/{_seg(day)}?reason={_seg(reason)}"
+    view = app.delete(path, what="index day delete")
+    latest = view.get("as_of") if isinstance(view, dict) else None
+    app.done(f"{index_id}: removed {day}; latest snapshot now {latest or 'none'}")
 
 
 def screener_save(app: RunningApp, *, name: str, spec: str) -> None:
