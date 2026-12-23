@@ -43,7 +43,12 @@ from stonks.insights.period_report import PeriodKind, ReportPeriod, parse_period
 from stonks.insights.returns import Flow, largest_drawdown, net_flows
 from stonks.insights.series import SeriesKind, series_of
 from stonks.journal.ledger_cache import LEDGERS
-from stonks.journal.trips import JournalTrade, Ledger, build_trades
+from stonks.journal.trips import (
+    JournalTrade,
+    Ledger,
+    build_trades,
+    openings_in_trade_currency,
+)
 from stonks.production.pnl import load_pnl
 from stonks.store.bars import prices_relation
 
@@ -224,6 +229,7 @@ class PeriodReportService:
                 out.append(_Amount(day, amount, ccy))
             return out
 
+        trimmed = openings_in_trade_currency(trimmed, market.fx)
         trades, unpriced = self._trades(trimmed, market, base, last)
         closed = [
             _Amount(t.exit_at.date(), t.pnl - t.dividends, t.currency or base)
