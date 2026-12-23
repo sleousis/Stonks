@@ -99,3 +99,45 @@ def test_a_signal_fills_at_the_next_session_never_the_same_one() -> None:
     result = run_futures_backtest([contract("ESH25")], frame, late_long)
     first = min(f.day for f in result.fills)
     assert first == frame.index[11].date()
+
+
+def _frame(rows: dict[str, list[float]]) -> pd.DataFrame:
+    return pd.DataFrame(rows, index=pd.bdate_range("2025-01-06", periods=3))
+
+
+NAN = float("nan")
+
+
+def test_a_day_without_the_front_contracts_price_loses_no_move() -> None:
+    contracts = [contract("ESH25"), contract("ESM25")]
+    series, fronts = continuous_series(
+        contracts, _frame({"ESH25": [100.0, NAN, 121.0], "ESM25": [200.0, 220.0, 242.0]})
+    )
+    assert list(fronts) == ["ESH25", "ESM25", "ESH25"]
+    assert list(series) == pytest.approx([100.0, 110.0, 121.0])
+
+
+def test_a_day_without_any_price_is_passed_over() -> None:
+    contracts = [contract("ESH25"), contract("ESM25")]
+    series, fronts = continuous_series(
+        contracts, _frame({"ESH25": [100.0, NAN, 121.0], "ESM25": [200.0, NAN, 230.0]})
+    )
+    assert list(fronts) == ["ESH25", None, "ESH25"]
+    assert list(series) == pytest.approx([100.0, 100.0, 121.0])
+
+
+def test_a_missing_price_never_leaves_two_contracts_at_full_size() -> None:
+    """REQ-LEAD-FUT-3: the held contract has no price for a day, so another
+    one is front. The total contract value stays at or below the book."""
+    frame = prices(["ESH25", "ESM25"]).loc[: pd.Timestamp(date(2025, 2, 28))]
+    gap = frame.index[20]
+    frame.loc[gap, "ESH25"] = NAN
+    held: dict[str, int] = {}
+    result = run_futures_backtest(
+        [contract("ESH25"), contract("ESM25")], frame, lambda s: 1.0, cash=200_000.0
+    )
+    for f in result.fills:
+        held[f.symbol] = held.get(f.symbol, 0) + f.quantity
+        gross = sum(abs(q) * frame[s].ffill().loc[str(f.day)] * 5.0 for s, q in held.items())
+        assert gross <= 200_000.0 * 1.1, (f, held)
+    assert not any(f.day == gap.date() for f in result.fills)

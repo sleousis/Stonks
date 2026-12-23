@@ -220,7 +220,12 @@ class FuturesPaperBook:
     def rebalance(
         self, day: date, prices: Mapping[str, float], front: FuturesContract, weight: float
     ) -> SizedBook:
-        """Hold ``weight`` of the book in ``front`` and nothing else."""
+        """Hold ``weight`` of the book in ``front`` and nothing else.
+
+        A contract that cannot be closed today (no price, or its fill
+        fails) is still held at its full value. Until it is gone the front
+        position may shrink but not grow, so the total never passes the
+        book's value (REQ-LEAD-FUT-3)."""
         for symbol, qty in sorted(self.positions.items()):
             if symbol != front.symbol and symbol in prices:
                 self._fill(day, symbol, -qty, prices[symbol], "trade")
@@ -228,13 +233,10 @@ class FuturesPaperBook:
             [FuturesTarget(front, prices[front.symbol], weight)], self.equity, self.settings
         )
         want = sized.contracts.get(front.symbol, 0)
-        self._fill(
-            day,
-            front.symbol,
-            want - self.positions.get(front.symbol, 0),
-            prices[front.symbol],
-            "trade",
-        )
+        have = self.positions.get(front.symbol, 0)
+        if any(q for s, q in self.positions.items() if s != front.symbol):
+            want = 0 if want * have <= 0 else min(want, have, key=abs)
+        self._fill(day, front.symbol, want - have, prices[front.symbol], "trade")
         return sized
 
 

@@ -12,7 +12,7 @@ A cash-settled contract has no delivery, so its first notice day is its
 last trade day. The exchange's initial margin per contract is kept too.
 Sizing needs it (REQ-LEAD-FUT-3) but a price does not.
 
-Research and paper only. Live futures are an open owner question (LEAD6).
+Research and paper only. Live futures are out of scope (LEAD6).
 """
 
 from __future__ import annotations

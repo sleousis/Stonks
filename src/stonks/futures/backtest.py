@@ -9,9 +9,12 @@ contract is the earliest one that is priceable, not due to roll and has a
 price that session (:func:`stonks.futures.roll.next_contract`). The series
 moves by the return of the contract that was front the session before,
 from that session's price to this one's, so a roll never shows as a jump
-and no value is ever adjusted backward. A value on a day depends only on
-prices up to that day, so adding later sessions or contracts listed later
-changes no past value and no past signal (P12).
+and no value is ever adjusted backward. When that contract has no price
+this session, the new front's return over the same two sessions is used,
+and a session with no price at all is passed over, so a gap in the data
+loses no move. A value on a day depends only on prices up to that day, so
+adding later sessions or contracts listed later changes no past value and
+no past signal (P12).
 
 Each session, in order:
 
@@ -125,19 +128,23 @@ def continuous_series(
     values: list[float] = []
     fronts: list[str | None] = []
     level = base
+    # The front contract and every price of the last session that had one.
     prev_front: str | None = None
     prev_prices: dict[str, float] = {}
     for i in range(len(prices.index)):
         row = _row(prices, i, symbols)
-        if prev_front is not None and prev_front in row and prev_front in prev_prices:
-            level *= row[prev_front] / prev_prices[prev_front]
         front = next_contract(
             ok, root, _day(prices.index[i]), cfg.roll_sessions, row, sessions_left=sessions_left
         )
+        symbol = front.symbol if front is not None else None
+        if prev_front is not None:
+            mover = prev_front if prev_front in row else symbol
+            if mover is not None and mover in prev_prices:
+                level *= row[mover] / prev_prices[mover]
         values.append(level)
-        fronts.append(front.symbol if front is not None else None)
-        prev_front = front.symbol if front is not None else None
-        prev_prices = row
+        fronts.append(symbol)
+        if symbol is not None or prev_front in row:
+            prev_front, prev_prices = symbol, row
     return (
         pd.Series(values, index=prices.index, dtype=float),
         pd.Series(fronts, index=prices.index, dtype=object),

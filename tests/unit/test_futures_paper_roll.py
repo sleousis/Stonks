@@ -111,3 +111,19 @@ def test_mark_settles_the_days_change_into_cash() -> None:
 def test_an_alert_needs_a_portfolio() -> None:
     with pytest.raises(ValueError):
         roll_alert_event(RollAlert(date(2025, 3, 18), "ESH25", "x"))
+
+
+def test_the_new_contract_waits_while_the_old_one_cannot_be_closed() -> None:
+    """REQ-LEAD-FUT-3: two contracts at full size would pass the book's value."""
+    b = book()  # 2 ESH25, 50,000 of a 100,000 book
+    day = date(2025, 2, 3)
+    b.rebalance(day, {"ESM25": 5_020.0}, M, 1.0)
+    assert b.positions == {"ESH25": 2}
+    b.rebalance(day, {"ESH25": 5_000.0, "ESM25": 5_020.0}, M, 1.0)
+    assert b.positions == {"ESM25": 3}
+    # an old contract that comes back does not stop the front from shrinking
+    b.positions["ESH25"] = 1
+    b.rebalance(day, {"ESM25": 5_020.0}, M, 0.3)
+    assert b.positions == {"ESM25": 1, "ESH25": 1}
+    b.rebalance(day, {"ESM25": 5_020.0}, M, -1.0)
+    assert b.positions == {"ESH25": 1}

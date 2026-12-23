@@ -1,6 +1,6 @@
 # Futures (research and paper)
 
-Futures can be tested and held on paper. Nothing here sends an order to a broker. Live futures are an open owner question (LEAD6).
+Futures can be tested and held on paper. Nothing here sends an order to a broker. Live futures are out of scope (LEAD6).
 
 ## A contract
 
@@ -21,13 +21,13 @@ flowchart LR
   R --> RC[Roll costs, own line]
 ```
 
-- The continuous series moves by the return of the contract that was front the session before, so a roll never shows as a jump and no past value is ever changed. A test proves that adding later sessions and later contracts changes no past signal.
+- The continuous series moves by the return of the contract that was front the session before, so a roll never shows as a jump and no past value is ever changed. A day without a price for that contract loses no move: the series takes the return of the contract that is front instead, or waits for the next day with prices. A test proves that adding later sessions and later contracts changes no past signal.
 - Fills, marks and rolls happen on the dated contracts. A signal fills at the next session, never the same one.
 - The result keeps trade costs and roll costs on separate lines.
 
 ## Sizing
 
-A weight is a share of the book held as full contract value, never as margin (`stonks.futures.sizing`). By default the total stays at or below the book's value. A 20% move against every position at once must leave cash above the exchange's margin, or contracts come off the largest position until it does. A contract whose margin is not known is not opened.
+A weight is a share of the book held as full contract value, never as margin (`stonks.futures.sizing`). By default the total stays at or below the book's value. A 20% move against every position at once must leave cash above the exchange's margin, or contracts come off the largest position until it does. A contract whose margin is not known is not opened. While an old contract cannot be closed (no price, or a failed fill), the new one may shrink but not grow, so the two together never pass the book's value.
 
 ## Rolls on paper
 
