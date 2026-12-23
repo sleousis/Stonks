@@ -1075,7 +1075,8 @@ def bench_quick_test(
     n_names: int = 20, *, years: int = 5, repeats: int = 3, keep: Path | None = None
 ) -> dict[str, Any]:
     """A quick test at its full size, 20 names over 5 years
-    (REQ-FLOW-SPEED-3), with the whole-series form and bar by bar."""
+    (REQ-FLOW-SPEED-3), with the whole-series form and with the indicator
+    memo alone."""
     from stonks.strategies.rule_based import RuleStrategy
 
     bars = years * TRADING_DAYS
@@ -1089,7 +1090,7 @@ def bench_quick_test(
         "names": n_names,
         "bars": bars,
         "whole_series_s": fast["rsi_mean_reversion"],
-        "bar_by_bar_s": slow["rsi_mean_reversion"],
+        "memo_s": slow["rsi_mean_reversion"],
     }
 
 

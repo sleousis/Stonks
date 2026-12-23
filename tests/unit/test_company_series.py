@@ -170,7 +170,13 @@ def _name_bars(lake: Any, frame: pd.DataFrame) -> NameBars:
 
 
 class _BarByBar(RuleStrategy):
+    """Every window worked out on its own, without the memo either."""
+
     use_whole_series = False
+
+    def __init__(self, params: Any) -> None:
+        super().__init__(params)
+        self._memo = None
 
 
 def _expected(lake: Any, frame: pd.DataFrame, interval: Interval) -> list[dict[str, Any] | None]:

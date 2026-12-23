@@ -274,7 +274,13 @@ def test_a_rule_without_the_company_reports_never_buys() -> None:
 
 
 class _BarByBar(RuleStrategy):
+    """Every window worked out on its own, without the memo either."""
+
     use_whole_series = False
+
+    def __init__(self, params: Any) -> None:
+        super().__init__(params)
+        self._memo = None
 
 
 def _orders_of(strategy_cls: type[RuleStrategy], spec: dict[str, Any], frames: dict) -> list:
