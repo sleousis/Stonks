@@ -469,6 +469,14 @@ class ConnectionsAppService:
             except AppError as exc:
                 failed.append(BulkFailure(id=cid, reason=str(exc)))
                 continue
+            except Exception as exc:  # the others already synced: say so, never 500
+                _log.error(
+                    "connections.sync_all_failed", connection_id=cid, error_type=type(exc).__name__
+                )
+                failed.append(
+                    BulkFailure(id=cid, reason="Stonks could not sync it, try again in a minute")
+                )
+                continue
             if result.status == "error":
                 failed.append(BulkFailure(id=cid, reason=result.error or "the sync failed"))
             else:

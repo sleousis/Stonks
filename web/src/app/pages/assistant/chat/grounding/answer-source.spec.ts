@@ -67,7 +67,9 @@ describe('answerSource', () => {
 
   it('names a tool by the label on its row', () => {
     const row = tool({ name: 'get_prices', meta: { label: 'Read prices' } as ToolRow['meta'] });
-    expect(answerSource(message(), { c1: row }, zone)).toContain('Stonks data (Read prices), as of');
+    expect(answerSource(message(), { c1: row }, zone)).toContain(
+      'Stonks data (Read prices), as of',
+    );
   });
 
   it('says it once when the answer already carries the not-advice notice', () => {

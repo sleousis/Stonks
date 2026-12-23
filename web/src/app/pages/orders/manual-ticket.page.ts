@@ -1132,8 +1132,9 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
    * side a link filled in is not typed input (REQ-UX-PAGE-12).
    */
   hasUnsavedChanges(): boolean {
-    return [this.quantity, this.limit, this.trigger, this.reason, this.stop, this.target]
-      .some((field) => field().trim() !== '');
+    return [this.quantity, this.limit, this.trigger, this.reason, this.stop, this.target].some(
+      (field) => field().trim() !== '',
+    );
   }
 
   protected onBeforeUnload(event: BeforeUnloadEvent): void {

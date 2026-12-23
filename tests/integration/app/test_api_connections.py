@@ -235,6 +235,29 @@ def test_sync_all_answers_what_worked_and_what_failed(client):
     assert "the broker is down" in failed["reason"]
 
 
+def test_sync_all_answers_for_the_others_when_one_breaks_in_an_unknown_way(client, monkeypatch):
+    """A bug or a held lock in one sync never hides the ones that worked, and
+    its words (which may hold internals) stay out of the answer."""
+    from stonks.app.connections import ConnectionsAppService
+
+    good = _connect(client)["id"]
+    bad = _connect(client, token="other-demo-token-1a2b3c")["id"]
+    real = ConnectionsAppService.sync
+
+    def sync(self, scope, connection_id):
+        if connection_id == bad:
+            raise RuntimeError("no such column: C:/secret/path")
+        return real(self, scope, connection_id)
+
+    monkeypatch.setattr(ConnectionsAppService, "sync", sync)
+    resp = client.post("/api/connections/sync", headers=AUTH)
+    assert resp.status_code == 200, resp.text
+    assert [r["connection_id"] for r in resp.json()["ok"]] == [good]
+    [failed] = resp.json()["failed"]
+    assert failed["id"] == bad and "try again" in failed["reason"]
+    assert "secret" not in resp.text
+
+
 def test_sync_all_with_no_connections_is_empty(client):
     resp = client.post("/api/connections/sync", headers=AUTH)
     assert resp.status_code == 200, resp.text

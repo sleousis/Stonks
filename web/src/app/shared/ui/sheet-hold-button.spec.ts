@@ -178,7 +178,9 @@ describe('HoldButton', () => {
       field.value = 'Go live';
       field.dispatchEvent(new Event('input'));
       fixture.detectChanges();
-      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      field.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      );
       expect(confirmed).toHaveBeenCalledTimes(1);
     });
   });

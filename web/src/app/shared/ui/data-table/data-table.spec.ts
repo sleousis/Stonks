@@ -489,4 +489,3 @@ describe('DataTable with a long list (REQ-UX-PAGE-13)', () => {
     expect(el.querySelectorAll('tbody tr').length).toBe(20);
   });
 });
-

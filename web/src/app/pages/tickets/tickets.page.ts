@@ -814,7 +814,12 @@ export class TicketsPage {
   protected readonly ranges = HISTORY_RANGES;
   /** Every ticket is kept, so the whole history shows until the trader narrows it (REQ-UX-AUDIT-3). */
   /** History's range, kept in the address (`?range=90`, REQ-UX-NAV-12). */
-  protected readonly historyRange = queryState<HistoryRange>('range', 'all', ['all', '30', '90', '365']);
+  protected readonly historyRange = queryState<HistoryRange>('range', 'all', [
+    'all',
+    '30',
+    '90',
+    '365',
+  ]);
   /** The link names a ticket that is not among yours (REQ-UX-NAV-13). */
   protected readonly notFound = computed(() => {
     const id = this.linkedId();
