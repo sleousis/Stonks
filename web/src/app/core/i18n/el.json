@@ -7645,6 +7645,8 @@
   "{n} run": "{n} εκτελέστηκαν",
   "{n} s": "{n} δ",
   "{n} sales are left out: no exchange rate converts them.": "{n} πωλήσεις μένουν εκτός: καμία ισοτιμία δεν τις μετατρέπει.",
+  "1 sale is left out: its cost is unknown. Import the trade that bought it.": "1 πώληση μένει εκτός: το κόστος της είναι άγνωστο. Εισαγάγετε τη συναλλαγή αγοράς της.",
+  "{n} sales are left out: their cost is unknown. Import the trades that bought them.": "{n} πωλήσεις μένουν εκτός: το κόστος τους είναι άγνωστο. Εισαγάγετε τις συναλλαγές αγοράς τους.",
   "{n} saved screen.": "{n} αποθηκευμένο φίλτρο.",
   "{n} saved screens.": "{n} αποθηκευμένα φίλτρα.",
   "{n} second": "{n} δευτερόλεπτο",
