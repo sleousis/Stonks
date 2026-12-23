@@ -41,6 +41,7 @@ Kept to what matches without a guess:
 from __future__ import annotations
 
 from collections.abc import Iterable
+from datetime import timedelta
 from typing import Any
 
 import numpy as np
@@ -149,7 +150,7 @@ def sec_figures(facts: pd.DataFrame, table: str, columns: Iterable[str]) -> pd.D
     if facts.empty or not wanted:
         return _no_figures()
     usable = facts["line_item"].isin(wanted) & facts["unit"].isin(_UNITS)
-    if not usable.any():
+    if not bool(usable.any()):
         return _no_figures()
     latest = as_filed_values(pd.DataFrame(facts.loc[usable]))
     start, end = _days(latest["period_start"]), _days(latest["period_end"])
@@ -167,9 +168,10 @@ def sec_figures(facts: pd.DataFrame, table: str, columns: Iterable[str]) -> pd.D
     found = pd.concat(parts, ignore_index=True)
     if found.empty:
         return _no_figures()
-    paid = found["line_item"].isin(OUTFLOWS)
+    paid = found["line_item"].isin(sorted(OUTFLOWS))
     found["value"] = found["value"].astype(float).where(~paid, -found["value"].astype(float))
-    found["rank"] = found["concept"].map(_concept_rank()).fillna(99)
+    ranks = _concept_rank()
+    found["rank"] = [ranks.get(str(c), 99) for c in found["concept"]]
     found = found.sort_values(by=["rank", "filing_date", "period_start"], kind="stable")
     found = found.drop_duplicates(_CELL, keep="first")
     return pd.DataFrame(found[list(_FIGURE_COLUMNS)]).sort_values(by=_CELL).reset_index(drop=True)
@@ -232,12 +234,12 @@ def _row_periods(rows: pd.DataFrame, keys: pd.DataFrame) -> pd.Series:
     ``frequency``, ``period_end`` of SEC figures) belongs to: the nearest of
     ``rows`` within :data:`PERIOD_REACH_DAYS`, else the last of the SEC's
     own period ends that lie that close together."""
-    reach = pd.Timedelta(days=PERIOD_REACH_DAYS)
+    reach = timedelta(days=PERIOD_REACH_DAYS)
     by = ["ticker", "frequency"]
     left = keys.reset_index().sort_values("period_end", kind="stable")
     row_end = pd.Series(pd.NaT, index=left.index, dtype="datetime64[us]")
     if not rows.empty:
-        right = rows[[*by, "period_end"]].rename(columns={"period_end": "row_end"})
+        right = pd.DataFrame(rows[[*by, "period_end"]]).rename(columns={"period_end": "row_end"})
         right = right.sort_values("row_end", kind="stable")
         matched = pd.merge_asof(
             left,
@@ -255,14 +257,14 @@ def _row_periods(rows: pd.DataFrame, keys: pd.DataFrame) -> pd.Series:
         fresh = alone.groupby(by, sort=False)["period_end"].diff().gt(reach) | ~alone.duplicated(by)
         last = alone.groupby(fresh.cumsum())["period_end"].transform("max")
         left.loc[alone.index, "row_end"] = last
-    return left.set_index("index")["row_end"].reindex(keys.index)
+    return pd.Series(left.set_index("index")["row_end"]).reindex(keys.index)
 
 
 def _place(merged: pd.DataFrame, figures: pd.DataFrame) -> pd.DataFrame:
     """``figures`` that belong in the statement ``merged``, their
     ``period_end`` that of the row they go in, one per cell."""
     use = figures["line_item"].isin(list(merged.columns))
-    use &= ~figures["ticker"].astype(str).isin(foreign_currency(merged))
+    use &= ~figures["ticker"].astype(str).isin(sorted(foreign_currency(merged)))
     found = pd.DataFrame(figures.loc[use]).reset_index(drop=True)
     if found.empty:
         return found
@@ -278,7 +280,7 @@ def _place(merged: pd.DataFrame, figures: pd.DataFrame) -> pd.DataFrame:
             "period_end": _days(merged["period_end"]),
         }
     )
-    keys = found[["ticker", "frequency", "period_end"]].drop_duplicates()
+    keys = pd.DataFrame(found[["ticker", "frequency", "period_end"]]).drop_duplicates()
     keys = keys.assign(row_end=_row_periods(rows, keys))
     found = found.merge(keys, on=["ticker", "frequency", "period_end"], how="left")
     found["off"] = (found["period_end"] - found["row_end"]).abs()
@@ -329,8 +331,9 @@ def overlay_sec_figures(
         )
         filled = wide.reindex(_cells(merged))
         for item in wide.columns:
-            sec = filled[item].to_numpy(dtype=float)
-            values = pd.to_numeric(merged[item], errors="coerce").to_numpy(dtype=float)
+            sec = pd.Series(filled[item]).to_numpy(dtype=float)
+            stored = pd.Series(pd.to_numeric(merged[item], errors="coerce"))
+            values = stored.to_numpy(dtype=float)
             merged[item] = np.where(np.isnan(sec), values, sec)
     if "period_end" in merged.columns and len(merged):
         merged = merged.sort_values(
@@ -348,8 +351,10 @@ def _with_new_periods(merged: pd.DataFrame, placed: pd.DataFrame) -> pd.DataFram
     lacks, filed when its first figure was."""
     known = _cells(merged)
     periods = placed.assign(filing_date=_days(placed["filing_date"]))
-    periods = periods.groupby(["ticker", "period_end", "frequency"], sort=True)["filing_date"].min()
-    new = periods.loc[~periods.index.isin(known)].reset_index()
+    first = pd.Series(
+        periods.groupby(["ticker", "period_end", "frequency"], sort=True)["filing_date"].min()
+    )
+    new = pd.DataFrame(pd.Series(first.loc[~first.index.isin(known)]).reset_index())
     if new.empty:
         return merged
 
@@ -381,9 +386,9 @@ def _sources(
     """Where each non-null value of ``merged`` came from."""
     filings: dict[tuple[Any, str, str], tuple[Any, Any]] = {}
     if not placed.empty:
-        for fig in placed.itertuples(index=False):
-            key = (pd.Timestamp(fig.period_end).date(), str(fig.frequency), str(fig.line_item))
-            filings[key] = (fig.accession_number, fig.filing_date)
+        names = ["period_end", "frequency", "line_item", "accession_number", "filing_date"]
+        for end, freq, item, accession, filed in zip(*(placed[n] for n in names), strict=True):
+            filings[(pd.Timestamp(end).date(), str(freq), str(item))] = (accession, filed)
     figures = [c for c in merged.columns if c not in _NOT_FIGURES]
     sources: list[dict[str, Any]] = []
     for i, row in enumerate(merged.to_dict("records")):

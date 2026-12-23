@@ -158,9 +158,9 @@ const KEPT_LABELS: Record<string, string> = { ...GRADE_LABELS, seen_live: msg('k
                         @for (c of gradeColumns(); track c.label) {
                           <td>
                             @for (g of shares(c, y); track g.grade) {
-                              <span class="grade"
-                                >{{ g.label }} <span class="num">{{ g.share }}</span></span
-                              >
+                              {{ g.label }} <span class="num">{{ g.share }}</span>{{
+                                $last ? '' : ', '
+                              }}
                             } @empty {
                               <span class="muted">{{ 'No value' | t }}</span>
                             }
@@ -255,9 +255,6 @@ const KEPT_LABELS: Record<string, string> = { ...GRADE_LABELS, seen_live: msg('k
       text-align: left;
       color: var(--ink-2);
       font-size: var(--mono-scale);
-    }
-    .grade + .grade {
-      margin-left: var(--space-3);
     }
     .short {
       color: var(--warn);

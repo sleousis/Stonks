@@ -71,11 +71,11 @@ describe('EvidenceSection', () => {
       'Sector labels',
     ]);
     const rows = [...grades.querySelectorAll('tbody tr')].map((r) =>
-      r.textContent!.replace(/\s+/g, ' ').trim(),
+      [...r.children].map((c) => c.textContent!.replace(/\s+/g, ' ').trim()),
     );
     expect(rows).toEqual([
-      '2024 kept at filing 100% No value',
-      '2023 loaded later 90% kept at filing 10% date assumed 100%',
+      ['2024', 'kept at filing 100%', 'No value'],
+      ['2023', 'loaded later 90%, kept at filing 10%', 'date assumed 100%'],
     ]);
     expect(text).toContain('not point in time before');
     expect(text).toContain('In 2023 delisted names have a value less often');
