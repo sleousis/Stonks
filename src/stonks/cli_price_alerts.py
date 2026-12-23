@@ -128,10 +128,18 @@ def create(
         None, "--cooldown-hours", help="every: hours between firings (default 24)"
     ),
     ends: str | None = typer.Option(None, "--ends", help="last day checked, YYYY-MM-DD"),
+    rearm_pct: float | None = typer.Option(
+        None, "--rearm-pct", help="crossings: percent back past the level before it fires again"
+    ),
+    if_no_prices: str = typer.Option(
+        "refuse", "--if-no-prices", help="refuse | save: a ticker with no daily closes yet"
+    ),
     user: str = _USER,
 ) -> None:
     """Create a rule on a ticker or one of the person's watchlists. It fires
-    once and turns itself off unless --trigger every."""
+    once and turns itself off unless --trigger every. A ticker with no daily
+    closes in the lake is refused unless --if-no-prices save (fetch them
+    first with `stonks ingest prices`)."""
     from stonks.app.price_alerts import PriceAlertCreate
 
     context, service = _service()
@@ -148,6 +156,8 @@ def create(
             trigger_mode=trigger,  # type: ignore[arg-type]
             cooldown_hours=cooldown_hours,
             expires_on=ends,  # type: ignore[arg-type]
+            rearm_pct=rearm_pct,
+            if_no_prices=if_no_prices,  # type: ignore[arg-type]
         )
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from None

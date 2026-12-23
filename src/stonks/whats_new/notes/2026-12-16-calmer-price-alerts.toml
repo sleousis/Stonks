@@ -1,0 +1,10 @@
+kind = "better"
+link = "/notifications"
+
+[title]
+en = "Calmer price alerts that know their prices"
+el = "Πιο ήρεμες ειδοποιήσεις τιμής που ξέρουν τις τιμές τους"
+
+[body]
+en = "A price that hovers at your level no longer alerts you again and again. When you make an alert you see the last closing price, and Stonks fetches the prices of a stock it has none for yet."
+el = "Μια τιμή που κινείται γύρω από το όριό σας δεν σας ειδοποιεί πια ξανά και ξανά. Όταν φτιάχνετε μια ειδοποίηση βλέπετε την τελευταία τιμή κλεισίματος, και το Stonks φέρνει τις τιμές μιας μετοχής που δεν έχει ακόμη."

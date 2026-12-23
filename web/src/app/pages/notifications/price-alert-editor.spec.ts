@@ -2,7 +2,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import type { PriceAlertView, WatchlistView } from '../../api/models';
+import type { PriceAlertQuote, PriceAlertView, WatchlistView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { nextRequest, tick } from '../../../testing/http';
@@ -70,6 +70,22 @@ describe('PriceAlertEditor', () => {
     fixture.detectChanges();
   }
   const submit = () => el().querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+  /** Answer the editor's last-close lookup (REQ-NOTIF-PRICE-15). */
+  async function quote(over: Partial<PriceAlertQuote> = {}) {
+    const req = await nextRequest(http, '/api/price-alerts/quote');
+    req.flush({
+      ticker: 'AAA.US',
+      has_prices: true,
+      last_close: 175.5,
+      last_close_on: '2026-09-25',
+      currency: 'USD',
+      known: true,
+      ...over,
+    });
+    await tick();
+    fixture.detectChanges();
+    return req;
+  }
 
   it('says what is missing', async () => {
     submit();
@@ -84,6 +100,10 @@ describe('PriceAlertEditor', () => {
     const saved = vi.fn();
     fixture.componentInstance.saved.subscribe(saved);
     setTickers(fixture, 'pa-ticker', ['AAA.US']);
+    const asked = await quote();
+    expect(asked.request.urlWithParams).toContain('ticker=AAA.US');
+    // The last close, its day and currency next to the level.
+    expect(el().querySelector('.quote')?.textContent).toMatch(/Last close (US)?\$175\.50 on/);
     pick('Fires when the price', 'Falls below');
     type('#pa-level', '180');
     submit();
@@ -101,6 +121,7 @@ describe('PriceAlertEditor', () => {
       trigger_mode: 'once',
       cooldown_hours: null,
       expires_on: null,
+      if_no_prices: 'refuse',
     });
     req.flush(alert({ condition: 'crosses_below', level: 180 }));
     await tick();
@@ -139,8 +160,23 @@ describe('PriceAlertEditor', () => {
     await tick();
   });
 
+  it('warns when the ticker has no prices and fetches them on save', async () => {
+    setTickers(fixture, 'pa-ticker', ['NEW.US']);
+    await quote({ ticker: 'NEW.US', has_prices: false, last_close: null, last_close_on: null });
+    expect(el().querySelector('.quote.warn')?.textContent).toContain(
+      'Stonks has no prices for NEW.US yet',
+    );
+    type('#pa-level', '11');
+    submit();
+    const req = await nextRequest(http, '/api/price-alerts', 'POST');
+    expect(req.request.body).toMatchObject({ ticker: 'NEW.US', if_no_prices: 'fetch' });
+    req.flush(alert({ ticker: 'NEW.US', level: 11, fetch_job_id: 'job_1' }));
+    await tick();
+  });
+
   it('makes an every-time alert with a cooldown and an end date', async () => {
     setTickers(fixture, 'pa-ticker', ['AAA.US']);
+    await quote();
     type('#pa-level', '300');
     pick('How often', 'Every time');
     type('#pa-cooldown', '48');
@@ -156,9 +192,10 @@ describe('PriceAlertEditor', () => {
     await tick();
   });
 
-  it('checks the percent and the days', () => {
+  it('checks the percent and the days', async () => {
     pick('Fires when the price', 'Moves by');
     setTickers(fixture, 'pa-ticker', ['AAA.US']);
+    await quote();
     type('#pa-pct', '0');
     type('#pa-days', '1.5');
     submit();
@@ -170,6 +207,7 @@ describe('PriceAlertEditor', () => {
   it('changes only the thresholds of an alert', async () => {
     fixture.componentRef.setInput('editing', alert({ name: 'Breakout' }));
     fixture.detectChanges();
+    await quote();
     expect(el().querySelector('#pa-ticker-input')).toBeNull();
     expect(el().querySelector('.fixed')?.textContent).toContain('AAA.US');
     expect(el().querySelector('.fixed')?.textContent).toContain('rises above');
