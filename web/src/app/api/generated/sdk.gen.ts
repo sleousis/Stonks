@@ -713,6 +713,47 @@ export const markAssistantConversationSeen = <ThrowOnError extends boolean = fal
 });
 
 /**
+ * Unshare Conversation
+ *
+ * Stop sharing: the chat's link stops working at once.
+ */
+export const unshareAssistantConversation = <ThrowOnError extends boolean = false>(options: Options<UnshareAssistantConversationData, ThrowOnError>): RequestResult<UnshareAssistantConversationResponses, UnshareAssistantConversationErrors, ThrowOnError> => (options.client ?? client).delete<UnshareAssistantConversationResponses, UnshareAssistantConversationErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/assistant/conversations/{conversation_id}/share',
+    ...options
+});
+
+/**
+ * Conversation Share
+ *
+ * This chat's working share link, without its token, or null.
+ */
+export const getAssistantConversationShare = <ThrowOnError extends boolean = false>(options: Options<GetAssistantConversationShareData, ThrowOnError>): RequestResult<GetAssistantConversationShareResponses, GetAssistantConversationShareErrors, ThrowOnError> => (options.client ?? client).get<GetAssistantConversationShareResponses, GetAssistantConversationShareErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/assistant/conversations/{conversation_id}/share',
+    ...options
+});
+
+/**
+ * Share Conversation
+ *
+ * A read-only link to this chat as it is now (CHAT-LIST-9). It opens for
+ * anyone signed in to this Stonks, with account numbers and IBANs masked
+ * and tool data hidden unless ``showToolData``. An earlier link of the chat
+ * stops working. The token is in this answer only. An empty chat gets 409
+ * ``empty_chat``.
+ */
+export const shareAssistantConversation = <ThrowOnError extends boolean = false>(options: Options<ShareAssistantConversationData, ThrowOnError>): RequestResult<ShareAssistantConversationResponses, ShareAssistantConversationErrors, ThrowOnError> => (options.client ?? client).post<ShareAssistantConversationResponses, ShareAssistantConversationErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/assistant/conversations/{conversation_id}/share',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Suggested Order Statuses
  *
  * Each suggested order of the conversation with the status its card
@@ -1125,6 +1166,18 @@ export const getAssistantResearch = <ThrowOnError extends boolean = false>(optio
 export const searchAssistantMessages = <ThrowOnError extends boolean = false>(options: Options<SearchAssistantMessagesData, ThrowOnError>): RequestResult<SearchAssistantMessagesResponses, SearchAssistantMessagesErrors, ThrowOnError> => (options.client ?? client).get<SearchAssistantMessagesResponses, SearchAssistantMessagesErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/assistant/search',
+    ...options
+});
+
+/**
+ * Shared Chat
+ *
+ * A chat someone shared with a link, read only, as it was when they
+ * made the link. A wrong or closed link answers 404.
+ */
+export const getSharedAssistantChat = <ThrowOnError extends boolean = false>(options: Options<GetSharedAssistantChatData, ThrowOnError>): RequestResult<GetSharedAssistantChatResponses, GetSharedAssistantChatErrors, ThrowOnError> => (options.client ?? client).get<GetSharedAssistantChatResponses, GetSharedAssistantChatErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/assistant/shared/{token}',
     ...options
 });
 

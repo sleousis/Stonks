@@ -3812,6 +3812,72 @@ export type ChartView = {
 };
 
 /**
+ * ChatShareCreate
+ *
+ * Make a read-only link to one chat (CHAT-LIST-9).
+ */
+export type ChatShareCreate = {
+    /**
+     * Showtooldata
+     *
+     * Include tool arguments and results, masked. Tool names show either way.
+     */
+    showToolData?: boolean;
+};
+
+/**
+ * ChatShareCreated
+ */
+export type ChatShareCreated = {
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Messages
+     *
+     * Messages the link shows.
+     */
+    messages: number;
+    /**
+     * Path
+     *
+     * The console path that opens the link.
+     */
+    path: string;
+    /**
+     * Showtooldata
+     */
+    showToolData: boolean;
+    /**
+     * Token
+     */
+    token: string;
+};
+
+/**
+ * ChatShareView
+ *
+ * The chat's share link, without its token: the token is shown once.
+ */
+export type ChatShareView = {
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Messages
+     *
+     * Messages the link shows.
+     */
+    messages: number;
+    /**
+     * Showtooldata
+     */
+    showToolData: boolean;
+};
+
+/**
  * ChoiceOption
  */
 export type ChoiceOption = {
@@ -26999,6 +27065,74 @@ export type ShadowPnlSummary = {
 };
 
 /**
+ * SharedChatView
+ *
+ * A shared chat as it was when the link was made, read only.
+ */
+export type SharedChatView = {
+    /**
+     * Messages
+     */
+    messages: Array<SharedMessageView>;
+    /**
+     * Sharedat
+     */
+    sharedAt: string;
+    /**
+     * Showtooldata
+     */
+    showToolData: boolean;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * SharedMessageView
+ */
+export type SharedMessageView = {
+    /**
+     * Content
+     */
+    content: string;
+    /**
+     * Createdat
+     */
+    createdAt: string;
+    /**
+     * Role
+     */
+    role: 'user' | 'assistant' | 'tool';
+    /**
+     * Toolcalls
+     */
+    toolCalls?: Array<SharedToolCallView>;
+    /**
+     * Toolname
+     */
+    toolName?: string | null;
+};
+
+/**
+ * SharedToolCallView
+ */
+export type SharedToolCallView = {
+    /**
+     * Arguments
+     *
+     * Masked arguments, or null when tool data is hidden.
+     */
+    arguments?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
  * ShortCapsSettings
  */
 export type ShortCapsSettings = {
@@ -37318,6 +37452,146 @@ export type MarkAssistantConversationSeenResponses = {
 
 export type MarkAssistantConversationSeenResponse = MarkAssistantConversationSeenResponses[keyof MarkAssistantConversationSeenResponses];
 
+export type UnshareAssistantConversationData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/share';
+};
+
+export type UnshareAssistantConversationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type UnshareAssistantConversationError = UnshareAssistantConversationErrors[keyof UnshareAssistantConversationErrors];
+
+export type UnshareAssistantConversationResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type UnshareAssistantConversationResponse = UnshareAssistantConversationResponses[keyof UnshareAssistantConversationResponses];
+
+export type GetAssistantConversationShareData = {
+    body?: never;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/share';
+};
+
+export type GetAssistantConversationShareErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAssistantConversationShareError = GetAssistantConversationShareErrors[keyof GetAssistantConversationShareErrors];
+
+export type GetAssistantConversationShareResponses = {
+    /**
+     * Response Getassistantconversationshare
+     *
+     * Successful Response
+     */
+    200: ChatShareView | null;
+};
+
+export type GetAssistantConversationShareResponse = GetAssistantConversationShareResponses[keyof GetAssistantConversationShareResponses];
+
+export type ShareAssistantConversationData = {
+    body: ChatShareCreate;
+    path: {
+        /**
+         * Conversation Id
+         */
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/conversations/{conversation_id}/share';
+};
+
+export type ShareAssistantConversationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ShareAssistantConversationError = ShareAssistantConversationErrors[keyof ShareAssistantConversationErrors];
+
+export type ShareAssistantConversationResponses = {
+    /**
+     * Successful Response
+     */
+    201: ChatShareCreated;
+};
+
+export type ShareAssistantConversationResponse = ShareAssistantConversationResponses[keyof ShareAssistantConversationResponses];
+
 export type ListAssistantSuggestedOrderStatusesData = {
     body?: never;
     path: {
@@ -38751,6 +39025,52 @@ export type SearchAssistantMessagesResponses = {
 };
 
 export type SearchAssistantMessagesResponse = SearchAssistantMessagesResponses[keyof SearchAssistantMessagesResponses];
+
+export type GetSharedAssistantChatData = {
+    body?: never;
+    path: {
+        /**
+         * Token
+         */
+        token: string;
+    };
+    query?: never;
+    url: '/api/assistant/shared/{token}';
+};
+
+export type GetSharedAssistantChatErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetSharedAssistantChatError = GetSharedAssistantChatErrors[keyof GetSharedAssistantChatErrors];
+
+export type GetSharedAssistantChatResponses = {
+    /**
+     * Successful Response
+     */
+    200: SharedChatView;
+};
+
+export type GetSharedAssistantChatResponse = GetSharedAssistantChatResponses[keyof GetSharedAssistantChatResponses];
 
 export type ListAssistantSkillsData = {
     body?: never;

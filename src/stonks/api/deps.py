@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
-from fastapi import Depends, HTTPException, Query, Request
+from fastapi import Depends, HTTPException, Query, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -414,6 +414,17 @@ def require_permission(permission: Permission) -> Callable[..., None]:
 def needs(permission: Permission) -> list[Any]:
     """``dependencies=needs(Permission.X)`` on a route decorator."""
     return [Depends(require_permission(permission))]
+
+
+def _shown_once(response: Response) -> None:
+    """The answer holds a one-time secret: no browser and no kept
+    ``Idempotency-Key`` answer may store it (:mod:`stonks.api.idempotency`)."""
+    response.headers["Cache-Control"] = "no-store"
+
+
+#: Added to the dependencies of a route whose answer shows a secret once (a
+#: token, recovery codes, a private link).
+SHOWN_ONCE = Depends(_shown_once)
 
 
 def busy_slot(kind: Literal["import", "export"]) -> Any:

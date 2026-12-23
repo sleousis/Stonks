@@ -18,7 +18,7 @@ refuses it. Event streams are never kept, and neither is an answer with
 runs again once the wait is over.
 
 An answer with ``Cache-Control: no-store`` shows a one-time secret (an invite
-link, a new API token, new recovery codes). It is never written to the store,
+link, a new API token, new recovery codes, a chat's share link). It is never written to the store,
 only that the request ran: a repeat gets 409 ``conflict`` and does not run.
 
 A client that goes away while its write runs (REQ-API-ERR-11): the route

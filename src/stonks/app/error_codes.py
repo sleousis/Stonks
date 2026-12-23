@@ -271,6 +271,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Pick a model that passed, or run the evaluation again."),
     _E("not_deleted", 409, "The item could not be deleted now.",
        "Try again in a moment."),
+    _E("empty_chat", 409, "There is nothing in this chat to share yet.",
+       "Send a message first, then share the chat."),
     _E("read_only", 409, "This item cannot be changed.",
        "Make your own copy and change that."),
     _E("skill_exists", 409, "A skill with this name already exists.",

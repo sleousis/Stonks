@@ -6926,6 +6926,82 @@
         "title": "ChartView",
         "type": "object"
       },
+      "ChatShareCreate": {
+        "additionalProperties": false,
+        "description": "Make a read-only link to one chat (CHAT-LIST-9).",
+        "properties": {
+          "showToolData": {
+            "default": false,
+            "description": "Include tool arguments and results, masked. Tool names show either way.",
+            "title": "Showtooldata",
+            "type": "boolean"
+          }
+        },
+        "title": "ChatShareCreate",
+        "type": "object"
+      },
+      "ChatShareCreated": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "messages": {
+            "description": "Messages the link shows.",
+            "title": "Messages",
+            "type": "integer"
+          },
+          "path": {
+            "description": "The console path that opens the link.",
+            "title": "Path",
+            "type": "string"
+          },
+          "showToolData": {
+            "title": "Showtooldata",
+            "type": "boolean"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "createdAt",
+          "showToolData",
+          "messages",
+          "token",
+          "path"
+        ],
+        "title": "ChatShareCreated",
+        "type": "object"
+      },
+      "ChatShareView": {
+        "description": "The chat's share link, without its token: the token is shown once.",
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "messages": {
+            "description": "Messages the link shows.",
+            "title": "Messages",
+            "type": "integer"
+          },
+          "showToolData": {
+            "title": "Showtooldata",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "createdAt",
+          "showToolData",
+          "messages"
+        ],
+        "title": "ChatShareView",
+        "type": "object"
+      },
       "ChoiceOption": {
         "properties": {
           "label": {
@@ -49272,6 +49348,112 @@
         "title": "ShadowPnlSummary",
         "type": "object"
       },
+      "SharedChatView": {
+        "description": "A shared chat as it was when the link was made, read only.",
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/SharedMessageView"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "sharedAt": {
+            "format": "date-time",
+            "title": "Sharedat",
+            "type": "string"
+          },
+          "showToolData": {
+            "title": "Showtooldata",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "sharedAt",
+          "showToolData",
+          "messages"
+        ],
+        "title": "SharedChatView",
+        "type": "object"
+      },
+      "SharedMessageView": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "assistant",
+              "tool"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "toolCalls": {
+            "items": {
+              "$ref": "#/components/schemas/SharedToolCallView"
+            },
+            "title": "Toolcalls",
+            "type": "array"
+          },
+          "toolName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Toolname"
+          }
+        },
+        "required": [
+          "role",
+          "content",
+          "createdAt"
+        ],
+        "title": "SharedMessageView",
+        "type": "object"
+      },
+      "SharedToolCallView": {
+        "properties": {
+          "arguments": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Masked arguments, or null when tool data is hidden.",
+            "title": "Arguments"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "SharedToolCallView",
+        "type": "object"
+      },
       "ShortCapsSettings": {
         "additionalProperties": false,
         "properties": {
@@ -67518,6 +67700,280 @@
         "x-permission": "data.read"
       }
     },
+    "/api/assistant/conversations/{conversation_id}/share": {
+      "delete": {
+        "description": "Stop sharing: the chat's link stops working at once.",
+        "operationId": "unshareAssistantConversation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Unshare Conversation",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "data.read"
+      },
+      "get": {
+        "description": "This chat's working share link, without its token, or null.",
+        "operationId": "getAssistantConversationShare",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ChatShareView"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Getassistantconversationshare"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Conversation Share",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "data.read"
+      },
+      "post": {
+        "description": "A read-only link to this chat as it is now (CHAT-LIST-9). It opens for\nanyone signed in to this Stonks, with account numbers and IBANs masked\nand tool data hidden unless ``showToolData``. An earlier link of the chat\nstops working. The token is in this answer only. An empty chat gets 409\n``empty_chat``.",
+        "operationId": "shareAssistantConversation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatShareCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatShareCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Share Conversation",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "data.read"
+      }
+    },
     "/api/assistant/conversations/{conversation_id}/suggested-orders": {
       "get": {
         "description": "Each suggested order of the conversation with the status its card\nshows now: the draft's, or once approved its order's (submitted,\nworking, filled, cancelled). An open chat reads it every few seconds,\nso a change made on another device shows within 5 s.",
@@ -70468,6 +70924,97 @@
         "tags": [
           "assistant"
         ]
+      }
+    },
+    "/api/assistant/shared/{token}": {
+      "get": {
+        "description": "A chat someone shared with a link, read only, as it was when they\nmade the link. A wrong or closed link answers 404.",
+        "operationId": "getSharedAssistantChat",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 8,
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedChatView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Shared Chat",
+        "tags": [
+          "assistant"
+        ],
+        "x-permission": "data.read"
       }
     },
     "/api/assistant/skills": {
@@ -128398,6 +128945,14 @@
       "meaning": "The message or file is empty.",
       "refusal": false,
       "status": 422
+    },
+    {
+      "action": "Send a message first, then share the chat.",
+      "code": "empty_chat",
+      "generic": false,
+      "meaning": "There is nothing in this chat to share yet.",
+      "refusal": false,
+      "status": 409
     },
     {
       "action": "Read the detail, fix the request and try again.",

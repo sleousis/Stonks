@@ -2916,6 +2916,25 @@ cli = { limited = "the assistant is an in-app chat, the CLI is already a direct 
 mcp = { limited = "the assistant runs the MCP tools itself, an MCP client is already an assistant" }
 
 [[capability]]
+id = "assistant.chat.share"
+domain = "assistant"
+title = "Share a chat with a read-only link, stop sharing, and read a chat someone shared (CHAT-LIST-9)"
+routes = [
+  "POST /api/assistant/conversations/{conversation_id}/share",
+  "GET /api/assistant/conversations/{conversation_id}/share",
+  "DELETE /api/assistant/conversations/{conversation_id}/share",
+  "GET /api/assistant/shared/{token}",
+]
+console = [
+  "shareAssistantConversation",
+  "getAssistantConversationShare",
+  "unshareAssistantConversation",
+  "getSharedAssistantChat",
+]
+cli = { limited = "a share link is opened in the console, the CLI is already a direct tool" }
+mcp = { limited = "an MCP client is already an assistant, and a link is for people" }
+
+[[capability]]
 id = "assistant.chat.events"
 domain = "assistant"
 title = "The chat event stream (AG-UI over SSE)"

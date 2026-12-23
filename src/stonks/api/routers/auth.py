@@ -26,6 +26,7 @@ from stonks.accounts import Role
 from stonks.accounts.models import UiLanguage
 from stonks.api.cookies import clear_session_cookies, set_session_cookies
 from stonks.api.deps import (
+    SHOWN_ONCE,
     AuthDep,
     PageDep,
     PrincipalDep,
@@ -382,16 +383,6 @@ class UserUpdateRequest(BaseModel):
 
 class PasswordResetRequest(_Secret):
     new_password: str = Field(min_length=1, max_length=1024)
-
-
-def _shown_once(response: Response) -> None:
-    """The answer holds a one-time secret: no browser and no kept
-    ``Idempotency-Key`` answer may store it (:mod:`stonks.api.idempotency`)."""
-    response.headers["Cache-Control"] = "no-store"
-
-
-#: Added to the dependencies of a route whose answer shows a secret once.
-SHOWN_ONCE = Depends(_shown_once)
 
 
 def _token_view(info: ApiTokenInfo) -> TokenView:
