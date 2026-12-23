@@ -22,7 +22,7 @@ import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
 
 from stonks.accounts import AccountsError, AuditLog, NotFound, Scope
@@ -228,6 +228,8 @@ def register_push_subscription(
     auth: str,
     user_agent: str | None = None,
     settings: OutboxSettings | None = None,
+    vapid_key: str | None = None,
+    replaces_endpoint: str | None = None,
 ) -> PushDevice:
     """Store (or refresh) this browser's push subscription for the caller.
 
@@ -235,6 +237,11 @@ def register_push_subscription(
     is updated in place and moves to the caller if someone else registered
     it before (the same browser, signed in as another user). Beyond
     ``max_devices_per_user`` the least recently registered device is retired.
+
+    ``vapid_key`` is the server key the browser subscribed with
+    (REQ-NOTIF-PUSH-13). ``replaces_endpoint`` is the caller's earlier
+    subscription of this browser, made with an older key: it is retired as
+    ``replaced``.
     """
     user_id = _person(state, scope)
     _check_endpoint(endpoint)
@@ -252,9 +259,9 @@ def register_push_subscription(
             sub_id, previous = rows[0]["id"], rows[0]["user_id"]
             state.execute(
                 "UPDATE push_subscriptions SET user_id = ?, p256dh = ?, auth = ?, user_agent = ?,"
-                " created_at = ?, failure_count = 0, revoked_at = NULL, revoked_reason = NULL"
-                " WHERE id = ?",
-                [user_id, p256dh, auth, agent, now, sub_id],
+                " created_at = ?, failure_count = 0, revoked_at = NULL, revoked_reason = NULL,"
+                " vapid_key = ? WHERE id = ?",
+                [user_id, p256dh, auth, agent, now, vapid_key, sub_id],
             )
             if previous != user_id:
                 audit.record(
@@ -268,8 +275,14 @@ def register_push_subscription(
             sub_id = f"psh_{uuid.uuid4().hex[:16]}"
             state.execute(
                 "INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, user_agent,"
-                " created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                [sub_id, user_id, endpoint, p256dh, auth, agent, now],
+                " created_at, vapid_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                [sub_id, user_id, endpoint, p256dh, auth, agent, now, vapid_key],
+            )
+        if replaces_endpoint and replaces_endpoint != endpoint:
+            state.execute(
+                "UPDATE push_subscriptions SET revoked_at = ?, revoked_reason = 'replaced'"
+                " WHERE endpoint = ? AND user_id = ? AND revoked_at IS NULL",
+                [now, replaces_endpoint, user_id],
             )
         active = state.sql(
             "SELECT id FROM push_subscriptions WHERE user_id = ? AND revoked_at IS NULL"
@@ -317,6 +330,42 @@ def register_browser_subscription(
         user_agent=user_agent,
         settings=settings,
     )
+
+
+#: Why the server (not the person) turned a device off: push said the
+#: subscription is gone, or deliveries kept failing (REQ-NOTIF-PUSH-11).
+SERVER_REVOKED = ("gone", "failures")
+
+
+@dataclass(frozen=True)
+class PushStanding:
+    """Where this browser's subscription stands, for the console's visit
+    check: ``live``, ``revoked`` (with why) or ``unknown`` (not on file for
+    the caller). ``resubscribe``: the server turned it off, so the console
+    offers a one-tap re-subscribe."""
+
+    state: Literal["live", "revoked", "unknown"]
+    reason: str | None = None
+
+    @property
+    def resubscribe(self) -> bool:
+        return self.state == "revoked" and self.reason in SERVER_REVOKED
+
+
+def push_subscription_standing(state: SqliteState, scope: Scope, endpoint: str) -> PushStanding:
+    """``POST /api/push/subscriptions/status``. Another person's endpoint
+    reads as unknown."""
+    user_id = _person(state, scope)
+    rows = state.sql(
+        "SELECT revoked_at, revoked_reason FROM push_subscriptions"
+        " WHERE endpoint = ? AND user_id = ?",
+        [endpoint, user_id],
+    )
+    if not rows:
+        return PushStanding("unknown")
+    if rows[0]["revoked_at"] is None:
+        return PushStanding("live")
+    return PushStanding("revoked", rows[0]["revoked_reason"])
 
 
 def remove_push_subscription_by_endpoint(state: SqliteState, scope: Scope, endpoint: str) -> None:

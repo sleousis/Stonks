@@ -148,3 +148,19 @@ def test_a_success_resets_the_failure_count(state, setup, session, users, clock)
         clock.now += timedelta(minutes=5)
     [row] = state.sql("SELECT failure_count, revoked_at FROM push_subscriptions")
     assert row["failure_count"] == 0 and row["revoked_at"] is None
+
+
+def test_a_device_on_an_old_key_is_skipped_until_it_moves(state, setup, session, users):
+    """REQ-NOTIF-PUSH-13: after a key change the push service would refuse the
+    old subscription, so nothing is queued for it (and it is not disabled)."""
+    router, worker, device = setup
+    state.execute("UPDATE push_subscriptions SET vapid_key = 'an-older-key'")
+    _publish(router, users["alice"].id)
+    assert (
+        state.sql("SELECT COUNT(*) FROM notification_deliveries WHERE channel = 'webpush'")[0][0]
+        == 0
+    )
+    # A device from before keys were recorded is still tried.
+    state.execute("UPDATE push_subscriptions SET vapid_key = NULL")
+    _publish(router, users["alice"].id)
+    assert worker.run_once().sent == 1

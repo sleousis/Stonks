@@ -11,6 +11,7 @@ import {
   getNotification,
   getNotificationDigest,
   getNotificationPreferences,
+  getPushSubscriptionStatus,
   getVapidKey,
   listFailedNotifications,
   listNotifications,
@@ -55,6 +56,11 @@ export class NotificationsService {
 
   subscribePush(body: PushSubscriptionRequest) {
     return unwrap(createPushSubscription({ body, headers: SILENT_HEADERS }));
+  }
+
+  /** Where this browser's subscription stands (REQ-NOTIF-PUSH-11). */
+  pushStatus(endpoint: string) {
+    return unwrap(getPushSubscriptionStatus({ body: { endpoint }, headers: SILENT_HEADERS }));
   }
 
   unsubscribePush(endpoint: string) {

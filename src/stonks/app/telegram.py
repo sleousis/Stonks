@@ -22,6 +22,7 @@ from stonks.logging import get_logger
 from stonks.telegram.bot import HostedTelegramBot
 from stonks.telegram.links import LinkStore
 from stonks.telegram.settings import TelegramConfig, bot_configured
+from stonks.telegram.token_state import token_refused
 
 _log = get_logger("stonks.app.telegram")
 
@@ -29,6 +30,11 @@ _log = get_logger("stonks.app.telegram")
 class TelegramLinkView(BaseModel):
     bot_configured: bool = Field(description="The server has a bot token, so it can send.")
     bot_enabled: bool = Field(description="The server answers commands ([telegram].enabled).")
+    bot_refused: bool = Field(
+        default=False,
+        description="Telegram refused the server's bot token, so nothing is sent until an"
+        " admin sets a working one (REQ-NOTIF-TG-14).",
+    )
     bot_username: str | None = None
     linked: bool
     username: str | None = Field(default=None, description="The linked chat's @username.")
@@ -54,9 +60,11 @@ class TelegramService:
         require(principal, Permission.READ)
         with self._ctx.state() as state:
             link = LinkStore(state).for_user(principal.user_id)
+            refused = token_refused(state)
         return TelegramLinkView(
             bot_configured=bot_configured(),
             bot_enabled=self.config.enabled,
+            bot_refused=refused,
             bot_username=self.config.bot_username,
             linked=link is not None,
             username=link.username if link else None,
@@ -75,6 +83,10 @@ class TelegramService:
                 "the Telegram bot is not set up on this server (STONKS_TELEGRAM_BOT_TOKEN)"
             )
         with self._ctx.state() as state:
+            if token_refused(state):
+                raise ConfigurationError(
+                    "Telegram refused this server's bot token. An admin needs to set a working one."
+                )
             code, expires = LinkStore(state).create_code(
                 principal.user_id, minutes=self.config.link_code_minutes, actor=principal.actor
             )

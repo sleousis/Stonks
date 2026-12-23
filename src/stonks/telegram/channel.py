@@ -10,6 +10,9 @@ Mute this strategy for a day. No button trades. Telegram only takes a public
 
 A send that Telegram refuses with 403 (the person blocked the bot or left
 the chat) is ``gone``: the link is removed. 429 and server errors retry.
+A 401 means Telegram refused the bot token itself (REQ-NOTIF-TG-14): the
+token is marked refused, admins get one alert, and the channel has no
+targets until the token changes (:mod:`stonks.telegram.token_state`).
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ from stonks.telegram.api import Button, HttpTelegramApi, TelegramApi, TelegramAp
 from stonks.telegram.buttons import mute_button
 from stonks.telegram.links import LinkStore
 from stonks.telegram.settings import bot_token
+from stonks.telegram.token_state import REFUSED_STATUS, mark_refused, token_refused
 
 _log = get_logger("stonks.telegram.channel")
 
@@ -66,6 +70,8 @@ class TelegramChannel(Channel):
     def __init__(self, api: TelegramApi, *, base_url: str | None = None) -> None:
         self._api = api
         self._base_url = base_url
+        #: The last send came back 401: :meth:`on_failed` marks the token.
+        self._token_refused = False
 
     def __repr__(self) -> str:
         return "TelegramChannel()"
@@ -82,10 +88,14 @@ class TelegramChannel(Channel):
         return cls(HttpTelegramApi(token), base_url=settings.outbox.public_base_url)
 
     def targets(self, state: SqliteState, user_id: str) -> list[str]:
+        if token_refused(state):
+            return []
         link = LinkStore(state).for_user(user_id)
         return [link.chat_id] if link is not None else []
 
     def resolve(self, state: SqliteState, user_id: str, target_id: str) -> Any | None:
+        if token_refused(state):
+            return None
         link = LinkStore(state).for_user(user_id)
         return link.chat_id if link is not None and link.chat_id == target_id else None
 
@@ -94,6 +104,9 @@ class TelegramChannel(Channel):
             self._send(message, target)
         except TelegramApiError as exc:
             error = self.redact(str(exc))
+            if exc.status == REFUSED_STATUS:
+                self._token_refused = True
+                return DeliveryResult.dead(error)
             # 403: blocked or left. A 400 only when the chat is gone; any
             # other bad request (a message too long, ...) keeps the link.
             if exc.status == 403 or (exc.status == 400 and "chat not found" in error.lower()):
@@ -125,6 +138,10 @@ class TelegramChannel(Channel):
         result: DeliveryResult,
         now: datetime,
     ) -> None:
+        if self._token_refused:
+            self._token_refused = False
+            mark_refused(state, now=now)
+            return
         if result.outcome != "gone":
             return
         link = LinkStore(state).for_user(user_id)

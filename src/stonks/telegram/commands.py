@@ -14,6 +14,13 @@ A chat that sends 5 wrong ``/link`` codes in 10 minutes has to wait.
 
 ``/kill`` asks for a typed confirmation (:data:`KILL_PHRASE`). Only the
 next message of that chat, within ``kill_confirm_minutes``, confirms it.
+The pending confirmation lives in memory, so a restart drops it. The phrase
+with nothing pending then fails closed and says to send ``/kill`` again
+(REQ-NOTIF-TG-12).
+
+Linking tells the person that bot chats are not end-to-end encrypted and
+that ``/positions`` and ``/today`` show holdings and P&L there
+(REQ-NOTIF-TG-10).
 
 A person who hides amounts in notifications gets every reply with its money
 amounts masked (REQ-BOOKS-INT-5).
@@ -67,6 +74,14 @@ HELP_UNLINKED = (
     "This chat is not linked to Stonks yet. Make a link code in the web app "
     "(Settings, Telegram) or with `stonks telegram link-code`, then send /link CODE."
 )
+
+#: Said once, when a chat is linked (REQ-NOTIF-TG-10).
+PRIVACY_NOTICE = (
+    "Telegram bot chats are not end-to-end encrypted. /positions and /today show your"
+    " holdings and P&L in this chat."
+)
+#: The phrase arrived with no /kill waiting (expired, or the bot restarted).
+KILL_NOT_PENDING = "No Stop trading request is waiting. Send /kill again."
 
 Clock = Callable[[], datetime]
 
@@ -133,6 +148,8 @@ class CommandHandler:
             link = LinkStore(state).for_chat(chat)
             if pending is not None and link is not None and not text.startswith("/"):
                 return self._confirm_kill(state, link.user_id, text, pending)
+            if link is not None and text == KILL_PHRASE:
+                return KILL_NOT_PENDING
             command, _, arg = text.partition(" ")
             command = command.split("@", 1)[0].lower()
             arg = arg.strip()
@@ -187,7 +204,7 @@ class CommandHandler:
             return str(exc)
         except LinkError as exc:
             return str(exc)
-        return "Linked. This chat now gets your Stonks notifications. Send /help."
+        return f"Linked. This chat now gets your Stonks notifications. {PRIVACY_NOTICE} Send /help."
 
     # ---- commands -------------------------------------------------------------------
 

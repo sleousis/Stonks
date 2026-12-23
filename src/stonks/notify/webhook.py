@@ -8,6 +8,11 @@ The URL is treated as a secret (chat webhooks embed their token in the
 path): it is never logged, never shown in ``repr``, and scrubbed from error
 messages (``requests`` puts the full URL in its exception text).
 
+A person's own webhook (the ``webhook`` channel) gets the documented,
+versioned body of :func:`notification_body` (REQ-NOTIF-MAIL-6,
+``docs/notifications-webhook.md``): ``schema``, ``schema_version`` and the
+domain fields ``category``, ``level``, ``title``, ``body``, ``deep_link``.
+
 With a signing secret (a person's own webhook, REQ-NOTIF-MAIL-5) the body
 is sent as exact bytes with ``X-Stonks-Signature-256: sha256=<hex>``, the
 HMAC-SHA256 of those bytes keyed by the secret, the way GitHub signs its
@@ -35,6 +40,11 @@ _log = get_logger("stonks.notify.webhook")
 #: The header carrying ``sha256=<hex HMAC of the raw body>``.
 SIGNATURE_HEADER = "X-Stonks-Signature-256"
 
+#: The name and version of the body a person's webhook receives. A change
+#: that removes or renames a field takes a new version; adding one does not.
+WEBHOOK_SCHEMA = "stonks.notification"
+WEBHOOK_SCHEMA_VERSION = 1
+
 
 #: Slack reads ``<!channel>``, ``<@user>`` and ``<https://...|label>`` in
 #: ``text`` as a mention or a link. A name a person typed must never be one.
@@ -43,6 +53,29 @@ _CHAT_CONTROL = re.compile(r"<(?=[!@#]|[A-Za-z][A-Za-z0-9+.-]*:)")
 
 def _chat_text(text: str) -> str:
     return _CHAT_CONTROL.sub("‹", text)
+
+
+def notification_body(
+    *, category: str, level: str, title: str, body: str, deep_link: str | None
+) -> dict[str, Any]:
+    """The versioned JSON a person's webhook receives (REQ-NOTIF-MAIL-6).
+
+    ``message`` and ``fields`` repeat ``body``, ``category`` and
+    ``deep_link`` under the names of the first webhooks, so a receiver
+    written for those keeps working. ``text`` is a one-line rendering for
+    chat tools that read only that field."""
+    return {
+        "schema": WEBHOOK_SCHEMA,
+        "schema_version": WEBHOOK_SCHEMA_VERSION,
+        "category": category,
+        "level": level,
+        "title": title,
+        "body": body,
+        "deep_link": deep_link,
+        "message": body,
+        "fields": {"category": category, "deep_link": deep_link},
+        "text": _chat_text(f"[{level.upper()}] {title}: {body}"),
+    }
 
 
 def sign_body(secret: str, body: bytes) -> str:
@@ -102,15 +135,21 @@ class WebhookNotifier(Notifier):
             )
 
     def _send(self, notification: Notification) -> None:
-        body = {
-            "level": notification.level,
-            "title": notification.title,
-            "message": notification.message,
-            "fields": notification.json_fields(),
-            "text": _chat_text(
-                f"[{notification.level.upper()}] {notification.title}: {notification.message}"
-            ),
-        }
+        self.post_body(
+            {
+                "level": notification.level,
+                "title": notification.title,
+                "message": notification.message,
+                "fields": notification.json_fields(),
+                "text": _chat_text(
+                    f"[{notification.level.upper()}] {notification.title}: {notification.message}"
+                ),
+            }
+        )
+
+    def post_body(self, body: dict[str, Any]) -> None:
+        """POST ``body`` as JSON (signed when there is a secret). Raises on
+        an HTTP error or a refused redirect."""
         extra: dict[str, Any] = {} if self._follow_redirects else {"allow_redirects": False}
         headers = {"Content-Type": "application/json"}
         if self._secret:

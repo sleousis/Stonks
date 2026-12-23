@@ -24,10 +24,15 @@ from urllib.parse import urlsplit
 import requests
 
 from stonks.logging import get_logger
-from stonks.notify.base import Notification
 from stonks.notify.events import Message
 from stonks.notify.settings import NotifySettings
-from stonks.notify.webhook import RedirectRefused, WebhookNotifier, WebhookTarget, _Session
+from stonks.notify.webhook import (
+    RedirectRefused,
+    WebhookNotifier,
+    WebhookTarget,
+    _Session,
+    notification_body,
+)
 from stonks.security.netguard import Resolver, UnsafeAddress, pinned_session, resolve_public
 from stonks.store.state import SqliteState
 
@@ -237,13 +242,15 @@ class WebhookChannel(Channel):
             follow_redirects=False,
             secret=secret,
         )
-        fields = {"category": message.category, "deep_link": message.deep_link}
+        body = notification_body(
+            category=message.category,
+            level=message.level,
+            title=message.title,
+            body=message.body,
+            deep_link=message.deep_link,
+        )
         try:
-            notifier._send(
-                Notification(
-                    level=message.level, title=message.title, message=message.body, fields=fields
-                )
-            )
+            notifier.post_body(body)
         except RedirectRefused as exc:
             return DeliveryResult.dead(notifier._redact(str(exc)))
         except requests.HTTPError as exc:
