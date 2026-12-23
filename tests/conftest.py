@@ -166,6 +166,10 @@ def _isolate_environment(request: pytest.FixtureRequest, monkeypatch: pytest.Mon
     # ``stonks serve`` delivers alerts on its own thread by default. API
     # tests keep the deliveries they queued unless they ask for it.
     monkeypatch.setattr("stonks.scheduling.delivery.SERVE_DELIVERY_ENABLED", False)
+    # It also runs live prices by default (REQ-LEAD-LIVE-1). An API test has
+    # no data key, so its app would only tell the admin that prices are end
+    # of day.
+    monkeypatch.setattr("stonks.app.stream_host.SERVE_STREAM_ENABLED", False)
     # The lockbox (REQ-LAB-DATA-12) keeps the last 12 months before today
     # from lab runs; most test windows are recent. It is off unless a test
     # is marked ``lockbox``.

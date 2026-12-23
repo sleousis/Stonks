@@ -164,12 +164,17 @@ def test_a_margin_book_at_the_threshold_is_allowed(state):
     check_day_trading(state, [cash_book(25_000.0)], RULES)
 
 
-def test_cash_accounts_other_countries_and_no_profile_are_not_subject(state):
+def test_cash_accounts_and_no_profile_are_not_subject(state):
     check_day_trading(state, [cash_book()], RULES)
     account(state, kind="cash")
     check_day_trading(state, [cash_book()], RULES)
+
+
+def test_another_country_keeps_the_old_rule_until_the_broker_confirms(state):
+    """REQ-LEAD-INTRA-6: the stricter rule stays until the broker's word."""
     account(state, jurisdiction="eu")
-    check_day_trading(state, [cash_book()], RULES)
+    with pytest.raises(EngineBookError, match="pattern day trader"):
+        check_day_trading(state, [cash_book()], RULES)
 
 
 def test_the_brokers_equity_decides_for_a_broker_book(state):

@@ -61,6 +61,8 @@ The copy is checked per ticker and interval (row count and checksum) before the 
 
 The table `bar_series_writes` (migration 031) says who wrote each series: one row per ticker, interval and source, with the first and last bar that source wrote, its latest ingest run and when. The newest row is the last writer, and the Data page shows it in a series' detail. After a fallback it reads `yahoo`, bars built from shorter ones read `aggregate:1h`, live bars read `stream`, and a write that named no source reads `unknown`. A series written before migration 031 has no row until its next write (`store/bar_writes.py`).
 
+The table `stream_bars` (migration 035) marks each minute that came from a live stream, with how much of the market its volume covers: `full`, `venue` or `none`. A minute with no row is final. When a final bar from the vendor replaces a streamed one, its mark goes away (`store/stream_bars.py`).
+
 A Parquet lake keeps a small index of its series, `bar_series` and `bar_partitions` (first bar, last bar, row count), updated on every write. Whole-store summaries read it instead of listing every file. A store that held bars before migration 027 is indexed once:
 
 ```bash

@@ -35,10 +35,10 @@ import { UnprotectedPanel } from './unprotected-panel';
         'Each portfolio is its own book of cash and holdings. Paper ones trade pretend money.' | t
       "
     />
-    <app-portfolios-panel />
+    <app-portfolios-panel (intradayChanged)="engineBooks.load()" />
     <app-unprotected-panel />
     <app-construction-panel />
-    <app-engine-books-panel />
+    <app-engine-books-panel #engineBooks />
     @if (ctx.current(); as p) {
       <app-change-history [portfolioId]="p.id" />
     }

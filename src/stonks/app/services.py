@@ -31,6 +31,7 @@ from stonks.app.degraded import DegradedService
 from stonks.app.deploys import DeployService
 from stonks.app.drain import DrainController
 from stonks.app.drain_gates import ChatStreams, OrderGate, RequestTracker
+from stonks.app.engine_host import EngineHostService
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.factors import FactorService
 from stonks.app.http_metrics import HttpMetrics
@@ -38,6 +39,7 @@ from stonks.app.indices import IndexService
 from stonks.app.ingest import IngestService
 from stonks.app.insights import InsightsService
 from stonks.app.instrument import InstrumentService
+from stonks.app.intraday_setup import IntradaySetupService
 from stonks.app.jobs import Job, JobRunner, JobStore
 from stonks.app.lab import LabService, lab_objectives
 from stonks.app.lab_verify import LabVerifyService
@@ -373,6 +375,8 @@ class Services:
     #: The stream inside the app (``[streaming] run_in_app``), writing
     #: through the lake-writer lane (REQ-ADV-STREAM-13).
     stream_host: StreamHostService = field(init=False)
+    engine_host: EngineHostService = field(init=False)
+    intraday_setup: IntradaySetupService = field(init=False)
     #: HTTP requests in progress, the order gate and the streaming chat
     #: answers: what the drain waits for or closes.
     requests: RequestTracker = field(default_factory=RequestTracker)
@@ -568,6 +572,9 @@ class Services:
         services.manual_orders.order_gate = services.order_gate
         services.tickets.order_gate = services.order_gate
         services.stream_host = StreamHostService(context, runner)
+        host = services.stream_host
+        services.engine_host = EngineHostService(context, host.feed)
+        services.intraday_setup = IntradaySetupService(context, live_prices=lambda: host.state)
         return services
 
     def start(self, *, need_lake: bool = False) -> None:
@@ -613,8 +620,10 @@ class Services:
             _log.warning("ingest.recover_interrupted_failed", error=str(exc))
 
     def shutdown(self, wait: bool = True) -> None:
+        # the engine ends its run first, while its prices still come. Then
         # the stream writes its finished bars and the backfill its batch in
-        # flight first, both through the lane
+        # flight, both through the lane
+        self.engine_host.stop_hosted()
         self.stream_host.stop_hosted()
         self.backfill.stop_hosted()
         # Jobs that never started stay queued and start after the next

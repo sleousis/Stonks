@@ -657,11 +657,14 @@ timeout_seconds = 10.0
 
 [streaming]
 # Live price streams into 1m bars (roadmap 21.1, docs/design/intraday.md).
-# Off by default. Run with `python -m stonks.streaming run`. The EODHD key
-# comes from EODHD_API_KEY, never from here.
-enabled = false
+# On by default and run by `stonks serve`, which picks the symbols itself:
+# the key holder's open orders, holdings, intraday portfolios, price alerts
+# and watchlists. A key without the live stream gives end-of-day prices.
+# The switch is also an admin setting in the console. The EODHD key comes
+# from EODHD_API_KEY, never from here.
+enabled = true
 source = "eodhd"          # eodhd | ibkr | replay
-tickers = []
+tickers = []              # streamed besides the ones picked by the app
 calendar = "XNYS"         # when a silent stream counts as stale
 bar_mode = "auto"         # auto | trades | quotes
 accept_delayed_quotes = false  # bars from delayed quotes (IBKR paper), kept out of the lake
@@ -673,7 +676,7 @@ backfill_source = "eodhd"
 max_symbols = 50          # subscribe at most this many, refuse and log the rest
 quality = true            # [ingest.quality] checks on streamed bars, rejects to quarantined_bars
 future_tolerance_seconds = 5  # a tick stamped further ahead of the clock is dropped and counted
-run_in_app = false        # run inside `stonks serve`, writing through the lake_write lane
+run_in_app = true         # false: `python -m stonks.streaming run` owns the lake instead
 
 [streaming.record]
 # Save every stream event to Parquet, one folder per UTC day. A full disk
@@ -683,10 +686,12 @@ dir = "data/streams"
 retain_days = 30          # remove day folders older than this (0 keeps all)
 
 [engine]
-# The intraday engine process (roadmap 21.2.5, docs/design/intraday.md).
-# Off by default: the engine_start and engine_stop jobs skip. Run it by hand
-# with `python -m stonks.engine run` or replay a recording with `replay`.
-# Books are listed as [[engine.books]] (id, portfolio_id, strategies,
+# The intraday engine (roadmap 21.2.5, docs/design/intraday.md). On by
+# default, and it only runs on days with an intraday portfolio: people set
+# theirs up in the console, on their own paper portfolios. Inside `stonks
+# serve` it runs on a thread of the app. Without the app, run it with
+# `python -m stonks.engine run`, or replay a recording with `replay`.
+# More books can be listed as [[engine.books]] (id, portfolio_id, strategies,
 # broker = "simulated" | "ibkr", initial_cash, sessions, tickers). A book on
 # a portfolio the daily trading run also trades must name its tickers: the
 # engine owns those and the daily run never trades them (ADV10). A book on a
@@ -695,7 +700,7 @@ retain_days = 30          # remove day folders older than this (0 keeps all)
 # ([production.risk.rules.account_rules] pdt_equity_threshold) is refused when
 # the engine is turned on and when it starts.
 # The switch is also an admin setting in the console (Intraday and options).
-enabled = false
+enabled = true
 halt_feed = true                   # live books read exchange halts from the broker (ADV8)
 interval = "1m"
 calendar = "XNYS"

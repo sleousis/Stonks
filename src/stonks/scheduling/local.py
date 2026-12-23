@@ -79,6 +79,8 @@ from stonks.scheduling.jobs import (
     retention_outcome,
     retrain_body,
     retrain_outcome,
+    stream_final_body,
+    stream_off,
     universes_outcome,
 )
 
@@ -249,6 +251,27 @@ def ingest_borrow_action(ctx: RunContext) -> JobOutcome:
         "tickers_failed": result.tickers_failed,
     }
     return JobOutcome("failed" if result.status == "error" else "succeeded", detail)
+
+
+@register_action("stream_final")
+def stream_final_action(ctx: RunContext) -> JobOutcome:
+    """The vendor's final minutes for the days the stream wrote
+    (REQ-LEAD-LIVE-11), in this process."""
+    from stonks.ingest.wiring import build_ingest_pipeline
+    from stonks.store.lake import DuckDBLake
+    from stonks.streaming.final_bars import finalize
+
+    body = stream_final_body(ctx)
+    if body is None:
+        return stream_off()
+    with DuckDBLake(ctx.settings.lake.path) as lake:
+        lake.migrate()
+        source = build_source(body["source"], ctx.settings.sources)
+        results = finalize(build_ingest_pipeline(ctx.settings, source, lake), lake, ctx.now)
+    ok = sum(r.tickers_ok for r in results)
+    failed = sum(r.tickers_failed for r in results)
+    detail = {"tickers_ok": ok, "tickers_failed": failed}
+    return JobOutcome("failed" if failed and not ok else "succeeded", detail)
 
 
 @register_action("options_chain_snapshot")

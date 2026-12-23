@@ -13,8 +13,8 @@ watchlists, for one condition:
 
 :func:`check` is pure: one rule, one ticker, one new observation. Today the
 observations are the latest daily closes in the lake, checked by the
-``price_alerts`` scheduler job after the prices are ingested. A live quote
-feed can call the same function later with its quotes.
+``price_alerts`` scheduler job after the prices are ingested. While live
+prices are on, :mod:`stonks.price_alerts.live` calls it with them too.
 
 How often a rule fires is its trigger mode (owner decision NOTIF4,
 REQ-NOTIF-PRICE-8): ``once`` (the default for a new rule) turns the rule
@@ -55,7 +55,7 @@ _log = get_logger("stonks.price_alerts")
 Condition = Literal["crosses_above", "crosses_below", "moves_pct"]
 TriggerMode = Literal["once", "every"]
 #: Extra calendar days of history loaded beyond the longest window.
-_HISTORY_PAD_DAYS = 10
+HISTORY_PAD_DAYS = 10
 
 
 @dataclass(frozen=True)
@@ -178,8 +178,9 @@ def _move(history: Sequence[tuple[date, float]], end: int, window_days: int) -> 
 
 def _seen_at(observation: Observation) -> str:
     """When the price was seen (REQ-NOTIF-PRICE-11): a date is a daily close."""
-    if "T" in observation.observed_at:  # a quote, once a live feed calls this
-        return f", at {observation.observed_at}"
+    if "T" in observation.observed_at:
+        at = datetime.fromisoformat(observation.observed_at).astimezone(UTC)
+        return f", live at {at:%H:%M} UTC on {at.date().isoformat()}"
     return f", on the close of {observation.observed_at}"
 
 
@@ -284,9 +285,9 @@ def run_price_alerts(
     rules = load_rules(state, as_of)
     tickers = sorted({t for r in rules for t in r.tickers})
     longest = max((r.window_days or 0 for r in rules), default=0)
-    history = load_history(lake, tickers, as_of, longest + _HISTORY_PAD_DAYS)
+    history = load_history(lake, tickers, as_of, longest + HISTORY_PAD_DAYS)
     splits = LakeCorporateActions(lake).load(tickers)
-    seen = _last_seen(state)
+    seen = last_seen(state)
     checked = fired = published = no_price = cooled = 0
     firings: list[Firing] = []
     for rule in rules:
@@ -298,30 +299,25 @@ def run_price_alerts(
             day, price = bars[-1]
             observation = Observation(ticker=ticker, observed_at=day.isoformat(), price=price)
             last = seen.get((rule.id, ticker))
-            if last is not None and last[1] >= observation.observed_at:
+            if last is not None and _seen_close(last[1], observation.observed_at):
                 continue  # nothing new since the last check
             checked += 1
             # Earlier closes in today's share terms, so a split is no move.
-            factor = _split_factors(splits.for_ticker(ticker), day)
+            factor = split_factors(splits.for_ticker(ticker), day)
             bars = [(d, c / factor(d)) for d, c in bars]
             if last is not None:
                 previous: float | None = last[0] / factor(date.fromisoformat(last[1][:10]))
             else:
                 previous = bars[-2][1] if len(bars) > 1 else None
             firing = check(rule, observation, previous_price=previous, history=bars)
-            with state.transaction():
-                if firing is not None and _cooling(state, rule, ticker, now):
-                    cooled += 1
-                    firing = None
-                event_id = _record(state, firing, now) if firing is not None else None
-                if firing is not None and event_id is not None:
-                    fired += 1
-                    firings.append(firing)
-                    if rule.trigger == "once":
-                        _switch_off(state, rule.id, now)
-                    if _publish(publish, firing, event_id):
-                        published += 1
-                _remember(state, rule.id, observation)
+            if firing is not None and _fired_live(state, rule, ticker, day):
+                firing = None  # a live price told the owner already that day
+            out = settle_observation(state, rule, observation, firing, publish, now)
+            cooled += out.cooled
+            published += out.published
+            if out.fired and firing is not None:
+                fired += 1
+                firings.append(firing)
     summary = RunSummary(
         rules=len(rules),
         checked=checked,
@@ -336,7 +332,60 @@ def run_price_alerts(
     return summary
 
 
-def _split_factors(events: Sequence[object], upto: date) -> Callable[[date], float]:
+@dataclass(frozen=True)
+class Settlement:
+    """What one checked observation did."""
+
+    fired: bool = False
+    published: bool = False
+    #: The rule fired inside its cooldown, so nothing went out.
+    cooled: bool = False
+
+
+def settle_observation(
+    state: SqliteState,
+    rule: AlertRule,
+    observation: Observation,
+    firing: Firing | None,
+    publish: Publish,
+    now: datetime,
+) -> Settlement:
+    """Record a check: the firing once, the ``once`` rule turned off, the
+    notification sent, and the price the rule saw."""
+    ticker = observation.ticker
+    cooled = fired = published = False
+    with state.transaction():
+        if firing is not None and _cooling(state, rule, ticker, now):
+            cooled = True
+            firing = None
+        event_id = _record(state, firing, now) if firing is not None else None
+        if firing is not None and event_id is not None:
+            fired = True
+            if rule.trigger == "once":
+                _switch_off(state, rule.id, now)
+            published = _publish(publish, firing, event_id)
+        _remember(state, rule.id, observation)
+    return Settlement(fired, published, cooled)
+
+
+def _seen_close(last: str, close_day: str) -> bool:
+    """Whether a rule that last looked at ``last`` has seen the close of
+    ``close_day``. A live price of that day came before its close."""
+    if "T" in last:
+        return last[:10] > close_day
+    return last >= close_day
+
+
+def _fired_live(state: SqliteState, rule: AlertRule, ticker: str, day: date) -> bool:
+    """Whether a live price of ``day`` fired ``rule`` for ``ticker``."""
+    rows = state.sql(
+        "SELECT 1 FROM price_alert_events WHERE rule_id = ? AND ticker = ? AND observed_at LIKE ?",
+        [rule.id, ticker, f"{day.isoformat()}T%"],
+    )
+    return bool(rows)
+
+
+def split_factors(events: Sequence[object], upto: date) -> Callable[[date], float]:
     """``factor(day)``: the product of split ratios with an ex-date after
     ``day`` and on or before ``upto`` (a raw close on ``day`` divided by it
     is in ``upto``'s share terms)."""
@@ -352,7 +401,7 @@ def _split_factors(events: Sequence[object], upto: date) -> Callable[[date], flo
     return factor
 
 
-def _last_seen(state: SqliteState) -> Mapping[tuple[str, str], tuple[float, str]]:
+def last_seen(state: SqliteState) -> Mapping[tuple[str, str], tuple[float, str]]:
     rows = state.sql("SELECT rule_id, ticker, last_price, last_observed_at FROM price_alert_state")
     return {
         (r["rule_id"], r["ticker"]): (float(r["last_price"]), r["last_observed_at"]) for r in rows

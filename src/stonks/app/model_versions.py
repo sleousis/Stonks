@@ -332,7 +332,7 @@ class ModelVersionService:
         from stonks.engine.settings import control_dir_for
 
         settings = self._ctx.settings
-        if not any(strategy_id in b.strategies for b in settings.engine.books):
+        if not any(strategy_id in b.strategy_ids for b in settings.engine.books):
             return
         control = EngineControl(control_dir_for(settings.engine, settings.state.path))
         if control.running():

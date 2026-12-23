@@ -21,15 +21,16 @@ the lake, the window and the tickers.
 from __future__ import annotations
 
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any, Protocol, Self
+from typing import Any, Protocol, Self, cast
 
 import pandas as pd
 
 from stonks.core.clock import FakeClock
 from stonks.core.interval import Interval
-from stonks.core.stream import StreamBar, StreamEvent
+from stonks.core.stream import StreamBar, StreamEvent, VolumeCoverage
+from stonks.features.usual_volume import stream_coverage
 from stonks.logging import get_logger
 from stonks.streaming.base import StreamConfigError, StreamContext, StreamingSource
 from stonks.streaming.registry import register_stream_source
@@ -126,17 +127,21 @@ class LakeBarSource(StreamingSource):
         out: list[StreamBar] = []
         for ticker in tickers:
             frame = self.reader.get_bars(ticker, self.interval, _naive(lo), upper)
-            out.extend(self._bars(ticker, frame))
+            covers = stream_coverage(self.reader, ticker, self.interval, _naive(lo), upper)
+            out.extend(self._bars(ticker, frame, covers))
         out.sort(key=lambda b: (b.timestamp, b.ticker))
         return out
 
-    def _bars(self, ticker: str, frame: pd.DataFrame) -> Iterator[StreamBar]:
+    def _bars(
+        self, ticker: str, frame: pd.DataFrame, covers: Mapping[datetime, str]
+    ) -> Iterator[StreamBar]:
         for row in frame.to_dict("records"):
             volume = row["volume"]
             try:
+                start = _stamp(row["timestamp"])
                 bar = StreamBar(
                     ticker=ticker,
-                    timestamp=_stamp(row["timestamp"]),
+                    timestamp=start,
                     interval=self.interval,
                     open=float(row["open"]),
                     high=float(row["high"]),
@@ -144,6 +149,8 @@ class LakeBarSource(StreamingSource):
                     close=float(row["close"]),
                     volume=0 if pd.isna(volume) else round(float(volume)),
                     source="lake",
+                    # a stored bar is final unless the stream wrote it last
+                    coverage=cast("VolumeCoverage", covers.get(_naive(start), "full")),
                 )
             except (TypeError, ValueError) as exc:
                 self.skipped_rows += 1

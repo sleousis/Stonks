@@ -86,7 +86,8 @@ class JobConfig(BaseModel):
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
     #: ``pnl_agreement``, ``ingest_funds``, ``slo_report``,
-    #: ``notification_digest``, ``sample_check``, ``record_timestamps``).
+    #: ``notification_digest``, ``sample_check``, ``record_timestamps``,
+    #: ``stream_final``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -169,6 +170,8 @@ def default_jobs() -> list[JobConfig]:
     ``ingest_funds`` (Saturday 04:30 UTC) refreshes the holdings list of
     every fund held in any portfolio, so look-through never rests on an old
     list. It skips on the free EODHD plan, which has no lists.
+    ``stream_final`` (04:15 UTC) fetches the vendor's final minutes for the
+    days the live stream wrote and skips while live prices are off.
     ``slo_report`` (08:30 UTC) warns the admins of a spent error budget and
     sends the service level results once a week.
     ``controls_review`` (Monday 08:00 UTC) reminds the admins of the
@@ -562,6 +565,16 @@ def default_jobs() -> list[JobConfig]:
             action="ingest_funds",
             trigger=DailyTriggerConfig(at=time(4, 30), weekdays=[5]),
             params={"source": "eodhd"},
+            retries=3,
+        ),
+        # REQ-LEAD-LIVE-11: the vendor's minutes are final 2 to 3 hours
+        # after the US after-hours session, which ends at 01:00 UTC at the
+        # latest. A streamed bar saw a part of the market only.
+        JobConfig(
+            name="stream_final",
+            action="stream_final",
+            trigger=DailyTriggerConfig(at=time(4, 15)),
+            catch_up="latest",
             retries=3,
         ),
         # REQ-QUAL-OBS-8: the service levels, once a week, and a warning the

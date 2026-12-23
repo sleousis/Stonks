@@ -7,6 +7,7 @@ runs them as the same job as the rest (``POST /api/ingest/runs``), so
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from stonks.app.errors import ValidationError
@@ -140,6 +141,16 @@ def _statement_audit(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) 
     return _lake_run(lake, "statement_audit", len(request.tickers), 0)
 
 
+def _stream_final(ctx: AppContext, request: IngestRequest, lake: DuckDBLake) -> IngestRunResult:
+    """The vendor's final minutes for the days the stream wrote
+    (REQ-LEAD-LIVE-11), one closing row that adds up the runs it made."""
+    from stonks.streaming.final_bars import finalize
+
+    results = finalize(_source_pipeline(ctx, request, lake), lake, datetime.now(UTC))
+    ok = sum(r.tickers_ok for r in results)
+    return _lake_run(lake, "stream_final", ok, sum(r.tickers_failed for r in results))
+
+
 RUNS: dict[str, Callable[[AppContext, IngestRequest, DuckDBLake], IngestRunResult]] = {
     "macro": _macro,
     "tvl": _tvl,
@@ -151,6 +162,7 @@ RUNS: dict[str, Callable[[AppContext, IngestRequest, DuckDBLake], IngestRunResul
     "aggregate": _aggregate,
     "all_intervals": _all_intervals,
     "statement_audit": _statement_audit,
+    "stream_final": _stream_final,
 }
 
 #: The list each kind cannot do without.
@@ -167,7 +179,7 @@ NEEDS: dict[str, str] = {
 }
 
 #: Kinds that fetch from ``request.source``. The rest read EDGAR or the lake.
-USES_SOURCE = frozenset({"macro", "tvl", "fx", "all_intervals"})
+USES_SOURCE = frozenset({"macro", "tvl", "fx", "all_intervals", "stream_final"})
 
 
 def check(request: IngestRequest) -> None:

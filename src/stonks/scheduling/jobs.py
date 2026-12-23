@@ -256,6 +256,20 @@ def no_fund_lists() -> JobOutcome:
     return JobOutcome("skipped", {"reason": "plan_has_no_fund_lists"})
 
 
+def stream_final_body(ctx: RunContext) -> dict[str, Any] | None:
+    """The ``stream_final`` job's ingest request (REQ-LEAD-LIVE-11): the
+    vendor's final minutes for every day the stream wrote. ``None`` while
+    live prices are off."""
+    cfg = ctx.settings.streaming
+    if not cfg.enabled:
+        return None
+    return {"kind": "stream_final", "source": str(ctx.params.get("source") or cfg.backfill_source)}
+
+
+def stream_off() -> JobOutcome:
+    return JobOutcome("skipped", {"reason": "stream_off"})
+
+
 def options_snapshot_body(ctx: RunContext) -> dict[str, Any]:
     """The ``options_chain_snapshot`` job's ingest request: the session's
     chains (forward only, ADV2) of ``params.tickers``, or of every held and
@@ -352,10 +366,11 @@ def closed_day_outcome(
 
 
 def engine_launcher() -> Any:
-    """The launcher ``engine_start`` uses (tests swap it for a fake)."""
-    from stonks.engine.control import SubprocessLauncher
+    """The launcher ``engine_start`` uses: the app's own while it runs, else
+    a process (tests swap it for a fake)."""
+    from stonks.engine.control import current_launcher
 
-    return SubprocessLauncher()
+    return current_launcher()
 
 
 def _engine_control(ctx: RunContext) -> Any:
@@ -420,11 +435,10 @@ def _engine_config_problem(ctx: RunContext) -> str | None:
 
 
 def engine_start_job(ctx: RunContext) -> JobOutcome:
-    """Start the engine process for the fire's session, before the open.
-    Skips while ``[engine]`` is off or has no books, on a closed day, and
-    when an engine already runs. The engine talks to no API, so every
-    backend starts it the same way (a detached ``python -m stonks.engine
-    run``)."""
+    """Start the engine for the fire's session, before the open. Skips while
+    ``[engine]`` or live prices are off, without books, on a closed day, and
+    when an engine already runs. Inside ``stonks serve`` it runs on a thread
+    of the app, else as a detached ``python -m stonks.engine run``."""
     from stonks.engine.process import session_window
 
     cfg = ctx.settings.engine
@@ -433,6 +447,8 @@ def engine_start_job(ctx: RunContext) -> JobOutcome:
         return JobOutcome("skipped", {"reason": "engine_off"})
     if not cfg.books:
         return JobOutcome("skipped", {"reason": "no_books"})
+    if not ctx.settings.streaming.enabled:
+        return JobOutcome("skipped", {"reason": "live_prices_off"})
     if session_window(cfg.calendar, session) is None:
         return JobOutcome("skipped", {"reason": "market_closed", "as_of": session.isoformat()})
     control = _engine_control(ctx)

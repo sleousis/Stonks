@@ -6,8 +6,8 @@ is written to the engine history and the audit log with the person, and
 handed to the engine process through its control folder, so the process's
 own ``start`` and ``stop`` rows name the person too.
 
-A start goes the same way as the scheduler's ``engine_start``: one
-detached ``python -m stonks.engine run`` (:mod:`stonks.engine.control`).
+A start goes the same way as the scheduler's ``engine_start``: on a thread
+of the app (:mod:`stonks.app.engine_host`).
 It is refused while the engine is off, has no books, already runs, on a
 day the market is closed, and after the crash limit (REQ-ADV-PROC-9). A
 stop asks the running process to stop and returns at once. The console
@@ -131,9 +131,17 @@ class EngineControlService:
 
         cfg = self._ctx.settings.engine
         if not cfg.enabled:
-            raise ConflictError("the engine is off: an admin turns it on in Settings first")
+            raise ConflictError(
+                "intraday trading is off: an admin turns it on in System settings first"
+            )
         if not cfg.books:
-            raise ConflictError("the engine has no books: add [[engine.books]] first")
+            raise ConflictError(
+                "no portfolio trades during the day yet: set one up on a paper portfolio's page"
+            )
+        if not self._ctx.settings.streaming.enabled:
+            raise ConflictError(
+                "live prices are off: an admin turns them on in System settings first"
+            )
         control = self._control()
         if control.running():
             raise ConflictError("the engine already runs")

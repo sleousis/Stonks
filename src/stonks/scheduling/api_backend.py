@@ -52,6 +52,8 @@ from stonks.scheduling.jobs import (
     retention_outcome,
     retrain_body,
     retrain_outcome,
+    stream_final_body,
+    stream_off,
     universes_outcome,
 )
 
@@ -315,6 +317,22 @@ def api_ingest_funds(ctx: RunContext) -> JobOutcome:
     body = fund_lists_body(ctx)
     if body is None:
         return no_fund_lists()
+    job_id, status, error, result = _run_job(
+        _executor(ctx),
+        "/api/ingest/runs",
+        _with_reason(ctx, body),
+        "/api/ingest/jobs/{job_id}/result",
+    )
+    return ingest_job_outcome(status, error, result, job_id)
+
+
+@API_ACTIONS.register("stream_final")
+def api_stream_final(ctx: RunContext) -> JobOutcome:
+    """The vendor's final minutes for the days the stream wrote, through
+    the API (a lake writer, REQ-LEAD-LIVE-11)."""
+    body = stream_final_body(ctx)
+    if body is None:
+        return stream_off()
     job_id, status, error, result = _run_job(
         _executor(ctx),
         "/api/ingest/runs",

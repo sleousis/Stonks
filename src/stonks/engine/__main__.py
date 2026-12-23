@@ -95,7 +95,7 @@ def _serve(
     from stonks.engine.book_checks import EngineBookError
     from stonks.engine.control import EngineAlreadyRunningError
     from stonks.engine.crash_guard import EngineCrashLoopError
-    from stonks.engine.process import build_engine, session_window
+    from stonks.engine.process import build_engine, engine_universe, session_window
     from stonks.engine.replay_state import ReplayStateError
     from stonks.execution.order_state import ReconciliationPendingError
     from stonks.store.lake import DuckDBLake
@@ -151,7 +151,7 @@ def _serve(
                 runner = build_runner(
                     settings, lake=lake, state=state, clock=SYSTEM_CLOCK, source_id=cfg.source
                 )
-                runner.tickers = list(cfg.universe or settings.streaming.tickers)
+                runner.tickers = engine_universe(settings)
                 process = build_engine(
                     settings,
                     lake=lake,

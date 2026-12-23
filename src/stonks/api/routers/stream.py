@@ -49,9 +49,11 @@ def get_stream_status(services: ServicesDep, principal: PrincipalDep) -> StreamS
     sees states and counts. Only an admin sees the subscribed ``tickers``,
     which can reveal other people's holdings."""
     host = services.stream_host
-    return StreamService(services.context, hosted=lambda: (host.health(), host.running())).status(
-        principal
-    )
+    return StreamService(
+        services.context,
+        hosted=lambda: (host.health(), host.running()),
+        live_prices=lambda: host.state,
+    ).status(principal)
 
 
 BookId = Annotated[str, Path(max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")]

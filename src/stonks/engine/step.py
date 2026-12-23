@@ -105,6 +105,8 @@ class StepDecision:
     #: Tickers closed in full by the flatten window.
     flattened: list[str] = field(default_factory=list)
     result: PipelineResult | None = None
+    #: What the book held when it decided.
+    portfolio: Portfolio | None = None
 
 
 class DecisionStep:
@@ -326,7 +328,8 @@ class DecisionStep:
         flattened: list[str] = []
         if book.sessions is not None:
             orders, dropped, flattened = self._gate(book, book.sessions, orders, portfolio, at)
-        return StepDecision(book.id, at, as_of, orders, dropped, flattened, result)
+        held = Portfolio(cash=portfolio.cash, positions=dict(portfolio.positions))
+        return StepDecision(book.id, at, as_of, orders, dropped, flattened, result, held)
 
     def _gate(
         self,

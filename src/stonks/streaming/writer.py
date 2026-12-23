@@ -31,7 +31,7 @@ other processes can read while it writes.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -42,6 +42,7 @@ from stonks.core.stream import StreamBar
 from stonks.logging import get_logger
 from stonks.store.bar_writes import STREAM_SOURCE, write_tag
 from stonks.store.bars import BAR_COLUMNS
+from stonks.store.stream_bars import COVERAGE_COLUMN
 
 if TYPE_CHECKING:
     from stonks.streaming.quality import QualitySplit, StreamQualityGate
@@ -165,8 +166,9 @@ class BarWriter:
         gate.commit(split)
 
 
-def bars_frame(bars: Iterable[StreamBar], interval: Interval) -> pd.DataFrame:
-    """``bars`` as a frame with :data:`~stonks.store.bars.BAR_COLUMNS`."""
+def bars_frame(bars: Sequence[StreamBar], interval: Interval) -> pd.DataFrame:
+    """``bars`` as a frame with :data:`~stonks.store.bars.BAR_COLUMNS` and
+    what each volume covers (``stream_bars.coverage``)."""
     rows = [
         (
             b.ticker,
@@ -184,4 +186,5 @@ def bars_frame(bars: Iterable[StreamBar], interval: Interval) -> pd.DataFrame:
     frame = pd.DataFrame(rows, columns=list(BAR_COLUMNS))
     frame["timestamp"] = pd.to_datetime(frame["timestamp"])
     frame["volume"] = frame["volume"].astype("int64")
+    frame[COVERAGE_COLUMN] = [b.coverage for b in bars]
     return frame

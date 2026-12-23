@@ -16,7 +16,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { formatDateTime, formatMoney, splitMoney } from '../../core/format/format';
-import { t } from '../../core/i18n/translate';
+import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -25,10 +25,14 @@ import {
   type AccountType,
   CLIENT_CLASS_OPTIONS,
   type ClientClass,
+  DAY_TRADING_RULE_HINTS,
+  DAY_TRADING_RULE_OPTIONS,
+  type DayTradingRule,
   JURISDICTION_OPTIONS,
   type Jurisdiction,
   MARGIN_RISKS,
   accountRuleWords,
+  dayTradingText,
   profileNotes,
   safeguardWords,
 } from '../../shared/live-rules';
@@ -91,14 +95,27 @@ export function switchesToMargin(
   return draft.account_type === 'margin' && current?.account_type !== 'margin';
 }
 
-/** The profile a save sends: the three choices, the rest kept as stored. */
+/** The choices of the profile form. The day trading rule is a margin account's. */
+export interface ProfileDraft {
+  jurisdiction: Jurisdiction;
+  account_type: AccountType;
+  client_class: ClientClass;
+  day_trading_rule?: DayTradingRule | null;
+  day_trading_confirmed_on?: string | null;
+}
+
+/** The profile a save sends: the choices, the rest kept as stored. */
 export function profileBody(
   current: AccountProfileView | null,
-  draft: { jurisdiction: Jurisdiction; account_type: AccountType; client_class: ClientClass },
+  draft: ProfileDraft,
   baseCurrency: string,
   acknowledged = false,
 ): AccountProfileBody {
+  // Only a margin account has a day trading rule, and only the broker's word sets one.
+  const rule = draft.account_type === 'margin' ? (draft.day_trading_rule ?? null) : null;
   return {
+    day_trading_rule: rule,
+    day_trading_confirmed_on: rule ? (draft.day_trading_confirmed_on ?? null) : null,
     acknowledge_margin_risks: draft.account_type === 'margin' && acknowledged,
     jurisdiction: draft.jurisdiction,
     account_type: draft.account_type,
@@ -325,20 +342,46 @@ export class LiveSettings {
   protected readonly clientClass = linkedSignal<ClientClass>(
     () => this.stored()?.client_class ?? 'retail',
   );
+  protected readonly dayTradingRules = DAY_TRADING_RULE_OPTIONS;
+  /** The rule the broker says it applies ('' while not confirmed). */
+  protected readonly dayTradingRule = linkedSignal<DayTradingRule | ''>(
+    () => this.stored()?.day_trading_rule ?? '',
+  );
+  protected readonly dayTradingHint = computed(() => DAY_TRADING_RULE_HINTS[this.dayTradingRule()]);
+  /** The server's day (UTC), the latest one it takes. */
+  protected readonly today = new Date().toISOString().slice(0, 10);
+  protected readonly dayTradingConfirmedOn = linkedSignal<string>(
+    () => this.stored()?.day_trading_confirmed_on ?? this.today,
+  );
+  /** What is wrong with the confirmation day, in plain words. */
+  protected readonly confirmedOnError = computed(() => {
+    if (this.accountType() !== 'margin' || !this.dayTradingRule()) return null;
+    const day = this.dayTradingConfirmedOn();
+    if (!day) return msg('Give the day your broker told you.');
+    return day > this.today ? msg('That day is in the future.') : null;
+  });
   protected readonly savingProfile = signal(false);
   protected readonly marginRisks = MARGIN_RISKS;
   /** The risks of margin, ticked by the owner before a switch to margin. */
   protected readonly acknowledged = signal(false);
   protected readonly toMargin = computed(() => switchesToMargin(this.stored(), this.draft()));
   protected readonly canSaveProfile = computed(
-    () => this.profileChanged() && (!this.toMargin() || this.acknowledged()),
+    () =>
+      this.profileChanged() &&
+      (!this.toMargin() || this.acknowledged()) &&
+      this.confirmedOnError() === null,
   );
 
-  private readonly draft = computed(() => ({
-    jurisdiction: this.jurisdiction(),
-    account_type: this.accountType(),
-    client_class: this.clientClass(),
-  }));
+  private readonly draft = computed(() => {
+    const rule = this.accountType() === 'margin' ? this.dayTradingRule() || null : null;
+    return {
+      jurisdiction: this.jurisdiction(),
+      account_type: this.accountType(),
+      client_class: this.clientClass(),
+      day_trading_rule: rule,
+      day_trading_confirmed_on: rule ? this.dayTradingConfirmedOn() : null,
+    };
+  });
   protected readonly notes = computed(() => profileNotes(this.draft()));
   protected readonly profileChanged = computed(() => {
     const s = this.stored();
@@ -347,7 +390,9 @@ export class LiveSettings {
       !s ||
       s.jurisdiction !== d.jurisdiction ||
       s.account_type !== d.account_type ||
-      s.client_class !== d.client_class
+      s.client_class !== d.client_class ||
+      (s.day_trading_rule ?? null) !== d.day_trading_rule ||
+      (s.day_trading_confirmed_on ?? null) !== d.day_trading_confirmed_on
     );
   });
 
@@ -374,6 +419,9 @@ export class LiveSettings {
           { label: t('Portfolio'), value: p.name },
           { label: t('Now'), value: current ? this.profileText(current) : t('Not set') },
           { label: t('New'), value: this.profileText(body) },
+          ...(body.account_type === 'margin'
+            ? [{ label: t('Day trading rule'), value: dayTradingText(body) }]
+            : []),
         ],
       },
     });

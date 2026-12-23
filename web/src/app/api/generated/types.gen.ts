@@ -97,6 +97,14 @@ export type AccountProfileBody = {
      */
     client_class?: 'retail' | 'professional';
     /**
+     * Day Trading Confirmed On
+     */
+    day_trading_confirmed_on?: string | null;
+    /**
+     * Day Trading Rule
+     */
+    day_trading_rule?: 'pattern_day_trader' | 'intraday_margin' | 'none' | null;
+    /**
      * Fx Policy
      */
     fx_policy?: 'refuse' | 'convert';
@@ -130,6 +138,14 @@ export type AccountProfileView = {
      * Client Class
      */
     client_class?: 'retail' | 'professional';
+    /**
+     * Day Trading Confirmed On
+     */
+    day_trading_confirmed_on?: string | null;
+    /**
+     * Day Trading Rule
+     */
+    day_trading_rule?: 'pattern_day_trader' | 'intraday_margin' | 'none' | null;
     /**
      * Fx Policy
      */
@@ -10987,7 +11003,7 @@ export type IngestStart = {
     /**
      * Kind
      */
-    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options' | 'funds' | 'macro' | 'tvl' | 'fx' | 'filings' | 'insiders' | 'holdings' | 'facts' | 'aggregate' | 'all_intervals' | 'statement_audit';
+    kind: 'prices' | 'intraday' | 'fundamentals' | 'metadata' | 'borrow' | 'options' | 'funds' | 'macro' | 'tvl' | 'fx' | 'filings' | 'insiders' | 'holdings' | 'facts' | 'aggregate' | 'all_intervals' | 'statement_audit' | 'stream_final';
     /**
      * Markets
      */
@@ -11417,6 +11433,58 @@ export type IntervalInfo = {
 };
 
 /**
+ * IntradayCheckView
+ */
+export type IntradayCheckView = {
+    /**
+     * Name
+     */
+    name: 'intraday_sessions' | 'intraday_orders' | 'intraday_no_drift' | 'intraday_fill_cost';
+    /**
+     * Passed
+     */
+    passed: boolean;
+    /**
+     * Required
+     */
+    required: number | null;
+    /**
+     * Value
+     */
+    value: number | null;
+};
+
+/**
+ * IntradayDayView
+ */
+export type IntradayDayView = {
+    /**
+     * Check
+     */
+    check: 'waiting' | 'same' | 'differs' | 'not_checked';
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Details
+     */
+    details: Array<string>;
+    /**
+     * Filled Orders
+     */
+    filled_orders: number;
+    /**
+     * Finished
+     */
+    finished: boolean;
+    /**
+     * Orders
+     */
+    orders: number;
+};
+
+/**
  * IntradayDrawdownSettings
  *
  * ``(drawdown from the day's high, size)`` levels; ``None`` is off.
@@ -11468,6 +11536,42 @@ export type IntradayOrderRateSettings = {
 };
 
 /**
+ * IntradayPlan
+ *
+ * What to trade during the day, and within which limits.
+ */
+export type IntradayPlan = {
+    /**
+     * Close At Limit
+     */
+    close_at_limit?: boolean;
+    /**
+     * Entry Cutoff Minutes
+     */
+    entry_cutoff_minutes?: number;
+    /**
+     * Entry Delay Minutes
+     */
+    entry_delay_minutes?: number;
+    /**
+     * Flatten At Close
+     */
+    flatten_at_close?: boolean;
+    /**
+     * Loss Limit
+     */
+    loss_limit: number;
+    /**
+     * Strategy Id
+     */
+    strategy_id: string;
+    /**
+     * Tickers
+     */
+    tickers: Array<string>;
+};
+
+/**
  * IntradayPnlView
  */
 export type IntradayPnlView = {
@@ -11483,6 +11587,57 @@ export type IntradayPnlView = {
      * Snapshot Minutes
      */
     snapshot_minutes: number;
+};
+
+/**
+ * IntradaySetupView
+ */
+export type IntradaySetupView = {
+    /**
+     * Blocked
+     */
+    blocked?: string | null;
+    /**
+     * Checklist
+     */
+    checklist?: Array<IntradayCheckView>;
+    /**
+     * Days
+     */
+    days?: Array<IntradayDayView>;
+    /**
+     * Largest Loss Limit
+     */
+    largest_loss_limit: number;
+    /**
+     * Max Tickers
+     */
+    max_tickers?: number;
+    /**
+     * Next Open
+     */
+    next_open?: string | null;
+    /**
+     * On
+     */
+    on?: boolean;
+    plan?: IntradayPlan | null;
+    /**
+     * Portfolio Id
+     */
+    portfolio_id: string;
+    /**
+     * Strategies
+     */
+    strategies: Array<IntradayStrategyView>;
+    /**
+     * Trading Now
+     */
+    trading_now?: boolean;
+    /**
+     * Usual Loss Limit
+     */
+    usual_loss_limit: number;
 };
 
 /**
@@ -11610,6 +11765,24 @@ export type IntradayStaleDataSettings = {
      * Max Bar Age Seconds
      */
     max_bar_age_seconds?: number | null;
+};
+
+/**
+ * IntradayStrategyView
+ */
+export type IntradayStrategyView = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Title
+     */
+    title: string;
 };
 
 /**
@@ -19655,6 +19828,10 @@ export type PdtView = {
      */
     applies: boolean;
     /**
+     * Confirmed
+     */
+    confirmed: boolean;
+    /**
      * Day Trades Remaining
      */
     day_trades_remaining: number | null;
@@ -19666,6 +19843,10 @@ export type PdtView = {
      * Max Day Trades
      */
     max_day_trades: number;
+    /**
+     * Rule
+     */
+    rule: 'pattern_day_trader' | 'intraday_margin' | 'none' | null;
     /**
      * Window Days
      */
@@ -56277,6 +56458,144 @@ export type SetExecutionAlgoResponses = {
 };
 
 export type SetExecutionAlgoResponse = SetExecutionAlgoResponses[keyof SetExecutionAlgoResponses];
+
+export type TurnOffPortfolioIntradayData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/intraday';
+};
+
+export type TurnOffPortfolioIntradayErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type TurnOffPortfolioIntradayError = TurnOffPortfolioIntradayErrors[keyof TurnOffPortfolioIntradayErrors];
+
+export type TurnOffPortfolioIntradayResponses = {
+    /**
+     * Successful Response
+     */
+    200: IntradaySetupView;
+};
+
+export type TurnOffPortfolioIntradayResponse = TurnOffPortfolioIntradayResponses[keyof TurnOffPortfolioIntradayResponses];
+
+export type GetPortfolioIntradayData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/intraday';
+};
+
+export type GetPortfolioIntradayErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPortfolioIntradayError = GetPortfolioIntradayErrors[keyof GetPortfolioIntradayErrors];
+
+export type GetPortfolioIntradayResponses = {
+    /**
+     * Successful Response
+     */
+    200: IntradaySetupView;
+};
+
+export type GetPortfolioIntradayResponse = GetPortfolioIntradayResponses[keyof GetPortfolioIntradayResponses];
+
+export type SetPortfolioIntradayData = {
+    body: IntradayPlan;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}/intraday';
+};
+
+export type SetPortfolioIntradayErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetPortfolioIntradayError = SetPortfolioIntradayErrors[keyof SetPortfolioIntradayErrors];
+
+export type SetPortfolioIntradayResponses = {
+    /**
+     * Successful Response
+     */
+    200: IntradaySetupView;
+};
+
+export type SetPortfolioIntradayResponse = SetPortfolioIntradayResponses[keyof SetPortfolioIntradayResponses];
 
 export type GetAccountProfileData = {
     body?: never;

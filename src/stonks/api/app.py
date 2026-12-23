@@ -52,6 +52,7 @@ from stonks.api.routers.jobs import JobEvent
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.startup import StartupGate, StartupGateMiddleware
 from stonks.api.static import mount_spa
+from stonks.app import stream_host
 from stonks.app.context import AppContext, SourceFactory
 from stonks.app.error_codes import catalog as error_catalog
 from stonks.app.idempotency import IdempotencyStore
@@ -114,6 +115,9 @@ def create_app(
             # reaches a broker, a chat or a vendor.
             _log.info("api.rehearsal_mode")
             return
+        # Intraday portfolios trade on a thread of this process, on the
+        # app's own prices. Ready before the scheduler may start one.
+        svc.engine_host.start_hosted()
         # Hosts the scheduler loop when [scheduler].backend resolves to
         # in_process; a no-op otherwise.
         svc.schedule.start_hosted()
@@ -128,8 +132,9 @@ def create_app(
         # The full backfill when [ingest.backfill] run_in_app (and
         # auto_start, or it was running when the app stopped).
         svc.backfill.start_hosted()
-        # The stream when [streaming] enabled and run_in_app.
-        svc.stream_host.start_hosted()
+        # Live prices when [streaming] enabled and run_in_app.
+        if stream_host.SERVE_STREAM_ENABLED:
+            svc.stream_host.start_hosted()
         # Held, parked and queued jobs start after the app serves (CD-57).
         svc.drain.resume_after_start()
         access_watch.start()

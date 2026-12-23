@@ -14,6 +14,7 @@ from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.follow_notes import FollowNotes, follow_notes
+from stonks.app.intraday_setup import IntradayPlan, IntradaySetupView
 from stonks.app.pagination import Page, page_of
 from stonks.app.portfolio import (
     PortfolioCreate,
@@ -139,6 +140,49 @@ def set_trading_scope(
     orders you place yourself and rebalance plans. Closing a position always
     passes. Needs a ``reason``. A broker portfolio needs the trader role."""
     return services.portfolio_access.set_scope(principal, portfolio_id, body)
+
+
+@router.get(
+    "/{portfolio_id}/intraday",
+    response_model=IntradaySetupView,
+    operation_id="getPortfolioIntraday",
+    dependencies=needs(Permission.READ),
+)
+def get_intraday(
+    portfolio_id: PortfolioId, services: ServicesDep, principal: PrincipalDep
+) -> IntradaySetupView:
+    """The intraday strategy on one of your portfolios, the ones you can
+    pick, and why it cannot trade during the day (``blocked``), if so."""
+    return services.intraday_setup.get(principal, portfolio_id)
+
+
+@router.put(
+    "/{portfolio_id}/intraday",
+    response_model=IntradaySetupView,
+    operation_id="setPortfolioIntraday",
+    dependencies=needs(Permission.PAPER_MANAGE),
+)
+def set_intraday(
+    portfolio_id: PortfolioId, body: IntradayPlan, services: ServicesDep, principal: PrincipalDep
+) -> IntradaySetupView:
+    """Put an intraday strategy on one of your own paper portfolios, or
+    change it. It trades on paper from the next open. While it trades it
+    cannot be changed (409)."""
+    return services.intraday_setup.save(principal, portfolio_id, body)
+
+
+@router.delete(
+    "/{portfolio_id}/intraday",
+    response_model=IntradaySetupView,
+    operation_id="turnOffPortfolioIntraday",
+    dependencies=needs(Permission.PAPER_MANAGE),
+)
+def turn_off_intraday(
+    portfolio_id: PortfolioId, services: ServicesDep, principal: PrincipalDep
+) -> IntradaySetupView:
+    """Turn the intraday strategy off from the next open. The set-up stays.
+    To stop it while it trades, stop its engine book."""
+    return services.intraday_setup.turn_off(principal, portfolio_id)
 
 
 @router.get(

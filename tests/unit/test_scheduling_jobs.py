@@ -92,6 +92,7 @@ def test_default_jobs_build():
         "offsite_backup",
         "restore_drill",
         "sample_check",
+        "stream_final",
     }
     # REQ-LEAD-HIST-13: checked each Sunday, run when a month has passed
     assert by_name["sample_check"].trigger == DailyTrigger(time(7, 30), weekdays=frozenset({6}))

@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  output,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { t } from '../../core/i18n/translate';
@@ -9,6 +16,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatMoney } from '../../core/format/format';
 import { DataTable, TableCell } from '../../shared/ui/data-table/data-table';
 import { DetailGroups, RowDetail } from '../../shared/ui/data-table/row-detail';
+import { IntradaySheet } from './intraday-sheet';
 import { PORTFOLIO_COLUMNS, portfolioDetail } from './portfolio-columns';
 import { ShareSheet } from './share-sheet';
 import { TradingScopeSheet } from './trading-scope-sheet';
@@ -44,6 +52,7 @@ const NAME_MAX = 80;
     Sheet,
     ShareSheet,
     TradingScopeSheet,
+    IntradaySheet,
     EmptyState,
     ErrorState,
     LoadingState,
@@ -131,6 +140,17 @@ const NAME_MAX = 80;
                 >
                   {{ 'What it may trade' | t }}
                 </button>
+                @if (!atBroker(p)) {
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-compact"
+                    [disabled]="!canPractise()"
+                    [attr.aria-label]="'Trade during the day: {name}' | t: { name: p.name }"
+                    (click)="intradaySheet.open(p)"
+                  >
+                    {{ 'Trade during the day' | t }}
+                  </button>
+                }
                 <button
                   type="button"
                   class="btn btn-ghost btn-compact"
@@ -216,6 +236,7 @@ const NAME_MAX = 80;
     </section>
 
     <app-trading-scope-sheet #scopeSheet />
+    <app-intraday-sheet #intradaySheet (changed)="intradayChanged.emit()" />
     <app-share-sheet #shareSheet />
     <app-sheet
       [open]="!!renaming()"
@@ -345,7 +366,11 @@ export class PortfoliosPanel {
   protected readonly loadError = computed(
     () => new Error(t('Check your connection and try again. It also tries again on its own.')),
   );
+  /** Trading during the day was set up, changed or turned off. */
+  readonly intradayChanged = output<void>();
+
   protected readonly canManage = computed(() => this.session.can('portfolio.manage'));
+  protected readonly canPractise = computed(() => this.session.can('paper.manage'));
 
   protected readonly newName = signal('');
   protected readonly newCash = signal('');

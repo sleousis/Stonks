@@ -1,3 +1,4 @@
+import { formatDate } from '../core/format/format';
 import { msg, t } from '../core/i18n/translate';
 import type { SegmentOption } from './ui/segmented';
 
@@ -99,8 +100,10 @@ export const ACCOUNT_RULE_WORDS: Record<string, RuleWords> = {
     effect: msg('A buy only spends cash already held in its currency.'),
   },
   pdt: {
-    label: msg('Pattern day trader'),
-    effect: msg('A margin account under 25,000 USD may make only a few day trades a week.'),
+    label: msg('Day trading rule'),
+    effect: msg(
+      'The rule your broker applies to day trades. Until you record it, a margin account under 25,000 USD makes only a few a week.',
+    ),
   },
   wash_sale: {
     label: msg('Wash sale'),
@@ -171,6 +174,44 @@ export const JURISDICTION_OPTIONS: SegmentOption<Jurisdiction>[] = [
   { value: 'cy', label: 'Cyprus' },
 ];
 
+/** What a broker may apply to day trades on a margin account. */
+export type DayTradingRule = 'pattern_day_trader' | 'intraday_margin' | 'none';
+
+export const DAY_TRADING_RULE_OPTIONS: readonly { value: DayTradingRule | ''; label: string }[] = [
+  { value: '', label: msg('Not confirmed yet') },
+  { value: 'pattern_day_trader', label: msg('The old 25,000 USD rule') },
+  { value: 'intraday_margin', label: msg('The new intraday margin rule') },
+  { value: 'none', label: msg('No day trading rule') },
+];
+
+/** What each rule means for trading, in one or two sentences. */
+export const DAY_TRADING_RULE_HINTS: Readonly<Record<DayTradingRule | '', string>> = {
+  '': msg(
+    'Ask your broker which one it applies. Until then Stonks keeps to the old, stricter one.',
+  ),
+  pattern_day_trader: msg(
+    'Under 25,000 USD, at most 3 day trades in 5 trading days. US brokers may keep it until 20 October 2027.',
+  ),
+  intraday_margin: msg(
+    'Day trades are not counted. The account must cover its margin all day. It replaced the old rule in the US on 4 June 2026.',
+  ),
+  none: msg('Your broker told you that no day trading rule applies to this account.'),
+};
+
+/** The rule of a profile with the day the broker confirmed it. */
+export function dayTradingText(p: {
+  day_trading_rule?: DayTradingRule | null;
+  day_trading_confirmed_on?: string | null;
+}): string {
+  const label = DAY_TRADING_RULE_OPTIONS.find((o) => o.value === (p.day_trading_rule ?? ''))!.label;
+  return p.day_trading_rule && p.day_trading_confirmed_on
+    ? t('{rule}, confirmed on {day}', {
+        rule: t(label),
+        day: formatDate(p.day_trading_confirmed_on),
+      })
+    : t(label);
+}
+
 export const ACCOUNT_TYPE_OPTIONS: SegmentOption<AccountType>[] = [
   { value: 'cash', label: msg('Cash') },
   { value: 'margin', label: msg('Margin') },
@@ -181,11 +222,14 @@ export const CLIENT_CLASS_OPTIONS: SegmentOption<ClientClass>[] = [
   { value: 'professional', label: msg('Professional') },
 ];
 
+const OLD_RULE: DayTradingRule = 'pattern_day_trader';
+
 /** What the chosen profile means for trading, one short line each. */
 export function profileNotes(p: {
   jurisdiction: Jurisdiction;
   account_type: AccountType;
   client_class: ClientClass;
+  day_trading_rule?: DayTradingRule | null;
 }): string[] {
   const notes: string[] = [];
   notes.push(
@@ -205,7 +249,7 @@ export function profileNotes(p: {
     notes.push(
       t('US rules: wash sales are flagged, and short sales follow the US short sale rules.'),
     );
-    if (p.account_type === 'margin') {
+    if (p.account_type === 'margin' && (p.day_trading_rule ?? OLD_RULE) === OLD_RULE) {
       notes.push(t('Under 25,000 USD, only a few day trades a week are allowed.'));
     }
   } else {
