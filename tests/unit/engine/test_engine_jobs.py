@@ -92,7 +92,7 @@ def test_start_skips_while_the_engine_is_off(registry, settings, launcher) -> No
 
 
 def test_start_skips_while_live_prices_are_off(settings, launcher) -> None:
-    """One switch turns live prices and intraday trading off (LEAD7)."""
+    """One switch turns real-time prices and intraday trading off (LEAD7)."""
     settings.streaming.enabled = False
     out = LOCAL_ACTIONS.get("engine_start")(ctx(settings, "engine_start"))
     assert (out.status, out.detail["reason"]) == ("skipped", "live_prices_off")

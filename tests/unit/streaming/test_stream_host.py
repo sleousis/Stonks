@@ -1,4 +1,4 @@
-"""Live prices inside the app (REQ-LEAD-LIVE-1, REQ-LEAD-LIVE-2): on by
+"""Real-time prices inside the app (REQ-LEAD-LIVE-1, REQ-LEAD-LIVE-2): on by
 default, turned off by one switch without a restart, and end-of-day prices
 said once when the key has no live stream."""
 
@@ -167,6 +167,7 @@ def test_no_key_means_end_of_day_prices_said_once(ctx, ada):
     h = Hosted(ctx, fail=StreamConfigError("no key"))
     h.host.start_hosted()
     try:
+        until(lambda: notices(ctx))
         assert h.host.state == "no_key" and h.host.error is None
         [told] = notices(ctx)
         assert told["user_id"] == ada and "end of day" in told["title"]

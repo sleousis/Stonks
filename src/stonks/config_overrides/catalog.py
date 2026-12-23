@@ -470,8 +470,8 @@ _INTRADAY: tuple[EditableSetting, ...] = (
     EditableSetting(
         "streaming.enabled",
         "intraday",
-        "Live prices on",
-        "Streams live prices for the holder of the data key: screens, price alerts and "
+        "Real-time prices on",
+        "Streams real-time prices for the holder of the data key: screens, price alerts and "
         "intraday portfolios. Off, everything runs on end-of-day prices.",
     ),
     EditableSetting(

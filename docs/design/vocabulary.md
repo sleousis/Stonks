@@ -411,7 +411,7 @@ Add a new term here first, then in the console glossary (`web/src/app/core/help/
 | Stop this engine book | The Stop trading button on an engine book. It stops the whole portfolio, the daily trading run included, until someone resumes trading. |
 | The engine's tickers | The tickers an engine book owns when it shares a portfolio with the daily trading run. The daily run never trades them. |
 | Paused by the exchange | A ticker the exchange halted (a limit up limit down pause or a regulatory halt). It gets no orders until it trades again. |
-| Live prices on | The admin switch for live prices. Off, intraday trading stops too. |
+| Real-time prices on | The admin switch for real-time prices. Off, intraday trading stops too. |
 | Intraday trading on | The admin switch for everyone's intraday portfolios. |
 | Trade during the day | Put an intraday strategy on one of your own paper portfolios. |
 | The replay | After the close the day's prices go through the same strategy again. It says whether the engine decided the same. |

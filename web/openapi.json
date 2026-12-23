@@ -40688,6 +40688,11 @@
             ],
             "title": "Check Minutes After Close"
           },
+          "checked_during_day": {
+            "default": false,
+            "title": "Checked During Day",
+            "type": "boolean"
+          },
           "condition": {
             "enum": [
               "crosses_above",

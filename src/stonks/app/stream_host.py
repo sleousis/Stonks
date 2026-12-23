@@ -1,4 +1,4 @@
-"""The live prices inside ``stonks serve`` (REQ-ADV-STREAM-13,
+"""The real-time prices inside ``stonks serve`` (REQ-ADV-STREAM-13,
 REQ-LEAD-LIVE-1, REQ-LEAD-LIVE-2).
 
 While ``[streaming] enabled`` and ``run_in_app`` are on (the default), a
@@ -6,7 +6,7 @@ small supervisor thread keeps the
 :class:`~stonks.streaming.runner.StreamRunner` in line with what the
 install wants. Every :data:`POLL_SECONDS` it
 
-- reads the admin's switch, so turning live prices on or off needs no
+- reads the admin's switch, so turning real-time prices on or off needs no
   restart,
 - picks the symbols (:mod:`stonks.streaming.symbols`) and changes them on
   the open connection,
@@ -70,18 +70,18 @@ ALERT_MAX_AGE = timedelta(minutes=2)
 #: Tests of the API turn this off, so no test app looks for a stream.
 SERVE_STREAM_ENABLED = True
 
-#: What the live prices do now. ``no_key`` and ``not_included`` mean the app
+#: What the real-time prices do now. ``no_key`` and ``not_included`` mean the app
 #: runs on end-of-day prices.
 LivePricesState = Literal["off", "live", "no_symbols", "no_key", "not_included", "failed"]
 
 #: The one sentence the key holder reads.
 END_OF_DAY: dict[str, str] = {
     "no_key": (
-        "This install has no key for live prices, so every page shows the last close."
+        "This install has no key for real-time prices, so every page shows the last close."
         " Nothing else changes."
     ),
     "not_included": (
-        "The data plan of this install has no live prices, so every page shows the last"
+        "The data plan of this install has no real-time prices, so every page shows the last"
         " close. Nothing else changes."
     ),
 }
@@ -177,16 +177,15 @@ class StreamHostService:
     # ---- lifecycle ------------------------------------------------------------------
 
     def start_hosted(self) -> None:
-        """At app start. The supervisor runs also while the switch is off,
-        so an admin can turn live prices on without a restart. Never
-        raises."""
+        """At app start. The first look runs on the supervisor's thread, so
+        nothing here holds up the start (P49). It runs also while the switch
+        is off, so an admin can turn real-time prices on without a restart."""
         with self._lock:
             if self._supervisor is not None and self._supervisor.is_alive():
                 return
             self._closing.clear()
         if not self._ctx.settings.streaming.run_in_app:
             return
-        self.check()
         with self._lock:
             self._supervisor = threading.Thread(
                 target=self._supervise, name="stonks-live-prices", daemon=True
@@ -194,6 +193,7 @@ class StreamHostService:
             self._supervisor.start()
 
     def _supervise(self) -> None:
+        self.check()
         while not self._closing.wait(self._poll_seconds):
             self.check()
 
@@ -343,7 +343,7 @@ class StreamHostService:
     # ---- end of day only ----------------------------------------------------------------
 
     def _end_of_day(self, reason: Literal["no_key", "not_included"], detail: str) -> None:
-        """No live prices with this key: the app goes on with end-of-day
+        """No real-time prices with this key: the app goes on with end-of-day
         prices and tells the key holder once."""
         self.state = reason
         self.error = None

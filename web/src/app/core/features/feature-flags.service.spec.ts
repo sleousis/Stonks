@@ -84,7 +84,7 @@ describe('FeatureFlagsService', () => {
     expect(flags.on('models')).toBe(false);
   });
 
-  it('hides the engine while nothing trades during the day, live prices or not', async () => {
+  it('hides the engine while nothing trades during the day, real-time prices or not', async () => {
     stream.mockResolvedValue({
       engine_enabled: true,
       streaming_enabled: true,

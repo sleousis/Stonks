@@ -65,7 +65,7 @@ describe('intraday words', () => {
   it('words each check from what was measured', () => {
     const detail = (name: string, value: number | null, required: number | null) =>
       intradayCheck({ name: name as never, passed: false, value, required }).detail;
-    expect(detail('intraday_sessions', 3, 20)).toBe('3 of 20 finished days on live prices.');
+    expect(detail('intraday_sessions', 3, 20)).toBe('3 of 20 finished days on real-time prices.');
     expect(detail('intraday_no_drift', null, null)).toBe('No finished day was replayed yet.');
     expect(detail('intraday_no_drift', 2, 0)).toContain('nothing explains: 2.');
     expect(detail('intraday_fill_cost', 9.1, 7.5)).toContain('Orders cost 0.091% on average');

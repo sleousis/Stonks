@@ -104,7 +104,7 @@ def test_a_start_is_refused_while_live_prices_are_off(
     off = client.post(
         "/api/stream/engine/start", json={"reason": "try"}, headers=people["ada"]["headers"]
     )
-    assert off.status_code == 409 and "live prices are off" in off.text
+    assert off.status_code == 409 and "real-time prices are off" in off.text
     assert launcher.calls == []
 
 

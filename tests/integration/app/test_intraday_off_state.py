@@ -1,4 +1,4 @@
-"""With live prices, intraday trading and live options off, every route and
+"""With real-time prices, intraday trading and live options off, every route and
 MCP tool of the area answers with a plain "turned off" state and never an
 error (REQ-ADV-XC-11)."""
 

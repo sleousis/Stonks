@@ -160,7 +160,7 @@ def test_run_is_refused_while_the_engine_is_off(settings, capsys) -> None:
 def test_run_is_refused_while_live_prices_are_off(settings, capsys) -> None:
     settings.streaming.enabled = False
     assert cli.main(["run"], settings=settings) == 2
-    assert "live prices are off" in capsys.readouterr().err
+    assert "real-time prices are off" in capsys.readouterr().err
 
 
 def test_a_second_engine_is_refused(settings, tmp_path, capsys) -> None:

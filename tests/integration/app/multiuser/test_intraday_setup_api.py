@@ -1,5 +1,5 @@
 """Put an intraday strategy on your own paper portfolio from the API
-(REQ-LEAD-INTRA-1): no admin, no file, on live prices you may use."""
+(REQ-LEAD-INTRA-1): no admin, no file, on real-time prices you may use."""
 
 from __future__ import annotations
 
@@ -121,7 +121,7 @@ def test_an_admin_s_switch_turns_it_off_for_everyone(
 def test_an_install_without_live_prices_says_so(client, app, book, key_holder):
     app.state.services.stream_host.state = "no_key"
     view = client.get(_url(book), headers=key_holder["headers"]).json()
-    assert "no key for live prices" in view["blocked"]
+    assert "no key for real-time prices" in view["blocked"]
 
 
 def test_a_portfolio_that_trades_now_is_not_changed(client, settings, book, key_holder):

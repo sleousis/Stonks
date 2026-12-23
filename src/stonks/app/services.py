@@ -575,6 +575,7 @@ class Services:
         host = services.stream_host
         services.engine_host = EngineHostService(context, host.feed)
         services.intraday_setup = IntradaySetupService(context, live_prices=lambda: host.state)
+        services.price_alerts.live_prices = lambda: host.state
         return services
 
     def start(self, *, need_lake: bool = False) -> None:

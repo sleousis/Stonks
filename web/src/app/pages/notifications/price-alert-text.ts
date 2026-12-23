@@ -61,11 +61,19 @@ export function frequencyText(
 }
 
 /**
- * "On daily closes, 40 min after the session close" (REQ-NOTIF-PRICE-11): an
- * alert never watches live prices. The time is the server's own schedule.
+ * "On daily closes, 40 min after the session close" (REQ-NOTIF-PRICE-11). The
+ * time is the server's own schedule. Alerts of a person with real-time prices
+ * are also checked while the market is open.
  */
-export function checkTimeText(a: Pick<PriceAlertView, 'check_minutes_after_close'>): string {
+export function checkTimeText(
+  a: Pick<PriceAlertView, 'check_minutes_after_close' | 'checked_during_day'>,
+): string {
   const minutes = a.check_minutes_after_close;
+  if (a.checked_during_day) {
+    return minutes == null
+      ? t('While the market is open')
+      : t('While the market is open, and on the close {minutes} min after it', { minutes });
+  }
   return minutes == null
     ? t('On daily closes, but no check is scheduled')
     : t('On daily closes, {minutes} min after the session close', { minutes });

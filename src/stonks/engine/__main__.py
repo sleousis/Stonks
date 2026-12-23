@@ -294,7 +294,7 @@ def main(
             print("the engine is off: set [engine] enabled = true first", file=sys.stderr)
             return 2
         if not settings.streaming.enabled:
-            print("live prices are off: set [streaming] enabled = true first", file=sys.stderr)
+            print("real-time prices are off: set [streaming] enabled = true first", file=sys.stderr)
             return 2
         return _serve(settings, _session(args.session), strategies=strategies)
     return _serve(

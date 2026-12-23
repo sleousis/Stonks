@@ -9,6 +9,7 @@ import pytest
 
 from stonks.app.price_alerts import PriceAlertService
 from stonks.notify.router import NotificationRouter
+from stonks.streaming.access import key_holder
 
 NOW = datetime(2026, 4, 1, 22, 0, tzinfo=UTC)
 
@@ -169,6 +170,27 @@ def test_an_end_date_in_the_past_is_refused(client, people):
         headers=people["alice"]["headers"],
     )
     assert r.status_code in (400, 422)
+
+
+def test_a_rule_says_whether_it_is_checked_during_the_day(client, app, people):
+    """Only for the holder of the data key, while real-time prices come in."""
+    ada, alice = people["ada"], people["alice"]
+    for who in (ada, alice):
+        made = client.post(
+            "/api/price-alerts",
+            json={"condition": "crosses_above", "ticker": "UP.US", "level": 150},
+            headers=who["headers"],
+        ).json()
+        assert made["checked_during_day"] is False
+    app.state.services.price_alerts.live_prices = lambda: "live"
+    with app.state.services.context.state() as state:
+        holder = key_holder(state)
+    seen = {}
+    for who in (ada, alice):
+        [rule] = client.get("/api/price-alerts", headers=who["headers"]).json()["items"]
+        seen[who["id"]] = rule["checked_during_day"]
+    assert seen == {uid: uid == holder for uid in seen}
+    assert seen[alice["id"]] is False
 
 
 def test_a_rule_says_when_it_last_fired(client, people):

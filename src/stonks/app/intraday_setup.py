@@ -4,7 +4,7 @@
 The person picks a strategy, the tickers, when it may buy, and a daily loss
 limit. No admin and no file is involved. The choice is one row
 (:mod:`stonks.engine.stored_books`) that the engine reads at its next start,
-before the next open. It trades on paper only, on live prices the person
+before the next open. It trades on paper only, on real-time prices the person
 may use (:mod:`stonks.streaming.access`).
 
 A portfolio that trades right now keeps what it started with: it is changed
@@ -43,15 +43,17 @@ DAYS_SHOWN = 10
 #: The cash of a paper portfolio that has none written down.
 DEFAULT_CASH = 100_000.0
 
-_PRICES_OFF = "Live prices are turned off for this install, so nothing can trade during the day."
+_PRICES_OFF = (
+    "Real-time prices are turned off for this install, so nothing can trade during the day."
+)
 _NO_PRICES: dict[str, str] = {
-    "no_key": "This install has no key for live prices, so nothing can trade during the day.",
+    "no_key": "This install has no key for real-time prices, so nothing can trade during the day.",
     "not_included": (
-        "The data plan of this install has no live prices, so nothing can trade during the day."
+        "The data plan of this install has no real-time prices, so nothing can trade during the day."
     ),
 }
 _NOT_YOURS = (
-    "The live prices of this install are for the holder of its data key only, so you cannot"
+    "The real-time prices of this install are for the holder of its data key only, so you cannot"
     " trade on them yet."
 )
 _TRADING_NOW = (
@@ -147,7 +149,7 @@ class IntradaySetupService:
         now: Callable[[], datetime] | None = None,
     ) -> None:
         self._ctx = context
-        #: What the app's live prices do now (``StreamHostService.state``).
+        #: What the app's real-time prices do now (``StreamHostService.state``).
         self._live_prices = live_prices
         self._now = now or (lambda: datetime.now(UTC))
 

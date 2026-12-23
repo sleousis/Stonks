@@ -1,6 +1,6 @@
 """When an intraday portfolio may trade real money (REQ-LEAD-INTRA-4).
 
-Four checks over its own paper sessions on live prices:
+Four checks over its own paper sessions on real-time prices:
 
 - 20 finished sessions (traded from the first half hour to the close),
 - 30 filled orders in them,
@@ -46,7 +46,7 @@ def intraday_checks(
         GateCheck(
             "intraday_sessions",
             done >= SESSIONS,
-            f"{done} of {SESSIONS} finished paper sessions on live prices",
+            f"{done} of {SESSIONS} finished paper sessions on real-time prices",
             value=done,
             required=SESSIONS,
         ),

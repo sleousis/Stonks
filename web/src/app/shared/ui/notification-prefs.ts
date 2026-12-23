@@ -34,7 +34,7 @@ export const ALERT_CATEGORIES: readonly {
   admins?: true;
 }[] = [
   { value: 'signal', label: msg('Signals'), hint: msg('What your strategies want to trade') },
-  { value: 'price_alert', label: msg('Price alerts'), hint: msg('Your rules on daily closes') },
+  { value: 'price_alert', label: msg('Price alerts'), hint: msg("Your rules on a ticker's price") },
   {
     value: 'event_alert',
     label: msg('Upcoming events'),

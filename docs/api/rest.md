@@ -9268,6 +9268,7 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `check_minutes_after_close` | integer \| null | no |  |
+| `checked_during_day` | boolean | no |  |
 | `condition` | "crosses_above" \| "crosses_below" \| "moves_pct" | yes |  |
 | `cooldown_hours` | integer \| null | no |  |
 | `created_at` | date-time | yes |  |

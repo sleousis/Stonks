@@ -73,7 +73,7 @@ def test_the_admin_watches_the_live_engine(browse, stack, viewport):
     main = page.get_by_role("main")
     page.get_by_role("button", name="Refresh").focus()
     page.keyboard.press("Tab")
-    expect(main.get_by_role("link", name="Open Portfolios")).to_be_focused()
+    expect(main.get_by_role("link", name="Open portfolios")).to_be_focused()
     page.keyboard.press("Tab")
     expect(main.get_by_role("link", name="Open System settings")).to_be_focused()
     page.keyboard.press("Enter")

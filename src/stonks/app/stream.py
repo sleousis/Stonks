@@ -196,19 +196,21 @@ INTRADAY_PNL_OFF = (
 
 
 STREAMING_OFF = (
-    "Live prices are turned off, so prices come from the daily and intraday ingest. An admin "
-    "turns them on with Live prices on in System settings."
+    "Real-time prices are turned off, so prices come from the daily and intraday ingest. An admin "
+    "turns them on with Real-time prices on in System settings."
 )
-STREAMING_ON = "Live prices are turned on."
-#: What the app's live prices do now (``StreamHostService.state``).
+STREAMING_ON = "Real-time prices are turned on."
+#: What the app's real-time prices do now (``StreamHostService.state``).
 LIVE_PRICES_NOTES: dict[str, str] = {
-    "live": ("Live prices come in for what the holder of the data key trades, holds and watches."),
-    "no_symbols": (
-        "Live prices are on and start with the first order, holding, price alert or watchlist."
+    "live": (
+        "Real-time prices come in for what the holder of the data key trades, holds and watches."
     ),
-    "no_key": "This install has no key for live prices, so prices are end of day.",
-    "not_included": "The data plan of this install has no live prices, so prices are end of day.",
-    "failed": "The live prices failed and start again by themselves. Daily prices still work.",
+    "no_symbols": (
+        "Real-time prices are on and start with the first order, holding, price alert or watchlist."
+    ),
+    "no_key": "This install has no key for real-time prices, so prices are end of day.",
+    "not_included": "The data plan of this install has no real-time prices, so prices are end of day.",
+    "failed": "The real-time prices failed and start again by themselves. Daily prices still work.",
 }
 
 ENGINE_OFF = (
@@ -455,7 +457,7 @@ class StreamService:
         self._calendar_for = calendar_for
         #: The in-app stream's health and whether it runs (``StreamHostService``).
         self._hosted = hosted
-        #: What the app's live prices do now (``StreamHostService.state``).
+        #: What the app's real-time prices do now (``StreamHostService.state``).
         self._live_prices = live_prices
 
     def status(self, principal: Principal) -> StreamStatusView:

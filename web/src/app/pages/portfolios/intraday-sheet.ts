@@ -37,7 +37,7 @@ function checkDetail(c: IntradayCheckView): string {
   const n = c.value ?? null;
   switch (c.name) {
     case 'intraday_sessions':
-      return t('{n} of {need} finished days on live prices.', { n: n ?? 0, need: c.required });
+      return t('{n} of {need} finished days on real-time prices.', { n: n ?? 0, need: c.required });
     case 'intraday_orders':
       return t('{n} of {need} filled orders on those days.', { n: n ?? 0, need: c.required });
     case 'intraday_no_drift':
@@ -101,7 +101,7 @@ export function minutes(text: string): number | null {
           <h2 id="intraday-title">{{ 'Trade during the day: {name}' | t: { name: p.name } }}</h2>
           <p id="intraday-message" class="sheet-message">
             {{
-              'A strategy watches live prices and trades this portfolio by itself while the US market is open. Practice money only.'
+              'A strategy watches real-time prices and trades this portfolio by itself while the US market is open. Practice money only.'
                 | t
             }}
           </p>

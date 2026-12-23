@@ -1,5 +1,5 @@
-"""Price alerts on live prices (REQ-LEAD-LIVE-1): the same rules, state and
-firing as the daily run, for the people who may use live prices."""
+"""Price alerts on real-time prices (REQ-LEAD-LIVE-1): the same rules, state and
+firing as the daily run, for the people who may use real-time prices."""
 
 from __future__ import annotations
 

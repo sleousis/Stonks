@@ -53,25 +53,26 @@ Anyone can do this from a phone, with no admin and no file:
 It trades from the next open. Change it or turn it off after the close. Stop
 trading stops it at once.
 
-You need live prices for this. The prices of the install's data key are for
+You need real-time prices for this. The prices of the install's data key are for
 the holder of that key only, until the vendor agrees to more in writing. The
 holder is the first admin of the install.
 
-## Live prices
+## Real-time prices
 
-`stonks serve` streams live prices by itself when the data key includes them.
+`stonks serve` streams real-time prices by itself when the data key includes them.
 It picks up to 50 symbols: open orders, holdings and intraday portfolios
 first, then price alerts, then watchlists. A change is followed within a
 minute. A price alert of the key's holder can then fire during the day. With
-a key that has no live prices everything runs on end-of-day prices, and the
+a key that has no real-time prices everything runs on end-of-day prices, and the
 key's holder is told once.
 
 The US stream shows the trades of one venue. Fills and average prices on such
 minutes use the volume the ticker usually trades in that minute. In the night
 the vendor's final minutes replace the streamed ones.
 
-An admin turns all of it off in System settings. Live prices on stops live
-prices and intraday trading, and Intraday trading on stops only the trading.
+An admin turns this off in System settings. The switch Real-time prices on
+stops the prices and intraday trading, and Intraday trading on stops only the
+trading.
 
 ## After the close
 
@@ -85,9 +86,9 @@ only decisions are compared.
 A real-money portfolio trades during the day only after it showed this on
 paper:
 
-- 20 finished sessions on live prices,
+- 20 finished sessions on real-time prices,
 - 30 filled orders,
-- no difference nothing explains in its last 20 sessions,
+- no unexplained difference in its last 20 sessions,
 - a mean fill cost of at most 1.5 times what the backtest expects.
 
 You see the four checks under Trade during the day, and on the way to real
@@ -110,8 +111,7 @@ names the rule.
 Running the engine in its own process works too. List the books under
 `[[engine.books]]` in the config, set `[streaming] run_in_app = false` and
 use `uv run python -m stonks.engine run`. It needs the Parquet bar store next
-to a running app. This way has no replay after the close, so its days do not
-count for real money.
+to a running app. The day is replayed when the engine stops after the close.
 
 Check it with `uv run python -m stonks.engine status`, or open the
 Intraday page. Paper accounts can run on delayed quotes. A real-money

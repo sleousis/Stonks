@@ -22469,6 +22469,10 @@ export type PriceAlertView = {
      */
     check_minutes_after_close?: number | null;
     /**
+     * Checked During Day
+     */
+    checked_during_day?: boolean;
+    /**
      * Condition
      */
     condition: 'crosses_above' | 'crosses_below' | 'moves_pct';

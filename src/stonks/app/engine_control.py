@@ -140,7 +140,7 @@ class EngineControlService:
             )
         if not self._ctx.settings.streaming.enabled:
             raise ConflictError(
-                "live prices are off: an admin turns them on in System settings first"
+                "real-time prices are off: an admin turns them on in System settings first"
             )
         control = self._control()
         if control.running():

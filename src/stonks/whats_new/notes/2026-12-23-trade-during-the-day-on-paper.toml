@@ -6,5 +6,5 @@ en = "Let a strategy trade during the day, on paper"
 el = "Αφήστε μια στρατηγική να συναλλάσσεται μέσα στην ημέρα, εικονικά"
 
 [body]
-en = "Open a paper portfolio and choose Trade during the day. Pick a strategy, up to 10 US tickers and the most it may lose in a day, and it trades by itself from the next open. For now this works only for the person whose data plan gives this Stonks its live prices."
-el = "Ανοίξτε ένα εικονικό χαρτοφυλάκιο και επιλέξτε «Συναλλαγές μέσα στην ημέρα». Διαλέξτε στρατηγική, έως 10 σύμβολα των ΗΠΑ και τη μέγιστη ζημία της ημέρας, και θα κάνει συναλλαγές μόνη της από το επόμενο άνοιγμα. Προς το παρόν λειτουργεί μόνο για όποιον έχει το πρόγραμμα δεδομένων που δίνει σε αυτό το Stonks τις ζωντανές τιμές."
+en = "Open a paper portfolio and choose Trade during the day. Pick a strategy, up to 10 US tickers and the most it may lose in a day, and it trades by itself from the next open. For now this works only for the person whose data plan gives this Stonks its real-time prices."
+el = "Ανοίξτε ένα εικονικό χαρτοφυλάκιο και επιλέξτε «Συναλλαγές μέσα στην ημέρα». Διαλέξτε στρατηγική, έως 10 σύμβολα των ΗΠΑ και τη μέγιστη ζημία της ημέρας, και θα κάνει συναλλαγές μόνη της από το επόμενο άνοιγμα. Προς το παρόν λειτουργεί μόνο για όποιον έχει το πρόγραμμα δεδομένων που δίνει σε αυτό το Stonks τις τιμές σε πραγματικό χρόνο."
