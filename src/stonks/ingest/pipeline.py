@@ -1340,7 +1340,9 @@ def _ratios(days: pd.Series, frame: pd.DataFrame) -> dict[date, float]:
     return out
 
 
-def _scale_at(days: pd.Series, common: Sequence[date], factors: np.ndarray) -> np.ndarray:
+def _scale_at(
+    days: pd.Series | pd.DatetimeIndex, common: Sequence[date], factors: np.ndarray
+) -> np.ndarray:
     """The factor of each of ``days``: the one of the last ``common`` day at
     or before it, and the first one for the days before them all."""
     nearest = np.searchsorted(
