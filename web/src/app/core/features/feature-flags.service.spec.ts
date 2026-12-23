@@ -84,17 +84,22 @@ describe('FeatureFlagsService', () => {
     expect(flags.on('models')).toBe(false);
   });
 
-  it('shows the engine once it is turned on, before it ever ran', async () => {
-    stream.mockResolvedValue({ engine_enabled: true, streaming_enabled: false, engines: [] });
+  it('hides the engine while nothing trades during the day, live prices or not', async () => {
+    stream.mockResolvedValue({
+      engine_enabled: true,
+      streaming_enabled: true,
+      engine_books: 0,
+      engines: [],
+    });
     const flags = create();
     me.set(ADMIN);
     TestBed.tick();
     await tick();
-    expect(flags.on('intraday')).toBe(true);
+    expect(flags.on('intraday')).toBe(false);
   });
 
-  it('shows the engine once it streams and model versions once a fit waits', async () => {
-    stream.mockResolvedValue({ streaming_enabled: true, engines: [] });
+  it('shows the engine once a portfolio needs it and model versions once a fit waits', async () => {
+    stream.mockResolvedValue({ engine_enabled: true, engine_books: 1, engines: [] });
     candidates.mockResolvedValue([{ strategy_id: 'x', version: 2 }]);
     const flags = create();
     me.set(ADMIN);

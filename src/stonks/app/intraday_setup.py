@@ -94,9 +94,7 @@ class IntradayPlan(BaseModel):
 
 
 class IntradayCheckView(BaseModel):
-    name: Literal[
-        "intraday_sessions", "intraday_orders", "intraday_no_drift", "intraday_fill_cost"
-    ]
+    name: Literal["intraday_sessions", "intraday_orders", "intraday_no_drift", "intraday_fill_cost"]
     passed: bool
     #: What was measured and the limit it needs: counts, bad days, or the
     #: mean cost in bps (null: nothing to measure yet).

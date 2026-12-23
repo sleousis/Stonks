@@ -21,21 +21,20 @@ could not share the vendor's one connection.
 A failure ends the engine's run, never the app.
 
 After the close the day is replayed against what the engine decided
-(:mod:`stonks.engine.parity`, REQ-LEAD-INTRA-5), on the minutes the stream
-stored and before the vendor's final bars take their place in the night.
+(:mod:`stonks.engine.after_close`, REQ-LEAD-INTRA-5).
 """
 
 from __future__ import annotations
 
-import json
 import os
 import threading
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import date
 from typing import TYPE_CHECKING
 
 from stonks.app.context import AppContext
 from stonks.core.clock import SYSTEM_CLOCK, Clock
+from stonks.engine.after_close import BARS_POLL_SECONDS, AfterClose
 from stonks.engine.control import (
     EngineAlreadyRunningError,
     EngineControl,
@@ -43,25 +42,18 @@ from stonks.engine.control import (
     LaunchResult,
     use_launcher,
 )
-from stonks.engine.settings import control_dir_for
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 from stonks.streaming.feed import EngineFeed, LiveFeed
 
 if TYPE_CHECKING:
     from stonks.engine.process import EngineProcess
-    from stonks.engine.session_log import LoggedRun
 
 _log = get_logger("stonks.app.engine_host")
 
 STOP_TIMEOUT_SECONDS = 30.0
 #: Who stops the engine when the app stops.
 APP_ACTOR = "service:system"
-#: How long the check after the close waits for the last minutes to be
-#: stored, and how often it looks.
-BARS_WAIT = timedelta(minutes=60)
-BARS_POLL_SECONDS = 20.0
-_TOO_LATE = "The app was not running after the close, so the day was not replayed."
 
 Built = Callable[["EngineProcess"], object]
 
@@ -85,7 +77,14 @@ class EngineHostService(EngineLauncher):
         self._process: EngineProcess | None = None
         self._lock = threading.Lock()
         self._closing = threading.Event()
-        self._bars_poll = bars_poll_seconds
+        self._after_close = AfterClose(
+            lambda: ctx.settings,
+            state=ctx.state,
+            lake=ctx.lake,
+            clock=clock,
+            stopping=self._closing,
+            poll_seconds=bars_poll_seconds,
+        )
         self._checker: threading.Thread | None = None
         #: Why the last engine did not run, ``None`` when it did.
         self.error: str | None = None
@@ -98,7 +97,7 @@ class EngineHostService(EngineLauncher):
         self._closing.clear()
         use_launcher(self)
         self._checker = threading.Thread(
-            target=self._check_left_over, name="stonks-engine-check", daemon=True
+            target=self._after_close.left_over, name="stonks-engine-check", daemon=True
         )
         self._checker.start()
 
@@ -151,7 +150,7 @@ class EngineHostService(EngineLauncher):
             with self._lock:
                 self._process = None
             lock.release()
-        self.check_day(session)
+        self._after_close.check(session)
 
     def _trade(self, control: EngineControl, session: date) -> None:
         from stonks.engine.live_lake import engine_lake, seed_bars
@@ -192,96 +191,3 @@ class EngineHostService(EngineLauncher):
                 process.run()
         finally:
             feed.stop()
-
-    # ---- after the close ------------------------------------------------------------------
-
-    def check_day(self, session: date) -> None:
-        """Replay ``session`` against the engine's log, once it is over.
-        Never raises."""
-        from stonks.engine.parity import record_sessions
-        from stonks.engine.process import session_window
-        from stonks.engine.session_log import log_path, prune_logs, read_log
-
-        settings = self._ctx.settings
-        control = control_dir_for(settings.engine, settings.state.path)
-        path = log_path(control, session)
-        window = session_window(settings.engine.calendar, session)
-        if window is None or self._clock.now() < window[1] or not path.exists():
-            return
-        try:
-            runs = read_log(path)
-            with self._ctx.state() as state:
-                from stonks.engine.book_checks import real_money_portfolios
-                from stonks.engine.session_log import logged_portfolios
-
-                portfolios = logged_portfolios(runs)
-                at_risk = real_money_portfolios(state, portfolios)
-                record_sessions(state, runs, session, window, real_money=at_risk)
-            problem = self._replay_day(runs, session)
-            if problem is not None and not self._closing.is_set():
-                self._not_checked(portfolios, session, problem)
-            prune_logs(control, session)
-        except Exception as exc:
-            _log.error("engine_host.check_failed", session=str(session), error=str(exc))
-
-    def _replay_day(self, runs: list[LoggedRun], session: date) -> str | None:
-        """Why the day could not be replayed, ``None`` when it was."""
-        from stonks.engine.live_lake import engine_lake
-        from stonks.engine.parity import bars_ready, check_day
-        from stonks.engine.process import resolve_strategies
-
-        give_up = self._clock.now() + BARS_WAIT
-        while True:
-            with self._ctx.lake() as real:
-                if bars_ready(real, runs, session):
-                    break
-            if self._clock.now() >= give_up:
-                return "The day's last minutes were never stored, so it was not replayed."
-            if self._closing.wait(self._bars_poll):
-                return "The app stopped before the day was replayed."
-        tickers = list(dict.fromkeys(t for r in runs for t in r.universe))
-        names = list(dict.fromkeys(n for r in runs for n in r.strategies))
-        try:
-            with self._ctx.lake() as real:
-                copy = engine_lake(real, tickers, session)
-            with copy, self._ctx.state() as state:
-                strategies = resolve_strategies(names, state, self._ctx.settings)
-                result = check_day(state, copy, runs, session, strategies, clock=self._clock)
-        except Exception as exc:
-            _log.error("engine_host.replay_failed", session=str(session), error=str(exc))
-            return f"The replay failed: {exc}"
-        _log.info("engine_host.replayed", session=str(session), results=sorted(result.values()))
-        return None
-
-    def _not_checked(self, portfolios: list[str], session: date, why: str) -> None:
-        from stonks.engine.parity import save_check
-
-        with self._ctx.state() as state:
-            for pid in portfolios:
-                save_check(state, pid, session, "not_checked", [why], clock=self._clock)
-
-    def _check_left_over(self) -> None:
-        """A day whose replay a stop of the app cut off: today's still runs,
-        an older one is too late (the final bars took the recording's
-        place)."""
-        try:
-            today = self._clock.now().date()
-            with self._ctx.state() as state:
-                rows = state.sql(
-                    "SELECT DISTINCT day FROM intraday_sessions WHERE check_status = 'waiting'"
-                )
-                old = [str(r["day"]) for r in rows if str(r["day"]) < today.isoformat()]
-                for day in old:
-                    state.execute(
-                        "UPDATE intraday_sessions SET check_status = 'not_checked',"
-                        " check_json = ? WHERE day = ? AND check_status = 'waiting'",
-                        [json.dumps([_TOO_LATE]), day],
-                    )
-                done = state.sql(
-                    "SELECT 1 FROM intraday_sessions WHERE day = ? AND check_status != 'waiting'",
-                    [today.isoformat()],
-                )
-            if not done and not self.running():
-                self.check_day(today)
-        except Exception as exc:
-            _log.warning("engine_host.left_over_failed", error=str(exc))

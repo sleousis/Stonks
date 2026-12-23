@@ -234,6 +234,14 @@ months = {lockbox_months}
 [brokers]
 kind = "simulated"
 
+# Live prices need a vendor key. Without one the admin would get the notice
+# that prices are end of day in every journey.
+[streaming]
+enabled = false
+
+[engine]
+enabled = false
+
 [backup]
 dir = "{p(data_dir.parent / "backups")}"
 

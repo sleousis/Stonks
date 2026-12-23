@@ -10452,5 +10452,6 @@
   "Intraday trading is turned off for this install.": "Οι ενδοημερήσιες συναλλαγές είναι κλειστές σε αυτή την εγκατάσταση.",
   "The app was not running after the close, so the day was not replayed.": "Η εφαρμογή δεν έτρεχε μετά το κλείσιμο, οπότε η ημέρα δεν αναπαράχθηκε.",
   "The day's last minutes were never stored, so it was not replayed.": "Τα τελευταία λεπτά της ημέρας δεν αποθηκεύτηκαν, οπότε δεν αναπαράχθηκε.",
-  "The app stopped before the day was replayed.": "Η εφαρμογή σταμάτησε πριν αναπαραχθεί η ημέρα."
+  "The app stopped before the day was replayed.": "Η εφαρμογή σταμάτησε πριν αναπαραχθεί η ημέρα.",
+  "Final prices of the day": "Οι τελικές τιμές της ημέρας"
 }

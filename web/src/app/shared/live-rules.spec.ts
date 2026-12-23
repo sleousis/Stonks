@@ -2,6 +2,7 @@ import {
   ACCOUNT_RULE_WORDS,
   SAFEGUARD_WORDS,
   accountRuleWords,
+  dayTradingText,
   liveAdjustmentLabel,
   profileNotes,
   safeguardWords,
@@ -46,9 +47,30 @@ describe('live rule words', () => {
     expect(liveAdjustmentLabel('account_rules.settled_cash')).toBe(
       'Account rule: Settled cash only',
     );
-    expect(liveAdjustmentLabel('account_rules.pdt')).toBe('Account rule: Pattern day trader');
+    expect(liveAdjustmentLabel('account_rules.pdt')).toBe('Account rule: Day trading rule');
     expect(liveAdjustmentLabel('price_band')).toBe('Price band');
     expect(liveAdjustmentLabel('max_weight_per_ticker')).toBeNull();
+  });
+
+  it('counts day trades only under the old rule', () => {
+    const margin = { jurisdiction: 'us', account_type: 'margin', client_class: 'retail' } as const;
+    const notes = (day_trading_rule?: 'pattern_day_trader' | 'intraday_margin' | 'none') =>
+      profileNotes({ ...margin, day_trading_rule }).join(' ');
+    // Not confirmed yet: the stricter old rule holds.
+    expect(notes()).toContain('day trades');
+    expect(notes('pattern_day_trader')).toContain('day trades');
+    expect(notes('intraday_margin')).not.toContain('at most 3 day trades');
+    expect(notes('none')).not.toContain('at most 3 day trades');
+  });
+
+  it('names the confirmed rule with its day', () => {
+    expect(dayTradingText({})).toBe('Not confirmed yet');
+    expect(
+      dayTradingText({
+        day_trading_rule: 'intraday_margin',
+        day_trading_confirmed_on: '2026-12-20',
+      }),
+    ).toMatch(/^The new intraday margin rule, confirmed on .*2026/);
   });
 
   it('explains what a profile means', () => {
