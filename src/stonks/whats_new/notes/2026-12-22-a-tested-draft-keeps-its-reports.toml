@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/studio"
+
+[title]
+en = "A tested Studio strategy keeps its results on trial"
+el = "Μια δοκιμασμένη στρατηγική του Studio κρατά τα αποτελέσματά της"
+
+[body]
+en = "When you put a Studio strategy on trial, it now takes the robustness results of your newest lab run, as long as that run passed on the same rules. Approving it later reads those results, so it no longer needs an override after a good lab run."
+el = "Όταν βάζετε μια στρατηγική του Studio σε δοκιμή, παίρνει πλέον τα αποτελέσματα ανθεκτικότητας της πιο πρόσφατης εκτέλεσης εργαστηρίου σας, αρκεί αυτή να πέρασε με τους ίδιους κανόνες. Η έγκρισή της αργότερα διαβάζει αυτά τα αποτελέσματα, έτσι δεν χρειάζεται πια παράκαμψη μετά από μια καλή εκτέλεση εργαστηρίου."

@@ -163,8 +163,9 @@ def draft_preview(
             "this puts a strategy on trial: it runs a test book, never traded until approved"
         )
         warnings.append(
-            "it starts with no survival reports, so approving it will need a lab run with the "
-            "`promotion` suite"
+            "a rule draft takes the survival reports of its newest lab run when that run passed "
+            "on the same rules. Without one it starts with none, and approving it needs an "
+            "override"
         )
         warnings.append(
             "everyone on this install will see its name, rules and results; only the draft is "

@@ -277,6 +277,27 @@ class RotatingLogFile:
         return self.path.with_name(f"{self.path.name}.{suffix}")
 
 
+class _Out:
+    """Where structlog lines go now: the log file, or else whatever stdout is
+    at that moment. A logger is cached on first use, so it holds this and not
+    the stream: after a reconfigure, or once stdout is replaced, a cached
+    logger would go on writing to the old one."""
+
+    sink: RotatingLogFile | None = None
+
+    def write(self, text: str) -> int:
+        out = self.sink or sys.stdout
+        return out.write(text) if out is not None else 0
+
+    def flush(self) -> None:
+        out = self.sink or sys.stdout
+        if out is not None:
+            out.flush()
+
+
+_OUT = _Out()
+
+
 def configure_logging(
     level: str = "INFO",
     *,
@@ -330,6 +351,7 @@ def configure_logging(
     if secrets is not None:
         set_log_secrets(secrets)
 
+    _OUT.sink = sink
     _PROCESSORS[:] = [
         structlog.contextvars.merge_contextvars,
         _renamed_request,
@@ -346,7 +368,7 @@ def configure_logging(
     structlog.configure(
         processors=_PROCESSORS,
         wrapper_class=structlog.make_filtering_bound_logger(numeric),
-        logger_factory=structlog.PrintLoggerFactory(file=sink),  # type: ignore[arg-type]
+        logger_factory=structlog.PrintLoggerFactory(file=_OUT),  # type: ignore[arg-type]
         cache_logger_on_first_use=True,
     )
     _CONFIGURED = True
