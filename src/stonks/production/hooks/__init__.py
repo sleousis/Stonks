@@ -77,6 +77,9 @@ class NotifySignal:
     portfolio_id: str | None
     #: ``(ticker, raw score)``, best first.
     picks: tuple[tuple[str, float], ...]
+    #: The strategy ranks names (``ranks_names``): its followers get each
+    #: rebalance as one alert with ranks (REQ-LEAD-RANK-16).
+    ranks_names: bool = False
 
 
 @dataclass(frozen=True)

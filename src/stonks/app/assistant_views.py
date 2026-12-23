@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
 from stonks.app.errors import AppError
@@ -189,6 +189,11 @@ class AssistantStatusView(Camel):
     loading_since: UtcDatetime | None = Field(
         default=None, description="When the running load started; null when none runs."
     )
+    load_estimate_seconds: float | None = Field(
+        default=None,
+        description="The usual load time of the model (median of recent loads);"
+        " null until enough loads were seen (CHAT-STREAM-6).",
+    )
     gpu_share: float | None = Field(default=None, description="size_vram / size, 0 to 1.")
     context_tokens: int | None = None
     effective_context: int | None = Field(
@@ -314,7 +319,24 @@ class ConversationView(Camel):
     pending_orders: int = 0
     waiting_card: bool = False
     last_seq: int = 0
-    source_conversation_id: str | None = None
+    source_conversation_id: str | None = Field(
+        default=None, description="Branched from this chat (Branch in new chat)."
+    )
+    source_message_id: int | None = Field(
+        default=None, description="The message in the source chat the branch was copied up to."
+    )
+    memory_off: bool = Field(
+        default=False, description="This chat leaves your saved memories out (CHAT-MEM-12)."
+    )
+    context_pct: float | None = Field(
+        default=None,
+        description="Share of the model's context the last answer used, in percent (CHAT-MEM-5).",
+    )
+    temporary: bool = Field(
+        default=False,
+        description="A temporary chat: never listed, searched, exported or shared for review,"
+        " and erased a few minutes after its last answer.",
+    )
     created_at: UtcDatetime
     updated_at: UtcDatetime
 
@@ -334,6 +356,11 @@ class ConversationCreate(CamelIn):
     )
     mode: ChatMode | None = Field(
         default=None, description="The chat's mode; null keeps Ask before changes off (auto)."
+    )
+    temporary: bool = Field(
+        default=False,
+        description="A temporary chat: never listed, searched, exported or shared for review,"
+        " and erased once its last turn ended longer ago than the reattach window.",
     )
 
 
@@ -359,6 +386,48 @@ class ConversationUpdate(CamelIn):
         " or a frozen or halted desk stays at research.",
     )
     tool_categories: list[str] | None = Field(default=None, max_length=40)
+    memory_off: bool | None = Field(
+        default=None, description="Leave your saved memories out of this chat (CHAT-MEM-12)."
+    )
+
+
+class MemoryView(Camel):
+    """A note you asked the assistant to keep (CHAT-MEM-12)."""
+
+    id: str
+    text: str
+    source_conversation_id: str | None = None
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
+
+
+class MemoryCreate(CamelIn):
+    text: str = Field(min_length=1, max_length=500)
+    conversation_id: str | None = Field(
+        default=None,
+        max_length=80,
+        description="The chat you saved it from: it shows Saved to memory there.",
+    )
+
+    @field_validator("text")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        text = " ".join(value.split())
+        if not text:
+            raise ValueError("a memory needs some text")
+        return text
+
+
+class MemoryUpdate(CamelIn):
+    text: str = Field(min_length=1, max_length=500)
+
+    @field_validator("text")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        text = " ".join(value.split())
+        if not text:
+            raise ValueError("a memory needs some text")
+        return text
 
 
 class AttachmentView(Camel):
@@ -855,8 +924,25 @@ class MetricsRowView(Camel):
     failed_share: float | None = None
 
 
+class PersonUsageView(Camel):
+    """One person's assistant use over the last 30 days (CHAT-PRIV-10):
+    counts only, never message text."""
+
+    user_id: str
+    name: str
+    tool_calls: int = 0
+    writes: int = Field(default=0, description="Write tools that ran.")
+    refused: int = Field(default=0, description="Tool calls refused or not run.")
+    injection_flags: int = Field(
+        default=0, description="Tool results that read like instructions to the model."
+    )
+    freezes: int = 0
+    shared_cases: int = Field(default=0, description="Answers the person shared for review.")
+
+
 class AssistantMetricsView(Camel):
     rows: list[MetricsRowView]
+    people: list[PersonUsageView] = Field(default_factory=list[PersonUsageView])
 
 
 class CaseView(Camel):

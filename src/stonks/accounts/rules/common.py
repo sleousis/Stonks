@@ -39,6 +39,7 @@ from stonks.execution.fx_conversion import conversion_note, max_foreign_for, pla
 class Restricted(AccountRule):
     name = "restricted"
     order = 10
+    instrument_only = True
 
     def check(
         self,

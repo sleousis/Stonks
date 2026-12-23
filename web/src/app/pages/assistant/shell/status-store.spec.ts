@@ -46,6 +46,16 @@ describe('StatusStore', () => {
     expect(store.modelLoadingSince()).toBeNull();
   });
 
+  it('CHAT-STREAM-6: the usual load time from the status check reaches the chat', async () => {
+    shellStatus.mockResolvedValue(status({ loadEstimateSeconds: 14 }));
+    store.start();
+    await flush();
+    expect(store.modelLoadEstimateS()).toBe(14);
+    shellStatus.mockResolvedValue(status());
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(store.modelLoadEstimateS()).toBeNull();
+  });
+
   it('CHAT-FAIL-2: with the model offline, Send is blocked with a countdown to the next check', async () => {
     shellStatus.mockResolvedValue(status({ reachable: false }));
     store.start();
