@@ -75,6 +75,43 @@ uv run stonks audit filed-facts --data-set 2026q3.zip --misses-csv misses.csv
 
 It reads the lake only, so point `--lake` at a backup copy while the app runs. For each stored figure whose filing is in the data set, it looks for the same element, unit, period end and length. A figure matches within 0.5%. The command exits 1 below 99% and lists the misses.
 
+### Review against the filings
+
+The load check compares stored figures with data sets built from the same filings, so it proves the loading and not the data. The filing review asks a person (REQ-LEAD-HIST-16):
+
+```bash
+uv run stonks audit filing-review draw --out review.csv [--filings 30 --corrected 10 --figures 5 --seed 7]
+uv run stonks audit filing-review score review.csv [--required 150 --allowed-misses 2 --json review.json]
+```
+
+`draw` picks filings at random, 10 of them later corrected, with five figures each as that filing reported them and a link to the filing on EDGAR. A person opens each filing and types the figure they read into `document_value`. `score` tallies the sheet: at least 148 of 150 figures must match within 0.5%, and it exits 1 while the review fails or is not finished. It also reports what share of the first filed values the data vendor's statements now report otherwise (more than 0.1% apart). That share is what storing figures as filed adds over a source that fills values back. If it is small, it says so.
+
+### Sample check against a second source
+
+```bash
+uv run stonks audit sample-check [--prices 300 --statements 300 --seed 7 --json check.json]
+```
+
+It draws a random sample of stored history and compares it with a second source:
+
+- **Prices**: daily bars, split days and dividend ex-days. For each point it compares the one-day adjusted return into that day with the second price source (`[production.price_check] source`, Yahoo by default, or `--source`). Returns, not levels, so sources that adjust from different bases still agree, while a missed split or dividend shows up. 99% must match within 0.5 points.
+- **Statements**: stored statement values against the SEC figure for the same company, line item, period end (within a week) and period length, the latest version of each. 97% must match within 0.5%. A value only signed the other way matches, as sources sign costs differently.
+
+A point or value the second source cannot check is counted apart and never judged. It reads the lake only and exits 1 when a half is under its rate.
+
+The `sample_check` scheduler job runs the same check once a month (REQ-LEAD-HIST-13). It fires each Sunday and runs when the last run is `every_days` old. Every run is a `sample_checks` row with both match rates, and a half under its gate alerts the admins. `GET /api/health/sample-check` reads the newest run and `POST /api/health/sample-check/run` (admins, `force` to run now) starts one. It is off by default because it asks the second source over the network:
+
+```toml
+[production.sample_check]
+enabled = true
+source = "yahoo"           # default: [production.price_check] source
+every_days = 28
+prices = 300
+statements = 300
+min_price_rate = 0.99
+min_statement_rate = 0.97
+```
+
 ## In the backfill
 
 The `edgar` phase of the [backfill](backfill.md) pulls the full history of every active US stock in the lake: filings of every form and the Form 4 insider trades (and the statement figures as filed when `edgar_kinds` holds `facts`), plus the 13F holdings of the managers in `[ingest.backfill] edgar_filers`. It spends no EODHD calls and skips with a message until `user_agent` is set. A ticker EDGAR does not list is done with nothing stored.

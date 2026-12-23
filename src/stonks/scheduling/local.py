@@ -17,6 +17,8 @@ The actions call the same services as the CLI:
 - ``report``: the static HTML report written to ``out``;
 - ``backup``: ``run_configured_backup`` (``[backup]`` target and retention);
 - ``offsite_backup``: the newest backup, encrypted, to ``[backup.offsite]``;
+- ``sample_check``: the monthly sampled check of stored history against a
+  second source, both match rates stored, an alert under the gates;
 - ``restore_drill``: the monthly restore drill from that bucket, else from
   the newest local backup.
 - ``price_alerts``: every person's price alert rules checked against the
@@ -385,6 +387,23 @@ def health_action(ctx: RunContext) -> JobOutcome:
     return health_outcome(ctx, report)
 
 
+def record_timestamps_outcome(settings: Any) -> JobOutcome:
+    """One pass of the outside timestamps on the state file of
+    ``settings``, shared by every backend. A failed stamp is shown on the
+    record and retried, so the job itself still succeeds."""
+    from stonks.records.timestamps import run_record_timestamps
+    from stonks.store.state import SqliteState
+
+    state = SqliteState(settings.state.path)
+    try:
+        out = run_record_timestamps(state, settings.records.timestamps)
+    finally:
+        state.close()
+    if out.get("skipped"):
+        return JobOutcome("skipped", {"reason": out["reason"]})
+    return JobOutcome("succeeded", out)
+
+
 def health_outcome(ctx: RunContext, report: Any) -> JobOutcome:
     """``succeeded`` or ``failed``. The health alert goes out only when the
     failing checks changed, once a day while they stay, and once more when
@@ -514,6 +533,13 @@ def price_alerts_action(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", out.as_dict())
 
 
+@register_action("record_timestamps")
+def record_timestamps_action(ctx: RunContext) -> JobOutcome:
+    """Outside timestamps of the newest sealed entry of each record whose
+    owner turned them on (REQ-LEAD-SEAL-4, state only)."""
+    return record_timestamps_outcome(ctx.settings)
+
+
 @register_action("account_cleanup")
 def account_cleanup_action(ctx: RunContext) -> JobOutcome:
     """Open sign-up housekeeping: unconfirmed accounts, expired exports,
@@ -614,6 +640,64 @@ def price_check_outcome(ctx: RunContext, view: dict[str, Any]) -> JobOutcome:
             level="error" if status == "systematic" else "warning",
             title=f"price check: {status}",
             message=f"{check.get('detail')}. Held: {', '.join(check.get('held', [])[:10])}",
+            fields=detail,
+        )
+    )
+    return JobOutcome("succeeded", detail, alerted=True)
+
+
+@register_action("sample_check")
+def sample_check_action(ctx: RunContext) -> JobOutcome:
+    """The monthly sampled check of stored history (REQ-LEAD-HIST-13).
+    Fires weekly, runs once the last run is ``every_days`` old, and skips
+    while ``[production.sample_check] enabled = false``."""
+    from stonks.app.sample_checks import run_configured_sample_check
+    from stonks.store.lake import DuckDBLake
+    from stonks.store.state import SqliteState
+
+    if not ctx.settings.production.sample_check.enabled:
+        return JobOutcome("skipped", {"reason": "disabled"})
+    state = SqliteState(ctx.settings.state.path)
+    try:
+        with DuckDBLake(ctx.settings.lake.path, read_only=True) as lake:
+            view, reason = run_configured_sample_check(ctx.settings, state, lake, now=ctx.now)
+    finally:
+        state.close()
+    run = {"ran": view is not None, "reason": reason}
+    return sample_check_outcome(
+        ctx, {**run, "check": view.model_dump(mode="json") if view else None}
+    )
+
+
+def sample_check_outcome(ctx: RunContext, view: dict[str, Any]) -> JobOutcome:
+    """A ``SampleCheckRunView`` as JSON onto the run's outcome: skipped, or
+    succeeded with both match rates, the admins alerted when a half is
+    under its gate."""
+    from stonks.notify import Notification
+
+    if not view.get("ran"):
+        return JobOutcome("skipped", {"reason": view.get("reason")})
+    check = view.get("check") or {}
+    prices, statements = check.get("prices") or {}, check.get("statements") or {}
+    detail = {
+        "id": check.get("id"),
+        "source": check.get("source"),
+        "price_match_rate": prices.get("match_rate"),
+        "statement_match_rate": statements.get("match_rate"),
+    }
+    if not check.get("alert"):
+        return JobOutcome("succeeded", detail)
+    low = [
+        f"{half['kind']} {half['matched']} of {half['compared']} match"
+        f" (needs {half['min_match_rate']:.0%})"
+        for half in (prices, statements)
+        if half.get("alert")
+    ]
+    ctx.notifier.notify(
+        Notification(
+            level="warning",
+            title="history sample check: under the gate",
+            message=f"Stored history differs from a second source: {'; '.join(low)}.",
             fields=detail,
         )
     )
@@ -1321,6 +1405,8 @@ def live_gate_days_action(ctx: RunContext) -> JobOutcome:
             # a deposit in another currency is converted for the book return
             fx_loader=lake_fx_loader(lambda: DuckDBLake(ctx.settings.lake.path, read_only=True)),
         )
+        # REQ-LEAD-GAP-1: the three returns of each real-money portfolio
+        records = _record_real_money(ctx, state, run.day)
     finally:
         state.close()
     return JobOutcome(
@@ -1330,8 +1416,50 @@ def live_gate_days_action(ctx: RunContext) -> JobOutcome:
             "recorded": len(run.recorded),
             "clean": sum(1 for g in run.recorded if g.clean),
             "dirty_weeks": list(run.dirty_weeks),
+            "real_money_records": records,
         },
     )
+
+
+def _record_real_money(ctx: RunContext, state: Any, day: Any) -> int:
+    """Store the session of every real-money portfolio's record: its own,
+    its model book's and the replayed backtest's return (REQ-LEAD-GAP-1).
+    No lake is opened while no portfolio trades real money."""
+    from pathlib import Path
+
+    from stonks.core.clock import FixedClock
+    from stonks.production.live.record import (
+        BacktestReplay,
+        lake_backtest_runner,
+        real_money_portfolios,
+        record_days,
+    )
+    from stonks.production.universe import EmptyUniverseError, production_tickers
+    from stonks.registry.store import StrategyRegistry
+    from stonks.registry.versions import ModelVersionRegistry
+    from stonks.store.lake import DuckDBLake
+
+    if not real_money_portfolios(state):
+        return 0
+    registry = StrategyRegistry(
+        state=state, artifacts_dir=Path(ctx.settings.registry.artifacts_dir)
+    )
+
+    def load(s: Any) -> Any:
+        if s.version is not None:
+            return ModelVersionRegistry.on(registry).load(s.strategy_id, s.version)
+        return registry.load(s.strategy_id)
+
+    lake = DuckDBLake(ctx.settings.lake.path, read_only=True)
+    try:
+        try:
+            universe = production_tickers(lake, ctx.settings.production.universe, day)
+        except EmptyUniverseError:
+            universe = []
+        replay = BacktestReplay(load, lake_backtest_runner(lake, universe))
+        return len(record_days(state, day, replay=replay, clock=FixedClock(ctx.now)))
+    finally:
+        lake.close()
 
 
 @register_action("engine_start")

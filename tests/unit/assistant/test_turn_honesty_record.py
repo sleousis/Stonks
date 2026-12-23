@@ -48,7 +48,8 @@ def test_a_clean_answer_flags_nothing(tmp_path):
     h = harness(tmp_path, StreamModel(calls=[_answer("Your cash is in the portfolio page.")]))
     turn = _turn(h, h.conversation())
     assert turn.extra["claims_flagged"] == 0
-    # the answer holds no figure: nothing to check, so no share either
+    # an answer with no figure has nothing to check, so it adds no share
+    # to the average (CHAT-OBS-2)
     assert turn.extra["grounding_outcome"] == "no_figures"
     assert turn.extra["unverified_share"] is None
 

@@ -12,6 +12,12 @@ strategy's notify subscribers and queues deliveries for the
 ``DeliveryWorker``; the tick never waits on a push service. Signals are
 idempotent per strategy, ticker, kind and day, so a re-run tick queues
 nothing twice. Dry runs queue nothing.
+
+A ranking strategy (``ranks_names = True``, such as the factor strategy)
+sends its whole rebalance as one alert instead (REQ-LEAD-RANK-16): every
+name to buy and to sell that day, each with its rank in the universe from
+the stored signal's reason (``universe_rank``, ``universe_size``). A day
+with no name bought or sold sends nothing.
 """
 
 from __future__ import annotations
@@ -37,7 +43,13 @@ class EnqueueNotifications(PostTickHook):
     def run(self, ctx: TickHookContext) -> Mapping[str, Any] | None:
         if ctx.dry_run or not ctx.notify_signals:
             return None
-        from stonks.notify.router import SignalNotice, configured_router, notify_signals
+        from stonks.notify.router import (
+            RebalanceNotice,
+            SignalNotice,
+            configured_router,
+            notify_rebalance,
+            notify_signals,
+        )
         from stonks.production.signals import (
             events_for,
             signals_recorded,
@@ -51,9 +63,20 @@ class EnqueueNotifications(PostTickHook):
         stored = (
             strategies_with_signals(ctx.state, ctx.as_of) if signals_recorded(ctx.state) else set()
         )
+        ranking = {s.strategy_id for s in ctx.notify_signals if s.ranks_names}
         per_strategy: dict[str, int] = {}
         notices = []
+        moves: dict[str, dict[str, list[tuple[str, int | None]]]] = {}
+        universe_size: dict[str, int | None] = {}
         for event in events_for(ctx.state, ctx.as_of, sorted(set(picks) & stored)):
+            if event.strategy_id in ranking:
+                if event.kind in ("entry", "exit"):
+                    side = "buys" if event.kind == "entry" else "sells"
+                    book = moves.setdefault(event.strategy_id, {"buys": [], "sells": []})
+                    book[side].append((event.ticker, _int(event.reason.get("universe_rank"))))
+                    size = _int(event.reason.get("universe_size"))
+                    universe_size[event.strategy_id] = size or universe_size.get(event.strategy_id)
+                continue
             if event.kind == "risk" or per_strategy.get(event.strategy_id, 0) >= MAX_PICKS:
                 continue
             per_strategy[event.strategy_id] = per_strategy.get(event.strategy_id, 0) + 1
@@ -68,9 +91,34 @@ class EnqueueNotifications(PostTickHook):
             if strategy_id not in stored
             for ticker, _ in ranked[:MAX_PICKS]
         ]
+        rebalances = [
+            RebalanceNotice(
+                sid,
+                as_of,
+                buys=tuple(sorted(m["buys"], key=_by_rank)),
+                sells=tuple(sorted(m["sells"], key=_by_rank)),
+                ranked=universe_size.get(sid),
+            )
+            for sid, m in sorted(moves.items())
+        ]
         router = configured_router(ctx.state)
         results = notify_signals(router, notices)
+        results += [notify_rebalance(router, r) for r in rebalances]
         queued = sum(len(r.notification_ids) for r in results)
         _log.info("tick.notify_signals.queued", tick_id=ctx.tick_id, signals=len(notices),
-                  queued=queued)  # fmt: skip
-        return {"notifications": {"signals": len(notices), "queued": queued}}
+                  rebalances=len(rebalances), queued=queued)  # fmt: skip
+        counts = {"signals": len(notices), "queued": queued}
+        if rebalances:
+            counts["rebalances"] = len(rebalances)
+        return {"notifications": counts}
+
+
+def _int(value: Any) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return int(value)
+
+
+def _by_rank(name: tuple[str, int | None]) -> tuple[int, str]:
+    ticker, rank = name
+    return (rank if rank is not None else 1 << 30, ticker)

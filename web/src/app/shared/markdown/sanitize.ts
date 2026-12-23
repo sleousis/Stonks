@@ -49,12 +49,30 @@ export function safeHref(raw: string | null): string | null {
   }
 }
 
-/** An image source an answer may keep: same-origin paths and blob: only (CHAT-SAFE-14). */
+/** The one API read an answer image may make: the person's own attachment. */
+const ATTACHMENT_CONTENT = /^\/api\/assistant\/attachments\/[\w-]+\/content$/;
+
+/**
+ * An image source an answer may keep: same-origin paths and blob: only
+ * (CHAT-SAFE-14). An image loads by itself, so a same-origin path that
+ * reaches the API is dropped unless it reads an attachment: model output
+ * never calls the API on its own (CHAT-SAFE-15).
+ */
 export function safeImageSrc(raw: string | null): string | null {
   if (raw === null) return null;
   const src = raw.trim();
-  if (isAppPath(src)) return src;
-  return src.startsWith('blob:') ? src : null;
+  if (src.startsWith('blob:')) return src;
+  if (!isAppPath(src)) return null;
+  let path: string;
+  try {
+    path = new URL(src, 'http://app.invalid').pathname.toLowerCase();
+  } catch {
+    return null;
+  }
+  if (path === '/api' || path.startsWith('/api/')) {
+    return ATTACHMENT_CONTENT.test(path) ? src : null;
+  }
+  return src;
 }
 
 function purifier(): ReturnType<typeof DOMPurify> | null {

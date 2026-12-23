@@ -99,6 +99,8 @@ class _Running:
     restart: bool = False
     #: Started while the app prepares to restart: kept, answered after it.
     held: bool = False
+    #: The person was disabled or their session revoked (CHAT-SAFE-24).
+    revoked: bool = False
 
 
 #: A model slot hold for one model call: ``gate(owner_id, emit, conversation_id)``.
@@ -117,6 +119,7 @@ class AssistantRuntime:
         builder: TurnBuilder,
         finisher: TurnFinisher | None = None,
         on_idle: Callable[[str], None] | None = None,
+        on_sweep: Callable[[], object] | None = None,
         structured_wait: Callable[[], float] = lambda: 600.0,
         pause_data: PauseData | None = None,
     ) -> None:
@@ -132,8 +135,15 @@ class AssistantRuntime:
         self._builder = builder
         self._finisher = finisher
         self.on_idle = on_idle
+        #: Run with every event sweep: erases idle temporary chats (CHAT-PRIV-9).
+        self.on_sweep = on_sweep
         self._structured_wait = structured_wait
         self._pause_data = pause_data
+        #: Set by the service: whether the person behind a turn may still run
+        #: it (account active, session not revoked). Read at the turn's next
+        #: event, at most every :attr:`session_check_seconds` (CHAT-SAFE-24).
+        self.session_alive: Callable[[TurnPlan], bool] | None = None
+        self.session_check_seconds = 1.0
         #: Monotonic time from which running turns pause; None: no restart.
         self._pause_at: float | None = None
         self._tg: TaskGroup | None = None
@@ -172,6 +182,8 @@ class AssistantRuntime:
                 if time.monotonic() - last_sweep >= SWEEP_SECONDS:
                     last_sweep = time.monotonic()
                     self.events.sweep()
+                    if self.on_sweep is not None:
+                        self.on_sweep()
             except Exception as exc:  # never let housekeeping kill the runtime
                 _log.warning("assistant.housekeeping_failed", error=type(exc).__name__)
 
@@ -351,9 +363,38 @@ class AssistantRuntime:
             _log.warning("assistant.priority_failed", turn_id=plan.turn_id, error=str(exc))
             return "interactive"
 
+    def _watched(
+        self, running: _Running, emit: Callable[[ChatEvent], None]
+    ) -> Callable[[ChatEvent], None]:
+        """``emit`` that also checks, at the turn's events, that the person
+        may still run it. A disabled account or a revoked session cancels
+        the turn at once; it ends as ``session_revoked`` (CHAT-SAFE-24)."""
+        last = [float("-inf")]
+
+        def watched(event: ChatEvent) -> None:
+            emit(event)
+            check = self.session_alive
+            if check is None or running.revoked:
+                return
+            now = time.monotonic()
+            if now - last[0] < self.session_check_seconds:
+                return
+            last[0] = now
+            try:
+                alive = check(running.plan)
+            except Exception as exc:  # the tool calls check again; never break a turn here
+                _log.warning("assistant.session_check_failed", error=type(exc).__name__)
+                return
+            if not alive:
+                _log.warning("assistant.session_revoked", turn_id=running.plan.turn_id)
+                running.revoked = True
+                running.scope.cancel()
+
+        return watched
+
     async def _run(self, running: _Running) -> None:
         plan = running.plan
-        emit = self.emit_for(plan.conversation_id)
+        emit = self._watched(running, self.emit_for(plan.conversation_id))
 
         def run_event(kind: str, data: dict[str, Any]) -> None:
             emit(ChatEvent(kind, data, run_id=plan.turn_id))  # type: ignore[arg-type]
@@ -405,6 +446,8 @@ class AssistantRuntime:
                 raise
             except Exception as exc:
                 failure = exc
+        if running.revoked and failure is None:
+            failure = SessionRevoked()
         # the end of every turn, whatever happened: never cut short
         with anyio.CancelScope(shield=True):
             try:
@@ -522,6 +565,7 @@ class AssistantRuntime:
                 "edit": plan.kind == "edit",
                 "context_dropped": state.context_dropped,
                 "attachment_hashes": self._attachment_hashes(plan),
+                "context_truncated": state.context_truncated,
                 **({"after_update": after_update} if after_update is not None else {}),
             },
         )
