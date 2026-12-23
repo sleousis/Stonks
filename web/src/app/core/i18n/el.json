@@ -10297,5 +10297,7 @@
   "Your watchlist did not change. Try again.": "Η λίστα παρακολούθησής σας δεν άλλαξε. Δοκιμάστε ξανά.",
   "a new watchlist": "μια νέα λίστα παρακολούθησης",
   "Watch {ticker}": "Παρακολούθηση του {ticker}",
-  "The fetch did not finish. Try again in a while.": "Η λήψη δεν ολοκληρώθηκε. Δοκιμάστε ξανά σε λίγο."
+  "The fetch did not finish. Try again in a while.": "Η λήψη δεν ολοκληρώθηκε. Δοκιμάστε ξανά σε λίγο.",
+  "New fill: {ticker}": "Νέα εκτέλεση: {ticker}",
+  "{n} new fills": "{n} νέες εκτελέσεις"
 }

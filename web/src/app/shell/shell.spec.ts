@@ -146,6 +146,9 @@ describe('Shell', () => {
       chrome.querySelector('app-account-menu button[data-account-button]')!.textContent,
     ).toContain('Ann');
     expect(chrome.querySelector('app-session-strip')).not.toBeNull();
+    // One polite and one assertive region, present from the first paint (REQ-QUAL-A11Y-6).
+    expect(el.querySelectorAll('app-live-region [aria-live="polite"]').length).toBe(1);
+    expect(el.querySelectorAll('app-live-region [aria-live="assertive"]').length).toBe(1);
     expect(el.querySelector('app-bottom-nav nav.bottom-nav')).not.toBeNull();
     expect(el.querySelector('main#main h1')!.textContent).toBe('Today');
   });
