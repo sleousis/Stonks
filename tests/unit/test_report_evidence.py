@@ -16,6 +16,8 @@ def test_the_section_names_the_years_and_the_tables():
             "statements": [
                 {"year": 2019, "counts": {"loaded_later": 3, "seen_live": 1}, "total": 4}
             ],
+            "sectors": [{"year": 2019, "counts": {"date_assumed": 2}, "total": 2}],
+            "estimates": [{"year": 2020, "counts": {"seen_live": 5}, "total": 5}],
             "by_table": {
                 "balance_sheet": [
                     {
@@ -34,5 +36,7 @@ def test_the_section_names_the_years_and_the_tables():
     assert "How trustworthy the history is" in html
     assert "Not point in time: statements in 2019." in html
     assert "loaded later 75%, kept at filing 25%" in html
+    assert "sector labels" in html and "date assumed 100%" in html
+    assert "analyst estimates" in html and "kept at filing 100%" in html
     assert "Balance sheet" in html and "25%" in html and "fewer delisted names" in html
     assert "<b>" not in html  # escaped

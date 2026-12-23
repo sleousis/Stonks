@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 import type { EvidenceView, YearCoverageView, YearGradesView } from '../../api/models';
-import { formatDate, formatPercent } from '../../core/format/format';
+import { MISSING, formatDate, formatNumber, formatPercent } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -48,6 +48,27 @@ export function shortTables(
     .filter((r) => r.years.length > 0);
 }
 
+/** One column of the year table: a kind of data and its rows by year. */
+interface GradeColumn {
+  label: string;
+  rows: ReadonlyMap<number, YearGradesView>;
+}
+
+/** One group of the coverage table: an input and its rows by year. */
+interface CoverageGroup {
+  label: string | null;
+  rows: ReadonlyMap<number, YearCoverageView>;
+}
+
+const byYear = <T extends { year: number }>(rows: readonly T[] | null | undefined) =>
+  new Map((rows ?? []).map((r) => [r.year, r]));
+
+const yearsOf = (columns: readonly { rows: ReadonlyMap<number, unknown> }[]): number[] =>
+  [...new Set(columns.flatMap((c) => [...c.rows.keys()]))].sort((a, b) => b - a);
+
+/** A heading starts with a capital, in either language. */
+const cap = (text: string): string => text.charAt(0).toLocaleUpperCase() + text.slice(1);
+
 const GRADE_LABELS: Record<string, string> = {
   as_filed: msg('read from the filing'),
   seen_live: msg('kept at filing'),
@@ -56,10 +77,12 @@ const GRADE_LABELS: Record<string, string> = {
 };
 
 /**
- * How point in time the data behind a tear sheet is (REQ-LEAD-HIST-2 to
- * -4): which years read values loaded later or with an assumed date, each
- * year's mix, the years in which delisted names have values less often,
- * and the date from which non-US statements were kept at filing.
+ * How point in time the data behind a result is (REQ-LEAD-HIST-2 to -4):
+ * which years read values loaded later or with an assumed date, the years
+ * in which delisted names have values less often, and the date from which
+ * non-US statements were kept at filing. **Year by year** opens the tables:
+ * each year's mix of statements, sector labels and estimates, and how many
+ * names had a value, active and delisted apart.
  */
 @Component({
   selector: 'app-evidence-section',
@@ -87,16 +110,6 @@ const GRADE_LABELS: Record<string, string> = {
             }
           </p>
         }
-        @if (e?.statements?.length) {
-          <ul class="years" [attr.aria-label]="'Statement values per year' | t">
-            @for (y of e!.statements; track y.year) {
-              <li>
-                <span class="num">{{ y.year }}</span>
-                <span class="mix">{{ mix(y) }}</span>
-              </li>
-            }
-          </ul>
-        }
         @if (tables().length) {
           @for (s of tables(); track s.table) {
             <p class="note">
@@ -113,6 +126,86 @@ const GRADE_LABELS: Record<string, string> = {
                 | t: { years: years(shortYears()) }
             }}
           </p>
+        }
+        @if (gradeYears().length || coverageYears().length) {
+          <details>
+            <summary>
+              <span class="disclosure-chev" aria-hidden="true"></span>{{ 'Year by year' | t }}
+            </summary>
+            @if (gradeYears().length) {
+              <div
+                class="table-scroll"
+                tabindex="0"
+                role="region"
+                [attr.aria-label]="'What was known, per year' | t"
+              >
+                <table class="table" data-part="grades">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'Year' | t }}</th>
+                      @for (c of gradeColumns(); track c.label) {
+                        <th scope="col">{{ c.label | t }}</th>
+                      }
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (y of gradeYears(); track y) {
+                      <tr>
+                        <th scope="row" class="figure">{{ y }}</th>
+                        @for (c of gradeColumns(); track c.label) {
+                          <td>
+                            @for (g of shares(c, y); track g.grade) {
+                              <span class="grade"
+                                >{{ g.label }} <span class="figure">{{ g.share }}</span></span
+                              >
+                            } @empty {
+                              <span class="muted">{{ 'No value' | t }}</span>
+                            }
+                          </td>
+                        }
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+            @if (coverageYears().length) {
+              <div
+                class="table-scroll"
+                tabindex="0"
+                role="region"
+                [attr.aria-label]="'Names with a value, per year' | t"
+              >
+                <table class="table" data-part="coverage">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'Year' | t }}</th>
+                      @for (g of coverageGroups(); track g.label) {
+                        <th scope="col" class="end">{{ activeHeading(g) }}</th>
+                        <th scope="col" class="end">{{ delistedHeading(g) }}</th>
+                      }
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (y of coverageYears(); track y) {
+                      <tr>
+                        <th scope="row" class="figure">{{ y }}</th>
+                        @for (g of coverageGroups(); track g.label) {
+                          @let c = g.rows.get(y);
+                          <td class="end figure">
+                            {{ part(c?.active_with_value, c?.active) }}
+                          </td>
+                          <td class="end figure" [class.short]="c?.warn">
+                            {{ part(c?.delisted_with_value, c?.delisted) }}
+                          </td>
+                        }
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </details>
         }
       </section>
     }
@@ -139,22 +232,32 @@ const GRADE_LABELS: Record<string, string> = {
       font-size: var(--text-sm);
       max-width: 70ch;
     }
-    .years {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: grid;
-      gap: var(--space-1);
-      font-size: var(--text-sm);
-    }
-    .years li {
+    summary {
       display: flex;
-      flex-wrap: wrap;
+      align-items: center;
       gap: var(--space-2);
+      min-height: 44px;
+      cursor: pointer;
+      font-size: var(--text-sm);
+      font-weight: var(--weight-semibold);
     }
-    .mix {
-      color: var(--muted);
-      overflow-wrap: anywhere;
+    .table-scroll + .table-scroll {
+      margin-top: var(--space-4);
+    }
+    tbody th {
+      height: var(--row-h);
+      color: var(--ink-2);
+      font-size: inherit;
+    }
+    .figure {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    .grade + .grade {
+      margin-left: var(--space-3);
+    }
+    .short {
+      color: var(--warn);
     }
   `,
 })
@@ -169,6 +272,29 @@ export class EvidenceSection {
   /** Per statement table read, the years with too few delisted values. */
   protected readonly tables = computed(() => shortTables(this.evidence()?.by_table));
 
+  /** The kinds of data read, each with its grades by year. */
+  protected readonly gradeColumns = computed<GradeColumn[]>(() => {
+    const e = this.evidence();
+    return [
+      { label: msg('Company figures'), rows: byYear(e?.statements) },
+      { label: msg('Sector labels'), rows: byYear(e?.sectors) },
+      { label: msg('Analyst estimates'), rows: byYear(e?.estimates) },
+    ].filter((c) => c.rows.size > 0);
+  });
+  protected readonly gradeYears = computed(() => yearsOf(this.gradeColumns()));
+
+  /** Names with a value: per statement table when the result reads several,
+   * else one count. */
+  protected readonly coverageGroups = computed<CoverageGroup[]>(() => {
+    const given = this.coverage();
+    const tables = given ? [] : Object.entries(this.evidence()?.by_table ?? {});
+    const groups = tables.length
+      ? tables.map(([table, rows]) => ({ label: table, rows: byYear(rows) }))
+      : [{ label: null, rows: byYear(given ?? this.evidence()?.coverage) }];
+    return groups.filter((g) => g.rows.size > 0);
+  });
+  protected readonly coverageYears = computed(() => yearsOf(this.coverageGroups()));
+
   protected readonly hasAny = computed(() => {
     const e = this.evidence();
     return Boolean(
@@ -176,6 +302,7 @@ export class EvidenceSection {
       e?.sectors?.length ||
       e?.estimates?.length ||
       e?.non_us ||
+      this.coverageYears().length ||
       this.shortYears().length ||
       this.tables().length,
     );
@@ -196,10 +323,36 @@ export class EvidenceSection {
     );
   });
 
-  protected mix(row: YearGradesView): string {
-    return gradeShares(row)
-      .map((g) => `${t(GRADE_LABELS[g.grade] ?? g.grade)} ${formatPercent(g.share, { digits: 0 })}`)
-      .join(', ');
+  protected shares(
+    column: GradeColumn,
+    year: number,
+  ): { grade: string; label: string; share: string }[] {
+    const row = column.rows.get(year);
+    if (!row) return [];
+    return gradeShares(row).map((g) => ({
+      grade: g.grade,
+      label: t(GRADE_LABELS[g.grade] ?? g.grade),
+      share: formatPercent(g.share, { digits: 0 }),
+    }));
+  }
+
+  /** "82 of 100", or a dash with no such name that year. */
+  protected part(withValue: number | undefined, total: number | undefined): string {
+    if (!total) return MISSING;
+    return t('{n} of {total}', {
+      n: formatNumber(withValue ?? 0, { digits: 0 }),
+      total: formatNumber(total, { digits: 0 }),
+    });
+  }
+
+  protected activeHeading(group: CoverageGroup): string {
+    if (!group.label) return t('Active names with a value');
+    return t('{input}, active names', { input: cap(this.tableLabel(group.label)) });
+  }
+
+  protected delistedHeading(group: CoverageGroup): string {
+    if (!group.label) return t('Delisted names with a value');
+    return t('{input}, delisted names', { input: cap(this.tableLabel(group.label)) });
   }
 
   protected tableLabel(table: string): string {

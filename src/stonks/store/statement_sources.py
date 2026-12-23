@@ -18,29 +18,54 @@ filing and grade (:meth:`stonks.store.pit.PointInTimeLake.statement_sources`).
 Kept to what matches without a guess:
 
 - monetary figures in ``USD``, per share figures in ``USD/shares`` and
-  share counts in ``shares``;
+  share counts in ``shares``. A company whose vendor statements are in
+  another currency keeps the vendor's values: its dollar figures at the SEC
+  are a convenience translation;
 - a flow (income and cash flow) of a year (300 to 400 days) for an annual
   row, of a quarter (70 to 110 days) for a quarterly row; a balance at the
-  period end for either;
+  period end for either. An annual row needs an annual report for that
+  period end: a balance at the end of June, or the twelve months to June in
+  a quarterly report, is no fiscal year;
+- a period end within :data:`PERIOD_REACH_DAYS` days of the vendor's is the
+  same period: a vendor may stamp 30 September where the company's year
+  ended on 24 September. The row keeps the vendor's stamp;
 - the payments the SEC reports as positive figures (:data:`OUTFLOWS`)
   read with the sign of a cash flow, an outflow negative, as the lake
   stores them from the vendor.
+
+:func:`sec_figures` picks the figures from rows in memory (one decision),
+:func:`sec_figures_sql` is the same rule as a query for many names at once
+(screens, the evidence report).
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
-from stonks.store.filed_facts import as_filed_values
+from stonks.store.filed_facts import FIGURE_KEY, as_filed_values
 
-__all__ = ["OUTFLOWS", "SOURCES_COLUMNS", "overlay_sec_figures", "sec_figures"]
+__all__ = [
+    "OUTFLOWS",
+    "PERIOD_REACH_DAYS",
+    "SOURCES_COLUMNS",
+    "foreign_currency",
+    "overlay_sec_figures",
+    "sec_figures",
+    "sec_figures_sql",
+    "sec_line_items",
+    "us_listed",
+]
 
 #: Line items the SEC reports as positive payments. The lake stores cash
 #: flows signed, an outflow negative (the vendor's capital expenditures),
 #: so their SEC figures are read negated.
 OUTFLOWS = frozenset({"capital_expenditures", "dividends_paid"})
+#: Two period ends at most this many days apart are one period.
+PERIOD_REACH_DAYS = 10
 #: The provenance frame: one row per value of the merged statement.
 SOURCES_COLUMNS = (
     "period_end",
@@ -51,166 +76,327 @@ SOURCES_COLUMNS = (
     "filing_date",
     "grade",
 )
-_UNITS = frozenset({"USD", "USD/shares", "shares"})
+#: Statement columns that hold no figure.
+_NOT_FIGURES = frozenset(
+    {
+        "ticker",
+        "period_end",
+        "frequency",
+        "filing_date",
+        "available_date",
+        "statement",
+        "currency",
+        "source",
+    }
+)
+_UNITS = ("USD", "USD/shares", "shares")
+#: What the form of an annual report starts with, amendments included.
+_ANNUAL_FORMS = ("10-K", "20-F", "40-F")
 _FLOW_DAYS = {"A": (300, 400), "Q": (70, 110)}
+_FIGURE_COLUMNS = (
+    "ticker",
+    "period_end",
+    "frequency",
+    "line_item",
+    "value",
+    "accession_number",
+    "filing_date",
+)
+#: One value of the merged statement.
+_CELL = ["ticker", "period_end", "frequency", "line_item"]
+_INSTANT_TABLE = "balance_sheet"
 
 
-def _concept_rank() -> dict[tuple[str, str], int]:
+def us_listed(ticker: str) -> bool:
+    """Whether ``ticker`` is a US listing (``AAPL.US`` or no suffix), the
+    names the SEC data is read for."""
+    base, dot, suffix = ticker.rpartition(".")
+    return not (dot and base) or suffix.upper() == "US"
+
+
+def sec_line_items(columns: Iterable[str]) -> list[str]:
+    """The line items among ``columns`` the SEC data can hold, sorted."""
     from stonks.ingest.sources.sec_facts import LINE_ITEMS
 
-    return {(item, c): i for item, concepts in LINE_ITEMS.items() for i, c in enumerate(concepts)}
+    return sorted(set(LINE_ITEMS) & set(columns))
 
 
-def _sec_line_items() -> frozenset[str]:
+def _concept_rank() -> dict[str, int]:
+    """How common an element is for its line item (0 is the most common)."""
     from stonks.ingest.sources.sec_facts import LINE_ITEMS
 
-    return frozenset(LINE_ITEMS)
+    return {c: i for concepts in LINE_ITEMS.values() for i, c in enumerate(concepts)}
 
 
-def sec_figures(facts: pd.DataFrame, table: str, columns: Any) -> pd.DataFrame:
+def _days(column: Any) -> pd.Series:
+    """A date column as midnight stamps, in one resolution so frames from
+    DuckDB and from Python dates can be joined."""
+    return pd.Series(pd.to_datetime(column)).dt.normalize().astype("datetime64[us]")
+
+
+def _no_figures() -> pd.DataFrame:
+    return pd.DataFrame(columns=list(_FIGURE_COLUMNS))
+
+
+def sec_figures(facts: pd.DataFrame, table: str, columns: Iterable[str]) -> pd.DataFrame:
     """The SEC figures of one statement ``table`` from ``facts`` (versions
     known at a decision, :meth:`PointInTimeLake.get_filed_facts`): per
-    ``(period_end, frequency, line_item)`` the latest known value of the
-    most common element, for the line items among ``columns``. Columns
-    ``period_end, frequency, line_item, value, accession_number,
-    filing_date``."""
-    out_cols = ["period_end", "frequency", "line_item", "value", "accession_number", "filing_date"]
-    wanted = _sec_line_items() & set(columns)
+    ``(ticker, period_end, frequency, line_item)`` the latest known value
+    of the most common element, for the line items among ``columns``.
+    Columns ``ticker, period_end, frequency, line_item, value,
+    accession_number, filing_date``."""
+    wanted = sec_line_items(columns)
     if facts.empty or not wanted:
-        return pd.DataFrame(columns=out_cols)
-    latest = as_filed_values(facts)
-    latest = latest.loc[
-        latest["line_item"].isin(sorted(wanted)) & latest["unit"].isin(sorted(_UNITS))
-    ]
-    if latest.empty:
-        return pd.DataFrame(columns=out_cols)
-    rows: list[dict[str, Any]] = []
-    instant = table == "balance_sheet"
-    for fact in latest.to_dict("records"):
-        start, end = fact["period_start"], fact["period_end"]
-        if instant:
-            if start is not None and not pd.isna(start):
-                continue
-            freqs = ["A", "Q"]
-        else:
-            if start is None or pd.isna(start):
-                continue
-            days = (pd.Timestamp(end) - pd.Timestamp(start)).days + 1
-            freqs = [f for f, (lo, hi) in _FLOW_DAYS.items() if lo <= days <= hi]
-        for freq in freqs:
-            rows.append(
-                {
-                    "period_end": pd.Timestamp(end).date(),
-                    "frequency": freq,
-                    "line_item": fact["line_item"],
-                    "concept": fact["concept"],
-                    "value": -float(fact["value"])
-                    if fact["line_item"] in OUTFLOWS
-                    else float(fact["value"]),
-                    "accession_number": fact["accession_number"],
-                    "filing_date": fact["filing_date"],
-                }
-            )
-    if not rows:
-        return pd.DataFrame(columns=out_cols)
-    found = pd.DataFrame(rows)
-    rank = _concept_rank()
-    found["rank"] = [
-        rank.get((i, c), 99) for i, c in zip(found["line_item"], found["concept"], strict=True)
-    ]
-    found = found.sort_values(by=["rank", "filing_date"], kind="stable")
-    found = found.drop_duplicates(["period_end", "frequency", "line_item"], keep="first")
-    ordered = pd.DataFrame(found[out_cols]).sort_values(by=["period_end", "frequency", "line_item"])
-    return ordered.reset_index(drop=True)
+        return _no_figures()
+    usable = facts["line_item"].isin(wanted) & facts["unit"].isin(_UNITS)
+    if not usable.any():
+        return _no_figures()
+    latest = as_filed_values(pd.DataFrame(facts.loc[usable]))
+    start, end = _days(latest["period_start"]), _days(latest["period_end"])
+    latest = latest.assign(period_start=start, period_end=end)
+    reports = facts.loc[facts["form"].str.upper().str.startswith(_ANNUAL_FORMS)]
+    years = pd.MultiIndex.from_arrays([reports["ticker"], _days(reports["period_end"])])
+    annual = pd.MultiIndex.from_arrays([latest["ticker"], end]).isin(years)
+    days = (end - start).dt.days + 1
+    parts = []
+    for frequency, (lo, hi) in _FLOW_DAYS.items():
+        fits = start.isna() if table == _INSTANT_TABLE else days.between(lo, hi)
+        if frequency == "A":
+            fits &= annual
+        parts.append(pd.DataFrame(latest.loc[fits]).assign(frequency=frequency))
+    found = pd.concat(parts, ignore_index=True)
+    if found.empty:
+        return _no_figures()
+    paid = found["line_item"].isin(OUTFLOWS)
+    found["value"] = found["value"].astype(float).where(~paid, -found["value"].astype(float))
+    found["rank"] = found["concept"].map(_concept_rank()).fillna(99)
+    found = found.sort_values(by=["rank", "filing_date", "period_start"], kind="stable")
+    found = found.drop_duplicates(_CELL, keep="first")
+    return pd.DataFrame(found[list(_FIGURE_COLUMNS)]).sort_values(by=_CELL).reset_index(drop=True)
+
+
+def sec_figures_sql(
+    table: str,
+    columns: Iterable[str],
+    *,
+    known: str = "TRUE",
+    as_first_filed: bool = False,
+    tickers: str = "$tickers",
+) -> str:
+    """:func:`sec_figures` as a DuckDB query over ``filed_fact_versions``
+    for many names, the list ``tickers`` (a named parameter). ``known`` is a
+    condition on the versions a reader may see, ``as_first_filed`` takes
+    the first version of each figure instead of the latest."""
+    items = ", ".join(f"'{i}'" for i in sec_line_items(columns)) or "''"
+    units = ", ".join(f"'{u}'" for u in _UNITS)
+    outflows = ", ".join(f"'{o}'" for o in sorted(OUTFLOWS))
+    order = "ASC" if as_first_filed else "DESC"
+    span = (
+        "f.period_start IS NULL"
+        if table == _INSTANT_TABLE
+        else "date_diff('day', f.period_start, f.period_end) + 1 BETWEEN q.lo AND q.hi"
+    )
+    frequencies = ", ".join(f"('{f}', {lo}, {hi})" for f, (lo, hi) in _FLOW_DAYS.items())
+    forms = " OR ".join(f"upper(form) LIKE '{f}%'" for f in _ANNUAL_FORMS)
+    ranks = " ".join(f"WHEN '{c}' THEN {i}" for c, i in sorted(_concept_rank().items()) if i)
+    return f"""
+        SELECT f.ticker, f.period_end, q.frequency, f.line_item,
+               CASE WHEN f.line_item IN ({outflows}) THEN -f.value ELSE f.value END AS value,
+               f.accession_number, f.filing_date
+          FROM (SELECT * FROM filed_fact_versions
+                 WHERE ticker = ANY({tickers}) AND line_item IN ({items}) AND unit IN ({units})
+                   AND ({known})
+               QUALIFY row_number() OVER (PARTITION BY {", ".join(FIGURE_KEY)}
+                       ORDER BY known_at {order}, accession_number {order}) = 1) f
+          JOIN (VALUES {frequencies}) q(frequency, lo, hi) ON {span}
+          LEFT JOIN (SELECT DISTINCT ticker, period_end FROM filed_fact_versions
+                      WHERE ticker = ANY({tickers}) AND ({forms}) AND ({known})) y
+            ON y.ticker = f.ticker AND y.period_end = f.period_end
+         WHERE q.frequency <> 'A' OR y.ticker IS NOT NULL
+       QUALIFY row_number() OVER (
+                   PARTITION BY f.ticker, f.period_end, q.frequency, f.line_item
+                   ORDER BY CASE f.concept {ranks} ELSE 0 END, f.filing_date, f.period_start) = 1"""
+
+
+def foreign_currency(rows: pd.DataFrame) -> set[str]:
+    """The tickers of statement ``rows`` that report in a currency other
+    than the dollar. The SEC's dollar figures are not read for them."""
+    if rows.empty or "currency" not in rows.columns:
+        return set()
+    stated = rows["currency"].map(lambda c: c.strip().upper() if isinstance(c, str) else "")
+    return {str(t) for t in rows.loc[~stated.isin(["", "USD"]), "ticker"]}
+
+
+def _row_periods(rows: pd.DataFrame, keys: pd.DataFrame) -> pd.Series:
+    """The period end of the row each of ``keys`` (unique ``ticker``,
+    ``frequency``, ``period_end`` of SEC figures) belongs to: the nearest of
+    ``rows`` within :data:`PERIOD_REACH_DAYS`, else the last of the SEC's
+    own period ends that lie that close together."""
+    reach = pd.Timedelta(days=PERIOD_REACH_DAYS)
+    by = ["ticker", "frequency"]
+    left = keys.reset_index().sort_values("period_end", kind="stable")
+    row_end = pd.Series(pd.NaT, index=left.index, dtype="datetime64[us]")
+    if not rows.empty:
+        right = rows[[*by, "period_end"]].rename(columns={"period_end": "row_end"})
+        right = right.sort_values("row_end", kind="stable")
+        matched = pd.merge_asof(
+            left,
+            right,
+            left_on="period_end",
+            right_on="row_end",
+            by=by,
+            direction="nearest",
+            tolerance=reach,
+        )
+        row_end = pd.Series(matched["row_end"].to_numpy(), index=left.index)
+    left["row_end"] = row_end
+    alone = pd.DataFrame(left.loc[left["row_end"].isna()]).sort_values([*by, "period_end"])
+    if not alone.empty:
+        fresh = alone.groupby(by, sort=False)["period_end"].diff().gt(reach) | ~alone.duplicated(by)
+        last = alone.groupby(fresh.cumsum())["period_end"].transform("max")
+        left.loc[alone.index, "row_end"] = last
+    return left.set_index("index")["row_end"].reindex(keys.index)
+
+
+def _place(merged: pd.DataFrame, figures: pd.DataFrame) -> pd.DataFrame:
+    """``figures`` that belong in the statement ``merged``, their
+    ``period_end`` that of the row they go in, one per cell."""
+    use = figures["line_item"].isin(list(merged.columns))
+    use &= ~figures["ticker"].astype(str).isin(foreign_currency(merged))
+    found = pd.DataFrame(figures.loc[use]).reset_index(drop=True)
+    if found.empty:
+        return found
+    found = found.assign(
+        ticker=found["ticker"].astype(str),
+        frequency=found["frequency"].astype(str),
+        period_end=_days(found["period_end"]),
+    )
+    rows = pd.DataFrame(
+        {
+            "ticker": merged["ticker"].astype(str),
+            "frequency": merged["frequency"].astype(str),
+            "period_end": _days(merged["period_end"]),
+        }
+    )
+    keys = found[["ticker", "frequency", "period_end"]].drop_duplicates()
+    keys = keys.assign(row_end=_row_periods(rows, keys))
+    found = found.merge(keys, on=["ticker", "frequency", "period_end"], how="left")
+    found["off"] = (found["period_end"] - found["row_end"]).abs()
+    found = found.sort_values("off", kind="stable").assign(period_end=found["row_end"])
+    return found.drop_duplicates(_CELL, keep="first").drop(columns=["off", "row_end"])
+
+
+def _cells(rows: pd.DataFrame) -> pd.MultiIndex:
+    return pd.MultiIndex.from_arrays(
+        [
+            rows["ticker"].astype(str).to_numpy(dtype=object),
+            _days(rows["period_end"]).to_numpy(),
+            rows["frequency"].astype(str).to_numpy(dtype=object),
+        ],
+        names=["ticker", "period_end", "frequency"],
+    )
 
 
 def overlay_sec_figures(
     vendor: pd.DataFrame,
     figures: pd.DataFrame,
     *,
-    ticker: str,
     vendor_grades: pd.Series | None = None,
     vendor_source: str = "vendor",
     with_sources: bool = True,
 ) -> tuple[pd.DataFrame, pd.DataFrame | None]:
-    """``vendor`` (one company's statement rows a decision may read) with
-    each value the SEC ``figures`` (:func:`sec_figures`) hold put in its
-    place, and a period only the SEC has added. Returns the merged rows and
-    the provenance of every non-null value (:data:`SOURCES_COLUMNS`).
-    ``vendor_grades`` is each vendor row's evidence grade, aligned by
-    position. ``with_sources`` off skips the provenance (``None``), which a
-    decision that only reads values does not need."""
+    """``vendor`` (statement rows a decision may read, one row per ticker,
+    period and frequency) with each value the SEC ``figures``
+    (:func:`sec_figures`) hold put in its place, and a period only the SEC
+    has added, newest period first. Returns the merged rows and the
+    provenance of every non-null value of one company
+    (:data:`SOURCES_COLUMNS`). ``vendor_grades`` is each vendor row's
+    evidence grade, aligned by position. ``with_sources`` off skips the
+    provenance (``None``), which a decision that only reads values does not
+    need."""
     merged = vendor.reset_index(drop=True).copy()
-    stamped = "period_end" in merged.columns and pd.api.types.is_datetime64_any_dtype(
-        merged["period_end"]
-    )
-
-    def day(value: Any) -> Any:
-        if value is None or (not isinstance(value, str) and pd.isna(value)):
-            return None
-        return pd.Timestamp(value) if stamped else pd.Timestamp(value).date()
-
     grades = (
-        pd.Series(vendor_grades.to_numpy(), index=merged.index)
+        pd.Series(vendor_grades.to_numpy(), index=merged.index, dtype=object)
         if vendor_grades is not None
         else pd.Series([None] * len(merged), index=merged.index, dtype=object)
     )
-    value_cols = [
-        c
-        for c in merged.columns
-        if c not in {"ticker", "period_end", "frequency", "filing_date", "currency", "source"}
-    ]
-    sec_cells: dict[tuple[Any, str, str], tuple[str, Any]] = {}
-    if not figures.empty:
-        periods = list(merged["period_end"]) if "period_end" in merged.columns else []
-        freqs = list(merged["frequency"]) if "frequency" in merged.columns else []
-        index = {
-            (pd.Timestamp(p).date(), str(f)): i
-            for i, (p, f) in enumerate(zip(periods, freqs, strict=True))
-        }
-        for fig in figures.to_dict("records"):
-            item = str(fig["line_item"])
-            if item not in merged.columns:
-                continue
-            key = (fig["period_end"], str(fig["frequency"]))
-            row = index.get(key)
-            if row is None:
-                new = dict.fromkeys(merged.columns)
-                new.update(
-                    {
-                        "ticker": ticker,
-                        "period_end": day(fig["period_end"]),
-                        "frequency": fig["frequency"],
-                        "filing_date": day(fig["filing_date"]),
-                    }
-                )
-                merged = pd.concat([merged, pd.DataFrame([new])], ignore_index=True)
-                grades = pd.concat([grades, pd.Series([None])], ignore_index=True)
-                row = len(merged) - 1
-                index[key] = row
-            merged.at[row, item] = fig["value"]
-            sec_cells[(key[0], key[1], item)] = (fig["accession_number"], fig["filing_date"])
+    placed = figures if figures.empty else _place(merged, figures)
+    if not placed.empty:
+        merged = _with_new_periods(merged, placed)
+        grades = grades.reindex(merged.index)
+        wide = placed.pivot(
+            index=["ticker", "period_end", "frequency"], columns="line_item", values="value"
+        )
+        filled = wide.reindex(_cells(merged))
+        for item in wide.columns:
+            sec = filled[item].to_numpy(dtype=float)
+            values = pd.to_numeric(merged[item], errors="coerce").to_numpy(dtype=float)
+            merged[item] = np.where(np.isnan(sec), values, sec)
     if "period_end" in merged.columns and len(merged):
-        order = merged.sort_values(
+        merged = merged.sort_values(
             ["period_end", "frequency"], ascending=[False, True], kind="stable"
-        ).index
-        merged = merged.loc[order].reset_index(drop=True)
-        grades = grades.loc[order].reset_index(drop=True)
+        )
+        grades = grades.loc[merged.index].reset_index(drop=True)
+        merged = merged.reset_index(drop=True)
     if not with_sources:
         return merged, None
+    return merged, _sources(merged, placed, grades, vendor_source)
+
+
+def _with_new_periods(merged: pd.DataFrame, placed: pd.DataFrame) -> pd.DataFrame:
+    """``merged`` with an empty dollar row for each period of ``placed`` it
+    lacks, filed when its first figure was."""
+    known = _cells(merged)
+    periods = placed.assign(filing_date=_days(placed["filing_date"]))
+    periods = periods.groupby(["ticker", "period_end", "frequency"], sort=True)["filing_date"].min()
+    new = periods.loc[~periods.index.isin(known)].reset_index()
+    if new.empty:
+        return merged
+
+    def like(column: str) -> Any:
+        """The new stamps in the type ``merged`` keeps that column in."""
+        stored = merged[column]
+        if pd.api.types.is_datetime64_any_dtype(stored):
+            return new[column].astype(stored.dtype)
+        return pd.Series([d.date() for d in new[column]], index=new.index, dtype=object)
+
+    rows: dict[str, Any] = {
+        "ticker": new["ticker"],
+        "period_end": like("period_end"),
+        "frequency": new["frequency"],
+    }
+    if "filing_date" in merged.columns:
+        rows["filing_date"] = like("filing_date")
+    if "currency" in merged.columns:
+        rows["currency"] = "USD"
+    extra = pd.DataFrame(rows)
+    if merged.empty:
+        return extra.reindex(columns=merged.columns)
+    return pd.concat([merged, extra], ignore_index=True)
+
+
+def _sources(
+    merged: pd.DataFrame, placed: pd.DataFrame, grades: pd.Series, vendor_source: str
+) -> pd.DataFrame:
+    """Where each non-null value of ``merged`` came from."""
+    filings: dict[tuple[Any, str, str], tuple[Any, Any]] = {}
+    if not placed.empty:
+        for fig in placed.itertuples(index=False):
+            key = (pd.Timestamp(fig.period_end).date(), str(fig.frequency), str(fig.line_item))
+            filings[key] = (fig.accession_number, fig.filing_date)
+    figures = [c for c in merged.columns if c not in _NOT_FIGURES]
     sources: list[dict[str, Any]] = []
-    for i in range(len(merged)):
-        period = pd.Timestamp(merged.at[i, "period_end"]).date()
-        freq = str(merged.at[i, "frequency"])
-        for col in value_cols:
-            value = merged.at[i, col]
+    for i, row in enumerate(merged.to_dict("records")):
+        period, freq = pd.Timestamp(row["period_end"]).date(), str(row["frequency"])
+        for col in figures:
+            value = row[col]
             if value is None or (isinstance(value, float) and pd.isna(value)):
                 continue
-            sec = sec_cells.get((period, freq, col))
-            if sec is not None:
-                cell = (period, freq, col, "sec", sec[0], sec[1], "as_filed")
+            filing = filings.get((period, freq, col))
+            if filing is not None:
+                cell = (period, freq, col, "sec", filing[0], filing[1], "as_filed")
             else:
-                filed = merged.at[i, "filing_date"] if "filing_date" in merged.columns else None
+                filed = row.get("filing_date")
                 cell = (period, freq, col, vendor_source, None, filed, grades.iloc[i])
             sources.append(dict(zip(SOURCES_COLUMNS, cell, strict=True)))
-    return merged, pd.DataFrame(sources, columns=list(SOURCES_COLUMNS))
+    return pd.DataFrame(sources, columns=list(SOURCES_COLUMNS))

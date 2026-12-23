@@ -207,6 +207,12 @@ Names come back best first in the factor's direction.
 
 A factor on statements reads each figure from the company's SEC filing where Stonks holds one, and from the data vendor where it does not. One figure never mixes the two. Payments the SEC reports as positive figures (capital expenditure, dividends paid) are read as negative cash flows, as the lake stores them.
 
+Three rules keep the two sources apart:
+
+- **One period.** A company whose year ended on 24 September and a vendor that stamps 30 September mean the same year. Period ends up to 10 days apart are one period, and the row keeps the vendor's date.
+- **Annual rows come from annual reports.** A balance at the end of June, or the twelve months to June in a quarterly report, never becomes a fiscal year.
+- **Dollars only.** A company whose vendor statements are in another currency keeps the vendor's values, because its dollar figures at the SEC are a convenience translation.
+
 ```bash
 uv run stonks factors sources piotroski_f --ticker AAPL.US --as-of 2025-01-02
 ```

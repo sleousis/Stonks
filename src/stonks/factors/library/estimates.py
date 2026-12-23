@@ -2,7 +2,7 @@
 
 Estimates are not filed, and the vendor overwrites them at each refresh.
 Stonks keeps each refresh as a version stamped with the time it first saw
-it (DuckDB 033), and a :class:`~stonks.store.pit.PointInTimeLake` view
+it (DuckDB 035), and a :class:`~stonks.store.pit.PointInTimeLake` view
 returns only versions seen by the decision. So an estimate factor has no
 value before the first stored version, and a backtest over older years
 reads nothing rather than today's estimates.

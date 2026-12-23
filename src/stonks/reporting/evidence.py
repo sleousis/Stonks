@@ -17,6 +17,12 @@ _GRADE_WORDS = {
     "loaded_later": "loaded later",
     "date_assumed": "date assumed",
 }
+#: What a result reads, with the words of its per-year table.
+_KINDS = {
+    "statements": "statement values",
+    "sectors": "sector labels",
+    "estimates": "analyst estimates",
+}
 _TABLE_WORDS = {
     "income_statement": "Income statement",
     "balance_sheet": "Balance sheet",
@@ -42,12 +48,13 @@ def render_evidence_section(evidence: dict[str, Any] | None) -> str:
     non_us = evidence.get("non_us")
     if non_us and non_us.get("sentence"):
         parts.append(f'<p class="muted">{e(non_us["sentence"])}</p>')
-    grades = [
-        [e(str(g["year"])), e(_mix(g.get("counts") or {}, int(g.get("total") or 0)))]
-        for g in evidence.get("statements") or []
-    ]
-    if grades:
-        parts.append(table(["year", "statement values"], grades, "no statements"))
+    for kind, words in _KINDS.items():
+        grades = [
+            [e(str(g["year"])), e(_mix(g.get("counts") or {}, int(g.get("total") or 0)))]
+            for g in evidence.get(kind) or []
+        ]
+        if grades:
+            parts.append(table(["year", words], grades, f"no {words}"))
     rows = []
     for name, years in (evidence.get("by_table") or {}).items():
         for c in years:

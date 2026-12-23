@@ -7,8 +7,11 @@ values the result could read in each evidence grade
 (:mod:`stonks.store.evidence`) and says in one sentence which years are not
 point in time:
 
-- **statements**: per period, its first stored version, by the year it
-  became public (its filing date, else its period end);
+- **statements**: the values a decision can read, by the year they became
+  public (the filing date, else the period end). A value the SEC data holds
+  counts once, as filed, since a decision reads it in place of the
+  vendor's (REQ-LEAD-HIST-12). The vendor's other values take the grade of
+  their period's first stored version;
 - **sector labels**: per name and year, the label known by that year's end.
   A label first seen after the year (or stored before labels were
   versioned) is an old label read back, so it counts as date assumed;
@@ -38,6 +41,12 @@ import pandas as pd
 from stonks.core.interval import Interval
 from stonks.logging import get_logger
 from stonks.store.evidence import EVIDENCE_GRADES, POINT_IN_TIME_GRADES, evidence_grade
+from stonks.store.statement_sources import (
+    PERIOD_REACH_DAYS,
+    sec_figures_sql,
+    sec_line_items,
+    us_listed,
+)
 
 __all__ = [
     "DELISTED_GAP_POINTS",
@@ -267,54 +276,105 @@ def reads_evidence(tables: Iterable[str]) -> bool:
     return bool(set(tables) & {*STATEMENT_TABLES, *ESTIMATE_TABLES})
 
 
-def _is_us(ticker: str) -> bool:
-    base, dot, suffix = ticker.rpartition(".")
-    return not (dot and base) or suffix.upper() == "US"
-
-
-def _statement_rows(lake: Any, tickers: list[str], lo: date, hi: date) -> pd.DataFrame:
-    """Per statement period of ``tickers`` public in ``[lo, hi]``: its first
-    stored version's table, ticker, public day and grade."""
-    parts, args = [], []
-    for table in STATEMENT_TABLES:
-        parts.append(
-            f"""SELECT '{table}' AS tbl, ticker, period_end, frequency, filing_date,
-                       known_at, evidence_grade
-                  FROM {table}_versions
-                 WHERE ticker = ANY(?) AND COALESCE(filing_date, period_end) BETWEEN ? AND ?
-                UNION ALL
-                SELECT '{table}', c.ticker, c.period_end, c.frequency, c.filing_date,
-                       CAST(COALESCE(c.filing_date, c.period_end) AS TIMESTAMP),
-                       CASE WHEN c.filing_date IS NULL THEN 'date_assumed'
-                            ELSE 'loaded_later' END
-                  FROM {table} c
-                 WHERE c.ticker = ANY(?) AND COALESCE(c.filing_date, c.period_end) BETWEEN ? AND ?
-                   AND NOT EXISTS (SELECT 1 FROM {table}_versions x
-                                    WHERE x.ticker = c.ticker AND x.period_end = c.period_end
-                                      AND x.frequency = c.frequency)"""
-        )
-        args += [tickers, lo, hi, tickers, lo, hi]
-    df = lake.con.execute(" UNION ALL ".join(parts), args).fetchdf()
-    if df.empty:
-        return pd.DataFrame(columns=["tbl", "ticker", "public", "grade", "known_at"])
-    df = df.sort_values("known_at", kind="stable")
-    first = df.groupby(["tbl", "ticker", "period_end", "frequency"], sort=False).head(1)
-    public = pd.to_datetime(first["filing_date"]).fillna(pd.to_datetime(first["period_end"]))
+def _statement_rows(
+    lake: Any, tickers: list[str], tables: Iterable[str], lo: date, hi: date
+) -> pd.DataFrame:
+    """The statement values of ``tickers`` public in ``[lo, hi]``: per table,
+    ticker, public day and grade, how many ``values``. The SEC's figures as
+    first filed count as filed, and the vendor's values are those the SEC
+    data lacks, in each period's first stored version."""
+    parts = [_table_values(lake, t, tickers, lo, hi) for t in STATEMENT_TABLES if t in set(tables)]
+    found = [p for p in parts if not p.empty]
+    if not found:
+        return pd.DataFrame(columns=["tbl", "ticker", "public", "grade", "values"])
+    df = pd.concat(found, ignore_index=True)
     grades = [
         g if isinstance(g, str) else evidence_grade(_dt(k), _day(f))
-        for g, k, f in zip(
-            first["evidence_grade"], first["known_at"], first["filing_date"], strict=True
-        )
+        for g, k, f in zip(df["evidence_grade"], df["known_at"], df["filing_date"], strict=True)
     ]
     return pd.DataFrame(
         {
-            "tbl": first["tbl"].to_numpy(),
-            "ticker": first["ticker"].to_numpy(),
-            "public": public.dt.date.to_numpy(),
+            "tbl": df["tbl"].to_numpy(),
+            "ticker": df["ticker"].to_numpy(),
+            "public": pd.to_datetime(df["public"]).dt.date.to_numpy(),
             "grade": grades,
-            "known_at": pd.to_datetime(first["known_at"]).to_numpy(),
+            "values": df["n"].astype(int).to_numpy(),
         }
     )
+
+
+def _table_values(lake: Any, table: str, tickers: list[str], lo: date, hi: date) -> pd.DataFrame:
+    """:func:`_statement_rows` of one table, before the grades are read."""
+    columns = [
+        str(r[0])
+        for r in lake.con.execute(
+            "SELECT column_name FROM information_schema.columns"
+            " WHERE table_schema = 'main' AND table_name = ? AND data_type = 'DOUBLE'"
+            " ORDER BY ordinal_position",
+            [table],
+        ).fetchall()
+    ]
+    from_sec = set(sec_line_items(columns))
+
+    def stored(column: str) -> str:
+        there = f"(v.{column} IS NOT NULL AND NOT isnan(v.{column}))"
+        if column in from_sec:
+            there = f"({there} AND NOT COALESCE(list_contains(s.items, '{column}'), FALSE))"
+        return f"CAST({there} AS INTEGER)"
+
+    values = " + ".join(stored(c) for c in columns) or "0"
+    public = "COALESCE(filing_date, period_end)"
+    sql = f"""
+        WITH versions AS (
+            SELECT * FROM {table}_versions WHERE ticker = ANY($tickers)
+            UNION ALL BY NAME
+            SELECT c.*, CAST(COALESCE(c.filing_date, c.period_end) AS TIMESTAMP) AS known_at,
+                   CASE WHEN c.filing_date IS NULL THEN 'date_assumed'
+                        ELSE 'loaded_later' END AS evidence_grade
+              FROM {table} c
+             WHERE c.ticker = ANY($tickers)
+               AND NOT EXISTS (SELECT 1 FROM {table}_versions x
+                                WHERE x.ticker = c.ticker AND x.period_end = c.period_end
+                                  AND x.frequency = c.frequency)
+        ),
+        vendor AS (
+            SELECT * FROM versions
+           QUALIFY row_number() OVER (PARTITION BY ticker, period_end, frequency
+                                      ORDER BY known_at) = 1
+        ),
+        sec AS (
+            SELECT f.ticker, f.frequency, f.period_end, list(f.line_item) AS items,
+                   min(f.filing_date) AS filing_date
+              FROM ({sec_figures_sql(table, columns, as_first_filed=True, tickers="$us")}) f
+             WHERE f.ticker NOT IN (SELECT ticker FROM vendor
+                                     WHERE upper(trim(COALESCE(currency, ''))) NOT IN ('', 'USD'))
+             GROUP BY ALL
+        ),
+        matched AS (
+            SELECT s.ticker, s.frequency, v.period_end, s.items
+              FROM sec s JOIN vendor v
+                ON v.ticker = s.ticker AND v.frequency = s.frequency
+               AND abs(date_diff('day', v.period_end, s.period_end)) <= {PERIOD_REACH_DAYS}
+           QUALIFY row_number() OVER (
+                       PARTITION BY s.ticker, s.frequency, s.period_end
+                       ORDER BY abs(date_diff('day', v.period_end, s.period_end))) = 1
+        ),
+        held AS (
+            SELECT ticker, frequency, period_end, flatten(list(items)) AS items
+              FROM matched GROUP BY ALL
+        ),
+        counted AS (
+            SELECT v.ticker, v.filing_date, v.period_end, v.known_at, v.evidence_grade,
+                   {values} AS n
+              FROM vendor v LEFT JOIN held s USING (ticker, frequency, period_end)
+            UNION ALL
+            SELECT ticker, filing_date, period_end, NULL, 'as_filed', len(items) FROM sec
+        )
+        SELECT '{table}' AS tbl, ticker, {public} AS public, filing_date, known_at,
+               evidence_grade, n
+          FROM counted WHERE n > 0 AND {public} BETWEEN $lo AND $hi"""
+    us = [t for t in tickers if us_listed(t)]
+    return lake.con.execute(sql, {"tickers": tickers, "us": us, "lo": lo, "hi": hi}).fetchdf()
 
 
 def _dt(value: Any) -> datetime | None:
@@ -331,11 +391,15 @@ def _day(value: Any) -> date | None:
     return date.fromisoformat(str(stamp)[:10])
 
 
-def _year_grades(years: Iterable[int], grades: Iterable[str]) -> list[YearGrades]:
+def _year_grades(
+    years: Iterable[int], grades: Iterable[str], values: Iterable[int] | None = None
+) -> list[YearGrades]:
+    """The count of each grade per year: one a row, or ``values`` a row."""
     counts: dict[int, dict[str, int]] = {}
-    for year, grade in zip(years, grades, strict=True):
+    years, grades = list(years), list(grades)
+    for year, grade, n in zip(years, grades, values or [1] * len(years), strict=True):
         per = counts.setdefault(int(year), {})
-        per[grade] = per.get(grade, 0) + 1
+        per[grade] = per.get(grade, 0) + int(n)
     return [YearGrades(y, counts[y]) for y in sorted(counts)]
 
 
@@ -439,7 +503,7 @@ def factor_coverage(
 
 
 def _non_us(lake: Any, tickers: list[str], rows: pd.DataFrame) -> NonUsNote | None:
-    foreign = sorted({str(t) for t in rows["ticker"] if not _is_us(str(t))})
+    foreign = sorted({str(t) for t in rows["ticker"] if not us_listed(str(t))})
     if not foreign:
         return None
     parts = " UNION ALL ".join(
@@ -474,11 +538,12 @@ def evidence_report(
     years = range(start.year, end.year + 1)
     if read & set(STATEMENT_TABLES):
         lo = date(start.year, 1, 1) - timedelta(days=_VALUE_REACH_DAYS)
-        found = _statement_rows(lake, names, lo, end)
-        rows = pd.DataFrame(found.loc[found["tbl"].isin(sorted(read & set(STATEMENT_TABLES)))])
+        rows = _statement_rows(lake, names, read, lo, end)
         first_day = date(start.year, 1, 1)
         inside = pd.DataFrame(rows.loc[[d >= first_day for d in rows["public"]]])
-        report.statements = _year_grades((d.year for d in inside["public"]), inside["grade"])
+        report.statements = _year_grades(
+            [d.year for d in inside["public"]], inside["grade"], list(inside["values"])
+        )
         has_value: dict[str, set[int]] = {}
         per_table: dict[str, dict[str, set[int]]] = {t: {} for t in STATEMENT_TABLES if t in read}
         for table, ticker, public in zip(rows["tbl"], rows["ticker"], rows["public"], strict=True):

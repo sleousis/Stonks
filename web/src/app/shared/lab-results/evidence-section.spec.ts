@@ -1,13 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
 import type { EvidenceView, YearCoverageView, YearGradesView } from '../../api/models';
-import {
-  EvidenceSection,
-  badYears,
-  gradeShares,
-  shortTables,
-  yearsText,
-} from './evidence-section';
+import { EvidenceSection, badYears, gradeShares, shortTables, yearsText } from './evidence-section';
 
 const MIXED: YearGradesView = {
   year: 2023,
@@ -69,8 +63,54 @@ describe('EvidenceSection', () => {
     const text = el.textContent!;
     expect(text).toContain('Not point in time: statements in 2023 and sector labels in 2023.');
     expect(text).toContain('loaded later 90%');
+    // the sector labels are graded per year beside the figures, newest first
+    const grades = el.querySelector('table[data-part="grades"]')!;
+    expect([...grades.querySelectorAll('thead th')].map((h) => h.textContent!.trim())).toEqual([
+      'Year',
+      'Company figures',
+      'Sector labels',
+    ]);
+    const rows = [...grades.querySelectorAll('tbody tr')].map((r) =>
+      r.textContent!.replace(/\s+/g, ' ').trim(),
+    );
+    expect(rows).toEqual([
+      '2024 kept at filing 100% No value',
+      '2023 loaded later 90% kept at filing 10% date assumed 100%',
+    ]);
     expect(text).toContain('not point in time before');
     expect(text).toContain('In 2023 delisted names have a value less often');
+  });
+
+  it('counts the names with a value per year, active and delisted apart', () => {
+    const cells = (el: HTMLElement) =>
+      [...el.querySelectorAll('table[data-part="coverage"] tr')].map((r) =>
+        [...r.children].map((c) => c.textContent!.trim()),
+      );
+    const el = render({ ...EVIDENCE, non_us: null }, [SHORT]);
+    expect(cells(el)).toEqual([
+      ['Year', 'Active names with a value', 'Delisted names with a value'],
+      ['2023', '10 of 10', '1 of 4'],
+    ]);
+    expect(el.querySelector('td.short')!.textContent!.trim()).toBe('1 of 4');
+  });
+
+  it('counts per statement table when the result reads several', () => {
+    const none = { ...SHORT, delisted: 0, delisted_with_value: 0, gap_points: null, warn: false };
+    const el = render(
+      { ...EVIDENCE, by_table: { income_statement: [SHORT], balance_sheet: [none] } },
+      null,
+    );
+    const rows = [...el.querySelectorAll('table[data-part="coverage"] tr')].map((r) =>
+      [...r.children].map((c) => c.textContent!.trim()),
+    );
+    expect(rows[0]).toEqual([
+      'Year',
+      'Income statement, active names',
+      'Income statement, delisted names',
+      'Balance sheet, active names',
+      'Balance sheet, delisted names',
+    ]);
+    expect(rows[1].slice(0, 4)).toEqual(['2023', '10 of 10', '1 of 4', '10 of 10']);
   });
 
   it('says every year is fine when it is', () => {

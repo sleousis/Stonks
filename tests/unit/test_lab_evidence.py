@@ -364,3 +364,89 @@ def test_quant_value_declares_what_it_reads():
     from stonks.strategies.examples.quant_value import QuantValue
 
     assert {"income_statement", "instrument_sector_versions"} <= set(QuantValue.data_tables)
+
+
+def _filed_fact(lake, ticker, item, concept, value, *, end=date(2022, 12, 31), start=None):
+    n = lake.con.execute("SELECT count(*) FROM filed_fact_versions").fetchone()[0]
+    lake.con.execute(
+        "INSERT INTO filed_fact_versions (ticker, issuer_cik, line_item, concept, unit,"
+        " period_start, period_end, form, accession_number, filing_date, known_at,"
+        " known_at_basis, value, source, natural_key)"
+        " VALUES (?, '1', ?, ?, 'USD', ?, ?, '10-K', 'a', DATE '2023-02-20',"
+        " TIMESTAMP '2023-02-20 16:00', 'acceptance', ?, 'edgar', ?)",
+        [ticker, item, concept, start, end, value, f"n{n}"],
+    )
+
+
+def test_figures_as_filed_count_as_filed_and_the_vendor_only_where_it_fills(lake):
+    """A decision reads the SEC's figure in place of the vendor's
+    (REQ-LEAD-HIST-12), so the shares count values, each once."""
+    lake.upsert_income_statement(
+        pd.DataFrame(
+            [
+                {
+                    "ticker": "A.US",
+                    "period_end": date(2022, 12, 31),
+                    "frequency": "A",
+                    "filing_date": date(2023, 2, 20),
+                    "currency": "USD",
+                    "revenue": 95.0,
+                    "net_income": 9.0,
+                    "ebit": 12.0,
+                }
+            ]
+        ),
+        known_at=datetime(2026, 12, 1),
+    )
+    year = date(2022, 1, 1)
+    # the SEC stamps the real year end, a few days before the vendor's
+    _filed_fact(
+        lake, "A.US", "revenue", "us-gaap:Revenues", 100.0, start=year, end=date(2022, 12, 28)
+    )
+    _filed_fact(lake, "A.US", "gross_profit", "us-gaap:GrossProfit", 40.0, start=year)
+    report = evidence_report(
+        lake, ["A.US"], date(2023, 1, 1), date(2023, 12, 31), tables=("income_statement",)
+    )
+    # revenue and gross profit as filed, net income and EBIT from the vendor
+    assert [(g.year, g.counts) for g in report.statements] == [
+        (2023, {"as_filed": 2, "loaded_later": 2})
+    ]
+
+
+def test_a_delisted_name_with_only_figures_as_filed_has_a_value(lake):
+    for t in ("A.US", "D.US"):
+        _bars(lake, t, "2023-01-02", "2023-12-29")
+    lake.upsert_instrument_profile(
+        pd.DataFrame([{"id": "D.US", "is_delisted": True, "delisted_date": date(2024, 1, 1)}])
+    )
+    _statement(lake, "A.US", date(2022, 12, 31), date(2023, 2, 20), datetime(2023, 2, 21))
+    _filed_fact(lake, "D.US", "revenue", "us-gaap:Revenues", 5.0, start=date(2022, 1, 1))
+    report = evidence_report(
+        lake, ["A.US", "D.US"], date(2023, 1, 1), date(2023, 12, 31), tables=("income_statement",)
+    )
+    assert report.coverage == [YearCoverage(2023, 1, 1, 1, 1)]
+    assert not report.coverage[0].warn
+    assert report.sentence() == "Every year is point in time."
+
+
+def test_dollar_figures_of_a_company_that_reports_in_yuan_are_not_counted(lake):
+    lake.upsert_income_statement(
+        pd.DataFrame(
+            [
+                {
+                    "ticker": "C.US",
+                    "period_end": date(2022, 12, 31),
+                    "frequency": "A",
+                    "filing_date": date(2023, 2, 20),
+                    "currency": "CNY",
+                    "revenue": 700.0,
+                }
+            ]
+        ),
+        known_at=datetime(2026, 12, 1),
+    )
+    _filed_fact(lake, "C.US", "revenue", "us-gaap:Revenues", 100.0, start=date(2022, 1, 1))
+    report = evidence_report(
+        lake, ["C.US"], date(2023, 1, 1), date(2023, 12, 31), tables=("income_statement",)
+    )
+    assert [(g.year, g.counts) for g in report.statements] == [(2023, {"loaded_later": 1})]

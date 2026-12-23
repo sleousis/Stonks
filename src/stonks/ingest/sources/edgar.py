@@ -524,10 +524,10 @@ class EdgarDataSource(DataSource):
     def cik_for(self, ticker: str) -> str:
         """The 10-digit CIK of a US ticker: a stored one (:meth:`use_ciks`)
         first, else EDGAR's current ticker list."""
-        with self._ciks_lock:
+        with self._ciks_lock:  # fetched once, also when threads share the source
             stored = self._stored.get(ticker)
             if stored is not None:
-                return stored  # fetched once, also when threads share the source
+                return stored
             if self._ciks is None:
                 payload = self._json(f"{self._base}/files/company_tickers.json")
                 entries = payload.values() if isinstance(payload, dict) else payload

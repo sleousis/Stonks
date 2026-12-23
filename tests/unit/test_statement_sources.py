@@ -14,7 +14,7 @@ import pytest
 
 from stonks.store.lake import DuckDBLake
 from stonks.store.pit import PointInTimeLake
-from stonks.store.statement_sources import overlay_sec_figures, sec_figures
+from stonks.store.statement_sources import overlay_sec_figures, sec_figures, sec_figures_sql
 
 _N = iter(range(10_000))
 
@@ -207,6 +207,7 @@ def test_every_value_comes_whole_from_one_source():
     figures = pd.DataFrame(
         [
             {
+                "ticker": "A.US",
                 "period_end": date(2022, 12, 31),
                 "frequency": "A",
                 "line_item": "revenue",
@@ -216,7 +217,7 @@ def test_every_value_comes_whole_from_one_source():
             }
         ]
     )
-    merged, sources = overlay_sec_figures(vendor, figures, ticker="A.US")
+    merged, sources = overlay_sec_figures(vendor, figures)
     assert sources is not None
     assert sorted(sources["line_item"]) == ["net_income", "revenue"]  # one source a value
     assert merged.iloc[0]["revenue"] == 100.0
@@ -281,3 +282,189 @@ def test_statements_as_of_drops_flagged_sec_periods(lake):
     pit = PointInTimeLake(lake, datetime(2024, 3, 1))
     rows = pit.get_statements_as_of("income_statement", "A.US", None, exclude_flagged=True)
     assert rows.empty
+
+
+def test_a_52_week_year_end_is_the_vendors_month_end_not_a_second_period(lake):
+    """A vendor may stamp the month end (30 September) where the company's
+    year ended on 24 September. That is one period, or a trailing sum would
+    count it twice and a growth rate would compare a year with itself."""
+    lake.upsert_income_statement(
+        pd.DataFrame(
+            [
+                {
+                    "ticker": "A.US",
+                    "period_end": date(2022, 9, 30),
+                    "frequency": "A",
+                    "filing_date": date(2022, 10, 28),
+                    "revenue": 95.0,
+                    "net_income": 9.0,
+                }
+            ]
+        ),
+        known_at=datetime(2026, 12, 1),
+    )
+    _fact(
+        lake,
+        value=100.0,
+        start=date(2021, 9, 26),
+        end=date(2022, 9, 24),
+        filed=date(2022, 10, 28),
+        known=datetime(2022, 10, 28, 6),
+    )
+    pit = PointInTimeLake(lake, datetime(2023, 1, 3))
+    for rows in (
+        pit.get_income_statement("A.US"),
+        pit.get_statement_history("income_statement", "A.US"),
+        pit.get_statements_as_of("income_statement", "A.US", None),
+    ):
+        assert [pd.Timestamp(p) for p in rows["period_end"]] == [pd.Timestamp(2022, 9, 30)]
+        assert rows.iloc[0]["revenue"] == 100.0
+        assert rows.iloc[0]["net_income"] == 9.0
+    sources = pit.statement_sources("income_statement", "A.US").set_index("line_item")
+    assert sources.loc["revenue", "source"] == "sec"
+    assert set(sources["period_end"]) == {date(2022, 9, 30)}
+
+
+def test_sec_only_periods_a_few_days_apart_are_one_period(lake):
+    """Two figures of one filing tagged a day apart are the same period."""
+    _fact(lake, value=100.0, end=date(2022, 12, 31))
+    _fact(
+        lake, item="net_income", concept="us-gaap:NetIncomeLoss", value=7.0, end=date(2022, 12, 30)
+    )
+    rows = PointInTimeLake(lake, datetime(2024, 1, 2)).get_income_statement("A.US")
+    assert len(rows) == 1
+    assert rows.iloc[0]["revenue"] == 100.0 and rows.iloc[0]["net_income"] == 7.0
+    assert rows.iloc[0]["currency"] == "USD"
+
+
+def test_a_company_that_reports_in_another_currency_keeps_the_vendors_values(lake):
+    """A foreign company's dollar figures are a convenience translation. In
+    a row of yuan they would be wrong by the exchange rate."""
+    _vendor(lake, currency="CNY", revenue=700.0, net_income=70.0)
+    _fact(lake, value=100.0)
+    _fact(lake, value=50.0, start=date(2021, 1, 1), end=date(2021, 12, 31))
+    rows = PointInTimeLake(lake, datetime(2024, 1, 2)).get_income_statement("A.US")
+    assert list(rows["revenue"]) == [700.0]
+
+
+def test_a_flagged_period_stays_out_when_the_sec_stamps_another_day(lake):
+    _vendor(lake, revenue=95.0)
+    _fact(lake, value=100.0, end=date(2022, 12, 28))
+    lake.con.execute(
+        "INSERT INTO statement_flags (ticker, period_end, frequency, check_id, severity,"
+        " detail, flagged_at) VALUES ('A.US', DATE '2022-12-31', 'A', 'test', 'error', 'bad',"
+        " TIMESTAMP '2024-01-01')"
+    )
+    pit = PointInTimeLake(lake, datetime(2024, 3, 1))
+    rows = pit.get_statements_as_of("income_statement", "A.US", None, exclude_flagged=True)
+    assert rows.empty
+
+
+def test_the_sql_and_the_frame_pick_the_same_figures(lake):
+    """The set-based readers (screens, the evidence report) use
+    :func:`sec_figures_sql`, a decision uses :func:`sec_figures`. One rule."""
+    _fact(lake, value=1.0, concept="us-gaap:SalesRevenueNet")
+    _fact(lake, value=2.0)
+    _fact(lake, value=3.0, start=date(2022, 10, 1))  # a quarter
+    _fact(lake, value=4.0, start=date(2022, 7, 1))  # half a year: neither
+    _fact(lake, value=5.0, unit="CNY")
+    _fact(lake, value=6.0, end=date(2021, 12, 31), start=date(2021, 1, 1))
+    _fact(
+        lake,
+        value=7.0,
+        end=date(2021, 12, 31),
+        start=date(2021, 1, 1),
+        known=datetime(2024, 2, 20),
+        filed=date(2024, 2, 20),
+        accession="0000000001-24-000001",
+    )
+    _fact(lake, ticker="B.US", item="total_assets", concept="us-gaap:Assets", value=8.0, start=None)
+    _fact(
+        lake,
+        ticker="B.US",
+        item="total_assets",
+        concept="us-gaap:Assets",
+        value=8.5,
+        start=None,
+        end=date(2022, 6, 30),
+        form="10-Q",
+    )
+    _fact(lake, value=8.7, start=date(2021, 7, 1), end=date(2022, 6, 30), form="10-Q")
+    _fact(
+        lake,
+        item="capital_expenditures",
+        concept="us-gaap:PaymentsToAcquirePropertyPlantAndEquipment",
+        value=9.0,
+    )
+    tickers = ["A.US", "B.US"]
+    facts = lake.get_filed_facts(tickers)
+    columns = ["revenue", "total_assets", "capital_expenditures"]
+    for table in ("income_statement", "balance_sheet", "cash_flow_statement"):
+        frame = sec_figures(facts, table, columns)
+        found = lake.con.execute(sec_figures_sql(table, columns), {"tickers": tickers}).df()
+        key = ["ticker", "period_end", "frequency", "line_item"]
+
+        def shown(df):
+            out = [
+                (r.ticker, pd.Timestamp(r.period_end), r.frequency, r.line_item, r.value)
+                for r in df.itertuples(index=False)
+            ]
+            return sorted(out)
+
+        assert shown(found) == shown(frame), table
+        assert not found.duplicated(key).any()
+
+
+def test_a_decision_with_nothing_new_reuses_the_merged_statement(lake, monkeypatch):
+    """The merge runs once per filing, not once per decision day."""
+    from stonks.store import statement_sources
+    from stonks.store.pit import PitSession
+
+    _vendor(lake, revenue=95.0)
+    _fact(lake, value=100.0)
+    _fact(
+        lake,
+        value=90.0,
+        filed=date(2024, 2, 20),
+        known=datetime(2024, 2, 20, 16),
+        accession="0000000001-24-000001",
+    )
+    calls = []
+    real = statement_sources.overlay_sec_figures
+    monkeypatch.setattr(
+        statement_sources,
+        "overlay_sec_figures",
+        lambda *a, **k: (calls.append(1), real(*a, **k))[1],
+    )
+    session = PitSession(lake)
+    first = session.at(datetime(2024, 1, 2)).get_income_statement("A.US")
+    first.loc[:, "revenue"] = -1.0  # a caller's edit never reaches the next decision
+    again = session.at(datetime(2024, 1, 3)).get_income_statement("A.US")
+    assert again.iloc[0]["revenue"] == 100.0
+    assert len(calls) == 1
+    after = session.at(datetime(2024, 3, 1)).get_income_statement("A.US")
+    assert after.iloc[0]["revenue"] == 90.0
+    assert len(calls) == 2
+
+
+def test_a_quarter_end_balance_is_no_annual_row(lake):
+    """An annual row comes from an annual report. With one a quarter, a
+    growth over two years would compare June with March."""
+    for end, form in (
+        (date(2021, 12, 31), "10-K"),
+        (date(2022, 3, 31), "10-Q"),
+        (date(2022, 6, 30), "10-Q"),
+        (date(2022, 12, 31), "10-K"),
+    ):
+        _fact(lake, item="total_assets", concept="us-gaap:Assets", start=None, end=end, form=form)
+    rows = PointInTimeLake(lake, datetime(2024, 1, 2)).get_balance_sheet("A.US")
+    ends = {f: [pd.Timestamp(p).date() for p in g] for f, g in rows.groupby("frequency").period_end}
+    assert ends["A"] == [date(2022, 12, 31), date(2021, 12, 31)]
+    assert len(ends["Q"]) == 4
+
+
+def test_a_trailing_year_in_a_quarterly_report_is_no_annual_row(lake):
+    _fact(lake, value=100.0)
+    _fact(lake, value=110.0, start=date(2022, 7, 1), end=date(2023, 6, 30), form="10-Q")
+    rows = PointInTimeLake(lake, datetime(2024, 1, 2)).get_income_statement("A.US")
+    assert list(rows["revenue"]) == [100.0]
