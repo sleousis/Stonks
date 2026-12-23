@@ -5,6 +5,11 @@ and S on the chart) and the strategies' signal events for it (entries,
 exits, size changes, with their plain reason). Moving averages are drawn by
 the client from the bars, so the server stays a plain read.
 
+``returns`` gives the lines a person adds to a return chart (up to four
+tickers or strategies, REQ-LEAD-GAP-8): each one's growth over exactly the
+chart's own dates. One with no value on the first of them is named with the
+reason instead of starting later.
+
 ``compare`` puts several tickers on one scale: each rebased to 100 on the
 first day they all have a price, with its drawdown from the running peak
 and its rolling Sharpe, for the compare chart and the performance panel.
@@ -18,7 +23,9 @@ global, like the strategy catalog.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field, computed_field
 
@@ -28,6 +35,7 @@ from stonks.app.market import BarView, MarketDataService
 from stonks.app.price_currency import Priced, price_views
 from stonks.app.serialize import UtcDatetime, finite
 from stonks.app.strategy_names import StrategyNamed
+from stonks.insights.benchmark import MAX_AGE_DAYS, Closes
 from stonks.production.ledger import ledger_filter
 from stonks.reporting.tearsheet import rolling_sharpe
 
@@ -41,6 +49,8 @@ MAX_COMPARE = 6
 #: Bars behind each rolling Sharpe point by default (about three months).
 DEFAULT_ROLLING_WINDOW = 63
 MIN_ROLLING_WINDOW, MAX_ROLLING_WINDOW = 5, 252
+#: Most lines a person adds to a return chart (REQ-LEAD-GAP-8).
+MAX_RETURN_LINES = 4
 #: Value every compared series starts at.
 REBASE = 100.0
 
@@ -67,6 +77,37 @@ class ChartSignalView(StrategyNamed):
     #: The ticker's weight in the strategy's model book after that day's
     #: run (a fraction); null when the strategy keeps no model book.
     target_weight: float | None = None
+
+
+class ReturnPointView(BaseModel):
+    day: date
+    #: Growth of 1 since the first day of the chart.
+    value: float
+
+
+class ReturnLineView(BaseModel):
+    kind: Literal["ticker", "strategy"]
+    id: str
+    #: As people read it. A ticker without a name keeps its id.
+    name: str
+    points: list[ReturnPointView]
+    total_return: float
+
+
+class MissingLineView(BaseModel):
+    kind: Literal["ticker", "strategy"]
+    id: str
+    name: str
+    reason: Literal["unknown", "no_values", "starts_later"]
+    #: The first day it has a value, for ``starts_later``.
+    first_day: date | None = None
+
+
+class ReturnLinesView(BaseModel):
+    start: date
+    end: date
+    lines: list[ReturnLineView]
+    missing: list[MissingLineView]
 
 
 class ChartView(BaseModel):
@@ -265,6 +306,72 @@ class ChartService:
         last = max(rows[-1][0] for rows in closes.values())
         return CompareView(start=common, end=last, window=window, series=out, missing=missing)
 
+    def returns(
+        self, tickers: list[str], strategies: list[str], *, start: date, end: date
+    ) -> ReturnLinesView:
+        """Each ticker's adjusted price and each strategy's test book as
+        growth of 1 from the close behind ``start`` to ``end``, so every
+        line covers the same dates as the chart it joins."""
+        if end <= start:
+            raise ValidationError("the chart's last day must come after its first")
+        tickers = _once(t.upper() for t in tickers)
+        strategies = _once(strategies)
+        if not tickers and not strategies:
+            raise ValidationError("name at least one ticker or strategy")
+        if len(tickers) + len(strategies) > MAX_RETURN_LINES:
+            raise ValidationError(f"add at most {MAX_RETURN_LINES} lines")
+        lines: list[ReturnLineView] = []
+        missing: list[MissingLineView] = []
+        for kind, wanted in (("ticker", tickers), ("strategy", strategies)):
+            if not wanted:
+                continue
+            read = self._price_curves if kind == "ticker" else self._book_curves
+            names, curves = read(wanted, start, end)
+            for name_id in wanted:
+                line = _return_line(
+                    kind, name_id, names.get(name_id), curves.get(name_id, []), start, end
+                )
+                if isinstance(line, ReturnLineView):
+                    lines.append(line)
+                else:
+                    missing.append(line)
+        return ReturnLinesView(start=start, end=end, lines=lines, missing=missing)
+
+    def _price_curves(
+        self, tickers: list[str], start: date, end: date
+    ) -> tuple[dict[str, str], dict[str, Closes]]:
+        from stonks.app.insights import benchmark_closes
+
+        with self._ctx.lake() as lake:
+            known = lake.sql("SELECT id, name FROM instruments WHERE id = ANY(?)", [tickers])
+            names = {
+                str(i): n if isinstance(n, str) and n.strip() else str(i)
+                for i, n in zip(known["id"], known["name"], strict=True)
+            }
+            curves = {t: benchmark_closes(lake, t, start, end) for t in tickers}
+        return names, curves
+
+    def _book_curves(
+        self, strategies: list[str], start: date, end: date
+    ) -> tuple[dict[str, str], dict[str, Closes]]:
+        """The strategies' test books. The catalogue is the same for every
+        person, so each of them may be seen by whoever is signed in."""
+        from stonks.app.strategy_names import strategy_names
+        from stonks.production.pnl import load_pnl
+
+        with self._ctx.state() as state:
+            marks = ",".join("?" * len(strategies))
+            known = {
+                str(r["id"])
+                for r in state.sql(f"SELECT id FROM strategies WHERE id IN ({marks})", strategies)
+            }
+            names = {i: n for i, n in strategy_names(state, known).items() if i in known}
+            curves = {
+                s: [(r.day, r.total_value) for r in load_pnl(state, strategy_id=s) if r.day <= end]
+                for s in sorted(known)
+            }
+        return names, curves
+
     def _crypto(self, tickers: list[str]) -> set[str]:
         with self._ctx.lake() as lake:
             df = lake.sql(
@@ -272,6 +379,44 @@ class ChartService:
                 [tickers],
             )
         return {str(i) for i in df["id"]}
+
+
+def _once(values: Iterable[str]) -> list[str]:
+    out = [v.strip() for v in values]
+    return list(dict.fromkeys(v for v in out if v))
+
+
+def _return_line(
+    kind: Literal["ticker", "strategy"],
+    line_id: str,
+    name: str | None,
+    curve: Closes,
+    start: date,
+    end: date,
+) -> ReturnLineView | MissingLineView:
+    """The line over ``start`` to ``end``, or why there is none. It starts
+    from the last value on or before ``start``, as the chart's own does."""
+    if name is None:
+        return MissingLineView(kind=kind, id=line_id, name=line_id, reason="unknown")
+    values = [(d, v) for d, v in curve if v > 0]
+    inside = [(d, v) for d, v in values if start < d <= end]
+    before = [(d, v) for d, v in values if d <= start and (start - d).days <= MAX_AGE_DAYS]
+    if not inside:
+        return MissingLineView(kind=kind, id=line_id, name=name, reason="no_values")
+    if not before:
+        return MissingLineView(
+            kind=kind, id=line_id, name=name, reason="starts_later", first_day=values[0][0]
+        )
+    base = before[-1][1]
+    points = [ReturnPointView(day=start, value=1.0)]
+    points += [ReturnPointView(day=d, value=v / base) for d, v in inside]
+    return ReturnLineView(
+        kind=kind,
+        id=line_id,
+        name=name,
+        points=points,
+        total_return=points[-1].value - 1.0,
+    )
 
 
 def _compare_tickers(tickers: list[str]) -> list[str]:

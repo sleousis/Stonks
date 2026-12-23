@@ -1,0 +1,86 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f6f7f9; --sunk: #eceef2; --rule: #dfe2e8; --edge: #0e1116;
+  --ink: #0e1116; --ink-2: #3a414c; --muted: #59616e; --accent: #2a3ee0;
+  --brass: #8a5f0c; --brass-fill: #c9952f; --on-brass: #1a1405;
+  --chrome: #0e1116; --chrome-ink: #e8ebf0; --chrome-accent: #8d9bff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1218; --sunk: #141821; --rule: #272d39; --edge: #6b7482;
+    --ink: #e8ebf0; --ink-2: #c3c9d3; --muted: #9aa3b1; --accent: #8d9bff;
+    --brass: #e2b552; --brass-fill: #d9a83f; --chrome: #07080b;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 400 1rem/1.55 Archivo, system-ui, -apple-system, "Segoe UI", sans-serif;
+  overflow-wrap: anywhere;
+}
+::selection { background: var(--ink); color: var(--bg); }
+a { color: var(--accent); text-underline-offset: 0.2em; }
+a:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px;
+}
+.bar { background: var(--chrome); color: var(--chrome-ink); }
+.bar div {
+  max-width: 47rem; margin: 0 auto; padding: 0 1.25rem; min-height: 3.5rem;
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+}
+.bar a { color: var(--chrome-ink); padding: 0.75rem 0; }
+.bar a:focus-visible { outline-color: var(--chrome-accent); }
+main { max-width: 47rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+h1 {
+  margin: 0; font: 800 clamp(1.75rem, 1.2rem + 2.6vw, 2.75rem)/1.05 "Archivo Expanded", Archivo,
+    system-ui, sans-serif;
+  letter-spacing: -0.02em; text-wrap: balance;
+}
+.lead { margin: 1rem 0 0; color: var(--ink-2); max-width: 65ch; }
+.stamp {
+  display: inline-block; margin-top: 1rem; padding: 0.3rem 0.5rem 0.2rem; border-radius: 3px;
+  border: 1px solid currentcolor; color: var(--ink-2);
+  font: 600 0.75rem/1 "Martian Mono", ui-monospace, monospace; letter-spacing: 0.12em;
+}
+.stamp.real { background: var(--brass-fill); border-color: var(--brass-fill); color: var(--on-brass); }
+h2 {
+  margin: 3rem 0 0; padding-top: 0.75rem; border-top: 2px solid var(--edge);
+  font: 650 1.0625rem/1.2 Archivo, system-ui, sans-serif; letter-spacing: -0.01em;
+}
+dl { margin: 2rem 0 0; border-top: 2px solid var(--edge); }
+dl div {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.15rem 1.5rem;
+  padding: 0.8rem 0; border-bottom: 1px solid var(--rule);
+}
+dt { color: var(--ink-2); }
+dd { margin: 0; text-align: right; }
+.num {
+  font-family: "Martian Mono", ui-monospace, monospace; font-size: 0.9em;
+  font-variant-numeric: tabular-nums; letter-spacing: -0.01em;
+}
+.real-figure { color: var(--brass); font-weight: 600; }
+.warn { margin: 1.5rem 0 0; font-weight: 600; max-width: 65ch; }
+figure { margin: 1.25rem 0 0; }
+.plot { position: relative; height: 15rem; border-bottom: 1px solid var(--edge); }
+.plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.plot path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.own { stroke: var(--ink); }
+.own.real { stroke: var(--brass-fill); }
+.index { stroke: var(--muted); stroke-dasharray: 5 4; }
+.zero { stroke: var(--rule); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.top, .low, .axis { color: var(--muted); font-size: 0.8125rem; }
+.top { margin: 0 0 0.35rem; }
+.axis { display: flex; justify-content: space-between; gap: 1rem; padding-top: 0.5rem; }
+.key { display: flex; flex-wrap: wrap; gap: 0.35rem 1.5rem; margin: 0.75rem 0 0; padding: 0; list-style: none; }
+.key svg { width: 1.75rem; height: 0.5rem; margin-right: 0.5rem; vertical-align: middle; }
+.key path { fill: none; stroke-width: 2; }
+p, li { max-width: 65ch; }
+details { margin-top: 1.25rem; }
+summary { cursor: pointer; padding: 0.7rem 0; font-weight: 600; }
+table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
+th { text-align: left; font-weight: 550; color: var(--ink-2); }
+th, td { padding: 0.55rem 0.5rem 0.55rem 0; border-bottom: 1px solid var(--rule); }
+th:not(:first-child), td:not(:first-child) { text-align: right; padding-right: 0; }
+.links { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
+.links a { padding: 0.65rem 0; }

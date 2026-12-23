@@ -94,6 +94,10 @@ class Permission(StrEnum):
     RISK_OVERRIDE = "risk.override"
     #: A live portfolio's allocation and account profile (roadmap 19.6, 19.7).
     LIVE_MANAGE = "live.manage"
+    #: Publish a sealed record of your own portfolio as public files
+    #: (REQ-LEAD-PUB-1): its owner only, in a signed-in browser with a fresh
+    #: second factor. The service also asks that the portfolio is theirs.
+    RECORD_PUBLISH = "records.publish"
     #: A remote lab worker claims, runs and reports lab jobs (roadmap 14.9).
     LAB_WORKER = "lab.worker"
     #: Read every component's coarse health (``GET /api/status/components``),
@@ -196,6 +200,10 @@ POLICY: dict[Permission, Rule] = {
     # fresh second factor, turns one into an order.
     Permission.ORDER_APPROVE: Rule(_TRADERS, frozenset({ApiScope.TRADE}), step_up=True),
     Permission.LIVE_MANAGE: Rule(_TRADERS, frozenset({ApiScope.TRADE}), step_up=True),
+    # Making a record public cannot be undone for copies: never an API token.
+    Permission.RECORD_PUBLISH: Rule(
+        _TRADERS, frozenset({ApiScope.TRADE}), step_up=True, session_only=True
+    ),
     # A one-time waiver of a pre-trade limit: never an API token.
     Permission.RISK_OVERRIDE: Rule(
         _TRADERS, frozenset({ApiScope.TRADE}), step_up=True, session_only=True

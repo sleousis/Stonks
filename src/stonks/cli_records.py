@@ -5,7 +5,14 @@ The trading run seals every declared record itself after each session.
 ``seal`` catches up by hand, ``correct`` seals a correction with a written
 reason, and ``verify`` works out every sealed entry again from the ledger.
 ``timestamps`` turns outside timestamps on or off and shows them, ``stamp``
-sends the due ones now. Exit code 1 when ``verify`` finds a problem."""
+sends the due ones now. ``progress`` and ``reports`` show how far a record
+is and what its fixed reports say. Exit code 1 when ``verify`` finds a
+problem.
+
+``preview`` writes the files a public record would have into a folder on
+this PC. ``publishing`` holds the install's gate: the legal check, the data
+vendor's agreement and the switch (REQ-LEAD-PUB-10). No command here
+publishes a record: only its owner can, in the console."""
 
 from __future__ import annotations
 
@@ -13,6 +20,7 @@ import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import typer
@@ -65,8 +73,16 @@ def declare(
         ..., "--version", help="STRATEGY=VERSION, once per strategy"
     ),
     rules: str = typer.Option("{}", "--rules", help="the declared rules as JSON"),
+    stop_at_drop: float | None = typer.Option(
+        None,
+        "--stop-at-drop",
+        help="the quit rule: the fall from a peak at which you stop, e.g. 0.2 (default: from"
+        " the strategies' tests)",
+    ),
 ) -> None:
-    """Declare a record before its first session."""
+    """Declare a record before its first session. Its reports after 20, 60,
+    120 and 252 sessions, its quit rule and what its tests expect are fixed
+    now and sealed with it."""
     from stonks.records import declare_record
 
     try:
@@ -75,6 +91,8 @@ def declare(
         raise typer.BadParameter("--rules must be JSON") from None
     if not isinstance(parsed, dict):
         raise typer.BadParameter("--rules must be a JSON object")
+    if stop_at_drop is not None:
+        parsed["quit_rule"] = {"stop_at_drop": stop_at_drop}
     with _state() as state:
         record = cli_common.call(
             lambda: declare_record(
@@ -89,6 +107,12 @@ def declare(
             )
         )
     console.print(f"declared {record.id}: {record.name}, first session {record.start_date}")
+    drop = record.rules["quit_rule"]["stop_at_drop"]
+    console.print(
+        "no quit rule: no test gives a drop. Declare again with --stop-at-drop to have one"
+        if drop is None
+        else f"quit rule: stop at a fall of {drop:.1%} from a peak"
+    )
 
 
 @app.command("list")
@@ -259,3 +283,168 @@ def stamp() -> None:
     console.print(f"stamped {out['stamped']}, failed {len(out['failed'])}")
     for record_id in out["failed"]:
         console.print(f"  {record_id}: see `stonks record timestamps {record_id}`", markup=False)
+
+
+def _pct(value: float | None, *, signed: bool = True) -> str:
+    return "-" if value is None else f"{value:{'+' if signed else ''}.2%}"
+
+
+@app.command("progress")
+def progress(
+    record_id: str = typer.Argument(..., help="the record id"),
+    as_json: bool = typer.Option(False, "--json", help="print the progress as JSON"),
+) -> None:
+    """How far a record is from a full year of real-money sessions
+    (REQ-LEAD-PROOF-1)."""
+    from dataclasses import asdict
+
+    from stonks.records import get_record
+    from stonks.records.progress import market_days, record_progress
+
+    def read(state: Any) -> Any:
+        record = get_record(state, record_id)
+        return record_progress(state, record, session_days=market_days(record.benchmark))
+
+    with _state() as state:
+        p = cli_common.call(lambda: read(state))
+    if as_json:
+        typer.echo(json.dumps({**asdict(p), "full": p.full}, sort_keys=True))
+        return
+    console.print(f"{record_id}: {'a full record' if p.full else 'not a full record yet'}")
+    console.print(f"  sessions   {p.sessions} of {p.sessions_needed}, {len(p.gaps)} gaps")
+    share = "-" if p.reconciled_pct is None else f"{p.reconciled_pct:.1f}%"
+    console.print(f"  reconciled {share} of the sessions, {p.reconciled_needed_pct:.0f}% needed")
+    console.print(f"  months     {len(p.months_checked)} of {len(p.months)} checked")
+
+
+@app.command("reports")
+def reports(record_id: str = typer.Argument(..., help="the record id")) -> None:
+    """The reports written after 20, 60, 120 and 252 sessions."""
+    from stonks.records import get_record
+    from stonks.records.reports import record_reports
+
+    with _state() as state:
+        record = cli_common.call(lambda: get_record(state, record_id))
+        written = record_reports(state, record.id)
+    due = record.rules.get("reports_after_sessions") or []
+    if not written:
+        console.print(f"no report yet: due after {', '.join(str(n) for n in due)} sessions")
+        return
+    table = Table("after", "through", "says", "result", "test range", "worst drop", "why")
+    for r in written:
+        table.add_row(
+            str(r.after_sessions),
+            r.session,
+            r.decision,
+            _pct(r.result),
+            f"{_pct(r.expected_low)} to {_pct(r.expected_high)}",
+            _pct(r.worst_drop, signed=False),
+            r.reason,
+        )
+    console.print(table)
+
+
+@app.command("preview")
+def preview(
+    record_id: str = typer.Argument(..., help="the record id"),
+    label: str = typer.Option(..., "--label", help="the public label"),
+    out: Path = typer.Option(..., "--out", help="an empty folder on this PC"),  # noqa: B008
+) -> None:
+    """Write the files a public record would have into a folder here, to
+    read them. It publishes nothing."""
+    from stonks.records.publish import preview_files
+
+    if out.exists() and (not out.is_dir() or any(out.iterdir())):
+        raise typer.BadParameter(f"{out} is not an empty folder")
+    settings = cli_common.shell_context(migrate_state=False).settings.records.publish
+    with _state() as state:
+        files = cli_common.call(lambda: preview_files(state, record_id, label, settings))
+    out.mkdir(parents=True, exist_ok=True)
+    for f in files.files:
+        (out / f.name).write_bytes(f.content)
+        console.print(f"  {f.name}  {len(f.content):,} bytes  {f.sha256}", markup=False)
+    console.print(f"wrote {len(files.files)} files to {out}. Nothing was published", markup=False)
+
+
+publishing = typer.Typer(
+    help="May this install publish records at all (the legal check, the data vendor, the switch)",
+    no_args_is_help=True,
+)
+app.add_typer(publishing, name="publishing")
+
+
+@publishing.command("show")
+def publishing_show() -> None:
+    """The switch, what still keeps it off, and the recorded checks."""
+    from stonks.records.publish import latest_check, publishing_open, switch_blockers, switch_on
+
+    settings = cli_common.shell_context(migrate_state=False).settings.records.publish
+    with _state() as state:
+        opened, on = publishing_open(state, settings), switch_on(state)
+        blockers = switch_blockers(state, settings)
+        checks = {k: latest_check(state, k) for k in ("legal_check", "data_agreement")}
+    console.print(f"publishing is {'open' if opened else 'off'} (switch {'on' if on else 'off'})")
+    for b in blockers:
+        console.print(f"  waits: {b.text}", markup=False)
+    for kind, title in (("legal_check", "legal check"), ("data_agreement", "data agreement")):
+        c = checks[kind]
+        text = (
+            "none"
+            if c is None
+            else f"{c.done_on}, {'passed' if c.passed else 'not passed'}: {c.note}"
+        )
+        console.print(f"  {title}: {text}", markup=False)
+
+
+def _check(kind: Any, done_on: str, passed: bool, note: str) -> None:
+    from stonks.records.publish import record_check
+
+    with _state() as state:
+        cli_common.call(
+            lambda: record_check(
+                state,
+                kind,
+                done_on=_day(done_on),
+                passed=passed,
+                note=note,
+                actor=cli_common.shell_actor_name(),
+            )
+        )
+    console.print("recorded")
+
+
+@publishing.command("legal-check")
+def legal_check(
+    done_on: str = typer.Option(..., "--date", help="the day of the check (YYYY-MM-DD)"),
+    passed: bool = typer.Option(..., "--passed/--not-passed", help="its outcome"),
+    note: str = typer.Option(..., "--note", help="who gave the answer and where it is kept"),
+) -> None:
+    """Record the date and outcome of a legal check on public results."""
+    _check("legal_check", done_on, passed, note)
+
+
+@publishing.command("data-agreement")
+def data_agreement(
+    done_on: str = typer.Option(..., "--date", help="the day of the answer (YYYY-MM-DD)"),
+    agreed: bool = typer.Option(..., "--agreed/--not-agreed", help="the vendor's answer"),
+    note: str = typer.Option(..., "--note", help="what they wrote and where it is kept"),
+) -> None:
+    """Record the data vendor's written answer on showing index data."""
+    _check("data_agreement", done_on, agreed, note)
+
+
+@publishing.command("switch")
+def publishing_switch(
+    on: bool = typer.Option(..., "--on/--off", help="turn the install's publish switch"),
+) -> None:
+    """Turn the publish switch. On is refused while anything is missing."""
+    from stonks.records.publish import set_publish_switch
+
+    settings = cli_common.shell_context(migrate_state=False).settings.records.publish
+    with _state() as state:
+        cli_common.call(
+            lambda: set_publish_switch(
+                state, on=on, actor=cli_common.shell_actor_name(), settings=settings
+            )
+        )
+    console.print(f"the publish switch is {'on' if on else 'off'}")

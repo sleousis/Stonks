@@ -24,6 +24,7 @@ PC can prove: that is what outside timestamps are for (REQ-LEAD-SEAL-4).
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from typing import Any, Literal
@@ -31,6 +32,7 @@ from typing import Any, Literal
 from stonks.records.ledger import ledger_sessions, session_facts
 from stonks.records.seal import (
     GENESIS,
+    PUBLIC_VERSION,
     Facts,
     canonical,
     declaration_payload,
@@ -91,6 +93,24 @@ def _load(text: str) -> Any:
         return None
 
 
+def chain_problem(entries: Sequence[Mapping[str, Any]]) -> str | None:
+    """What is wrong with a public chain read on its own, or ``None``. Each
+    entry is a public payload with its ``public_hash``, oldest first."""
+    if not entries or entries[0].get("kind") != "declare":
+        return "the public entries do not start with the declaration"
+    prev = GENESIS
+    for i, entry in enumerate(entries):
+        payload = {k: v for k, v in entry.items() if k != "public_hash"}
+        if entry.get("seq") != i:
+            return f"public entry {i} is missing or out of order"
+        if sha256(canonical(payload)) != entry.get("public_hash"):
+            return f"public entry {i} does not match its hash"
+        if entry.get("prev_hash") != prev:
+            return f"public entry {i} does not follow the one before it"
+        prev = str(entry["public_hash"])
+    return None
+
+
 def verify_record(state: SqliteState, record_id: str) -> VerifyResult:
     record = get_record(state, record_id)
     private = _rows(state, "record_private", record_id)
@@ -143,8 +163,16 @@ def verify_record(state: SqliteState, record_id: str) -> VerifyResult:
         if p["session"] != row_session or q["session"] != row_session:
             flag(session, "changed", f"entry {seq}: the date was changed", seq)
         # 3. the public layer
-        expected = public_payload(record_id, seq, payload, p["private_hash"], prev_hash)
         stored = _load(q["payload_json"])
+        version = stored.get("v") if isinstance(stored, dict) else None
+        expected = public_payload(
+            record_id,
+            seq,
+            payload,
+            p["private_hash"],
+            prev_hash,
+            version=1 if version == 1 else PUBLIC_VERSION,
+        )
         if stored != expected:
             flag(session, "changed", f"entry {seq}: the public entry does not follow", seq)
         if sha256(canonical(stored)) != q["public_hash"]:

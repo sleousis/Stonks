@@ -13,6 +13,7 @@ from stonks.api.slow_reads import bounded
 from stonks.app.operations import HealthReportView
 from stonks.app.ownership import sees_all
 from stonks.app.price_checks import PriceCheckRunBody, PriceCheckRunView, PriceCheckView
+from stonks.app.reruns import RealMoneyRecordsView, RerunBody, TrialRerunsView
 from stonks.app.sample_checks import SampleCheckRunBody, SampleCheckRunView, SampleCheckView
 from stonks.auth import Permission
 
@@ -168,3 +169,28 @@ def run_sample_check(body: SampleCheckRunBody, services: ServicesDep) -> SampleC
     last run is a month old (or now with ``force``) and store both match
     rates. Skips while ``[production.sample_check] enabled = false``."""
     return services.sample_checks.run(force=body.force)
+
+
+@report_router.post(
+    "/real-money-records/run",
+    response_model=RealMoneyRecordsView,
+    operation_id="runRealMoneyRecords",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def run_real_money_records(body: RerunBody, services: ServicesDep) -> RealMoneyRecordsView:
+    """The scheduled record of each real-money portfolio after a session:
+    its own return, its model book's and its replayed test's, with the gap
+    between them split by cause (REQ-LEAD-GAP-1, -10). It sends no order."""
+    return services.reruns.record_real_money(body.as_of)
+
+
+@report_router.post(
+    "/trial-reruns/run",
+    response_model=TrialRerunsView,
+    operation_id="runTrialReruns",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def run_trial_reruns(body: RerunBody, services: ServicesDep) -> TrialRerunsView:
+    """The weekly rerun of each strategy on trial over its days on trial
+    (REQ-LEAD-GAP-9). It counts no look and changes no strategy."""
+    return services.reruns.trial_reruns(body.as_of)

@@ -23,9 +23,14 @@ A quantity the real book did not get stays a difference in holdings, so on
 every later session it earns ``delta * (close - previous close)`` for the
 cause that made it. A later order that closes such a difference (the replay
 sells what the real book never bought) is booked to the old cause. A manual
-order is all ``halts_and_people``. Anything the split cannot name, such as
-a real order with no replay order and no manual mark, is left to
-``unexplained``.
+order is all ``halts_and_people``, and so is what a person's change to the
+portfolio, or the days a deposit waits before it is invested, made
+different. A real order the replay never made closes older differences
+first, and its costs are costs. Anything else the split cannot name is left
+to ``unexplained``.
+
+A split of a share scales the differences held in it, and a dividend pays
+them, each to the cause that made the difference.
 """
 
 from __future__ import annotations
@@ -61,8 +66,9 @@ PARTS: tuple[Part, ...] = (
     "unexplained",
 )
 
-#: Why a real order sent fewer shares than the replay asked for.
-Reason = Literal["sent", "blocked", "rounded", "halted"]
+#: Why a real order sent another number of shares than the replay asked
+#: for. ``changed``: a person changed the portfolio since its first day.
+Reason = Literal["sent", "blocked", "rounded", "halted", "changed"]
 Side = Literal["buy", "sell"]
 
 #: The rest that is still fine: this share of the month's value ...
@@ -104,8 +110,11 @@ class RealOrder:
 
 class SessionGap(BaseModel):
     """One session of a real book and its replay, money in the book's
-    currency. ``revised_data`` is the part of the gap owed to data that was
-    revised after the session, signed as a part of the gap."""
+    currency. ``revised_data`` and ``currency`` are parts of the gap worked
+    out before the split, signed as parts of the gap: what data revised after
+    the session moved, and what exchange rates did to the holdings.
+    ``rescaled`` is the holdings difference (real minus replay) a deposit or
+    withdrawal opened at the start of the session."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -118,6 +127,12 @@ class SessionGap(BaseModel):
     previous_closes: Mapping[str, float] = Field(default_factory=dict)
     closes: Mapping[str, float] = Field(default_factory=dict)
     revised_data: float = 0.0
+    currency: float = 0.0
+    rescaled: Mapping[str, float] = Field(default_factory=dict)
+    #: New shares per old share, and the dividend per (new) share, of the
+    #: tickers that had one in this session.
+    splits: Mapping[str, float] = Field(default_factory=dict)
+    dividends: Mapping[str, float] = Field(default_factory=dict)
 
 
 class SessionSplit(BaseModel):
@@ -159,13 +174,18 @@ class _Differences:
     def __init__(self) -> None:
         self._lots: dict[str, list[tuple[Part, float]]] = defaultdict(list)
 
-    def carry(self, previous: Mapping[str, float], closes: Mapping[str, float], out: dict) -> None:
+    def carry(self, session: SessionGap, out: dict[Part, float]) -> None:
+        """What every held difference earned from one close to the next."""
         for ticker, lots in self._lots.items():
-            before, after = previous.get(ticker), closes.get(ticker)
+            ratio = session.splits.get(ticker, 1.0)
+            if ratio != 1.0:
+                lots[:] = [(cause, qty * ratio) for cause, qty in lots]
+            before, after = session.previous_closes.get(ticker), session.closes.get(ticker)
             if before is None or after is None:
                 continue  # no price, left to the rest
+            move = after - before / ratio + session.dividends.get(ticker, 0.0)
             for cause, qty in lots:
-                out[cause] += qty * (after - before)
+                out[cause] += qty * move
 
     def add(self, ticker: str, qty: float, cause: Part) -> list[tuple[Part, float]]:
         """Book ``qty`` (real minus replay) for ``ticker``. Returns how much
@@ -193,7 +213,7 @@ class _Differences:
 
 
 def _shortfall_cause(reason: Reason) -> Part:
-    if reason == "halted":
+    if reason in ("halted", "changed"):
         return "halts_and_people"
     if reason in ("blocked", "rounded"):
         return "blocked_or_rounded"
@@ -206,11 +226,13 @@ def split_sessions(sessions: Iterable[SessionGap]) -> list[SessionSplit]:
     out: list[SessionSplit] = []
     for session in sorted(sessions, key=lambda s: s.day):
         parts: dict[Part, float] = dict.fromkeys(PARTS, 0.0)
-        held.carry(session.previous_closes, session.closes, parts)
+        for ticker, qty in session.rescaled.items():
+            held.add(ticker, qty, "halts_and_people")
+        held.carry(session, parts)
         real_by_key: dict[tuple[str, str], list[RealOrder]] = defaultdict(list)
         for order in session.real_orders:
             if order.manual:
-                _manual(order, session.closes, held, parts)
+                _alone(order, session.closes, held, parts, "halts_and_people")
             else:
                 real_by_key[(order.ticker, order.side)].append(order)
         for replay in session.replay_orders:
@@ -218,20 +240,29 @@ def split_sessions(sessions: Iterable[SessionGap]) -> list[SessionSplit]:
             _match(replay, matched, session.closes, held, parts)
         for orders in real_by_key.values():  # real orders the replay never made
             for order in orders:
-                held.add(order.ticker, _sign(order.side) * order.filled, "unexplained")
+                _alone(order, session.closes, held, parts, _shortfall_cause(order.reason))
         parts["revised_data"] += session.revised_data
+        parts["currency"] += session.currency
         gap = session.real_pnl - session.replay_pnl
         parts["unexplained"] = gap - sum(v for k, v in parts.items() if k != "unexplained")
         out.append(SessionSplit(day=session.day, value=session.value, gap=gap, parts=parts))
     return out
 
 
-def _manual(order: RealOrder, closes: Mapping[str, float], held: _Differences, parts: dict) -> None:
+def _alone(
+    order: RealOrder,
+    closes: Mapping[str, float],
+    held: _Differences,
+    parts: dict[Part, float],
+    cause_of_new: Part,
+) -> None:
+    """A real order the replay did not make: a person's own, or one with a
+    cause of its own."""
     s = _sign(order.side)
     close = closes.get(order.ticker)
     parts["costs"] -= order.commission + order.tax
     parts["currency"] -= order.fx_cost
-    for cause, qty in held.add(order.ticker, s * order.filled, "halts_and_people"):
+    for cause, qty in held.add(order.ticker, s * order.filled, cause_of_new):
         if close is not None:
             parts[cause] += qty * (close - order.price)
 
@@ -241,7 +272,7 @@ def _match(
     real: Sequence[RealOrder],
     closes: Mapping[str, float],
     held: _Differences,
-    parts: dict,
+    parts: dict[Part, float],
 ) -> None:
     s = _sign(replay.side)
     close = closes.get(replay.ticker)
@@ -269,8 +300,13 @@ def _match(
 
 def split_gap(sessions: Iterable[SessionGap]) -> list[MonthGap]:
     """The gap of each calendar month split by cause, oldest month first."""
+    return month_gaps(split_sessions(sessions))
+
+
+def month_gaps(split_days: Iterable[SessionSplit]) -> list[MonthGap]:
+    """The sessions' splits added up per calendar month, oldest first."""
     by_month: dict[str, list[SessionSplit]] = defaultdict(list)
-    for split in split_sessions(sessions):
+    for split in sorted(split_days, key=lambda s: s.day):
         by_month[split.day.strftime("%Y-%m")].append(split)
     months: list[MonthGap] = []
     for month, splits in sorted(by_month.items()):

@@ -26,9 +26,10 @@ import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time
-from typing import Any, Protocol
+from typing import Any, NamedTuple, Protocol
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
+from stonks.core.types import Fill
 from stonks.core.types import Portfolio as Book
 from stonks.logging import get_logger
 from stonks.production.live.expectation import ExpectedStrategy, frozen_expectations
@@ -245,10 +246,21 @@ def start_book(state: SqliteState, portfolio_id: str, first_day: date) -> Book |
 
 #: Loads one strategy at its frozen version.
 StrategyLoader = Callable[[ExpectedStrategy], Any]
+
+
+class ReplayRun(NamedTuple):
+    """One replay: the value of its book per session and what it filled."""
+
+    dates: Sequence[date]
+    curve: Sequence[float]
+    fills: Sequence[Fill] = ()
+
+
 #: Runs a backtest: ``(strategies, weights, start book, first day, day)``
-#: to ``(equity dates, equity curve)``.
+#: to a :class:`ReplayRun` (or its first two or three parts).
 BacktestRunner = Callable[
-    [Sequence[Any], Sequence[float], Book, date, date], tuple[Sequence[date], Sequence[float]]
+    [Sequence[Any], Sequence[float], Book, date, date],
+    "ReplayRun | tuple[Sequence[date], Sequence[float]]",
 ]
 
 
@@ -256,27 +268,58 @@ class BacktestReplay:
     """:class:`ReplayBook` by a backtest of the frozen strategy versions,
     from the portfolio's book on its first live day through the session.
     The backtest is rerun from the first live day each time, so the
-    returns of every session come from one run."""
+    returns of every session come from one run. A run is kept, so the
+    gap's split (:mod:`stonks.production.live.gap_sessions`) reads the same
+    one.
 
-    def __init__(self, load: StrategyLoader, run: BacktestRunner) -> None:
+    ``cash_rate(state, portfolio, book, first day)`` gives the units the
+    lake prices the holdings in per one unit of the portfolio's currency, so
+    a book in euro that holds dollar stocks starts with the right mix."""
+
+    def __init__(
+        self,
+        load: StrategyLoader,
+        run: BacktestRunner,
+        *,
+        cash_rate: Callable[[SqliteState, str, Book, date], float] | None = None,
+    ) -> None:
         self._load = load
         self._run = run
+        self._cash_rate = cash_rate
+        self._runs: dict[tuple[str, date, date], ReplayRun | str] = {}
 
     def returns(
         self, state: SqliteState, portfolio_id: str, first_day: date, day: date
     ) -> Mapping[date, float] | str:
+        run = self.run(state, portfolio_id, first_day, day)
+        return run if isinstance(run, str) else session_returns(run.dates, run.curve)
+
+    def run(
+        self, state: SqliteState, portfolio_id: str, first_day: date, day: date
+    ) -> ReplayRun | str:
+        """The whole replay through ``day``, or the reason there is none."""
+        key = (portfolio_id, first_day, day)
+        if key not in self._runs:
+            self._runs[key] = self._replay(state, portfolio_id, first_day, day)
+        return self._runs[key]
+
+    def _replay(
+        self, state: SqliteState, portfolio_id: str, first_day: date, day: date
+    ) -> ReplayRun | str:
         expectations = frozen_expectations(state, portfolio_id)
         if not expectations or not expectations[0].strategies:
             return NO_EXPECTATION
         if day <= first_day:
-            return {}
+            return ReplayRun((), ())
         book = start_book(state, portfolio_id, first_day)
         if book is None:
             return NO_START_BOOK
+        if self._cash_rate is not None and book.positions:
+            rate = self._cash_rate(state, portfolio_id, book, first_day)
+            book = Book(cash=book.cash * rate, positions=book.positions)
         frozen = expectations[0].strategies
         strategies = [self._load(s) for s in frozen]
-        dates, curve = self._run(strategies, [s.weight for s in frozen], book, first_day, day)
-        return session_returns(dates, curve)
+        return ReplayRun(*self._run(strategies, [s.weight for s in frozen], book, first_day, day))
 
 
 def session_returns(dates: Sequence[date], curve: Sequence[float]) -> dict[date, float]:
@@ -290,9 +333,17 @@ def session_returns(dates: Sequence[date], curve: Sequence[float]) -> dict[date,
     return out
 
 
-def lake_backtest_runner(lake: Any, universe: Sequence[str]) -> BacktestRunner:
+def lake_backtest_runner(
+    lake: Any,
+    universe: Sequence[str],
+    *,
+    make_broker: Callable[[Book], Any] | None = None,
+    options: Mapping[str, Any] | None = None,
+) -> BacktestRunner:
     """The production :class:`BacktestRunner`: the lab's ``Backtester``
-    with a simulated broker that starts from the portfolio's own book."""
+    with a simulated broker that starts from the portfolio's own book.
+    ``make_broker`` builds it with the test's costs and fills (default:
+    none), ``options`` are the test's other ``BacktestConfig`` settings."""
 
     def run(
         strategies: Sequence[Any],
@@ -300,7 +351,7 @@ def lake_backtest_runner(lake: Any, universe: Sequence[str]) -> BacktestRunner:
         book: Book,
         first_day: date,
         day: date,
-    ) -> tuple[Sequence[date], Sequence[float]]:
+    ) -> ReplayRun:
         from stonks.backtest.engine import BacktestConfig, Backtester
         from stonks.backtest.simulated_broker import SimulatedBroker
 
@@ -310,9 +361,12 @@ def lake_backtest_runner(lake: Any, universe: Sequence[str]) -> BacktestRunner:
             end=datetime.combine(day, time.max),
             universe=names,
             strategy_weights=list(weights) if len(strategies) > 1 else None,
+            **(options or {}),
         )
-        broker = SimulatedBroker(Book(cash=book.cash, positions=dict(book.positions)))
+        broker = (make_broker or SimulatedBroker)(
+            Book(cash=book.cash, positions=dict(book.positions))
+        )
         report = Backtester(list(strategies), broker, lake, config).run()
-        return report.equity_dates, report.equity_curve
+        return ReplayRun(report.equity_dates, report.equity_curve, tuple(broker.fills))
 
     return run

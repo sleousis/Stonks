@@ -75,6 +75,8 @@ export const POLICY: Readonly<Record<Permission, Rule>> = {
   // Let one blocked manual order through once (REQ-PORT-PRE-11).
   'risk.override': { roles: TRADERS, scopes: ['trade'], sessionOnly: true },
   'live.manage': { roles: TRADERS, scopes: ['trade'] },
+  // Make a sealed record of your own portfolio public (REQ-LEAD-PUB-1).
+  'records.publish': { roles: TRADERS, scopes: ['trade'], sessionOnly: true },
   'lab.worker': { roles: ADMINS, scopes: ['lab_worker'] },
   'status.read': { roles: ADMINS, scopes: ['status_probe', 'admin'] },
   'settings.read': { roles: ADMINS, scopes: ['admin'] },

@@ -28,7 +28,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable, Mapping
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from stonks.scheduling.api_client import SchedulerApiClient
@@ -796,11 +796,39 @@ def api_live_stops(ctx: RunContext) -> JobOutcome:
 
 @API_ACTIONS.register("live_gate_days")
 def api_live_gate_days(ctx: RunContext) -> JobOutcome:
-    """Gate metrics read and write the state DB only, so every backend
-    records them the same way (the lake is not needed)."""
-    from stonks.scheduling.local import live_gate_days_action
+    """Gate metrics read and write the state DB, so they are recorded here.
+    The server holds the lake, so it stores the real-money records
+    (``POST /api/health/real-money-records/run``)."""
+    from stonks.production.live.record import real_money_portfolios
+    from stonks.scheduling.local import live_gate_days_outcome
+    from stonks.store.lake import DuckDBLake
+    from stonks.store.state import SqliteState
 
-    return live_gate_days_action(ctx)
+    def record(day: date) -> int:
+        with SqliteState(ctx.settings.state.path) as state:
+            if not real_money_portfolios(state):
+                return 0
+        view = _executor(ctx).client.post(
+            "/api/health/real-money-records/run", {"as_of": day.isoformat()}
+        )
+        return int(view["recorded"])
+
+    return live_gate_days_outcome(
+        ctx, lambda: DuckDBLake(ctx.settings.lake.path, read_only=True), record
+    )
+
+
+@API_ACTIONS.register("trial_reruns")
+def api_trial_reruns(ctx: RunContext) -> JobOutcome:
+    """The server holds the lake, so it reruns the strategies on trial
+    (``POST /api/health/trial-reruns/run``)."""
+    from stonks.scheduling.local import trial_reruns_outcome
+
+    return trial_reruns_outcome(
+        _executor(ctx).client.post(
+            "/api/health/trial-reruns/run", {"as_of": ctx.fire.as_of.isoformat()}
+        )
+    )
 
 
 @API_ACTIONS.register("engine_start")

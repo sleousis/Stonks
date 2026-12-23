@@ -86,7 +86,8 @@ class JobConfig(BaseModel):
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
     #: ``pnl_agreement``, ``ingest_funds``, ``slo_report``,
-    #: ``notification_digest``, ``sample_check``, ``record_timestamps``).
+    #: ``notification_digest``, ``sample_check``, ``record_timestamps``,
+    #: ``trial_reruns``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -269,6 +270,13 @@ def default_jobs() -> list[JobConfig]:
             name="sample_check",
             action="sample_check",
             trigger=DailyTriggerConfig(at=time(7, 30), weekdays=[6]),
+        ),
+        # REQ-LEAD-GAP-9: each strategy on trial rerun over its days on
+        # trial, once a week while no market is open.
+        JobConfig(
+            name="trial_reruns",
+            action="trial_reruns",
+            trigger=DailyTriggerConfig(at=time(9, 0), weekdays=[5]),
         ),
         JobConfig(
             name="restore_drill",

@@ -947,6 +947,18 @@ class IngestConfig(BaseModel):
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore")
 
+    @model_validator(mode="after")
+    def _public_files_stay_apart(self) -> Settings:
+        """REQ-LEAD-PUB-3: public files never sit in a folder this app
+        serves, or Stonks itself would answer for them without sign-in."""
+        folder = self.records.publish.folder.strip()
+        if folder:
+            served = self.api.ui_dist.resolve()
+            public = Path(folder).expanduser().resolve()
+            if public == served or served in public.parents or public in served.parents:
+                raise ValueError("[records.publish] folder must be apart from the console's files")
+        return self
+
     @model_validator(mode="before")
     @classmethod
     def _drop_bad_memory_limit(cls, data: Any) -> Any:
@@ -1013,7 +1025,8 @@ class Settings(BaseSettings):
     streaming: StreamingSettings = Field(default_factory=StreamingSettings)
     # ``[screener]``: candidate cap, job threshold and result cache (roadmap 20.11).
     screener: ScreenerSettings = Field(default_factory=ScreenerSettings)
-    # ``[records]``: outside timestamps of sealed records (REQ-LEAD-SEAL-4).
+    # ``[records]``: outside timestamps of sealed records (REQ-LEAD-SEAL-4)
+    # and where the public files of one go (REQ-LEAD-PUB-3).
     records: RecordsSettings = Field(default_factory=RecordsSettings)
     # ``[calendar_push]``: write calendar events to Google Calendar
     # (REQ-UNIV-CAL-24). The client secret is env only.

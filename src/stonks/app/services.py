@@ -62,6 +62,8 @@ from stonks.app.price_alerts import PriceAlertService
 from stonks.app.price_checks import PriceCheckService
 from stonks.app.ranking import RankingService
 from stonks.app.real_money import RealMoneyService
+from stonks.app.records import RecordService
+from stonks.app.reruns import RerunService
 from stonks.app.retirement_choices import RetirementChoiceService
 from stonks.app.sample_checks import SampleCheckService
 from stonks.app.schedule import ScheduleService
@@ -312,6 +314,8 @@ class Services:
     operations: OperationsService
     price_checks: PriceCheckService
     sample_checks: SampleCheckService
+    reruns: RerunService
+    records: RecordService
     brokers: BrokerService
     studio: StudioService
     alerts: AlertService
@@ -501,6 +505,8 @@ class Services:
             ),
             price_checks=PriceCheckService(context),
             sample_checks=SampleCheckService(context),
+            reruns=RerunService(context),
+            records=RecordService(context),
             brokers=BrokerService(
                 context, connector=broker_connector, secrets=lambda: _configured_secrets(context)
             ),

@@ -688,11 +688,21 @@ def in_process_live_stops(ctx: RunContext) -> JobOutcome:
 
 @IN_PROCESS_ACTIONS.register("live_gate_days")
 def in_process_live_gate_days(ctx: RunContext) -> JobOutcome:
-    """Gate metrics read and write the state DB only, so every backend
-    records them the same way (the lake is not needed)."""
-    from stonks.scheduling.local import live_gate_days_action
+    """The gate metrics, and the record of each real-money portfolio, read
+    through the server's own lake connection."""
+    from stonks.scheduling.local import live_gate_days_outcome
 
-    return live_gate_days_action(ctx)
+    return live_gate_days_outcome(ctx, _executor(ctx).services.context.lake)
+
+
+@IN_PROCESS_ACTIONS.register("trial_reruns")
+def in_process_trial_reruns(ctx: RunContext) -> JobOutcome:
+    """The weekly reruns through the server's own lake connection
+    (REQ-LEAD-GAP-9)."""
+    from stonks.scheduling.local import trial_reruns_outcome
+
+    view = _executor(ctx).services.reruns.trial_reruns(ctx.fire.as_of)
+    return trial_reruns_outcome(view.model_dump(mode="json"))
 
 
 @IN_PROCESS_ACTIONS.register("engine_start")

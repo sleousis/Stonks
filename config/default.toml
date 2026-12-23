@@ -633,6 +633,17 @@ timeout_seconds = 10.0
 retry_minutes = 60
 due_hours = 24
 
+[records.publish]
+# Where the public files of a published record go (docs/public-records.md).
+# This only names the place. Publishing stays off until an admin records a
+# passed legal check and turns the switch on, and then each record waits
+# for its own owner. The folder host writes static files into `folder`,
+# which a web host apart from Stonks serves at `base_url`. The address must
+# be https and must not carry an account's name (never *.github.io).
+host = "folder"
+folder = ""
+base_url = ""
+
 [screener]
 # Screens at scale (roadmap 20.11, docs/universes.md#screener). A screen whose
 # rule keeps more than max_candidates fails with a message on how to narrow it.

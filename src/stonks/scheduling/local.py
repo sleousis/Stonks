@@ -37,6 +37,8 @@ The actions call the same services as the CLI:
   passed (REQ-NOTIF-PREF-12, state DB only);
 - ``model_retrain``: refits strategies that learn from data into
   candidate versions (roadmap 22.6);
+- ``trial_reruns``: the weekly rerun of each strategy on trial over its
+  days on trial (REQ-LEAD-GAP-9);
 - ``live_reconcile``: the reconciliation check (``params.kind``: ``sod``
   or ``eod``) of every portfolio listed on an IB Gateway (roadmap 19.5);
 - ``live_stops``: protective stops for the entries the opening auction
@@ -55,7 +57,9 @@ universe trades on the fire's date (asset classes read from the lake).
 from __future__ import annotations
 
 import contextlib
-from datetime import timedelta
+from collections.abc import Callable, Mapping
+from contextlib import AbstractContextManager
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -1383,10 +1387,24 @@ def live_gate_days_action(ctx: RunContext) -> JobOutcome:
     ``broker_paper`` or higher (roadmap 19.9) and alert the owner of a week
     that was not clean. It never changes a stage or an allocation. Skips
     while no portfolio is past ``sim_paper``."""
+    from stonks.store.lake import DuckDBLake
+
+    return live_gate_days_outcome(ctx, lambda: DuckDBLake(ctx.settings.lake.path, read_only=True))
+
+
+def live_gate_days_outcome(
+    ctx: RunContext,
+    open_lake: Callable[[], AbstractContextManager[Any]],
+    record: Callable[[date], int] | None = None,
+) -> JobOutcome:
+    """The ``live_gate_days`` job. ``open_lake`` is the caller's own way to
+    read the lake: one process holds it, and inside the server only the
+    server's own connection opens. ``record`` stores the real-money records
+    of the session (default: here, through ``open_lake``)."""
+    from stonks.app.reruns import record_real_money
     from stonks.core.clock import FixedClock
     from stonks.insights.flows import lake_fx_loader
     from stonks.production.live.gates import live_portfolios, owner_alert, record_gate_days
-    from stonks.store.lake import DuckDBLake
     from stonks.store.state import SqliteState
 
     state = SqliteState(ctx.settings.state.path)
@@ -1400,10 +1418,15 @@ def live_gate_days_action(ctx: RunContext) -> JobOutcome:
             alert=owner_alert(state),
             clock=FixedClock(ctx.now),
             # a deposit in another currency is converted for the book return
-            fx_loader=lake_fx_loader(lambda: DuckDBLake(ctx.settings.lake.path, read_only=True)),
+            fx_loader=lake_fx_loader(open_lake),
         )
-        # REQ-LEAD-GAP-1: the three returns of each real-money portfolio
-        records = _record_real_money(ctx, state, run.day)
+        # REQ-LEAD-GAP-1, -10: the three returns of each real-money
+        # portfolio, and why they differ
+        records = (
+            record(run.day)
+            if record is not None
+            else record_real_money(ctx.settings, state, run.day, now=ctx.now, open_lake=open_lake)
+        )
     finally:
         state.close()
     return JobOutcome(
@@ -1418,45 +1441,33 @@ def live_gate_days_action(ctx: RunContext) -> JobOutcome:
     )
 
 
-def _record_real_money(ctx: RunContext, state: Any, day: Any) -> int:
-    """Store the session of every real-money portfolio's record: its own,
-    its model book's and the replayed backtest's return (REQ-LEAD-GAP-1).
-    No lake is opened while no portfolio trades real money."""
-    from pathlib import Path
+def trial_reruns_outcome(view: Mapping[str, Any]) -> JobOutcome:
+    """A ``TrialRerunsView`` as JSON onto the run's outcome."""
+    if view.get("reason"):
+        return JobOutcome("skipped", {"reason": view["reason"]})
+    return JobOutcome("succeeded", {k: view.get(k) for k in ("ran", "failed", "moved")})
 
-    from stonks.core.clock import FixedClock
-    from stonks.production.live.record import (
-        BacktestReplay,
-        lake_backtest_runner,
-        real_money_portfolios,
-        record_days,
-    )
-    from stonks.production.universe import EmptyUniverseError, production_tickers
-    from stonks.registry.store import StrategyRegistry
-    from stonks.registry.versions import ModelVersionRegistry
+
+@register_action("trial_reruns")
+def trial_reruns_action(ctx: RunContext) -> JobOutcome:
+    """The weekly rerun of each strategy on trial over its days on trial
+    (REQ-LEAD-GAP-9). It counts no look."""
+    from stonks.app.reruns import rerun_on_trial
     from stonks.store.lake import DuckDBLake
+    from stonks.store.state import SqliteState
 
-    if not real_money_portfolios(state):
-        return 0
-    registry = StrategyRegistry(
-        state=state, artifacts_dir=Path(ctx.settings.registry.artifacts_dir)
-    )
-
-    def load(s: Any) -> Any:
-        if s.version is not None:
-            return ModelVersionRegistry.on(registry).load(s.strategy_id, s.version)
-        return registry.load(s.strategy_id)
-
-    lake = DuckDBLake(ctx.settings.lake.path, read_only=True)
+    state = SqliteState(ctx.settings.state.path)
     try:
-        try:
-            universe = production_tickers(lake, ctx.settings.production.universe, day)
-        except EmptyUniverseError:
-            universe = []
-        replay = BacktestReplay(load, lake_backtest_runner(lake, universe))
-        return len(record_days(state, day, replay=replay, clock=FixedClock(ctx.now)))
+        view = rerun_on_trial(
+            ctx.settings,
+            state,
+            ctx.fire.as_of,
+            now=ctx.now,
+            open_lake=lambda: DuckDBLake(ctx.settings.lake.path, read_only=True),
+        )
     finally:
-        lake.close()
+        state.close()
+    return trial_reruns_outcome(view.model_dump(mode="json"))
 
 
 @register_action("engine_start")

@@ -16,12 +16,14 @@ from stonks.app.live_record import build_record_view
 from stonks.core.clock import FixedClock
 from stonks.core.protocols import SurvivalReport
 from stonks.core.types import Portfolio as Book
+from stonks.insights.return_gap import PARTS, SessionSplit
 from stonks.production.live.expectation import (
     ExpectedStrategy,
     build_expectation,
     freeze_expectation,
     frozen_expectations,
 )
+from stonks.production.live.gap_sessions import store_gap_days
 from stonks.production.live.gates import GateDay, record_gate_day
 from stonks.production.live.record import (
     NO_EXPECTATION,
@@ -315,6 +317,22 @@ def test_the_view_draws_growth_of_one_with_the_tests_range_and_a_gap_sentence(st
     assert view.phrase == "too_early" and view.phrase_words == "Too early to tell"
     assert view.proof.words == "Not proof yet"
     assert view.expectation is not None and view.expectation.yearly_return_low == -0.10
+
+
+def test_the_view_splits_each_months_gap_by_cause_newest_first(state):
+    _to_live(state, D1)
+    parts = dict.fromkeys(PARTS, 0.0)
+    rows = [
+        SessionSplit(day=D2, value=10_000.0, gap=-30.0, parts=parts | {"costs": -30.0}),
+        SessionSplit(day=date(2027, 1, 4), value=10_000.0, gap=-60.0,
+                     parts=parts | {"unexplained": -60.0}),
+    ]  # fmt: skip
+    store_gap_days(state, PF, rows)
+    january, december = build_record_view(state, PF).gap_months
+    assert (january.month, january.gap_bps, january.verdict) == ("2027-01", -60.0, "Not explained")
+    assert (december.month, december.verdict) == ("2026-12", "Explained")
+    assert [p.part for p in december.parts] == list(PARTS)
+    assert {p.part: p.bps for p in december.parts}["costs"] == pytest.approx(-30.0)
 
 
 def test_a_portfolio_that_never_traded_real_money_has_an_empty_record(state):
