@@ -649,6 +649,20 @@ describe('Composer', () => {
     expect(session.send).not.toHaveBeenCalled();
   });
 
+  it('CHAT-CONV-17: a follow-up chip goes after what you typed, unsent', () => {
+    const { f, box, type, session } = setup();
+    type('Thanks.');
+    session.returned.set({
+      text: 'Show the data behind this.',
+      attachmentIds: [],
+      suggestion: true,
+    });
+    f.detectChanges();
+    f.detectChanges();
+    expect(box.value).toBe('Thanks.\n\nShow the data behind this.');
+    expect(session.send).not.toHaveBeenCalled();
+  });
+
   it('CHAT-CONV-23: "think off" from the header chip turns Thinking off and never on', () => {
     const { session } = setup();
     const bus = TestBed.inject(ChatCommandBus);

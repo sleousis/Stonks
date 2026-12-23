@@ -1,0 +1,10 @@
+kind = "new"
+link = "/assistant"
+
+[title]
+en = "Next questions under each answer"
+el = "Επόμενες ερωτήσεις κάτω από κάθε απάντηση"
+
+[body]
+en = "After the assistant answers, you see up to three short questions you could ask next. The first one always helps you check the answer, such as asking for the data behind it. A tap puts the question in your message box, so you can change it before you send it."
+el = "Όταν απαντήσει ο βοηθός, βλέπετε έως τρεις σύντομες ερωτήσεις που θα μπορούσατε να κάνετε στη συνέχεια. Η πρώτη σας βοηθά πάντα να ελέγξετε την απάντηση, για παράδειγμα ζητώντας τα δεδομένα πίσω από αυτήν. Ένα πάτημα βάζει την ερώτηση στο πλαίσιο μηνύματος, ώστε να την αλλάξετε πριν τη στείλετε."
