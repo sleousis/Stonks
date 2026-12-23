@@ -121,6 +121,7 @@ class LearningRanker(BaseStrategy):
     label_horizon_bars = 22
     required_history_bars = 61
     applicable_asset_classes = _ALL_CLASSES
+    saves_model_file = True
 
     def __init__(self, params: Any) -> None:
         super().__init__(params)
