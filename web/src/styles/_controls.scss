@@ -42,8 +42,10 @@
     transform: translateY(1px);
   }
 
-  // A disabled button reads as off: faded, with a dashed edge.
-  &:disabled {
+  // A disabled button reads as off: faded, with a dashed edge. One that is
+  // only busy with a read says `aria-disabled` and keeps its place in the tab order.
+  &:disabled,
+  &[aria-disabled='true'] {
     cursor: not-allowed;
     opacity: 0.5;
     border-style: dashed;

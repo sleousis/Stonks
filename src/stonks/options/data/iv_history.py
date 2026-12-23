@@ -3,7 +3,7 @@
 After each option ingest, every quote day it stored is reduced to one
 at-the-money implied vol per expiry bucket (30, 60, 90 and 180 days to
 expiry) read off that day's volatility surface, and stored in
-``option_iv_history`` (migration 034). IV rank and IV percentile then read
+``option_iv_history`` (migration 035). IV rank and IV percentile then read
 only the rows dated on or before the decision day (P12), and a day of real
 quotes is never ranked against days of generated chains:
 

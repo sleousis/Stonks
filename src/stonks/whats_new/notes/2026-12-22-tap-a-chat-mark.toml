@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/assistant"
+
+[title]
+en = "Tap a question mark in a chat answer to see why"
+el = "Πατήστε ένα ερωτηματικό σε μια απάντηση για να δείτε γιατί"
+
+[body]
+en = "In an assistant answer, a number Stonks could not check carries a small question mark. Tapping it now shows in words what it means, so you no longer need a mouse to find out."
+el = "Σε μια απάντηση του βοηθού, ένας αριθμός που το Stonks δεν μπόρεσε να ελέγξει έχει ένα μικρό ερωτηματικό. Αν το πατήσετε, βλέπετε πλέον με λόγια τι σημαίνει, χωρίς να χρειάζεστε ποντίκι."

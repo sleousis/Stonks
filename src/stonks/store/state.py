@@ -448,6 +448,23 @@ class SqliteState:
         finally:
             _warn_if_held(held_from, first, "commit")
 
+    @contextmanager
+    def snapshot(self) -> Iterator[None]:
+        """Reads that must agree with each other: all of them see the file as
+        the first one did. Unlike :meth:`transaction` it takes no write lock,
+        so it neither waits for a writer nor holds one up. Never write
+        inside it. Joins a transaction that is already open."""
+        if self.con.in_transaction:
+            yield
+            return
+        con = self.con
+        con.execute("BEGIN")
+        try:
+            yield
+        finally:
+            if con.in_transaction:
+                con.execute("ROLLBACK")
+
 
 def _warn_if_held(held_from: float, first: str | None, outcome: str) -> None:
     """Log a write lock held past ``LOCK_HOLD_WARN_SECONDS``: its thread and
