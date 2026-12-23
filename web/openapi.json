@@ -18593,6 +18593,12 @@
             "title": "Max Bar Age Days",
             "type": "integer"
           },
+          "max_coin_bar_age_days": {
+            "default": 2,
+            "minimum": 1.0,
+            "title": "Max Coin Bar Age Days",
+            "type": "integer"
+          },
           "max_data_job_age_days": {
             "default": 4,
             "minimum": 0.0,

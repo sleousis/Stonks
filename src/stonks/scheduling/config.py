@@ -135,7 +135,11 @@ def default_jobs() -> list[JobConfig]:
     for 30 days on current data, so each is checked about once a month,
     and skips while no idea has a stored result.
     ``live_submit`` (open minus 20 minutes) sends approved order tickets and
-    skips while none is open. ``live_submit_recheck`` (open minus 12) and
+    skips while none is open. ``crypto_live_submit`` (00:10 UTC every day),
+    ``crypto_live_submit_recheck`` (00:45) and ``crypto_live_submit_last_check``
+    (01:45) send the coin tickets in their own window, and ``crypto_reconcile``
+    (00:20 UTC every day) reconciles the real-money portfolios that hold
+    coins, weekends and holidays included. ``live_submit_recheck`` (open minus 12) and
     ``live_submit_last_check`` (open minus 5) check the held ones again. ``live_stops`` (open plus 30 minutes) places
     the protective stops of the entries that just filled, and skips while no
     live book turns stops on. ``stop_watch`` (every 5 minutes) alerts the
@@ -393,6 +397,38 @@ def default_jobs() -> list[JobConfig]:
             name="live_submit",
             action="live_submit",
             trigger=SessionTriggerConfig(anchor="open", offset_minutes=-20),
+            catch_up="none",
+        ),
+        # Live coin tickets go out after the 00:00 UTC close on all seven
+        # days, holidays included (REQ-LEAD-COIN-2), inside the window of
+        # [production.live.submit.crypto]: one send and two rechecks. Each
+        # skips while no ticket is open, and a stock ticket is never due then.
+        JobConfig(
+            name="crypto_live_submit",
+            action="live_submit",
+            trigger=DailyTriggerConfig(at=time(0, 10)),
+            catch_up="none",
+        ),
+        JobConfig(
+            name="crypto_live_submit_recheck",
+            action="live_submit",
+            trigger=DailyTriggerConfig(at=time(0, 45)),
+            catch_up="none",
+        ),
+        JobConfig(
+            name="crypto_live_submit_last_check",
+            action="live_submit",
+            trigger=DailyTriggerConfig(at=time(1, 45)),
+            catch_up="none",
+        ),
+        # Every real-money portfolio that holds coins is reconciled every
+        # day, weekends and holidays included (REQ-LEAD-COIN-4). Skips
+        # while none holds a coin.
+        JobConfig(
+            name="crypto_reconcile",
+            action="live_reconcile",
+            trigger=DailyTriggerConfig(at=time(0, 20)),
+            params={"kind": "adhoc", "only_live_coins": True},
             catch_up="none",
         ),
         # A ticket the first run held (the price gapped, no quote, a halt, the
