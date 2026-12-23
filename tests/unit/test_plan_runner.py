@@ -15,15 +15,17 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from stonks.accounts import Role
+from stonks.accounts import PortfolioRepository, Role, Scope, UserRepository
 from stonks.notify.events import Event
 from stonks.plans.runner import (
     CATCH_UP_TRADING_DAYS,
     Fill,
     PlanRow,
+    PlanWaits,
     carried,
     catch_up,
     holdings,
+    load_plan,
     mark_line,
     next_date,
     plan_client_key,
@@ -49,6 +51,7 @@ class FakeBook:
     deposit_calls: int = 0
     events: list[Event] = field(default_factory=list)
     refuse: set[str] = field(default_factory=set)
+    wait: set[str] = field(default_factory=set)
 
     # PlanActions
     def prices(
@@ -58,6 +61,8 @@ class FakeBook:
 
     def deposit(self, plan: PlanRow, due: date, amount: float, day: date) -> int:
         self.deposit_calls += 1
+        if "deposit" in self.wait:
+            raise PlanWaits("a trading run is working")
         key = (plan.id, due)
         if key not in self.deposits:  # the app finds its own earlier deposit
             self.deposits[key] = len(self.deposits) + 1
@@ -67,6 +72,8 @@ class FakeBook:
         key = plan_client_key(plan.id, due, ticker)
         if ticker in self.refuse:
             raise RuntimeError("a risk rule refused it")
+        if ticker in self.wait:
+            raise PlanWaits("a trading run is working")
         self.orders.setdefault(key, (ticker, shares))
         return Fill("filled", key, self.orders[key][1], self.quotes[ticker])
 
@@ -324,6 +331,95 @@ def test_one_failing_plan_does_not_stop_the_others(state) -> None:
     out = run_plans(state, book, date(2026, 3, 2))
     assert out.failed == 1 and out.worked == 1
     assert "2026-03-02" in _dates(state, good.id)
+
+
+def test_an_order_that_must_wait_is_bought_at_the_next_run(state) -> None:
+    plan = _plan(state, runs_as="simulated")
+    book = FakeBook({"AAA.US": 40.0, "BBB.US": 25.0}, wait={"BBB.US"})
+    assert run_plans(state, book, date(2026, 3, 2)).failed == 1
+    assert _dates(state, plan.id)["2026-03-02"]["state"] == "working"
+    assert _lines(state, plan.id, "2026-03-02")["BBB.US"]["status"] == "open"
+    book.wait.clear()
+    run_plans(state, book, date(2026, 3, 3))
+    assert _dates(state, plan.id)["2026-03-02"]["state"] == "bought"
+    assert holdings(state, plan.id) == {"AAA.US": 2.0, "BBB.US": 4.0}
+    assert len(book.deposits) == 1
+
+
+def test_a_date_that_never_starts_ends_missed_and_is_told(state) -> None:
+    plan = _plan(state, runs_as="simulated")
+    book = FakeBook({"AAA.US": 40.0, "BBB.US": 25.0}, wait={"deposit"})
+    run_plans(state, book, date(2026, 3, 2))
+    assert _dates(state, plan.id)["2026-03-02"]["state"] == "working"
+    book.wait.clear()
+    out = run_plans(state, book, date(2026, 3, 10))
+    row = _dates(state, plan.id)["2026-03-02"]
+    assert out.missed == 1 and row["state"] == "missed" and row["amount"] == 0
+    assert "6 trading days" in row["reason"]
+    assert book.deposits == {} and book.events[-1].title.startswith("Plan date missed")
+    assert carried(state, plan.id) == 0
+    assert catch_up(state, book, plan.id, date(2026, 3, 2), date(2026, 3, 10)) == "bought"
+
+
+def test_the_message_says_when_nothing_was_bought(state) -> None:
+    _plan(state, runs_as="simulated")
+    book = FakeBook({"AAA.US": 40.0, "BBB.US": 25.0}, refuse={"AAA.US", "BBB.US"})
+    run_plans(state, book, date(2026, 3, 2))
+    [event] = book.events
+    assert "nothing was bought" in event.body and "carried" in event.body
+
+
+def test_a_simulated_list_takes_no_marks(state) -> None:
+    """A mark is what the person bought at their broker. A line a simulated
+    portfolio could not buy must not turn into holdings it does not have."""
+    plan = _plan(state, runs_as="simulated")
+    book = FakeBook({"AAA.US": 40.0})
+    run_plans(state, book, date(2026, 3, 2))
+    assert _lines(state, plan.id, "2026-03-02")["BBB.US"]["status"] == "skipped"
+    with pytest.raises(ValueError, match="simulated"):
+        mark_line(state, plan.id, date(2026, 3, 2), "BBB.US", "changed", shares=5.0, price=25.0)
+
+
+def test_a_waiting_weekend_date_is_still_the_next_date(state) -> None:
+    """Saturday 7 March waits for Monday: on Sunday the plan still says so,
+    and skipping the next date skips that one."""
+    plan = _plan(state, first_date=date(2026, 3, 7))
+    actor = f"user:{state.owner}"
+    book = FakeBook({"AAA.US": 10.0, "BBB.US": 10.0})
+    sunday = date(2026, 3, 8)
+    assert next_date(state, plan, versions(state, plan.id), sunday) == date(2026, 3, 7)
+    skip_next(state, plan.id, actor=actor, today=sunday)
+    run_plans(state, book, date(2026, 3, 9))
+    assert _dates(state, plan.id)["2026-03-07"]["state"] == "skipped"
+    plan = load_plan(state, plan.id)
+    assert next_date(state, plan, versions(state, plan.id), date(2026, 3, 9)) == date(2026, 4, 7)
+
+
+def test_no_date_is_worked_for_an_account_that_is_off(state) -> None:
+    plan = _plan(state)
+    book = FakeBook({"AAA.US": 10.0, "BBB.US": 10.0})
+    state.execute("UPDATE users SET status = 'disabled' WHERE id = ?", [state.owner])
+    assert run_plans(state, book, date(2026, 3, 2)).plans == 0
+    assert _dates(state, plan.id) == {} and book.events == []
+
+
+def test_an_archived_portfolio_gets_no_deposit(state) -> None:
+    alice = Scope.for_user(UserRepository(state).get(state.owner))
+    pf = PortfolioRepository(state).create(alice, name="Old")
+    PortfolioRepository(state).set_status(alice, pf.id, "archived")
+    plan = create_plan(
+        state,
+        owner_id=state.owner,
+        portfolio_id=pf.id,
+        terms=_terms(runs_as="simulated"),
+        actor="t",
+        today=date(2026, 3, 1),
+    )
+    book = FakeBook({"AAA.US": 10.0, "BBB.US": 10.0})
+    run_plans(state, book, date(2026, 3, 2))
+    row = _dates(state, plan.id)["2026-03-02"]
+    assert row["state"] == "skipped" and "archived" in row["reason"]
+    assert book.deposits == {}
 
 
 STEPS = [

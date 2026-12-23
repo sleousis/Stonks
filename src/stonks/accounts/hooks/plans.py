@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-from stonks.accounts.hooks.base import AccountDataHook
+from stonks.accounts.hooks.base import AccountDataHook, EraseContext
 
 
 class PlansHook(AccountDataHook):
@@ -16,3 +16,12 @@ class PlansHook(AccountDataHook):
         ("invest_plan_versions", "owner_id"),
         ("invest_plans", "owner_id"),
     )
+
+    def stop(self, ctx: EraseContext) -> None:
+        """No deposit, buy or reminder for a person who is leaving. A plan
+        is paused, so it can be resumed when a sign-in cancels the request."""
+        ctx.state.execute(
+            "UPDATE invest_plans SET status = 'paused', updated_at = ?"
+            " WHERE owner_id = ? AND status = 'active'",
+            [ctx.now, ctx.user_id],
+        )

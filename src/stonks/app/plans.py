@@ -35,7 +35,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from stonks.accounts import NotFound, Scope, owned_portfolio
 from stonks.accounts import Portfolio as AccountPortfolio
 from stonks.app.context import AppContext
-from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.drain_gates import OrderHeld
+from stonks.app.errors import (
+    BusyError,
+    ConflictError,
+    LakeUnavailableError,
+    NotFoundError,
+    ValidationError,
+)
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -43,7 +50,7 @@ from stonks.logging import get_logger
 from stonks.notify.events import Event
 from stonks.plans import runner
 from stonks.plans.guard import follows_trading, mix_plan_on
-from stonks.plans.runner import Fill, PlanRow, RunSummary
+from stonks.plans.runner import Fill, PlanRow, PlanWaits, RunSummary
 from stonks.plans.schedule import open_day
 from stonks.plans.sizing import REASONS, size_lines
 from stonks.plans.store import change_plan, create_plan, set_status, skip_next
@@ -254,6 +261,7 @@ class AppPlanActions:
         from stonks.accounts import Role
         from stonks.app.cash_flows import CashFlowService
 
+        self._simulated_only(plan)
         users = self._state.sql("SELECT role FROM users WHERE id = ?", [plan.owner_id])
         if not users:
             raise LookupError(f"the owner of plan {plan.id} is gone")
@@ -268,7 +276,7 @@ class AppPlanActions:
             flow_date=day,
         )
         if done.flow is None:
-            raise RuntimeError("a trading run is working; the date is worked at the next run")
+            raise PlanWaits("a trading run is working; the date is worked at the next run")
         return int(done.flow.id or 0)
 
     def buy(self, plan: PlanRow, due: date, ticker: str, shares: float, day: date) -> Fill:
@@ -276,23 +284,40 @@ class AppPlanActions:
 
         if self._services is None:
             raise RuntimeError("buying needs the app's order service")
+        self._simulated_only(plan)
+        if self._state.sql("SELECT 1 FROM tick_runs WHERE status = 'running' LIMIT 1"):
+            raise PlanWaits("a trading run is working; the date is worked at the next run")
         key = runner.plan_client_key(plan.id, due, ticker)
-        result = self._services.manual_orders.place(
-            Scope.service("plans"),
-            ManualOrderRequest(
-                portfolio_id=plan.portfolio_id,
-                ticker=ticker,
-                side="buy",
-                quantity=shares,
-                reason=f"Regular investing: {plan.label}, date {due.isoformat()}",
-                client_id=key,
-            ),
-        )
+        try:
+            result = self._services.manual_orders.place(
+                Scope.service("plans"),
+                ManualOrderRequest(
+                    portfolio_id=plan.portfolio_id,
+                    ticker=ticker,
+                    side="buy",
+                    quantity=shares,
+                    reason=f"Regular investing: {plan.label}, date {due.isoformat()}",
+                    client_id=key,
+                    # A limit that leaves room for less buys less, and the rest
+                    # of the money is carried.
+                    allow_reduce=True,
+                ),
+            )
+        except (OrderHeld, BusyError, LakeUnavailableError) as exc:
+            raise PlanWaits(str(exc)) from None
         if result.status in ("filled", "partially_filled"):
             return Fill(
                 "filled", result.client_id, float(result.filled_quantity), result.fill_price
             )
         return Fill("refused", result.client_id, reason=result.reason or result.status)
+
+    def _simulated_only(self, plan: PlanRow) -> None:
+        """Checked again on every date: a portfolio can move to a broker or
+        to real money after its plan was made, and a plan never follows it."""
+        rows = self._state.sql("SELECT kind FROM portfolios WHERE id = ?", [plan.portfolio_id])
+        kind = str(rows[0]["kind"]) if rows else ""
+        if not rows or trades_at_broker(self._ctx, self._state, plan.portfolio_id, kind):
+            raise RuntimeError("the plan's portfolio is no longer simulated")
 
     def publish(self, event: Event) -> None:
         self._publish(event)
@@ -304,6 +329,20 @@ class AppPlanActions:
             except (UnknownCalendarError, ValueError):
                 pass
         return get_calendar("XNYS")
+
+
+def trades_at_broker(ctx: AppContext, state: SqliteState, portfolio_id: str, kind: str) -> bool:
+    """Whether orders of a portfolio go to a broker or trade real money: a
+    broker portfolio, a real-money live stage, or the default portfolio while
+    the installation trades it at a broker."""
+    from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
+    from stonks.production.live.stages import REAL_MONEY, get_stage
+
+    return (
+        kind == "broker"
+        or get_stage(state, portfolio_id) in REAL_MONEY
+        or (portfolio_id == DEFAULT_PORTFOLIO_ID and ctx.settings.brokers.kind != "simulated")
+    )
 
 
 class PlanService:
@@ -470,7 +509,7 @@ class PlanService:
             actions = self._actions(state)
             try:
                 runner.catch_up(state, actions, plan_id, due, self.today())
-            except ValueError as exc:
+            except (ValueError, PlanWaits) as exc:
                 raise ConflictError(str(exc)) from None
             self._audit(state, principal, plan_id, "plan.catch_up", {"due_date": due.isoformat()})
         return next(d for d in self.dates(principal, plan_id) if d.due_date == due)
@@ -488,6 +527,8 @@ class PlanService:
 
     def run_view(self, principal: Principal, as_of: date | None = None) -> PlanRunView:
         day = as_of or self.today()
+        if day > self.today():
+            raise ValidationError("a plan date is worked when it has come, never before")
         out = self.run(principal, day)
         return PlanRunView(
             as_of=day,
@@ -540,9 +581,7 @@ class PlanService:
     ) -> None:
         """The rules a plan's terms must meet on its portfolio."""
         if terms.runs_as == "simulated":
-            from stonks.production.live.stages import REAL_MONEY, get_stage
-
-            if account.kind == "broker" or get_stage(state, account.id) in REAL_MONEY:
+            if trades_at_broker(self._ctx, state, account.id, account.kind):
                 raise ConflictError(
                     "a plan runs on a simulated portfolio, or as reminders on a portfolio at a"
                     " broker; choose reminders for this one"
@@ -620,13 +659,15 @@ class PlanService:
         held = runner.holdings(state, plan.id)
         nxt = self._next(state, plan, carried, held) if preview else None
         if not preview and plan.status != "ended":
-            due = runner.next_date(state, plan, runner.versions(state, plan.id), self.today())
+            versions, today = runner.versions(state, plan.id), self.today()
+            due = runner.next_date(state, plan, versions, today)
             if due is not None:
+                terms = runner.terms_on(plan, versions, due)
                 nxt = PlanNextView(
                     due_date=due,
-                    trade_date=runner.ready_day(plan.terms, due, self._actions(state)),
+                    trade_date=max(today, runner.ready_day(terms, due, self._actions(state))),
                     skipped=plan.skip_date == due,
-                    amount=plan.terms.amount,
+                    amount=terms.amount,
                     carried=carried,
                 )
         return PlanView(
@@ -653,14 +694,15 @@ class PlanService:
         if plan.status == "ended":
             return None
         today = self.today()
-        due = runner.next_date(state, plan, runner.versions(state, plan.id), today)
+        versions = runner.versions(state, plan.id)
+        due = runner.next_date(state, plan, versions, today)
         if due is None:
             return None
         actions = self._actions(state)
-        terms = plan.terms
+        terms = runner.terms_on(plan, versions, due)
         view = PlanNextView(
             due_date=due,
-            trade_date=runner.ready_day(terms, due, actions),
+            trade_date=max(today, runner.ready_day(terms, due, actions)),
             skipped=plan.skip_date == due,
             amount=terms.amount,
             carried=carried,

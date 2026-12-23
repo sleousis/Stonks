@@ -140,6 +140,7 @@ def test_a_simulated_plan_deposits_and_buys_once(client, owner, settings, spy, a
     assert _count(settings, "orders", "WHERE client_id LIKE ?", [f"%{plan['id']}%"]) == 2
     assert all(line["entered_by_you"] is False for line in day["lines"])
     assert spy.calls == [] or all(c.endswith(":simulated") for c in spy.calls)
+    assert _count(settings, "invest_plan_lines", "WHERE filled_shares > 0") == 2
     # a deposit lost its mark (a stop between the two writes): still one
     with SqliteState(settings.state.path) as state:
         state.execute(
@@ -151,3 +152,46 @@ def test_a_simulated_plan_deposits_and_buys_once(client, owner, settings, spy, a
     assert _count(settings, "portfolio_cash_flows", by_plan, actor) == 1
     assert _count(settings, "orders", "WHERE client_id LIKE ?", [f"%{plan['id']}%"]) == 2
     assert date.fromisoformat(day["due_date"]) == AS_OF
+
+
+def test_a_tap_while_a_trading_run_works_asks_to_try_again(client, owner, settings, app):
+    """Buying a missed date during a trading run is a plain conflict, never a
+    server error, and works once the run has finished."""
+    services = app.state.services
+    services.plans._clock = lambda: FIXED
+    services.manual_orders._clock = lambda: FIXED + timedelta(days=1)
+    _load_prices(client, owner)
+    plan = _plan(client, owner, runs_as="simulated")
+    day = AS_OF.isoformat()
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO invest_plan_dates (plan_id, due_date, owner_id, version, state,"
+            " created_at, updated_at) SELECT id, ?, owner_id, 1, 'missed', created_at, updated_at"
+            " FROM invest_plans WHERE id = ?",
+            [day, plan["id"]],
+        )
+        state.execute(
+            "INSERT INTO tick_runs (id, started_at, status) VALUES ('t-run', ?, 'running')",
+            [FIXED.isoformat()],
+        )
+    url = f"/api/plans/{plan['id']}/dates/{day}/catch-up"
+    busy = client.post(url, headers=owner)
+    assert busy.status_code == 409 and "trading run" in busy.text, busy.text
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE tick_runs SET status = 'ok' WHERE id = 't-run'")
+    done = client.post(url, headers=owner)
+    assert done.status_code == 200 and done.json()["state"] == "bought", done.text
+
+
+def test_a_plan_never_follows_its_portfolio_to_a_broker(client, owner, settings, app):
+    """The default portfolio moved to a broker after the plan was made: no
+    deposit and no order, whatever the plan says."""
+    services = app.state.services
+    services.plans._clock = lambda: FIXED
+    _load_prices(client, owner)
+    _plan(client, owner, runs_as="simulated")
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE portfolios SET kind = 'broker' WHERE id = ?", [DEFAULT_PORTFOLIO_ID])
+    out = services.plans.run(as_of=AS_OF)
+    assert out.failed == 1
+    assert _count(settings, "portfolio_cash_flows") == 0 and _count(settings, "orders") == 0
