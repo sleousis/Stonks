@@ -17,7 +17,7 @@ export interface SurvivalTestInfo {
 }
 
 /**
- * Every robustness test the engine runs (25, plus a legacy alias), in the
+ * Every robustness test the engine runs (26, plus a legacy alias), in the
  * order a suite runs them. The server's `stonks.lab.survival.registry`
  * discovers them; `production/golive.py` names them the same way.
  */
@@ -196,6 +196,13 @@ export const SURVIVAL_TESTS: readonly SurvivalTestInfo[] = [
     ),
   },
   {
+    id: 'model_vs_equal_weight',
+    label: msg('Beats the plain average of its factors'),
+    hint: msg(
+      'Guards against a trained model that adds nothing: it must beat giving each of its factors the same weight, on the same dates and costs.',
+    ),
+  },
+  {
     id: 'lookahead',
     label: msg('No peeking ahead'),
     hint: msg(
@@ -290,6 +297,9 @@ const PASS_WORDS: Readonly<Record<string, string>> = {
   deflated_sharpe: msg('The result still stands after counting every setting tried.'),
   cost_stress: msg('Its gains survive double and triple trading costs.'),
   signal_ic: msg('For information only. It never fails a run.'),
+  model_vs_equal_weight: msg(
+    'The trained model beat the plain average of its factors, on the same dates and costs.',
+  ),
 };
 
 /** Why a test failed, when its notes say nothing plain. */
@@ -300,6 +310,9 @@ const FAIL_WORDS: Readonly<Record<string, string>> = {
   walk_forward: msg('It stopped working when retested on later slices of time.'),
   deflated_sharpe: msg('After counting every setting tried, the result could still be luck.'),
   cost_stress: msg('Higher trading costs would wipe out its gains.'),
+  model_vs_equal_weight: msg(
+    'The trained model did not beat the plain average of its factors, on the same dates and costs. The plain average is the better choice.',
+  ),
 };
 
 /**

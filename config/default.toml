@@ -302,7 +302,8 @@ submit_in_window = false
 hard_to_borrow_fee_rate = 0.03
 
 [production.live.submit]
-calendar = "XNYS"
+calendar = "XNYS"                  # for a ticket whose exchange has no calendar of its own
+per_exchange = true                # each ticket leads up to its own exchange's open
 window_minutes = 20                # the live_submit job fires at open minus this
 deadline_minutes = 2               # unsent tickets expire at open minus this
 
@@ -320,6 +321,9 @@ max_reject_rate = 0.02             # a clean session rejects under 2%
 week_sessions = 5
 drill_max_age_days = 30            # gates 2 and 3: a passing kill switch drill this recent
 min_window_uptime = 0.95           # gates past the read-only stage: share of submit windows with the gateway up
+warn_yearly_cost_share = 0.01      # before live_small: warn when the amount's yearly costs pass 1%
+warn_zero_share_orders = 0.10      # ... or when 10% of broker-paper orders round to zero shares
+cost_schedule = "ibkr_tiered"      # the commission schedule of that estimate
 
 [production.live.tca_alert]
 # Tell the owner and the admins when live orders cost more than the cost
@@ -605,6 +609,23 @@ chat_turn_grace_seconds = 120
 deployer_stale_minutes = 3         # Deploys view: the deployer looks down
 health_deployer_minutes = 15       # health warns: the deployer is silent
 health_waiting_hours = 24          # health warns: deferred or skipped this long
+
+[records.timestamps]
+# Outside timestamps of sealed records (REQ-LEAD-SEAL-4). Off for every
+# record until its owner runs `stonks record timestamps RECORD --on`. Then
+# the hourly record_timestamps job sends only the SHA-256 hash of the
+# newest public entry to the calendars below, never the trading run. A
+# failed try waits retry_minutes, and the newest entry is overdue when it
+# has no stamp after due_hours.
+service = "opentimestamps"
+calendars = [
+    "https://a.pool.opentimestamps.org",
+    "https://b.pool.opentimestamps.org",
+    "https://a.pool.eternitywall.com",
+]
+timeout_seconds = 10.0
+retry_minutes = 60
+due_hours = 24
 
 [screener]
 # Screens at scale (roadmap 20.11, docs/universes.md#screener). A screen whose
@@ -1106,6 +1127,7 @@ provider = "auto"                 # auto | ollama | openai
 model = "gemma"                   # owner decision 2026-12-06; an id or a name from [[assistant.models]]
 thinking_default = "off"          # "on": chats on a model that can think reason first
 num_ctx = 32768                   # sent on every native call; 32k floor
+context_exchanges = ["US", "XETRA", "LSE"]  # market sessions named in each turn's context
 keep_alive = "15m"                # Ollama unloads an idle model after this (owner decision 2026-12-21)
 max_steps = 8                     # model calls per turn
 max_tokens = 4096                 # tokens per answer
