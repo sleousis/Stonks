@@ -115,6 +115,11 @@ def mount_spa(app: FastAPI, dist: Path) -> None:
             # dist root falls through to index.html instead of being served.
             if candidate.is_relative_to(root) and candidate.is_file():
                 return _file_response(candidate, request)
+            # A bundle of an older build. The service worker of a console
+            # left open over a deploy recovers from a 404 (it reports the
+            # broken state and the console reloads), never from index.html.
+            if HASHED_FILE.match(candidate.name):
+                raise HTTPException(status_code=404)
         if not index.is_file():
             raise HTTPException(status_code=404)
         return _file_response(index, request)

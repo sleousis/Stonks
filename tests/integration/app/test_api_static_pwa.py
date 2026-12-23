@@ -100,3 +100,16 @@ def test_the_spa_fallback_is_gzipped_too(settings, seeded, tmp_path):
     assert resp.status_code == 200
     assert resp.headers["content-encoding"] == "gzip"
     assert resp.text.startswith("<html>")
+
+
+def test_a_bundle_of_an_older_build_is_missing_not_the_console_page(settings, seeded, tmp_path):
+    """The service worker loads a page's chunk when the page is opened, so a
+    console left open over a deploy can ask for a chunk the new build does
+    not have. A 404 is what makes the worker report that it cannot recover,
+    and the console then reloads itself. index.html with a 200 would leave
+    the page dead with no notice."""
+    with TestClient(_bundles(settings, tmp_path), client=LOOPBACK) as c:
+        for path in ("/chunk-OLDbuild.js", "/main-OLDbuild.js", "/styles-OLDbuild.css"):
+            assert c.get(path).status_code == 404, path
+        # every other unknown path is a page of the console
+        assert c.get("/chunky").status_code == 200
