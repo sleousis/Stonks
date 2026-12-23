@@ -65,7 +65,7 @@ white-space:nowrap;vertical-align:middle}
 .stamp-sample{border:1px solid var(--chrome-ink);background:var(--chrome-ink);color:var(--chrome)}
 .banner{margin:0;padding:10px 16px;background:var(--sunk);border-bottom:1px solid var(--rule);
 color:var(--ink-2);font-size:14px}
-.banner p{margin:0 auto;max-width:72ch}
+.banner p{max-width:72ch;margin:0 max(0px,calc((100% - 1088px)/2))}
 main{max-width:1120px;margin:0 auto;padding:32px 16px 48px}
 .head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
 h1{margin:0;font:800 clamp(1.75rem,1.2rem + 2vw,2.125rem)/1.15 var(--font-display);font-stretch:115%;
