@@ -151,6 +151,13 @@ def _qty(value: float) -> str:
     return f"{value:.6f}".rstrip("0").rstrip(".")
 
 
+#: The gap cell of a row whose cost is unknown.
+COST_UNKNOWN = (
+    "cost unknown: these shares came from a holdings export and no purchase trade of them "
+    "is imported"
+)
+
+
 def gains_rows(
     disposals: Iterable[Disposal],
     year: int,
@@ -181,6 +188,7 @@ def gains_rows(
         )
         cost_needs = [(p.currency or base, p.day) for p in d.cost_parts] or [(ccy, d.purchase_day)]
         needs = [*cost_needs, (ccy, d.sale_day), (ccy, d.disposed)]
+        no_cost = d.mixed_currencies or not d.cost_known
         rows.append(
             {
                 "ticker": d.ticker,
@@ -190,12 +198,15 @@ def gains_rows(
                 "acquired": "" if pooled else d.acquired.isoformat(),
                 "disposed": d.disposed.isoformat(),
                 # UK share matching has no holding period
-                "holding_period": d.holding_period if d.matching == "lot" else "",
+                # shares of unknown cost were bought on an unknown day
+                "holding_period": (
+                    d.holding_period if d.matching == "lot" and d.cost_known else ""
+                ),
                 "currency": ccy,
                 "proceeds": _money(d.proceeds),
-                "cost_basis": _money(None if d.mixed_currencies else d.cost_basis),
+                "cost_basis": _money(None if no_cost else d.cost_basis),
                 "wash_sale_disallowed": _money(d.wash_sale_disallowed),
-                "gain": _money(None if d.mixed_currencies else d.gain),
+                "gain": _money(None if no_cost else d.gain),
                 "base_currency": base,
                 "proceeds_base": _money(proceeds_base),
                 "cost_basis_base": _money(cost_base),
@@ -205,10 +216,10 @@ def gains_rows(
                 "close_fill_id": d.close_fill_id,
                 "proceeds_fx_date": _rate_day(fx, ccy, base, d.sale_day),
                 "cost_fx_date": (
-                    "" if pooled or d.mixed_currencies else _rate_day(fx, ccy, base, d.purchase_day)
+                    "" if pooled or no_cost else _rate_day(fx, ccy, base, d.purchase_day)
                 ),
                 "matching": d.matching,
-                "gap": fx_gap(fx, base, *needs),
+                "gap": fx_gap(fx, base, *needs) if d.cost_known else COST_UNKNOWN,
                 "asset_class": (asset_classes or {}).get(d.ticker, ""),
                 "stale_rate": stale_rate(fx, base, *needs),
             }
@@ -237,7 +248,8 @@ def open_lot_rows(
         price_day, price = (prices or {}).get(lot.ticker, (None, None))
         value = None if price is None else price * lot.quantity
         gain = None
-        mixed = lot.mixed_currencies
+        # an unknown cost hides the same cells a cost in many currencies does
+        mixed = lot.mixed_currencies or not lot.cost_known
         pooled = lot.matching == "section_104"
         if value is not None and not mixed:
             gain = value - lot.cost_basis if lot.kind == "long" else lot.cost_basis - value
@@ -254,6 +266,8 @@ def open_lot_rows(
         else:
             needs.append((ccy, as_of))
             gap = fx_gap(fx, base, *needs)
+        if not lot.cost_known:
+            gap = COST_UNKNOWN
         rows.append(
             {
                 "ticker": lot.ticker,
@@ -261,7 +275,9 @@ def open_lot_rows(
                 "quantity": _qty(lot.quantity),
                 "acquired": "" if pooled else lot.acquired.isoformat(),
                 "days_held": "" if pooled else lot.days_held(as_of),
-                "holding_period": "" if pooled else lot.holding_period(as_of),
+                "holding_period": (
+                    "" if pooled or not lot.cost_known else lot.holding_period(as_of)
+                ),
                 "long_term_on": starts.isoformat() if starts else "",
                 "currency": ccy,
                 "cost_per_share": (
@@ -478,8 +494,9 @@ def file_notes(
         f"# {ESTIMATE_NOTICE}",
         "# " + " ".join(parts),
         f"# {supported_notice()}",
-        f"# {count} a missing amount (no price or no FX rate on a needed day). "
-        "Those cells are empty and the gap column says why. Amounts are never guessed.",
+        f"# {count} a missing amount (no price, no FX rate on a needed day, or a cost no "
+        "imported trade gives). Those cells are empty and the gap column says why. "
+        "Amounts are never guessed.",
         *(stale if old else []),
         *extra,
     ]

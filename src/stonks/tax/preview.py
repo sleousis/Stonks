@@ -56,6 +56,9 @@ class PreviewLot:
     gain: float
     wash_sale_disallowed: float
     matching: Matching = "lot"
+    #: False when the lot's cost is unknown: ``cost_basis`` and ``gain``
+    #: then mean nothing.
+    cost_known: bool = True
 
 
 @dataclass(frozen=True)
@@ -102,6 +105,9 @@ class YearTax:
     crypto_gain: float = 0.0
     crypto_tax: float = 0.0
     crypto_disposals: int = 0
+    #: Disposals left out because their cost is unknown (shares from a
+    #: holdings export with no purchase trade).
+    cost_unknown: int = 0
 
 
 def _tax(short: float, long: float, rates: TaxRates, *, exempt: bool = False) -> float:
@@ -116,11 +122,15 @@ def _tax(short: float, long: float, rates: TaxRates, *, exempt: bool = False) ->
 
 def _split(
     disposals: Iterable[Disposal], to_base: Convert | None = None
-) -> tuple[float, float, float, int, int]:
-    """``(short gain, long gain, wash disallowed, disposals, unconverted)``."""
+) -> tuple[float, float, float, int, int, int]:
+    """``(short gain, long gain, wash disallowed, disposals, unconverted,
+    cost unknown)``. A disposal of unknown cost has no gain to count."""
     short = long = wash = 0.0
-    n = missing = 0
+    n = missing = unknown = 0
     for d in disposals:
+        if not d.cost_known:
+            unknown += 1
+            continue
         gain, disallowed = d.gain, d.wash_sale_disallowed
         if to_base is not None:
             # like the gains export: each amount at the rate of its own day
@@ -137,7 +147,7 @@ def _split(
             long += gain
         else:
             short += gain
-    return short, long, wash, n, missing
+    return short, long, wash, n, missing, unknown
 
 
 def year_tax(
@@ -163,11 +173,11 @@ def year_tax(
     ]
     flat = crypto_rate(settings.jurisdiction, year, crypto_rates or {})
     coins = [d for d in disposals if flat is not None and d.ticker in crypto]
-    coin_short, coin_long, _, coin_n, coin_missing = _split(coins, to_base)
+    coin_short, coin_long, _, coin_n, coin_missing, coin_unknown = _split(coins, to_base)
     coin_gain = coin_short + coin_long
     if coins:
         disposals = [d for d in disposals if d.ticker not in crypto]
-    short, long, wash, n, missing = _split(disposals, to_base)
+    short, long, wash, n, missing, unknown = _split(disposals, to_base)
     chosen = rates.for_jurisdiction(settings.jurisdiction, year)
     exempt = regime(settings.jurisdiction).gains_exempt
     return YearTax(
@@ -184,6 +194,7 @@ def year_tax(
         crypto_gain=coin_gain,
         crypto_tax=max(coin_gain, 0.0) * (flat or 0.0),
         crypto_disposals=coin_n,
+        cost_unknown=unknown + coin_unknown,
     )
 
 
@@ -230,7 +241,7 @@ def preview_trade(
     mine = [d for d in disposals if d.close_fill_id == trade_id]
     if settings.matches_shares:
         mine = _own_share(mine, after, trade)
-    short, long, wash, _, _ = _split(mine)
+    short, long, wash, *_ = _split(mine)
     chosen = rates.for_jurisdiction(settings.jurisdiction, when.year)
     exempt = regime(settings.jurisdiction).gains_exempt
     flat = crypto_rate(settings.jurisdiction, when.year, crypto_rates or {})
@@ -268,6 +279,7 @@ def preview_trade(
             gain=d.gain,
             wash_sale_disallowed=d.wash_sale_disallowed,
             matching=d.matching,
+            cost_known=d.cost_known,
         )
         for d in mine
     )
@@ -333,7 +345,7 @@ def _wash_warning(
             f"wash sale: {trade.ticker} was bought within {days} days, so {disallowed:,.2f} "
             "of this loss is disallowed and moves to the basis of those shares"
         )
-    loss = sum(d.proceeds - d.cost_basis for d in mine if d.kind == "long")
+    loss = sum(d.proceeds - d.cost_basis for d in mine if d.kind == "long" and d.cost_known)
     if trade.side == "sell" and loss < -_EPS:
         return (
             f"a loss of {-loss:,.2f}: a buy of {trade.ticker} within {days} days after "
@@ -346,6 +358,7 @@ def _wash_warning(
             if d.ticker == trade.ticker
             and d.kind == "long"
             and d.close_fill_id != trade.id
+            and d.cost_known
             and d.proceeds - d.cost_basis < -_EPS
             and 0 <= (trade.day - d.disposed).days <= days
         ]

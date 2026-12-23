@@ -453,6 +453,7 @@ class TicketService:
         send that fails half way still says who started it."""
         require(principal, Permission.OPERATIONS_RUN)
         from stonks.production.corporate_actions import actions_reader
+        from stonks.production.live.gap import lake_quote_reader
         from stonks.production.settings_builder import submit_broker_opener
         from stonks.production.submit import submit_tickets
 
@@ -470,6 +471,7 @@ class TicketService:
                 risk=settings.production.risk,
                 live=settings.production.live,
                 actions_for=actions_reader(self._ctx.lake),
+                lake_quotes=lake_quote_reader(self._ctx.lake),
             )
         return TicketSubmitResult(
             sent=result.sent,

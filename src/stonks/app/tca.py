@@ -335,7 +335,7 @@ class _BaseRates:
 
     def __init__(self, context: AppContext, tickers: Iterable[str], base: str) -> None:
         from stonks.fx import FxRates, load_fx_rates
-        from stonks.fx.units import instrument_currencies
+        from stonks.fx.units import money_units
 
         self.base = base
         self.missing: set[str] = set()
@@ -345,7 +345,7 @@ class _BaseRates:
         if not wanted:
             return
         with context.lake() as lake:
-            self._currencies = instrument_currencies(lake, wanted)
+            self._currencies = dict(money_units(lake, wanted).currencies)
             if any(c != base for c in self._currencies.values()):
                 self._fx = load_fx_rates(lake, {*self._currencies.values(), base})
 

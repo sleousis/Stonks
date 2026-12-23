@@ -12355,6 +12355,7 @@ Gains realised this year and the estimated tax on them, in the base currency. Sh
 |-------|------|----------|-------------|
 | `adviser_note` | string \| null | no |  |
 | `base_currency` | string | yes |  |
+| `cost_unknown` | integer | no | Disposals left out because their cost is unknown: the shares came from a holdings export and no purchase trade of them is imported. |
 | `crypto_disposals` | integer | no |  |
 | `crypto_gain` | number | no | Gains less losses on crypto sold this year. In none of the figures above, 0 while crypto_rate is null. |
 | `crypto_rate` | number \| null | no | The flat rate on gains from crypto sold this year, where the jurisdiction taxes crypto apart (cy from 2026). Null where it does not. |

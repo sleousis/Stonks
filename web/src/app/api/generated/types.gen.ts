@@ -30943,6 +30943,12 @@ export type TaxYearView = {
      */
     base_currency: string;
     /**
+     * Cost Unknown
+     *
+     * Disposals left out because their cost is unknown: the shares came from a holdings export and no purchase trade of them is imported.
+     */
+    cost_unknown?: number;
+    /**
      * Crypto Disposals
      */
     crypto_disposals?: number;

@@ -29,7 +29,7 @@ The `ingest_fx` job does the first one every day at 02:30 UTC. It takes the curr
 
 **Revised rates.** Every value a vendor sends is kept in `fx_rates_versions` with `known_at`, the time Stonks first saw it. Past values and P&L use the settled rate: the last value seen within 7 days of the rate's day, or else the first one seen. A revision months later changes no past figure. Tax files use the rates known when the year's first file was made (see "A closed year stays as it was made").
 
-EODHD serves them (`EURUSD.FOREX`). To convert on a day, Stonks takes the latest rate on or before that day. It uses the inverse pair when only that one is stored, and a cross through USD when needed. London prices in pence (`GBX`) count as GBP / 100. Orders, stops and the portfolio view show London prices in pounds, and a manual limit for a London stock is in pounds too.
+EODHD serves them (`EURUSD.FOREX`). To convert on a day, Stonks takes the latest rate on or before that day. It uses the inverse pair when only that one is stored, and a cross through USD when needed. London prices in pence (`GBX`) count as GBP / 100. Orders, stops and the portfolio view show London prices in pounds, and a manual limit for a London stock is in pounds too. Tax files, the tax preview, the journal and TCA do the same: a London trade's money is in pounds, and the closes it is valued at are turned from pence into pounds. An imported trade a statement prices in pence is turned into pounds too.
 
 A missing rate is never guessed. The amount stays unconverted, the base total is empty, and `fx_missing` names the currency. `GET /api/fx/rate?base=EUR&quote=USD` shows the rate Stonks would use.
 
@@ -75,6 +75,7 @@ Code: `src/stonks/app/tax_files.py`, state migration `131` (`tax_year_data`, `ta
 - **Base amounts**: the cost at the purchase day's rate, the proceeds at the sale day's rate.
 - **Options**: a contract's price is per share, so its cost and proceeds count the multiplier (100 for a standard contract).
 - **Assigned and exercised options**: the option is not a gain of its own. Its premium, fees included, moves into the shares it delivered, and those shares are acquired (or sold) on that day. See below.
+- **Holdings exports**: shares a holdings export (such as the DEGIRO Portfolio file) lists that no imported trade bought are held from the export's day, at an unknown cost. Shares sold before that day that no trade bought are held from the day before the sale. Selling them closes those shares on the sale's day, never opens a short. Every export counts: what a later one no longer lists has left the book. The export's day is no purchase, so wash sale, same day and 30 day rules never match it, and the holding period stays empty. Their cost and gain cells stay empty and the gap column says why. The year's estimate and the trade preview leave them out and say so, and the tax pack README names the tickers. Import the trades that bought them to fill the cost.
 
 ### Premiums and the shares they became
 

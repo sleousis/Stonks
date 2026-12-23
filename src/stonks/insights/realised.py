@@ -56,6 +56,8 @@ class _Disposal(Protocol):
     @property
     def cost_basis(self) -> float: ...
     @property
+    def cost_known(self) -> bool: ...
+    @property
     def currency(self) -> str | None: ...
 
 
@@ -126,11 +128,11 @@ def tax_realised(
     default_currency: str = "USD",
 ) -> list[Realised]:
     """Disposals closed in ``[start, end]``: proceeds less cost, before wash
-    sales, in the trade currency."""
+    sales, in the trade currency. A disposal of unknown cost has no gain."""
     return [
         Realised(d.disposed, (d.currency or default_currency).upper(), d.proceeds - d.cost_basis)
         for d in disposals
-        if start <= d.disposed <= end
+        if d.cost_known and start <= d.disposed <= end
     ]
 
 

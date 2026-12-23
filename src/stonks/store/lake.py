@@ -3213,7 +3213,7 @@ class DuckDBLake:
         """Upsert daily FX rates keyed by ``(base_currency, quote_currency,
         observation_date)``. A re-run is a no-op. A revision overwrites the
         current row, and every change is also kept in ``fx_rates_versions``
-        (DuckDB 033), stamped ``known_at`` (now, in naive UTC, by default),
+        (DuckDB 037), stamped ``known_at`` (now, in naive UTC, by default),
         so a past figure keeps the rate it was made with (REQ-BOOKS-FX-8)."""
         if df.empty:
             return 0

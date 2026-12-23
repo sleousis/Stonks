@@ -31,7 +31,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
 from stonks.app.insights import DEFAULT_BENCHMARK, benchmark_closes, return_segments
 from stonks.connections.activity_match import matched_import_ids
-from stonks.connections.outside_trades import outside_trades
+from stonks.connections.outside_trades import HOLDING_ID_BASE, outside_trades
 from stonks.core.options import is_option_id, parse_contract_id
 from stonks.fx import FxRates, RatesUsed, load_fx_rates
 from stonks.fx.units import price_scales, quote_scale
@@ -43,7 +43,12 @@ from stonks.insights.period_report import PeriodKind, ReportPeriod, parse_period
 from stonks.insights.returns import Flow, largest_drawdown, net_flows
 from stonks.insights.series import SeriesKind, series_of
 from stonks.journal.ledger_cache import LEDGERS
-from stonks.journal.trips import JournalTrade, Ledger, build_trades
+from stonks.journal.trips import (
+    JournalTrade,
+    Ledger,
+    build_trades,
+    openings_in_trade_currency,
+)
 from stonks.production.pnl import load_pnl
 from stonks.store.bars import prices_relation
 
@@ -223,6 +228,7 @@ class PeriodReportService:
                 out.append(_Amount(day, amount, ccy))
             return out
 
+        trimmed = openings_in_trade_currency(trimmed, market.fx)
         trades, unpriced = self._trades(trimmed, market, base, last)
         closed = _closed(trades, first, last, base)
         still = [
@@ -283,7 +289,8 @@ class PeriodReportService:
 
     def realised(self, portfolio_id: str, start: date, end: date) -> float | None:
         """The realised P&L a report over ``[start, end]`` prints, in the
-        base currency, for the nightly agreement check (REQ-BOOKS-PNL-16)."""
+        base currency, for the nightly agreement check (REQ-BOOKS-PNL-16).
+        Trades a holdings export opened are left out: their cost is unknown."""
         with self._ctx.state() as state:
             [book] = state.sql("SELECT base_currency FROM portfolios WHERE id = ?", [portfolio_id])
             ledger = LEDGERS.ledger(state, str(self._ctx.settings.state.path), portfolio_id)
@@ -296,6 +303,7 @@ class PeriodReportService:
             end,
         )
         trades, _ = self._trades(trimmed, market, base, end)
+        trades = [t for t in trades if t.trade_id < HOLDING_ID_BASE]
         return _Converter(base, market.fx).total(_closed(trades, start, end, base))
 
     def csv(self, portfolio_id: str, period: str, *, benchmark: str | None = None) -> str:
