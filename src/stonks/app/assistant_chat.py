@@ -220,6 +220,13 @@ def _choice_not_installed(
     )
 
 
+def _carried(turn: Any) -> dict[str, Any] | None:
+    """What the run that goes on from ``turn`` must still know: that it read
+    outside text (CHAT-SAFE-5), what it could not check (CHAT-TOOL-17) and
+    what the person picked (CHAT-TOOL-7, CHAT-TOOL-21)."""
+    return (turn.extra.get("flags") or {}).get("carried")
+
+
 def _not_found(conversation_id: str) -> ChatError:
     return ChatError(f"no conversation {conversation_id!r}", code="not_found", status=404)
 
@@ -1976,7 +1983,7 @@ class AssistantChatService(
         if state.changes:
             meta["changes"] = state.changes
         if state.not_checked:
-            meta["notChecked"] = state.not_checked
+            meta["notChecked"] = state.unchecked()
         tps = (
             round(state.completion_tokens / (state.eval_ms / 1000), 1)
             if state.eval_ms and state.completion_tokens
@@ -2419,6 +2426,7 @@ class AssistantChatService(
                 parent_id=leaf,
                 parent_turn_id=turn.id,
                 continue_text=text,
+                carried=_carried(turn),
             )
         if kind == "keep_going":
             return self._begin(
@@ -2429,6 +2437,7 @@ class AssistantChatService(
                 parent_id=leaf,
                 parent_turn_id=turn.id,
                 extra_steps=self.config.max_steps,
+                carried=_carried(turn),
             )
         raise ChatError(f"Unknown follow-up {kind!r}.", code="invalid", status=422)
 
@@ -2444,7 +2453,10 @@ class AssistantChatService(
             raise ChatError("This card was already answered.", code="already_answered", status=409)
         expired = datetime.fromisoformat(card.expires_at) <= datetime.now(UTC)
         decision = body.decision
-        if expired and decision in ("confirm", "accept"):
+        # A question past its window still resumes as a new run with the same
+        # context (CHAT-TOOL-22): an answer changes nothing by itself. A change
+        # card past its window is released, so a stale confirm never runs.
+        if expired and card.kind == "confirm" and decision in ("confirm", "accept"):
             self.store.answer_interrupt(card.id, "expired_released", None)
             # the released card no longer holds the chat (CHAT-OBS-15): the
             # next message runs, and its history answers the open call
@@ -2478,8 +2490,12 @@ class AssistantChatService(
             "decision": decision,
             "answer": body.answer,
         }
-        if card.kind == "question" and payload.get("pick"):
-            resume["pick"] = payload["pick"]  # a portfolio chosen for a waiting read
+        if card.kind == "question":
+            # the chips, so the run names the pick, and the call that waits for
+            # it: a portfolio (CHAT-TOOL-7) or a listing (CHAT-TOOL-21)
+            for key in ("choices", "pick", "listing"):
+                if payload.get(key) is not None:
+                    resume[key] = payload[key]
         if not self.store.open_interrupts(conv.id):
             self.store.set_hold(conv.id, None)
         return self._begin(
@@ -2490,6 +2506,7 @@ class AssistantChatService(
             parent_id=conv.active_leaf_id,
             parent_turn_id=turn.id,
             resume=resume,
+            carried=_carried(turn),
         )
 
     def trace(self, principal: Principal, turn_id: str) -> TurnTraceView:

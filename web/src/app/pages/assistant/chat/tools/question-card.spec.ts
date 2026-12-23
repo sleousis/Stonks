@@ -46,6 +46,19 @@ describe('QuestionCard', () => {
     expect(answers).toEqual([{ decision: 'accept', answer: { choice: 'pf_b' } }]);
   });
 
+  it('CHAT-TOOL-21: the listing question reads in the console language with the company name', () => {
+    const { el } = card({
+      prompt: 'the server prompt, in English',
+      kind: 'choices',
+      choices: [{ id: 'SHEL.LSE', label: 'SHEL.LSE', detail: 'Shell plc, LSE, GBX' }],
+      listing: { company: 'Shell plc' },
+    });
+    expect(el.querySelector('.prompt')?.textContent).toBe(
+      'Shell plc trades in more than one place. Which listing do you mean?',
+    );
+    expect(el.querySelector('.chip')?.textContent).toContain('GBX');
+  });
+
   it('CHAT-TOOL-6: Decline and Cancel answer without a choice', () => {
     const { el, answers } = card({
       prompt: 'Which listing?',

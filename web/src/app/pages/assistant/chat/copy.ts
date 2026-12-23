@@ -213,6 +213,8 @@ const EN = {
   'C-GRND-4-name': msg('Unverified figure'),
   'C-GRND-5': (what: string, reason: string) =>
     t('Not checked: {what}, {reason}.', { what, reason }),
+  'C-GRND-5-many': (items: string) => t('Not checked: {items}.', { items }),
+  'C-GRND-5-item': (what: string, reason: string) => t('{what} ({reason})', { what, reason }),
   'C-GRND-6': (day: string, n: number) =>
     t('Prices as of {day} close, {count} old.', {
       day,

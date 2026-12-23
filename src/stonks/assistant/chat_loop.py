@@ -28,7 +28,7 @@ import json
 import math
 import re
 import time
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any
@@ -36,7 +36,7 @@ from typing import Any
 import anyio
 from anyio import to_thread
 
-from stonks.assistant import catalog, compute, honesty, widgets
+from stonks.assistant import catalog, compute, honesty, listings, widgets
 from stonks.assistant.chat_grounding import (
     ToolData,
     asked_date,
@@ -119,6 +119,19 @@ SKILL_STEPS_NOTE = (
 )
 TIMED_OUT = "The tool did not answer within {seconds:g} s."
 STORE_BUSY = "The data store was busy; the tool did not run. Try again in a moment."
+#: Told to the model with a failed, timed-out or declined call (CHAT-TOOL-17).
+NOT_CHECKED_HINT = (
+    "This could not be checked. Open your answer with one line saying what could not be"
+    " checked and why, never present the rest as complete, and give no figure from it."
+)
+#: The person's answer to a listing question that picks nothing (CHAT-TOOL-21).
+NO_LISTING = "Not run: the person did not pick a listing."
+#: A tool status in the words of the "Not checked" line (CHAT-TOOL-17).
+NOT_CHECKED_WORDS: dict[str, str] = {
+    "timed_out": "timed out",
+    "failed": "failed",
+    "declined": "declined",
+}
 MARKUP_RETRY = (
     "Your last message contained tool-call markup as text. Call tools only through the "
     "tool interface, or answer in plain markdown."
@@ -262,7 +275,13 @@ class TurnState:
     tool_steps: int = 0
     trace: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     tool_payloads: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
-    not_checked: list[dict[str, str]] = field(default_factory=list[dict[str, str]])
+    #: Calls that failed, timed out or were declined, each with what it was
+    #: about (CHAT-TOOL-17).
+    not_checked: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    #: The portfolio the person picked for this turn (CHAT-TOOL-7).
+    portfolio_id: str | None = None
+    #: The listings the person picked in this turn (CHAT-TOOL-21).
+    listings: list[str] = field(default_factory=list[str])
     draft_ids: list[str] = field(default_factory=list[str])
     changes: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     external_seen: bool = False
@@ -304,7 +323,24 @@ class TurnState:
             "not_checked": self.not_checked,
             "draft_ids": self.draft_ids,
             "pit": self.pit,
+            "portfolio_id": self.portfolio_id,
+            "listings": self.listings,
         }
+
+    def carry_on(self) -> dict[str, Any]:
+        """What a run that goes on from this one must still know: after a
+        card or a question, Continue and Keep going. The changes and drafts
+        so far stay on the answer that made them, never listed twice."""
+        return {k: v for k, v in self.carry().items() if k not in ("changes", "draft_ids")}
+
+    def unchecked(self) -> list[dict[str, str]]:
+        """The "Not checked" items to show, each once."""
+        out: list[dict[str, str]] = []
+        for n in self.not_checked:
+            item = {"what": str(n["what"]), "reason": str(n["reason"])}
+            if item not in out:
+                out.append(item)
+        return out
 
     @classmethod
     def start(cls, leaf_id: int | None, carried: dict[str, Any] | None = None) -> TurnState:
@@ -317,6 +353,8 @@ class TurnState:
             not_checked=list(c.get("not_checked", [])),
             draft_ids=list(c.get("draft_ids", [])),
             pit=list(c.get("pit", [])),
+            portfolio_id=c.get("portfolio_id"),
+            listings=list(c.get("listings", [])),
         )
 
 
@@ -438,6 +476,9 @@ class ChatTurn:
         self._asked_on = self._asked_date()
         if self.input.resume is not None:
             await self._resume(all_infos)
+            held = self._held_skill_step()
+            if not self.state.ending and held is not None:
+                await self._skill_steps(all_infos, after=held)
             if self.state.ending:
                 return self.state
         elif self._skill_steps_due():
@@ -494,11 +535,20 @@ class ChatTurn:
             and i.kind not in ("continue", "keep_going")
         )
 
-    async def _skill_steps(self, all_infos: dict[str, ToolInfo]) -> None:
+    def _held_skill_step(self) -> int | None:
+        """The number of the skill step a question held, when this run
+        answers it: the steps after it still run."""
+        call_id = str((self.input.resume or {}).get("toolCallId") or "")
+        held = re.fullmatch(r"skill-.+-(\d+)", call_id)
+        return int(held[1]) if held and self.input.skill_steps else None
+
+    async def _skill_steps(self, all_infos: dict[str, ToolInfo], *, after: int = 0) -> None:
         """Run the picked skill's read steps in order, as the code's own tool
         calls through the same checks as the model's (offered tools, the
         research-only rule, the audit), with a checklist card the console
-        shows like a plan. The model then writes only the summary."""
+        shows like a plan. The model then writes only the summary. ``after``
+        is the step a question held: the rest go on from there, and none run
+        when the person did not answer it."""
         infos = self._offered(all_infos)
         steps = self.input.skill_steps
         items: list[dict[str, Any]] = [
@@ -506,6 +556,15 @@ class ChatTurn:
             for n, tool in enumerate(steps, start=1)
         ]
         card: int | None = None
+        unanswered = False
+        if after:
+            held = str((self.input.resume or {}).get("toolCallId") or "")
+            unanswered = self._call_status.get(held) != "done"
+            for item in items[:after]:
+                item["status"] = "done"
+            if unanswered:
+                for item in items[after - 1 :]:
+                    item["status"] = "skipped"
 
         def show() -> None:
             value = {"runId": self.input.turn_id, "items": [dict(x) for x in items], "fixed": True}
@@ -515,6 +574,8 @@ class ChatTurn:
                 self._store.update_message(card, meta={"plan": value})
 
         for n, tool in enumerate(steps):
+            if n < after or unanswered:
+                continue
             info = infos.get(tool)
             if info is not None and not info.read_only:
                 items[n]["status"] = "skipped"  # a step only ever reads
@@ -1110,7 +1171,7 @@ class ChatTurn:
                     model_cutoff=cutoff,
                     asked_on=self._asked_on,
                     pit=s.pit,
-                    not_checked=s.not_checked,
+                    not_checked=s.unchecked(),
                 )
 
             with anyio.fail_after(GROUNDING_SECONDS):
@@ -1253,11 +1314,7 @@ class ChatTurn:
                 break
         self._new_step()
         if waiting and not s.ending:
-            s.ending = (
-                "awaiting_input"
-                if any(i["reason"] == "question" for i in s.interrupts)
-                else "awaiting_confirm"
-            )
+            s.ending = self._waiting_for()
         if s.ending == "loop_detected":
             await self._summary("loop_detected")
 
@@ -1465,6 +1522,16 @@ class ChatTurn:
                 badge=badge,
             )
             return False
+        return await self._checked(call, info, arguments)
+
+    async def _checked(self, call: ToolCall, info: ToolInfo, arguments: dict[str, Any]) -> bool:
+        """Every check between an offered call and its run, then the run. A
+        call that waited for a question comes back through here with the
+        person's pick, so nothing is skipped the second time. True when the
+        call waits for the person."""
+        name = info.name
+        writes = not info.read_only
+        badge = "changes" if writes else "reads"
         if not writes and self._portfolio_unclear(info, arguments):
             return self._ask_portfolio(call, info, arguments)
         problem = _schema_problem(info.parameters, arguments)
@@ -1491,6 +1558,8 @@ class ChatTurn:
                 call, {"ok": False, "error": refusal}, status="not_run", reason=refusal, badge=badge
             )
             return False
+        if self._listing_question(call, arguments, badge=badge):
+            return True
         self._research_model(info, arguments)
         if writes and self._needs_confirm(name, arguments, destructive=info.destructive):
             self._confirm(call, info, arguments)
@@ -1528,6 +1597,132 @@ class ChatTurn:
             return self._cross_user(call.name, call.arguments)[0]
         except Exception:  # the flag errs towards flagging
             return True
+
+    # ---- which listing (CHAT-TOOL-21) ----------------------------------------------
+
+    def _tool_payload(self, m: MessageRow) -> dict[str, Any]:
+        """A tool row's whole result, also when the model saw a short one."""
+        full = self._store.tool_result(m.tool_call_id) if m.tool_call_id else None
+        payload: Any = full[1] if full is not None else None
+        if payload is None:
+            try:
+                payload = json.loads(m.content)
+            except ValueError:
+                return {}
+        return payload if isinstance(payload, dict) else {}  # pyright: ignore[reportUnknownVariableType]
+
+    def _listings_on_branch(self) -> tuple[list[dict[str, Any]], set[str]]:
+        """``(shown, chosen)`` on this chat's branch: the listings resolver
+        tools returned, and those the person named in a message, attached as
+        an @ chip or picked from a question."""
+        shown: list[dict[str, Any]] = []
+        texts: list[str] = []
+        chosen = set(self.state.listings)
+        for m in self._store.path(self.input.conversation_id, self.state.leaf_id):
+            if m.role == "user":
+                texts.append(m.content)
+                chosen.update(
+                    str(ref.get("id", "")).upper()
+                    for ref in m.context_refs
+                    if ref.get("kind") == "ticker" and not ref.get("gone")
+                )
+            elif m.role != "tool":
+                continue
+            elif m.tool_name == "ask_user":
+                texts.append(m.content)
+            elif m.tool_name in catalog.RESOLVERS:
+                payload = self._tool_payload(m)
+                if payload.get("ok"):
+                    shown.extend(listings.listings_in(payload.get("result")))
+            elif "chosenListings" in m.content:
+                # only the picks: the rest of the result names other listings
+                picks = self._tool_payload(m).get("chosenListings")
+                if isinstance(picks, list):
+                    chosen.update(str(x).upper() for x in picks)  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+        return shown, listings.chosen_in(texts) | chosen
+
+    def _listing_question(self, call: ToolCall, arguments: dict[str, Any], *, badge: str) -> bool:
+        """Ask which listing when the call names one of a company's several
+        listings the person has not chosen between: never pick by vendor
+        order (CHAT-TOOL-21). True when the call now waits."""
+        if not listings.named(arguments):
+            return False
+        shown, chosen = self._listings_on_branch()
+        found = listings.ambiguous(arguments, shown, chosen)
+        if found is None:
+            return False
+        argument, index, group = found
+        payload = catalog.question_payload(listings.question(group))
+        payload["listing"] = {
+            "tool": call.name,
+            "arguments": arguments,
+            "argument": argument,
+            "index": index,
+            "ids": [c["id"] for c in payload.get("choices", [])],
+            # the console asks in the person's language with this name
+            "company": listings.company(group),
+        }
+        return self._ask(call, payload, badge=badge)
+
+    async def _resume_listing(
+        self,
+        call: ToolCall,
+        listing: dict[str, Any],
+        r: dict[str, Any],
+        all_infos: dict[str, ToolInfo],
+    ) -> None:
+        """The person answered a listing question: run the call with the
+        listing they picked, or answer it as not run."""
+        name = str(listing.get("tool") or "")
+        original = ToolCall(call.id, name, dict(listing.get("arguments") or {}))
+        ids = {str(i).upper() for i in listing.get("ids") or []}
+        answer = r.get("answer") if isinstance(r.get("answer"), dict) else {}
+        picked = str((answer or {}).get("choice") or "").upper()
+        info = all_infos.get(name)
+        badge = "changes" if info is not None and not info.read_only else "reads"
+        if r["decision"] not in ("accept", "confirm") or picked not in ids:
+            self._answer(
+                original,
+                {"ok": False, "error": NO_LISTING, "hint": NOT_CHECKED_HINT},
+                status="not_run",
+                reason="declined",
+                badge=badge,
+            )
+            self._not_checked(original, "declined")
+            return
+        if info is None:
+            self._answer(
+                original,
+                {"ok": False, "error": NOT_OFFERED.format(name=name)},
+                status="not_run",
+                badge=badge,
+            )
+            return
+        self.state.listings = sorted({*self.state.listings, picked})
+        arguments = listings.with_choice(
+            original.arguments,
+            str(listing.get("argument") or "ticker"),
+            listing.get("index"),
+            picked,
+        )
+        await self._run_picked(ToolCall(call.id, name, arguments), info, arguments)
+
+    # ---- not checked (CHAT-TOOL-17) --------------------------------------------------
+
+    def _not_checked(self, call: ToolCall, status: str) -> None:
+        """Name the call in the line that opens the answer."""
+        entry = {"what": _label(call.name), "reason": NOT_CHECKED_WORDS.get(status, status)}
+        self.state.not_checked.append({**entry, "about": sorted(_subjects(call.arguments))})
+
+    def _checked_after_all(self, call: ToolCall) -> None:
+        """A later call of the same tool about the same things worked: its
+        line goes. One about another ticker or portfolio leaves it."""
+        what, about = _label(call.name), _subjects(call.arguments)
+        self.state.not_checked[:] = [
+            n
+            for n in self.state.not_checked
+            if n.get("what") != what or not set(n.get("about") or ()) <= about
+        ]
 
     def _plan(self, call: ToolCall, arguments: dict[str, Any], parent: int) -> None:
         """``update_plan``: the plan card, never a tool row. The model gets a
@@ -1610,7 +1805,10 @@ class ChatTurn:
                 badge="reads",
             )
             return False
-        payload = catalog.question_payload(arguments)
+        return self._ask(call, catalog.question_payload(arguments), badge="reads")
+
+    def _ask(self, call: ToolCall, payload: dict[str, Any], *, badge: str) -> bool:
+        """Show a question card for ``call``, which now waits for the person."""
         row = self._store.add_interrupt(
             self.input.turn_id,
             self.input.conversation_id,
@@ -1623,9 +1821,9 @@ class ChatTurn:
             "tool_meta",
             {
                 "toolCallId": call.id,
-                "tool": "ask_user",
-                "label": _label("ask_user"),
-                "badge": "reads",
+                "tool": call.name,
+                "label": _label(call.name),
+                "badge": badge,
                 "status": "waiting",
             },
         )
@@ -1659,33 +1857,13 @@ class ChatTurn:
             "arguments": arguments,
             "pick": PICK_PORTFOLIO,
         }
-        row = self._store.add_interrupt(
-            self.input.turn_id,
-            self.input.conversation_id,
-            "question",
-            call.id,
-            payload,
-            wait_seconds=self._cfg.structured_wait_seconds,
-        )
-        self.emit(
-            "tool_meta",
-            {
-                "toolCallId": call.id,
-                "tool": info.name,
-                "label": _label(info.name),
-                "badge": "reads",
-                "status": "waiting",
-            },
-        )
-        self.state.interrupts.append(
-            _interrupt_view(row.id, "question", call.id, row.expires_at, payload)
-        )
-        return True
+        return self._ask(call, payload, badge="reads")
 
     async def _resume_pick(
         self, call: ToolCall, r: dict[str, Any], infos: dict[str, ToolInfo]
     ) -> None:
-        """The person chose a portfolio for a waiting read: run it with that one."""
+        """The person chose a portfolio for a waiting read: run it with that
+        one, and keep it for the rest of the turn so it is asked once."""
         answer = r.get("answer") if isinstance(r.get("answer"), dict) else {}
         choice = answer.get("choice") if answer else None
         allowed = {pid for pid, _name in self.input.portfolio_choices}
@@ -1695,25 +1873,33 @@ class ChatTurn:
         if refused or info is None or not info.read_only:
             self._answer(
                 call,
-                {"ok": False, "error": NO_PORTFOLIO_CHOSEN},
+                {"ok": False, "error": NO_PORTFOLIO_CHOSEN, "hint": NOT_CHECKED_HINT},
                 status="not_run",
                 reason="declined",
             )
+            self._not_checked(call, "declined")
             return
+        self.state.portfolio_id = choice
         arguments = {**call.arguments, str(r["pick"]): choice}
-        problem = _schema_problem(info.parameters, arguments)
-        if problem is not None:
-            msg = f"Not run: the arguments do not fit the tool: {problem}."
-            self._answer(call, {"ok": False, "error": msg}, status="not_run", reason=msg)
-            return
-        await self._execute(ToolCall(call.id, call.name, arguments), info, arguments, writes=False)
+        await self._run_picked(ToolCall(call.id, call.name, arguments), info, arguments)
+
+    async def _run_picked(self, call: ToolCall, info: ToolInfo, arguments: dict[str, Any]) -> None:
+        """Run a call the person's pick completed. It can wait once more, for
+        the next question or for a confirm card."""
+        if await self._checked(call, info, arguments):
+            self.state.ending = self._waiting_for()
+
+    def _waiting_for(self) -> str:
+        asks = any(i["reason"] == "question" for i in self.state.interrupts)
+        return "awaiting_input" if asks else "awaiting_confirm"
 
     def _with_pinned_portfolio(
         self, info: ToolInfo | None, arguments: dict[str, Any]
     ) -> dict[str, Any]:
         """The pinned portfolio for a tool that takes ``portfolio_id`` and was
-        given none (CHAT-CONV-16). An id the model named is kept as it is."""
-        pinned = self.input.portfolio_id
+        given none (CHAT-CONV-16), or the one the person picked earlier in this
+        turn (CHAT-TOOL-7). An id the model named is kept as it is."""
+        pinned = self.input.portfolio_id or self.state.portfolio_id
         if not pinned or info is None or arguments.get("portfolio_id"):
             return arguments
         properties = (info.parameters or {}).get("properties") or {}
@@ -1861,7 +2047,13 @@ class ChatTurn:
         summary: str | None = None
         widget: dict[str, Any] | None = None
         if outcome.ok:
-            payload: dict[str, Any] = {"ok": True, "result": outcome.content}
+            payload: dict[str, Any] = {"ok": True}
+            picks = sorted(set(self.state.listings) & _subjects(call.arguments))
+            if picks:
+                # kept in the row, before the result so a shortened one still
+                # has it: a later turn never asks again (CHAT-TOOL-21)
+                payload["chosenListings"] = picks
+            payload["result"] = outcome.content
             widget = self._shape(call, outcome.content)
             hints = [catalog.result_hint(call.name, outcome.content), _partial_hint(widget)]
             hint = " ".join(h for h in hints if h)
@@ -1870,11 +2062,12 @@ class ChatTurn:
             status = "done"
             reason = None
             summary = catalog.result_summary(call.name, outcome.content)
+            self._checked_after_all(call)
         else:
-            payload = {"ok": False, "error": outcome.error}
+            payload = {"ok": False, "error": outcome.error, "hint": NOT_CHECKED_HINT}
             status = "timed_out" if outcome.content == "timed_out" else "failed"
             reason = STORE_BUSY_REASON if outcome.error == STORE_BUSY else outcome.error
-            self.state.not_checked.append({"what": call.name, "reason": status})
+            self._not_checked(call, status)
         change = None
         if writes and outcome.ok:
             change = catalog.change_summary(call.name, call.arguments, outcome.content)
@@ -2060,8 +2253,16 @@ class ChatTurn:
             await self._resume_pick(call, r, all_infos)
             return
         if r["kind"] == "question":
+            listing = r.get("listing")
+            if isinstance(listing, dict):
+                await self._resume_listing(call, listing, r, all_infos)  # pyright: ignore[reportUnknownArgumentType]
+                return
             if decision in ("accept", "confirm") and r.get("answer") is not None:
-                self._answer(call, {"ok": True, "result": {"answer": r["answer"]}}, status="done")
+                result: dict[str, Any] = {"answer": r["answer"]}
+                chosen = _chosen_label(r.get("answer"), r.get("choices"))
+                if chosen:
+                    result["chosen"] = chosen
+                self._answer(call, {"ok": True, "result": result}, status="done")
             else:
                 self._answer(
                     call,
@@ -2078,8 +2279,14 @@ class ChatTurn:
                 else "The person declined this action. It was not run."
             )
             self._answer(
-                call, {"ok": False, "error": msg}, status="not_run", reason=reason, badge="changes"
+                call,
+                {"ok": False, "error": msg, "hint": NOT_CHECKED_HINT},
+                status="not_run",
+                reason=reason,
+                badge="changes",
             )
+            if reason != "moved_on":
+                self._not_checked(call, "declined")
             return
         info = all_infos.get(call.name)
         if info is None:
@@ -2159,6 +2366,27 @@ class ChatTurn:
 
 
 # ---- helpers -----------------------------------------------------------------------------
+
+
+def _subjects(arguments: Mapping[str, Any]) -> set[str]:
+    """What a call is about: its tickers and the ids it names."""
+    out = {listing for _argument, _index, listing in listings.named(arguments)}
+    for key, value in arguments.items():
+        if (key == "id" or key.endswith("_id")) and isinstance(value, str) and value.strip():
+            out.add(value.strip().upper())
+    return out
+
+
+def _chosen_label(answer: Any, choices: Any) -> str | None:
+    """The label of the chip the person picked, so later steps know their
+    choice in their words (CHAT-TOOL-21)."""
+    if not isinstance(answer, dict) or not isinstance(choices, list):
+        return None
+    picked = answer.get("choice")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    for c in choices:  # pyright: ignore[reportUnknownVariableType]
+        if isinstance(c, dict) and c.get("id") == picked:  # pyright: ignore[reportUnknownMemberType]
+            return str(c.get("label") or c.get("id"))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
+    return None
 
 
 def _interrupt_view(

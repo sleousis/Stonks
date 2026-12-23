@@ -88,6 +88,8 @@ export interface QuestionPayload {
     options?: string[];
     required: boolean;
   }[];
+  /** The question is which listing of this company is meant (CHAT-TOOL-21). */
+  listing?: { company?: string };
 }
 
 /** What a turn used, summed by the server (RUN_FINISHED, RUN_ERROR, runningTurn). */

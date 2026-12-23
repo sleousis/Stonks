@@ -219,8 +219,12 @@ export class QuestionCard {
   private readonly values = signal<Record<string, string>>({});
   protected readonly payload = computed(() => this.interrupt().payload as QuestionPayload);
   protected readonly prompt = computed(() => {
-    const p = this.payload().prompt;
-    return p === WHICH_PORTFOLIO ? t(WHICH_PORTFOLIO) : p;
+    const { prompt, listing } = this.payload();
+    if (listing?.company)
+      return t('{name} trades in more than one place. Which listing do you mean?', {
+        name: listing.company,
+      });
+    return prompt === WHICH_PORTFOLIO ? t(WHICH_PORTFOLIO) : prompt;
   });
   protected readonly fields = computed(() =>
     (this.payload().fields ?? []).filter(
