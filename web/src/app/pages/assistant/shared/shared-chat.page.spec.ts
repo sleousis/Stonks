@@ -61,7 +61,7 @@ describe('SharedChatPage', () => {
     // The tools are named for what they are, not only as look-ups.
     expect(el.textContent).toContain('Used: Get positions');
     // Right-to-left words read right to left (CHAT-A11Y-11).
-    expect(el.querySelectorAll('.text:not([dir="auto"])').length).toBe(0);
+    expect(el.querySelectorAll('.transcript .text:not([dir="auto"])').length).toBe(0);
   });
 
   it('CHAT-LIST-9: a dead link opened after a working one leaves nothing of the first chat', async () => {

@@ -264,7 +264,10 @@ describe('ChatListStore', () => {
       title: 'Filed drawdown',
       archived: true,
     });
-    type Filter = { q?: string; archived?: boolean };
+    interface Filter {
+      q?: string;
+      archived?: boolean;
+    }
 
     beforeEach(() => {
       vi.useFakeTimers();

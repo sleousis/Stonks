@@ -50,9 +50,10 @@ export function toolArgs(m: SharedMessageView): string | null {
         [backLabel]="'Assistant' | t"
         [description]="standfirst()"
       />
-      <ol class="transcript" [attr.aria-label]="'Messages' | t">
+      <!-- Not an ol: a list in an answer would take the browser's nested list style. -->
+      <div class="transcript" role="list" [attr.aria-label]="'Messages' | t">
         @for (m of c.messages; track $index) {
-          <li class="msg" [attr.data-role]="m.role">
+          <div class="msg" role="listitem" [attr.data-role]="m.role">
             <span class="visually-hidden">{{ who(m) }}</span>
             @if (m.role === 'tool') {
               <details class="tool">
@@ -84,9 +85,9 @@ export function toolArgs(m: SharedMessageView): string | null {
                 </details>
               }
             }
-          </li>
+          </div>
         }
-      </ol>
+      </div>
     } @else if (gone()) {
       <app-page-header
         [title]="'Shared chat' | t"
@@ -121,9 +122,6 @@ export function toolArgs(m: SharedMessageView): string | null {
       display: grid;
       gap: var(--space-5);
       max-width: 72ch;
-      margin: 0;
-      padding: 0;
-      list-style: none;
     }
     .msg {
       display: grid;
@@ -153,17 +151,38 @@ export function toolArgs(m: SharedMessageView): string | null {
       margin: 0;
     }
     summary {
-      min-height: 44px;
       display: flex;
       align-items: center;
+      gap: var(--space-2);
+      width: fit-content;
+      min-height: var(--touch-min);
+      border-radius: var(--r-ctl);
       cursor: pointer;
+    }
+    summary::-webkit-details-marker {
+      display: none;
+    }
+    summary::before {
+      content: '';
+      width: 7px;
+      height: 7px;
+      border-right: 1.5px solid currentColor;
+      border-bottom: 1.5px solid currentColor;
+      transform: rotate(-45deg);
+      transition: transform var(--dur-fast) var(--ease-out);
+    }
+    details[open] > summary::before {
+      transform: rotate(45deg);
+    }
+    summary:hover {
+      color: var(--ink);
     }
     .tool-data {
       margin: 0;
       padding: var(--space-3);
       overflow-x: auto;
       border: 1px solid var(--rule);
-      border-radius: var(--r-control);
+      border-radius: var(--r-ctl);
       background: var(--raise);
       font-family: var(--font-mono);
       font-size: var(--text-sm);
