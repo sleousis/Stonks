@@ -2,7 +2,7 @@
 
 How to run Stonks every day and know when something breaks. Server setup, updates, off-server backups and host monitoring are in [deploy.md](deploy.md). Incident steps are in the [runbooks](#runbooks). The platform watcher outside the app (CPU, RAM, disks, GPU, containers, logs) is in [monitoring.md](monitoring.md).
 
-Stonks needs no broker. To get a strategy's signals on Telegram with no broker at all, follow [without-a-broker.md](without-a-broker.md).
+Stonks needs no broker. To get a strategy's signals on Telegram with no broker at all, follow [without-a-broker.md](without-a-broker.md). To show what Stonks looks like without an install, build the [sample tour](sample-tour.md).
 
 ## Local PC
 
