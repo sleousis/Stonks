@@ -895,6 +895,7 @@ def live_submit_action(ctx: RunContext) -> JobOutcome:
     """Send the approved order tickets due now (roadmap 19.8). It reads the
     real time, not the fire time, so a late run never sends late: tickets
     past their deadline expire instead. Skips while no ticket is open."""
+    from stonks.production.live.gap import lake_quote_reader
     from stonks.production.settings_builder import submit_broker_opener
     from stonks.production.submit import submit_tickets
     from stonks.production.tickets import open_ticket_count, tickets_recorded
@@ -909,6 +910,8 @@ def live_submit_action(ctx: RunContext) -> JobOutcome:
             submit_broker_opener(ctx.settings, state),
             risk=ctx.settings.production.risk,
             live=ctx.settings.production.live,
+            # read only for a broker with no pre-open quotes (eToro, Alpaca)
+            lake_quotes=lake_quote_reader(lambda: _open_lake_for_reading(ctx)),
         )
     finally:
         state.close()

@@ -1,7 +1,8 @@
 """Assistant chat accessibility rows in the real browser (CHAT-A11Y-7, 9, 10,
-11, 16): axe on the parts of an answer (Thinking, tool cards, code, tables,
-the confirm card and the draft card), reflow at 320x568 and at 200% zoom,
-and the Jump to latest pill never covering what has focus.
+11, 14, 16): axe on the parts of an answer (Thinking, tool cards, code,
+tables, source and unverified marks, the confirm card and the draft card),
+reflow at 320x568 and at 200% zoom, and the Jump to latest pill never
+covering what has focus.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from tests.e2e.achat import (
     answers,
     open_chat,
     person,
+    script,
     send,
     settle,
     tool_rows,
@@ -111,6 +113,48 @@ def test_draft_card_passes_axe(browse, stack, viewport):
     expect(card).to_be_visible()
     assert (card.get_attribute("aria-label") or "").startswith("PAPER")
     _axe(page, "assistant draft card", viewport)
+
+
+def test_figure_marks_are_named_buttons_with_a_glyph(browse, stack, viewport):
+    """CHAT-A11Y-14: a figure matched to a tool result gets a source mark and
+    a figure that matches nothing an unverified mark. Each is a button named
+    by its words with a text glyph as well as colour, a tap shows the words,
+    and both pass axe, colour contrast included."""
+    visit = browse(person(stack, viewport, "a11y-marks"))
+    resp = visit.api(
+        "POST",
+        "/api/portfolios",
+        data=json.dumps({"name": "Marks book", "initial_cash": 12345}),
+        headers={"Content-Type": "application/json"},
+    )
+    assert resp.ok, resp.text()
+    mark = script(
+        stack,
+        viewport,
+        "a11y-marks",
+        [
+            {"tools": [{"name": "list_portfolios"}]},
+            {"text": "Marks book started with 12345 in cash. Alpha Arcs rose 7.8% last week."},
+        ],
+    )
+    page = open_chat(visit)
+    send(page, f"How is my book? {mark}")
+    wait_idle(page)
+    last = answers(page).last
+    source = last.locator("button.fig-src").first
+    flag = last.locator("button.fig-flag").first
+    expect(source).to_be_visible(timeout=20_000)
+    expect(flag).to_be_visible()
+    expect(source).to_have_text("\u2022")
+    expect(flag).to_have_text("?")
+    source_name = source.get_attribute("aria-label") or ""
+    assert source_name.startswith("Source: ") and "list_portfolios" in source_name, source_name
+    flag_name = flag.get_attribute("aria-label") or ""
+    assert flag_name, "the unverified mark has no accessible name"
+    flag.click()
+    expect(flag).to_have_attribute("aria-expanded", "true")
+    expect(last).to_contain_text(flag_name)
+    _axe(page, "assistant figure marks", viewport)
 
 
 @pytest.mark.parametrize(

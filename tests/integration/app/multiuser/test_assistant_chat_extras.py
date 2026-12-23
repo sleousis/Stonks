@@ -57,7 +57,7 @@ def test_skills_builtin_import_edit_conflict_export_delete(client, people, model
     assert v2.status_code == 200 and v2.json()["version"] == 2
     stale = client.put(f"{API}/skills/{skill['id']}", json=body, headers=alice)
     assert stale.status_code == 409 and stale.json()["code"] == "skill_conflict"
-    assert stale.json()["current"] == 2
+    assert stale.json()["current"]["version"] == 2  # the newer skill itself
     versions = client.get(f"{API}/skills/{skill['id']}/versions", headers=alice).json()
     assert [v["version"] for v in versions] == [2, 1]
     exported = client.get(f"{API}/skills/{skill['id']}/export", headers=alice)

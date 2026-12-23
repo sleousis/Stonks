@@ -112,11 +112,14 @@ def test_a_new_run_fetches_the_overlap_again(lake):
     seed_daily_bars(lake, "AAA.US", date(2026, 9, 1), date(2026, 10, 9), close=100.0)
     vendor = _Vendor()
     ctx = _ctx(lake, vendor)
-    ctx.state = SimpleNamespace(done_since=lambda phase: {"AAA.US": date(2026, 10, 9)})
+    done = {"daily": {"AAA.US": date(2026, 10, 9)}, "daily_topup": {}}
+    ctx.state = SimpleNamespace(done_since=done.__getitem__)
     phase = DailyTopupPhase()
     monday = Unit("daily_topup", "US:2026-10-12", "US", 0, None, 0)
     phase.fetch(ctx, monday)
-    list(phase.list_units(ctx))  # the next run
+    # the next run, with Friday and Monday stored
+    done["daily_topup"] = {f"US:2026-10-{d:02}": date(2026, 10, 13) for d in (9, 12)}
+    list(phase.list_units(ctx))
     tuesday = Unit("daily_topup", f"US:{SPLIT.isoformat()}", "US", 0, None, 0)
     phase.fetch(ctx, tuesday)
     assert vendor.days == [date(2026, 10, 12), date(2026, 10, 9), SPLIT, date(2026, 10, 12)]

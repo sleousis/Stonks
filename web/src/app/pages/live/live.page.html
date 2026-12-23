@@ -5,7 +5,7 @@
     actions
     type="button"
     class="btn"
-    [disabled]="status.isLoading()"
+    [attr.aria-disabled]="status.isLoading() || null"
     [attr.aria-busy]="status.isLoading()"
     (click)="refresh()"
   >
