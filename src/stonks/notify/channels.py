@@ -36,7 +36,7 @@ from stonks.notify.webhook import (
 from stonks.security.netguard import Resolver, UnsafeAddress, pinned_session, resolve_public
 from stonks.store.state import SqliteState
 
-Outcome = Literal["sent", "retry", "dead", "gone"]
+Outcome = Literal["sent", "retry", "dead", "gone", "later"]
 
 _log = get_logger("stonks.notify.channels")
 
@@ -44,7 +44,9 @@ _log = get_logger("stonks.notify.channels")
 @dataclass(frozen=True)
 class DeliveryResult:
     """``sent``; ``retry`` (transient, try again later); ``dead`` (permanent,
-    give up); ``gone`` (the target no longer exists: revoke it)."""
+    give up); ``gone`` (the target no longer exists: revoke it); ``later``
+    (nothing was tried: the channel paces itself, so wait ``retry_after``
+    seconds without counting an attempt)."""
 
     outcome: Outcome
     error: str | None = None
@@ -57,6 +59,10 @@ class DeliveryResult:
     @classmethod
     def retry(cls, error: str, after: float | None = None) -> DeliveryResult:
         return cls("retry", error, after)
+
+    @classmethod
+    def later(cls, after: float) -> DeliveryResult:
+        return cls("later", None, after)
 
     @classmethod
     def dead(cls, error: str) -> DeliveryResult:

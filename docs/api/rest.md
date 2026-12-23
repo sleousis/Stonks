@@ -632,6 +632,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | DELETE | `/api/notifications/alert-email` | Clear Alert Email | `notifications.self` |  | [PreferencesView](#preferencesview) |
 | GET | `/api/notifications/channels/health` | Channel Health | sign-in |  | list[[ChannelHealthView](#channelhealthview)] |
 | POST | `/api/notifications/clear` | Clear Notifications | `data.read` |  | [MarkReadView](#markreadview) |
+| GET | `/api/notifications/deliveries` | List Deliveries | sign-in |  | [Page_DeliveryView_](#page_deliveryview_) |
 | GET | `/api/notifications/digest` | Get Digest | sign-in |  | [DigestView](#digestview) |
 | PUT | `/api/notifications/digest` | Set Digest | `notifications.self` | [DigestUpdate](#digestupdate) | [DigestView](#digestview) |
 | GET | `/api/notifications/failed` | List Failed | sign-in |  | [Page_FailedDeliveryView_](#page_faileddeliveryview_) |
@@ -3289,6 +3290,23 @@ What stops the account being deleted now (empty and false: nothing) and what a d
 | `portfolios` | list[[PortfolioBlockerView](#portfolioblockerview)] | yes |  |
 | `stays_at_broker` | list[[StayingPositionView](#stayingpositionview)] | yes |  |
 
+### DeliveryView
+
+One message to one channel, and what became of it (REQ-NOTIF-DELIV-14).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `attempts` | integer | yes |  |
+| `category` | string | yes |  |
+| `channel` | string | yes |  |
+| `created_at` | date-time | yes |  |
+| `ended_at` | date-time \| null | yes |  |
+| `id` | integer | yes |  |
+| `reason` | string \| null | yes |  |
+| `sent_at` | date-time \| null | yes |  |
+| `status` | string | yes |  |
+| `title` | string | yes |  |
+
 ### DemoPointView
 
 | Field | Type | Required | Description |
@@ -4912,6 +4930,7 @@ Thresholds for ``stonks health`` (``[production.health]``).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `delivery_stalled_minutes` | integer | no |  |
 | `delivery_waiting_minutes` | integer | no |  |
 | `expect_power_backup` | boolean | no |  |
 | `failed_signin_warn_per_day` | integer | no |  |
@@ -7538,6 +7557,15 @@ Whether this server can send on one outside channel, and what an admin must set 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[CoverageRow](#coveragerow)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_DeliveryView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[DeliveryView](#deliveryview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |

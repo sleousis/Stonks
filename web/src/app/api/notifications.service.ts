@@ -16,6 +16,7 @@ import {
   getPushSubscriptionStatus,
   getVapidKey,
   listFailedNotifications,
+  listNotificationDeliveries,
   listNotifications,
   listPushSubscriptions,
   markNotificationsRead,
@@ -166,6 +167,11 @@ export class NotificationsService {
   /** Messages no retry could deliver, of the last 30 days. */
   failed() {
     return allItems((query) => unwrap(listFailedNotifications({ query })));
+  }
+
+  /** Every message to your channels of the last 30 days, with what became of it. */
+  deliveries() {
+    return allItems((query) => unwrap(listNotificationDeliveries({ query })));
   }
 
   /** Send one of them again. Silent: the caller words the answer (429 within a minute). */
