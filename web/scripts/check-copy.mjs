@@ -139,6 +139,9 @@ export const ALWAYS_MANY = new Set([
   'Over the same {n} days, from the same cash.',
   '{n} orders in {portfolio}',
   '{label} {n} times',
+  // A plan date is missed only after more than 5 trading days.
+  'Stonks was off for {n} trading days after the date, more than {max}, so nothing was bought',
+  'the date could not be worked for {n} trading days, more than {max}, so nothing was bought',
   // A ratio, or a count in the hundreds.
   'You hold losers {n} times longer than winners.',
   '{n} tokens',
