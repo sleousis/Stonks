@@ -54,6 +54,7 @@ from stonks.app.run_limits import code_run_limit
 from stonks.app.serialize import FiniteFloat, UtcDatetime, finite, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyService, SurvivalReportView
 from stonks.app.strategy_access import record_job_author
+from stonks.app.strategy_twins import daily_test_returns
 from stonks.app.universe_access import UniverseAccess
 from stonks.backtest import metrics as bt_metrics
 from stonks.backtest.benchmark import (
@@ -1195,7 +1196,7 @@ def _execute_lab_run(
         if state is None:
             raise ValueError("registering a lab run needs the state store")
         with step("register", "Putting it on trial", weight=1):
-            registered = _register_result(settings, state, result, register)
+            registered = _register_result(settings, state, result, register, validation)
         _log.info(
             "lab.registered", run_id=result.run_id, strategy_id=registered, verdict=result.verdict
         )
@@ -1446,21 +1447,35 @@ def _keep_outcome(
 
 
 def _register_result(
-    settings: Any, state: Any, result: LabRunResult, register: RegisterFn | None
+    settings: Any,
+    state: Any,
+    result: LabRunResult,
+    register: RegisterFn | None,
+    validation: BacktestReport | None = None,
 ) -> str:
     """Register ``result``'s strategy as ``shadow`` with the run's
     provenance in ``meta.json`` and a ``status_changes`` row naming the run
     (REQ-LAB-XAREA-1), all in one registry write. When it fails nothing is
     registered, the ledger keeps the run and its verdict, and the run ends
-    with :class:`LabRegisterFailed` (REQ-LAB-RUN-16)."""
+    with :class:`LabRegisterFailed` (REQ-LAB-RUN-16). The ``validation``
+    backtest's daily returns go in ``meta.json`` too, so a list can fold
+    strategies that are almost the same (REQ-LEAD-LIB-8)."""
     reports = list(result.survival_reports)
     reason = registration_reason(result.run_id)
+    meta = dict(result.artifact_meta)
+    if validation is not None:
+        try:
+            meta["test_returns"] = daily_test_returns(
+                validation.equity_dates, validation.equity_curve
+            )
+        except Exception as exc:  # the returns only fold lists: never block registering
+            _log.warning("lab.test_returns_not_kept", run_id=result.run_id, error=str(exc))
     try:
         if register is not None:
-            return register(result.strategy, reports, meta=result.artifact_meta, reason=reason)
+            return register(result.strategy, reports, meta=meta, reason=reason)
         registry = StrategyRegistry(state=state, artifacts_dir=settings.registry.artifacts_dir)
         return registry.register(
-            result.strategy, reports, meta=result.artifact_meta, actor=LAB_ACTOR, reason=reason
+            result.strategy, reports, meta=meta, actor=LAB_ACTOR, reason=reason
         )
     except AppError:
         raise
