@@ -1203,7 +1203,11 @@ def _execute_lab_run(
     fitted: str | None = None
     if keep and state is not None and registered is None:
         artifacts = settings.registry.artifacts_dir
-        fitted = keep_fitted(StrategyRegistry(state=state, artifacts_dir=artifacts), result)
+        fitted = keep_fitted(
+            StrategyRegistry(state=state, artifacts_dir=artifacts),
+            result,
+            meta=_registration_meta(result, validation),
+        )
     summary: FlowResultView | None = None
     if flow is not None and check is not None:
         names = _requested_universe(request, lake)
@@ -1446,6 +1450,21 @@ def _keep_outcome(
         _log.warning("lab.outcome.not_saved", run_id=result.run_id, error=str(exc))
 
 
+def _registration_meta(result: LabRunResult, validation: BacktestReport | None) -> dict[str, Any]:
+    """The run's provenance for ``meta.json``, with the ``validation``
+    backtest's daily returns, so a list can fold strategies that are almost
+    the same (REQ-LEAD-LIB-8). A run put on trial later keeps the same."""
+    meta = dict(result.artifact_meta)
+    if validation is not None:
+        try:
+            meta["test_returns"] = daily_test_returns(
+                validation.equity_dates, validation.equity_curve
+            )
+        except Exception as exc:  # the returns only fold lists: never block registering
+            _log.warning("lab.test_returns_not_kept", run_id=result.run_id, error=str(exc))
+    return meta
+
+
 def _register_result(
     settings: Any,
     state: Any,
@@ -1457,19 +1476,10 @@ def _register_result(
     provenance in ``meta.json`` and a ``status_changes`` row naming the run
     (REQ-LAB-XAREA-1), all in one registry write. When it fails nothing is
     registered, the ledger keeps the run and its verdict, and the run ends
-    with :class:`LabRegisterFailed` (REQ-LAB-RUN-16). The ``validation``
-    backtest's daily returns go in ``meta.json`` too, so a list can fold
-    strategies that are almost the same (REQ-LEAD-LIB-8)."""
+    with :class:`LabRegisterFailed` (REQ-LAB-RUN-16)."""
     reports = list(result.survival_reports)
     reason = registration_reason(result.run_id)
-    meta = dict(result.artifact_meta)
-    if validation is not None:
-        try:
-            meta["test_returns"] = daily_test_returns(
-                validation.equity_dates, validation.equity_curve
-            )
-        except Exception as exc:  # the returns only fold lists: never block registering
-            _log.warning("lab.test_returns_not_kept", run_id=result.run_id, error=str(exc))
+    meta = _registration_meta(result, validation)
     try:
         if register is not None:
             return register(result.strategy, reports, meta=meta, reason=reason)
