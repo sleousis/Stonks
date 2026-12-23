@@ -259,6 +259,24 @@ cli = { limited = "run by the scheduler once a month, stonks audit sample-check 
 mcp = { limited = "run by the scheduler once a month" }
 
 [[capability]]
+id = "records.real_money_run"
+domain = "insights"
+title = "Store the session of every real-money portfolio's record and split its gap by cause"
+routes = ["POST /api/health/real-money-records/run"]
+console = { limited = "run by the scheduler after each session" }
+cli = { limited = "run by the scheduler after each session, stonks schedule run-now live_gate_days runs it by hand" }
+mcp = { limited = "run by the scheduler after each session" }
+
+[[capability]]
+id = "strategies.trial_reruns_run"
+domain = "insights"
+title = "Rerun every strategy on trial over its days on trial with today's data (REQ-LEAD-GAP-9)"
+routes = ["POST /api/health/trial-reruns/run"]
+console = { limited = "run by the scheduler once a week" }
+cli = { limited = "run by the scheduler once a week, stonks schedule run-now trial_reruns runs it by hand" }
+mcp = { limited = "run by the scheduler once a week" }
+
+[[capability]]
 id = "statements.flags"
 domain = "data"
 title = "Statement audit flags"
@@ -1162,7 +1180,7 @@ id = "records.seal"
 domain = "insights"
 title = "Declare a portfolio's record before it starts, seal each session, correct and verify it"
 routes = []
-console = { limited = "declared and checked from the shell until the record page is built (REQ-LEAD-GAP-1)" }
+console = { limited = "declared and checked from the shell, the Going live page shows its progress" }
 cli = ["stonks record declare", "stonks record list", "stonks record show", "stonks record seal", "stonks record correct", "stonks record verify"]
 mcp = { limited = "a record is declared by its trader, never from the assistant" }
 
@@ -1170,10 +1188,50 @@ mcp = { limited = "a record is declared by its trader, never from the assistant"
 id = "records.timestamps"
 domain = "insights"
 title = "Turn outside timestamps of a record on or off, see their state and stamp now"
-routes = []
-console = { limited = "switched and read from the shell until the record page is built (REQ-LEAD-GAP-1)" }
+routes = ["PUT /api/records/{record_id}/timestamps"]
+console = "setRecordTimestamps"
 cli = ["stonks record timestamps", "stonks record stamp"]
 mcp = { limited = "the record's owner turns it on, never the assistant" }
+
+[[capability]]
+id = "records.progress"
+domain = "insights"
+title = "Your declared records: progress to a full year, the fixed reports and whether one is public"
+routes = ["GET /api/portfolios/{portfolio_id}/records"]
+console = "listRecords"
+cli = ["stonks record progress", "stonks record reports"]
+mcp = { limited = "read in the console and from the shell" }
+
+[[capability]]
+id = "records.preview"
+domain = "insights"
+title = "See the exact files a public record would have"
+routes = ["GET /api/records/{record_id}/public-files"]
+console = "previewRecordFiles"
+cli = "stonks record preview"
+mcp = { limited = "the record's owner looks at the files, never the assistant" }
+
+[[capability]]
+id = "records.publish"
+domain = "insights"
+title = "Publish your record as static files, or withdraw it"
+routes = ["POST /api/records/{record_id}/publish", "POST /api/records/{record_id}/withdraw"]
+console = ["publishRecord", "withdrawRecord"]
+cli = { limited = "only the portfolio's owner publishes, signed in with a browser and a fresh second factor (REQ-LEAD-PUB-1)" }
+mcp = { limited = "only the portfolio's owner publishes, signed in with a browser and a fresh second factor (REQ-LEAD-PUB-1)" }
+
+[[capability]]
+id = "records.publishing_gate"
+domain = "insights"
+title = "May this install publish records: the legal check, the data vendor's agreement and the switch"
+routes = [
+  "GET /api/records/publishing",
+  "POST /api/records/publishing/checks",
+  "PUT /api/records/publishing/switch",
+]
+console = ["getRecordPublishing", "addRecordPublishCheck", "setRecordPublishSwitch"]
+cli = ["stonks record publishing show", "stonks record publishing legal-check", "stonks record publishing data-agreement", "stonks record publishing switch"]
+mcp = { limited = "an admin's decision, never the assistant's" }
 
 [[capability]]
 id = "insights.strategy_returns"
@@ -2560,6 +2618,15 @@ routes = ["GET /api/charts/compare"]
 console = "compareCharts"
 cli = { limited = "a chart is visual, research reads live in the console and MCP" }
 mcp = "compare_tickers"
+
+[[capability]]
+id = "charts.returns"
+domain = "data"
+title = "Add up to four tickers or strategies to a return chart over its own dates (REQ-LEAD-GAP-8)"
+routes = ["GET /api/charts/returns"]
+console = "getReturnLines"
+cli = { limited = "a chart is visual, research reads live in the console and MCP" }
+mcp = { limited = "drawn on a chart a person looks at, compare_tickers reads the same figures" }
 
 [[capability]]
 id = "strategies.leaderboard"

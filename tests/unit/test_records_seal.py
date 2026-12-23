@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from datetime import UTC, date, datetime
+from functools import partial
 
 import pytest
 
@@ -134,10 +135,25 @@ def test_the_declaration_is_entry_zero_with_what_was_declared(state):
     [entry] = list_entries(state, record.id)
     assert entry.seq == 0 and entry.kind == "declare"
     assert entry.private["versions"] == {"momentum": "v3"}
-    assert entry.private["rules"] == {"max_positions": 10}
+    assert entry.private["rules"]["max_positions"] == 10
+    assert entry.private["benchmark"] == "SPY.US"
     assert entry.public["start_date"] == "2027-01-05"
-    assert entry.public["benchmark"] == "SPY.US"
+    assert "benchmark" not in entry.public  # a ticker is never public (REQ-LEAD-PUB-2)
     assert "versions" not in entry.public and "rules" not in entry.public
+
+
+def test_a_record_declared_before_the_index_left_the_public_layer_still_verifies(
+    state, monkeypatch
+):
+    from stonks.records import seal
+
+    monkeypatch.setattr(seal, "public_payload", partial(seal.public_payload, version=1))
+    record = _declare(state)
+    monkeypatch.undo()
+    assert list_entries(state, record.id)[0].public["benchmark"] == "SPY.US"
+    _week(state)
+    seal_due(state, record.id, date(2027, 1, 7), clock=LATER)
+    assert verify_record(state, record.id).ok
 
 
 # ---- REQ-LEAD-SEAL-2: two layers per session ----------------------------------------------

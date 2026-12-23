@@ -92,7 +92,10 @@ def test_default_jobs_build():
         "offsite_backup",
         "restore_drill",
         "sample_check",
+        "trial_reruns",
     }
+    # REQ-LEAD-GAP-9: every strategy on trial is rerun once a week
+    assert by_name["trial_reruns"].trigger == DailyTrigger(time(9, 0), weekdays=frozenset({5}))
     # REQ-LEAD-HIST-13: checked each Sunday, run when a month has passed
     assert by_name["sample_check"].trigger == DailyTrigger(time(7, 30), weekdays=frozenset({6}))
     tick = by_name["tick"]
