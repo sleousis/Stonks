@@ -110,6 +110,29 @@ describe('figure marks', () => {
     );
   });
 
+  it('CHAT-A11Y-14: with a source handler, a mark with no source still shows its words on tap', () => {
+    const r = root('<p>189.50 and 12%</p>');
+    const opened: string[] = [];
+    markFigures(
+      r,
+      [verified, { text: '12%', occurrence: 0, status: 'unverified' }],
+      'Europe/Berlin',
+      (f) => opened.push(f.source!.toolCallId),
+    );
+    const src = r.querySelector('.fig-src') as HTMLButtonElement;
+    // The source marker opens its tool card: it is not a disclosure.
+    expect(src.hasAttribute('aria-expanded')).toBe(false);
+    src.click();
+    expect(opened).toEqual(['t1']);
+    expect(r.querySelector('.fig-note')).toBeNull();
+    const flag = r.querySelector('.fig-flag') as HTMLButtonElement;
+    expect(flag.getAttribute('aria-expanded')).toBe('false');
+    flag.click();
+    expect(flag.getAttribute('aria-expanded')).toBe('true');
+    expect(r.querySelector('.fig-note')!.textContent).toContain(COPY['C-GRND-4-name']);
+    expect(opened).toEqual(['t1']);
+  });
+
   it('CHAT-A11Y-17: a data problem is underlined in another shape than an unverified figure, not only another colour', () => {
     const rule = (cls: string) =>
       FIGURE_STYLES.split('}')
