@@ -1,0 +1,10 @@
+kind = "new"
+link = "/lab"
+
+[title]
+en = "A trained model must beat a simple mix"
+el = "Ένα εκπαιδευμένο μοντέλο πρέπει να νικά ένα απλό μείγμα"
+
+[body]
+en = "When you test a strategy that learns from many measures, the result now shows it beside the plain average of the same measures, on the same days and with the same costs. If the model does no better, the result says so in plain words."
+el = "Όταν δοκιμάζετε μια στρατηγική που μαθαίνει από πολλά μεγέθη, το αποτέλεσμα τη δείχνει πλέον δίπλα στον απλό μέσο όρο των ίδιων μεγεθών, τις ίδιες ημέρες και με τα ίδια κόστη. Αν το μοντέλο δεν τα πάει καλύτερα, το αποτέλεσμα το λέει καθαρά."

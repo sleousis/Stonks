@@ -46,9 +46,13 @@ PORTFOLIO = "How is {portfolio} doing this month?"
 WATCHLIST = "Which tickers in {watchlist} have stale prices?"
 STRATEGIES = "Which of my strategies are on trial, and how are they doing?"
 APPROVALS = "Explain the approval checks in plain words."
-#: Questions that need nothing of the person's, to fill up to three.
+#: Questions that need nothing of the person's (CHAT-STATE-2): explain a
+#: metric, look up an instrument, how the lab works, which markets have
+#: prices. They fill up to three, and up to four for a person with no data
+#: of their own, so a first question never lands on an empty read.
 GENERIC: tuple[tuple[str, str, str], ...] = (
-    ("halts", "Is trading stopped anywhere right now?", "portfolio"),
+    ("learn_metric", "What does the Sharpe ratio tell me about a strategy?", "learn"),
+    ("lookup", "Look up Microsoft: what is it and where does it trade?", "data"),
     ("learn_lab", "Explain how a strategy is tested before it trades.", "learn"),
     ("learn_data", "Which markets does Stonks have prices for?", "data"),
 )
@@ -99,11 +103,14 @@ def build_starters(
             continue
         seen.add(s.id)
         out.append(s)
-    # the person's own starters first, then generic ones up to three
+    # the person's own starters first, then generic ones up to three, or up
+    # to four when nothing of the person's own is there yet (CHAT-STATE-2)
     own = [s for s in out if s.id not in {g[0] for g in GENERIC}]
     generic = [s for s in out if s not in own]
+    first_use = all(s.id == "learn" for s in own)
+    fill = MAX_STARTERS if first_use else MIN_STARTERS
     picked = own[:MAX_STARTERS]
-    picked += generic[: max(0, MIN_STARTERS - len(picked))]
+    picked += generic[: max(0, fill - len(picked))]
     return picked
 
 

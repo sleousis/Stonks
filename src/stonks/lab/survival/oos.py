@@ -115,6 +115,10 @@ class OutOfSampleTest:
             "n_bars": float(mom.n),
             "n_trades": float(trades.n_trades),
             "trade_expectancy": trades.expectancy,
+            # reported only: the turnover and cost a real-money record is
+            # held against (REQ-LEAD-GAP-5)
+            "turnover_annual": trades.turnover_annual,
+            "cost_drag_annual": trades.cost_drag_annual,
             **self._psr_metrics(returns, mom),
             # 23.1: lot rounding and the minimum capital, reported only
             **(report.lots.metrics() if report.lots is not None else {}),

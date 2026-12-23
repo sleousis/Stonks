@@ -70,7 +70,58 @@ describe('statusLine', () => {
         },
       }),
     )!;
-    expect(v.text).toBe(COPY['C-STAT-16']('Pulling prices for AAPL.US', 2, 8));
+    expect(v.text).toBe(COPY['C-STAT-4'](2, 8, 'Pulling prices for AAPL.US'));
+  });
+
+  it('CHAT-STREAM-10: a step reads "Step N of up to M: label", and a writing step too', () => {
+    const v = statusLine(
+      s({ status: { phase: 'tool', startedAt: T, step: 3, maxSteps: 8, label: 'Reading prices' } }),
+    )!;
+    expect(v.text).toBe('Step 3 of up to 8: Reading prices');
+    const w = statusLine(
+      s({ status: { phase: 'writing', startedAt: T, step: 2, maxSteps: 10 }, hasWork: true }),
+    )!;
+    expect(w.text).toBe(COPY['C-STAT-4'](2, 10, COPY['C-STAT-5']));
+  });
+
+  it('CHAT-STREAM-6: from the status check, the model load says its usual time, then slower than usual', () => {
+    const since = T - 5_000;
+    const early = statusLine(s({ modelLoadingSince: since, modelLoadEstimateS: 12, now: T }))!;
+    expect(early.text).toBe(COPY['C-STAT-loading'](12, false));
+    expect(early.text).toContain('usually about 12 s');
+    const late = statusLine(
+      s({ modelLoadingSince: since, modelLoadEstimateS: 12, now: since + 13_000 }),
+    )!;
+    expect(late.text).toBe(COPY['C-STAT-loading'](12, true));
+    const queued = statusLine(
+      s({
+        status: { phase: 'queued', startedAt: T },
+        modelLoadingSince: since,
+        modelLoadEstimateS: 12,
+        now: T,
+      }),
+    )!;
+    expect(queued.text).toBe(COPY['C-STAT-loading'](12, false));
+    const unknown = statusLine(
+      s({ modelLoadingSince: since, modelLoadEstimateS: null, now: T + 60_000 }),
+    )!;
+    expect(unknown.text).toBe(COPY['C-STAT-loading'](null, false));
+  });
+
+  it('CHAT-STREAM-6: a load in the turn without switch details uses the usual time too', () => {
+    const v = statusLine(
+      s({
+        status: { phase: 'loading_model', startedAt: T - 20_000 },
+        modelLoadEstimateS: 10,
+        now: T,
+      }),
+    )!;
+    expect(v.text).toBe(COPY['C-STAT-loading'](10, true));
+    // a long load never reads as "Still waiting for the first word" (CHAT-STREAM-16)
+    const long = statusLine(
+      s({ status: { phase: 'loading_model', startedAt: T }, now: T + SLOW_FIRST_TOKEN_MS * 3 }),
+    )!;
+    expect(long.text).toBe(COPY['C-STAT-loading'](null, false));
   });
 
   it('CHAT-STREAM: an unknown phase falls back to Thinking', () => {
