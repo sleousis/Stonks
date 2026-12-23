@@ -29,6 +29,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import {
+  CHECK_STATE_PILL,
   CHECK_STATE_WORDS,
   type LiveStage,
   STAGES,
@@ -137,6 +138,7 @@ export class LiveStageCard {
   protected readonly checkLabel = checkLabel;
   protected readonly checkState = checkState;
   protected readonly checkWords = CHECK_STATE_WORDS;
+  protected readonly checkPill = CHECK_STATE_PILL;
   /** "You", a name or "Stonks", never an id (REQ-UX-AUDIT-1). */
   protected readonly who = (c: { actor: string; actor_name?: string | null }) =>
     actorWords(c.actor, c.actor_name, this.session.me()?.user_id);

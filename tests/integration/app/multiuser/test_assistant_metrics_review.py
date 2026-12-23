@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from stonks.app.assistant_views import AssistantMetricsView, MetricsRowView
+from stonks.app.assistant_views import AssistantMetricsView, MetricsRowView, PersonUsageView
 from stonks.assistant.fake import FakeChatModel, Script
 from tests.integration.app.multiuser.test_assistant_chat_api import _chat, _send, _wait
 from tests.integration.app.stepup import allow_step_up
@@ -41,7 +41,10 @@ def test_the_review_has_no_engagement_figure_and_pairs_usage_with_quality():
     fields = set(MetricsRowView.model_fields)
     assert not [f for f in fields if any(word in f for word in ENGAGEMENT)]
     assert {"turns", "thumbs_down_rate", "unverified_share"} <= fields
-    assert set(AssistantMetricsView.model_fields) == {"rows"}
+    # beside the rows only the admin's per-person safety counts (CHAT-PRIV-10)
+    assert set(AssistantMetricsView.model_fields) == {"rows", "people"}
+    person = set(PersonUsageView.model_fields)
+    assert not [f for f in person if any(word in f for word in ENGAGEMENT)]
 
 
 def test_each_row_carries_usage_thumbs_down_and_unverified_share(

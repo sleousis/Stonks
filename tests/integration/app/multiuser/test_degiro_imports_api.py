@@ -168,6 +168,29 @@ def test_a_portfolio_export_sets_the_holdings_on_its_day(client, people, isins):
     assert back["cash"] == pytest.approx(-1939.44 - 1955.50 - 476.50 - 475.60 - 114.70 + 829.18)
 
 
+def test_a_trade_only_an_export_opened_says_why_it_takes_no_review(client, people, isins):
+    """Shares only the export explains open a trade. A review needs the
+    trade that bought them, and the refusal says so (never a 500)."""
+    alice = people["alice"]["headers"]
+    body = {"content": _file("portfolio_en.csv"), "as_of": "2025-06-10"}
+    made = client.post(
+        "/api/statement-imports", json={**body, "new_portfolio": "DEGIRO"}, headers=alice
+    )
+    target = {"portfolio_id": made.json()["portfolio_id"]}
+    legs = client.get("/api/journal/trades", params=target, headers=alice).json()["items"]
+    trade = next(t["trade_id"] for t in legs if t["ticker"] == "ASML.AS")
+    shown = client.get(f"/api/journal/trades/{trade}", params=target, headers=alice)
+    assert shown.status_code == 200, shown.text
+    for url, sent in (
+        (f"/api/journal/trades/{trade}/review", {"review": "held for years"}),
+        (f"/api/journal/trades/{trade}/images", {"data": "iVBORw0KGgo="}),
+    ):
+        send = client.put if url.endswith("review") else client.post
+        refused = send(url, params=target, json=sent, headers=alice)
+        assert refused.status_code == 409, refused.text
+        assert "holdings export" in refused.json()["detail"]
+
+
 def test_presets_are_named_or_refused(client, people):
     alice = people["alice"]["headers"]
     named = client.post(

@@ -132,9 +132,13 @@ export class DraftShip {
         t(
           'Everyone on this install will see its name, rules and results. Your draft stays private.',
         ),
-        t(
-          'It starts without robustness reports, even if you tested it here. Approving it will need a lab run with the Full tests.',
-        ),
+        d.kind === 'code'
+          ? t(
+              'It starts without robustness reports, even if you tested it here. Approving it will need an override.',
+            )
+          : t(
+              "If your newest lab run with the Full tests passed on these rules, it takes that run's robustness reports. Otherwise it starts without them, and approving it will need an override.",
+            ),
       ],
       confirmLabel: t(LIFECYCLE.paper.label),
     });

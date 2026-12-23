@@ -22,6 +22,7 @@ from stonks.app.insights import (
     LookThroughView,
 )
 from stonks.app.period_report import PeriodReportService, PeriodReportView
+from stonks.app.strategy_returns import StrategyReturnsService, StrategyReturnsView
 from stonks.auth import Permission
 
 router = APIRouter(
@@ -80,6 +81,23 @@ def get_period_report(
     with their dates, the benchmark over the same dates, net flows, realised
     and unrealised P&L, fees, dividends and the largest drawdown."""
     return PeriodReportService(services.context).report(portfolio_id, period, benchmark=benchmark)
+
+
+@router.get(
+    "/strategy-returns",
+    response_model=StrategyReturnsView,
+    operation_id="getStrategyReturns",
+    dependencies=needs(Permission.READ),
+)
+def get_strategy_returns(
+    services: ServicesDep,
+    portfolio_id: PortfolioIdDep,
+    since: Annotated[date | None, Query(description="First day to include, YYYY-MM-DD")] = None,
+) -> StrategyReturnsView:
+    """Each strategy one of your portfolios follows: its own time-weighted
+    return, yearly return (over a year or more), Sharpe ratio and worst
+    drop, from what it held from one close to the next."""
+    return StrategyReturnsService(services.context).returns(portfolio_id, since=since)
 
 
 @router.get(

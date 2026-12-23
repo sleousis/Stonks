@@ -13,6 +13,8 @@ import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import {
+  CHECK_STATE_PILL,
+  CHECK_STATE_WORDS,
   checkLabel,
   checkState,
   dirtyReasons,
@@ -96,6 +98,16 @@ describe('live stage words', () => {
       'fail',
       'none',
     ]);
+  });
+
+  it('reads a check that only advises as a warning, never as missing data', () => {
+    // a broker with no pre-open quotes will never have them (REQ-EXEC-TKT-7)
+    const quotes = { name: 'preopen_quotes', passed: null };
+    expect(checkState(quotes)).toBe('warn');
+    expect(CHECK_STATE_WORDS.warn).toBe('Warning');
+    expect(CHECK_STATE_PILL.warn.tone).toBe('warn');
+    expect(checkState({ name: 'uptime', passed: null })).toBe('none');
+    expect(checkLabel('preopen_quotes')).toBe('Pre-open prices from the broker');
   });
 
   it('names every gate check in plain words, the replay check too', () => {

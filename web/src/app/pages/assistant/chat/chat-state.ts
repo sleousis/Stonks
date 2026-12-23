@@ -66,6 +66,8 @@ export type AnswerPart =
 export interface TurnSummary {
   elapsedMs: number;
   steps: number | null;
+  /** Loop steps that ran tools, when the server said (CHAT-STREAM-11). */
+  toolSteps?: number;
   completionTokens: number | null;
   tokensPerSecond: number | null;
   changes: number;
@@ -97,6 +99,8 @@ export interface AnswerInfo {
   skillVersion?: number;
   instructionsVersion?: number;
   attachments?: string[];
+  /** The saved memories the turn read (CHAT-SAFE-30, CHAT-MEM-12). */
+  memories?: string[];
   tools?: string[];
   tokensPerSecond?: number;
   firstTokenMs?: number;
@@ -455,6 +459,7 @@ function summaryOf(
   return {
     elapsedMs: usage?.elapsedMs ?? Math.max(0, at - run.startedAt),
     steps: run.steps ?? usage?.modelCalls ?? null,
+    ...(usage?.toolSteps != null ? { toolSteps: usage.toolSteps } : {}),
     completionTokens: tokens,
     tokensPerSecond: usage?.tokensPerSecond ?? state.usage?.tokensPerSecond ?? null,
     changes,

@@ -348,7 +348,8 @@ def test_a_purged_chat_shows_conversation_deleted_on_approvals(
     model, draft_id, _ = setup
     alice = people["alice"]["headers"]
     model.turns = [
-        Script(calls=(call("search_instruments", {"q": "UP"}),)),
+        # a draft takes only a resolver ticker (CHAT-SAFE-4)
+        Script(calls=(call("search_instruments", {"q": "UP"}, id="s0"),)),
         Script(
             calls=(call("draft_order", {"ticker": "UP.US", "side": "buy", "quantity": 5}, id="d1"),)
         ),
@@ -367,3 +368,114 @@ def test_a_purged_chat_shows_conversation_deleted_on_approvals(
     )
     assert row["conversation_id"] == cid
     assert row["conversation_deleted"] is True and row["user_quote"] is None
+
+
+def _drafted(app, client, alice, model) -> tuple[str, dict[str, Any], str]:
+    """A turn that drafted the order: the chat, its first message and turn."""
+    model.turns = [
+        # a draft takes only a resolver ticker (CHAT-SAFE-4)
+        Script(calls=(call("search_instruments", {"q": "UP"}, id="s0"),)),
+        Script(
+            calls=(call("draft_order", {"ticker": "UP.US", "side": "buy", "quantity": 5}, id="d1"),)
+        ),
+        Script(text="Drafted for your approval."),
+    ]
+    cid = _chat(client, alice)
+    sent = _send(client, alice, cid, "Buy five UP", "c-00000021").json()
+    _wait(app, sent["turn"]["id"])
+    return cid, sent["message"], sent["turn"]["id"]
+
+
+def _draft_status(client, alice, draft_id: str) -> str:
+    listed = client.get("/api/orders/drafts", headers=alice).json()
+    items = listed["items"] if isinstance(listed, dict) else listed
+    return next(d for d in items if d["id"] == draft_id)["status"]
+
+
+def test_chat_queue_13_regenerate_without_the_confirm_is_refused(
+    app, client, people, setup, settings
+):
+    model, draft_id, _ = setup
+    alice = people["alice"]["headers"]
+    cid, _, _ = _drafted(app, client, alice, model)
+    detail = client.get(f"{API}/conversations/{cid}", headers=alice).json()
+    answer = detail["messages"][-1]
+    resp = client.post(
+        f"{API}/messages/{answer['id']}/regenerate",
+        json={"clientMessageId": "c-00000022"},
+        headers=alice,
+    )
+    assert resp.status_code == 409, resp.text
+    assert resp.json()["code"] == "drafts_pending"
+    assert _draft_status(client, alice, draft_id) == "pending"
+
+
+def test_chat_queue_13_a_confirmed_regenerate_withdraws_and_marks_the_version(
+    app, client, people, setup, settings
+):
+    model, draft_id, _ = setup
+    alice = people["alice"]["headers"]
+    cid, _, _ = _drafted(app, client, alice, model)
+    detail = client.get(f"{API}/conversations/{cid}", headers=alice).json()
+    caller_id = next(m for m in detail["messages"] if (m.get("meta") or {}).get("suggestedOrders"))[
+        "id"
+    ]
+    answer = detail["messages"][-1]
+    model.turns = [Script(text="On second thought, nothing to buy.")]
+    resp = client.post(
+        f"{API}/messages/{answer['id']}/regenerate",
+        json={"clientMessageId": "c-00000022", "withdrawDraftIds": [draft_id]},
+        headers=alice,
+    )
+    assert resp.status_code == 202, resp.text
+    new_turn = resp.json()["turn"]["id"]
+    _wait(app, new_turn)
+    assert _draft_status(client, alice, draft_id) == "withdrawn"
+    with SqliteState(settings.state.path) as state:
+        row = state.sql(
+            "SELECT replaced_by_turn_id, decision_note FROM order_drafts WHERE id = ?", [draft_id]
+        )[0]
+    assert row["replaced_by_turn_id"] == new_turn
+    # the earlier version stays readable, its card says what replaced it
+    back = client.put(
+        f"{API}/conversations/{cid}/active-version",
+        json={"messageId": caller_id},
+        headers=alice,
+    ).json()
+    caller = next(m for m in back["messages"] if m["id"] == caller_id)
+    card = caller["meta"]["suggestedOrders"][0]
+    assert card["status"] == "withdrawn" and card["replacedByVersion"] == 2
+    with SqliteState(settings.state.path) as state:
+        payloads = [
+            r["payload_json"]
+            for r in state.sql(
+                "SELECT payload_json FROM assistant_events WHERE conversation_id = ?", [cid]
+            )
+        ]
+    assert any("replacedByVersion" in p and draft_id in p for p in payloads)
+
+
+def test_chat_queue_13_a_confirmed_edit_withdraws_the_earlier_draft(
+    app, client, people, setup, settings
+):
+    model, draft_id, _ = setup
+    alice = people["alice"]["headers"]
+    cid, first, _ = _drafted(app, client, alice, model)
+    refused = _send(client, alice, cid, "Buy three UP", "c-00000023", editOf=first["id"])
+    assert refused.status_code == 409 and refused.json()["code"] == "drafts_pending"
+    model.turns = [Script(text="Fine, nothing yet.")]
+    edit = _send(
+        client,
+        alice,
+        cid,
+        "Buy three UP",
+        "c-00000024",
+        editOf=first["id"],
+        withdrawDraftIds=[draft_id],
+    )
+    assert edit.status_code == 202, edit.text
+    _wait(app, edit.json()["turn"]["id"])
+    assert _draft_status(client, alice, draft_id) == "withdrawn"
+    listed = client.get("/api/orders/drafts", headers=alice).json()
+    items = listed["items"] if isinstance(listed, dict) else listed
+    assert [d["id"] for d in items if d["status"] == "pending"] == []
