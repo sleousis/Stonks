@@ -423,7 +423,7 @@ def replay(
     terms = plan.terms
     if not isinstance(terms.target, MixTarget):
         raise ValidationError(
-            "a plan on a strategy only adds money; run a backtest of the strategy instead"
+            "a plan on a strategy only adds money. Run a backtest of the strategy instead"
         )
     last = min(end or today, today)
     first = start or last - timedelta(days=365 * REPLAY_YEARS)

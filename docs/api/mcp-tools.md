@@ -2921,8 +2921,9 @@ Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes*
 ### `change_plan`
 
 Change a plan from its next date. What you leave out stays. A plan
-that trades real money gets a draft instead, which you apply in the
-web app. Without confirm=true returns what the new terms would do.
+about real money (its own orders, or a list you buy by hand) gets a
+draft instead, which you apply in the web app. Without confirm=true
+returns what the new terms would do.
 
 Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes**.
 
@@ -3471,9 +3472,8 @@ Safety: writes, destructive, idempotent, closed world. Needs confirm: **yes**.
 
 ### `set_plan_state`
 
-Pause, resume or end a plan, or skip its next date. A plan that
-trades real money gets a draft instead, which you apply in the web
-app. Without confirm=true returns the plan and changes nothing.
+Pause, resume or end a plan, or skip its next date. A plan about
+real money gets a draft instead, which you apply in the web app. Without confirm=true returns the plan and changes nothing.
 
 Safety: writes, destructive, not idempotent, closed world. Needs confirm: **yes**.
 

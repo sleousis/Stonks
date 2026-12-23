@@ -1,6 +1,6 @@
 """Regular investing plan tools (Gap 2 of docs/requirements/lead.md): list,
 read, try, create, change, pause, resume, skip, end and replay your plans.
-Writes need ``confirm=true``. A plan that trades real money only takes a
+Writes need ``confirm=true``. A plan about real money only takes a
 draft from here: nothing changes until you apply it in the web app
 (REQ-LEAD-EASE-3)."""
 
@@ -38,7 +38,7 @@ Band = Annotated[
     Field(gt=0, le=1, description="drift before a rebalance is suggested (0.05 is 5 points)"),
 ]
 DRAFTED = (
-    "This plan trades real money, so nothing changed. The change waits on the plan's page in"
+    "This plan is about real money, so nothing changed. The change waits on the plan's page in"
     " the web app, where you apply or discard it."
 )
 
@@ -54,7 +54,7 @@ def _target(mix: dict[str, float] | None, strategy_id: str | None) -> dict[str, 
 async def _or_draft(
     t: ToolContext, plan_id: str, direct: Any, draft: dict[str, Any]
 ) -> dict[str, Any]:
-    """The change itself, or a draft of it when the plan trades real money."""
+    """The change itself, or a draft of it when the plan is about real money."""
     try:
         return applied(plan=await direct)
     except ApiError as exc:
@@ -158,8 +158,9 @@ def register(t: ToolContext) -> None:
         confirm: Confirm = False,
     ) -> dict[str, Any]:
         """Change a plan from its next date. What you leave out stays. A plan
-        that trades real money gets a draft instead, which you apply in the
-        web app. Without confirm=true returns what the new terms would do."""
+        about real money (its own orders, or a list you buy by hand) gets a
+        draft instead, which you apply in the web app. Without confirm=true
+        returns what the new terms would do."""
         pid = seg(plan_id)
         given = drop_none(
             {
@@ -200,9 +201,8 @@ def register(t: ToolContext) -> None:
         ],
         confirm: Confirm = False,
     ) -> dict[str, Any]:
-        """Pause, resume or end a plan, or skip its next date. A plan that
-        trades real money gets a draft instead, which you apply in the web
-        app. Without confirm=true returns the plan and changes nothing."""
+        """Pause, resume or end a plan, or skip its next date. A plan about
+        real money gets a draft instead, which you apply in the web app. Without confirm=true returns the plan and changes nothing."""
         pid = seg(plan_id)
         if not confirm:
             plan = await t.get(f"/api/plans/{pid}")

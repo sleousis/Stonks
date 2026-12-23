@@ -1,17 +1,24 @@
 import { Injectable } from '@angular/core';
 
+import { SILENT_HEADERS } from '../core/http/interceptors';
 import { allItems, unwrap } from './api-call';
 import {
   actOnPlan,
+  answerPlanDate,
+  applyPlanDraft,
   catchUpPlanDate,
   changePlan,
   createPlan,
+  discardPlanDraft,
   getPlan,
   listPlanDates,
   listPlans,
   markPlanLine,
+  previewPlan,
+  rebalancePlan,
+  replayPlan,
 } from './generated/sdk.gen';
-import type { PlanCreate, PlanLineMark, PlanTerms } from './models';
+import type { PlanCreate, PlanLineMark, PlanPreviewAsk, PlanTerms } from './models';
 
 /** What a tap on a plan does: pause, resume, skip the next date or end. */
 export type PlanAction = 'pause' | 'resume' | 'skip' | 'end';
@@ -27,13 +34,19 @@ export class PlansService {
     return unwrap(getPlan({ path: { plan_id: id } }));
   }
 
+  /** What these terms would do. Saves nothing. The form shows a failure itself. */
+  preview(body: PlanPreviewAsk) {
+    return unwrap(previewPlan({ body, headers: SILENT_HEADERS }));
+  }
+
+  /** The form shows a refusal beside the fields, so it is not a toast too. */
   create(body: PlanCreate) {
-    return unwrap(createPlan({ body }));
+    return unwrap(createPlan({ body, headers: SILENT_HEADERS }));
   }
 
   /** New terms from the next due date; the old version is kept. */
   change(id: string, body: PlanTerms) {
-    return unwrap(changePlan({ path: { plan_id: id }, body }));
+    return unwrap(changePlan({ path: { plan_id: id }, body, headers: SILENT_HEADERS }));
   }
 
   act(id: string, action: PlanAction) {
@@ -45,12 +58,43 @@ export class PlansService {
     return unwrap(listPlanDates({ path: { plan_id: id } }));
   }
 
+  /** Your yes or no to a paper list that asked first. */
+  answer(id: string, dueDate: string, yes: boolean) {
+    return unwrap(answerPlanDate({ path: { plan_id: id, due_date: dueDate }, body: { yes } }));
+  }
+
   /** Buy a missed date after all (once). */
   catchUp(id: string, dueDate: string) {
     return unwrap(catchUpPlanDate({ path: { plan_id: id, due_date: dueDate } }));
   }
 
+  /** What you did with a line. The page shows a question about a split itself. */
   mark(id: string, dueDate: string, ticker: string, body: PlanLineMark) {
-    return unwrap(markPlanLine({ path: { plan_id: id, due_date: dueDate, ticker }, body }));
+    return unwrap(
+      markPlanLine({
+        path: { plan_id: id, due_date: dueDate, ticker },
+        body,
+        headers: SILENT_HEADERS,
+      }),
+    );
+  }
+
+  /** The trades of a full rebalance, with cost and tax. Orders nothing. */
+  rebalance(id: string) {
+    return unwrap(rebalancePlan({ path: { plan_id: id } }));
+  }
+
+  /** The plan's terms over past prices, beside cash and a benchmark. */
+  replay(id: string, query: { start?: string; end?: string; benchmark?: string }) {
+    return unwrap(replayPlan({ path: { plan_id: id }, query }));
+  }
+
+  /** Make a change that waited as a draft. */
+  applyDraft(id: string, draftId: string) {
+    return unwrap(applyPlanDraft({ path: { plan_id: id, draft_id: draftId } }));
+  }
+
+  discardDraft(id: string, draftId: string) {
+    return unwrap(discardPlanDraft({ path: { plan_id: id, draft_id: draftId } }));
   }
 }

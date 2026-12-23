@@ -5797,8 +5797,9 @@ export const getPlan = <ThrowOnError extends boolean = false>(options: Options<G
  *
  * New terms from the next due date. The old version is kept. A plan
  * that trades real money asks for a fresh second factor when more money is
- * at stake, and takes no change from an API token (409 `plan_draft_only`:
- * send a draft instead).
+ * at stake. A plan about real money (its own orders, or a list you buy by
+ * hand) takes no change from an API token (409 `plan_draft_only`: send a
+ * draft instead).
  */
 export const changePlan = <ThrowOnError extends boolean = false>(options: Options<ChangePlanData, ThrowOnError>): RequestResult<ChangePlanResponses, ChangePlanErrors, ThrowOnError> => (options.client ?? client).put<ChangePlanResponses, ChangePlanErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

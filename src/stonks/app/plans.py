@@ -98,6 +98,10 @@ DRAFT_ONLY: Mapping[str, str] = {
 }
 
 
+#: Real money: orders at the broker, or a list the person buys by hand.
+REAL_MONEY_BOOKS: frozenset[str] = frozenset({"own", "real"})
+
+
 class DraftOnlyError(ConflictError):
     """A change to a real-money plan from outside the app. Send it as a
     draft, which the person applies in the app."""
@@ -471,13 +475,14 @@ class PlanService:
     def _draft_only(
         state: SqliteState, principal: Principal, plan: PlanRow, terms: PlanTerms | None = None
     ) -> None:
-        """Refuse a direct change from outside the app when the plan trades
-        real money, before or after it."""
+        """Refuse a direct change from outside the app when the plan is about
+        real money, before or after it: its own orders, or a list the person
+        buys with their own."""
         who = DRAFT_ONLY.get(principal.via)
         if who is None:
             return
         books = {plan_book(state, plan.portfolio_id, t) for t in (plan.terms, terms) if t}
-        if "real" in books:
+        if books & REAL_MONEY_BOOKS:
             _refuse_direct(who)
 
     # ---- the run -----------------------------------------------------------------------
@@ -564,7 +569,7 @@ class PlanService:
             missing = self.broker_missing(state, account, plan)
             if missing:
                 raise ConflictError(
-                    "this plan cannot buy at your broker yet: " + "; ".join(missing)
+                    "this plan cannot buy at your broker yet: " + ", ".join(missing)
                 )
         self._check_buyable(state, account, terms)
 
@@ -576,7 +581,7 @@ class PlanService:
         if account.id == DEFAULT_PORTFOLIO_ID and external:
             raise ConflictError(
                 "this portfolio trades at the system's own broker, so a plan on it can only"
-                " remind you; use a portfolio of its own"
+                " remind you. Use a portfolio of its own"
             )
         simulated = account.kind != "broker"
         if simulated and get_stage(state, account.id) in REAL_MONEY:
@@ -599,8 +604,8 @@ class PlanService:
         other = mix_plan_on(state, account.id, other_than=plan.id if plan else None)
         if other is not None:
             raise ConflictError(
-                f"another fixed mix plan runs this portfolio ({other}); change that plan,"
-                " or use a portfolio of its own"
+                f"{runner.load_plan(state, other).label} runs this portfolio already."
+                " Change that plan, or use a portfolio of its own"
             )
 
     @staticmethod
@@ -622,7 +627,7 @@ class PlanService:
             raise ConflictError(
                 f"this portfolio does not follow {strategy_id}"
                 + (" on paper" if modes == ("paper",) else "")
-                + "; follow it there first, and the plan adds money for it to invest"
+                + ". Follow it there first, and the plan adds money for it to invest"
             )
 
     def _check_buyable(
@@ -650,7 +655,7 @@ class PlanService:
             _log.warning("plans.buyable_unread", error=type(exc).__name__)
             if terms.book == "broker":
                 raise ConflictError(
-                    "what your account may buy could not be checked now; try again"
+                    "what your account may buy could not be checked now. Try again"
                 ) from None
         if blocked:
             raise ConflictError(
@@ -665,7 +670,7 @@ class PlanService:
         from stonks.accounts.subscriptions import connection_blockers
 
         if account.kind != "broker":
-            return ["the portfolio is simulated; use one linked to your broker"]
+            return ["the portfolio is simulated. Use one linked to your broker"]
         need = self._ctx.settings.production.live.stages.min_paper_days
         have = paper_days(state, plan.id) if plan is not None else 0
         out: list[str] = []
@@ -726,7 +731,7 @@ class PlanService:
             missing = self.broker_missing(state, account, plan)
             if missing:
                 raise ConflictError(
-                    "this plan cannot buy at your broker now: " + "; ".join(missing)
+                    "this plan cannot buy at your broker now: " + ", ".join(missing)
                 )
         self._step_up(state, principal, plan, before=(plan.terms, False), after=(plan.terms, True))
 
@@ -789,7 +794,7 @@ class PlanService:
             version=plan.version,
             terms=plan.terms,
             book=book,
-            money="paper" if book in ("paper", "broker_paper") else "real",
+            money="real" if book in REAL_MONEY_BOOKS else "paper",
             skip_date=plan.skip_date,
             carried=carried,
             holdings=runner.holdings(state, plan.id, book),
@@ -829,6 +834,7 @@ class PlanService:
         if not isinstance(plan.terms.target, MixTarget):
             return None
         from stonks.accounts import Scope
+        from stonks.production.live.stages import REAL_MONEY, get_stage
 
         try:
             account = owned_portfolio(state, Scope.service("plans"), plan.portfolio_id)
@@ -840,12 +846,13 @@ class PlanService:
             paper_days=paper_days(state, plan.id),
             paper_days_needed=self._ctx.settings.production.live.stages.min_paper_days,
             missing=self.broker_missing(state, account, plan),
+            live=get_stage(state, account.id) in REAL_MONEY,
         )
 
 
 def _refuse_direct(who: str) -> NoReturn:
     raise DraftOnlyError(
-        f"this plan trades real money, so {who} can only draft a change. Send it as a draft,"
+        f"this plan is about real money, so {who} can only draft a change. Send it as a draft,"
         " and apply it in the app"
     )
 

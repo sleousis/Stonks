@@ -12,6 +12,7 @@ import {
   algoText,
   rowsToTargets,
   skipText,
+  targetsFromAddress,
   totalLine,
   tradeText,
 } from './rebalance.page';
@@ -57,6 +58,15 @@ describe('rebalance helpers', () => {
     expect(totalLine([{ weight: '70' }, { weight: '40' }])).toBe(
       'Targets add up to 110%, more than 100%.',
     );
+  });
+
+  it('opens with the targets a plan suggests (REQ-LEAD-BUY-6)', () => {
+    expect(targetsFromAddress('vwce.xetra:80,EUNA.XETRA:19.5')).toEqual([
+      { ticker: 'VWCE.XETRA', weight: '80' },
+      { ticker: 'EUNA.XETRA', weight: '19.5' },
+    ]);
+    expect(targetsFromAddress('junk,A.US:nope,:5')).toEqual([]);
+    expect(targetsFromAddress(undefined)).toEqual([]);
   });
 
   it('says why a line has no trade', () => {

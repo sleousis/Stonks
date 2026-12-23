@@ -8550,6 +8550,7 @@ What a plan still needs before it may buy at your broker.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `live` | boolean | no | The portfolio's live stage trades real money. False: an order would go to your broker's paper account. |
 | `missing` | list[string] | yes | Every open point, in plain words. Empty when ready. |
 | `paper_days` | integer | yes |  |
 | `paper_days_needed` | integer | yes |  |

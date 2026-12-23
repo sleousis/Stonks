@@ -1,0 +1,63 @@
+# Regular investing
+
+A plan puts a set amount into one of your portfolios every week, month or quarter. You find it in the console under **Regular investing** (`/plans`). It needs no broker.
+
+A plan buys one of two things:
+
+- **A fixed mix**: tickers with their shares, for example 80% of a world fund and 20% of a bond fund. New money buys what is furthest below its share first. A plan never sells.
+- **A strategy the portfolio follows**: the plan only adds money, and the strategy invests it.
+
+## Three ways to act
+
+| Way | What happens on a date |
+|---|---|
+| Remind me | You get a message and a list. You buy at your own broker and mark each line done, changed or skipped. |
+| Ask me first | Stonks gets the list ready and buys nothing until you say yes. With no answer the date closes at the next one. |
+| Automatic | Stonks buys by itself, inside every limit of the portfolio. |
+
+Every plan starts as Remind me or on paper. An unanswered list is repeated once, after 2 days, and then stays open in the app. No message names an amount.
+
+## The way to real money
+
+```mermaid
+flowchart LR
+  A[Plan on paper] --> B[20 paper days]
+  B --> C[Live stages of the portfolio]
+  C --> D[Your account checks]
+  D --> E[You move the plan to your broker]
+```
+
+A paper day is a trading day on which the plan held its mix on paper and no halt was in force. A fixed mix claims no edge, so it needs no lab test. Everything else is the same as for a strategy: the stages on Going live, the account checks and every order check. No admin approves it. Raising the amount, changing the mix or moving to Automatic with real money asks for a fresh second factor.
+
+An API token, the CLI, MCP and the assistant can only draft a change to a plan with real money. The draft waits on the plan's page until you make it there.
+
+## What a plan does when something is wrong
+
+| Case | What happens |
+|---|---|
+| The day is a holiday | It moves to the next open day of each ticker's exchange. |
+| Stonks was off | It runs once on return, up to 5 trading days late. A later date is missed, and you can still buy it with one tap. |
+| One share costs more than the money for it | The money is kept until it pays for a share. The page says about how many months that takes before you save the plan. |
+| The money is not at your broker | It looks again on each of 5 trading days, then marks the date missed. It never borrows. |
+| A ticker is delisted, merged or suspended, or you may not buy it any more | The plan stops buying it, keeps its share of the money and tells you the same day. It never picks something else. |
+| A split between the list and the purchase | The list is counted again in new shares. If what you type looks like old shares, Stonks asks before it stores it. |
+| Trading is stopped | The plan buys nothing, and its page says so. |
+
+## Drift
+
+When a ticker moves further from its share than your band (5 percentage points unless you change it), the plan's page suggests a full rebalance with its trades, cost and tax. Nothing is ordered. You open it in the rebalancing planner if you want it.
+
+## From the shell
+
+```bash
+uv run stonks plans create --user you@example.com --help   # every option
+uv run stonks plans list --user you@example.com
+uv run stonks plans replay PLAN --user you@example.com     # the same terms over past prices
+uv run stonks plans run                                    # what the daily job does, for everyone
+```
+
+The `plans` job runs 43 minutes after the close, before the trading run ([operations](operations.md#default-jobs)). The routes are in the [API reference](api/rest.md), and the MCP tools in [MCP](mcp.md).
+
+## In the code
+
+`src/stonks/plans/` holds the terms, the schedule and the runner. `src/stonks/app/plans.py` is the service behind the API, the CLI and MCP. The buying step is `allocate_contribution` in `src/stonks/portfolio/contributions.py`, and the replay uses the same one.

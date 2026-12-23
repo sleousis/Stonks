@@ -370,7 +370,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Change a plan from its next date. What you leave out stays. A plan\nthat trades real money gets a draft instead, which you apply in the\nweb app. Without confirm=true returns what the new terms would do.",
+      "description": "Change a plan from its next date. What you leave out stays. A plan\nabout real money (its own orders, or a list you buy by hand) gets a\ndraft instead, which you apply in the web app. Without confirm=true\nreturns what the new terms would do.",
       "input_schema": {
         "properties": {
           "acts": {
@@ -11104,7 +11104,7 @@
         "open_world": false,
         "read_only": false
       },
-      "description": "Pause, resume or end a plan, or skip its next date. A plan that\ntrades real money gets a draft instead, which you apply in the web\napp. Without confirm=true returns the plan and changes nothing.",
+      "description": "Pause, resume or end a plan, or skip its next date. A plan about\nreal money gets a draft instead, which you apply in the web app. Without confirm=true returns the plan and changes nothing.",
       "input_schema": {
         "properties": {
           "action": {

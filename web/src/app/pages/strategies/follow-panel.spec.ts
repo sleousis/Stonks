@@ -34,6 +34,7 @@ describe('FollowPanel', () => {
 
   afterEach(() => {
     controller.match((r) => r.url.startsWith('/api/subscriptions/notes'));
+    controller.match((r) => r.url.startsWith('/api/buyable'));
     controller.verify();
   });
 
@@ -114,6 +115,26 @@ describe('FollowPanel', () => {
     fixture.detectChanges();
     expect(notes()).toHaveLength(1);
     expect(notes()[0]).toContain('not on the same scale');
+  });
+
+  it('says before a follow what you may not buy with real money (REQ-LEAD-COST-5)', async () => {
+    const el = await render([]);
+    const ask = await nextRequest(controller, '/api/buyable');
+    expect(ask.request.urlWithParams).toContain('strategy_id=mom');
+    ask.flush({
+      checked: true,
+      buyable: false,
+      asked: 3,
+      blocked: 1,
+      names: [{ ticker: 'SPY.US', reason: 'it has no key information document' }],
+    });
+    await tick();
+    fixture.detectChanges();
+    const check = el.querySelector('app-buy-check')!;
+    expect(check.textContent).toContain('SPY.US');
+    expect(check.textContent).toContain('it has no key information document');
+    expect(check.textContent).toContain('You can still try it on paper.');
+    expect(button(el, 'Follow').disabled).toBe(false); // on paper it only informs
   });
 
   it('follows for alerts only', async () => {

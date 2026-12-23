@@ -6,6 +6,7 @@ REQ-LEAD-EASE-3). Nothing here talks to a broker."""
 from __future__ import annotations
 
 from datetime import date, timedelta
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -13,10 +14,12 @@ import pytest
 from stonks.accounts.rules import AccountProfile
 from stonks.accounts.rules.profiles import set_profile
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.plan_actions import AppPlanActions
 from stonks.app.plan_views import PlanDraftCreate, PlanLineMark, PlanPreviewAsk
 from stonks.app.plans import DraftOnlyError, SplitQuestionError
 from stonks.auth.errors import StepUpRequired
 from stonks.plans.books import mix_plan_running
+from stonks.plans.runner import load_plan
 from stonks.plans.terms import PlanTerms
 from stonks.production.live.gates import GateFacts, gate_report
 from stonks.production.live.path import real_money_path
@@ -344,6 +347,23 @@ def test_a_machine_changes_a_paper_plan_directly(world):
     assert world.plans.change(world.me("token"), plan.id, changed).terms.amount == 250.0
 
 
+def test_a_machine_only_drafts_a_change_to_a_reminder_plan(world):
+    """The person buys its list with their own money, so it is real money too."""
+    pid = world.portfolio("By hand")
+    world.at(START)
+    plan = world.plan(pid, MIX, acts="remind")
+    assert plan.money == "real"
+    more = plan.terms.model_copy(update={"amount": 5_000.0})
+    with pytest.raises(DraftOnlyError):
+        world.plans.change(world.me("assistant"), plan.id, more)
+    # a paper plan never becomes one without the person either
+    paper = world.plan(world.portfolio("Paper"), MIX)
+    by_hand = paper.terms.model_copy(update={"acts": "remind"})
+    with pytest.raises(DraftOnlyError):
+        world.plans.change(world.me("token"), paper.id, by_hand)
+    assert world.plans.change(world.me(), plan.id, more).terms.amount == 5_000.0
+
+
 def test_another_persons_plan_reads_as_missing(world):
     from stonks.accounts import Role, UserRepository
     from stonks.auth.principal import ROLE_SCOPES, Principal
@@ -484,3 +504,35 @@ def test_the_hint_of_the_next_date_never_touches_the_state(world, tmp_path):
     world.plans.list(world.me())
     with SqliteState(world.settings.state.path) as state:
         assert state.sql("SELECT COUNT(*) AS n FROM audit_log")[0]["n"] == before
+
+
+def test_an_order_that_ended_early_keeps_what_it_bought(real, monkeypatch):
+    """A cancelled ticket with 1 of 3 shares filled is 1 share bought, so its
+    money is not carried and spent again."""
+    world, plan = real
+    now = world.now.isoformat()
+    with world.state() as state, state.transaction():
+        state.execute(
+            "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status,"
+            " created_at, updated_at, portfolio_id, origin) VALUES ('c1', ?, 'buy', 3, 'limit',"
+            " 'cancelled', ?, ?, ?, 'manual')",
+            ["AAA.US", now, now, plan.portfolio_id],
+        )
+        state.execute(
+            "INSERT INTO fills (order_client_id, ticker, quantity, price, fee, filled_at,"
+            " portfolio_id) VALUES ('c1', ?, 1, 100, 1, ?, ?)",
+            ["AAA.US", now, plan.portfolio_id],
+        )
+    ticket = SimpleNamespace(
+        status="cancelled",
+        client_id="c1",
+        ticker="AAA.US",
+        status_reason=None,
+        decision_reason=None,
+    )
+    monkeypatch.setattr("stonks.production.tickets.get_ticket", lambda _state, _id: ticket)
+    with world.state() as state:
+        actions = AppPlanActions(world.context, state, world.sent.append)
+        fill = actions.outcome(load_plan(state, plan.id), "tkt_1")
+    assert fill is not None and (fill.status, fill.shares, fill.price) == ("filled", 1.0, 100.0)
+    assert fill.reason == "the order was cancelled"

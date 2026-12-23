@@ -1,0 +1,226 @@
+@let list = dates();
+@if (list.error(); as err) {
+  <app-error-state [title]="'Could not load the dates' | t" [error]="err" (retry)="list.reload()" />
+} @else if (!list.hasValue()) {
+  <app-loading-state [label]="'Loading the dates' | t" [rows]="2" />
+} @else if (list.value()!.length === 0) {
+  <p class="muted">{{ 'No date has come yet.' | t }}</p>
+} @else {
+  <ol class="dates" role="list">
+    @for (d of list.value(); track d.due_date) {
+      <li class="date" [attr.data-state]="d.state" [class.asks]="asks(d)">
+        <div class="date-head">
+          <span class="num date-day">{{ date(d.due_date) }}</span>
+          <span class="date-state">{{ stateWord(d) }}</span>
+          @if (d.book !== 'own') {
+            <app-mode-stamp
+              size="sm"
+              [live]="d.book === 'real'"
+              [stage]="d.book === 'broker_paper' ? 'broker_paper' : null"
+            />
+          }
+          @if (d.late_days) {
+            <span class="muted">{{ late(d.late_days) }}</span>
+          }
+        </div>
+        @if (d.reason) {
+          <p class="reason">{{ d.reason | t }}</p>
+        }
+        @if (d.lines?.length) {
+          <ul class="lines" role="list">
+            @for (line of d.lines ?? []; track line.ticker) {
+              <li class="line">
+                <span class="ticker">{{ line.ticker }}</span>
+                <span class="num what">{{ lineText(line) }}</span>
+                @if (line.entered_by_you) {
+                  <span class="entered">{{ 'Entered by you' | t }}</span>
+                }
+                @if (line.ticket_id && !line.filled_shares && line.status !== 'refused') {
+                  <a class="text-link" routerLink="/orders/approvals">{{
+                    'See its order ticket' | t
+                  }}</a>
+                }
+                @if (line.held_back) {
+                  <span class="muted small">{{
+                    t('{money} kept for it', { money: cash(line.held_back) })
+                  }}</span>
+                }
+                @if (line.split_factor && line.split_factor !== 1) {
+                  <span class="split-note">{{ splitText(line) }}</span>
+                }
+                @if (line.status === 'open' && d.book === 'own') {
+                  <span class="line-actions">
+                    <button
+                      type="button"
+                      class="btn btn-compact"
+                      [disabled]="busy() || !canManage()"
+                      (click)="startMark(d, line, 'done')"
+                    >
+                      {{ 'Done' | t }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-compact"
+                      [disabled]="busy() || !canManage()"
+                      (click)="startMark(d, line, 'changed')"
+                    >
+                      {{ 'Changed' | t }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-compact"
+                      [disabled]="busy() || !canManage()"
+                      (click)="skipLine(d, line)"
+                    >
+                      {{ 'Skipped' | t }}
+                    </button>
+                  </span>
+                }
+                @if (marking(); as m) {
+                  @if (m.date === d.due_date && m.ticker === line.ticker) {
+                    <form class="mark" novalidate (submit)="$event.preventDefault(); saveMark()">
+                      @if (m.mark === 'changed') {
+                        <div class="field">
+                          <label [for]="'mark-shares-' + line.ticker">{{
+                            'Shares you bought' | t
+                          }}</label>
+                          <input
+                            [id]="'mark-shares-' + line.ticker"
+                            class="input num"
+                            type="number"
+                            inputmode="decimal"
+                            min="0"
+                            step="any"
+                            [value]="m.shares"
+                            (input)="patchMark('shares', $any($event.target).value)"
+                          />
+                        </div>
+                      }
+                      <div class="field">
+                        <label [for]="'mark-price-' + line.ticker">{{
+                          'Price you paid' | t
+                        }}</label>
+                        <input
+                          [id]="'mark-price-' + line.ticker"
+                          class="input num"
+                          type="number"
+                          inputmode="decimal"
+                          min="0"
+                          step="any"
+                          [value]="m.price"
+                          (input)="patchMark('price', $any($event.target).value)"
+                        />
+                      </div>
+                      <div class="field">
+                        <label [for]="'mark-fee-' + line.ticker"
+                          >{{ 'Fee' | t }} <span class="muted">{{ '(optional)' | t }}</span></label
+                        >
+                        <input
+                          [id]="'mark-fee-' + line.ticker"
+                          class="input num"
+                          type="number"
+                          inputmode="decimal"
+                          min="0"
+                          step="any"
+                          [value]="m.fee"
+                          (input)="patchMark('fee', $any($event.target).value)"
+                        />
+                      </div>
+                      @if (markError(); as e) {
+                        <p class="wrong" role="alert">{{ e }}</p>
+                      }
+                      @if (split(); as q) {
+                        <div class="callout" data-tone="warn" role="alert">
+                          <p class="callout-title">
+                            {{ 'Is that from before the split?' | t }}
+                          </p>
+                          <p>
+                            {{
+                              t(
+                                '{ticker} split after this list was made, and your numbers look like shares from before it. Nothing is stored yet.',
+                                { ticker: q.ticker }
+                              )
+                            }}
+                          </p>
+                          <div class="choices">
+                            <button
+                              type="button"
+                              class="btn"
+                              [disabled]="busy()"
+                              (click)="saveMark('old')"
+                            >
+                              {{ 'Yes, from before' | t }}
+                              <span class="num">{{ stored(q, 'old') }}</span>
+                            </button>
+                            <button
+                              type="button"
+                              class="btn"
+                              [disabled]="busy()"
+                              (click)="saveMark('new')"
+                            >
+                              {{ 'No, after it' | t }}
+                              <span class="num">{{ stored(q, 'new') }}</span>
+                            </button>
+                          </div>
+                        </div>
+                      } @else {
+                        <div class="actions">
+                          <button type="submit" class="btn btn-primary" [disabled]="busy()">
+                            {{ 'Save' | t }}
+                          </button>
+                          <button type="button" class="btn" (click)="marking.set(null)">
+                            {{ 'Cancel' | t }}
+                          </button>
+                        </div>
+                      }
+                    </form>
+                  }
+                }
+              </li>
+            }
+          </ul>
+        }
+        @if (asks(d)) {
+          <div class="actions">
+            <button
+              type="button"
+              class="btn btn-primary"
+              [disabled]="busy() || !canManage()"
+              (click)="answer(d, true)"
+            >
+              {{ 'Yes, buy it' | t }}
+            </button>
+            <button
+              type="button"
+              class="btn"
+              [disabled]="busy() || !canManage()"
+              (click)="answer(d, false)"
+            >
+              {{ 'Not this time' | t }}
+            </button>
+            <span class="muted small">{{
+              'Without an answer nothing is bought, and it closes at the next date.' | t
+            }}</span>
+          </div>
+        }
+        @if (d.state === 'missed' && plan().status !== 'ended') {
+          <div class="actions">
+            <button
+              type="button"
+              class="btn"
+              [disabled]="busy() || !canManage()"
+              (click)="catchUp(d)"
+            >
+              {{ 'Buy this date after all' | t }}
+            </button>
+          </div>
+        }
+        @if (d.carried_out !== null && d.carried_out !== undefined) {
+          <p class="carried num">
+            {{ t('Carried to the next date: {amount}', { amount: cash(d.carried_out) }) }}
+          </p>
+        }
+      </li>
+    }
+  </ol>
+}

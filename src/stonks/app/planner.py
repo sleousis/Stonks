@@ -623,7 +623,10 @@ class ExecutionService:
                 portfolio_id=account.id,
                 tick_id=None,
                 as_of=as_of,
-                window=submit_window(as_of, self._ctx.settings.production.live.submit),
+                # each ticker before its own exchange opens (REQ-LEAD-START-5)
+                window=lambda o: submit_window(
+                    as_of, self._ctx.settings.production.live.submit, o.ticker
+                ),
                 hold=lambda _o: "approve_mode" if ask else None,
                 now=now,
                 rules={

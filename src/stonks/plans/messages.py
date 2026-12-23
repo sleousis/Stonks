@@ -145,8 +145,8 @@ def money_short_event(plan: PlanRow, due: date) -> Event:
 def stopped_event(plan: PlanRow, stops: Sequence[TickerStop], today: date) -> Event:
     """The plan stopped buying tickers: which, why, and what it does with
     their money."""
-    named = "; ".join(f"{s.ticker}: {s.reason}" for s in stops[:5])
-    more = f" and {len(stops) - 5} more" if len(stops) > 5 else ""
+    named = ". ".join(f"{s.ticker}: {s.reason}" for s in stops[:5])
+    more = f". And {len(stops) - 5} more" if len(stops) > 5 else ""
     return _event(
         plan,
         "Plan stopped buying a ticker",

@@ -618,7 +618,7 @@ def _refusal(
     if plan_book(state, plan.portfolio_id, version.terms) in AT_BROKER:
         blockers = list(actions.broker_blockers(plan))
         if blockers:
-            return "no order could go to your broker: " + "; ".join(blockers)
+            return "no order could go to your broker: " + ", ".join(blockers)
     return None
 
 
@@ -1148,7 +1148,7 @@ def _carry_reason(job: _Job) -> str:
         f"{r['ticker']}: {REASONS.get(r['reason'] or '', r['note'] or 'the order was refused')}"
         for r in rows[:5]
     ]
-    return "carried to the next date. " + "; ".join(parts)
+    return "carried to the next date. " + ", ".join(parts)
 
 
 # ---- messages --------------------------------------------------------------------------

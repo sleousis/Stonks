@@ -36559,6 +36559,12 @@
       "PlanBrokerPath": {
         "description": "What a plan still needs before it may buy at your broker.",
         "properties": {
+          "live": {
+            "default": false,
+            "description": "The portfolio's live stage trades real money. False: an order would go to your broker's paper account.",
+            "title": "Live",
+            "type": "boolean"
+          },
           "missing": {
             "description": "Every open point, in plain words. Empty when ready.",
             "items": {
@@ -107552,7 +107558,7 @@
         ]
       },
       "put": {
-        "description": "New terms from the next due date. The old version is kept. A plan\nthat trades real money asks for a fresh second factor when more money is\nat stake, and takes no change from an API token (409 `plan_draft_only`:\nsend a draft instead).",
+        "description": "New terms from the next due date. The old version is kept. A plan\nthat trades real money asks for a fresh second factor when more money is\nat stake. A plan about real money (its own orders, or a list you buy by\nhand) takes no change from an API token (409 `plan_draft_only`: send a\ndraft instead).",
         "operationId": "changePlan",
         "parameters": [
           {

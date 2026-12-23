@@ -123,6 +123,8 @@ export function pathLink(place: PathItemView['place'], portfolioId: string): Pat
       return { path: '/' };
     case 'strategies':
       return { path: '/strategies' };
+    case 'plans':
+      return { path: '/plans' };
     case 'connections':
       return { path: '/connections' };
     case 'profile':

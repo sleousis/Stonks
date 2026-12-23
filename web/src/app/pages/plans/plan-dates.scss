@@ -1,0 +1,136 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.dates,
+.lines {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.date {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+// A list that waits for a yes: the one row that asks something of you.
+.date.asks {
+  padding-inline: var(--space-4);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-sheet);
+  background: var(--accent-soft);
+}
+
+.date-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+
+.date-day {
+  font-weight: var(--weight-semibold);
+}
+
+.date[data-state='missed'] .date-state {
+  color: var(--warn);
+}
+
+.reason {
+  margin: 0;
+  max-width: 70ch;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.reason::first-letter {
+  text-transform: uppercase;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
+}
+
+.line .ticker {
+  min-width: 7rem;
+}
+
+.what {
+  overflow-wrap: anywhere;
+}
+
+.entered {
+  padding: 1px var(--space-2);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-tag);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.split-note,
+.small {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.split-note {
+  flex-basis: 100%;
+}
+
+.line-actions,
+.actions,
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mark {
+  display: grid;
+  flex-basis: 100%;
+  gap: var(--space-3);
+  max-width: 32rem;
+}
+
+.wrong {
+  margin: 0;
+  color: var(--down);
+  font-size: var(--text-sm);
+}
+
+.choices {
+  margin-top: var(--space-3);
+}
+
+// Each answer says what it would store, under its words.
+.choices .btn {
+  display: grid;
+  gap: 2px;
+  height: auto;
+  padding-block: var(--space-2);
+  text-align: left;
+  white-space: normal;
+}
+
+.choices .num {
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.carried {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}

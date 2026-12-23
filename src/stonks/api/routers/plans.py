@@ -118,8 +118,9 @@ def change_plan(
 ) -> PlanView:
     """New terms from the next due date. The old version is kept. A plan
     that trades real money asks for a fresh second factor when more money is
-    at stake, and takes no change from an API token (409 `plan_draft_only`:
-    send a draft instead)."""
+    at stake. A plan about real money (its own orders, or a list you buy by
+    hand) takes no change from an API token (409 `plan_draft_only`: send a
+    draft instead)."""
     return services.plans.change(principal, plan_id, body)
 
 

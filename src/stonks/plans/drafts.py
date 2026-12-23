@@ -1,14 +1,16 @@
 """Changes to a plan that wait for the person (REQ-LEAD-EASE-3).
 
 An API token, MCP and the assistant can only propose a change to a plan
-that trades real money. The proposal is a row of ``invest_plan_drafts``: it
-does nothing until its owner applies it in the app, where the change
-passes every check and asks for a second factor like one they typed.
+about real money: one that orders at a broker, or whose list the person buys
+by hand. The proposal is a row of ``invest_plan_drafts``: it does nothing
+until its owner applies it in the app, where the change passes every check
+and asks for a second factor like one they typed.
 """
 
 from __future__ import annotations
 
 import secrets
+import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
@@ -36,7 +38,7 @@ class Draft:
     created_at: str
 
 
-def _of(row) -> Draft:
+def _of(row: sqlite3.Row) -> Draft:
     return Draft(
         id=row["id"],
         plan_id=row["plan_id"],
@@ -83,7 +85,9 @@ def write_draft(
     if same:
         return same[0]
     if len(open_drafts(state, plan.id)) >= MAX_OPEN:
-        raise ValueError(f"{MAX_OPEN} changes of this plan already wait; apply or discard them")
+        raise ValueError(
+            f"{MAX_OPEN} changes of this plan already wait. Apply or discard them first"
+        )
     draft_id = f"pld_{secrets.token_hex(6)}"
     with state.transaction():
         state.execute(

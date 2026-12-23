@@ -5,7 +5,46 @@ import { Router, provideRouter } from '@angular/router';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { nextRequest, page, tick } from '../../../testing/http';
+import { setTickers } from '../../../testing/ticker-field';
+import { PREVIEW_DEBOUNCE_MS } from './plan-preview';
 import { PlansPage } from './plans.page';
+
+const PREVIEW = {
+  next: {
+    due_date: '2026-12-31',
+    trade_date: '2026-12-31',
+    skipped: false,
+    amount: 200,
+    carried: 0,
+    lines: [
+      {
+        ticker: 'VWCE.XETRA',
+        trade_date: '2026-12-31',
+        shares: 0,
+        money: 200,
+        price: 540,
+        price_date: '2026-12-30',
+        reason: 'one share costs more than the money for it',
+        status: 'skipped',
+      },
+    ],
+    estimated_fees: 0,
+    fee_share: 0,
+    fee_warning: false,
+  },
+  saving: [{ ticker: 'VWCE.XETRA', price: 540, dates: 3, months: 3, far: false }],
+  limits: [
+    {
+      ticker: 'VWCE.XETRA',
+      rule: 'max_weight',
+      asked: 3,
+      allowed: 2,
+      reason: 'no more than 25% in one ticker',
+    },
+  ],
+  buyable: { checked: true, buyable: true, asked: 1, blocked: 0, names: [] },
+  problems: [],
+};
 
 const PORTFOLIO = {
   id: 'pf_1',
@@ -63,14 +102,39 @@ describe('PlansPage', () => {
     http.expectNone((r) => r.method === 'POST');
   });
 
+  it('says before saving how long a dear share needs and which limit cuts it', async () => {
+    const el = await render();
+    expect(el.textContent).toContain('to see what the first date would buy');
+    type(el, '#plan-portfolio', 'pf_1');
+    setTickers(fixture, 'plan-ticker-0', ['VWCE.XETRA']);
+    await tick(PREVIEW_DEBOUNCE_MS + 20);
+    const ask = await nextRequest(http, '/api/plans/preview', 'POST');
+    expect(ask.request.body).toMatchObject({ portfolio_id: 'pf_1', acts: 'remind' });
+    ask.flush(PREVIEW);
+    await tick();
+    fixture.detectChanges();
+    const said = el.querySelector('app-plan-preview')!.textContent!.replace(/\s+/g, ' ');
+    expect(said).toContain('One share of VWCE.XETRA costs');
+    expect(said).toContain('saves about 3 months before it buys one');
+    expect(said).toContain('cuts VWCE.XETRA from 3 to 2 shares');
+    expect(said).toContain('You may buy all of it with real money.');
+    http.expectNone((r) => r.url === '/api/plans' && r.method === 'POST'); // nothing saved
+  });
+
+  it('offers the three ways to act and starts with a reminder', async () => {
+    const el = await render();
+    const ways = [...el.querySelectorAll<HTMLInputElement>('input[name="plan-acts"]')];
+    expect(ways.map((w) => w.value)).toEqual(['remind', 'ask', 'auto']);
+    expect(ways.find((w) => w.checked)!.value).toBe('remind');
+    ways[1].click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('the money and the buys are pretend');
+  });
+
   it('sends a mix plan that reminds by default, in the portfolio currency', async () => {
     const el = await render();
     type(el, '#plan-portfolio', 'pf_1');
-    fixture.detectChanges();
-    const tickers = el.querySelectorAll<HTMLInputElement>('.mix-row input');
-    tickers[0].value = 'vwce.xetra';
-    tickers[0].dispatchEvent(new Event('input'));
-    fixture.detectChanges();
+    setTickers(fixture, 'plan-ticker-0', ['VWCE.XETRA']);
     el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
     const req = await nextRequest(http, '/api/plans', 'POST');
     expect(req.request.body).toMatchObject({
@@ -78,7 +142,7 @@ describe('PlansPage', () => {
       currency: 'EUR',
       amount: 200,
       cadence: 'monthly',
-      runs_as: 'remind',
+      acts: 'remind',
       target: { kind: 'mix', weights: { 'VWCE.XETRA': 1 } },
     });
     req.flush({ id: 'pln_1', next: { due_date: '2026-12-31' } });

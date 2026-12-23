@@ -40,7 +40,7 @@ class PlanWorld:
         )
         #: A mix of few tickers is cut by the default 25% cap on one ticker.
         self.settings.production.risk.max_weight_per_ticker = 1.0
-        self.sessions = get_calendar("XNYS").sessions(start, end)
+        self.sessions = [s.date for s in get_calendar("XNYS").sessions(start, end)]
         self.now = datetime.combine(start, time(22, 0), UTC)
         self.sent: list[Event] = []
         self._seed(closes)

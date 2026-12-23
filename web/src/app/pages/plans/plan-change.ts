@@ -1,0 +1,307 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  output,
+  signal,
+} from '@angular/core';
+
+import type { PlanPreviewAsk, PlanTerms, PlanView } from '../../api/models';
+import { PlansService } from '../../api/plans.service';
+import { ConfirmService } from '../../core/confirm/confirm.service';
+import { errorMessage } from '../../core/http/api-error';
+import { msg, t } from '../../core/i18n/translate';
+import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { ToastService } from '../../core/notify/toast.service';
+import { ModeStamp } from '../../shared/ui/mode-stamp';
+import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
+import { PlanActsPicker } from './plan-acts';
+import { PlanPreview } from './plan-preview';
+import {
+  type PlanActs,
+  actsLabel,
+  amountLine,
+  bandPoints,
+  draftChanges,
+  whereLabel,
+} from './plan-text';
+
+type Cadence = PlanTerms['cadence'];
+type Where = 'paper' | 'broker';
+
+/**
+ * Change a plan from its next date: the amount, the rhythm, how it acts,
+ * where it buys and when it suggests a rebalance (REQ-LEAD-PLAN-3, -7,
+ * REQ-LEAD-BUY-6). Real money can be picked only once every step on the way
+ * there is done, and the server asks for a fresh code when more real money
+ * is at stake.
+ */
+@Component({
+  selector: 'app-plan-change',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ModeStamp, PlanActsPicker, PlanPreview, Segmented, TranslatePipe],
+  template: `
+    <form class="change" novalidate (submit)="$event.preventDefault(); save()">
+      <div class="fields">
+        <div class="field">
+          <label for="plan-change-amount">{{
+            t('Amount each time, in {currency}', { currency: plan().terms.currency })
+          }}</label>
+          <input
+            id="plan-change-amount"
+            class="input num"
+            type="number"
+            inputmode="decimal"
+            min="0"
+            step="any"
+            [value]="amount()"
+            [attr.aria-invalid]="!!error()"
+            [attr.aria-describedby]="error() ? 'plan-change-error' : null"
+            (input)="amount.set($any($event.target).value)"
+          />
+        </div>
+        <app-segmented [label]="'How often' | t" [options]="cadences" [(value)]="cadence" />
+        <app-plan-acts name="plan-change-acts" [(value)]="acts" />
+        @if (acts() !== 'remind' && canPickBroker()) {
+          <fieldset class="where" [class.real]="where() === 'broker'">
+            <legend>{{ 'Where it buys' | t }}</legend>
+            <app-segmented [label]="'Where it buys' | t" [options]="places" [(value)]="where" />
+            <app-mode-stamp [live]="where() === 'broker' && live()" />
+            <span class="hint">{{
+              where() === 'paper'
+                ? ('The plan buys with pretend money in the paper account beside this portfolio.'
+                  | t)
+                : live()
+                  ? ('The plan sends orders to your broker with real money. Stonks asks for a fresh code before it saves this.'
+                    | t)
+                  : ("The plan sends orders to your broker's paper account. No real money moves."
+                    | t)
+            }}</span>
+          </fieldset>
+        }
+        @if (mix()) {
+          <div class="field band">
+            <label for="plan-change-band">{{
+              'Suggest a rebalance when a ticker is off by' | t
+            }}</label>
+            <span class="with-unit">
+              <input
+                id="plan-change-band"
+                class="input num"
+                type="number"
+                inputmode="decimal"
+                min="1"
+                max="100"
+                step="any"
+                [value]="band()"
+                (input)="band.set($any($event.target).value)"
+              />
+              <span class="unit">{{ 'percentage points' | t }}</span>
+            </span>
+          </div>
+        }
+        <p class="hint">
+          {{
+            'The change starts with the next date. Dates already worked keep what they were.' | t
+          }}
+        </p>
+        @if (error(); as e) {
+          <p id="plan-change-error" class="callout" data-tone="error" role="alert">{{ e }}</p>
+        }
+        <div class="actions">
+          <button
+            type="submit"
+            class="btn btn-primary"
+            [class.btn-live]="where() === 'broker' && acts() !== 'remind' && live()"
+            [disabled]="busy()"
+          >
+            {{ 'Save the change' | t }}
+          </button>
+          <button type="button" class="btn" (click)="closed.emit()">
+            {{ 'Cancel' | t }}
+          </button>
+        </div>
+      </div>
+      <app-plan-preview [ask]="ask()" [changes]="true" />
+    </form>
+  `,
+  styles: `
+    @use 'breakpoints' as bp;
+    :host {
+      display: block;
+      min-width: 0;
+    }
+    .change {
+      display: grid;
+      gap: var(--space-6) var(--column-gap);
+      grid-template-columns: minmax(0, 1fr);
+      margin-top: var(--space-4);
+      @include bp.from-desktop {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        align-items: start;
+      }
+    }
+    .fields {
+      display: grid;
+      gap: var(--space-4);
+      grid-template-columns: minmax(0, 1fr);
+      max-width: 36rem;
+    }
+    .where {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2) var(--space-3);
+      min-width: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+    .where legend {
+      margin-bottom: var(--space-2);
+      padding: 0;
+      color: var(--ink-2);
+      font-size: var(--text-compact);
+      font-weight: var(--weight-label);
+    }
+    .hint {
+      margin: 0;
+      color: var(--muted);
+      font-size: var(--text-sm);
+    }
+    .where .hint {
+      flex-basis: 100%;
+    }
+    .with-unit {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
+    .with-unit .input {
+      width: 6rem;
+    }
+    .unit {
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+    }
+    .callout {
+      margin: 0;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+    }
+  `,
+})
+export class PlanChange {
+  private readonly api = inject(PlansService);
+  private readonly confirm = inject(ConfirmService);
+  private readonly toasts = inject(ToastService);
+
+  readonly plan = input.required<PlanView>();
+  readonly changed = output<PlanView>();
+  readonly closed = output<void>();
+
+  protected readonly t = t;
+  protected readonly cadences: readonly SegmentOption<Cadence>[] = [
+    { value: 'weekly', label: msg('Weekly') },
+    { value: 'monthly', label: msg('Monthly') },
+    { value: 'quarterly', label: msg('Quarterly') },
+  ];
+  protected readonly places: readonly SegmentOption<Where>[] = [
+    { value: 'paper', label: msg('On paper') },
+    { value: 'broker', label: msg('At my broker') },
+  ];
+
+  protected readonly amount = linkedSignal(() => String(this.plan().terms.amount));
+  protected readonly cadence = linkedSignal<Cadence>(() => this.plan().terms.cadence);
+  protected readonly acts = linkedSignal<PlanActs>(() => this.plan().terms.acts ?? 'remind');
+  protected readonly where = linkedSignal<Where>(() => this.plan().terms.book ?? 'paper');
+  protected readonly band = linkedSignal(() => String(bandPoints(this.plan().terms)));
+  protected readonly busy = signal(false);
+  protected readonly error = signal<string | null>(null);
+
+  protected readonly mix = computed(() => this.plan().terms.target.kind === 'mix');
+  /** The broker is offered once nothing is missing on the way to it, or while it is in use. */
+  protected readonly canPickBroker = computed(() => {
+    const p = this.plan();
+    return p.terms.book === 'broker' || (!!p.broker && p.broker.missing.length === 0);
+  });
+  /** The portfolio's stage already trades real money (else broker paper). */
+  protected readonly live = computed(() => this.plan().broker?.live ?? false);
+
+  /** The new terms, or null while a field is wrong. */
+  protected readonly terms = computed<PlanTerms | null>(() => {
+    const now = this.plan().terms;
+    const amount = Number(this.amount());
+    const band = Number(this.band());
+    if (!(amount > 0) || !(band > 0 && band <= 100)) return null;
+    const acts = this.acts();
+    return {
+      ...now,
+      amount,
+      cadence: this.cadence(),
+      acts,
+      book: acts === 'remind' ? 'paper' : this.where(),
+      drift_band: band / 100,
+    };
+  });
+  protected readonly ask = computed<PlanPreviewAsk | null>(() => {
+    const terms = this.terms();
+    const p = this.plan();
+    return terms && { ...terms, portfolio_id: p.portfolio_id, plan_id: p.id };
+  });
+
+  protected async save(): Promise<void> {
+    if (this.busy()) return;
+    const terms = this.terms();
+    if (!terms) {
+      this.error.set(
+        Number(this.amount()) > 0
+          ? t('Type a gap between 0 and 100 percentage points.')
+          : t('Type an amount above zero.'),
+      );
+      return;
+    }
+    this.error.set(null);
+    const p = this.plan();
+    const changes = draftChanges(p.terms, {
+      id: '',
+      plan_id: p.id,
+      action: 'change',
+      terms,
+      status: 'open',
+      created_by: 'you',
+      created_at: '',
+    });
+    const yes = await this.confirm.confirm({
+      title: t('Save the change?'),
+      message: changes.join('. ') + '. ' + t('It starts with the next date.'),
+      confirmLabel: t('Save the change'),
+      ticket: {
+        kind: t('Plan'),
+        live: this.live() && terms.book === 'broker',
+        orders: terms.book === 'broker',
+        lines: [
+          { label: t('Amount and timing'), value: amountLine(terms) },
+          { label: t('Acts'), value: actsLabel(terms) },
+          { label: t('Where it buys'), value: whereLabel(terms) },
+        ],
+      },
+    });
+    if (!yes) return;
+    this.busy.set(true);
+    try {
+      this.changed.emit(await this.api.change(p.id, terms));
+      this.toasts.success(t('Saved. It starts with the next date.'));
+    } catch (e) {
+      this.error.set(errorMessage(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}

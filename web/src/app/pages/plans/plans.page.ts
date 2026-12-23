@@ -8,12 +8,13 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
-import type { PlanCreate, PlanView } from '../../api/models';
+import type { PlanCreate, PlanPreviewAsk, PlanView } from '../../api/models';
 import { PlansService } from '../../api/plans.service';
 import { PortfoliosService } from '../../api/portfolios.service';
 import { SubscriptionsService } from '../../api/subscriptions.service';
 import { SessionService } from '../../core/auth/session.service';
-import { isoDay } from '../../core/format/format';
+import { formatDate, isoDay } from '../../core/format/format';
+import { errorMessage } from '../../core/http/api-error';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
@@ -23,13 +24,23 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
-import { amountLine, nextLine, planTitle, targetLine } from './plan-text';
+import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
+import { PlanActsPicker } from './plan-acts';
+import { PlanPreview } from './plan-preview';
+import {
+  type PlanActs,
+  amountLine,
+  nextLine,
+  planTitle,
+  stampStage,
+  targetLine,
+} from './plan-text';
 
 type Cadence = 'weekly' | 'monthly' | 'quarterly';
-type RunsAs = 'remind' | 'simulated';
 type TargetKind = 'mix' | 'strategy';
 
 interface MixRow {
+  id: number;
   ticker: string;
   percent: string;
 }
@@ -38,7 +49,10 @@ interface MixRow {
  * Regular investing: a set amount into one of your portfolios on a
  * schedule. The list shows each plan's next date and whether its money is
  * paper or real. The form makes a new plan in four steps on one page: how
- * much, when, into what, and how it runs.
+ * much, when, into what, and what happens on a date. Beside it the preview
+ * says what the first date would buy, how long a dear share needs saving
+ * for and what the person may not buy, before anything is saved
+ * (REQ-LEAD-BUY-5, REQ-LEAD-COST-5).
  */
 @Component({
   selector: 'app-plans-page',
@@ -53,13 +67,16 @@ interface MixRow {
     LoadingState,
     EmptyState,
     ErrorState,
+    PlanActsPicker,
+    PlanPreview,
+    TickerInput,
     TranslatePipe,
   ],
   template: `
     <app-page-header
       [title]="'Regular investing' | t"
       [description]="
-        'Put a set amount into a portfolio every week, month or quarter. Stonks buys on a simulated portfolio, or sends you a list to buy at your own broker.'
+        'Put a set amount into a portfolio every week, month or quarter. Stonks reminds you, asks you first or buys by itself.'
           | t
       "
     />
@@ -88,7 +105,7 @@ interface MixRow {
               <li class="plan" [class.ended]="p.status === 'ended'">
                 <a class="plan-link" [routerLink]="['/plans', p.id]">
                   <span class="plan-name">{{ title(p) }}</span>
-                  <app-mode-stamp size="sm" [live]="p.money === 'real'" />
+                  <app-mode-stamp size="sm" [live]="p.money === 'real'" [stage]="stage(p)" />
                 </a>
                 <span class="plan-line num">{{ amount(p) }}</span>
                 <span class="plan-line">{{ target(p) }}</span>
@@ -181,42 +198,54 @@ interface MixRow {
             <app-segmented [label]="'Buy' | t" [options]="targets" [(value)]="targetKind" />
             @if (targetKind() === 'mix') {
               <div class="mix" role="group" [attr.aria-label]="'Tickers and their shares' | t">
-                @for (row of rows(); track $index; let i = $index) {
+                @for (row of rows(); track row.id; let i = $index) {
                   <div class="mix-row">
-                    <input
-                      class="input"
-                      [attr.aria-label]="t('Ticker {n}', { n: i + 1 })"
-                      placeholder="VWCE.XETRA"
-                      autocapitalize="characters"
-                      [value]="row.ticker"
-                      (input)="setRow(i, 'ticker', $any($event.target).value)"
+                    <app-ticker-input
+                      [label]="'Ticker {n}' | t: { n: i + 1 }"
+                      [idPrefix]="'plan-ticker-' + row.id"
+                      [single]="true"
+                      [tickers]="row.ticker ? [row.ticker] : []"
+                      (tickersChange)="setRow(row.id, 'ticker', $event[0] ?? '')"
                     />
-                    <input
-                      class="input num pct"
-                      type="number"
-                      inputmode="decimal"
-                      min="0"
-                      max="100"
-                      step="any"
-                      [attr.aria-label]="t('Share of ticker {n} in percent', { n: i + 1 })"
-                      [value]="row.percent"
-                      (input)="setRow(i, 'percent', $any($event.target).value)"
-                    />
-                    <span class="unit" aria-hidden="true">%</span>
+                    <div class="field pct">
+                      <label [for]="'plan-share-' + row.id">{{ 'Share of the mix' | t }}</label>
+                      <span class="with-unit">
+                        <input
+                          [id]="'plan-share-' + row.id"
+                          class="input num"
+                          type="number"
+                          inputmode="decimal"
+                          min="0"
+                          max="100"
+                          step="any"
+                          [value]="row.percent"
+                          (input)="setRow(row.id, 'percent', $any($event.target).value)"
+                        />
+                        <span class="unit" aria-hidden="true">%</span>
+                      </span>
+                    </div>
                     @if (rows().length > 1) {
                       <button
                         type="button"
-                        class="btn btn-ghost"
+                        class="btn btn-ghost btn-icon"
                         [attr.aria-label]="t('Remove ticker {n}', { n: i + 1 })"
-                        (click)="removeRow(i)"
+                        (click)="removeRow(row.id)"
                       >
-                        {{ 'Remove' | t }}
+                        <svg
+                          viewBox="0 0 12 12"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.6"
+                          aria-hidden="true"
+                        >
+                          <path d="M3 3l6 6M9 3l-6 6" />
+                        </svg>
                       </button>
                     }
                   </div>
                 }
                 <div class="mix-foot">
-                  <button type="button" class="btn" (click)="addRow()">
+                  <button type="button" class="btn btn-compact" (click)="addRow()">
                     {{ 'Add a ticker' | t }}
                   </button>
                   <span class="num total" [class.off]="totalPercent() !== 100"
@@ -253,17 +282,19 @@ interface MixRow {
           </fieldset>
 
           <fieldset class="step">
-            <legend>{{ 'How it runs' | t }}</legend>
-            <app-segmented [label]="'How it runs' | t" [options]="runs" [(value)]="runsAs" />
+            <legend>{{ 'What happens on a date' | t }}</legend>
+            <app-plan-acts name="plan-acts" [(value)]="acts" />
             <span class="hint">
-              @if (runsAs() === 'remind') {
+              @if (acts() === 'remind') {
+                {{ 'Real money: you buy with your own money. Stonks never moves it.' | t }}
+              } @else if (atBroker()) {
                 {{
-                  'On each date you get a list on your channels. You buy at your own broker and mark each line.'
+                  'It starts on paper, beside your broker portfolio. After its paper days, the steps on Going live and your account checks you can let it buy with real money. Nobody has to approve that but you.'
                     | t
                 }}
               } @else {
                 {{
-                  'On each date Stonks puts the amount into the simulated portfolio and buys there. No real money moves.'
+                  'On a simulated portfolio: the money and the buys are pretend. No real money moves.'
                     | t
                 }}
               }
@@ -282,8 +313,10 @@ interface MixRow {
             </div>
           </fieldset>
 
+          <app-plan-preview class="check" [ask]="ask()" />
+
           @if (errors()['form']; as e) {
-            <p class="hint error" role="alert">{{ e }}</p>
+            <p class="callout" data-tone="error" role="alert">{{ e }}</p>
           }
           <div class="actions">
             <button type="submit" class="btn btn-primary" [disabled]="busy() || !canManage()">
@@ -375,9 +408,21 @@ interface MixRow {
     }
     .mix-row {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 5.5rem auto auto;
+      grid-template-columns: minmax(0, 1fr) 7rem auto;
+      align-items: end;
+      gap: var(--space-2) var(--space-3);
+    }
+    .with-unit {
+      display: flex;
       align-items: center;
       gap: var(--space-2);
+    }
+    .check {
+      padding-top: var(--space-4);
+      border-top: 2px solid var(--rule-strong);
+    }
+    .callout {
+      margin: 0;
     }
     .mix-foot {
       display: flex;
@@ -424,10 +469,6 @@ export class PlansPage {
     { value: 'mix', label: msg('A fixed mix') },
     { value: 'strategy', label: msg('A strategy you follow') },
   ];
-  readonly runs: readonly SegmentOption<RunsAs>[] = [
-    { value: 'remind', label: msg('Send me a list') },
-    { value: 'simulated', label: msg('On a simulated portfolio') },
-  ];
 
   readonly amount_ = signal('200');
   readonly currency = signal('EUR');
@@ -435,9 +476,10 @@ export class PlansPage {
   readonly first = signal(isoDay());
   readonly portfolio = signal('');
   readonly targetKind = signal<TargetKind>('mix');
-  readonly rows = signal<MixRow[]>([{ ticker: '', percent: '100' }]);
+  private nextRow = 1;
+  readonly rows = signal<MixRow[]>([{ id: 0, ticker: '', percent: '100' }]);
   readonly strategy = signal('');
-  readonly runsAs = signal<RunsAs>('remind');
+  readonly acts = signal<PlanActs>('remind');
   readonly name = signal('');
   readonly busy = signal(false);
   readonly errors = signal<Record<string, string>>({});
@@ -453,10 +495,21 @@ export class PlansPage {
     ),
   );
 
+  /** The chosen portfolio trades at a broker: a plan there starts on paper. */
+  readonly atBroker = computed(
+    () => (this.portfolios.value() ?? []).find((p) => p.id === this.portfolio())?.kind === 'broker',
+  );
+  /** What the preview tries: the form's terms once they are complete. */
+  readonly ask = computed<PlanPreviewAsk | null>(() => {
+    const { body, errors } = this.read();
+    return Object.keys(errors).length ? null : body;
+  });
+
   title = (p: PlanView) => planTitle(p);
   amount = (p: PlanView) => amountLine(p.terms);
   target = (p: PlanView) => targetLine(p.terms);
   next = (p: PlanView) => nextLine(p);
+  stage = (p: PlanView) => stampStage(p);
 
   pickPortfolio(id: string): void {
     this.portfolio.set(id);
@@ -464,20 +517,20 @@ export class PlansPage {
     if (found) this.currency.set(found.base_currency.toUpperCase());
   }
 
-  setRow(i: number, key: keyof MixRow, value: string): void {
-    this.rows.update((rows) => rows.map((r, j) => (j === i ? { ...r, [key]: value } : r)));
+  setRow(id: number, key: 'ticker' | 'percent', value: string): void {
+    this.rows.update((rows) => rows.map((r) => (r.id === id ? { ...r, [key]: value } : r)));
   }
 
   addRow(): void {
-    this.rows.update((rows) => [...rows, { ticker: '', percent: '' }]);
+    this.rows.update((rows) => [...rows, { id: this.nextRow++, ticker: '', percent: '' }]);
   }
 
-  removeRow(i: number): void {
-    this.rows.update((rows) => rows.filter((_, j) => j !== i));
+  removeRow(id: number): void {
+    this.rows.update((rows) => rows.filter((r) => r.id !== id));
   }
 
-  /** The request, or null with the problems shown next to their fields. */
-  private body(): PlanCreate | null {
+  /** The request in the form, with the problems to show next to their fields. */
+  private read(): { body: PlanCreate; errors: Record<string, string> } {
     const errors: Record<string, string> = {};
     const amount = Number(this.amount_());
     if (!(amount > 0)) errors['amount'] = t('Type an amount above zero.');
@@ -485,52 +538,50 @@ export class PlansPage {
     let target: PlanCreate['target'];
     if (this.targetKind() === 'mix') {
       const weights: Record<string, number> = {};
-      for (const row of this.rows()) {
-        const ticker = row.ticker.trim().toUpperCase();
-        const percent = Number(row.percent);
-        if (!ticker || !(percent > 0)) {
-          errors['mix'] = t('Give each ticker a share above 0%.');
-          continue;
-        }
-        weights[ticker] = percent / 100;
-      }
       if (this.totalPercent() !== 100) errors['mix'] = t('The shares must add up to 100%.');
+      for (const row of this.rows()) {
+        const percent = Number(row.percent);
+        if (!row.ticker || !(percent > 0)) {
+          errors['mix'] = t('Give each ticker a share above 0%.');
+        } else if (weights[row.ticker]) {
+          errors['mix'] = t('{ticker} is listed twice.', { ticker: row.ticker });
+        } else {
+          weights[row.ticker] = percent / 100;
+        }
+      }
       target = { kind: 'mix', weights };
     } else {
       if (!this.strategy()) errors['strategy'] = t('Pick a strategy this portfolio follows.');
       target = { kind: 'strategy', strategy_id: this.strategy() };
     }
-    this.errors.set(errors);
-    if (Object.keys(errors).length) return null;
     return {
-      name: this.name().trim() || null,
-      amount,
-      currency: this.currency().trim().toUpperCase(),
-      cadence: this.cadence(),
-      first_date: this.first(),
-      target,
-      runs_as: this.runsAs(),
-      portfolio_id: this.portfolio(),
+      errors,
+      body: {
+        name: this.name().trim() || null,
+        amount,
+        currency: this.currency().trim().toUpperCase(),
+        cadence: this.cadence(),
+        first_date: this.first(),
+        target,
+        acts: this.acts(),
+        portfolio_id: this.portfolio(),
+      },
     };
   }
 
   async save(): Promise<void> {
-    const body = this.body();
-    if (!body || this.busy()) return;
+    const { body, errors } = this.read();
+    this.errors.set(errors);
+    if (Object.keys(errors).length || this.busy()) return;
     this.busy.set(true);
     try {
       const plan = await this.api.create(body);
       this.toasts.success(
-        t('Plan saved. Its first date is {date}.', { date: plan.next?.due_date ?? '' }),
+        t('Plan saved. Its first date is {date}.', { date: formatDate(plan.next?.due_date) }),
       );
       await this.router.navigate(['/plans', plan.id]);
     } catch (e) {
-      this.errors.set({
-        form:
-          e instanceof Error
-            ? e.message
-            : t('The plan could not be saved. Check the form and try again.'),
-      });
+      this.errors.set({ form: errorMessage(e) });
     } finally {
       this.busy.set(false);
     }

@@ -58,6 +58,7 @@ describe('path helpers', () => {
       fragment: 'stage',
       query: { portfolio: 'pf_b' },
     });
+    expect(pathLink('plans', 'pf_b')).toEqual({ path: '/plans' });
     expect(pathLink('admin', 'pf_b')).toBeNull();
     expect(pathLink(null, 'pf_b')).toBeNull();
   });

@@ -20281,6 +20281,12 @@ export type PlanAnswer = {
  */
 export type PlanBrokerPath = {
     /**
+     * Live
+     *
+     * The portfolio's live stage trades real money. False: an order would go to your broker's paper account.
+     */
+    live?: boolean;
+    /**
      * Missing
      *
      * Every open point, in plain words. Empty when ready.

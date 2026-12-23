@@ -19,6 +19,7 @@ back in the plan's currency, at the rate of the day.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -238,7 +239,7 @@ class AppPlanActions:
             flow_date=day,
         )
         if done.flow is None:
-            raise RuntimeError("a trading run is working; the date is worked at the next run")
+            raise RuntimeError("a trading run is working. The date is worked at the next run")
         return int(done.flow.id or 0)
 
     def buy(self, plan: PlanRow, due: date, ticker: str, shares: float, day: date) -> Fill:
@@ -367,11 +368,11 @@ class AppPlanActions:
         ticket = get_ticket(self._state, ticket_id)
         if ticket.status in ("awaiting_approval", "approved", "submitted"):
             return None
-        if ticket.status == "filled":
-            found = self._fills(plan, ticket.client_id, ticket.ticker, datetime.now(UTC).date())
-            if found is not None:
-                return found
-        return Fill("refused", ticket.client_id, reason=_why(ticket))
+        # An order that ended early may have bought some shares first.
+        found = self._fills(plan, ticket.client_id, ticket.ticker, datetime.now(UTC).date())
+        if found is None:
+            return Fill("refused", ticket.client_id, reason=_why(ticket))
+        return found if ticket.status == "filled" else replace(found, reason=_why(ticket))
 
     def halted(self, plan: PlanRow, day: date) -> bool:
         from stonks.production.halts import active_halts

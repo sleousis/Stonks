@@ -164,6 +164,11 @@ class PlanBrokerPath(BaseModel):
     paper_days: int
     paper_days_needed: int
     missing: list[str] = Field(description="Every open point, in plain words. Empty when ready.")
+    live: bool = Field(
+        default=False,
+        description="The portfolio's live stage trades real money. False: an order would go to"
+        " your broker's paper account.",
+    )
 
 
 class PlanDraftCreate(BaseModel):

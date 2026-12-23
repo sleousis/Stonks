@@ -1,5 +1,5 @@
-import type { PlanDateView, PlanTerms, PlanView } from '../../api/models';
-import { formatDate, formatMoney } from '../../core/format/format';
+import type { PlanDateView, PlanDraftView, PlanTerms, PlanView } from '../../api/models';
+import { formatDate, formatMoney, formatQuantity } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 
 /** How often a plan is due, in words. */
@@ -42,11 +42,132 @@ export function targetLine(terms: PlanTerms): string {
     .join(', ');
 }
 
-/** Where the money is: paper on a simulated portfolio, or your own real money. */
-export function moneyLine(plan: PlanView): string {
-  return plan.money === 'paper'
-    ? t('Paper money: the plan deposits and buys on a simulated portfolio. No real money moves.')
-    : t('Real money: you buy at your own broker with your own money. Stonks never moves it.');
+/** The three ways a plan acts (REQ-LEAD-PLAN-3), the careful one first. */
+export type PlanActs = NonNullable<PlanTerms['acts']>;
+
+export const ACTS: readonly { value: PlanActs; label: string; help: string }[] = [
+  {
+    value: 'remind',
+    label: msg('Remind me'),
+    help: msg('You get a list on each date, buy at your own broker and mark what you did.'),
+  },
+  {
+    value: 'ask',
+    label: msg('Ask me first'),
+    help: msg('Stonks gets the list ready and buys nothing until you say yes.'),
+  },
+  {
+    value: 'auto',
+    label: msg('Automatic'),
+    help: msg('Stonks buys on each date by itself, inside every limit of the portfolio.'),
+  },
+];
+
+/** "Remind me", "Ask me first" or "Automatic". */
+export function actsLabel(terms: PlanTerms): string {
+  return t(ACTS.find((a) => a.value === (terms.acts ?? 'remind'))!.label);
+}
+
+/** Whose money a date uses, in one sentence. */
+const MONEY_WORDS: Record<PlanView['book'], string> = {
+  own: msg('Real money: you buy at your own broker with your own money. Stonks never moves it.'),
+  paper: msg(
+    'Paper money: the plan deposits and buys on a simulated portfolio. No real money moves.',
+  ),
+  broker_paper: msg(
+    "Paper money: the orders go to your broker's paper account. No real money moves.",
+  ),
+  real: msg('Real money: the plan sends orders to your broker, through every check.'),
+};
+
+/** Where the money is: paper, or your own real money. */
+export function moneyLine(plan: Pick<PlanView, 'book'>): string {
+  return t(MONEY_WORDS[plan.book]);
+}
+
+/** A plan's money as the mode stamp takes it. */
+export function stampStage(plan: Pick<PlanView, 'book'>): string | null {
+  return plan.book === 'broker_paper' ? 'broker_paper' : null;
+}
+
+/**
+ * The fixed sentences the server says about a line or a date, marked for the
+ * catalogue, so `t(reason)` finds their Greek. One with a name or a number in
+ * it is shown as the server wrote it.
+ */
+export const SERVER_REASONS: readonly string[] = [
+  msg("there is no price for it in the plan's currency"),
+  msg('the plan stopped buying it, and its money is kept'),
+  msg('one share costs more than the money for it'),
+  msg('it is already at or above its share of the mix'),
+  msg('buying it too would cost more than the cost limit'),
+  msg('the plan was paused'),
+  msg('you skipped this date'),
+  msg('a later date was worked, and two dates are never bought at once'),
+  msg('you said no to this date'),
+  msg('you did not answer before the next date, so nothing was bought'),
+  msg('the money is not at your broker yet'),
+  msg('the money was not at your broker within 5 trading days, so nothing was bought'),
+  msg('Past prices, with splits and dividends counted in. The past does not say what comes next.'),
+];
+
+/** "1 share" or "2.5 shares". */
+export function sharesText(n: number): string {
+  return n === 1 ? t('1 share') : t('{n} shares', { n: formatQuantity(n) });
+}
+
+/** A draft's change in one sentence, against what the plan does now. */
+export function draftChanges(now: PlanTerms, draft: PlanDraftView): string[] {
+  if (draft.action !== 'change' || !draft.terms) {
+    return [t(DRAFT_WORDS[draft.action])];
+  }
+  const next = draft.terms;
+  const out: string[] = [];
+  const say = (what: string, before: string, after: string) => {
+    if (before !== after) out.push(t('{what}: {before} becomes {after}', { what, before, after }));
+  };
+  say(t('Amount and timing'), amountLine(now), amountLine(next));
+  say(t('Buys'), targetLine(now), targetLine(next));
+  say(t('Acts'), actsLabel(now), actsLabel(next));
+  say(t('Where it buys'), whereLabel(now), whereLabel(next));
+  say(t('Rebalance hint'), bandLabel(now), bandLabel(next));
+  say(t('Name'), now.name ?? t('No name'), next.name ?? t('No name'));
+  return out.length ? out : [t('The same terms as now.')];
+}
+
+const DRAFT_WORDS: Record<PlanDraftView['action'], string> = {
+  change: msg('Change the plan'),
+  pause: msg('Pause the plan'),
+  resume: msg('Resume the plan'),
+  skip: msg('Skip the next date'),
+  end: msg('End the plan'),
+};
+
+/** Who wrote a draft, in the console's language. */
+export function draftBy(draft: PlanDraftView): string {
+  const known: Record<string, string> = {
+    you: msg('Drafted by you'),
+    'the assistant': msg('Drafted by the assistant'),
+    'an API token': msg('Drafted by an API token'),
+    Telegram: msg('Drafted in Telegram'),
+  };
+  return t(known[draft.created_by] ?? msg('Drafted outside the app'));
+}
+
+/** Where a plan that acts buys, in words. */
+export function whereLabel(terms: PlanTerms): string {
+  if ((terms.acts ?? 'remind') === 'remind') return t('By hand, at your own broker');
+  return terms.book === 'broker' ? t('At your broker') : t('On paper');
+}
+
+function bandLabel(terms: PlanTerms): string {
+  const n = bandPoints(terms);
+  return n === 1 ? t('past 1 percentage point') : t('past {n} percentage points', { n });
+}
+
+/** The band as percentage points: 0.05 is 5. */
+export function bandPoints(terms: PlanTerms): number {
+  return Math.round((terms.drift_band ?? 0.05) * 1000) / 10;
 }
 
 /** "Next: Wed 1 Apr 2026", or why there is none. */

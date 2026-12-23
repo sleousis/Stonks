@@ -8,7 +8,8 @@ import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { activeLanguage } from '../../core/i18n/language';
 import { loadGreek } from '../../core/i18n/translate';
-import { nextRequest, tick } from '../../../testing/http';
+import { nextRequest, page, tick } from '../../../testing/http';
+import { PREVIEW_DEBOUNCE_MS } from './plan-preview';
 import { PlanPage } from './plan.page';
 
 function plan(over: Partial<PlanView> = {}): PlanView {
@@ -25,8 +26,11 @@ function plan(over: Partial<PlanView> = {}): PlanView {
       cadence: 'monthly',
       first_date: '2026-03-31',
       target: { kind: 'mix', weights: { 'AAA.XETRA': 0.6, 'BBB.XETRA': 0.4 } },
-      runs_as: 'remind',
+      acts: 'remind',
+      book: 'paper',
+      drift_band: 0.05,
     },
+    book: 'own',
     money: 'real',
     skip_date: null,
     carried: 12.5,
@@ -74,6 +78,7 @@ function day(over: Partial<PlanDateView> = {}): PlanDateView {
   return {
     due_date: '2026-04-30',
     state: 'reminded',
+    book: 'own',
     version: 1,
     amount: 200,
     carried_in: 0,
@@ -125,6 +130,8 @@ describe('PlanPage', () => {
 
   afterEach(() => {
     activeLanguage.set('en');
+    // the mix asks which portfolios the planner can open
+    http.match((r) => r.url.startsWith('/api/portfolios')).forEach((r) => r.flush(page([])));
     http.verify();
   });
 
@@ -158,7 +165,7 @@ describe('PlanPage', () => {
   });
 
   it('stamps a simulated plan as paper', async () => {
-    const el = await render(plan({ money: 'paper' }));
+    const el = await render(plan({ book: 'paper', money: 'paper' }));
     const next = el.querySelector<HTMLElement>('section[aria-labelledby="next-title"]')!;
     expect(next.textContent).toContain('Paper money');
     expect(next.querySelector('app-mode-stamp')!.textContent).toContain('PAPER');
@@ -197,6 +204,238 @@ describe('PlanPage', () => {
     await tick();
     fixture.detectChanges();
     expect(el.textContent).toContain('This plan is paused');
+  });
+
+  const button = (el: HTMLElement, text: string) =>
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.replace(/\s+/g, ' ').trim().startsWith(text),
+    )!;
+
+  const settle = async () => {
+    for (let i = 0; i < 3; i++) {
+      await tick();
+      fixture.detectChanges();
+    }
+  };
+
+  it('names what it stopped buying, why, and that nothing replaces it (REQ-LEAD-PLAN-11)', async () => {
+    const el = await render(
+      plan({
+        stops: [
+          {
+            ticker: 'BBB.XETRA',
+            kind: 'delisted',
+            reason: 'it left the exchange on 2026-05-02',
+            since: '2026-05-02',
+            kept: 80,
+          },
+        ],
+        halts: ['The portfolio fell 20% from its peak'],
+      }),
+    );
+    const stops = el.querySelector('section[aria-labelledby="stops-title"]')!;
+    expect(stops.textContent).toContain('it left the exchange on 2026-05-02');
+    expect(stops.textContent).toContain('never picks something else for you');
+    expect(stops.textContent).toContain('80.00');
+    expect(el.textContent).toContain('Trading is stopped, so this plan buys nothing');
+  });
+
+  it('takes a yes to a paper list that asked first', async () => {
+    const waiting = day({ state: 'reminded', book: 'paper', answer: 'waiting' });
+    const el = await render(plan({ book: 'paper', money: 'paper' }), [waiting]);
+    expect(el.textContent).toContain('Waits for your yes');
+    button(el, 'Yes, buy it').click();
+    const req = await nextRequest(http, '/api/plans/pln_1/dates/2026-04-30/answer', 'POST');
+    expect(req.request.body).toEqual({ yes: true });
+    req.flush(day({ state: 'bought', book: 'paper', answer: 'approved' }));
+    (await nextRequest(http, '/api/plans/pln_1')).flush(plan());
+    (await nextRequest(http, '/api/plans/pln_1/dates')).flush([]);
+    await settle();
+  });
+
+  it('asks whether typed shares are from before a split (REQ-LEAD-PLAN-12)', async () => {
+    const el = await render();
+    button(el.querySelector('app-plan-dates')!, 'Changed').click();
+    fixture.detectChanges();
+    const path = '/api/plans/pln_1/dates/2026-04-30/lines/BBB.XETRA';
+    const type = (id: string, value: string) => {
+      const input = el.querySelector<HTMLInputElement>(`[id="${id}"]`)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+    type('mark-shares-BBB.XETRA', '2');
+    type('mark-price-BBB.XETRA', '400');
+    fixture.detectChanges();
+    button(el.querySelector('.mark')!, 'Save').click();
+    (await nextRequest(http, path, 'POST')).flush(
+      {
+        status: 409,
+        title: 'Old shares or new shares?',
+        detail: 'split',
+        code: 'plan_split_question',
+        split: { ticker: 'BBB.XETRA', factor: 4, old_shares: 2, new_shares: 8 },
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle();
+    expect(el.textContent).toContain('Is that from before the split?');
+    const before = button(el, 'Yes, from before');
+    expect(before.textContent).toContain('store 8 at');
+    expect(before.textContent).toContain('100.00');
+    expect(button(el, 'No, after it').textContent).toContain('store 2 at');
+    before.click();
+    const req = await nextRequest(http, path, 'POST');
+    expect(req.request.body).toEqual({
+      mark: 'changed',
+      price: 400,
+      shares: 2,
+      fee: null,
+      counted: 'old',
+    });
+    req.flush(day().lines![1]);
+    (await nextRequest(http, '/api/plans/pln_1')).flush(plan());
+    (await nextRequest(http, '/api/plans/pln_1/dates')).flush([day()]);
+    await settle();
+  });
+
+  it('suggests a full rebalance past the band, with its cost, and never sells', async () => {
+    const el = await render(
+      plan({
+        drift: {
+          largest: 0.12,
+          band: 0.05,
+          suggest: true,
+          weights: [
+            { ticker: 'AAA.XETRA', target: 0.6, now: 0.72 },
+            { ticker: 'BBB.XETRA', target: 0.4, now: 0.28 },
+          ],
+        },
+      }),
+    );
+    expect(el.textContent).toContain('The mix has drifted');
+    button(el, 'See the trades').click();
+    const line = { price: 100, value: 300, quantity: 3, skipped: null, tax: null };
+    (await nextRequest(http, '/api/plans/pln_1/rebalance')).flush({
+      drift: { largest: 0.12, band: 0.05, suggest: true, weights: [] },
+      trades: {
+        portfolio_id: 'pf_1',
+        total_cost: 2.4,
+        max_drift_after: 0.004,
+        tax_total: null,
+        lines: [
+          { ...line, ticker: 'AAA.XETRA', side: 'sell' },
+          { ...line, ticker: 'BBB.XETRA', side: 'buy' },
+        ],
+      },
+      targets: {},
+      tax_known: false,
+    });
+    await settle();
+    const mix = el.querySelector('app-plan-mix')!.textContent!.replace(/\s+/g, ' ');
+    expect(mix).toContain('Sell 3');
+    expect(mix).toContain('2.40');
+    expect(mix).toContain('Not known for shares you bought yourself');
+    expect(mix).toContain('A plan never sells by itself.');
+    http.expectNone((r) => r.method === 'POST');
+  });
+
+  it('shows a drafted change against today and makes it only when asked (REQ-LEAD-EASE-3)', async () => {
+    const now = plan({ book: 'real' });
+    const el = await render({
+      ...now,
+      drafts: [
+        {
+          id: 'pld_1',
+          plan_id: 'pln_1',
+          action: 'change',
+          terms: { ...now.terms, amount: 900 },
+          status: 'open',
+          created_by: 'the assistant',
+          created_at: '2026-05-01T10:00:00Z',
+        },
+      ],
+    });
+    const draft = el.querySelector('app-plan-drafts')!;
+    expect(draft.textContent).toContain('Drafted by the assistant');
+    expect(draft.textContent).toContain('200.00');
+    expect(draft.textContent).toContain('900.00');
+    expect(draft.querySelector('app-mode-stamp')!.textContent).toContain('LIVE');
+    button(el, 'Make this change').click();
+    const req = await nextRequest(http, '/api/plans/pln_1/drafts/pld_1/apply', 'POST');
+    req.flush(plan({ terms: { ...now.terms, amount: 900 }, drafts: [] }));
+    (await nextRequest(http, '/api/plans/pln_1/dates')).flush([]);
+    await settle();
+    expect(el.querySelector('app-plan-drafts')).toBeNull();
+  });
+
+  it('names what is missing before it may buy at the broker (REQ-LEAD-PLAN-3)', async () => {
+    const paper = { ...plan().terms, acts: 'auto' as const };
+    const broker = {
+      paper_days: 4,
+      paper_days_needed: 20,
+      missing: ['4 of 20 paper days done', 'link the account'],
+      live: false,
+    };
+    const el = await render(plan({ terms: paper, book: 'paper', money: 'paper', broker }));
+    expect(el.textContent).toContain('Paper days: 4 of 20');
+    expect(el.textContent).toContain('link the account');
+    button(el, 'Change how it works').click();
+    fixture.detectChanges();
+    expect(el.querySelector('app-plan-change')!.textContent).not.toContain('At my broker');
+  });
+
+  it('changes how it acts with a preview first', async () => {
+    const el = await render();
+    button(el, 'Change how it works').click();
+    fixture.detectChanges();
+    el.querySelector<HTMLInputElement>('input[name="plan-change-acts"][value="ask"]')!.click();
+    fixture.detectChanges();
+    await tick(PREVIEW_DEBOUNCE_MS + 20);
+    const ask = await nextRequest(http, '/api/plans/preview', 'POST');
+    expect(ask.request.body).toMatchObject({ plan_id: 'pln_1', acts: 'ask' });
+    ask.flush({ next: null, saving: [], limits: [], buyable: null, problems: ['not here'] });
+    await settle();
+    expect(el.textContent).toContain('Not possible yet: not here');
+    button(el, 'Save the change').click();
+    const req = await nextRequest(http, '/api/plans/pln_1', 'PUT');
+    expect(req.request.body).toEqual({ ...plan().terms, acts: 'ask' });
+    req.flush(
+      { status: 409, title: 'Conflict', detail: 'use a portfolio of its own' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle();
+    expect(el.querySelector('#plan-change-error')!.textContent).toContain(
+      'use a portfolio of its own',
+    );
+  });
+
+  it('replays the plan beside the same money in cash', async () => {
+    const el = await render();
+    button(el, 'Replay the past').click();
+    const out = { deposited: 2400, return_is_yearly: true, worst_fall: -0.12 };
+    (await nextRequest(http, '/api/plans/pln_1/replay')).flush({
+      start: '2025-01-31',
+      end: '2026-01-31',
+      dates: 12,
+      invested: 2380,
+      fees: 12,
+      carried: 20,
+      plan: { ...out, name: 'plan', value: 2600, money_return: 0.081 },
+      cash: { ...out, name: 'cash', value: 2400, money_return: 0, worst_fall: 0 },
+      benchmark: null,
+      curve: [],
+      notes: [
+        'Past prices, with splits and dividends counted in. The past does not say what comes next.',
+      ],
+    });
+    await settle();
+    const rows = [...el.querySelectorAll('app-plan-replay tbody tr')].map((r) =>
+      r.textContent!.replace(/\s+/g, ' '),
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('This plan');
+    expect(rows[0]).toContain('8.1%');
+    expect(rows[1]).toContain('Kept in cash');
   });
 
   it('reads in Greek', async () => {
