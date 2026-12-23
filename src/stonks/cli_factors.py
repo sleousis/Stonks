@@ -257,11 +257,18 @@ def ranktest(
         False, "--no-record", help="do not count the test in the trial ledger"
     ),
     json_path: str | None = typer.Option(None, "--json", help="write the result as JSON"),
+    compare_universe: str | None = typer.Option(
+        None,
+        "--compare-universe",
+        help="run the same test on this stored universe too and show both side by side",
+    ),
 ) -> None:
     """A rank test: the names in buckets by the factor on each decision
     bar, each bucket a book with the backtest's costs. Yearly return,
     excess over the equal-weight universe and the benchmark, names and
-    turnover, for the whole window and each half."""
+    turnover, for the whole window and each half. Windows stop the day
+    before the lab's lockbox, and the result counts this factor's rank
+    tests so far."""
     from stonks.app.factors import RankTestRequest
 
     if buckets not in (5, 10, 20):
@@ -280,12 +287,74 @@ def ranktest(
             record=not no_record,
             **_universe(tickers, universe_id),
         )
+        if compare_universe is not None:
+            return _service().rank_test_pair(request, compare_universe)
         return _service().rank_test(request)
 
-    result = call(run)
+    out = call(run)
+    if compare_universe is not None:
+        first, second = out
+        if json_path is not None:
+            payload = {"first": first.to_dict(), "second": second.to_dict()}
+            Path(json_path).write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        _print_side_by_side(factor, first, second)
+        return
     if json_path is not None:
-        Path(json_path).write_text(json.dumps(result.to_dict(), indent=2), encoding="utf-8")
-    _print_rank_test(factor, result)
+        Path(json_path).write_text(json.dumps(out.to_dict(), indent=2), encoding="utf-8")
+    _print_rank_test(factor, out)
+
+
+def _universe_label(result: Any, fallback: str) -> str:
+    return result.universe_id or fallback
+
+
+def _print_side_by_side(factor: str, a: Any, b: Any) -> None:
+    from stonks.lab.rank_test import side_by_side
+
+    left, right = _universe_label(a, "tickers"), _universe_label(b, "second")
+    for r in (a, b):
+        if r.status != "ok":
+            console.print(f"{_universe_label(r, 'tickers')}: {r.status}: {r.note}")
+    if a.status != "ok" or b.status != "ok":
+        return
+    rows = side_by_side(a, b)
+    console.print(f"A is {left}, B is {right}: the same factor, window, buckets and costs")
+    for period in ("whole", "first_half", "second_half"):
+        table = Table(
+            title=f"{factor}: {a.window[0]} to {a.window[1]} ({period.replace('_', ' ')})"
+        )
+        for col in (
+            "bucket",
+            "yearly A",
+            "yearly B",
+            "vs universe A",
+            "vs universe B",
+            "names A",
+            "names B",
+        ):
+            table.add_column(col)
+        for row in (r for r in rows if r.period == period):
+            table.add_row(
+                row.bucket,
+                _fmt(_finite(row.yearly_a), "{:+.2%}"),
+                _fmt(_finite(row.yearly_b), "{:+.2%}"),
+                _fmt(_finite(row.excess_universe_a), "{:+.2%}"),
+                _fmt(_finite(row.excess_universe_b), "{:+.2%}"),
+                _fmt(_finite(row.names_a), "{:.1f}"),
+                _fmt(_finite(row.names_b), "{:.1f}"),
+            )
+        console.print(table)
+    for r in (a, b):
+        console.print(
+            f"{_universe_label(r, 'tickers')}: top less bottom "
+            f"{_fmt(_finite(r.spread.get('whole')), '{:+.2%}')} a year, "
+            f"{_trials_text(r)}"
+        )
+
+
+def _trials_text(result: Any) -> str:
+    n = result.trials
+    return f"rank tests of this factor so far: {'unknown' if n is None else n}"
 
 
 @app.command("ranktest-verify")
@@ -333,6 +402,8 @@ def _print_rank_test(factor: str, result: Any) -> None:
     if result.status != "ok":
         console.print(f"{head}\n{result.status}: {result.note}")
         return
+    if result.note:
+        console.print(result.note)
     for i, period in enumerate(("whole", "first_half", "second_half")):
         table = Table(title=f"{head} ({period.replace('_', ' ')})")
         for col in ("bucket", "yearly", "vs universe", "vs benchmark", "names", "turnover", "cost"):
@@ -353,7 +424,8 @@ def _print_rank_test(factor: str, result: Any) -> None:
             )
         console.print(table)
         console.print(
-            f"top less bottom {_fmt(_finite(result.spread.get(period)), '{:+.2%}')} a year, "
+            f"top less bottom {_fmt(_finite(result.spread.get(period)), '{:+.2%}')} a year "
+            f"({_trials_text(result)}), "
             f"benchmark {result.benchmark or 'none'} "
             f"{_fmt(_finite(result.benchmark_return.get(period)), '{:+.2%}')} a year"
         )

@@ -188,3 +188,68 @@ def test_rank_test_requests_are_checked():
     with pytest.raises(ValueError):
         RankTestRequest(factor="ROC5", universe=["A"], start=date(2026, 1, 1),
                         end=date(2026, 2, 1), n_buckets=7)  # fmt: skip
+
+
+def test_rank_tests_show_how_many_were_tried_beside_the_return(service):
+    """REQ-LEAD-RANK-8: every rank test of a factor is one more trial, and
+    the result carries the count."""
+    request = RankTestRequest(
+        factor="ROC5", universe_id="fac", start=date(2025, 9, 1), end=date(2026, 3, 31),
+        n_buckets=5, every_bars=10,
+    )  # fmt: skip
+    first = service.rank_test(request)
+    assert first.trials == 1
+    again = service.rank_test(request.model_copy(update={"n_buckets": 10}))
+    assert again.trials == 2
+    other = service.rank_test(request.model_copy(update={"factor": "ROC20"}))
+    assert other.trials == 1
+    dry = service.rank_test(request.model_copy(update={"record": False}))
+    assert dry.trials == 2
+    assert first.to_dict()["trials"] == 1
+
+
+@pytest.mark.lockbox
+def test_rank_tests_stop_the_day_before_the_lockbox(service, monkeypatch):
+    """REQ-LEAD-RANK-8: a window that reaches into the lockbox is cut to end
+    the day before it, and one that starts inside it is refused."""
+    monkeypatch.setattr("stonks.app.lab_lockbox.LabLockbox.start", lambda self: date(2026, 2, 2))
+    request = RankTestRequest(
+        factor="ROC5", universe_id="fac", start=date(2025, 9, 1), end=date(2026, 3, 31),
+        n_buckets=5, every_bars=10,
+    )  # fmt: skip
+    result = service.rank_test(request)
+    assert result.window[1] <= "2026-02-01"
+    assert result.lockbox_start == "2026-02-02"
+    assert "lockbox" in result.note
+    with pytest.raises(ValidationError, match="lockbox"):
+        service.rank_test(request.model_copy(update={"start": date(2026, 2, 10)}))
+
+
+def test_a_rank_test_runs_unchanged_on_a_second_universe(service):
+    """REQ-LEAD-RANK-9: the same test on two stored universes, side by side."""
+    from stonks.lab.rank_test import side_by_side
+
+    with DuckDBLake(service._ctx.settings.lake.path) as lake:
+        lake.upsert_universe_membership(
+            pd.DataFrame(
+                [
+                    {"universe_id": "half", "ticker": t, "start_date": date(2025, 1, 1),
+                     "end_date": None}
+                    for t in TICKERS[:6]
+                ]
+            )
+        )  # fmt: skip
+    request = RankTestRequest(
+        factor="ROC5", universe_id="fac", start=date(2025, 9, 1), end=date(2026, 3, 31),
+        n_buckets=5, every_bars=10,
+    )  # fmt: skip
+    a, b = service.rank_test_pair(request, "half")
+    assert (a.universe_id, b.universe_id) == ("fac", "half")
+    assert a.status == b.status == "ok"
+    assert a.window == b.window and a.n_buckets == b.n_buckets
+    assert a.spread != b.spread
+    rows = side_by_side(a, b)
+    assert len(rows) == 3 * 6
+    assert len(_rank_runs(service)) == 2
+    with pytest.raises(ValidationError):
+        service.rank_test_pair(request, "fac")

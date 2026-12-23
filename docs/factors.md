@@ -164,7 +164,16 @@ Each bucket is simulated by `lab/vectorized.py` with the backtest's own cost mod
 
 The result also names the money at which the top bucket's costs double (`capacity`). `lab/capacity.py` runs the same book with the same cost model and more money, multiplying by 4 until the yearly cost is twice what it paid at the tested amount (`--cash`), then narrowing the gap to within 25%. With no market impact in the cost model the costs never double, and the result says so.
 
-Each test is one trial in the `factor_bench` family (P2), scored by the top bucket's yearly return less the bottom bucket's. `--no-record` skips the ledger for a dry look. `uv run python -m tools.rank_test_bench` times the bucket books on synthetic prices.
+Each test is one trial in the `factor_bench` family (P2), scored by the top bucket's yearly return less the bottom bucket's. `--no-record` skips the ledger for a dry look. The result shows how many rank tests of the factor the ledger holds next to the return, so a good figure after many tries reads as what it is (REQ-LEAD-RANK-8). A window that reaches into the lab's lockbox (REQ-LAB-DATA-12) stops the day before it starts, and the result says so. A window that starts inside it is refused.
+
+`--compare-universe ID` runs the same test, unchanged, on a second stored universe and prints both side by side, bucket by bucket (REQ-LEAD-RANK-9). Each run is a trial of its own.
+
+```bash
+uv run stonks factors ranktest mom_12_1 --universe-id sp500 --compare-universe stoxx600 \
+  --start 2015-01-01 --end 2025-01-01 --buckets 10
+```
+
+`uv run python -m tools.rank_test_bench` times the bucket books on synthetic prices.
 
 ### Run a stored rank test again
 
