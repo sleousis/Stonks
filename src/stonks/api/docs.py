@@ -42,6 +42,37 @@ session cookie (plus `X-CSRF-Token` on writes) or `Authorization: Bearer stk_...
 The Auth column names the permission a route checks (see `docs/security.md`).
 "sign-in" means any signed-in user."""
 
+_CONVENTIONS_NOTE = """\
+## Conventions
+
+Every route follows these rules. `tests/unit/test_api_conventions.py` and
+`tests/unit/test_api_etag.py` check them.
+
+- **List filters** (REQ-API-LIST-4). A filter is named after the field it
+  matches (`ticker`, `status`, `strategy_id`). `since` and `until` pick records
+  by when they happened, `start` and `end` the range of days a series covers
+  (bars, charts, calendar days). All four are dates or times, and `start`
+  comes with `end`. `sort` names a field from a fixed list and `dir` is `asc`
+  or `desc`. `limit` (at least 1) and `offset` page through a list, and the
+  answer gives `items`, `limit`, `offset` and `total`. Lists that grow
+  while you read (orders, fills, audit log, jobs, lab runs) also give
+  `next_cursor`: send it back as `cursor`.
+- **Jobs** (REQ-API-JOBS-2). A route that starts background work answers
+  `202 Accepted` with the job and a `Location` header to follow it
+  (`/api/jobs/{id}`).
+- **Unchanged reads** (REQ-API-MOB-3). A JSON read answers with an `ETag` and
+  `Cache-Control: private, no-cache`. Send the tag back in `If-None-Match`
+  and an unchanged answer is `304 Not Modified` with no body.
+- **Safe changes to shared records** (REQ-API-WRITE-3). The read of a
+  universe, watchlist, playbook, system setting or tax settings gives its
+  `ETag`. Send it in `If-Match` with the change: when someone changed the
+  record in between, the answer is `412` `precondition_failed` and nothing
+  is written. Without `If-Match` the change goes through.
+- **Open enums** (REQ-API-CONTRACT-9). A response enum (a job state, order
+  status or mode) can gain a value in any release. Show a value you do not
+  know as plain text. New values are listed under "New API values" in
+  `CHANGELOG.md`."""
+
 
 def _slug(name: str) -> str:
     """GitHub heading anchor."""
@@ -187,6 +218,8 @@ def render_rest_markdown(spec: dict[str, Any]) -> str:
         _AUTH_NOTE,
         "",
         "Tags: " + " · ".join(f"[{tag}](#{_slug(tag)}-endpoints)" for tag in ops),
+        "",
+        _CONVENTIONS_NOTE,
         "",
     ]
     for tag, rows in ops.items():

@@ -6,6 +6,7 @@ from fastapi import APIRouter
 
 from stonks.api.deps import PortfolioIdDep, ServicesDep
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.operations import PnlSeries
 
@@ -22,3 +23,7 @@ def get_pnl(
     Returns and drawdown are measured from inception even when ``since``
     trims it."""
     return services.operations.pnl(since=since, portfolio_id=portfolio_id)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "Less waiting on a slow connection"
+el = "Λιγότερη αναμονή σε αργή σύνδεση"
+
+[body]
+en = "When you reload a page and nothing on it has changed, Stonks no longer sends it all again. On a phone with weak signal, pages come back sooner."
+el = "Όταν ανανεώνετε μια σελίδα και τίποτα δεν έχει αλλάξει, το Stonks δεν τη στέλνει ξανά ολόκληρη. Σε κινητό με αδύναμο σήμα, οι σελίδες επιστρέφουν πιο γρήγορα."

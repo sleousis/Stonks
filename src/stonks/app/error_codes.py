@@ -70,6 +70,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Reload to see its current state, then try again."),
     _E("draft_moved", 409, "The draft was changed somewhere else since you opened it.",
        "Open the newer one, or keep yours as a copy."),
+    _E("precondition_failed", 412, "The item changed since you read it.",
+       "Read it again, then send your change based on the newer version."),
     _E("needs_job", 409, "This takes longer than a request may.",
        "Start it as a background job. The detail names the route."),
     _E("too_large", 413, "The request body or file is over the size limit.",

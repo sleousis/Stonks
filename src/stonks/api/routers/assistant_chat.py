@@ -21,6 +21,7 @@ from fastapi.responses import StreamingResponse
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.assistant_views import (
     ActiveVersionSet,
@@ -1176,3 +1177,7 @@ async def purge_chats(services: ServicesDep) -> PurgeResult:
 
     purged = await to_thread.run_sync(services.assistant_chat.purge)
     return PurgeResult(purged=purged)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

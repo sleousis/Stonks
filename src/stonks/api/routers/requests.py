@@ -19,6 +19,7 @@ from pydantic import BaseModel
 
 from stonks.api.deps import PrincipalDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.idempotency import MAX_KEY_LENGTH, IdempotencyStore, Stored
 from stonks.auth import Permission
@@ -77,3 +78,7 @@ async def request_outcome(key: str, request: Request, principal: PrincipalDep) -
     if found == "running":
         return RequestOutcome(state="running")
     return RequestOutcome(state="done", status=found.status, body=_json_body(found))
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router, "token"),)

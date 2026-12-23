@@ -47024,7 +47024,7 @@ export type StartBackfillResponses = {
     /**
      * Successful Response
      */
-    200: BackfillStatusView;
+    202: BackfillStatusView;
 };
 
 export type StartBackfillResponse = StartBackfillResponses[keyof StartBackfillResponses];
@@ -48723,6 +48723,52 @@ export type CreatePlaybookResponses = {
 };
 
 export type CreatePlaybookResponse = CreatePlaybookResponses[keyof CreatePlaybookResponses];
+
+export type GetPlaybookData = {
+    body?: never;
+    path: {
+        /**
+         * Playbook Id
+         */
+        playbook_id: string;
+    };
+    query?: never;
+    url: '/api/journal/playbooks/{playbook_id}';
+};
+
+export type GetPlaybookErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetPlaybookError = GetPlaybookErrors[keyof GetPlaybookErrors];
+
+export type GetPlaybookResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlaybookView;
+};
+
+export type GetPlaybookResponse = GetPlaybookResponses[keyof GetPlaybookResponses];
 
 export type UpdatePlaybookData = {
     body: PlaybookUpdate;

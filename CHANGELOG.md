@@ -40,6 +40,25 @@ Going back to 1.0.0 after this upgrade means restoring the backup taken before i
 - `InsightsTotalsView` and `PortfolioTotalsView` give `cash` and `total_value` apart for paper and real money, never added together.
 - `DELETE /api/universes/{universe_id}` answers 204 with no body, not 200 with the deleted definition. A second delete answers 404. The new `DELETE /api/portfolios/{portfolio_id}` closes a portfolio: it is archived, its history stays, and a second delete answers 204 again.
 
+### New API values
+
+Response fields that gained a value since 1.0.0. Clients show a value they do not know as plain text (REQ-API-CONTRACT-9), and `uv run python -m tools.openapi_diff` fails while a new value is missing here.
+
+- Job `status`: `interrupted`.
+- Live stages (`stage`, `next_stage`, `from_stage`, `to_stage`, `target`, `live_stage`): `gateway_readonly`.
+- Halt `kind`: `day_loss`.
+- Order drafts `status`: `needs_recheck`, `voided`, `withdrawn`.
+- Manual order `order_type`: `stop`, `stop_limit`.
+- Strategy sweep `verdict`: `cancelled`. Leaderboard `sort`: `verdict`.
+- Token `ApiScope`: `deploy_agent`, `paper`, `status_probe`.
+- Second factor `method`: `passkey`.
+- Chat message `role`: `system`.
+- Notification preference `category`: `briefing`, `deploy`, `fill`.
+- Cash flow `source`: `plan`.
+- Tax and account `jurisdiction`: `cy`.
+- Scheduled job `off_reason`: `offsite_off`.
+- System setting `group`: `accounts`, `assistant`, `intraday`, `studio`.
+
 ### Operations
 
 - The backfill pauses itself when the lake's disk falls below the floor of the `disk_space` check, and only an admin resumes it. A running backfill that stores nothing fails the new `backfill_stalled` check. See `docs/backfill.md`.

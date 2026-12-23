@@ -524,6 +524,13 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
     refusal: false,
     generic: false,
   },
+  precondition_failed: {
+    status: 412,
+    meaning: 'The item changed since you read it.',
+    action: 'Read it again, then send your change based on the newer version.',
+    refusal: false,
+    generic: false,
+  },
   price_moved: {
     status: 409,
     meaning: 'The price moved too far since the draft was made.',

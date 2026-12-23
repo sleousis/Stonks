@@ -12,6 +12,7 @@ from fastapi import APIRouter, Query, Request
 
 from stonks.api.deps import PortfolioIdDep, PrincipalDep, ServicesDep, client_ip, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.period_query import BenchmarkQuery, PeriodQuery
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.insights import (
@@ -115,3 +116,7 @@ def get_totals(
     """Admins: asset-class allocation and exposure summed over every active
     portfolio. No tickers and no per-person numbers."""
     return services.insights.totals(principal, ip=client_ip(request))
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

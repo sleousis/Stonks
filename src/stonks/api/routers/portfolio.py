@@ -15,6 +15,7 @@ from stonks.api.deps import (
     needs,
 )
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page
 from stonks.app.portfolio import (
@@ -70,3 +71,7 @@ def get_totals(
     """Admins: cash and value summed across every active portfolio. No
     tickers and no per-person numbers."""
     return services.portfolio.totals(principal, ip=client_ip(request))
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

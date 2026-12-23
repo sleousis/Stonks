@@ -7,6 +7,7 @@ from fastapi import APIRouter, Response
 
 from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job
@@ -42,3 +43,7 @@ def get_signal_ic_result(
 ) -> SignalICView:
     """The result of a succeeded signal IC job (409 until it has succeeded)."""
     return services.jobs.typed_result(job_id, SIGNAL_IC_JOB, SignalICView, principal)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

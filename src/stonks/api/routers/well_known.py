@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import PlainTextResponse, RedirectResponse
 
 from stonks.api.deps import get_signup, needs
+from stonks.api.mounts import Mount
 from stonks.auth import Permission
 
 PROJECT = "https://github.com/sleousis/Stonks"
@@ -57,3 +58,7 @@ def get_security_txt(signup: Annotated[Any, Depends(get_signup)]) -> PlainTextRe
 def legacy_security_txt() -> RedirectResponse:
     """RFC 9116 section 3: the old place points at the well-known one."""
     return RedirectResponse(PATH, status_code=308)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router, "public"),)

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from stonks.api.deps import PrincipalDep, ServicesDep, client_ip, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.controls_review import ControlsReviewService, ControlsReviewView, SignOffRequest
 from stonks.auth import Permission
@@ -59,3 +60,7 @@ def sign_off_controls_review(
     """Record that you reviewed the quarter's controls (audited). The
     checklist as it reads now is kept with the sign-off."""
     return reviews.sign_off(principal, body, ip=client_ip(request))
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

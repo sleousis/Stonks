@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Request
 
 from stonks.api.deps import PrincipalDep, ServicesDep, client_ip, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.key_locations import (
     ConfirmKeyLocationsRequest,
@@ -59,3 +60,7 @@ def confirm_key_locations(
     """Record where each key is kept, as a place in words, and that it is
     true today (audited). Text that looks like a key is refused."""
     return service.confirm(principal, body, ip=client_ip(request))
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

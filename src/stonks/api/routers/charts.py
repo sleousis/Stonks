@@ -11,6 +11,7 @@ from fastapi import APIRouter, Path, Query, Response
 
 from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.charts import (
@@ -161,3 +162,7 @@ def get_chart(
         limit=limit,
         strategy_id=strategy_id,
     )
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

@@ -6,6 +6,7 @@ from fastapi import APIRouter
 
 from stonks.api.deps import OptionalPrincipalDep, ServicesDep
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.golive import GoLiveReport, golive_service
 
@@ -29,3 +30,7 @@ def get_golive(
     stays a human action. An active strategy's P&L figures come from the
     default book: only its owner and admins see them."""
     return golive_service(services).check(strategy_id, since=since, principal=principal)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

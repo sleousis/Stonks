@@ -13,6 +13,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from stonks.api.deps import ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import AGE_HEADER
 from stonks.app.console_events import read_versions
@@ -82,3 +83,7 @@ async def stream_first_screen(
                 data=FirstScreenEvent(path=answer.path, body=body), event=answer.kind
             )
     yield ServerSentEvent(data=FirstScreenEvent(), event="end")
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

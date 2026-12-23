@@ -15,6 +15,7 @@ from fastapi import APIRouter, Query
 
 from stonks.api.deps import ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.errors import AppError, ValidationError
 from stonks.auth import Permission
@@ -97,3 +98,7 @@ def get_platform_logs(
         raise ValidationError(str(exc)) from None
     except (MonitorUnreachable, MonitorRefused):
         raise MonitorUnavailable(_AWAY) from None
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

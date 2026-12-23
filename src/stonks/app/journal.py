@@ -1138,6 +1138,15 @@ class JournalService:
                 raise ValidationError(str(exc)) from None
         return PlaybookView.of(made)
 
+    def playbook(self, who: Who, playbook_id: str) -> PlaybookView:
+        """One of your playbooks (404 for another person's)."""
+        scope = _scope(who)
+        with self._context.state() as state:
+            playbook = get_playbook(state, playbook_id)
+        if playbook is None or playbook.owner_id != _owner(scope):
+            raise NotFoundError(f"playbook {playbook_id!r} not found")
+        return PlaybookView.of(playbook)
+
     def update_playbook(self, who: Who, playbook_id: str, request: PlaybookUpdate) -> PlaybookView:
         scope = _scope(who)
         _check_write(who)

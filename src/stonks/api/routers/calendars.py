@@ -16,6 +16,7 @@ from pydantic import ValidationError as PydanticValidationError
 
 from stonks.api.deps import OptionalPrincipalDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.calendar_feeds import FEED_PATH, CalendarFeedCreated, CalendarFeedView
@@ -337,3 +338,11 @@ def disconnect_calendar_push(services: ServicesDep, principal: PrincipalDep) -> 
     """Revoke the provider's grant and forget it."""
     services.calendar_push.disconnect(principal)
     return Response(status_code=204)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (
+    Mount(router),
+    # the iCalendar feed: its path token is the only credential (REQ-UNIV-CAL-17)
+    Mount(feed_router, "public"),
+)

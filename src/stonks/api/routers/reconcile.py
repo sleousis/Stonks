@@ -9,6 +9,7 @@ from fastapi import APIRouter, Path, Query
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.reconcile import ReconcileReportView, ReconcileService
@@ -63,3 +64,7 @@ def get_reconcile_report(
     """One check: every unexplained item, what it explained itself, and the
     owner's own positions and orders it kept apart."""
     return _service(services).report(principal, report_id)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

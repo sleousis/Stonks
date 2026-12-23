@@ -15,6 +15,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.console_events import ConsoleEvent, ConsoleTopic, changed_topics, read_versions
 from stonks.auth import Permission
@@ -96,3 +97,7 @@ async def stream_console_events(
             seq += 1
             yield ServerSentEvent(data=ConsoleEvent(server_time=_now()), event="beat", id=str(seq))
             quiet_since = time.monotonic()
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

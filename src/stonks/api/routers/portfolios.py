@@ -12,6 +12,7 @@ from fastapi import APIRouter, Path, Query, Response
 
 from stonks.api.deps import PageDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.follow_notes import FollowNotes, follow_notes
 from stonks.app.pagination import Page, page_of
@@ -269,3 +270,10 @@ def update_subscription(
     ``step_up_required``) and a passing checklist, including 20 paper
     trading days (409 ``auto_blocked`` with ``blockers``)."""
     return services.subscriptions.update(principal, subscription_id, body)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (
+    Mount(router),
+    Mount(subscriptions_router),
+)

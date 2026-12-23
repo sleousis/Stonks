@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from stonks.accounts import Role
 from stonks.api.deps import OptionalPrincipalDep, ScopeDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES, problem
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.schedule import (
     RECENT_RUNS_MAX,
@@ -134,3 +135,12 @@ def ready(request: Request, services: ServicesDep) -> ProbeView | JSONResponse:
 @metrics_router.get("/metrics", include_in_schema=False)
 def metrics(services: ServicesDep) -> Response:
     return PlainTextResponse(services.schedule.metrics(), media_type=CONTENT_TYPE)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (
+    Mount(router),
+    Mount(probes_router, "public"),
+    Mount(public_router, "public"),
+    Mount(metrics_router, "metrics"),
+)

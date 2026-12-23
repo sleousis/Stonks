@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query
 
 from stonks.api.deps import PageDep, ServicesDep
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page
 from stonks.app.statements import StatementFlagView, StatementService
@@ -38,3 +39,7 @@ def list_statement_flags(
     """Statement periods the audit flagged, by ticker, period and check.
     Lab preflight warns about ``error`` flags in a run's universe."""
     return statements.flags(ticker=ticker, severity=severity, limit=page.limit, offset=page.offset)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

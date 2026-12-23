@@ -7,6 +7,7 @@ from fastapi import APIRouter
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.starter import StarterInstallView, StarterService, StarterView
 from stonks.auth import Permission
@@ -37,3 +38,7 @@ def install_starter_set(services: ServicesDep, principal: PrincipalDep) -> Start
     through the go-live check like any strategy). An admin's install also
     sets the trading universe when none is configured. Safe to call again."""
     return StarterService(services.context).install(principal)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

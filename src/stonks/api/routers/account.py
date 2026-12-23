@@ -25,6 +25,7 @@ from stonks.api.deps import (
     needs,
 )
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.pagination import Page, page_of
 from stonks.app.serialize import UtcText
@@ -218,3 +219,7 @@ def delete_my_account(
     out = Response(status_code=204)
     clear_session_cookies(out, secure=auth.settings.cookie_secure)
     return out
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router, "token"),)

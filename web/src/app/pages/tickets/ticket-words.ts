@@ -5,6 +5,7 @@ import { haltHolding, haltKindText, haltSourceText } from '../../core/halts/halt
 import { msg, t } from '../../core/i18n/translate';
 import { type RuleNumbers, ruleNumbersText } from '../../shared/rule-numbers';
 import type { PillForm, PillTone } from '../../shared/ui/status-pill';
+import { plainValue } from '../../core/http/open-enum';
 
 /** A ticket's status in trader words, with the pill it shows as. */
 export interface TicketStatusLook {
@@ -33,7 +34,7 @@ export function ticketStatusLook(status: string, held = false): TicketStatusLook
   const look = held && status === 'approved' ? HELD : LOOKS[status as TicketStatus];
   return look
     ? { ...look, label: t(look.label) }
-    : { label: status, tone: 'neutral', form: 'lamp' };
+    : { label: plainValue(status), tone: 'neutral', form: 'lamp' };
 }
 
 /** Why a ticket waits for a person, in one plain sentence. */

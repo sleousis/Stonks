@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from stonks.api.deps import ServicesDep
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.catalog import IntervalInfo, StrategyClassInfo
 
@@ -30,3 +31,7 @@ def list_intervals(services: ServicesDep) -> list[IntervalInfo]:
 @router.get("/asset-classes", response_model=list[str], operation_id="listAssetClasses")
 def list_asset_classes(services: ServicesDep) -> list[str]:
     return services.catalog.asset_classes()
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

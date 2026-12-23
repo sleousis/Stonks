@@ -7,6 +7,7 @@ from fastapi import APIRouter, Response
 
 from stonks.api.deps import PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.telegram import TelegramLinkCodeView, TelegramLinkView
 from stonks.auth import Permission
@@ -50,3 +51,7 @@ def delete_link(services: ServicesDep, principal: PrincipalDep) -> Response:
     """Unlink your chat. Nothing more is sent there. Idempotent."""
     services.telegram.unlink(principal)
     return Response(status_code=204)
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (Mount(router),)

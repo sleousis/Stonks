@@ -3598,7 +3598,8 @@ export const retryBackfill = <ThrowOnError extends boolean = false>(options: Opt
  *
  * Start the full backfill inside the app (needs ``[ingest.backfill]
  * run_in_app``). It resumes where the last run stopped. Audited with the
- * ``reason``. 409 while the lake's disk is too full.
+ * ``reason``. 409 while the lake's disk is too full. 202: it runs in the
+ * background, and ``Location`` names its status (REQ-API-JOBS-2).
  */
 export const startBackfill = <ThrowOnError extends boolean = false>(options: Options<StartBackfillData, ThrowOnError>): RequestResult<StartBackfillResponses, StartBackfillErrors, ThrowOnError> => (options.client ?? client).post<StartBackfillResponses, StartBackfillErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -4018,9 +4019,22 @@ export const createPlaybook = <ThrowOnError extends boolean = false>(options: Op
 });
 
 /**
+ * Get Playbook
+ *
+ * One of your playbooks, with its ``ETag`` for ``If-Match`` on a
+ * change (REQ-API-WRITE-3).
+ */
+export const getPlaybook = <ThrowOnError extends boolean = false>(options: Options<GetPlaybookData, ThrowOnError>): RequestResult<GetPlaybookResponses, GetPlaybookErrors, ThrowOnError> => (options.client ?? client).get<GetPlaybookResponses, GetPlaybookErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/journal/playbooks/{playbook_id}',
+    ...options
+});
+
+/**
  * Update Playbook
  *
- * Rename a playbook, change its rules, or archive it.
+ * Rename a playbook, change its rules, or archive it. 412 when
+ * ``If-Match`` names an older version.
  */
 export const updatePlaybook = <ThrowOnError extends boolean = false>(options: Options<UpdatePlaybookData, ThrowOnError>): RequestResult<UpdatePlaybookResponses, UpdatePlaybookErrors, ThrowOnError> => (options.client ?? client).patch<UpdatePlaybookResponses, UpdatePlaybookErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -6771,7 +6785,8 @@ export const listSystemSettings = <ThrowOnError extends boolean = false>(options
 /**
  * Get System Setting
  *
- * One editable setting (404 for a key that is not editable).
+ * One editable setting (404 for a key that is not editable), with its
+ * ``ETag`` for ``If-Match`` on a change (REQ-API-WRITE-3).
  */
 export const getSystemSetting = <ThrowOnError extends boolean = false>(options: Options<GetSystemSettingData, ThrowOnError>): RequestResult<GetSystemSettingResponses, GetSystemSettingErrors, ThrowOnError> => (options.client ?? client).get<GetSystemSettingResponses, GetSystemSettingErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -6784,7 +6799,8 @@ export const getSystemSetting = <ThrowOnError extends boolean = false>(options: 
  *
  * Change one setting. The value is validated like the TOML config (422
  * when it would not load), stored with an audit row, and used from the
- * next run on (``applies``). Needs a fresh second factor.
+ * next run on (``applies``). Needs a fresh second factor. 412 when
+ * ``If-Match`` names an older version.
  */
 export const changeSystemSetting = <ThrowOnError extends boolean = false>(options: Options<ChangeSystemSettingData, ThrowOnError>): RequestResult<ChangeSystemSettingResponses, ChangeSystemSettingErrors, ThrowOnError> => (options.client ?? client).put<ChangeSystemSettingResponses, ChangeSystemSettingErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -8036,7 +8052,8 @@ export const previewTradeTax = <ThrowOnError extends boolean = false>(options: O
  * Get Tax Settings
  *
  * Base currency, jurisdiction, lot method and wash sale switch of one
- * of your portfolios (defaults when never set).
+ * of your portfolios (defaults when never set), with their ``ETag`` for
+ * ``If-Match`` on a change (REQ-API-WRITE-3).
  */
 export const getTaxSettings = <ThrowOnError extends boolean = false>(options?: Options<GetTaxSettingsData, ThrowOnError>): RequestResult<GetTaxSettingsResponses, GetTaxSettingsErrors, ThrowOnError> => (options?.client ?? client).get<GetTaxSettingsResponses, GetTaxSettingsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -8047,7 +8064,8 @@ export const getTaxSettings = <ThrowOnError extends boolean = false>(options?: O
 /**
  * Update Tax Settings
  *
- * Change the fields you send. Audited.
+ * Change the fields you send. Audited. 412 when ``If-Match`` names an
+ * older version.
  */
 export const updateTaxSettings = <ThrowOnError extends boolean = false>(options: Options<UpdateTaxSettingsData, ThrowOnError>): RequestResult<UpdateTaxSettingsResponses, UpdateTaxSettingsErrors, ThrowOnError> => (options.client ?? client).put<UpdateTaxSettingsResponses, UpdateTaxSettingsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -8413,6 +8431,8 @@ export const deleteUniverse = <ThrowOnError extends boolean = false>(options: Op
 
 /**
  * Get Universe
+ *
+ * One universe, with its ``ETag`` for ``If-Match`` on a change (REQ-API-WRITE-3).
  */
 export const getUniverse = <ThrowOnError extends boolean = false>(options: Options<GetUniverseData, ThrowOnError>): RequestResult<GetUniverseResponses, GetUniverseErrors, ThrowOnError> => (options.client ?? client).get<GetUniverseResponses, GetUniverseErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -8425,7 +8445,8 @@ export const getUniverse = <ThrowOnError extends boolean = false>(options: Optio
  *
  * Replace the definition. The members stay as they are until the next
  * refresh. Only its owner or an admin. The trading universe
- * (``[production].universe``) needs ``universe.admin`` and a reason.
+ * (``[production].universe``) needs ``universe.admin`` and a reason. 412
+ * when ``If-Match`` names an older version.
  */
 export const updateUniverse = <ThrowOnError extends boolean = false>(options: Options<UpdateUniverseData, ThrowOnError>): RequestResult<UpdateUniverseResponses, UpdateUniverseErrors, ThrowOnError> => (options.client ?? client).put<UpdateUniverseResponses, UpdateUniverseErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -8491,7 +8512,8 @@ export const refreshUniverse = <ThrowOnError extends boolean = false>(options: O
  * Share Universe
  *
  * Share the universe with everyone, read only, or make it private
- * again (Owner UNIV1). Only its owner or an admin.
+ * again (Owner UNIV1). Only its owner or an admin. 412 when ``If-Match``
+ * names an older version.
  */
 export const shareUniverse = <ThrowOnError extends boolean = false>(options: Options<ShareUniverseData, ThrowOnError>): RequestResult<ShareUniverseResponses, ShareUniverseErrors, ThrowOnError> => (options.client ?? client).put<ShareUniverseResponses, ShareUniverseErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -8541,6 +8563,8 @@ export const deleteWatchlist = <ThrowOnError extends boolean = false>(options: O
 
 /**
  * Get Watchlist
+ *
+ * One watchlist, with its ``ETag`` for ``If-Match`` on a change (REQ-API-WRITE-3).
  */
 export const getWatchlist = <ThrowOnError extends boolean = false>(options: Options<GetWatchlistData, ThrowOnError>): RequestResult<GetWatchlistResponses, GetWatchlistErrors, ThrowOnError> => (options.client ?? client).get<GetWatchlistResponses, GetWatchlistErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -8551,7 +8575,8 @@ export const getWatchlist = <ThrowOnError extends boolean = false>(options: Opti
 /**
  * Update Watchlist
  *
- * Rename a watchlist, replace its tickers, or both.
+ * Rename a watchlist, replace its tickers, or both. 412 when
+ * ``If-Match`` names an older version.
  */
 export const updateWatchlist = <ThrowOnError extends boolean = false>(options: Options<UpdateWatchlistData, ThrowOnError>): RequestResult<UpdateWatchlistResponses, UpdateWatchlistErrors, ThrowOnError> => (options.client ?? client).patch<UpdateWatchlistResponses, UpdateWatchlistErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

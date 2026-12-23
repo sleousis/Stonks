@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from stonks.api.deps import CursorPageDep, OptionalPrincipalDep, PrincipalDep, ServicesDep, needs
 from stonks.api.errors import PROBLEM_RESPONSES
+from stonks.api.mounts import Mount
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job, JobProgress, JobStatus, ProgressStep
 from stonks.app.pagination import CursorPage
@@ -260,3 +261,10 @@ def _beat(job: Job) -> JobEvent:
         stalled_since=job.stalled_since,
         stalled_step=job.stalled_step,
     )
+
+
+#: The routers this module adds and their auth group (stonks.api.mounts).
+MOUNTS = (
+    Mount(router),
+    Mount(events_router, "stream"),
+)
