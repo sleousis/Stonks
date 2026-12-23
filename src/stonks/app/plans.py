@@ -82,6 +82,7 @@ class PlanCreate(PlanTerms):
 
 class PlanBuyLineView(BaseModel):
     ticker: str
+    currency: str = Field(description="The currency of every money figure here, the plan's.")
     trade_date: date = Field(description="The open day of the ticker's exchange for the date.")
     shares: float = Field(description="About how many whole shares to buy.")
     money: float = Field(description="The money of the line, in the plan's currency.")
@@ -112,6 +113,7 @@ class PlanDateView(BaseModel):
     work_date: date | None = None
     late_days: int = 0
     version: int
+    currency: str = Field(description="The currency of every money figure here, the plan's.")
     amount: float = Field(description="The plan's amount put in on this date.")
     carried_in: float = Field(description="What earlier dates carried into this one.")
     carried_out: float | None = Field(default=None, description="What the plan carries after it.")
@@ -124,6 +126,7 @@ class PlanNextView(BaseModel):
     due_date: date = Field(description="The next due date.")
     trade_date: date = Field(description="The day it is worked: the next open day of the tickers.")
     skipped: bool = Field(description="You chose to skip this date.")
+    currency: str = Field(description="The currency of every money figure here, the plan's.")
     amount: float
     carried: float = Field(description="Money earlier dates carry into it.")
     lines: list[PlanBuyLineView] = Field(default_factory=list)
@@ -169,6 +172,11 @@ class PlanLineMark(BaseModel):
     )
     price: float | None = Field(default=None, gt=0, le=1e9, description="The price you paid.")
     fee: float | None = Field(default=None, ge=0, le=1e9, description="The fee you paid.")
+    currency: str | None = Field(
+        default=None,
+        pattern=r"^[A-Z]{3}$",
+        description="The currency of price and fee. It must be the plan's, which is the default.",
+    )
 
 
 class PlanRunView(BaseModel):
@@ -186,10 +194,11 @@ def _aware(text: str) -> datetime:
     return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
-def _line_view(row: Mapping[str, Any]) -> PlanBuyLineView:
+def _line_view(row: Mapping[str, Any], currency: str) -> PlanBuyLineView:
     entered = row["status"] in ("done", "changed")
     return PlanBuyLineView(
         ticker=row["ticker"],
+        currency=currency,
         trade_date=date.fromisoformat(row["trade_date"]),
         shares=float(row["shares"] or 0.0),
         money=float(row["money"] or 0.0),
@@ -390,7 +399,7 @@ class PlanService:
         """Every date of the plan, newest first, each with its list."""
         require(principal, Permission.READ)
         with self._ctx.state() as state:
-            self._owned(state, principal, plan_id)
+            plan = self._owned(state, principal, plan_id)
             rows = state.sql(
                 "SELECT * FROM invest_plan_dates WHERE plan_id = ? ORDER BY due_date DESC",
                 [plan_id],
@@ -398,9 +407,10 @@ class PlanService:
             lines = state.sql(
                 "SELECT * FROM invest_plan_lines WHERE plan_id = ? ORDER BY ticker", [plan_id]
             )
+        unit = plan.terms.currency
         by_date: dict[str, list[PlanBuyLineView]] = {}
         for line in lines:
-            by_date.setdefault(line["due_date"], []).append(_line_view(dict(line)))
+            by_date.setdefault(line["due_date"], []).append(_line_view(dict(line), unit))
         return [
             PlanDateView(
                 due_date=date.fromisoformat(r["due_date"]),
@@ -409,6 +419,7 @@ class PlanService:
                 work_date=date.fromisoformat(r["work_date"]) if r["work_date"] else None,
                 late_days=int(r["late_days"] or 0),
                 version=int(r["version"]),
+                currency=unit,
                 amount=float(r["amount"] or 0.0),
                 carried_in=float(r["carried_in"] or 0.0),
                 carried_out=r["carried_out"],
@@ -476,7 +487,11 @@ class PlanService:
         """Mark one line of a list: done, changed or skipped (REQ-LEAD-MSG-2)."""
         require(principal, Permission.PORTFOLIO_MANAGE)
         with self._ctx.state() as state:
-            self._owned(state, principal, plan_id)
+            unit = self._owned(state, principal, plan_id).terms.currency
+            if body.currency is not None and body.currency != unit:
+                raise ValidationError(
+                    f"this plan is in {unit}: type the price and the fee in {unit}"
+                )
             try:
                 row = runner.mark_line(
                     state,
@@ -497,9 +512,14 @@ class PlanService:
                 principal,
                 plan_id,
                 "plan.mark",
-                {"due_date": due.isoformat(), "ticker": ticker.upper(), **body.model_dump()},
+                {
+                    "due_date": due.isoformat(),
+                    "ticker": ticker.upper(),
+                    **body.model_dump(),
+                    "currency": unit,
+                },
             )
-        return _line_view(row)
+        return _line_view(row, unit)
 
     def catch_up(self, principal: Principal, plan_id: str, due: date) -> PlanDateView:
         """Buy a missed date after all: one tap, once (REQ-LEAD-PLAN-6)."""
@@ -667,6 +687,7 @@ class PlanService:
                     due_date=due,
                     trade_date=max(today, runner.ready_day(terms, due, self._actions(state))),
                     skipped=plan.skip_date == due,
+                    currency=terms.currency,
                     amount=terms.amount,
                     carried=carried,
                 )
@@ -704,6 +725,7 @@ class PlanService:
             due_date=due,
             trade_date=max(today, runner.ready_day(terms, due, actions)),
             skipped=plan.skip_date == due,
+            currency=terms.currency,
             amount=terms.amount,
             carried=carried,
         )
@@ -735,6 +757,7 @@ class PlanService:
             lines.append(
                 PlanBuyLineView(
                     ticker=line.ticker,
+                    currency=terms.currency,
                     trade_date=open_day(due, actions.calendar(line.ticker)),
                     shares=line.shares,
                     money=line.money,

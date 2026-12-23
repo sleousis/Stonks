@@ -8547,6 +8547,7 @@ One person, for troubleshooting. No holdings, amounts or secrets.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `currency` | string | yes | The currency of every money figure here, the plan's. |
 | `entered_at` | date-time \| null | no |  |
 | `entered_by_you` | boolean | no | The person typed what they bought. Their own record, never a Stonks fill. |
 | `entered_fee` | number \| null | no |  |
@@ -8610,6 +8611,7 @@ A new plan: its terms and the portfolio it puts money into.
 | `amount` | number | yes | The plan's amount put in on this date. |
 | `carried_in` | number | yes | What earlier dates carried into this one. |
 | `carried_out` | number \| null | no | What the plan carries after it. |
+| `currency` | string | yes | The currency of every money figure here, the plan's. |
 | `due_date` | date | yes |  |
 | `late_days` | integer | no |  |
 | `lines` | list[[PlanBuyLineView](#planbuylineview)] | no |  |
@@ -8624,6 +8626,7 @@ What you did with one line of a list.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `currency` | string \| null | no | The currency of price and fee. It must be the plan's, which is the default. |
 | `fee` | number \| null | no | The fee you paid. |
 | `mark` | "done" \| "changed" \| "skipped" | yes |  |
 | `price` | number \| null | no | The price you paid. |
@@ -8657,6 +8660,7 @@ What the next date will do, worked out with today's prices.
 |-------|------|----------|-------------|
 | `amount` | number | yes |  |
 | `carried` | number | yes | Money earlier dates carry into it. |
+| `currency` | string | yes | The currency of every money figure here, the plan's. |
 | `due_date` | date | yes | The next due date. |
 | `estimated_fees` | number \| null | no | The cost model's fees and spread for the listed buys. |
 | `fee_share` | number \| null | no | estimated_fees over the amount. |

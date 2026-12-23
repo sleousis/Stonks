@@ -291,6 +291,21 @@ def test_a_change_starts_with_the_next_date_and_keeps_the_old_version(state) -> 
         state.execute("UPDATE invest_plan_versions SET terms_json = '{}'")
 
 
+def test_a_plan_keeps_its_currency(state) -> None:
+    """The money its dates carry is in it: 100 carried in dollars must never
+    be spent as 100 euros."""
+    plan = _plan(state)
+    with pytest.raises(ValueError, match="keeps its currency"):
+        change_plan(
+            state,
+            plan.id,
+            _terms(currency="EUR"),
+            actor=f"user:{state.owner}",
+            today=date(2026, 3, 1),
+        )
+    assert [v.terms.currency for v in versions(state, plan.id)] == ["USD"]
+
+
 def test_a_simulated_plan_deposits_and_buys_once(state) -> None:
     plan = _plan(state, runs_as="simulated")
     book = FakeBook({"AAA.US": 40.0, "BBB.US": 25.0})

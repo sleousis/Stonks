@@ -36608,6 +36608,11 @@
       },
       "PlanBuyLineView": {
         "properties": {
+          "currency": {
+            "description": "The currency of every money figure here, the plan's.",
+            "title": "Currency",
+            "type": "string"
+          },
           "entered_at": {
             "anyOf": [
               {
@@ -36776,6 +36781,7 @@
         },
         "required": [
           "ticker",
+          "currency",
           "trade_date",
           "shares",
           "money",
@@ -37028,6 +37034,11 @@
             "description": "What the plan carries after it.",
             "title": "Carried Out"
           },
+          "currency": {
+            "description": "The currency of every money figure here, the plan's.",
+            "title": "Currency",
+            "type": "string"
+          },
           "due_date": {
             "format": "date",
             "title": "Due Date",
@@ -37089,6 +37100,7 @@
           "due_date",
           "state",
           "version",
+          "currency",
           "amount",
           "carried_in"
         ],
@@ -37099,6 +37111,19 @@
         "additionalProperties": false,
         "description": "What you did with one line of a list.",
         "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of price and fee. It must be the plan's, which is the default.",
+            "title": "Currency"
+          },
           "fee": {
             "anyOf": [
               {
@@ -37297,6 +37322,11 @@
             "title": "Carried",
             "type": "number"
           },
+          "currency": {
+            "description": "The currency of every money figure here, the plan's.",
+            "title": "Currency",
+            "type": "string"
+          },
           "due_date": {
             "description": "The next due date.",
             "format": "date",
@@ -37356,6 +37386,7 @@
           "due_date",
           "trade_date",
           "skipped",
+          "currency",
           "amount",
           "carried"
         ],

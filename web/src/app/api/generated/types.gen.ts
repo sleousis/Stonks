@@ -20284,6 +20284,12 @@ export type PlanActionRequest = {
  */
 export type PlanBuyLineView = {
     /**
+     * Currency
+     *
+     * The currency of every money figure here, the plan's.
+     */
+    currency: string;
+    /**
      * Entered At
      */
     entered_at?: string | null;
@@ -20511,6 +20517,12 @@ export type PlanDateView = {
      */
     carried_out?: number | null;
     /**
+     * Currency
+     *
+     * The currency of every money figure here, the plan's.
+     */
+    currency: string;
+    /**
      * Due Date
      */
     due_date: string;
@@ -20546,6 +20558,12 @@ export type PlanDateView = {
  * What you did with one line of a list.
  */
 export type PlanLineMark = {
+    /**
+     * Currency
+     *
+     * The currency of price and fee. It must be the plan's, which is the default.
+     */
+    currency?: string | null;
     /**
      * Fee
      *
@@ -20651,6 +20669,12 @@ export type PlanNextView = {
      * Money earlier dates carry into it.
      */
     carried: number;
+    /**
+     * Currency
+     *
+     * The currency of every money figure here, the plan's.
+     */
+    currency: string;
     /**
      * Due Date
      *

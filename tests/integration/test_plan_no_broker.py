@@ -100,6 +100,14 @@ def test_a_reminder_plan_sends_its_first_list_to_telegram_with_no_broker(
     [day] = client.get(f"/api/plans/{plan['id']}/dates", headers=owner).json()
     assert day["state"] == "reminded"
     rise = next(line for line in day["lines"] if line["ticker"] == "RISE.US")
+    # each money figure names its currency, and an entry in another is refused
+    assert day["currency"] == rise["currency"] == "USD"
+    other = client.post(
+        f"/api/plans/{plan['id']}/dates/{AS_OF.isoformat()}/lines/RISE.US",
+        json={"mark": "done", "price": rise["price"], "currency": "EUR"},
+        headers=owner,
+    )
+    assert other.status_code == 422 and "USD" in other.text
     done = client.post(
         f"/api/plans/{plan['id']}/dates/{AS_OF.isoformat()}/lines/RISE.US",
         json={"mark": "done", "price": rise["price"], "fee": 1.25},

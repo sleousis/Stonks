@@ -801,6 +801,7 @@ export class PlanPage {
         price,
         shares: m.mark === 'changed' ? shares : null,
         fee: m.fee ? Number(m.fee) : null,
+        currency: p.terms.currency,
       });
       this.marking.set(null);
       this.plan.reload();

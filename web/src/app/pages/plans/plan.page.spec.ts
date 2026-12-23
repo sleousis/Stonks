@@ -35,11 +35,13 @@ function plan(over: Partial<PlanView> = {}): PlanView {
       due_date: '2026-05-31',
       trade_date: '2026-06-01',
       skipped: false,
+      currency: 'EUR',
       amount: 200,
       carried: 12.5,
       lines: [
         {
           ticker: 'AAA.XETRA',
+          currency: 'EUR',
           trade_date: '2026-06-01',
           shares: 1,
           money: 127.5,
@@ -50,6 +52,7 @@ function plan(over: Partial<PlanView> = {}): PlanView {
         },
         {
           ticker: 'BBB.XETRA',
+          currency: 'EUR',
           trade_date: '2026-06-01',
           shares: 0,
           money: 85,
@@ -75,6 +78,7 @@ function day(over: Partial<PlanDateView> = {}): PlanDateView {
     due_date: '2026-04-30',
     state: 'reminded',
     version: 1,
+    currency: 'EUR',
     amount: 200,
     carried_in: 0,
     carried_out: 12.5,
@@ -82,6 +86,7 @@ function day(over: Partial<PlanDateView> = {}): PlanDateView {
     lines: [
       {
         ticker: 'AAA.XETRA',
+        currency: 'EUR',
         trade_date: '2026-04-30',
         shares: 1,
         money: 120,
@@ -95,6 +100,7 @@ function day(over: Partial<PlanDateView> = {}): PlanDateView {
       },
       {
         ticker: 'BBB.XETRA',
+        currency: 'EUR',
         trade_date: '2026-04-30',
         shares: 2,
         money: 80,
@@ -179,6 +185,29 @@ describe('PlanPage', () => {
     );
     expect(req.request.body).toEqual({ mark: 'skipped' });
     req.flush(day().lines![1]);
+    (await nextRequest(http, '/api/plans/pln_1')).flush(plan());
+    (await nextRequest(http, '/api/plans/pln_1/dates')).flush([day()]);
+    await tick();
+  });
+
+  it('sends what you paid with the currency of the plan', async () => {
+    await render();
+    const page = fixture.componentInstance;
+    const [, open] = day().lines!;
+    page.startMark(day(), open, 'done');
+    page.patchMark('price', '41.5');
+    const saved = page.saveMark(plan());
+    const url = '/api/plans/pln_1/dates/2026-04-30/lines/BBB.XETRA';
+    const req = await nextRequest(http, url, 'POST');
+    expect(req.request.body).toEqual({
+      mark: 'done',
+      price: 41.5,
+      shares: null,
+      fee: null,
+      currency: 'EUR',
+    });
+    req.flush(open);
+    await saved;
     (await nextRequest(http, '/api/plans/pln_1')).flush(plan());
     (await nextRequest(http, '/api/plans/pln_1/dates')).flush([day()]);
     await tick();
