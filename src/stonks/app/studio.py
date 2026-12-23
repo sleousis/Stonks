@@ -58,6 +58,7 @@ from pathlib import Path
 from typing import Any, Literal, Self
 
 from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import ValidationError as PydanticValidationError
 
 from stonks.app.context import AppContext
 from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
@@ -76,6 +77,7 @@ from stonks.app.lab import (
     LabService,
     check_embargo,
 )
+from stonks.app.lab_register import registration_reason
 from stonks.app.ownership import check_owner, owner_filter, sees_all
 from stonks.app.pagination import Page
 from stonks.app.plain_errors import plain_code_errors, strategy_failure
@@ -88,9 +90,11 @@ from stonks.app.user_strategies import code_sandbox, load_user_strategy, user_st
 from stonks.auth.principal import Principal
 from stonks.core.interval import Interval
 from stonks.core.params import validate_params
+from stonks.core.protocols import SurvivalReport
 from stonks.core.types import Order, Portfolio
 from stonks.lab.governance import MIN_HYPOTHESIS_CHARS, says_too_little
 from stonks.lab.lineage import LineageStore
+from stonks.lab.runner import ic_meta_of
 from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
 from stonks.production.universe import EmptyUniverseError, production_tickers
@@ -1090,19 +1094,78 @@ class StudioService:
     # ---- registration + lifecycle -----------------------------------------
 
     def register_draft(self, draft_id: str) -> Draft:
-        """Register the draft's strategy (no survival reports) in ``shadow``
-        — the same registry path a lab run with ``register_strategy`` takes."""
+        """Register the draft's strategy in ``shadow``: the same registry
+        path a lab run with ``register_strategy`` takes. A rule draft takes
+        the robustness reports and provenance of its newest finished lab run
+        when that run passed on the same rules (REQ-FLOW-TEST-11), so the
+        approval check can read them. Otherwise it has no reports."""
         draft = self.get_draft(draft_id)
         if draft.status == "registered":
             raise ConflictError(
                 f"draft {draft_id} is already registered as {draft.registered_strategy_id}"
             )
         if draft.kind == "rule":
-            strategy: Any = RuleStrategy({"spec": self._rules(draft)})
+            rules = self._rules(draft)
+            strategy: Any = RuleStrategy({"spec": rules})
+            tested = self._passed_lab_run(draft.id, rules)
         else:
             strategy = self._checked_code(draft).cls(dict(draft.spec))
-        self._register(draft.id, draft.name, strategy, [])
+            tested = None
+        if tested is None:
+            self._register(draft.id, draft.name, strategy, [])
+        else:
+            reports, meta, run_id = tested
+            self._register(
+                draft.id,
+                draft.name,
+                strategy,
+                reports,
+                meta=meta,
+                reason=registration_reason(run_id),
+            )
         return self.get_draft(draft_id)
+
+    def _passed_lab_run(
+        self, draft_id: str, rules: dict[str, Any]
+    ) -> tuple[list[SurvivalReport], dict[str, Any], str] | None:
+        """The reports, provenance and run id of the draft's newest finished
+        lab run, when it passed on rules that trade like ``rules``. An older
+        passing run never stands in for a newer one that failed."""
+        job = self._runner.store.latest_of_draft(draft_id, (STUDIO_LAB_RUN_JOB,), succeeded=True)
+        if job is None or not isinstance(job.result, dict):
+            return None
+        if _rules_changed(rules, job.params):
+            return None
+        try:
+            view = LabRunView.model_validate(job.result)
+        except PydanticValidationError:
+            return None
+        if view.verdict != "pass" or not view.run_id:
+            return None
+        reports = [
+            SurvivalReport(
+                test_id=r.test_id,
+                passed=r.passed,
+                metrics={k: float(v) for k, v in r.metrics.items() if v is not None},
+                notes=r.notes,
+                options=dict(r.options),
+                not_needed=r.not_needed,
+            )
+            for r in view.survival_reports
+        ]
+        with self._ctx.state() as state:
+            run = TrialLedger(state, self._ctx.settings.registry.artifacts_dir).run(view.run_id)
+        if run is None:
+            return None
+        meta: dict[str, Any] = {
+            "lab_run_id": view.run_id,
+            "n_trials_total": view.n_trials_class,
+            "hypothesis": run.get("hypothesis"),
+            "premortem": run.get("premortem"),
+            "manifest": run.get("manifest") or {},
+        }
+        meta.update(ic_meta_of(reports))
+        return reports, meta, view.run_id
 
     def enable(
         self,
