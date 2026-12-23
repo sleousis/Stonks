@@ -52,6 +52,7 @@ export const JOB_NAME_LABELS: Readonly<Record<string, string>> = {
   live_submit_recheck: msg('Check held orders again'),
   live_submit_last_check: msg('Last check of held orders'),
   options_expiry_watch: msg('Options expiry watch'),
+  price_alerts_intraday: msg('Price alerts during the day'),
   briefing_pre_open: msg('Morning briefing'),
   briefing_post_close: msg('Evening briefing'),
 };

@@ -5,7 +5,9 @@ every later send would fail the same way. The first one marks the token as
 refused in ``telegram_bot_state`` and raises one system alert to admins.
 While the mark matches the token in the environment, the channel has no
 targets, the link screen says Telegram is unavailable and health warns.
-A new token has a new fingerprint, so it is tried again at once.
+A new token has a new fingerprint, so it is tried again at once. When the
+poll loop gets an answer with the same token again, the refusal was
+Telegram's own trouble and :func:`clear_refused` drops the mark.
 
 Only a short hash of the token is stored, never the token.
 """
@@ -54,11 +56,22 @@ def mark_refused(state: SqliteState, *, now: datetime, token: str | None = None)
         [_KEY, mark],
     )
     _log.error("telegram.token_refused", at=now.isoformat(timespec="seconds"))
-    _alert_admins(state, mark)
+    _alert_admins(state, mark, now)
     return True
 
 
-def _alert_admins(state: SqliteState, mark: str) -> None:
+def clear_refused(state: SqliteState, token: str | None = None) -> bool:
+    """Telegram answered with ``token``, so a mark on it no longer holds.
+    Returns whether there was one."""
+    token = token if token is not None else bot_token()
+    if token is None or not token_refused(state, token):
+        return False
+    state.execute("DELETE FROM telegram_bot_state WHERE key = ?", [_KEY])
+    _log.info("telegram.token_accepted_again")
+    return True
+
+
+def _alert_admins(state: SqliteState, mark: str, now: datetime) -> None:
     from stonks.notify.events import Audience, Event
     from stonks.notify.router import configured_router
 
@@ -73,8 +86,8 @@ def _alert_admins(state: SqliteState, mark: str) -> None:
         ),
         audience=Audience.admins(),
         deep_link="/health",
-        # One alert per refused token, however often it is refused.
-        dedupe_key=f"telegram:token_refused:{mark}",
+        # One alert per refused token and day, however many senders see it.
+        dedupe_key=f"telegram:token_refused:{mark}:{now.date().isoformat()}",
     )
     try:
         configured_router(state).publish(event)

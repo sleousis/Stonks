@@ -296,6 +296,19 @@ def test_three_failures_in_a_row_tell_the_owner_once(state, owner):
     assert row["failures"] == 0 and row["last_error"] is None
 
 
+def test_an_unexpected_failure_is_told_in_plain_words(state, owner):
+    """The note can leave by email or Telegram, so a raw error that names a
+    file or a host stays in the log."""
+    _screen(state, owner)
+    runner = Runner([OSError("cannot open /srv/data/lake.duckdb")] * 3)
+    sent: list[Event] = []
+    for day in (21, 22, 23):
+        run_screen_alerts(state, as_of=date(2026, 9, day), run=runner, publish=sent.append, now=NOW)
+    error = state.sql("SELECT last_error FROM screen_alerts")[0]["last_error"]
+    assert error == "Stonks could not run this screen because of a problem on our side."
+    assert len(sent) == 1 and "/srv" not in sent[0].body and error.rstrip(".") in sent[0].body
+
+
 def test_an_alert_the_run_had_no_time_for_is_not_a_failure(state, owner):
     _screen(state, owner)
     for _ in range(4):

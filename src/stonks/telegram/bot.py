@@ -29,7 +29,7 @@ from stonks.telegram.buttons import ButtonHandler
 from stonks.telegram.commands import CommandHandler
 from stonks.telegram.links import LinkStore
 from stonks.telegram.settings import TelegramConfig, bot_token
-from stonks.telegram.token_state import REFUSED_STATUS, mark_refused
+from stonks.telegram.token_state import REFUSED_STATUS, clear_refused, mark_refused
 
 _log = get_logger("stonks.telegram.bot")
 
@@ -148,17 +148,30 @@ class HostedTelegramBot:
         except Exception as exc:  # never let the mark stop the loop
             _log.error("telegram.mark_refused_failed", error_type=type(exc).__name__)
 
+    def _clear_refused(self) -> bool:
+        """Drop a mark left by an earlier refusal. False: try again later."""
+        try:
+            with self._ctx.state() as state:
+                clear_refused(state)
+            return True
+        except Exception as exc:  # never let the mark stop the loop
+            _log.error("telegram.clear_refused_failed", error_type=type(exc).__name__)
+            return False
+
     def _run(self) -> None:
         assert self._bot is not None
+        accepted = False  # Telegram took the token since the last refusal
         while not self._stop.is_set():
             try:
                 self._bot.poll_once()
                 self.last_poll_at = datetime.now(UTC)
+                accepted = accepted or self._clear_refused()
             except TelegramApiError as exc:
                 _log.warning("telegram.poll_failed", status=exc.status, error=str(exc))
                 wait = exc.retry_after or self._config.error_backoff_seconds
                 if exc.status == REFUSED_STATUS:  # the token itself (REQ-NOTIF-TG-14)
                     self._mark_refused()
+                    accepted = False
                     # The same token fails the same way: ask rarely until a restart.
                     wait = max(wait, _REFUSED_WAIT_SECONDS)
                 self._stop.wait(wait)

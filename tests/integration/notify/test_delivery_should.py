@@ -140,6 +140,24 @@ def test_a_paced_send_goes_back_to_the_outbox_with_no_attempt_counted(
     assert _rows(state)[0]["attempts"] == 1
 
 
+def test_a_pass_from_the_shell_waits_out_the_pace(state, router, worker, channel, alice, clock):
+    """Cron runs one pass a minute, so rows the pace put back go in this one."""
+    router.publish(_event(alice))
+    channel.outcomes += [DeliveryResult.later(0.3), DeliveryResult.later(0.3)]
+    waits: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        waits.append(seconds)
+        clock.now += timedelta(seconds=seconds)
+
+    stats = worker.run_paced(45, sleep=sleep)
+    assert (stats.sent, stats.paced) == (1, 0) and waits == [1.0, 1.0]
+    # It gives up in time for the next run.
+    router.publish(_event(alice, 1))
+    channel.outcomes += [DeliveryResult.later(0.3)] * 5
+    assert worker.run_paced(2, sleep=sleep).paced == 1 and len(waits) == 4
+
+
 # ---- REQ-NOTIF-DELIV-13 -----------------------------------------------------------------
 
 

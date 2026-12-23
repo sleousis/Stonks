@@ -448,3 +448,13 @@ def test_a_refused_token_shows_on_the_link_screen_and_blocks_codes(client, peopl
     allow_step_up(client.app)
     resp = client.post("/api/telegram/link-code", headers=alice)
     assert resp.status_code == 503 and "refused" in resp.json()["detail"]
+    # Telegram answers the same token after a restart: the mark goes.
+    config = TelegramConfig(enabled=True, poll_timeout_seconds=0, error_backoff_seconds=0.01)
+    again = HostedTelegramBot(context, config, bot=TelegramBot(FakeTelegramApi(), context, config))
+    assert again.start() is True
+    for _ in range(300):
+        if not client.get("/api/telegram/link", headers=alice).json()["bot_refused"]:
+            break
+        time.sleep(0.01)
+    again.stop()
+    assert client.get("/api/telegram/link", headers=alice).json()["bot_refused"] is False

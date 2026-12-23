@@ -3,7 +3,7 @@ sends until the token changes."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -15,7 +15,7 @@ from stonks.telegram.api import TelegramApiError
 from stonks.telegram.channel import TelegramChannel
 from stonks.telegram.fake import FakeTelegramApi
 from stonks.telegram.links import LinkStore
-from stonks.telegram.token_state import mark_refused, token_refused
+from stonks.telegram.token_state import clear_refused, mark_refused, token_refused
 
 NOW = datetime(2026, 12, 15, tzinfo=UTC)
 REFUSED = TelegramApiError("sendMessage: HTTP 401: Unauthorized", status=401, retryable=False)
@@ -99,6 +99,20 @@ def test_a_new_token_sends_again(state, monkeypatch):
     monkeypatch.setenv("STONKS_TELEGRAM_BOT_TOKEN", "1:second")
     assert not token_refused(state)
     assert TelegramChannel(FakeTelegramApi()).targets(state, uid) == ["77"]
+
+
+def test_a_token_telegram_takes_again_sends_again(state):
+    """A 401 that was Telegram's own trouble must not silence alerts for good."""
+    boss = _user(state, Role.ADMIN, "boss")
+    uid = _linked(state)
+    assert clear_refused(state) is False  # nothing to clear
+    mark_refused(state, now=NOW)
+    assert clear_refused(state) is True
+    assert not token_refused(state)
+    assert TelegramChannel(FakeTelegramApi()).targets(state, uid) == ["77"]
+    # A later refusal is news again.
+    assert mark_refused(state, now=NOW + timedelta(days=1)) is True
+    assert len(_admin_alerts(state, boss)) == 2
 
 
 def test_other_failures_do_not_mark_the_token(state):

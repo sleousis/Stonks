@@ -8,6 +8,7 @@ import {
   NOTIFICATION_API,
   type NotificationApi,
   NotificationPermissionService,
+  PUSH_MOVE_KEY,
   subscriptionKey,
   unblockSteps,
 } from './notification-permission.service';
@@ -99,6 +100,9 @@ function setup(opts: Setup = {}) {
 }
 
 describe('NotificationPermissionService', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
   it('reports unsupported browsers', () => {
     const { svc } = setup({ notification: null });
     expect(svc.state()).toBe('unsupported');
@@ -239,6 +243,63 @@ describe('NotificationPermissionService', () => {
       'https://push.example/old',
     );
     expect(svc.push()).toBe('on');
+  });
+
+  it('leaves the subscription of another person in this browser alone', async () => {
+    const notification = new FakeNotification();
+    notification.permission = 'granted';
+    const swPush = fakeSwPush();
+    swPush.subscription.next(subWithKey('https://push.example/theirs', [1, 2, 3, 4]));
+    const server = fakeServer(b64url([9, 9, 9, 9]), {
+      state: 'unknown',
+      reason: null,
+      resubscribe: false,
+    });
+    const { svc } = setup({ notification, swPush, server });
+    await svc.refresh();
+    expect(swPush!.unsubscribe).not.toHaveBeenCalled();
+    expect(server.save).not.toHaveBeenCalled();
+    expect(svc.push()).toBe('off');
+    expect(svc.revoked()).toBe(false);
+  });
+
+  it('offers the one tap when a key move is cut off, and finishes it', async () => {
+    const notification = new FakeNotification();
+    notification.permission = 'granted';
+    const swPush = fakeSwPush();
+    swPush.subscription.next(subWithKey('https://push.example/old', [1, 2, 3, 4]));
+    const server = fakeServer(b64url([9, 9, 9, 9]));
+    server.save.mockRejectedValueOnce(new Error('offline'));
+    const { svc } = setup({ notification, swPush, server });
+    await svc.refresh();
+    expect(svc.push()).toBe('off');
+    expect(svc.revoked()).toBe(true);
+    expect(localStorage.getItem(PUSH_MOVE_KEY)).toBe('https://push.example/old');
+
+    await svc.resubscribe();
+    expect(server.save).toHaveBeenLastCalledWith(
+      { endpoint: 'https://push.example/abc', keys: { p256dh: 'p', auth: 'a' } },
+      'test',
+      'https://push.example/old',
+    );
+    expect(svc.push()).toBe('on');
+    expect(svc.revoked()).toBe(false);
+    expect(localStorage.getItem(PUSH_MOVE_KEY)).toBeNull();
+  });
+
+  it('goes on with a cut off key move at the next visit', async () => {
+    localStorage.setItem(PUSH_MOVE_KEY, 'https://push.example/old');
+    const notification = new FakeNotification();
+    notification.permission = 'granted';
+    const swPush = fakeSwPush(); // the browser dropped the old one and got no new one
+    const server = fakeServer('BPubKey');
+    const { svc } = setup({ notification, swPush, server });
+    await svc.refresh();
+    expect(server.status).toHaveBeenCalledWith('https://push.example/old');
+    expect(notification.requestPermission).not.toHaveBeenCalled();
+    expect(server.save).toHaveBeenCalledOnce();
+    expect(svc.push()).toBe('on');
+    expect(localStorage.getItem(PUSH_MOVE_KEY)).toBeNull();
   });
 
   it('leaves a subscription on the current key alone', async () => {

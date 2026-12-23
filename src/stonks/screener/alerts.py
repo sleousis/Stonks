@@ -219,7 +219,7 @@ def run_screen_alerts(
             except Exception as exc:  # one broken screen must not stop the others
                 checkpoint()  # a cancel interrupts the query: that is no screen error
                 failed += 1
-                error = str(exc) or type(exc).__name__
+                error = plain_error(exc)
                 in_a_row = _record_error(state, rule.screen_id, error, now)
                 _log.warning("screen_alerts.run_failed", screen_id=rule.screen_id, error=str(exc))
                 if in_a_row == FAILURES_TO_TELL:
@@ -310,6 +310,22 @@ def failing_event(rule: ScreenAlertRule, as_of: date, error: str) -> Event:
         dedupe_key=f"screen_failing:{rule.screen_id}:{as_of.isoformat()}",
         deep_link=f"/screener?screen={rule.screen_id}",
     )
+
+
+def plain_error(exc: Exception) -> str:
+    """``exc`` as the owner reads it on the alert and in the note, which may
+    leave the console by email or Telegram. A check of the screen itself
+    (too many names, a deleted universe, over its time) is written for
+    people. Anything else can name files and hosts, so it becomes one plain
+    sentence and the raw text stays in the log."""
+    from stonks.app.errors import AppError
+    from stonks.core.timebox import TimeLimitExceeded
+
+    if isinstance(exc, KeyError) and exc.args:  # str() would add quotes
+        return str(exc.args[0])
+    if isinstance(exc, AppError | TimeLimitExceeded | ValueError) and str(exc):
+        return str(exc)
+    return "Stonks could not run this screen because of a problem on our side."
 
 
 def _replace_matches(

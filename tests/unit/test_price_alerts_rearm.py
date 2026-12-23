@@ -206,6 +206,44 @@ def test_an_intraday_run_checks_the_latest_minute_bar(state, lake):
     assert evening.checked == 1
 
 
+def test_a_move_is_told_once_a_day_on_minute_bars(state, lake):
+    """A rule from before the trigger modes fires every time and has no
+    cooldown, so a move that stays true must not tell every new minute."""
+    alice = _user(state, "alice")
+    _bars(lake, "UP.US", [("2026-03-26", 100.0), ("2026-04-01", 100.5)])
+    _add_rule(
+        state,
+        "pal_m",
+        alice,
+        "moves_pct",
+        ticker="UP.US",
+        pct=5,
+        window_days=5,
+        trigger_mode="every",
+    )
+    sent: list = []
+
+    def minute(day: int, clock: str, close: float) -> int:
+        _minute_bars(lake, "UP.US", [(f"2026-04-0{day} {clock}", close)])
+        now = datetime.fromisoformat(f"2026-04-0{day}T{clock}:30+00:00")
+        return run_price_alerts(
+            state, lake, as_of=date(2026, 4, day), publish=sent.append, now=now, intraday=True
+        ).fired
+
+    assert [
+        minute(2, "14:30", 101.0),  # not yet
+        minute(2, "14:31", 106.0),  # true: told
+        minute(2, "14:32", 106.5),  # still true
+        minute(2, "14:33", 104.0),  # false for a minute
+        minute(2, "14:34", 106.2),  # true again the same day
+    ] == [0, 1, 0, 0, 0]
+    _bars(lake, "UP.US", [("2026-04-02", 104.0)])
+    assert _run(state, lake, "2026-04-02", sent).fired == 0
+    # The next day starts fresh.
+    assert minute(3, "14:30", 111.0) == 1
+    assert len(sent) == 2
+
+
 def test_an_intraday_run_skips_tickers_without_minute_bars(state, lake):
     alice = _user(state, "alice")
     _bars(lake, "UP.US", [("2026-03-31", 98.0), ("2026-04-01", 101.0)])

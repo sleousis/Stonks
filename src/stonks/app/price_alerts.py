@@ -628,8 +628,13 @@ class PriceAlertService:
         """Fail before the rule is saved when the fetch cannot be queued."""
         if self._runner is None:
             raise ValidationError("fetching prices is not available here; save it anyway instead")
+        from stonks.quotas.service import estimate_credits, quotas_for
+
         self._ctx.build_source(None)  # fails fast when no data source is configured
         self._runner.check_submit(PRICE_ALERT_PRICES_JOB, principal.user_id)
+        quotas_for(self._ctx).check(
+            principal.user_id, "vendor_credits_per_day", estimate_credits("1d", 1)
+        )
 
     def _submit_fetch(self, principal: Principal, ticker: str) -> Job:
         assert self._runner is not None

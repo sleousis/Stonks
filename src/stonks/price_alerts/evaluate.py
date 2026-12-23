@@ -26,7 +26,9 @@ within ``cooldown_hours`` of its last firing. A rule with an end date
 A crossing rule that fired for a ticker is disarmed for it until the price
 moves back past the level by its band (``rearm_pct``, 0.5 percent by
 default), so a price hovering at the level does not alert every day
-(REQ-NOTIF-PRICE-9).
+(REQ-NOTIF-PRICE-9). A ``moves_pct`` rule that was true once on a day is
+disarmed for the rest of that day, so a run on every new minute bar tells
+a move once and not every minute.
 
 When intraday streaming is on, the ``price_alerts_intraday`` job runs the
 same check on the latest 1m bar of each ticker (``intraday=True``,
@@ -163,9 +165,10 @@ def check(
     """Whether ``rule`` fires for ``observation``. ``previous_price`` is the
     price the rule last saw for the ticker (crossings). ``history`` holds
     the daily closes up to and including the observation, oldest first
-    (``moves_pct``). A crossing that is not ``armed`` (it fired and the
-    price has not moved back past its band yet) never fires. ``currency``
-    is the unit the prices are quoted in, named in the text."""
+    (``moves_pct``). A rule that is not ``armed`` never fires: a crossing
+    that fired and whose price has not moved back past its band yet, or a
+    move already seen today. ``currency`` is the unit the prices are quoted
+    in, named in the text."""
     price = observation.price
     if rule.condition in _CROSSINGS:
         level = rule.level
@@ -185,7 +188,7 @@ def check(
             what,
             f"was {_money(previous_price, currency)}, then {_money(price, currency)}",
         )
-    if rule.pct is None or rule.window_days is None:
+    if rule.pct is None or rule.window_days is None or not armed:
         return None
     now = _move(history, len(history) - 1, rule.window_days)
     if now is None or abs(now) * 100.0 < rule.pct:
@@ -210,6 +213,14 @@ def crossed(rule: AlertRule, previous_price: float | None, price: float) -> bool
     if rule.condition == "crosses_above":
         return previous_price < level <= price
     return previous_price > level >= price
+
+
+def moved(rule: AlertRule, history: Sequence[tuple[date, float]]) -> bool:
+    """A ``moves_pct`` rule's move is true at the end of ``history``."""
+    if rule.pct is None or rule.window_days is None:
+        return False
+    now = _move(history, len(history) - 1, rule.window_days)
+    return now is not None and abs(now) * 100.0 >= rule.pct
 
 
 def rearmed(rule: AlertRule, price: float) -> bool:
@@ -464,6 +475,9 @@ def run_price_alerts_from(
             else:
                 previous = bars[-2][1] if len(bars) > 1 else None
             armed = last[2] if last is not None else True
+            if rule.condition not in _CROSSINGS and last is not None:
+                # A move is told once a day: a new day starts armed.
+                armed = armed or _day_of(last[1]) != _day(observation)
             firing = check(
                 rule,
                 observation,
@@ -472,7 +486,9 @@ def run_price_alerts_from(
                 armed=armed,
                 currency=inputs.currencies.get(ticker),
             )
-            if crossed(rule, previous, observation.price):
+            if rule.condition not in _CROSSINGS:
+                armed = armed and not moved(rule, bars)
+            elif crossed(rule, previous, observation.price):
                 armed = False  # fired, cooled down or already disarmed
             elif not armed:
                 armed = rearmed(rule, observation.price)

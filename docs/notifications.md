@@ -39,9 +39,13 @@ flowchart LR
 - **Quiet hours.** `low` and `normal` rows wait for the end of the
   person's quiet hours and go out as one "N notifications while you were
   away" message.
+- **Paused or muted.** While a person pauses alerts from the bell, or
+  mutes a strategy, anything below `high` gets its feed row and no delivery.
 - **Telegram is paced.** At most 25 messages a second across chats and one
   a second per chat. A message over the limit goes back to the outbox with
-  no attempt counted.
+  no attempt counted. A 401 means Telegram refused the bot token: admins
+  get one alert and nothing is sent there until the token changes or
+  Telegram takes it again.
 - **Cancelled, not failed.** A row for a disabled person, a channel they
   turned off, or a device or chat that is gone ends `cancelled`. Disabling
   or enabling an account cancels everything still queued for it, so a
@@ -95,7 +99,7 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `accounts/retirement.py` | a retired strategy needs your choice | order | warning | default | users | `retirement_choice:{id}:{ask or reminder}` |
 | `app/access_requests.py` | someone asks for trader access, or the answer is no | system | info | default | admins, users | `access_request:{id}:{sent at}`, `access_request:{id}:declined` |
 | `app/assistant.py` | the assistant's model is down | system | warning | default | admins | `assistant-model:{key}:{day}` |
-| `app/briefings.py` | the morning briefing | briefing | info | default | users | `briefing:{kind}:{day}` |
+| `app/briefings.py` | the morning briefing, or that it could not be written | briefing | info | default, low | users | `briefing:{kind}:{day}`, `briefing_failed:{kind}:{day}` |
 | `app/briefings.py` | the briefing model is down | system | warning | default | admins | `briefing_model_down:{day}` |
 | `app/deploys.py` | automatic updates of the app | deploy | info, warning, error | default, high | admins | `deploy:{deploy id}:{kind}` |
 | `app/housekeeping.py` | an API token expires soon | system | info | default | users | `token_expiry:{token id}` |
@@ -110,7 +114,7 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `engine/crash_guard.py` | the intraday engine crashed too often | risk | error | default | admins | `engine-crash-limit:{minute}` |
 | `engine/order_words.py` | an intraday order was rejected | order | warning | high | owner | `engine-rejected:{portfolio}:{day}:{ticker}:{side}` |
 | `notify/__main__.py` | a test sent from the shell | system | info | high, normal | users | none |
-| `notify/bridge.py` | operations alerts (health, ticks, jobs) | system | info, warning, error | default | admins | `ops:{key}` |
+| `notify/bridge.py` | operations alerts (health, trading runs, jobs) | system | info, warning, error | default | admins | `ops:{key}` |
 | `notify/digest.py` | the daily summary of a category | signal, order, risk, system, price_alert, event_alert, screen_alert, briefing, fill, deploy | info | normal | users | none |
 | `notify/router.py` | a strategy signal | signal | info | default, low, normal, high | subscribers | `signal:{strategy}:{ticker}:{kind}:{as of}` |
 | `ops/restored_tokens.py` | your API tokens after a restore | system | info | default | users | `restore:{backup id}:{time}` |
@@ -128,7 +132,7 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `production/live/checks.py` | broker and ledger disagree | risk | error, warning | high, normal | owner | `reconcile_outage:{portfolio}:{day}`, `reconcile_warn:{portfolio}:{kind}:{day}` |
 | `production/live/gates.py` | the weekly live stage report | risk | warning | normal | owner | `live_week:{portfolio}:{week}` |
 | `production/live/margin.py` | margin is low | risk | warning, error | normal, high | owner | `margin:{portfolio}:{level}:{day}` |
-| `production/live/unprotected.py` | a live position has no confirmed stop | risk | warning | high | owner | `stop_missing:{hash of portfolio, entry and stop}` |
+| `production/live/unprotected.py` | a position at a broker has no confirmed stop | risk | warning | high | owner | `stop_missing:{hash of portfolio, entry and stop}` |
 | `production/new_strategy_watch.py` | a new strategy's first fill | fill | info | normal | users, admins | `fill:{client order id}` |
 | `production/new_strategy_watch.py` | a new strategy broke a watch rule | risk | warning | normal | users, admins | `watch_rule:{day}:{strategy hash}:{digest}` |
 | `production/quit_rule.py` | a strategy met its quit rule | risk | error | default | admins | `quit_rule:{strategy}` |
@@ -137,7 +141,8 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `production/tick.py` | orders rejected, waiting, unreconciled or deferred | order, system | warning | default, normal, high | owner | `rejected:{portfolio}:{tick}`, `tickets:{portfolio}:{batch}`, ... |
 | `registry/reviews.py` | a strategy review is due | system | warning | default | admins | `strategy_review:{strategy}:{date}` |
 | `retention/rules/dormant.py` | a dormant account will be closed | system | warning | default | users | `retention:dormant:{user}` |
-| `screener/alerts.py` | a saved screen found new names | screen_alert | info | default | users | `screen:{screen}:{as of}` |
+| `screener/alerts.py` | a saved screen found new names, or keeps failing | screen_alert | info, warning | default, low | users | `screen:{screen}:{as of}`, `screen_failing:{screen}:{as of}` |
 | `signup/service.py` | sign-ups for admins, and sign-up notices | system | info, warning | low, normal, high | admins, users | `signup:new:{user}`, `signup:approval:{user}`, `signup:surge:{day}`, ... |
 | `slo/job.py` | the service level budget | system | warning, info | default | admins | `slo:spent:{level}:{quarter}`, `slo:weekly:{week}` |
+| `telegram/token_state.py` | Telegram refused the bot token | system | error | high | admins | `telegram:token_refused:{token hash}:{day}` |
 <!-- END generated: notification producers -->

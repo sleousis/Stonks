@@ -3,7 +3,12 @@ import { SwPush } from '@angular/service-worker';
 import { firstValueFrom } from 'rxjs';
 
 import { msg, t } from '../i18n/translate';
-import { PUSH_SUBSCRIPTION_API, type PushSubscriptionData } from './push-subscription-api';
+import { readStored, removeStored, stringCodec, writeStored } from '../storage/stored';
+import {
+  PUSH_SUBSCRIPTION_API,
+  type PushStanding,
+  type PushSubscriptionData,
+} from './push-subscription-api';
 
 /** What still works after this browser refused (REQ-UX-PHONE-13). */
 export const OTHER_WAYS = msg(
@@ -61,6 +66,13 @@ export type NotificationState = 'unsupported' | 'install-first' | NotificationPe
  * - `no-worker`: allowed, but the service worker is not running (dev server).
  */
 export type PushStatus = 'off' | 'on' | 'waiting-for-server' | 'no-worker';
+
+/**
+ * The endpoint this browser gave up for a new one that the server has not
+ * confirmed yet. The browser forgets a subscription it drops, so without
+ * this a lost connection in between would end alerts here without a word.
+ */
+export const PUSH_MOVE_KEY = 'stonks.push.moving-from';
 
 /** The slice of a browser `PushSubscription` the visit check reads. */
 interface BrowserSubscription {
@@ -124,8 +136,9 @@ export function unblockSteps(userAgent: string, ios: boolean): string {
  *
  * Each visit, `refresh()` checks this browser's subscription with the server
  * without a prompt:
- * - made with an older server key: it moves to the new key at once
- *   (REQ-NOTIF-PUSH-13);
+ * - made with an older server key: it moves to the new key at once, if it is
+ *   this person's own and still on (REQ-NOTIF-PUSH-13). A move that was cut
+ *   off goes on at the next visit, and until then the one tap is offered;
  * - turned off by the server (gone, failures): `revoked` is set and the
  *   console offers one tap, `resubscribe()` (REQ-NOTIF-PUSH-11).
  * Once blocked, it never asks again: only the person can unblock
@@ -168,22 +181,49 @@ export class NotificationPermissionService {
     this.permission.set(this.api?.permission ?? null);
     if (this.permission() !== 'granted' || !this.swPush?.isEnabled) return;
     const existing = (await firstValueFrom(this.swPush.subscription)) as BrowserSubscription | null;
-    if (!existing) return;
-    this.push.set('on');
+    const cutOff = this.cutOffMove();
+    if (existing) this.push.set('on');
+    else if (cutOff === null) return;
+    let moving = false;
     try {
       const key = await this.server.vapidPublicKey();
       if (!key) return;
-      const used = subscriptionKey(existing);
-      if (used !== null && used !== key) {
-        await this.subscribe(key, existing.endpoint);
+      const used = existing ? subscriptionKey(existing) : null;
+      if (existing && (used === null || used === key)) {
+        const standing = await this.server.status(existing.endpoint);
+        if (standing.state !== 'unknown') removeStored(PUSH_MOVE_KEY);
+        if (standing.state !== 'unknown' || cutOff === null) {
+          this.settle(standing);
+          return;
+        }
+      }
+      // A shared browser can hold another person's subscription, and one
+      // that was turned off stays off: only a live one of their own moves.
+      const from = cutOff ?? existing!.endpoint;
+      const standing = await this.server.status(from);
+      if (standing.state !== 'live') {
+        this.settle(standing);
         return;
       }
-      const standing = await this.server.status(existing.endpoint);
-      this.revoked.set(standing.resubscribe);
-      if (standing.state !== 'live') this.push.set('off');
+      moving = true;
+      await this.subscribe(key, from);
     } catch {
-      // Offline or the server is busy: check again on the next visit.
+      // Offline or the server is busy: check again on the next visit. A move
+      // that already dropped the old subscription offers the one tap now.
+      if (moving && this.cutOffMove() !== null) {
+        this.push.set('off');
+        this.revoked.set(true);
+      }
     }
+  }
+
+  private settle(standing: PushStanding): void {
+    this.revoked.set(standing.resubscribe);
+    if (standing.state !== 'live') this.push.set('off');
+  }
+
+  private cutOffMove(): string | null {
+    return readStored(PUSH_MOVE_KEY, stringCodec, null);
   }
 
   /** One tap after the server turned this device off: a fresh subscription, no prompt. */
@@ -195,13 +235,12 @@ export class NotificationPermissionService {
       const existing = (await firstValueFrom(
         this.swPush.subscription,
       )) as BrowserSubscription | null;
-      if (existing) await this.swPush.unsubscribe();
       const key = await this.server.vapidPublicKey();
       if (!key) {
         this.push.set('waiting-for-server');
         return;
       }
-      await this.subscribe(key, existing?.endpoint);
+      await this.subscribe(key, this.cutOffMove() ?? existing?.endpoint);
     } catch (err) {
       this.error.set(
         t('Could not turn on notifications: {error}', {
@@ -244,11 +283,15 @@ export class NotificationPermissionService {
     try {
       if (this.swPush?.isEnabled) {
         const sub = await firstValueFrom(this.swPush.subscription);
+        const cutOff = this.cutOffMove();
+        if (cutOff !== null) await this.server.remove(cutOff);
         if (sub) {
           await this.server.remove(sub.endpoint);
           await this.swPush.unsubscribe();
         }
+        removeStored(PUSH_MOVE_KEY);
       }
+      this.revoked.set(false);
       this.push.set('off');
     } catch (err) {
       this.error.set(
@@ -271,16 +314,17 @@ export class NotificationPermissionService {
       this.push.set('waiting-for-server');
       return;
     }
-    await this.subscribe(key);
+    await this.subscribe(key, this.cutOffMove() ?? undefined);
   }
 
   /**
    * Subscribe with `key`. `replaces` is this browser's earlier endpoint: the
    * browser drops it first (it allows one subscription per key) and the
-   * server retires it.
+   * server retires it. It is remembered until the server has the new one.
    */
   private async subscribe(key: string, replaces?: string): Promise<void> {
     const swPush = this.swPush!;
+    if (replaces !== undefined) writeStored(PUSH_MOVE_KEY, replaces, stringCodec);
     if (replaces !== undefined && (await firstValueFrom(swPush.subscription))) {
       await swPush.unsubscribe();
     }
@@ -291,6 +335,7 @@ export class NotificationPermissionService {
     } else {
       await this.server.save(data, this.device.userAgent);
     }
+    removeStored(PUSH_MOVE_KEY);
     this.revoked.set(false);
     this.push.set('on');
   }

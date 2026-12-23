@@ -60,10 +60,11 @@ from __future__ import annotations
 import json
 import math
 import threading
+import time
 import uuid
 from collections import defaultdict
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -171,6 +172,25 @@ class DeliveryWorker:
     @property
     def stopping(self) -> bool:
         return self._stop is not None and self._stop.is_set()
+
+    def run_paced(
+        self, max_seconds: float, *, sleep: Callable[[float], None] = time.sleep
+    ) -> WorkerStats:
+        """One pass, then more while a channel that paces itself (Telegram,
+        one message a second per chat) put rows back, for at most
+        ``max_seconds``. For a pass run from cron or the shell: the next one
+        may be a minute away."""
+        stats = self.run_once()
+        waits = math.ceil(max_seconds)
+        while stats.paced and waits > 0 and not self.stopping:
+            waits -= 1
+            sleep(1.0)
+            more = self.run_once()
+            for f in fields(WorkerStats):
+                if f.name != "paced":
+                    setattr(stats, f.name, getattr(stats, f.name) + getattr(more, f.name))
+            stats.paced = more.paced
+        return stats
 
     def release(self) -> int:
         """Put every row this worker claimed and has not finished back in

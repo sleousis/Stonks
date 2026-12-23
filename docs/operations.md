@@ -199,6 +199,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `retention`: delete log files after 90 days, quarantined bars and ingest rows after 2 years, warn then erase accounts dormant 24 months; never the audit log, trades or bars ([retention.md](retention.md)) | 04:45 UTC daily | none |
 | `api_housekeeping`: delete finished jobs older than 30 days (their ids then answer `job_expired`) and Idempotency-Key answers older than 24 hours, and tell people about API tokens that expire within 7 days ([security.md](security.md)) | 04:45 UTC daily | none |
 | `price_alerts`: every person's price alerts against the new closes | close + 40 min | none |
+| `price_alerts_intraday`: the same alerts on the latest 1m bars, while `[streaming] enabled = true`. It skips while streaming is off | every minute | none |
 | `notification_digest`: every daily summary whose local time has passed | every 15 min | none |
 | `screen_alerts`: every due saved-screen alert on the new closes | close + 42 min | none |
 | `price_check`: held and signalled tickers against a second source (see Second-source price check) | close + 42 min | none |
@@ -971,7 +972,7 @@ Run only one poller per bot token. Do not run `stonks telegram poll` while `ston
 
 Linking says, in the chat and on the link screen, that bot chats are not end-to-end encrypted and that `/positions` and `/today` show holdings and P&L there (REQ-NOTIF-TG-10). A pending `/kill` lives in memory: after a restart, `KILL ALL` with nothing pending answers "Send /kill again" and stops nothing (REQ-NOTIF-TG-12).
 
-When Telegram answers 401, it refused the bot token itself. Stonks marks that token as refused (a hash, never the token), sends one system alert to admins, stops Telegram sends, shows "Telegram is unavailable" on the link screen and warns on the Health page. A new token clears it at once, after a restart (REQ-NOTIF-TG-14).
+When Telegram answers 401, it refused the bot token itself. Stonks marks that token as refused (a hash, never the token), sends one system alert to admins, stops Telegram sends, shows "Telegram is unavailable" on the link screen and warns on the Health page. A new token clears it after a restart. So does an answer from Telegram to the same token, which the bot asks for every 5 minutes (REQ-NOTIF-TG-14).
 
 Telegram needs no broker. [without-a-broker.md](without-a-broker.md) walks through linking it and keeping signal alerts on Telegram only. Without the token Alert settings does not offer Telegram, and a linked chat counts as alerts on in Get set up.
 

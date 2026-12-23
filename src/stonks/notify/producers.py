@@ -108,12 +108,12 @@ PRODUCERS: tuple[Producer, ...] = (
     ),
     _p(
         "app/briefings.py",
-        "the morning briefing",
+        "the morning briefing, or that it could not be written",
         "briefing",
         "info",
-        "default",
+        ("default", "low"),
         "users",
-        "`briefing:{kind}:{day}`",
+        "`briefing:{kind}:{day}`, `briefing_failed:{kind}:{day}`",
     ),
     _p(
         "app/briefings.py",
@@ -243,7 +243,7 @@ PRODUCERS: tuple[Producer, ...] = (
     ),
     _p(
         "notify/bridge.py",
-        "operations alerts (health, ticks, jobs)",
+        "operations alerts (health, trading runs, jobs)",
         "system",
         ("info", "warning", "error"),
         "default",
@@ -405,7 +405,7 @@ PRODUCERS: tuple[Producer, ...] = (
     ),
     _p(
         "production/live/unprotected.py",
-        "a live position has no confirmed stop",
+        "a position at a broker has no confirmed stop",
         "risk",
         "warning",
         "high",
@@ -486,12 +486,12 @@ PRODUCERS: tuple[Producer, ...] = (
     ),
     _p(
         "screener/alerts.py",
-        "a saved screen found new names",
+        "a saved screen found new names, or keeps failing",
         "screen_alert",
-        "info",
-        "default",
+        ("info", "warning"),
+        ("default", "low"),
         "users",
-        "`screen:{screen}:{as of}`",
+        "`screen:{screen}:{as of}`, `screen_failing:{screen}:{as of}`",
     ),
     _p(
         "signup/service.py",
@@ -510,5 +510,14 @@ PRODUCERS: tuple[Producer, ...] = (
         "default",
         "admins",
         "`slo:spent:{level}:{quarter}`, `slo:weekly:{week}`",
+    ),
+    _p(
+        "telegram/token_state.py",
+        "Telegram refused the bot token",
+        "system",
+        "error",
+        "high",
+        "admins",
+        "`telegram:token_refused:{token hash}:{day}`",
     ),
 )

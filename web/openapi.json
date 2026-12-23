@@ -46399,6 +46399,7 @@
               {
                 "enum": [
                   "engine_off",
+                  "streaming_off",
                   "options_off",
                   "no_gateway",
                   "no_live_portfolio",

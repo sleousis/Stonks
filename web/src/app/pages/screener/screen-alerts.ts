@@ -111,7 +111,7 @@ export function alertBody(when: string): ScreenAlertSet {
                   }
                   @if (a?.last_error; as e) {
                     <span class="error">{{
-                      'The last run failed: {error}' | t: { error: e }
+                      'The last run failed: {error}' | t: { error: (e | t) }
                     }}</span>
                   }
                 </div>

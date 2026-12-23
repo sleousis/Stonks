@@ -72,6 +72,17 @@ def test_asking_to_fetch_saves_the_rule_and_fetches_its_closes(client, people):
     assert quote["has_prices"] is True and quote["last_close"] == 10.5
 
 
+def test_a_fetch_over_the_days_credits_saves_no_rule(client, people, settings):
+    """The person gets the reason, and trying again tomorrow makes one alert
+    and not two."""
+    settings.accounts.quotas.vendor_credits_per_day = 0
+    alice = people["alice"]
+    body = {"condition": "crosses_above", "ticker": "NEW.US", "level": 11, "if_no_prices": "fetch"}
+    r = client.post("/api/price-alerts", json=body, headers=alice["headers"])
+    assert r.status_code == 429, r.text
+    assert client.get("/api/price-alerts", headers=alice["headers"]).json()["items"] == []
+
+
 def test_a_ticker_with_closes_needs_no_fetch(client, people):
     alice = people["alice"]
     body = {"condition": "crosses_above", "ticker": "UP.US", "level": 300, "if_no_prices": "fetch"}

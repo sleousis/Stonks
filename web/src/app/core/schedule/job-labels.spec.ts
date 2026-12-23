@@ -36,6 +36,10 @@ describe('job labels', () => {
     expect(jobLabel(job('briefings', null, 'briefing_post_close'))).toBe('Evening briefing');
     expect(jobLabel(job('screen_alerts', null))).toBe('Screen alerts');
     expect(jobLabel(job('price_check', null))).toBe('Price check');
+    expect(jobLabel(job('price_alerts', null))).toBe('Price alerts');
+    expect(jobLabel(job('price_alerts', null, 'price_alerts_intraday'))).toBe(
+      'Price alerts during the day',
+    );
   });
 
   it('humanizes an unknown action from its name', () => {
