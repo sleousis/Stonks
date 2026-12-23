@@ -2733,6 +2733,7 @@ Which CSV column holds which field. Only ``date`` is required, plus either a ``t
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `commission_multiplier` | number | no |  |
+| `crypto` | [CryptoExchangeChoice](#cryptoexchangechoice) | no |  |
 | `ibkr_fixed` | [IbkrFixedFees](#ibkrfixedfees) | no |  |
 | `ibkr_tiered` | [IbkrTieredFees](#ibkrtieredfees) | no |  |
 | `us_regulatory` | [UsRegulatoryFees](#usregulatoryfees) | no |  |
@@ -3139,6 +3140,15 @@ Covered call yield on a portfolio's holdings (REQ-ADV-OPTVIEW-8). Research only:
 | `income` | number | yes |  |
 | `portfolio_id` | string | yes |  |
 | `rows` | list[[CoveredCallRowView](#coveredcallrowview)] | yes |  |
+
+### CryptoExchangeChoice
+
+``[backtest.costs.commissions.crypto]``: the crypto route whose fees the ``crypto_exchange`` schedule charges (REQ-LEAD-COIN-1).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `exchange` | string \| null | no |  |
+| `liquidity` | "taker" \| "maker" | no |  |
 
 ### CursorPage_AuditEntryView_
 

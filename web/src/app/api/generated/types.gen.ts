@@ -3971,6 +3971,7 @@ export type CommissionSettings = {
      * Commission Multiplier
      */
     commission_multiplier?: number;
+    crypto?: CryptoExchangeChoice;
     ibkr_fixed?: IbkrFixedFees;
     ibkr_tiered?: IbkrTieredFees;
     us_regulatory?: UsRegulatoryFees;
@@ -5113,6 +5114,28 @@ export type CoveredCallsView = {
      * Rows
      */
     rows: Array<CoveredCallRowView>;
+};
+
+/**
+ * CryptoExchangeChoice
+ *
+ * ``[backtest.costs.commissions.crypto]``: the crypto route whose fees
+ * the ``crypto_exchange`` schedule charges (REQ-LEAD-COIN-1).
+ *
+ * ``exchange`` names a route in :mod:`stonks.backtest.crypto_fees`.
+ * ``None`` charges the highest first-tier taker fee among the planned
+ * routes. ``liquidity`` says whether fills take liquidity (market orders,
+ * the simulator's fills) or add it (resting limit orders).
+ */
+export type CryptoExchangeChoice = {
+    /**
+     * Exchange
+     */
+    exchange?: string | null;
+    /**
+     * Liquidity
+     */
+    liquidity?: 'taker' | 'maker';
 };
 
 /**
