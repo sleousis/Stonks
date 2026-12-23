@@ -773,13 +773,11 @@
           "name": {
             "maxLength": 80,
             "minLength": 1,
-            "title": "Name",
             "type": "string"
           },
           "spec": {
             "additionalProperties": true,
             "description": "the tree: {\"root\": {\"children\": [...]}, \"missing\": \"middle\" or \"lowest\"}. A child is a factor {\"factor\": \"mom_12_1\", \"weight\": 2, \"direction\": \"higher\" or \"lower\"} or a group {\"kind\": \"group\", \"name\": \"Value\", \"weight\": 1, \"children\": [...]}. At most 50 factors",
-            "title": "Spec",
             "type": "object"
           }
         },
@@ -787,7 +785,6 @@
           "name",
           "spec"
         ],
-        "title": "create_ranking_systemArguments",
         "type": "object"
       },
       "name": "create_ranking_system",
@@ -1024,18 +1021,15 @@
           "confirm": {
             "default": false,
             "description": "must be true to apply; false (default) returns a preview only",
-            "title": "Confirm",
             "type": "boolean"
           },
           "ranking_id": {
-            "title": "Ranking Id",
             "type": "string"
           }
         },
         "required": [
           "ranking_id"
         ],
-        "title": "delete_ranking_systemArguments",
         "type": "object"
       },
       "name": "delete_ranking_system",
@@ -2716,14 +2710,12 @@
         "properties": {
           "portfolio_id": {
             "description": "a portfolio id of yours (pf_...)",
-            "title": "Portfolio Id",
             "type": "string"
           }
         },
         "required": [
           "portfolio_id"
         ],
-        "title": "get_live_recordArguments",
         "type": "object"
       },
       "name": "get_live_record",
@@ -3511,11 +3503,9 @@
           "as_of": {
             "description": "YYYY-MM-DD",
             "format": "date",
-            "title": "As Of",
             "type": "string"
           },
           "ranking_id": {
-            "title": "Ranking Id",
             "type": "string"
           },
           "universe": {
@@ -3531,8 +3521,7 @@
               }
             ],
             "default": null,
-            "description": "instrument ids; or name a stored universe_id",
-            "title": "Universe"
+            "description": "instrument ids; or name a stored universe_id"
           },
           "universe_id": {
             "anyOf": [
@@ -3544,15 +3533,13 @@
               }
             ],
             "default": null,
-            "description": "a stored universe id (or give universe)",
-            "title": "Universe Id"
+            "description": "a stored universe id (or give universe)"
           }
         },
         "required": [
           "ranking_id",
           "as_of"
         ],
-        "title": "get_ranking_scoresArguments",
         "type": "object"
       },
       "name": "get_ranking_scores",
@@ -3569,14 +3556,12 @@
       "input_schema": {
         "properties": {
           "ranking_id": {
-            "title": "Ranking Id",
             "type": "string"
           }
         },
         "required": [
           "ranking_id"
         ],
-        "title": "get_ranking_systemArguments",
         "type": "object"
       },
       "name": "get_ranking_system",
@@ -3890,11 +3875,9 @@
               }
             ],
             "default": null,
-            "description": "one of your portfolios (not found otherwise); default: your own book",
-            "title": "Portfolio Id"
+            "description": "one of your portfolios (not found otherwise); default: your own book"
           }
         },
-        "title": "get_strategy_returnsArguments",
         "type": "object"
       },
       "name": "get_strategy_returns",
@@ -5800,7 +5783,6 @@
       "description": "Your ranking systems, oldest first: weighted trees of factors.",
       "input_schema": {
         "properties": {},
-        "title": "list_ranking_systemsArguments",
         "type": "object"
       },
       "name": "list_ranking_systems",
@@ -10513,11 +10495,9 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Name"
+            "default": null
           },
           "ranking_id": {
-            "title": "Ranking Id",
             "type": "string"
           },
           "spec": {
@@ -10531,14 +10511,12 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Spec"
+            "default": null
           }
         },
         "required": [
           "ranking_id"
         ],
-        "title": "update_ranking_systemArguments",
         "type": "object"
       },
       "name": "update_ranking_system",
