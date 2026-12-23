@@ -86,7 +86,7 @@ class JobConfig(BaseModel):
     #: ``account_cleanup``, ``retention``, ``api_housekeeping``, ``lab_stalls``,
     #: ``strategy_reviews``, ``offsite_backup``, ``restore_drill``, ``platform_alerts``,
     #: ``pnl_agreement``, ``ingest_funds``, ``ingest_fx``, ``slo_report``,
-    #: ``notification_digest``).
+    #: ``notification_digest``, ``sample_check``, ``record_timestamps``).
     action: str
     trigger: TriggerConfig
     params: dict[str, Any] = Field(default_factory=dict)
@@ -265,6 +265,14 @@ def default_jobs() -> list[JobConfig]:
             trigger=DailyTriggerConfig(at=time(5, 45)),
             deadline_minutes=240,
         ),
+        # REQ-LEAD-HIST-13: a random sample of stored history against a
+        # second source once a month (checked weekly, skipped while
+        # [production.sample_check] is off).
+        JobConfig(
+            name="sample_check",
+            action="sample_check",
+            trigger=DailyTriggerConfig(at=time(7, 30), weekdays=[6]),
+        ),
         JobConfig(
             name="restore_drill",
             action="restore_drill",
@@ -277,6 +285,16 @@ def default_jobs() -> list[JobConfig]:
             # (``market_hours_sync_minutes``): a sync that just missed a run
             # must not read as stale before the next one
             trigger=IntervalTriggerConfig(every_minutes=5),
+        ),
+        # REQ-LEAD-SEAL-4: the newest sealed entry of each record whose owner
+        # turned outside timestamps on gets a timestamp from a service
+        # Stonks does not control. Its own job, never the trading run, so a
+        # slow service holds nothing back. Skips while no record has it on.
+        JobConfig(
+            name="record_timestamps",
+            action="record_timestamps",
+            trigger=IntervalTriggerConfig(every_minutes=60),
+            catch_up="none",
         ),
         JobConfig(
             name="broker_health",
@@ -378,6 +396,23 @@ def default_jobs() -> list[JobConfig]:
             name="live_submit_last_check",
             action="live_submit",
             trigger=SessionTriggerConfig(anchor="open", offset_minutes=-5),
+            catch_up="none",
+        ),
+        # A ticket of a European listing leads up to its own exchange's open
+        # (REQ-LEAD-START-5). Xetra, London, Euronext and the other main
+        # European exchanges open at the same moment, so these two cover
+        # them. Both skip while no ticket is open, and the New York tickets
+        # are not due yet at this hour.
+        JobConfig(
+            name="live_submit_europe",
+            action="live_submit",
+            trigger=SessionTriggerConfig(calendar="XETR", anchor="open", offset_minutes=-20),
+            catch_up="none",
+        ),
+        JobConfig(
+            name="live_submit_europe_last_check",
+            action="live_submit",
+            trigger=SessionTriggerConfig(calendar="XETR", anchor="open", offset_minutes=-5),
             catch_up="none",
         ),
         # Protective stops for the entries the opening auction filled

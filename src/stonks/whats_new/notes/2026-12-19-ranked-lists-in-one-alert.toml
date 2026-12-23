@@ -1,0 +1,10 @@
+kind = "better"
+link = "/strategies"
+
+[title]
+en = "A ranked list's changes in one alert"
+el = "Οι αλλαγές μιας κατάταξης σε μία ειδοποίηση"
+
+[body]
+en = "A strategy that ranks stocks now sends each change as one alert: the stocks to buy and to sell, each with its place in the ranking. It can also cap the stocks it holds from one sector and fill the free places from other sectors. The screener can filter by typical daily trading value."
+el = "Μια στρατηγική που κατατάσσει μετοχές στέλνει πλέον κάθε αλλαγή σε μία ειδοποίηση: τις μετοχές για αγορά και για πώληση, με τη θέση της καθεμιάς στην κατάταξη. Μπορεί επίσης να βάζει όριο στις μετοχές ενός κλάδου και να γεμίζει τις κενές θέσεις από άλλους κλάδους. Ο σαρωτής φιλτράρει και με την τυπική ημερήσια αξία συναλλαγών."

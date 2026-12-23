@@ -44,6 +44,10 @@ NOT_A_LIST = {
     "backup check-restore": "a check with an exit code",
     "audit filed-facts": "a check with an exit code, misses to a CSV with --misses-csv",
     "backup offsite keygen": "prints one key",
+    "audit filing-review draw": "writes a review sheet",
+    "audit filing-review score": "a check with an exit code",
+    "audit sample-check": "a check with an exit code, JSON to a file with --json FILE",
+    "factors ranktest-verify": "a check with an exit code, JSON to a file with --json FILE",
 }
 
 

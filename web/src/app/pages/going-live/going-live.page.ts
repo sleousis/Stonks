@@ -27,6 +27,7 @@ import { RiskLimitsPanel } from '../../shared/ui/risk-limits-panel';
 import { withTestLabels } from '../connections/connection-labels';
 import { STATE_WORDS, type StepState, atBroker, goingLiveSteps } from './going-live-steps';
 import { LivePathCard } from './live-path-card';
+import { LiveRecordCard } from './live-record-card';
 import { LiveSettings, type SettingsChange } from './live-settings';
 import { lastPreview } from './preview-memory';
 
@@ -57,6 +58,7 @@ import { lastPreview } from './preview-memory';
     ErrorState,
     LoadingState,
     LivePathCard,
+    LiveRecordCard,
     LiveSettings,
     RiskLimitsPanel,
     TranslatePipe,
@@ -237,6 +239,9 @@ import { lastPreview } from './preview-memory';
 
         <!-- Every gate left, checked by the server (REQ-UX-MONEY-13). -->
         <app-live-path-card id="gates" [portfolioId]="p.id" />
+
+        <!-- The real-money record next to its test (Gap 1, REQ-LEAD-GAP-2). -->
+        <app-live-record-card id="record" [portfolioId]="p.id" />
 
         <!-- Real-money settings of a portfolio at a broker (was /profile/live/:id). -->
         @if (brokerId(); as id) {

@@ -371,6 +371,21 @@
         @if (r.copy_gap_minutes) {
           <p class="copy-gap" data-tone="warn">{{ copyGap(r.copy_gap_minutes) }}</p>
         }
+        @if (r.purged_chats_back; as chats) {
+          <p data-purged-chats>
+            @if (r.purged_chats_kept) {
+              {{
+                'Assistant chats deleted since the backup was taken: {count}. They were kept, as asked.'
+                  | t: { count: chats }
+              }}
+            } @else {
+              {{
+                'Assistant chats deleted since the backup was taken: {count}. They were deleted again.'
+                  | t: { count: chats }
+              }}
+            }
+          </p>
+        }
         @if (r.next_steps.length) {
           <p>{{ 'To switch to it:' | t }}</p>
           <ol>

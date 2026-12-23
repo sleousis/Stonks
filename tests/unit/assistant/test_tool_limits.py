@@ -25,6 +25,7 @@ COMPUTE = {
     "check_factor_expression",
     "get_factor_values",
     "run_screen",
+    "get_ranking_scores",
 }
 
 

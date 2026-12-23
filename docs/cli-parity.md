@@ -21,6 +21,8 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks cash-flows record` | `POST /api/portfolios/{portfolio_id}/cash-flows` |
 | `stonks cash-flows reverse` | `POST /api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse` |
 | `stonks data quarantine release` | `POST /api/data/quarantine/{bar_id}/release` |
+| `stonks factors ranking delete` | `DELETE /api/factors/rankings/{ranking_id}` |
+| `stonks factors ranking save` | `POST /api/factors/rankings` |
 | `stonks halts clear` | `POST /api/halts/{halt_id}/clear` |
 | `stonks halts kill` | `POST /api/halts/kill` |
 | `stonks halts resume` | `POST /api/halts/{halt_id}/resume` |
@@ -121,11 +123,17 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks backup restore-snapshot` | It fills a new data folder on the server before an app runs there. |
 | `stonks db init` | The app migrates both databases itself when it starts. |
 | `stonks factors bench` | It only counts its trials in the ledger. The app has no bench job yet. |
+| `stonks factors rank-gap` | It only counts its trials in the ledger. The app has no job for it yet. |
 | `stonks factors ranktest` | It only counts its test in the ledger. The app has no rank test job yet. |
 | `stonks halts drill` | It works on a scratch copy and a simulated broker, so nothing real stops. |
 | `stonks live reconcile` | The app does it by itself before it sends orders. |
 | `stonks mcp` | It is a client of the app. |
 | `stonks reconcile settle-stop` | A rare repair from the drift runbook. A person types what they read at the broker. |
+| `stonks record correct` | A correction needs a written reason and is sealed on the server. |
+| `stonks record declare` | A record is declared on the server, before its first session. |
+| `stonks record seal` | The trading run seals every record itself. This catches up by hand. |
+| `stonks record stamp` | The hourly job sends them. This only does it now. |
+| `stonks record timestamps` | The switch for outside timestamps is set on the server. |
 | `stonks security rewrap` | It needs the old and the new master key, which only the server has. |
 | `stonks serve` | It is the app. |
 | `stonks telegram poll` | The app runs the bot itself. |
@@ -171,6 +179,9 @@ A dash means no command: the console, MCP or another program calls the route.
 | `PUT /api/assistant/conversations/{conversation_id}/seen` | - |
 | `POST /api/assistant/conversations/{conversation_id}/summarize` | - |
 | `DELETE /api/assistant/freeze` | - |
+| `POST /api/assistant/memories` | - |
+| `DELETE /api/assistant/memories/{memory_id}` | - |
+| `PATCH /api/assistant/memories/{memory_id}` | - |
 | `POST /api/assistant/messages/{message_id}/branch-to-new` | - |
 | `PUT /api/assistant/messages/{message_id}/feedback` | - |
 | `POST /api/assistant/messages/{message_id}/journal` | - |
@@ -263,6 +274,10 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/deploys/commands` | - |
 | `POST /api/deploys/rollback` | - |
 | `POST /api/factors/check` | - |
+| `POST /api/factors/rankings` | `stonks factors ranking save` |
+| `DELETE /api/factors/rankings/{ranking_id}` | `stonks factors ranking delete` |
+| `PATCH /api/factors/rankings/{ranking_id}` | - |
+| `POST /api/factors/rankings/{ranking_id}/scores` | - |
 | `POST /api/factors/tearsheets` | - |
 | `POST /api/factors/values` | - |
 | `POST /api/factors/values/jobs` | - |
@@ -273,6 +288,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/halts/{halt_id}/resume` | `stonks halts resume` |
 | `POST /api/health/price-check/run` | - |
 | `POST /api/health/run` | `stonks health` |
+| `POST /api/health/sample-check/run` | - |
 | `POST /api/ingest/backfill/pause` | `stonks ingest backfill pause` |
 | `POST /api/ingest/backfill/resume` | `stonks ingest backfill resume` |
 | `POST /api/ingest/backfill/retry` | `stonks ingest backfill retry` |
@@ -352,6 +368,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `PUT /api/portfolios/{portfolio_id}/live/account-profile` | - |
 | `PUT /api/portfolios/{portfolio_id}/live/allocation` | - |
 | `PUT /api/portfolios/{portfolio_id}/live/options/approval` | - |
+| `PUT /api/portfolios/{portfolio_id}/live/path/steps/{step}` | - |
 | `POST /api/portfolios/{portfolio_id}/live/preview` | - |
 | `POST /api/portfolios/{portfolio_id}/live/stage/demote` | `stonks live stage demote` |
 | `POST /api/portfolios/{portfolio_id}/live/stage/promote` | `stonks live stage promote` |

@@ -46,6 +46,16 @@ SECRET_VALUE = "replaced-in-the-fixture"
 SPECIAL: dict[str, dict[str, Any]] = {
     "live_stage_changes": {"from_stage": "sim_paper", "to_stage": "broker_paper"},
     "price_alert_rules": {"target_kind": "ticker", "ticker": "AAA.US", "level": 12.5},
+    # a missing return carries its reason, never both and never neither
+    "live_record_days": {
+        "live_missing": "no snapshot",
+        "model_missing": "no model book",
+        "replay_missing": "no replay",
+    },
+    # a record starts after the day it is declared, and seq 0 is the declaration
+    "records": {"start_date": "2026-12-07"},
+    "record_private": {"kind": "session", "session": "2026-12-07"},
+    "record_public": {"kind": "session", "session": "2026-12-07"},
 }
 _IN_LIST = r"\b{column}\"?\s+IN\s*\(([^)]*)\)"
 

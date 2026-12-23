@@ -64,6 +64,18 @@ describe('AssistantService', () => {
     expect(s.halts[0].scope).toBe('Main');
   });
 
+  it('CHAT-MEM-1: a context under the floor becomes a warning with its fix', async () => {
+    const done = svc.shellStatus();
+    (await nextRequest(controller, '/api/assistant/status')).flush({
+      ...STATUS_JSON,
+      warnings: [{ code: 'context_floor', adminFix: 'Set OLLAMA_CONTEXT_LENGTH=32768.' }],
+    });
+    expect((await done).contextFloor).toEqual({ fix: 'Set OLLAMA_CONTEXT_LENGTH=32768.' });
+    const fine = svc.shellStatus();
+    (await nextRequest(controller, '/api/assistant/status')).flush(STATUS_JSON);
+    expect((await fine).contextFloor).toBeNull();
+  });
+
   it('CHAT-PERF-6: warm posts without a body', async () => {
     const done = svc.warm();
     (await nextRequest(controller, '/api/assistant/warm', 'POST')).flush(null, {
