@@ -267,7 +267,13 @@ class NotificationRouter:
                 raise
             return None
         assert nid is not None
-        about: dict[str, object] = {"deep_link": event.deep_link, "notification_id": nid}
+        about: dict[str, object] = {
+            "deep_link": event.deep_link,
+            "notification_id": nid,
+            # The feed announces a new high urgency row to screen readers
+            # (REQ-NOTIF-FEED-8).
+            "urgency": event.urgency,
+        }
         if live is not None:  # the feed's PAPER or LIVE stamp (REQ-NOTIF-FEED-7)
             about.update(portfolio_id=event.portfolio_id, live=live)
         context = json.dumps(about, sort_keys=True)
@@ -283,6 +289,8 @@ class NotificationRouter:
         if event.urgency != "high" and targets:
             if self._mutes.muted_until(user_id, event.strategy_id, now=now) is not None:
                 return nid, 0  # the feed row only
+            if self._prefs.settings(user_id).paused_at(now) is not None:
+                return nid, 0  # paused (REQ-NOTIF-PREF-10): the feed row only
             if self._digests.enabled(user_id, event.category):
                 self._digests.hold(nid, user_id, event.category, now=now)
                 return nid, 0

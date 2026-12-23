@@ -26,6 +26,7 @@ import { HelpTip } from '../../shared/ui/help-tip';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
+import { StrategyMute } from '../../shared/ui/strategy-mutes';
 
 /** How a new follower starts. Approve each trade and Automatic are never starting modes. */
 export type FollowMode = 'notify' | 'paper';
@@ -54,6 +55,7 @@ export const FOLLOW_MODES = MODES.filter(
     PermissionNote,
     ErrorState,
     LoadingState,
+    StrategyMute,
   ],
   template: `
     <section class="panel" aria-labelledby="follow-title">
@@ -77,6 +79,8 @@ export const FOLLOW_MODES = MODES.filter(
           @if (daysLine(); as line) {
             <p class="muted days">{{ line }}</p>
           }
+          <!-- REQ-NOTIF-PREF-2: mute this strategy's alerts outside the Inbox. -->
+          <app-strategy-mute [strategyId]="strategyId()" [strategyName]="name()" />
           <h3 class="change-title">{{ 'Change mode' | t }}</h3>
           <ul class="follows" [attr.aria-label]="'Change mode' | t">
             @for (s of mine(); track s.id) {
