@@ -22,6 +22,7 @@ DATA_ACTIONS: dict[str, str] = {
     "universes_refresh": "Universes",
     "calendars_refresh": "Calendars",
     "ingest_borrow": "Borrow rates",
+    "ingest_fx": "Exchange rates",
     "backfill_topup": "Backfill top-up",
     "options_chain_snapshot": "Option chains",
 }
