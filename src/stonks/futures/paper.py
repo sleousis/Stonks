@@ -255,6 +255,6 @@ def roll_alert_event(alert: RollAlert) -> Any:
         body="A paper future could not be rolled today. Open the portfolio to see what is held.",
         audience=Audience.owner_of(alert.portfolio_id),
         dedupe_key=f"futures:roll:{alert.portfolio_id}:{alert.symbol}:{alert.day.isoformat()}",
-        deep_link=f"/portfolios/{alert.portfolio_id}",
+        deep_link="/portfolios",
         portfolio_id=alert.portfolio_id,
     )
