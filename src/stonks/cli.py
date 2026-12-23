@@ -2229,9 +2229,9 @@ def audit_filing_review_score_cmd(
         payload = {"review": score.to_dict(), "vendor": vendor.to_dict()}
         json_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     colour = "green" if score.passed else "red"
-    state = "passes" if score.passed else ("fails" if score.complete else "is not finished")
+    verdict = "passes" if score.passed else ("fails" if score.complete else "is not finished")
     console.print(
-        f"review [{colour}]{state}[/{colour}]: {score.matched} of {score.checked} read figures"
+        f"review [{colour}]{verdict}[/{colour}]: {score.matched} of {score.checked} read figures"
         f" match, {required} must be read and at most {allowed_misses} may differ"
     )
     for miss in score.misses[:20]:
@@ -2291,11 +2291,12 @@ def audit_sample_check_cmd(
     for half, label in ((check.prices, "prices"), (check.statements, "statements")):
         rate = half.match_rate
         colour = "red" if half.alert else "green"
+        verdict = "under the rate" if half.alert else "ok"
         figure = "nothing to compare" if rate is None else f"{rate:.2%}"
         console.print(
             f"{label} vs {check.source if half is check.prices else 'SEC'}: "
-            f"[{colour}]{half.matched} of {half.compared}[/{colour}] match ({figure},"
-            f" needs {half.min_match_rate:.0%}), {half.unknown} of {half.sampled} not checkable"
+            f"{half.matched} of {half.compared} match ({figure}, needs {half.min_match_rate:.0%}),"
+            f" [{colour}]{verdict}[/{colour}], {half.unknown} of {half.sampled} not checkable"
         )
         for miss in half.misses[:10]:
             where = miss.get("day") or miss.get("period_end")
