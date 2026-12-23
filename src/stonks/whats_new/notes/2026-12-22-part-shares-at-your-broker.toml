@@ -1,0 +1,9 @@
+kind = "fixed"
+
+[title]
+en = "Part shares you bought yourself no longer raise an alarm"
+el = "Τα κομμάτια μετοχών που αγοράσατε μόνοι σας δεν σημαίνουν πια συναγερμό"
+
+[body]
+en = "If your broker only takes whole shares from Stonks, a part share you bought there yourself is now counted as yours and no longer stops your trading. Sell that part at your broker."
+el = "Αν ο χρηματιστής σας δέχεται μόνο ολόκληρες μετοχές από το Stonks, ένα κομμάτι μετοχής που αγοράσατε εκεί μόνοι σας μετράει πλέον ως δικό σας και δεν σταματά πια τις συναλλαγές σας. Πουλήστε αυτό το κομμάτι στον χρηματιστή σας."

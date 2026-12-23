@@ -453,3 +453,14 @@ def test_a_planned_leg_that_never_reached_etoro_is_rejected_after_a_grace_period
     assert state is not None and state.state == "rejected"
     assert state.filled_quantity == 0
     assert fake.positions[0]["units"] == 4
+def test_a_plan_is_told_which_instruments_are_real_shares():
+    """REQ-LEAD-BUY-8: an instrument eToro offers only as a derivative is
+    refused when a plan is made, and fractional share is said only where
+    the client owns part of the real share."""
+    fake = FakeEtoro()
+    found = broker(fake).plan_instruments(["AAPL.US", "WHOLE.US", "CFDX.US", "ZZZZ.US"])
+    assert found["AAPL.US"].allowed and found["AAPL.US"].fractional_share
+    assert found["WHOLE.US"].allowed and not found["WHOLE.US"].fractional_share
+    assert not found["CFDX.US"].allowed and not found["CFDX.US"].fractional_share
+    assert "derivative" in (found["CFDX.US"].reason or "")
+    assert not found["ZZZZ.US"].allowed and found["ZZZZ.US"].reason
