@@ -23,7 +23,7 @@ from stonks.app.deploy_settings import DeploySettings
 from stonks.assistant.settings import AssistantConfig
 from stonks.backtest.costs import CostModelSettings
 from stonks.backtest.delisting import DelistingSettings
-from stonks.backtest.fills import ExecutionSettings
+from stonks.backtest.fill_settings import ExecutionSettings
 from stonks.breadth.settings import BreadthSettings
 from stonks.calendars.push.settings import CalendarPushSettings
 from stonks.core.types import AssetClass
@@ -41,9 +41,9 @@ from stonks.ingest.quality_config import (
 )
 from stonks.lab.governance import LabFairnessSettings, LabLimitSettings, LockboxSettings
 from stonks.lab.offload.settings import LabOffloadSettings
-from stonks.lab.parallel import ParallelSettings
-from stonks.lab.survival.walk_forward import WalkForwardConfig
+from stonks.lab.parallel_settings import ParallelSettings
 from stonks.lab.verify_settings import LabVerifySettings
+from stonks.lab.walk_forward_settings import WalkForwardConfig
 from stonks.lifecycle.settings import ModelLifecycleSettings
 from stonks.mcp.remote.settings import McpRemoteSettings
 from stonks.ops.config import BackupConfig, CrashWatchConfig, WakeConfig
@@ -64,7 +64,9 @@ from stonks.production.new_strategy_watch_settings import NewStrategyWatchSettin
 from stonks.production.price_check_settings import PriceCheckSettings
 from stonks.production.quit_rule import QuitRuleSettings
 from stonks.production.rules.settings import RuleSettings
+from stonks.production.sample_check_settings import SampleCheckSettings
 from stonks.quotas.settings import QuotaSettings
+from stonks.records.settings import RecordsSettings
 from stonks.retention.settings import RetentionSettings
 from stonks.sandbox.settings import SandboxSettings
 from stonks.scheduling.config import SchedulerConfig
@@ -552,6 +554,9 @@ class ProductionConfig(BaseModel):
     # ``[production.price_check]``: the second-source price check before
     # the tick (roadmap 23.6). Off by default.
     price_check: PriceCheckSettings = PriceCheckSettings()
+    # ``[production.sample_check]``: the monthly sampled check of stored
+    # history against a second source (REQ-LEAD-HIST-13). Off by default.
+    sample_check: SampleCheckSettings = SampleCheckSettings()
     # ``[production.options]``: live options at a real broker (roadmap
     # 17.8). Off by default.
     options: OptionsLiveSettings = OptionsLiveSettings()
@@ -891,6 +896,10 @@ class LabSettings(BaseModel):
     #: Treat every preflight warning as an error (``--strict``, request
     #: ``strict_preflight``).
     strict_preflight: bool = False
+    #: Runs of one strategy class on one validation window before a run
+    #: warns that the window has become in-sample (REQ-LAB-DATA-13, P7).
+    #: 0 turns the warning off.
+    window_reuse_limit: int = Field(default=10, ge=0)
     #: ``[lab.offload]``: run heavy lab jobs in a separate worker process
     #: (roadmap 14.9). Env: ``STONKS_LAB_EXECUTOR``.
     offload: LabOffloadSettings = LabOffloadSettings()
@@ -1004,6 +1013,8 @@ class Settings(BaseSettings):
     streaming: StreamingSettings = Field(default_factory=StreamingSettings)
     # ``[screener]``: candidate cap, job threshold and result cache (roadmap 20.11).
     screener: ScreenerSettings = Field(default_factory=ScreenerSettings)
+    # ``[records]``: outside timestamps of sealed records (REQ-LEAD-SEAL-4).
+    records: RecordsSettings = Field(default_factory=RecordsSettings)
     # ``[calendar_push]``: write calendar events to Google Calendar
     # (REQ-UNIV-CAL-24). The client secret is env only.
     calendar_push: CalendarPushSettings = Field(default_factory=CalendarPushSettings)

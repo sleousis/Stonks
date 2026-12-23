@@ -21,6 +21,7 @@ no state between calls (each call opens its own client session).
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 from collections.abc import Callable, Iterator
@@ -231,6 +232,11 @@ def _seed_own_rows(services: Services, path, user_id: str, role: Role, tag: str)
             " VALUES (?, ?, ?, '{}', ?, ?)",
             [f"scr_{tag.lower()}", user_id, f"{tag}SCREEN", now, now],
         )
+        state.execute(
+            "INSERT INTO ranking_systems (id, owner_id, name, spec_json, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            [f"rks_{tag.lower()}", user_id, f"{tag}RANKING", _RANKING_JSON, now, now],
+        )
     job = services.runner.store.create("backtest", {"marker": f"{tag}JOB"}, owner_id=user_id)
     # Finished, so the app's start-up recovery never changes it mid-case.
     services.runner.store.finish(job.id, "succeeded", result={"marker": f"{tag}JOB"})
@@ -248,6 +254,7 @@ def _seed_own_rows(services: Services, path, user_id: str, role: Role, tag: str)
         "connection": conn.id,
         "watchlist": f"wl_{tag.lower()}",
         "screen": f"scr_{tag.lower()}",
+        "ranking": f"rks_{tag.lower()}",
     }
 
 
@@ -282,6 +289,11 @@ def _make_people(services: Services, settings: Settings, auth: AuthService) -> d
             session_principal(uid, Role.TRADER), name=name, scopes=["read", "trade", "lab"]
         )
         out[name] = Person(name, uid, Role.TRADER, ["read", "trade", "lab"], token, {})
+    # Alice owns the shared universe the tools change: one nobody owns is
+    # the admins' (platform review item 13).
+    services.universes.access.claim(
+        session_principal(users["alice"], Role.TRADER), "u_perm", shared=True
+    )
     for owner, uid in users.items():
         ids = _seed_own_rows(services, path, uid, out[owner].role, owner.upper())
         for p in out.values():
@@ -387,6 +399,9 @@ def _c(method: str, route: str, args: Args | None = None) -> Case:
     return Case((method, route), args or (lambda ids: {}))
 
 
+#: A one-factor ranking system tree (REQ-LEAD-RANK-1).
+_RANKING = {"root": {"children": [{"factor": "$close"}]}}
+_RANKING_JSON = json.dumps(_RANKING)
 _WINDOW = {"start": "2026-03-01", "end": "2026-01-01"}  # inverted: 422 after the permission
 _RULE = {"version": 1}
 
@@ -486,6 +501,17 @@ CASES: dict[str, Case] = {
     "list_studio_templates": _c("GET", "/api/studio/templates"),
     "get_rule_schema": _c("GET", "/api/studio/schema"),
     "validate_rule_spec": _c("POST", "/api/studio/spec/validate", lambda i: {"spec": _RULE}),
+    "get_flow_schema": _c("GET", "/api/studio/flow/schema"),
+    "get_block_catalogue": _c("GET", "/api/studio/blocks"),
+    "check_flow": _c("POST", "/api/studio/flow/check", lambda i: {"document": {"blocks": []}}),
+    "get_draft_flow": _c(
+        "GET", "/api/studio/drafts/{draft_id}/flow", lambda i: {"draft_id": i["draft"]}
+    ),
+    "get_strategy_flow": _c(
+        "GET",
+        "/api/studio/strategies/{strategy_id}/flow",
+        lambda i: {"strategy_id": "bah_active"},
+    ),
     "list_drafts": _c("GET", "/api/studio/drafts"),
     "get_draft": _c("GET", "/api/studio/drafts/{draft_id}", lambda i: {"draft_id": i["draft"]}),
     "list_draft_backtests": _c(
@@ -554,6 +580,9 @@ CASES: dict[str, Case] = {
     "get_insights_totals": _c("GET", "/api/insights/totals"),
     "get_look_through": _c(
         "GET", "/api/insights/look-through", lambda i: {"portfolio_id": i["portfolio"]}
+    ),
+    "get_strategy_returns": _c(
+        "GET", "/api/insights/strategy-returns", lambda i: {"portfolio_id": i["portfolio"]}
     ),
     "get_period_report": _c(
         "GET",
@@ -624,6 +653,29 @@ CASES: dict[str, Case] = {
         "POST",
         "/api/screener/universes",
         lambda i: {"universe_id": "BAD ID", "spec": {}, "confirm": True},
+    ),
+    # ranking systems (REQ-LEAD-RANK-1)
+    "list_ranking_systems": _c("GET", "/api/factors/rankings"),
+    "get_ranking_system": _c(
+        "GET", "/api/factors/rankings/{ranking_id}", lambda i: {"ranking_id": i["ranking"]}
+    ),
+    "create_ranking_system": _c(
+        "POST", "/api/factors/rankings", lambda i: {"name": "Mine too", "spec": _RANKING}
+    ),
+    "update_ranking_system": _c(
+        "PATCH",
+        "/api/factors/rankings/{ranking_id}",
+        lambda i: {"ranking_id": i["ranking"], "name": "Renamed"},
+    ),
+    "delete_ranking_system": _c(
+        "DELETE",
+        "/api/factors/rankings/{ranking_id}",
+        lambda i: {"ranking_id": i["ranking"], "confirm": True},
+    ),
+    "get_ranking_scores": _c(
+        "POST",
+        "/api/factors/rankings/{ranking_id}/scores",
+        lambda i: {"ranking_id": i["ranking"], "as_of": "2026-03-31", "universe": ["UP.US"]},
     ),
     "create_watchlist": _c("POST", "/api/watchlists", lambda i: {"name": "x", "tickers": ["=bad"]}),
     "update_watchlist": _c(
@@ -731,6 +783,16 @@ CASES: dict[str, Case] = {
     ),
     "update_draft": _c(
         "PATCH", "/api/studio/drafts/{draft_id}", lambda i: {"draft_id": i["draft"], "name": "y"}
+    ),
+    # an old revision answers 409 once permitted
+    "edit_draft_flow": _c(
+        "POST",
+        "/api/studio/drafts/{draft_id}/flow/edits",
+        lambda i: {
+            "draft_id": i["draft"],
+            "revision": "old",
+            "edits": [{"op": "set_text", "name": "y"}],
+        },
     ),
     # model versions (roadmap 22.6)
     "list_model_versions": _c(
@@ -926,6 +988,11 @@ CASES: dict[str, Case] = {
     "get_live_path": _c(
         "GET",
         "/api/portfolios/{portfolio_id}/live/path",
+        lambda i: {"portfolio_id": i["portfolio"]},
+    ),
+    "get_live_record": _c(
+        "GET",
+        "/api/portfolios/{portfolio_id}/live/record",
         lambda i: {"portfolio_id": i["portfolio"]},
     ),
     "get_live_allocation": _c(

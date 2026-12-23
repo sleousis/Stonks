@@ -77,7 +77,7 @@ def test_the_recipe_records_the_search():
     assert recipe["tuner"] == {
         "class": "stonks.lab.tuning.grid:GridTuner",
         "seed": 3,
-        "options": {"grid_size": 5},
+        "options": {"grid_size": 5, "oversize": "sample"},
     }
     assert recipe["objective"]["name"] == "sharpe"
     (vs_random,) = recipe["suite"]

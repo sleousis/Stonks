@@ -302,7 +302,8 @@ submit_in_window = false
 hard_to_borrow_fee_rate = 0.03
 
 [production.live.submit]
-calendar = "XNYS"
+calendar = "XNYS"                  # for a ticket whose exchange has no calendar of its own
+per_exchange = true                # each ticket leads up to its own exchange's open
 window_minutes = 20                # the live_submit job fires at open minus this
 deadline_minutes = 2               # unsent tickets expire at open minus this
 
@@ -320,6 +321,9 @@ max_reject_rate = 0.02             # a clean session rejects under 2%
 week_sessions = 5
 drill_max_age_days = 30            # gates 2 and 3: a passing kill switch drill this recent
 min_window_uptime = 0.95           # gates past the read-only stage: share of submit windows with the gateway up
+warn_yearly_cost_share = 0.01      # before live_small: warn when the amount's yearly costs pass 1%
+warn_zero_share_orders = 0.10      # ... or when 10% of broker-paper orders round to zero shares
+cost_schedule = "ibkr_tiered"      # the commission schedule of that estimate
 
 [production.live.tca_alert]
 # Tell the owner and the admins when live orders cost more than the cost
@@ -509,6 +513,9 @@ embargo_bars = 0
 # result. `--no-preflight` / `--strict` and the API fields override these.
 preflight = true
 strict_preflight = false           # true: every warning is an error
+# A run warns when its strategy class was already scored this many times on
+# the same validation window, which has then become in-sample (P7). 0 = off.
+window_reuse_limit = 10
 
 [lab.walk_forward]
 # Defaults for `stonks lab run --walk-forward` (CLI flags override).
@@ -608,6 +615,23 @@ chat_turn_grace_seconds = 120
 deployer_stale_minutes = 3         # Deploys view: the deployer looks down
 health_deployer_minutes = 15       # health warns: the deployer is silent
 health_waiting_hours = 24          # health warns: deferred or skipped this long
+
+[records.timestamps]
+# Outside timestamps of sealed records (REQ-LEAD-SEAL-4). Off for every
+# record until its owner runs `stonks record timestamps RECORD --on`. Then
+# the hourly record_timestamps job sends only the SHA-256 hash of the
+# newest public entry to the calendars below, never the trading run. A
+# failed try waits retry_minutes, and the newest entry is overdue when it
+# has no stamp after due_hours.
+service = "opentimestamps"
+calendars = [
+    "https://a.pool.opentimestamps.org",
+    "https://b.pool.opentimestamps.org",
+    "https://a.pool.eternitywall.com",
+]
+timeout_seconds = 10.0
+retry_minutes = 60
+due_hours = 24
 
 [screener]
 # Screens at scale (roadmap 20.11, docs/universes.md#screener). A screen whose
@@ -1064,6 +1088,7 @@ statuses = ["active", "shadow"]
 min_days_between_fits = 5         # a newer fit is kept, not redone (unless forced)
 fit_timeout_seconds = 1800        # a fit past 30 minutes is stopped and recorded as failed
 max_missing_share = 0.0           # share of tickers with no bars a fit may still run on
+max_trial_days = 90               # a candidate on trial is kept until its book has swap.min_days, at most this long
 
 [lifecycle.swap]
 min_days = 20                     # candidate model book days before a swap
@@ -1094,8 +1119,11 @@ refresh_token_ttl_seconds = 2592000
 [assistant]
 # The in-app AI assistant (roadmap 20.4, agentic chat in
 # docs/assistant.md). Off until base_url names the model server: Ollama
-# "http://127.0.0.1:11434/v1", vLLM "http://127.0.0.1:8001/v1" or a llama.cpp
-# server "http://127.0.0.1:8080/v1". An optional key comes from
+# "http://127.0.0.1:11434/v1", Strata "http://127.0.0.1:8091/v1" (mixture of
+# experts models, docs/operations.md#strata), vLLM "http://127.0.0.1:8001/v1"
+# or a llama.cpp server "http://127.0.0.1:8080/v1". One server answers the
+# chat, so choose models from [[assistant.models]] that it serves. An
+# optional key comes from
 # STONKS_ASSISTANT_API_KEY (env only). The env vars STONKS_ASSISTANT_BASE_URL,
 # _MODEL, _MAX_TOKENS, _THINKING and _MODEL_CUTOFF override these. An admin
 # can also set base_url and model in the console (a remote host still needs
@@ -1105,7 +1133,8 @@ provider = "auto"                 # auto | ollama | openai
 model = "gemma"                   # owner decision 2026-12-06; an id or a name from [[assistant.models]]
 thinking_default = "off"          # "on": chats on a model that can think reason first
 num_ctx = 32768                   # sent on every native call; 32k floor
-keep_alive = "30m"
+context_exchanges = ["US", "XETRA", "LSE"]  # market sessions named in each turn's context
+keep_alive = "15m"                # Ollama unloads an idle model after this (owner decision 2026-12-21)
 max_steps = 8                     # model calls per turn
 max_tokens = 4096                 # tokens per answer
 reasoning_budget = 4096           # extra tokens when Thinking is on
@@ -1126,7 +1155,7 @@ temperature = 0.2                 # used when no profile names the model
 vision = "auto"                   # auto | true | false (same for tools, thinking)
 tools = "auto"
 thinking = "auto"
-min_ollama_version = "0.12.6"
+min_ollama_version = "0.32.1"    # Qwen3.5 and Gemma 4 tool-call fixes
 queue_cap = 10
 max_streams_per_user = 8
 deleted_retention_days = 7        # Recently deleted
@@ -1170,6 +1199,17 @@ supports_thinking = true
 supports_vision = true
 # cutoff: Qwen states no official training cutoff, so no research with Qwen
 hint = "Lighter on the GPU and writes faster once it starts"
+
+# Served by Strata, not Ollama (docs/operations.md#strata): point base_url
+# at Strata to use it. A mixture of experts model, 35B in all, 3B active.
+[[assistant.models]]
+id = "qwen4"
+label = "Qwen4 35B-A3B"
+model = "qwen4-35b-a3b-compact"
+supports_thinking = true
+supports_vision = false           # Strata reads pictures with --vision on
+# cutoff: Qwen states no official training cutoff, so no research with it
+hint = "Mixture of experts on Strata, best with thinking on"
 
 [assistant.envelope]
 # Research only by default: no order tool at all. With order_tools = true the
@@ -1264,6 +1304,9 @@ ignore_years = true
 # 23.8), through the notification router and Telegram. Each person also
 # turns them on. Read tools only, never a write.
 enabled = false
+# Write with the model that is loaded when it is one of the assistant's
+# models, so a briefing starts no model switch (CHAT-MODEL-28).
+use_loaded_model = true
 
 [platform]
 # The console's Platform tab (admins, platform.read) reads the native platform

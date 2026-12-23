@@ -138,7 +138,7 @@ def test_probe_reads_version_capabilities_and_gpu_share():
     probe = OllamaProbe("http://ollama.lan:11434/v1", transport=fake.transport())
     info = run(lambda: probe.info(MODEL))
     assert info.reachable and info.installed and info.loaded
-    assert info.version == "0.12.6" and info.gpu_share == 0.75
+    assert info.version == "0.40.21" and info.gpu_share == 0.75
     assert "tools" in info.capabilities and "vision" not in info.capabilities
     assert info.context_length == 262144 and info.loaded_context == 32768
     assert info.digest == "sha256:abc123"

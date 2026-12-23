@@ -18,6 +18,10 @@ const EN = {
   ),
   'C-FIRST-1-BUTTON': msg('Got it'),
   'C-EMPTY-TITLE': msg('Ask about your desk'),
+  'C-TEMP-TOGGLE': msg('Temporary chat'),
+  'C-TEMP-LINE': msg(
+    'Temporary chat. It is not saved, not in your chats or search, and is erased 5 minutes after the last answer.',
+  ),
 
   'C-ENV-1': msg('Research only'),
   'C-ENV-2': msg('Can suggest orders'),
@@ -26,6 +30,7 @@ const EN = {
   'C-ENV-8': msg('What the assistant can do now'),
   'C-ENV-8-LINK': msg('Stop trading'),
   'C-HEAD-1': msg('No skill'),
+  'C-HEAD-1-GONE': msg('Skill deleted'),
   'C-HEAD-4': msg('Thinking'),
 
   'C-SEND-6': msg('Too many messages.'),
@@ -85,8 +90,20 @@ const EN = {
 
   'C-MEM-1': msg('This chat is getting long.'),
   'C-MEM-1-BUTTON': msg('Summarize and continue'),
+  'C-MEM-4': msg(
+    "The model's memory is smaller than the assistant needs, so long chats forget earlier messages.",
+  ),
+  'C-MEM-4-USER': msg('Ask your admin to give the model more memory.'),
+  'C-MEM-5': msg('Saved to memory.'),
+  'C-MEM-6': msg('Memory'),
+  'C-MEM-7': msg(
+    'Notes you asked the assistant to keep. Every chat reads them unless you turn memory off for that chat. Save one with /remember.',
+  ),
+  'C-MEM-8': msg('Nothing saved yet.'),
+  'C-MEM-9': msg('Use my memory in this chat'),
 
   'C-OFF-1': msg('Offline. You can read chats; new messages wait for the connection.'),
+  'C-OFF-READ': msg('Offline. This works again when the connection returns.'),
   'C-STATE-1': msg('Assistant not set up. Set the model address in Settings, then reload.'),
   'C-STATE-2': msg('Assistant not set up. Ask your admin.'),
   'C-ERR-9': msg('Sign in again. Your message is kept.'),
@@ -235,6 +252,37 @@ export const copy = {
   skillSaved: (name: string, v: number) => t('Saved {name}, version {v}.', { name, v }), // C-SKILL-12
   skillDiscard: (name: string) => t('Discard changes to {name}?', { name }), // C-SKILL-13
   skillImport: (reason: string) => t('Cannot import: {reason}.', { reason }), // C-SKILL-14
+  skillDryRun: (d: { offered: readonly unknown[]; anyTool: boolean; researchOnly: boolean }) => {
+    const n = d.offered.length;
+    const head = d.anyTool
+      ? n === 1
+        ? t('Any tool this chat may use: 1 tool.')
+        : t('Any tool this chat may use: {n} tools.', { n })
+      : n === 0
+        ? t('In this chat it would use no tools.')
+        : n === 1
+          ? t('In this chat it would use 1 tool:')
+          : t('In this chat it would use {n} tools:', { n });
+    return d.researchOnly
+      ? `${head} ${t('This chat is research only, so tools that change things stay out.')}`
+      : head;
+  }, // C-SKILL-15
+  skillToolOut: (reason: string, category: string | null) => {
+    switch (reason) {
+      case 'never':
+        return t('never used in the chat. Do this in Stonks itself.');
+      case 'order_tools_off':
+        return t('needs order tools, which an admin keeps off.');
+      case 'category_off':
+        return t('its group, {category}, is off in this chat.', { category: category ?? '' });
+      case 'research_only':
+        return t('it changes things, and this chat is research only.');
+      case 'unknown':
+        return t('not a tool the assistant knows.');
+      default:
+        return t('not available to your account.');
+    }
+  }, // C-SKILL-16
   suggestedBy: (time: string, quote: string) =>
     t('Suggested by the assistant from your message at {time}: "{quote}"', { time, quote }), // C-ORD-18
   get conversationDeleted(): string {

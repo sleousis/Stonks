@@ -9,11 +9,11 @@ from __future__ import annotations
 
 from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
 from stonks.app.errors import AppError
-from stonks.app.serialize import UtcDatetime
+from stonks.app.serialize import UtcDatetime, UtcText
 
 
 class Camel(BaseModel):
@@ -62,6 +62,26 @@ class ChatError(AppError):
 
     def problem_extensions(self) -> dict[str, Any]:
         return self._extensions
+
+
+class SuggestedOrderStatusView(Camel):
+    """A suggested order's card status now (CHAT-GENUI-19): the draft's, or
+    once approved its order's."""
+
+    draft_id: str
+    status: Literal[
+        "pending",
+        "needs_recheck",
+        "approved",
+        "rejected",
+        "expired",
+        "withdrawn",
+        "voided",
+        "submitted",
+        "working",
+        "filled",
+        "cancelled",
+    ]
 
 
 class PurgeResult(Camel):
@@ -169,8 +189,17 @@ class AssistantStatusView(Camel):
     loading_since: UtcDatetime | None = Field(
         default=None, description="When the running load started; null when none runs."
     )
+    load_estimate_seconds: float | None = Field(
+        default=None,
+        description="The usual load time of the model (median of recent loads);"
+        " null until enough loads were seen (CHAT-STREAM-6).",
+    )
     gpu_share: float | None = Field(default=None, description="size_vram / size, 0 to 1.")
     context_tokens: int | None = None
+    effective_context: int | None = Field(
+        default=None,
+        description="The context the loaded model really has, else the configured one.",
+    )
     context_floor_ok: bool = True
     capabilities: CapabilitiesView = Field(default_factory=CapabilitiesView)
     vision_models_installed: list[str] = Field(default_factory=list[str])
@@ -290,7 +319,24 @@ class ConversationView(Camel):
     pending_orders: int = 0
     waiting_card: bool = False
     last_seq: int = 0
-    source_conversation_id: str | None = None
+    source_conversation_id: str | None = Field(
+        default=None, description="Branched from this chat (Branch in new chat)."
+    )
+    source_message_id: int | None = Field(
+        default=None, description="The message in the source chat the branch was copied up to."
+    )
+    memory_off: bool = Field(
+        default=False, description="This chat leaves your saved memories out (CHAT-MEM-12)."
+    )
+    context_pct: float | None = Field(
+        default=None,
+        description="Share of the model's context the last answer used, in percent (CHAT-MEM-5).",
+    )
+    temporary: bool = Field(
+        default=False,
+        description="A temporary chat: never listed, searched, exported or shared for review,"
+        " and erased a few minutes after its last answer.",
+    )
     created_at: UtcDatetime
     updated_at: UtcDatetime
 
@@ -310,6 +356,11 @@ class ConversationCreate(CamelIn):
     )
     mode: ChatMode | None = Field(
         default=None, description="The chat's mode; null keeps Ask before changes off (auto)."
+    )
+    temporary: bool = Field(
+        default=False,
+        description="A temporary chat: never listed, searched, exported or shared for review,"
+        " and erased once its last turn ended longer ago than the reattach window.",
     )
 
 
@@ -335,6 +386,48 @@ class ConversationUpdate(CamelIn):
         " or a frozen or halted desk stays at research.",
     )
     tool_categories: list[str] | None = Field(default=None, max_length=40)
+    memory_off: bool | None = Field(
+        default=None, description="Leave your saved memories out of this chat (CHAT-MEM-12)."
+    )
+
+
+class MemoryView(Camel):
+    """A note you asked the assistant to keep (CHAT-MEM-12)."""
+
+    id: str
+    text: str
+    source_conversation_id: str | None = None
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
+
+
+class MemoryCreate(CamelIn):
+    text: str = Field(min_length=1, max_length=500)
+    conversation_id: str | None = Field(
+        default=None,
+        max_length=80,
+        description="The chat you saved it from: it shows Saved to memory there.",
+    )
+
+    @field_validator("text")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        text = " ".join(value.split())
+        if not text:
+            raise ValueError("a memory needs some text")
+        return text
+
+
+class MemoryUpdate(CamelIn):
+    text: str = Field(min_length=1, max_length=500)
+
+    @field_validator("text")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        text = " ".join(value.split())
+        if not text:
+            raise ValueError("a memory needs some text")
+        return text
 
 
 class AttachmentView(Camel):
@@ -609,6 +702,8 @@ class ActiveVersionSet(CamelIn):
 class RegenerateRequest(CamelIn):
     client_message_id: str = Field(min_length=8, max_length=64)
     withdraw_draft_ids: list[str] = Field(default_factory=list[str], max_length=20)
+    #: Another installed model for this one version (CHAT-MSG-9). None: the chat's own.
+    model: str | None = Field(default=None, max_length=120)
 
 
 class RetryRequest(CamelIn):
@@ -630,6 +725,20 @@ class FeedbackSet(CamelIn):
     rating: Literal["up", "down"] | None
     note: str | None = Field(default=None, max_length=2000)
     share_for_review: bool = False
+
+
+class JournalSave(CamelIn):
+    """Save an answer to the journal on one ticker or one of your playbooks (CHAT-MSG-10)."""
+
+    ticker: str | None = Field(default=None, min_length=1, max_length=64)
+    playbook_id: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class JournalSavedView(Camel):
+    note_id: str
+    subject_kind: Literal["ticker", "playbook"]
+    subject: str
+    subject_name: str
 
 
 class ToolResultView(Camel):
@@ -661,6 +770,21 @@ class TurnTraceView(Camel):
     skill_id: str | None = None
     skill_version: int | None = None
     catalog_version: str | None = None
+    prefs_version: int | None = Field(
+        default=None, description="The version of the person's own instructions the turn used."
+    )
+    grounding_outcome: str | None = Field(
+        default=None, description="ok, flagged, timed_out or no_figures (CHAT-OBS-2)."
+    )
+    unverified_share: float | None = Field(
+        default=None, description="Share of the answer's figures no tool returned."
+    )
+    attachment_hashes: list[str] = Field(
+        default_factory=list[str], description="SHA-256 of each file sent with the turn."
+    )
+    regenerated: bool = False
+    edited: bool = False
+    stopped: bool = False
     ttft_ms: int | None = None
     load_ms: int | None = None
     prompt_tokens: int | None = None
@@ -692,6 +816,14 @@ class SkillView(Camel):
     read_only: bool
     deleted: bool = False
     updated_at: UtcDatetime | None = None
+    owner: str = Field(default="stonks", description="stonks for a built-in, else the owner.")
+    argument_hint: str | None = Field(
+        default=None, description="What to type after the name in the / menu (CHAT-SKILL-8)."
+    )
+    steps: list[str] = Field(
+        default_factory=list,
+        description="Read tools code runs in order before the model writes (CHAT-SKILL-9).",
+    )
 
 
 class SkillWrite(CamelIn):
@@ -712,6 +844,37 @@ class SkillVersionView(Camel):
 
 class SkillImport(CamelIn):
     text: str = Field(min_length=1, max_length=40_000)
+
+
+class SkillDryRun(CamelIn):
+    """A skill as the editor holds it, not saved (CHAT-SKILL-14)."""
+
+    allowed_tools: list[str] | None = Field(default=None, max_length=40)
+    conversation_id: str | None = Field(
+        default=None, max_length=80, description="Check against this chat's tools and mode."
+    )
+
+
+class SkillToolOutView(Camel):
+    """A tool the skill names that a turn would not offer, and why."""
+
+    tool: str
+    label: str
+    reason: Literal[
+        "never", "order_tools_off", "category_off", "research_only", "not_available", "unknown"
+    ]
+    category: str | None = None
+
+
+class SkillDryRunView(Camel):
+    """The tools a skill would offer in a turn now, and why the others are out."""
+
+    offered: list[ToolRefView]
+    not_offered: list[SkillToolOutView] = Field(
+        default_factory=list, description="Tools the skill names that a turn would not offer."
+    )
+    any_tool: bool = Field(description="True when the skill names no tools.")
+    research_only: bool
 
 
 # ---- prefs and admin --------------------------------------------------------------------
@@ -739,6 +902,13 @@ class PrefsUpdate(CamelIn):
     time_zone: str | None = Field(default=None, max_length=64)
 
 
+class PresenceSet(CamelIn):
+    """One tab of the console came into sight or left it (CHAT-PHONE-10)."""
+
+    client_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    visible: bool
+
+
 class RemoteModelAccept(CamelIn):
     host: str = Field(min_length=1, max_length=255)
 
@@ -754,8 +924,25 @@ class MetricsRowView(Camel):
     failed_share: float | None = None
 
 
+class PersonUsageView(Camel):
+    """One person's assistant use over the last 30 days (CHAT-PRIV-10):
+    counts only, never message text."""
+
+    user_id: str
+    name: str
+    tool_calls: int = 0
+    writes: int = Field(default=0, description="Write tools that ran.")
+    refused: int = Field(default=0, description="Tool calls refused or not run.")
+    injection_flags: int = Field(
+        default=0, description="Tool results that read like instructions to the model."
+    )
+    freezes: int = 0
+    shared_cases: int = Field(default=0, description="Answers the person shared for review.")
+
+
 class AssistantMetricsView(Camel):
     rows: list[MetricsRowView]
+    people: list[PersonUsageView] = Field(default_factory=list[PersonUsageView])
 
 
 class CaseView(Camel):
@@ -763,6 +950,34 @@ class CaseView(Camel):
     message_id: int | None
     status: Literal["new", "stripped", "promoted", "dismissed"]
     created_at: UtcDatetime
+
+
+class CaseMessageView(Camel):
+    role: str
+    content: str
+    tool_calls: list[str] = Field(default_factory=list[str], description="Tool names only.")
+
+
+class CaseDetailView(CaseView):
+    """A shared answer for review: the frozen path with personal data
+    scrubbed, the model, the prompt version and the skill (CHAT-OBS-6)."""
+
+    messages: list[CaseMessageView]
+    model: str | None = None
+    prompt_version: str | None = None
+    skill_id: str | None = None
+    skill_version: int | None = None
+
+
+class EvalCandidateView(Camel):
+    """A model with a recorded eval (CHAT-OBS-8), best passing first."""
+
+    model: str
+    pass_rate: float
+    tool_call_validity: float
+    run_at: UtcText
+    passes: bool = Field(description="Scores no lower than the current default.")
+    current: bool = Field(description="The default model now.")
 
 
 class DefaultModelSet(CamelIn):

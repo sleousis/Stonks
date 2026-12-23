@@ -13,14 +13,14 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
   selector: 'stk-chat-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="transcript">
+    <div class="transcript" data-region="transcript">
       @if (!conversationId()) {
         <ng-content select="[stkEmptyState]" />
       } @else {
         <p class="muted" role="status">Chat {{ conversationId() }}</p>
       }
     </div>
-    <div class="composer">
+    <div class="composer" data-region="composer">
       <ng-content select="[stkComposerTray]" />
       <div class="row">
         <ng-content select="[stkComposerTools]" />
@@ -67,6 +67,8 @@ export class ChatViewSlot {
   readonly conversationId = input<string | null>(null);
   readonly draftKey = input('new');
   readonly focusMessageId = input<number | null>(null);
+  readonly focusQuery = input<string | null>(null);
+  readonly temporary = input(false);
   readonly conversationCreated = output<string>();
   readonly titleChanged = output<string>();
   readonly settingsChanged = output<{ thinking?: boolean; model?: string | null }>();

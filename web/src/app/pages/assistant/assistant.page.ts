@@ -17,6 +17,7 @@ import { filter, map } from 'rxjs';
 
 import { AssistantConversationsService } from '../../api/assistant-conversations.service';
 import { AssistantPrefsService } from '../../api/assistant-prefs.service';
+import { AssistantChatService } from '../../api/assistant-chat.service';
 import { AssistantService } from '../../api/assistant.service';
 import { SessionService } from '../../core/auth/session.service';
 import { errorMessage } from '../../core/http/api-error';
@@ -51,8 +52,11 @@ import { ContextMeter } from './shell/context-meter';
 import { COPY, copy } from './shell/copy';
 import { EmptyChat } from './shell/empty-chat';
 import { EnvelopeSheet, haltScope } from './shell/envelope-sheet';
-import { type ChipSheet, HeaderChips } from './shell/header-chips';
+import { type ChipRemoval, type ChipSheet, HeaderChips } from './shell/header-chips';
 import { KeyboardViewport } from './shell/keyboard-viewport';
+import { PresenceReporter } from './shell/presence';
+import { hasShareParams, mergeShared, sharedText } from './shell/share-target';
+import { DraftStore } from './chat/draft-store';
 import type { ChatSummary, Prefs, SearchHit, Starter } from './shell/models';
 import { NotSetUp } from './shell/not-set-up';
 import { PanelSheet } from './shell/panel-sheet';
@@ -60,6 +64,8 @@ import { SessionGuard, SessionSheet } from './shell/session-guard';
 import { SettingsSheet } from './shell/settings-sheet';
 import { SheetStack } from './shell/sheet-stack';
 import { ShortcutSheet } from './shell/shortcut-sheet';
+import { lastAnswerText } from './shell/last-answer';
+import { nextRegion } from './shell/regions';
 import { type PageShortcut, isMac, matchPageShortcut } from './shell/shortcuts';
 import { ModelSlotStore } from './shell/model-slot-store';
 import { StatusStore } from './shell/status-store';
@@ -139,10 +145,16 @@ export class AssistantPage {
   protected readonly skillMenu = inject(SkillMenuState);
   private readonly attachments = inject(AttachmentStore);
   private readonly keyboard = inject(KeyboardViewport);
+  private readonly drafts = inject(DraftStore);
   private readonly sheets = inject(SheetStack);
   private readonly api = inject(AssistantService);
   private readonly conversations = inject(AssistantConversationsService);
   private readonly prefsApi = inject(AssistantPrefsService);
+  private readonly chatApi = inject(AssistantChatService);
+  /** Says when this tab is in sight, for answer-ready notices (CHAT-PHONE-10). */
+  private readonly presence = new PresenceReporter((id, visible) =>
+    this.chatApi.setPresence(id, visible),
+  );
   private readonly session = inject(SessionService);
   private readonly portfolios = inject(PortfolioContextService);
   private readonly toasts = inject(ToastService);
@@ -173,6 +185,13 @@ export class AssistantPage {
   readonly focusMessageId = computed(() => {
     const m = Number(this.tree().queryParams['m']);
     return Number.isFinite(m) && m > 0 ? m : null;
+  });
+  /** The search words of a message search hit, marked in the opened message (CHAT-LIST-6). */
+  readonly focusQuery = computed(() => {
+    const q = this.tree().queryParams['q'];
+    return typeof q === 'string' && q.trim() && this.focusMessageId() !== null
+      ? q.trim().slice(0, 200)
+      : null;
   });
 
   readonly phoneView = signal<'list' | 'chat'>('chat');
@@ -205,6 +224,14 @@ export class AssistantPage {
     if (!id) return null;
     return this.list.find(id) ?? (this.opened()?.id === id ? this.opened() : null);
   });
+  /**
+   * The share of the model's context this chat uses (CHAT-MEM-5): live from
+   * the turn on screen, else what the last answer stored, so it survives a
+   * reload.
+   */
+  readonly contextPct = computed<number | null>(
+    () => this.chatView()?.liveContextPct() ?? this.chat()?.contextPct ?? null,
+  );
   /** What the header shows for a new chat: the skill picked so far. */
   readonly headerChat = computed<ChatSummary | null>(() => {
     const c = this.chat();
@@ -212,16 +239,30 @@ export class AssistantPage {
     const s = this.pendingSkill()!;
     return { ...BLANK, skillId: s.id, skillName: s.name };
   });
+  /** The next new chat is temporary (CHAT-PRIV-9); New chat turns it off. */
+  readonly temporaryNew = signal(false);
+  /** This chat, or the one about to be made, is temporary: the header says so. */
+  readonly temporary = computed(() => (this.id() ? !!this.chat()?.temporary : this.temporaryNew()));
   readonly title = computed(
-    () => this.chat()?.title || (this.id() ? t('Untitled chat') : t('New chat')),
+    () =>
+      (this.chat()?.temporary ? t('Temporary chat') : this.chat()?.title) ||
+      (this.id() ? t('Untitled chat') : this.temporaryNew() ? t('Temporary chat') : t('New chat')),
   );
   readonly timeZone = computed(() => this.status.prefs().timeZone);
   readonly singleKeys = computed(() => this.status.prefs().singleKeyShortcuts);
   readonly canStop = computed(() => this.session.canTrade());
   readonly goneHere = computed(() => !!this.id() && this.list.goneElsewhere() === this.id());
 
+  /** The status check after the connection returned is under way. */
+  private readonly rechecking = signal(false);
+
   readonly phase = computed<'checking' | 'error' | 'off' | 'ready'>(() => {
     const s = this.status.status();
+    // Offline the status check fails too: the cached chats still open read-only,
+    // under the offline banner (CHAT-PHONE-17).
+    if (!s && this.status.unreachable() && (!this.connectivity.online() || this.rechecking())) {
+      return 'ready';
+    }
     if (!s) return this.status.unreachable() ? 'error' : 'checking';
     return s.configured ? 'ready' : 'off';
   });
@@ -235,19 +276,37 @@ export class AssistantPage {
     return this.connectivity.online() ? copy.envHalt(scope) : copy.offlineHalt(scope);
   });
   readonly remoteHost = computed(() => this.status.status()?.remoteModel ?? null);
+  /** The loaded context is under the floor (CHAT-MEM-1): the warning and its fix. */
+  readonly contextFloor = computed(() => this.status.status()?.contextFloor ?? null);
   readonly visionModel = computed(() => this.status.status()?.visionModelsInstalled[0] ?? null);
 
   protected readonly offlineText = COPY['C-OFF-1'];
   protected readonly goneText = COPY['C-LIST-8'];
+  protected readonly floorText = COPY['C-MEM-4'];
+  protected readonly floorUserText = COPY['C-MEM-4-USER'];
+  protected readonly memoryToggleText = COPY['C-MEM-9'];
+  protected readonly tempLine = COPY['C-TEMP-LINE'];
   protected readonly remoteText = copy.remoteModel;
 
   constructor() {
+    this.takeShare();
     this.status.start();
     void this.models.start();
     void this.list.load();
     void this.loadStarters();
     void this.loadPrefs();
     this.warm();
+
+    // Back online after opening offline: ask at once, keeping the chats on
+    // screen while the answer comes (CHAT-PHONE-17).
+    effect(() => {
+      if (!this.connectivity.online()) return;
+      untracked(() => {
+        if (this.status.status() || !this.status.unreachable()) return;
+        this.rechecking.set(true);
+        void this.status.checkNow().finally(() => this.rechecking.set(false));
+      });
+    });
 
     // The open chat: from the list when it is there, else fetched once.
     effect(() => {
@@ -277,13 +336,31 @@ export class AssistantPage {
     const el = this.host.nativeElement as HTMLElement;
     el.addEventListener('focusin', onFocus);
     queueMicrotask(() => this.keyboard.attach(el));
+    this.presence.attach();
     inject(DestroyRef).onDestroy(() => {
+      this.presence.detach();
       this.doc.removeEventListener('keydown', onKey, true);
       this.doc.removeEventListener('touchstart', onTouchStart);
       this.doc.removeEventListener('touchend', onTouchEnd);
       el.removeEventListener('focusin', onFocus);
       this.keyboard.detach();
     });
+  }
+
+  /**
+   * Text or a link shared from another app (CHAT-PHONE-12) goes into the new
+   * chat's draft under any unsent text. Nothing is sent: the person reads it
+   * and presses Send. The share params leave the URL so a reload adds nothing.
+   */
+  private takeShare(): void {
+    const params = this.tree().queryParams;
+    if (!hasShareParams(params)) return;
+    const shared = sharedText(params);
+    if (shared) {
+      const d = this.drafts.load('new');
+      this.drafts.saveNow('new', { ...d, text: mergeShared(d.text, shared) });
+    }
+    void this.router.navigate(['/assistant'], { replaceUrl: true });
   }
 
   protected fetchOpenAgain(): void {
@@ -364,6 +441,7 @@ export class AssistantPage {
 
   newChat(): void {
     this.pendingSkill.set(null);
+    this.temporaryNew.set(false);
     this.phoneView.set('chat');
     void this.router.navigate(['/assistant']).then(() => this.focusComposer());
   }
@@ -376,7 +454,7 @@ export class AssistantPage {
   protected openHit(hit: SearchHit): void {
     this.phoneView.set('chat');
     void this.router.navigate(['/assistant', hit.conversationId], {
-      queryParams: { m: hit.messageId },
+      queryParams: hit.query ? { m: hit.messageId, q: hit.query } : { m: hit.messageId },
     });
   }
 
@@ -386,7 +464,10 @@ export class AssistantPage {
     await this.router.navigate(['/assistant', id], { replaceUrl: true });
     try {
       const c = await this.conversations.get(id);
-      this.list.upsert(c);
+      // a temporary chat never joins the list (CHAT-PRIV-9)
+      if (c.temporary) this.opened.set(c);
+      else this.list.upsert(c);
+      this.temporaryNew.set(false);
       if (skill) await this.list.patch(id, { skillId: skill.id });
     } catch {
       void this.list.load();
@@ -415,6 +496,13 @@ export class AssistantPage {
     }
     if (which === 'portfolio') void this.portfolios.load();
     this.sheet.set(which);
+  }
+
+  /** A header chip's remove button, one tap (CHAT-CONV-23). */
+  protected removeChip(which: ChipRemoval): void {
+    if (which === 'skill') void this.removeSkill();
+    else if (which === 'portfolio') void this.setPortfolio(null);
+    else this.bus.run({ id: 'think', arg: 'off' });
   }
 
   protected closeSheet(): void {
@@ -460,6 +548,30 @@ export class AssistantPage {
   protected editSkill(skillId: string | null): void {
     this.skillMenu.close();
     this.editor.set({ open: true, skillId });
+  }
+
+  /**
+   * /remember: save a note because you asked (CHAT-MEM-12). With no words it
+   * opens the settings, where your memory is listed.
+   */
+  protected async remember(text: string): Promise<void> {
+    const note = text.trim();
+    if (!note) {
+      this.sheet.set('settings');
+      return;
+    }
+    try {
+      await this.prefsApi.remember(note, this.id());
+      this.toasts.success(COPY['C-MEM-5']);
+    } catch (err) {
+      this.toasts.error(errorMessage(err), t('Could not save to memory'));
+    }
+  }
+
+  /** Use or leave out your saved memory in this chat (CHAT-MEM-12). */
+  protected async toggleMemory(): Promise<void> {
+    const c = this.chat();
+    if (c) await this.list.patch(c.id, { memoryOff: !c.memoryOff });
   }
 
   protected async summarize(): Promise<void> {
@@ -583,6 +695,9 @@ export class AssistantPage {
       case 'compact':
         void this.summarize();
         return true;
+      case 'remember':
+        void this.remember(r.arg);
+        return true;
       case 'context':
         this.sheet.set('more');
         return true;
@@ -648,16 +763,15 @@ export class AssistantPage {
     el.querySelector<HTMLTextAreaElement>('.chat textarea')?.focus();
   }
 
-  /** Copy the last answer, or the Nth from the end, as plain text and say so (CHAT-KEY-1). */
+  /** Copy the last answer, or the Nth from the end, as plain text and say so (CHAT-KEY-7). */
   private async copyLast(nth = 1): Promise<void> {
-    const el = this.host.nativeElement as HTMLElement;
-    const answers = el.querySelectorAll<HTMLElement>(
-      '.msg[data-role="assistant"], [data-message-role="assistant"]',
-    );
-    const last = answers[answers.length - nth];
-    if (!last) return;
+    const text = lastAnswerText(this.host.nativeElement as HTMLElement, nth);
+    if (text === null) {
+      this.announcer.announce(t('There is no answer to copy yet.'));
+      return;
+    }
     try {
-      await navigator.clipboard.writeText(last.innerText.trim());
+      await navigator.clipboard.writeText(text);
       this.announcer.announce(COPY['C-A11Y-19']);
     } catch {
       this.toasts.error(t('Could not copy. Select the text and copy it instead.'));
@@ -666,18 +780,7 @@ export class AssistantPage {
 
   /** F6 and Shift+F6 move between the list, the header, the chat and the message box. */
   private moveRegion(step: 1 | -1): void {
-    const el = this.host.nativeElement as HTMLElement;
-    const regions = [...el.querySelectorAll<HTMLElement>('[data-region]')].filter(
-      (r) => r.offsetParent !== null || r.getClientRects().length > 0,
-    );
-    if (!regions.length) return;
-    const now = regions.findIndex((r) => r.contains(this.doc.activeElement));
-    const next = regions[(now + step + regions.length) % regions.length];
-    const target = next.matches('[data-region="composer"]')
-      ? next.querySelector<HTMLElement>('textarea')
-      : next;
-    if (target === next) next.setAttribute('tabindex', '-1');
-    (target ?? next).focus();
+    nextRegion(this.host.nativeElement as HTMLElement, this.doc.activeElement, step)?.focus();
   }
 
   private touchX: number | null = null;

@@ -57,6 +57,8 @@ Concurrency model
   memory outside DuckDB's cache passes ``[jobs]`` limit, :meth:`JobRunner.abort_research` stops
   every running cancellable research job the same way; each ends
   ``failed`` with a plain sentence (:meth:`JobContext.request_abort`).
+  While the guard reads memory short, queued research jobs wait in the
+  queue and start once it is not (REQ-LEAD-RANK-20).
 - **Shutdown** cancels queued jobs and asks cancellable running jobs to
   stop; other running jobs finish. See :meth:`JobRunner.shutdown` for why
   ``wait=False`` does not make the process exit earlier.
@@ -136,6 +138,11 @@ StepStatus = Literal["pending", "running", "done", "failed", "cancelled", "skipp
 
 #: What a job says while a cancel it was asked for is on its way.
 CANCEL_REQUESTED_MESSAGE = "cancellation requested"
+#: At most one progress write per job per this many seconds (performance
+#: plan row 2). Each write takes the state write lock, and a busy job
+#: wrote twice a second before.
+PROGRESS_WRITE_SECONDS = 1.0
+
 #: A running cancellable job whose progress has not moved for this long
 #: reads as stalled (``Job.stalled_since``) unless the app sets its own
 #: limit (``[production.health] stalled_lab_job_minutes``, REQ-LAB-RUN-13).
@@ -313,7 +320,9 @@ class JobStore:
         self.queue_position: Callable[[str], int | None] | None = None
 
     def _state(self) -> SqliteState:
-        return SqliteState(self._path)
+        # Job rows are background bookkeeping (status, progress,
+        # heartbeats): NORMAL sync, never the ledger (performance plan row 2).
+        return SqliteState(self._path, durability="normal")
 
     # ---- writes ------------------------------------------------------------
 
@@ -936,7 +945,7 @@ class ProgressWriter:
         self,
         store: JobStore,
         *,
-        interval: float = 0.5,
+        interval: float = PROGRESS_WRITE_SECONDS,
         beat_seconds: float = 15.0,
         error_log_seconds: float = 60.0,
         monotonic: Callable[[], float] = time.monotonic,
@@ -1095,7 +1104,7 @@ class JobRunner:
         secrets: Callable[[], Iterable[str]] = tuple,
         retry_delays: Sequence[float] = DEFAULT_RETRY_DELAYS,
         lab_executor: LabExecutor | None = None,
-        progress_interval: float = 0.5,
+        progress_interval: float = PROGRESS_WRITE_SECONDS,
         heartbeat_seconds: float = 15.0,
     ) -> None:
         """``max_workers`` bounds the general pool (unlocked jobs); every
@@ -1769,17 +1778,33 @@ class JobRunner:
             self._start_queued(paused_only=True)
 
     def _gate_holds(self, job_id: str, kind: str) -> bool:
-        """Whether the start gate keeps ``job_id`` waiting now."""
+        """Whether the start gate or short memory keeps ``job_id`` waiting now."""
         gate = self._start_gate
-        if gate is None:
+        memory = self._memory_holds(kind)
+        if gate is None and not memory:
             return False
         try:
             job = self._store.get(job_id)
             if job.status != "queued":  # cancelled while it waited: the claim skips it
                 return False
-            return not gate(kind, job.owner_id)
+            return memory or (gate is not None and not gate(kind, job.owner_id))
         except Exception as exc:  # a broken gate never blocks work
             _log.warning("job.start_gate_failed", job_id=job_id, error=str(exc))
+            return False
+
+    def _memory_holds(self, kind: str) -> bool:
+        """Whether a research ``kind`` (cancellable, not an operator job)
+        waits because the memory guard reads memory short: starting it then
+        would only get it stopped (REQ-LEAD-RANK-20). Operator jobs never
+        wait here, and a failed reading never blocks work."""
+        guard = self._memory_guard
+        reg = self._handlers.get(kind)
+        if guard is None or reg is None or not reg.cancellable or reg.operation:
+            return False
+        try:
+            return bool(guard.holds_starts())
+        except Exception as exc:  # a broken reading never blocks work
+            _log.warning("job.memory_hold_failed", kind=kind, error=str(exc))
             return False
 
     def _defer(self, job_id: str, kind: str, params: dict[str, Any], ctx: JobContext) -> None:

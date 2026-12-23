@@ -19,7 +19,7 @@ Later owner decisions (2026-09-27), which this page now follows:
 - The first live account is a cash account, long only. The account rules enforce settled cash only, no free-riding, no shorts and no margin. Margin with longs and shorts comes after the cash account runs well. It is built (19.13) and stays off until the owner turns it on (section 23).
 - The owner sets, by hand, the amount Stonks may trade per live portfolio. There are no automatic ramp steps or suggestions. Changing it needs a fresh second factor and is audited. A bad week (TCA gap, drift, rejections) raises an alert but does not cut the amount. The kill switch and the halts still stop trading.
 
-Non-goals for this phase: options (Phase 17), futures, crypto at IBKR, advisor and family sub-accounts, intraday strategies, and a second live broker.
+Non-goals for this phase: options (Phase 17), futures, crypto, advisor and family sub-accounts, intraday strategies, and a second live stock broker. Since 2026-12-22 (LEAD6) crypto exchanges and coins at Interactive Brokers are allowed as later work. Live futures stay out of scope, and futures are for research and paper only. Saxo is decided once its fees, custody cost and terms are confirmed. The rows are in [lead.md](../requirements/lead.md).
 
 ## 0. Where we start
 
@@ -101,6 +101,22 @@ A **clean week** is five sessions with zero unresolved drift at every end-of-day
 - `live_stage_changes (id, portfolio_id, from_stage, to_stage, actor, reason, gate_report_json, created_at)` is append-only, like `status_changes`.
 - `stonks live stage show|promote|demote <portfolio> --reason "..."`, the same in the API (step-up) and on the go-live page. MCP can read stages but not promote.
 - A promote needs a gate report computed at that moment, not a cached one.
+
+### Dates on the path
+
+`stonks live stage path` and the going-live page give each gate left its earliest date, and the earliest day of the first real order (REQ-LEAD-START-1). The count is in sessions of the submit calendar, from today's progress. The paper count is the go-live check's own: the longer of 63 days and the minimum track record at the strategy's Sharpe ratio, at most 252. The dates are worked out on each read, so a restarted clean count moves them the same day.
+
+The steps Stonks cannot see (section 10) are listed with their guide. The portfolio's owner marks each one done. Each mark is a new row of `live_path_steps` with its date, and a mark opens no gate (REQ-LEAD-START-2).
+
+The gate into broker paper also fails while a followed strategy can choose an instrument the account may not buy, by the instrument rules of section 5, and names each one (REQ-LEAD-START-3).
+
+### The real-money record
+
+From the first day at `live_small`, each session stores three returns in `live_record_days`: the portfolio's own, its model book's, and a backtest of the same strategy versions that starts from the portfolio's holdings on its first live day. A missing one is stored as missing with its reason, never as zero (REQ-LEAD-GAP-1). The gate days job writes them.
+
+The move to `live_small` freezes the expectation in `live_expectations`: the strategy versions, the settings, the yearly return range, the worst drop, turnover and cost from the survival reports. Nobody can change it (REQ-LEAD-GAP-5).
+
+`stonks live record <portfolio>`, `GET /api/portfolios/{id}/live/record` and the going-live page show the three lines from the same start with the test's range, the gap in one sentence, one phrase (On track, Below what its test suggested, Too early to tell), whether the result is proof yet, the frozen expectation, and every change, deposit, manual order and halt with its date and reason. None of these restarts the record.
 
 ## 2. The IBKR broker adapter
 

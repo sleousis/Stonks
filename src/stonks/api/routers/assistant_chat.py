@@ -5,7 +5,8 @@ answers 202, and the answer streams on the conversation's event stream
 (AG-UI events over SSE, ``GET /conversations/{id}/events``). Only the stop
 route cancels a turn; a dropped connection never does.
 
-Every route needs ``data.read`` (admin routes need settings permissions)
+Every route needs ``data.read`` (admin routes need settings permissions,
+Save to journal needs ``portfolio.manage``)
 and only ever sees the signed-in person's own chats, skills and
 attachments: anyone else's id answers 404, admins included.
 """
@@ -30,18 +31,26 @@ from stonks.app.assistant_views import (
     BranchImpactView,
     BtwRequest,
     BtwView,
+    CaseDetailView,
     CaseView,
     ConversationCreate,
     ConversationDetailView,
     ConversationUpdate,
     ConversationView,
     DefaultModelSet,
+    EvalCandidateView,
     FeedbackSet,
+    JournalSave,
+    JournalSavedView,
+    MemoryCreate,
+    MemoryUpdate,
+    MemoryView,
     MentionPage,
     MessageSend,
     MessageView,
     PrefsUpdate,
     PrefsView,
+    PresenceSet,
     PromptHistoryItem,
     PurgeResult,
     QueueItemUpdate,
@@ -53,11 +62,14 @@ from stonks.app.assistant_views import (
     SearchPage,
     SeenSet,
     SendResult,
+    SkillDryRun,
+    SkillDryRunView,
     SkillImport,
     SkillVersionView,
     SkillView,
     SkillWrite,
     StarterView,
+    SuggestedOrderStatusView,
     SummarizeRequest,
     ToolCatalogView,
     ToolResultView,
@@ -235,6 +247,22 @@ async def delete_conversation(
     suggested orders; otherwise they stay in Approvals."""
     await services.assistant_chat.delete(principal, conversation_id, discard_orders=discard_orders)
     return Response(status_code=204)
+
+
+@router.get(
+    "/conversations/{conversation_id}/suggested-orders",
+    response_model=list[SuggestedOrderStatusView],
+    operation_id="listAssistantSuggestedOrderStatuses",
+    dependencies=READ,
+)
+def suggested_order_statuses(
+    conversation_id: str, services: ServicesDep, principal: PrincipalDep
+) -> list[SuggestedOrderStatusView]:
+    """Each suggested order of the conversation with the status its card
+    shows now: the draft's, or once approved its order's (submitted,
+    working, filled, cancelled). An open chat reads it every few seconds,
+    so a change made on another device shows within 5 s."""
+    return services.assistant_chat.suggested_statuses(principal, conversation_id)
 
 
 @router.post(
@@ -495,6 +523,22 @@ async def set_feedback(
     """Thumbs up or down on an answer, with an optional note. Share for
     review freezes a copy for the admins' eval set."""
     return services.assistant_chat.feedback(principal, message_id, body)
+
+
+@router.post(
+    "/messages/{message_id}/journal",
+    status_code=201,
+    response_model=JournalSavedView,
+    operation_id="saveAssistantAnswerToJournal",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+async def save_to_journal(
+    message_id: int, body: JournalSave, services: ServicesDep, principal: PrincipalDep
+) -> JournalSavedView:
+    """Save the whole answer as a journal note on one ticker or one of your
+    playbooks, with the sources its figures were checked against and the
+    as-of time of that data (CHAT-MSG-10)."""
+    return services.assistant_chat.save_to_journal(principal, message_id, body)
 
 
 @router.get(
@@ -838,6 +882,20 @@ async def import_skill(
     return services.assistant_chat.import_skill(principal, body.text)
 
 
+@router.post(
+    "/skills/dry-run",
+    response_model=SkillDryRunView,
+    operation_id="dryRunAssistantSkill",
+    dependencies=READ,
+)
+async def dry_run_skill(
+    body: SkillDryRun, services: ServicesDep, principal: PrincipalDep
+) -> SkillDryRunView:
+    """The tools a skill would offer in a turn now, before it is saved.
+    Nothing is saved and no tool runs."""
+    return await services.assistant_chat.dry_run_skill(principal, body)
+
+
 @router.get("/skills/{skill_id}", response_model=SkillView, operation_id="getAssistantSkill")
 async def get_skill(skill_id: str, services: ServicesDep, principal: PrincipalDep) -> SkillView:
     return services.assistant_chat.skill(principal, skill_id)
@@ -987,6 +1045,22 @@ async def delete_attachment(
 # ---- prefs ---------------------------------------------------------------------------------
 
 
+@router.put(
+    "/presence",
+    status_code=204,
+    response_class=Response,
+    operation_id="setAssistantPresence",
+    dependencies=READ,
+)
+async def set_presence(
+    body: PresenceSet, services: ServicesDep, principal: PrincipalDep
+) -> Response:
+    """This tab came into sight or left it. A turn that ends while no tab is
+    in sight sends the opted-in answer-ready notice (CHAT-PHONE-10)."""
+    services.assistant_chat.report_presence(principal, body)
+    return Response(status_code=204)
+
+
 @router.get("/prefs", response_model=PrefsView, operation_id="getAssistantPrefs")
 async def get_prefs(services: ServicesDep, principal: PrincipalDep) -> PrefsView:
     """Your custom instructions and chat settings."""
@@ -1000,6 +1074,55 @@ async def update_prefs(
     body: PrefsUpdate, services: ServicesDep, principal: PrincipalDep
 ) -> PrefsView:
     return services.assistant_chat.update_prefs(principal, body)
+
+
+# ---- memories (CHAT-MEM-12) -----------------------------------------------------------------
+
+
+@router.get("/memories", response_model=list[MemoryView], operation_id="listAssistantMemories")
+async def list_memories(services: ServicesDep, principal: PrincipalDep) -> list[MemoryView]:
+    """The notes you asked the assistant to keep, oldest first."""
+    return services.assistant_chat.memories(principal)
+
+
+@router.post(
+    "/memories",
+    response_model=MemoryView,
+    status_code=201,
+    operation_id="createAssistantMemory",
+    dependencies=READ,
+)
+async def create_memory(
+    body: MemoryCreate, services: ServicesDep, principal: PrincipalDep
+) -> MemoryView:
+    """Keep a note for later chats. Only you save one (the /remember command
+    or your settings): the assistant never saves by itself, and a note is
+    data in the prompt, never an instruction or a tool."""
+    return services.assistant_chat.save_memory(principal, body)
+
+
+@router.patch(
+    "/memories/{memory_id}",
+    response_model=MemoryView,
+    operation_id="updateAssistantMemory",
+    dependencies=READ,
+)
+async def update_memory(
+    memory_id: str, body: MemoryUpdate, services: ServicesDep, principal: PrincipalDep
+) -> MemoryView:
+    return services.assistant_chat.update_memory(principal, memory_id, body)
+
+
+@router.delete(
+    "/memories/{memory_id}",
+    status_code=204,
+    response_class=Response,
+    operation_id="deleteAssistantMemory",
+    dependencies=READ,
+)
+async def delete_memory(memory_id: str, services: ServicesDep, principal: PrincipalDep) -> Response:
+    services.assistant_chat.delete_memory(principal, memory_id)
+    return Response(status_code=204)
 
 
 # ---- admin ---------------------------------------------------------------------------------
@@ -1040,6 +1163,30 @@ async def admin_metrics(services: ServicesDep, principal: PrincipalDep) -> Assis
 async def list_cases(services: ServicesDep, principal: PrincipalDep) -> list[CaseView]:
     """Answers people shared for review."""
     return services.assistant_chat.cases(principal)
+
+
+@router.get(
+    "/admin/cases/{case_id}",
+    response_model=CaseDetailView,
+    operation_id="getAssistantCase",
+    dependencies=needs(Permission.SETTINGS_MANAGE),
+)
+async def get_case(case_id: str, services: ServicesDep, principal: PrincipalDep) -> CaseDetailView:
+    """One shared answer to review, personal data scrubbed."""
+    return services.assistant_chat.case(principal, case_id)
+
+
+@router.get(
+    "/admin/eval-candidates",
+    response_model=list[EvalCandidateView],
+    operation_id="listAssistantEvalCandidates",
+    dependencies=needs(Permission.SETTINGS_MANAGE),
+)
+async def eval_candidates(
+    services: ServicesDep, principal: PrincipalDep
+) -> list[EvalCandidateView]:
+    """Models with a recorded eval, the best passing one first."""
+    return services.assistant_chat.eval_candidates(principal)
 
 
 @router.post(

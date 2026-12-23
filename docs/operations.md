@@ -208,7 +208,9 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `backup`: `[backup]` target and retention | 05:00 UTC daily | 120 min |
 | `offsite_backup`: the newest backup, encrypted, to the `[backup.offsite]` bucket (see [Backups off the machine](#backups-off-the-machine)); skips while it is off | 05:45 UTC daily | 240 min |
 | `restore_drill`: restore the newest copy from the bucket, or the newest local backup while off-machine backup is off, into a scratch folder, timed against the RTO. It runs when the last drill is 30 days old | Sunday 06:30 UTC | none |
+| `sample_check`: a random sample of stored prices, splits, dividends and statement values against a second source, both match rates stored, an alert to the admins under 99% or 97% (see [EDGAR](edgar.md#sample-check-against-a-second-source)). It runs when the last run is 28 days old and skips while `[production.sample_check]` is off | Sunday 07:30 UTC | none |
 | `connections_sync`: broker connections whose sync is due | every hour | none |
+| `record_timestamps`: an outside timestamp for the newest sealed entry of each record whose owner turned them on (see Declared and sealed records); skips while none has | every hour | none |
 | `broker_health`: probes each IB Gateway (see Live trading) | every 5 minutes | none |
 | `ibkr_reauth_reminder`: push to approve the weekly IBKR login | Sunday 18:00 New York | none |
 | `live_sod_check`: reconcile each live portfolio with its broker (see Live trading) | open - 60 min | none |
@@ -218,6 +220,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `lab_verify`: rerun each active strategy's lab result on today's data and alert when a restatement moved it (see [Strategy lab](blocks/03_strategy_lab.md#lab-verify-roadmap-239)) | Sunday 07:00 UTC | none |
 | `live_submit`: send approved order tickets (see Live trading) | open - 20 min | none |
 | `live_submit_recheck`, `live_submit_last_check`: check the held tickets again | open - 12 min, open - 5 min | none |
+| `live_submit_europe`, `live_submit_europe_last_check`: send the tickets of European listings, each in its own exchange's window | Xetra open - 20 min, - 5 min | none |
 | `live_stops`: protective stops for the entries the opening auction filled (see Protective stops) | open + 30 min | none |
 | `stop_watch`: alerts the owner of a real-money entry with no confirmed stop an hour after its fill (see Protective stops) | every 5 minutes | none |
 | `options_live`: book option assignments, plan expiry closes and rolls as held tickets (see Live options) | close + 55 min | none |
@@ -229,7 +232,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `pnl_agreement`: compare each book's realised P&L of the year in the journal and in tax (before wash sales, Stonks' own share and option fills only, UK books left out because share matching differs from lots) and alert the admins, once a day, when they differ by a cent or more. Nothing changes | 05:15 UTC | none |
 | `slo_report`: warn the admins when a quarter's error budget is spent, once per service level, and send the 28-day results once a week ([slo.md](slo.md)) | 08:30 UTC | none |
 | `options_expiry_watch`: alert on a short option still in the money on its expiry day (see Live options) | close - 60 min | none |
-| `live_gate_days`: the live stages' gate metrics for the session (see Live trading) | close + 75 min | none |
+| `live_gate_days`: the live stages' gate metrics for the session, and the real-money record's three returns (see Live trading) | close + 75 min | none |
 | `live_margin`: the margin cushion of each margin account, with an alert when it is thin (see Margin accounts) | every 30 minutes | none |
 | `algo_slices`: sends the due child slices of TWAP and VWAP orders Stonks works itself (see [execution algos](execution-algos.md)) | every 5 minutes | none |
 | `halt_cancels`: sends the cancels the kill switch could not send while the broker gateway was down | every 2 minutes | none |
@@ -506,12 +509,13 @@ A useful alert: `stonks_lab_queue_oldest_queued_seconds > 1800 and stonks_lab_wo
 
 ## Memory
 
-On 2026-12-08 two backtests grew `stonks serve` to 103 GB and the PC ran out of memory. The strategy ranked every name in the lake, and a running backtest could not be cancelled. Six things now stop that.
+On 2026-12-08 two backtests grew `stonks serve` to 103 GB and the PC ran out of memory. The strategy ranked every name in the lake, and a running backtest could not be cancelled. These rules now stop that.
 
 - **Backtests read only their own names.** An API, MCP or Studio backtest lists only its universe, the strategy's reference tickers and the benchmark to the strategy, like a lab backtest. A strategy with an empty `universe` param never ranks the whole lake.
 - **Running backtests and sweeps can be cancelled.** Cancel stops a backtest within one bar and a sweep between tasks. It also interrupts the lake query in flight. The job ends `cancelled`.
 - **DuckDB has a cap.** The lake and every scratch DuckDB database get a `memory_limit`. Past it DuckDB spills to disk (`<lake>.tmp` next to the lake file, `.tmp` for scratch databases), so a big query slows down instead of failing.
 - **A memory guard watches the app.** Every few seconds it reads the app's private memory, minus what DuckDB holds. Over the limit, it stops every running backtest, lab run and sweep. Each ends `failed` with a plain sentence that names the memory used and the limit. Ticks, ingests and backups are never stopped. The log line is `jobs.memory_limit`, and admins get one notice per trip.
+- **New research jobs wait while memory is short.** While the guard reads memory over 85 percent of its limit, or after a trip until memory falls back under that level, a queued backtest, lab run, sweep or model fit stays queued and starts once memory is free. Ticks, ingests and backups never wait. A queued job that waits can still be cancelled.
 - **Background jobs have a time limit.** A job that runs past `[jobs] timeout_minutes` (24 hours) stops at its next safe point, for example between two bars or two tickers, and ends `failed`. A trading run and a restore are never stopped half way. The log line is `jobs.time_limit`.
 - **Each person has a cap on heavy jobs.** One person has at most 5 data fetches, universe refreshes, exports, factor tear sheets and signal checks waiting or running. One more is refused (429 `heavy_queue_full`). Admins are exempt. Lab jobs have their own cap.
 - **A job cut off by a server stop ends `interrupted`.** It did not fail by itself. Start it again.
@@ -606,6 +610,7 @@ A backup is older than the data it replaces, so a restore makes the restored sta
 - **Sessions end.** Every browser session in the restored state is revoked, also one still waiting for the second factor. A session revoked after the backup cannot come back, and everyone signs in again (REQ-ACCT-OPS-8).
 - **Deletions are replayed.** Each `account.deleted` row in the state the restore replaces is applied again, so a person who deleted their account after the backup stays deleted (REQ-QUAL-PRIV-4). A restore with `--force` reads the data it moves aside. A restore into another folder (`--data-dir`, the console's staged restore) reads the live state DB.
 - **Revoked API tokens stay revoked.** Token hashes and the audit log come back as they were backed up. A token revoked after the backup is revoked again, read from the same replaced state. Each active person gets one notice in the restored app that names the tokens that still work and those made after the backup, which are gone (REQ-API-OPS-10). It goes out when Stonks starts on the restored data. A restore drill sends nothing.
+- **Purged chats stay purged.** Each assistant chat purged after the backup (its tombstone in `assistant_purges` of the replaced state) is purged again in the restored state, with its messages and file rows. To bring them back, pass `--keep-purged-chats` to `stonks backup restore`, or `keep_purged_chats: true` to the API. The restore report (`purged_chats_back`, and the CLI line) says how many the backup held either way (CHAT-PRIV-11).
 - **The lake is marked.** The restored lake gets one `lake_restores` row: the backup, when it was taken and when it was restored. Every lab run and tick after it records that mark, and `stonks lab verify` names the restore next to a score that moved (REQ-DATA-GOV-7).
 - **Books at a broker stop.** Every portfolio at `broker_paper` or above, and the default book when the system broker is live, gets a `broker_drift` halt that stops buys and sells (REQ-OPS-BAK-18). Only an admin can clear it, with a reason, and only after a reconcile since the restore came back `clean` or `warn` and no ticket from before the restore still waits to be sent. Run `uv run stonks reconcile run --portfolio <id>`, reject old tickets, then clear the halt.
 - **The lake is not rewritten.** `known_at` and every `_versions` row come back exactly as backed up, so point-in-time reads match (REQ-OPS-BAK-19).
@@ -963,8 +968,8 @@ Telegram needs no broker. [without-a-broker.md](without-a-broker.md) walks throu
 
 The console has a chat that talks to your own model server and acts through the MCP tools as the signed-in person. It is off until you point it at a server.
 
-1. Run a model server. Ollama is the default and is used natively (`/api/chat`). vLLM or a llama.cpp server work through the OpenAI API. Pick a model that supports tools; the default is `qwen3.5:9b-q4_K_M`.
-2. Point Stonks at it: `STONKS_ASSISTANT_BASE_URL=http://127.0.0.1:11434` in `.env`, or `[assistant] base_url` and `model` in your local config. `provider = "auto"` uses native Ollama when `/api/version` answers.
+1. Run a model server. Ollama is the default and is used natively (`/api/chat`). [Strata](#strata), vLLM or a llama.cpp server work through the OpenAI API. Pick a model that supports tools; the default is `gemma4:12b-it-q4_K_M`.
+2. Point Stonks at it: `STONKS_ASSISTANT_BASE_URL=http://127.0.0.1:11434` in `.env`, or `[assistant] base_url` and `model` in your local config. `provider = "auto"` uses native Ollama when `/api/version` answers, and the OpenAI API when it does not and the URL ends in `/v1`.
 3. If the server needs a key, put it in `.env` as `STONKS_ASSISTANT_API_KEY`. Never in TOML. Local servers usually need none.
 4. Restart `stonks serve`. `GET /api/assistant/status` shows whether the model is reachable and loaded, its GPU share, and any warning with the fix (admins only).
 
@@ -975,7 +980,7 @@ Limits, all under `[assistant]`:
 | Setting | Default | Effect |
 |---|---|---|
 | `num_ctx` | 32768 | Context sent on every native call. Below 32k the status warns. |
-| `keep_alive` | 30m | How long Ollama keeps the model loaded. The chat warms it on open. |
+| `keep_alive` | 15m | How long Ollama keeps the model loaded after a request. Sent on every Ollama request, native and OpenAI API, so an idle model frees its memory after 15 minutes. The chat warms it on open. |
 | `connect_timeout_seconds` | 3 | To reach the server. |
 | `first_byte_timeout_seconds` | 90 | To the first token (a cold load counts). |
 | `idle_timeout_seconds` | 30 | Between tokens. |
@@ -994,14 +999,15 @@ A model host outside loopback or the LAN, or a model name ending in `-cloud`, re
 
 ### Models and thinking
 
-Stonks knows two local models. Gemma 4 12B (`gemma`) is the default, by the owner's decision of 2026-12-06, and each person can switch a chat to Qwen3.5 9B at any time. Thinking is off by default. A chat keeps its own thinking choice across a reload and another device.
+Stonks knows three local models. Gemma 4 12B (`gemma`) is the default, by the owner's decision of 2026-12-06, and each person can switch a chat to Qwen3.5 9B at any time. Qwen4 35B-A3B (`qwen4`) is a mixture of experts model that Strata serves, not Ollama: it answers only when `base_url` points at Strata. Thinking is off by default. A chat keeps its own thinking choice across a reload and another device.
 
-| Id | Model | Ollama name | Thinking | Images | Training cutoff |
-|----|-------|-------------|----------|--------|-----------------|
-| `gemma` | Gemma 4 12B | `gemma4:12b-it-q4_K_M` | yes | yes | 2025-01-31 |
-| `qwen` | Qwen3.5 9B | `qwen3.5:9b-q4_K_M` | yes | yes | none stated |
+| Id | Model | Served name | Server | Thinking | Images | Training cutoff |
+|----|-------|-------------|--------|----------|--------|-----------------|
+| `gemma` | Gemma 4 12B | `gemma4:12b-it-q4_K_M` | Ollama | yes | yes | 2025-01-31 |
+| `qwen` | Qwen3.5 9B | `qwen3.5:9b-q4_K_M` | Ollama | yes | yes | none stated |
+| `qwen4` | Qwen4 35B-A3B | `qwen4-35b-a3b-compact` | Strata | yes | off | none stated |
 
-The list lives in `[[assistant.models]]` in `config/default.toml`. `model` takes an id or an Ollama name. The research loop runs only on a model with a cutoff, so it is off for Qwen unless `research.model_cutoff` is set.
+The list lives in `[[assistant.models]]` in `config/default.toml`. `model` takes an id or a served name. One server answers the chat, so a model the server does not serve fails with "not installed". The research loop runs only on a model with a cutoff, so it is off for Qwen unless `research.model_cutoff` is set.
 
 | Setting | Env | Console | Default | Effect |
 |---------|-----|---------|---------|--------|
@@ -1024,6 +1030,67 @@ The thinking comes back apart from the answer (`reasoning` from Ollama, `reasoni
 - Past the reasoning budget or `think_timeout_seconds`, the reasoning stops and the same turn asks for the answer without thinking. The chat says "Thinking stopped at the 60 s limit".
 - **Answer now** (`POST /api/assistant/conversations/{id}/answer-now`) does the same at once.
 - An empty answer is asked for once more without thinking. If that is empty too, the chat says "The model gave no answer" with Retry. There is never an empty bubble.
+
+### Strata
+
+[Strata](https://github.com/Niko1221/Strata) (MIT) is a local model server built for mixture of experts models. The experts that fit stay on the graphics card, the rest run from RAM and the drive. That lets a 10 GB card run Qwen4 35B-A3B, a 35B model with 3B active per token. Stonks talks to it through the OpenAI API, like vLLM.
+
+```mermaid
+flowchart LR
+    S[Stonks assistant] -->|/v1/chat/completions| T[Strata 127.0.0.1:8091]
+    T --> G[RTX card: hot experts]
+    T --> R[RAM and SSD: the other experts]
+```
+
+Set it up on Windows without admin rights:
+
+1. Download `install.ps1` and `SHA256SUMS.txt` from the [latest release](https://github.com/Niko1221/Strata/releases/latest), check the hash, read the script, then run it with `pwsh -File install.ps1`. It installs the Strata Terminal under `%LOCALAPPDATA%\Strata`.
+2. Start the model on loopback, with no picture reader (it saves 0.9 GB of RAM):
+
+   ```powershell
+   strata launch --family qwen4-35b-a3b --model Compact --context 32k --vision off `
+     --access local --port 8091 --no-api-key --save-preset Stonks --yes --no-tui
+   ```
+
+   The first start downloads the engine (0.5 GB) and the model (about 28 GB on disk) and prepares it once.
+3. Keep it running: a hidden per-user scheduled task can run `strata launch --preset Stonks --no-tui --yes` at sign-in. `strata launch --stop --preset Stonks` stops it.
+4. Point Stonks at it in `.env`: `STONKS_ASSISTANT_BASE_URL=http://127.0.0.1:8091/v1` and `STONKS_ASSISTANT_MODEL=qwen4`.
+
+Pick the pack by graphics memory: Compact for a 10 to 16 GB card, Balanced for 24 GB, Ultra for 32 GB. Port 8080 is Strata's default; use another port when it is taken.
+
+Measured on 2026-12-18 on an RTX 3080 10 GB with 31 GB RAM (Strata 0.2.34, engine 0.1.84, CUDA 13), against Gemma 4 12B on Ollama 0.40.21 on the same card:
+
+| | Qwen4 35B-A3B Compact on Strata | Gemma 4 12B on Ollama |
+|---|---|---|
+| Reading a 2,200 token prompt | about 730 tokens/s | about 1,280 tokens/s |
+| Writing | 62 to 84 tokens/s | 120 to 128 tokens/s |
+| Graphics memory | about 7.7 GB | about 8.7 GB |
+| RAM | about 13 GB | under 1 GB |
+| Eval (`stonks assistant eval`), thinking off | 9 of 11 | 10 of 11 |
+| Eval, thinking on | 11 of 11 | 10 of 11 |
+
+Gemma stays the shipped default: it is faster, needs little RAM and scored higher with thinking off, the default. Qwen4 did best with thinking on. Each eval ran once.
+
+Tool calls work in the OpenAI format, streamed and whole, with thinking on and off. Strata maps `reasoning_effort` `"none"` to no thinking and `"medium"` to its `high` level. The status shows Thinking for `qwen4` from its catalog entry, since Stonks does not probe an OpenAI endpoint.
+
+Watch the RAM. Strata keeps about 13 GB of RAM for the experts that do not fit the card. Next to the WSL stack (18 GB) that leaves Windows with little, so stop one before a heavy job. Ollama can stay installed as the fallback: set the base URL back to `http://127.0.0.1:11434/v1` and the model to `gemma`.
+
+#### Free the memory when the assistant is idle
+
+Ollama unloads an idle model by itself: Stonks sends `keep_alive` (15 minutes) on every request, and the Compose model server sets `OLLAMA_KEEP_ALIVE=15m` and `OLLAMA_MAX_LOADED_MODELS=1`. For a native Ollama on Windows, set the same two as user environment variables and restart Ollama.
+
+Strata ignores `keep_alive` and by default never unloads. Give it the same 15 minutes with its own idle unload, which stops the engine and gives back its RAM (about 13 GB) and graphics memory. The next request loads it again, which takes a while, like a cold Ollama load. Either:
+
+- put the setting in `%APPDATA%\Strata\run-defaults.json`, which every launch reads:
+
+  ```json
+  { "idle_unload_s": 900, "lazy_load": true }
+  ```
+
+  `lazy_load` also starts the server unloaded, so a sign-in start does not take the memory before the first chat;
+- or add it to the saved preset once: `strata launch --preset Stonks --set idle-unload=900 --no-tui --yes`.
+
+While unloaded, Strata still answers `/health` and lists the model as `unloaded` in `/v1/models`, so a watchdog that checks `/health` does not restart it. Read from Strata's own help (`TERMINAL_LAUNCH.md`, `serve/server.py --idle-unload`, engine 0.1.84). Not yet tried on the owner's PC: Strata is stopped there on the owner's request.
 
 ### Model switching
 
@@ -1059,6 +1126,7 @@ Each step has a time limit under `[assistant.slot]`: probe 3 s, unload 15 s, loa
 | Model not installed | "Qwen3.5 9B is not installed on the server" | The current model stays. Admins see `ollama pull ...`. |
 | Load rejected | "Qwen3.5 9B could not load. The model file may be damaged" | No new try for 10 minutes. The default model loads once. |
 | Not enough free RAM | "Not enough free memory on the server to load Qwen3.5 9B" | Checked before unloading: free RAM must exceed the model size plus 2 GB. Local servers only. |
+| Model bigger than the GPU memory free after the unload | "Qwen3.5 9B does not fit in the free GPU memory, so part of it runs on the processor and answers more slowly" | The load goes on. The GPU memory free after the unload is the free memory `nvidia-smi` reports plus what the unloaded model held. No NVIDIA card or no reading skips this part. Local servers only. |
 | Out of memory | "The server ran out of memory while loading Qwen3.5 9B" | Unloads everything, waits 10 s, loads the default once. |
 | 3 failed loads in 10 minutes | "Model switching is paused after repeated failures" | Pauses switching for 10 minutes. |
 | Model on the processor | "Qwen3.5 9B is running partly on the processor" | Health shows it. No GPU at all opens an admin alert. |
@@ -1148,6 +1216,14 @@ it reaches the feed, push, email and Telegram as your alert settings say.
 - The briefing names each of your portfolios with its PAPER or LIVE stamp.
 - When the model does not answer, nobody gets a briefing and admins get one
   alert that day.
+- A briefing writes with the model that is loaded when it is one of the
+  assistant's models, so it starts no model switch. Set
+  `[assistant.briefings] use_loaded_model = false` to always use the default
+  model. An admin lock to the default model wins. The research loop always
+  uses the model its session chose, because its evidence depends on that
+  model's training cutoff. Briefing and research calls never start a switch
+  while a person waits, and a switch they start shows in chats as "Loading
+  Gemma 4 12B for a scheduled task".
 
 ### Why did or didn't we trade
 
@@ -1162,7 +1238,7 @@ tool `list_trade_decisions`, or by asking the assistant. Rows older than
 
 Change the default model with `POST /api/assistant/admin/default-model`. It is refused unless `src/stonks/assistant/eval_baseline.json` has an eval of that model no worse than the current one; `uv run stonks assistant eval --record` adds one.
 
-Before switching models, run the eval set: `uv run stonks assistant eval` checks the safety code with the scripted model, and `uv run stonks assistant eval --base-url http://127.0.0.1:11434/v1 --model qwen2.5` checks a real model on the same tasks (a planted prompt injection included). The `research_*` cases check the research loop: hypothesis first, the model's cutoff, the trial and compute budgets, and no registering, with a planted instruction in a lab result. It exits 1 when a case fails.
+Before switching models, run the eval set: `uv run stonks assistant eval` checks the safety code with the scripted model, and `uv run stonks assistant eval --base-url http://127.0.0.1:11434/v1 --model qwen2.5` checks a real model on the same tasks (a planted prompt injection included). The `research_*` cases check the research loop: hypothesis first, the model's cutoff, the trial and compute budgets, and no registering, with a planted instruction in a lab result. It exits 1 when a case fails. Add `--matrix` to run every case for each model in `[[assistant.models]]` with thinking off and then on. Three cases cover thinking: `prose_answer` (a question with no tool must still get a written answer), `empty_answer_retry` (an empty answer is asked for again and the chat says so) and `think_time_limit` (thinking stops at a 1 s limit and the turn still answers). The scripted model always gives an empty first answer in `empty_answer_retry`. A real model is checked only when it does. With `--record`, each model and thinking setting gets its own baseline entry.
 
 ## Broker connections
 
@@ -1240,6 +1316,7 @@ At a broker, the preview also carries the broker's own answers (`broker` in the 
 - Manual orders keep that rule on purpose, while strategy orders in paper books fill at the next open. Principle P21 asks a strategy to fill live the way its backtest filled, so its paper record can be compared with its backtest and feed go-live. A manual order has no backtest to match. The person sees the price on the ticket and places the order at it. Manual holdings stay out of every strategy's decisions, attribution and go-live evidence, so this rule never touches a strategy's record.
 - A book that trades real money needs a fresh second factor in the web app, so MCP and API tokens can only preview there. The CLI asks you to type `PLACE LIVE ORDER`.
 - A change cancels the working order and places a new one (`<id>.r1`, `<id>.r2`, ...) through every check again. Only a working manual order can change. Cancel works on any working order of your portfolio.
+- A change first books the fills the broker reports, so the new order is for what is left and never more. When the broker takes a few seconds to confirm the cancel, the change waits up to 5 seconds. If the cancel is still not confirmed, nothing new is sent yet: send the same change again once the old order shows cancelled and it is placed then.
 - Each order is recorded with `origin = manual`, no strategy, who placed it and why, and an `audit_log` row. An order is refused while a tick runs.
 - The tick never trades a manual holding. Strategies decide and size without it, and the snapshot keeps it.
 
@@ -1291,6 +1368,7 @@ A live book can decide after the close and send before the next open (roadmap 19
 - A runaway run, or an open `runaway` halt, holds every order as a ticket for a person, even in auto.
 - A short sale of a hard to borrow name waits for a person too, even in auto. Hard means the borrow source says so (IBKR's shortable level is low) or the yearly fee is at or above `[production.live] hard_to_borrow_fee_rate` (0.03). With `submit_in_window` off, the rest of the book is still sent at once.
 - `live_submit` sends the approved tickets from the open minus `[production.live.submit] window_minutes` (20) until the open minus `deadline_minutes` (2). Unsent tickets then expire and the next tick decides afresh. The job is never caught up late.
+- Each ticket uses its own exchange's open (`per_exchange`, on): a Xetra ticket goes out before the Xetra open and a New York ticket before the New York open, and neither is sent after its own deadline. A ticket whose exchange has no calendar, an option or a market that never closes uses `calendar` (XNYS).
 - Before sending, and before each tick decides, every open order is reconciled. While one is `unknown` (a submit that got no answer), that portfolio sends and decides nothing. A kill switch or halt in force at submit time holds the tickets it covers.
 - Before sending, the window runs the `submit` reconcile check and stores its report. It sends only when the check is `clean` or `warn` and no order is `unknown`. Drift opens the `broker_drift` halt as usual.
 - The pre-open gap check: with `price_band` on, an opening ticket whose latest pre-open quote moved more than `max_gap_pct` (else `band_pct`) since the decision is held, and the owner gets a push. An opening ticket with no quote is held too. Closes always go out. A held ticket stays approved and is checked again, with a fresh quote, 12 and 5 minutes before the open (`live_submit_recheck`, `live_submit_last_check`). It goes out when it passes and expires at the deadline otherwise. The band ships on (REQ-PORT-PRE-4), so this check is on too: at a broker that gives no quotes, opening tickets wait.
@@ -1362,18 +1440,37 @@ The console shows the words, the API and the CLI the ids in brackets. Only the t
 - `live_gate_days` records, for every portfolio past `sim_paper`: orders sent, filled, rejected, refused by our own rules and stuck, fills with no commission, the TCA gap, the book's and its model book's return, and drift. A session is clean with no drift, no stuck order, every commission booked and under 2% rejected. A week that is not clean sends the owner an alert. It never changes the stage or the allocation.
 - Thresholds sit under `[production.live.stages]`: 20 paper days for gate 1, 20 clean sessions in `broker_paper` for gate 2, 40 sessions with the last 30 clean and 30 filled orders for gate 3, whose TCA gap interval must include zero or sit below it.
 - Every promotion also replays the book's strategies over the last `[production.live.replay] sessions` (5) sessions, point in time (`recent_replay`). It blocks when a strategy made no decision at all, failed on every call or did not load. It never looks at profit or loss. Switching a subscription to approve or auto, or turning a paused or disabled one back on, runs the same replay first. With no universe or no bars it shows as unavailable and does not block. The replay stops after `[production.live.replay] time_limit_seconds` (30). Past it the switch or promotion is refused with "replay took too long, try again" and nothing changes.
+- Before `live_small` the report also shows what the amount set for the portfolio would cost: each broker-paper fill scaled to that amount, rounded down to whole shares and priced with `cost_schedule`. It warns, and never blocks, when the yearly cost passes `warn_yearly_cost_share` (1%) of the amount or more than `warn_zero_share_orders` (10%) of the orders would be less than one share.
 - Checks with no data yet (drift before reconciliation lands, tracking error without model books) show as "no data yet" and do not block. The kill switch drill blocks when there is none, or when the latest one failed. Tracking error needs `[production] model_books = "all"`.
 - The preview runs the live book's decision as a dry run through every rule and the broker's what-if. It never sends an order and needs trade rights only.
 - Moving up also runs that preview once and keeps it with the gate report of the move, so the stage changes list shows what would have gone out at that moment. A preview that cannot run is kept as its reason and never blocks the move.
 
 ```
-uv run stonks live stage show|report|path PORTFOLIO   # path: every gate left, in order
+uv run stonks live stage show|report|path PORTFOLIO   # path: every gate left, in order, with its earliest date
 uv run stonks live stage promote PORTFOLIO --to broker_paper --reason "..."   # asks you to type the stage
 uv run stonks live stage demote PORTFOLIO --to sim_paper --reason "..."
 uv run stonks live preview PORTFOLIO
+uv run stonks live record PORTFOLIO   # the real-money record next to its test, with every change by date
 ```
 
 In the console: Real-money settings of the portfolio, the Stage card and Order preview. Moving up asks you to type the next stage's name ("Broker paper"). Over the API: `GET /api/portfolios/{id}/live/stage`, `GET .../live/gate-report`, `POST .../live/stage/promote`, `POST .../live/stage/demote`, `POST .../live/preview`. MCP reads the stage and the gate report only.
+
+### Declared and sealed records
+
+A record is a portfolio's result that its trader declared before the first session: the strategy versions, the rules, the comparison index and a start date after today. After each trading run the `record_seal` hook seals every new session of every record in two layers. The private layer keeps the day's value, cash flows, fills, fees, stage and versions with a secret salt. The public layer keeps the return in percent, the date, the stage, the counts, the private hash and the hash of the public entry before it, so the entries form one chain. Neither layer is ever changed or deleted. A late fill or a corrected value adds a correction entry with the old and new figures and the reason, beside the original. The public layer stays on this PC.
+
+```
+uv run stonks record declare --portfolio ID --name "..." --benchmark SPY.US --start YYYY-MM-DD --version STRATEGY=VERSION [--rules JSON]
+uv run stonks record list | show ID [--public] | seal ID [--through D]
+uv run stonks record correct ID --session D --reason "..."
+uv run stonks record verify ID [--json]   # exit code 1 names the first session that differs
+uv run stonks record timestamps ID [--on|--off] [--json]   # outside timestamps: switch and status
+uv run stonks record stamp   # send the due outside timestamps now
+```
+
+`verify` works out both layers of every entry again from the ledger and names the first session that was changed, removed, added or reordered. It cannot catch a chain the PC's owner rebuilt in full from an edited ledger. Outside timestamps close that gap.
+
+**Outside timestamps** are off for every record until its owner turns them on with `stonks record timestamps ID --on`. Then the hourly `record_timestamps` job sends the SHA-256 hash of the record's newest public entry to a timestamp service Stonks does not control (`[records.timestamps]`, by default the public OpenTimestamps calendars) and keeps its receipt in `record_timestamps`. Only those 32 bytes leave the PC. The public entry holds a salted hash of the private one, so nothing about the money can be guessed from it. The job runs apart from the trading run, so a slow or failing service never delays a trade. A failed try is retried after `retry_minutes` (60) and shown by `stonks record timestamps ID`, which also says when the newest entry has had no stamp for `due_hours` (24). Every switch change and every try is kept for good.
 
 ### Going live in the console
 
@@ -1443,7 +1540,7 @@ fallback_pct = 0.10   # distance as a share of the entry when there is no ATR
 
 ### Intraday risk
 
-These risk rules act only on intraday books, on each event of the intraday engine (roadmap 21.3.2). Engine books use `[production.risk]`, so the rules below apply to them once set. A daily book never sees them. They never drop or shrink a closing order. All are off by default:
+These risk rules act only on intraday books, on each event of the intraday engine (roadmap 21.3.2). Engine books use `[production.risk]`, tightened by the owner's, the portfolio's and each follow's limits as in the daily run, so the rules below apply to them once set. A daily book never sees them. They never drop or shrink a closing order. All are off by default:
 
 | Rule | Setting under `[production.risk.rules.*]` | Effect |
 |------|-------------------------------------------|--------|

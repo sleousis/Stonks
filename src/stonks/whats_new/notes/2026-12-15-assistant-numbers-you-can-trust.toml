@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "Clearer warnings on the assistant's numbers"
+el = "Πιο σαφείς προειδοποιήσεις για τους αριθμούς του βοηθού"
+
+[body]
+en = "A money figure the assistant worked out itself now offers Compute it, so Stonks works it out from your data. Answers with mostly unchecked numbers say so first. Prices with known problems, mixed currencies and broker data older than the last market close are pointed out."
+el = "Ένα ποσό που ο βοηθός υπολόγισε μόνος του έχει τώρα το Υπολόγισέ το, ώστε να το υπολογίσει το Stonks από τα δεδομένα σας. Οι απαντήσεις με κυρίως μη ελεγμένους αριθμούς το λένε στην αρχή. Επισημαίνονται τιμές με γνωστά προβλήματα, μεικτά νομίσματα και δεδομένα χρηματιστή παλαιότερα από το τελευταίο κλείσιμο."

@@ -20,8 +20,14 @@ class SubmitSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    #: The exchange calendar whose next open the window leads up to.
+    #: The exchange calendar whose next open the window leads up to, for a
+    #: ticket whose exchange has no calendar of its own (and every ticket
+    #: when ``per_exchange`` is off).
     calendar: str = "XNYS"
+    #: Each ticket uses the window and deadline of its own instrument's
+    #: exchange (REQ-LEAD-START-5): a Xetra ticket goes out before the
+    #: Xetra open and a New York ticket before the New York open.
+    per_exchange: bool = True
     #: The window opens this many minutes before the next session's open.
     #: The ``live_submit`` job fires at the same moment.
     window_minutes: int = Field(default=20, ge=1, le=600)
@@ -76,6 +82,15 @@ class StageGateSettings(BaseModel):
     #: the right account (REQ-EXEC-STAGE-6). No window checked yet does not
     #: block.
     min_window_uptime: float = Field(default=0.95, ge=0, le=1)
+    #: Before ``live_small`` the gate report works out, for the amount set
+    #: for the portfolio, the expected yearly cost and the share of
+    #: broker-paper orders that would round to zero shares, and warns
+    #: without blocking above these (REQ-LEAD-START-6).
+    warn_yearly_cost_share: float = Field(default=0.01, gt=0, le=1)
+    warn_zero_share_orders: float = Field(default=0.10, gt=0, le=1)
+    #: The commission schedule the expected cost uses
+    #: (``backtest.commissions``).
+    cost_schedule: str = "ibkr_tiered"
 
 
 class ReconcileSettings(BaseModel):

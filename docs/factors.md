@@ -60,6 +60,33 @@ Each setup is also a screener metric, `setup_<id>`, for example `setup_nr7`. Exp
 
 A formula uses the fields `$open`, `$high`, `$low`, `$close` and `$volume` and functions such as `Ref`, `Mean`, `Std`, `Sum`, `Max`, `Min`, `Rank`, `CSRank`, `Corr`, `Slope`, `Rsquare`, `Resi`, `Quantile`, `IdxMax`, `IdxMin`, `Delta`, `Log`, `Abs`, `Sign`, `Greater`, `Less` and `If`. It compiles to DuckDB window SQL.
 
+### Across names on each date
+
+These work on each date's members (REQ-LEAD-RANK-3):
+
+| Function | What it gives |
+|---|---|
+| `CSRank(x)` | Percentile rank, 0 to 1 |
+| `CSZScore(x)` | Distance from the mean in standard deviations |
+| `CSDemean(x)` | `x` minus the mean |
+| `CSWinsorize(x, lo, hi)` | `x` clipped to its `lo` and `hi` quantiles, such as 0.05 and 0.95 |
+| `Mask(x, cond)` | `x` where `cond` is not 0, else empty |
+
+Each cross-section function takes an optional last argument, a group:
+
+- `sector`: the sector known when the bar closes, from the sector versions (P12). A daily bar sees every version seen that day. An intraday bar sees only versions seen by its own close.
+- `size`: small, mid or large, by the mean dollar volume of the last 20 bars, split into three equal groups each date.
+
+```bash
+uv run stonks factors check 'CSRank($close / Ref($close, 20), sector)'
+```
+
+A name with no group, or whose group has fewer than 10 names with a value that date, is compared with the whole universe instead. The engine flags those cells (`group_fallbacks` in `factors/engine.py`) and logs how many there were.
+
+An empty cell is left out of every cross-section. So `CSZScore(Mask(x, cond))` uses the mean and spread of the names that pass `cond` only, and the rest stay empty. `CSDemean` and `CSWinsorize` need a value without units, such as a ratio, because each name's price level is in its own adjusted units.
+
+The names follow zipline's grouped `rank`, `zscore`, `demean` and `winsorize`. They were rebuilt from the idea, and no code was copied.
+
 ```bash
 uv run stonks factors check '$close / Ref($close, 20) - 1'
 ```
@@ -113,6 +140,42 @@ Returns start at the next open and never read past the window end. Universes und
 
 For a factor with a source, the tear sheet adds **Source and decay**: the IC and the top minus bottom spread split into the paper's sample, the years after it and before publication, and the years after publication. McLean and Pontiff found returns about a third lower after publication.
 
+## Rank tests
+
+A rank test asks what a factor would have earned as a portfolio, after costs. On each decision bar it splits the scored names into 5, 10 or 20 equal buckets (bucket 1 holds the lowest values) and holds each bucket at equal weight until the next decision.
+
+```bash
+uv run stonks factors ranktest mom_12_1 --universe-id sp500 \
+  --start 2015-01-01 --end 2025-01-01 --buckets 10 --every-bars 21 --benchmark SPY.US
+```
+
+```mermaid
+flowchart LR
+  S[Scores at each decision] --> K[Buckets 1 to N]
+  K --> B[One book per bucket]
+  U[Every scored name] --> E[Equal-weight book]
+  B --> C[Fill at the next open, priced by backtest.costs]
+  E --> C
+  C --> R[Yearly return, excess, names, turnover, cost]
+  R --> H[Whole window, first half, second half]
+```
+
+Each bucket is simulated by `lab/vectorized.py` with the backtest's own cost model, so its return is after spread, impact, fees and commissions. The equal-weight universe gets the same costs, so the excess over it is fair. The benchmark is a buy and hold of a ticker, `EW` or `auto`. A test checks the books against the event engine on the same cases. Two simplifications: buys that cash cannot pay shrink together, and every order fills in full at the open. Prices are total return, so dividends are reinvested.
+
+The result also names the money at which the top bucket's costs double (`capacity`). `lab/capacity.py` runs the same book with the same cost model and more money, multiplying by 4 until the yearly cost is twice what it paid at the tested amount (`--cash`), then narrowing the gap to within 25%. With no market impact in the cost model the costs never double, and the result says so.
+
+Each test is one trial in the `factor_bench` family (P2), scored by the top bucket's yearly return less the bottom bucket's. `--no-record` skips the ledger for a dry look. `uv run python -m tools.rank_test_bench` times the bucket books on synthetic prices.
+
+### Run a stored rank test again
+
+A recorded test keeps its request, a fingerprint of the bars, corporate actions and statement versions it read, the code version and every figure. Run it again on today's data:
+
+```bash
+uv run stonks factors ranktest-verify lab_1a2b3c [--tolerance 1e-9 --json check.json]
+```
+
+On unchanged data and code it prints `same numbers`. When a vendor changed its data, it names the tickers whose data changed and lists each figure that moved (spread, and each bucket's yearly return, turnover and cost per period) with its size, and exits with code 1. The rerun is not a new trial. Tests recorded before this check existed have no fingerprint and are refused.
+
 ## The factor bench
 
 The bench scores many factors at once on one universe and window, and says which still work.
@@ -160,7 +223,52 @@ uv run stonks lab run factor --start 2020-01-01 --end 2025-01-01 --universe-id s
   --params '{"factor": "mom_12_1", "top_pct": 0.2}'
 ```
 
+`max_per_sector` (0 is off) holds at most that many names from one sector, by the sector known on the day. The free places go to the next best names of other sectors, and a name with no sector is never capped (`factors/selection.py`). The `sector_cap` risk rule still cuts orders later by weight, without refilling.
+
+The factor strategy is a ranking strategy. Its signals carry each name's rank among all scored names that day (`universe_rank` of `universe_size`), and a follower in Alerts only gets each rebalance as one alert: every name to buy and to sell, each with its rank, for example `Buy NVDA.US #1, AAPL.US #4. Sell XOM.US #212. Ranks out of 480.` An alert names five of each and counts the rest. A day with no name bought or sold sends nothing.
+
 A formula has no hypothesis of its own. Write one in the lab trial before you trust it (P1). Through the API, `strategy.params` of a lab run stay fixed while the tuner searches the rest, so `{"factor": "mom_12_1"}` keeps the factor.
+
+### A separate sell rank
+
+`sell_pct` keeps a held name until it falls out of a wider top slice (REQ-LEAD-RANK-12). With `top_pct` 0.2 and `sell_pct` 0.4 the strategy buys only names in the top 20%, and sells a held name once it falls out of the top 40%. Names near the edge stop being sold and bought back each month. `0` (the default) sells a name as soon as it leaves the top slice.
+
+The gap applies where the strategy decides alone. A portfolio that sizes several strategies from their scores never buys a name from the band, and there a held name leaves with the top slice as before.
+
+```bash
+uv run stonks factors rank-gap mom_12_1 --universe-id sp500 --start 2020-01-01 --end 2025-01-01 \
+  --top-pct 0.2 --sell-pct 0.4 --cost-bps 10
+```
+
+`rank-gap` trades the factor monthly both ways on the fast vectorised book and shows names held, turnover, cost and return before and after cost for each. Both runs count as trials of the `factor` strategy (P2). `--no-record` skips the ledger.
+
+## Ranking systems
+
+A ranking system is a tree of up to 50 factors or formulas (REQ-LEAD-RANK-1). Each factor has a weight and a direction (`higher` or `lower`, empty for the factor's own). Groups hold factors and smaller groups, with a weight of their own, up to 5 levels deep.
+
+On each day every name gets one score from 0 to 100:
+
+1. Each factor's values become a rank from 0 (worst) to 1 (best) across the names of the day. Ties share the average rank. A name with no value takes the system's `missing` rank: `middle` (0.5, the default) or `lowest` (0).
+2. A group's rank is the weighted mean of its children.
+3. The top group's ranks across the names become the score: 0 for the worst name, 100 for the best.
+
+A name with no value for any factor gets no score that day. Each score also says how many factors the name lacked.
+
+```json
+{"root": {"children": [
+  {"factor": "mom_12_1", "weight": 2},
+  {"kind": "group", "name": "Value", "children": [
+    {"factor": "$close / Ref($close, 252)", "direction": "lower"}]}]},
+ "missing": "middle"}
+```
+
+```bash
+uv run stonks factors ranking save "Trend and value" --file tree.json
+uv run stonks factors ranking list
+uv run stonks factors ranking scores rks_1a2b3c --universe-id sp500 --as-of 2025-01-02
+```
+
+Ranking systems are kept per person, like saved screens. A ranking system is a factor in the code (`RankingFactor` in `src/stonks/factors/ranking.py`), so the tools that take a factor can take it too (decision LEAD22).
 
 ## Datasets for models
 
@@ -247,8 +355,10 @@ Two more rules keep it point in time (22.10):
 | `POST /api/factors/values` | `get_factor_values` |
 | `POST /api/factors/values/jobs`, `GET /api/factors/values/jobs/{job_id}/result` | `get_factor_values` starts it when needed |
 | `POST /api/factors/tearsheets`, `GET /api/factors/tearsheets/{job_id}/result` | `run_factor_tearsheet` |
+| `GET`, `POST /api/factors/rankings`, `GET`, `PATCH`, `DELETE /api/factors/rankings/{id}` | `list_ranking_systems`, `create_ranking_system`, `get_ranking_system`, `update_ranking_system`, `delete_ranking_system` |
+| `POST /api/factors/rankings/{id}/scores` | `get_ranking_scores` |
 
-Reads need `data.read`. Tear sheets are jobs and need `lab.run`.
+Reads need `data.read`. Tear sheets are jobs and need `lab.run`, and so does saving, changing or deleting a ranking system.
 
 Values on a date cover at most 5,000 names. Above `[factors] values_job_tickers` (1,000) names, or after `request_seconds` (2), the request answers 409 `needs_job`. The same values then run as the `factor_values` job, which shows progress and can be cancelled. The console and the MCP tool do this by themselves.
 

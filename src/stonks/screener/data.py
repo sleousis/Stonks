@@ -54,6 +54,7 @@ TTM_MAX_SPAN_DAYS = 300
 #: When a statement row counts as known on the date (P12).
 _KNOWN = f"COALESCE(filing_date, CAST(period_end + INTERVAL {FILING_LAG_DAYS} DAY AS DATE))"
 _BALANCE_COLS = (
+    "currency",
     "total_stockholder_equity",
     "short_long_term_debt_total",
     "long_term_debt",
@@ -73,6 +74,18 @@ def finite(values: dict[str, Any]) -> dict[str, float]:
         if math.isfinite(number):
             out[ticker] = number
     return out
+
+
+def _currencies(frame: pd.DataFrame) -> dict[str, str]:
+    """``{ticker: currency}`` from a frame indexed by ticker, leaving out
+    rows with no currency."""
+    if frame.empty or "currency" not in frame:
+        return {}
+    return {
+        str(t): str(c).strip()
+        for t, c in frame["currency"].items()
+        if isinstance(c, str) and c.strip()
+    }
 
 
 def _nan_null(col: str) -> str:
@@ -193,7 +206,8 @@ class ScreenData:
         """Price aggregates of every fresh ticker from one query, indexed by
         ticker: ``last_close`` (the last close), ``dollar_volume`` (mean
         close times volume of the last :data:`DOLLAR_VOLUME_SESSIONS`
-        sessions), ``price`` (the last adjusted close, the close where the
+        sessions), ``traded_value_median`` (their median, which one block
+        trade cannot lift), ``price`` (the last adjusted close, the close where the
         vendor gave none), ``price_<n>`` (the adjusted close ``n`` sessions
         before, for each of :data:`PRICE_LAGS`), ``high_252``,
         ``volatility`` (annualised, over :data:`QUARTER` sessions), and the
@@ -236,7 +250,8 @@ class ScreenData:
                       FROM b WHERE close IS NOT NULL GROUP BY ticker
                 ),
                 traded AS (
-                    SELECT ticker, avg(close * volume) AS dollar_volume
+                    SELECT ticker, avg(close * volume) AS dollar_volume,
+                           median(close * volume) AS traded_value_median
                       FROM (SELECT ticker, close, volume,
                                    row_number() OVER (
                                        PARTITION BY ticker ORDER BY timestamp DESC) AS rn
@@ -245,7 +260,8 @@ class ScreenData:
                      GROUP BY ticker
                 )
                 SELECT COALESCE(p.ticker, c.ticker, t.ticker) AS ticker,
-                       c.last_close, t.dollar_volume, p.* EXCLUDE (ticker)
+                       c.last_close, t.dollar_volume, t.traded_value_median,
+                       p.* EXCLUDE (ticker)
                   FROM prices p
                   FULL JOIN closes c ON c.ticker = p.ticker
                   FULL JOIN traded t ON t.ticker = COALESCE(p.ticker, c.ticker)""",
@@ -285,6 +301,10 @@ class ScreenData:
     @property
     def dollar_volume(self) -> dict[str, float]:
         return self.column(self.price_stats, "dollar_volume")
+
+    @property
+    def traded_value_median(self) -> dict[str, float]:
+        return self.column(self.price_stats, "traded_value_median")
 
     @property
     def last_close(self) -> dict[str, float]:
@@ -363,7 +383,7 @@ class ScreenData:
 
         # The statement rows known on the date (P12: the version Stonks had
         # seen, from the day after filing), then one set-based query over them.
-        known = self._statement("income_statement", ["revenue", "net_income"])
+        known = self._income_known
         if known.empty:
             return pd.DataFrame()
         con = self.lake.con.cursor()
@@ -403,6 +423,57 @@ class ScreenData:
         finally:
             con.close()
         return df.set_index("ticker") if not df.empty else pd.DataFrame()
+
+    @cached_property
+    def _income_known(self) -> pd.DataFrame:
+        """Income statement rows known on the date (P12), newest first."""
+        return self._statement("income_statement", ["revenue", "net_income", "currency"])
+
+    @cached_property
+    def income_currency(self) -> dict[str, str]:
+        """``{ticker: currency}`` of the newest income statement known on
+        the date: the currency its figures are reported in."""
+        if not self.tickers:
+            return {}
+        return _currencies(self._income_known.groupby("ticker").head(1).set_index("ticker"))
+
+    @cached_property
+    def balance_currency(self) -> dict[str, str]:
+        """``{ticker: currency}`` of the balance sheet :attr:`balance` uses."""
+        return _currencies(self.balance) if self.tickers else {}
+
+    @cached_property
+    def _statement_fx(self) -> Any:
+        from stonks.fx.rates import load_fx_rates
+
+        wanted = {
+            *self.currencies.values(),
+            *self.income_currency.values(),
+            *self.balance_currency.values(),
+        }
+        return load_fx_rates(self.lake, wanted, end=self.as_of)
+
+    def in_quote_currency(
+        self, values: dict[str, float], reported: dict[str, str]
+    ) -> dict[str, float]:
+        """Statement ``values`` reported in ``reported`` currencies, in each
+        ticker's quote currency at the rate known on the date (P12), so a
+        valuation ratio divides like by like. Minor units (``GBX``) scale
+        first. A side with no stored currency is taken as it is. A ticker
+        with no rate is left out and named in :attr:`fx_missing` (never
+        guessed)."""
+        out: dict[str, float] = {}
+        for ticker, value in values.items():
+            source, target = reported.get(ticker), self.currencies.get(ticker)
+            if source is None or target is None:
+                out[ticker] = value
+                continue
+            rate = self._statement_fx.rate(source, target, self.as_of)
+            if rate is None:
+                self.fx_missing.add(ticker)
+                continue
+            out[ticker] = value * rate
+        return out
 
     @cached_property
     def balance(self) -> pd.DataFrame:

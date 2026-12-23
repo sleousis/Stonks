@@ -19,16 +19,22 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
+from stonks.accounts.audit import AuditLog
 from stonks.app.assistant_views import (
     AssistantMetricsView,
+    CaseDetailView,
+    CaseMessageView,
     CaseView,
     ChatError,
+    EvalCandidateView,
     MetricsRowView,
+    PersonUsageView,
     RemoteModelView,
 )
 from stonks.assistant import chat_retention
 from stonks.assistant import skills as skills_mod
 from stonks.assistant.chat_store import now_iso
+from stonks.assistant.guard import FREEZE_AUDIT_ACTION
 from stonks.assistant.privacy import scrub
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
@@ -42,11 +48,29 @@ METRICS_DAYS = 30
 BASELINE_FILE = Path(__file__).resolve().parents[1] / "assistant" / "eval_baseline.json"
 
 _ACCOUNT = re.compile(r"\b([A-Z]{0,3}\d{2,})(\d{4})\b")
+#: An IBAN: country, check digits, then 11 to 30 letters or digits, written
+#: in one piece or in groups of four.
+_IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b")
+#: Digits an IBAN's account part holds at least (keeps words like AB12 CDEF out).
+_IBAN_MIN_DIGITS = 8
+
+
+def _mask_iban(match: re.Match[str]) -> str:
+    compact = match.group(0).replace(" ", "")
+    if sum(c.isdigit() for c in compact[4:]) < _IBAN_MIN_DIGITS:
+        return match.group(0)
+    return "*" * (len(compact) - 4) + compact[-4:]
 
 
 def mask_accounts(text: str) -> str:
-    """Account-like numbers (six or more digits) keep their last four."""
-    return _ACCOUNT.sub(lambda m: "*" * len(m.group(1)) + m.group(2), text)
+    """IBANs and account-like numbers (six or more digits) keep their last
+    four (CHAT-PRIV-12)."""
+    return _ACCOUNT.sub(lambda m: "*" * len(m.group(1)) + m.group(2), _IBAN.sub(_mask_iban, text))
+
+
+def _masked(value: Any) -> Any:
+    """``value`` (plain JSON) with its account numbers and IBANs masked."""
+    return json.loads(mask_accounts(json.dumps(value)))
 
 
 @functools.lru_cache(maxsize=32)
@@ -89,21 +113,96 @@ def load_baseline(path: Path = BASELINE_FILE) -> list[dict[str, Any]]:
     return [e for e in data if isinstance(e, dict)] if isinstance(data, list) else []
 
 
+def _latest(entries: list[dict[str, Any]]) -> dict[str, Any] | None:
+    return max(entries, key=lambda e: str(e.get("run_at", ""))) if entries else None
+
+
+def _not_lower(mine: dict[str, Any], ref: dict[str, Any]) -> str | None:
+    """None when ``mine`` scores no lower than ``ref`` on both rates, else the rate."""
+    for key in ("pass_rate", "tool_call_validity"):
+        if float(mine.get(key, 0)) < float(ref.get(key, 0)):
+            return key.replace("_", " ")
+    return None
+
+
+def eval_candidates(entries: list[dict[str, Any]], current: str) -> list[dict[str, Any]]:
+    """Every model with a recorded eval, best first (CHAT-OBS-8): its latest
+    entry, and whether it passes, that is scores no lower than the current
+    default's latest entry. Among the passing ones the first is the one to
+    pick: the highest pass rate, then tool-call validity."""
+    by_model: dict[str, list[dict[str, Any]]] = {}
+    for e in entries:
+        if e.get("source") == "fake" or not e.get("model"):
+            continue  # the fake checks the safety code, not a model
+        by_model.setdefault(str(e["model"]), []).append(e)
+    ref = _latest(by_model.get(current, []))
+    out: list[dict[str, Any]] = []
+    for model, mine in by_model.items():
+        latest = _latest(mine)
+        assert latest is not None
+        out.append(
+            {
+                "model": model,
+                "pass_rate": float(latest.get("pass_rate", 0)),
+                "tool_call_validity": float(latest.get("tool_call_validity", 0)),
+                "run_at": str(latest.get("run_at", "")),
+                "digest": latest.get("digest"),
+                "passes": ref is None or _not_lower(latest, ref) is None,
+                "current": model == current,
+            }
+        )
+    out.sort(key=lambda c: (not c["passes"], -c["pass_rate"], -c["tool_call_validity"]))
+    return out
+
+
 def baseline_allows(entries: list[dict[str, Any]], model: str, previous: str) -> str | None:
     """None when ``model`` may become the default, else why not (CHAT-OBS-8):
-    it needs an eval entry whose rates are not lower than the current one's."""
+    it needs an eval entry whose rates are not lower than the current one's,
+    and no other passing model may have a higher pass rate."""
     mine = [e for e in entries if e.get("model") == model]
     if not mine:
-        return f"No eval is recorded for {model}. Run: stonks assistant eval --live --record"
-    best = max(mine, key=lambda e: str(e.get("run_at", "")))
-    before = [e for e in entries if e.get("model") == previous]
-    if not before:
-        return None
-    ref = max(before, key=lambda e: str(e.get("run_at", "")))
-    for key in ("pass_rate", "tool_call_validity"):
-        if float(best.get(key, 0)) < float(ref.get(key, 0)):
-            return f"{model} scores lower than {previous} on {key.replace('_', ' ')}."
+        return f"No eval is recorded for {model}. Run: stonks assistant eval --base-url URL --model {model} --record"
+    best = _latest(mine)
+    assert best is not None
+    ref = _latest([e for e in entries if e.get("model") == previous])
+    if ref is not None:
+        lower = _not_lower(best, ref)
+        if lower is not None:
+            return f"{model} scores lower than {previous} on {lower}."
+    rivals = [
+        c
+        for c in eval_candidates(entries, previous)
+        if c["passes"] and c["model"] != model and c["pass_rate"] > float(best.get("pass_rate", 0))
+    ]
+    if rivals:
+        top = rivals[0]
+        return f"{top['model']} passes with a higher pass rate than {model}: pick that one."
     return None
+
+
+def eval_status(
+    entries: list[dict[str, Any]], model: str, digest: str | None
+) -> tuple[bool, str | None, float | None]:
+    """``(verified, last run time, pass rate)`` of ``model`` (CHAT-OBS-9).
+
+    Verified needs a recorded eval of this very model, with this digest when
+    the server reports one, that scores no lower than the model's previous
+    eval. A new digest after ``ollama pull`` is unverified until it is
+    evaluated. The time and rate are those of the model's latest eval of
+    any digest, so the status shows when it was last checked."""
+    mine = [e for e in entries if e.get("model") == model and e.get("source") != "fake"]
+    latest = _latest(mine)
+    if latest is None:
+        return False, None, None
+    run_at = str(latest.get("run_at") or "") or None
+    rate = float(latest.get("pass_rate", 0))
+    same = [e for e in mine if digest is None or e.get("digest") == digest]
+    this = _latest(same)
+    if this is None:
+        return False, run_at, rate
+    before = _latest([e for e in mine if str(e.get("run_at", "")) < str(this.get("run_at", ""))])
+    verified = before is None or _not_lower(this, before) is None
+    return verified, run_at, rate
 
 
 class ChatAdminMixin:
@@ -124,13 +223,15 @@ class ChatAdminMixin:
                 "content": mask_accounts(m.content),
                 "createdAt": m.created_at,
                 "toolCalls": [
-                    {"id": c.id, "name": c.name, "arguments": c.arguments} for c in m.tool_calls
+                    {"id": c.id, "name": c.name, "arguments": _masked(c.arguments)}
+                    for c in m.tool_calls
                 ],
                 "attachments": list(m.attachments),
             }
             for m in self.store.all_messages(conversation_id)
         ]
-        return {"id": conv.id, "title": conv.title, "messages": messages}
+        title = mask_accounts(conv.title) if conv.title else conv.title
+        return {"id": conv.id, "title": title, "messages": messages}
 
     @staticmethod
     def _markdown(dump: dict[str, Any]) -> str:
@@ -166,10 +267,20 @@ class ChatAdminMixin:
             ids = [
                 r["id"]
                 for r in state.sql(
-                    "SELECT id FROM assistant_conversations WHERE owner_id = ? ORDER BY created_at",
+                    "SELECT id FROM assistant_conversations WHERE owner_id = ?"
+                    " AND temporary = 0 ORDER BY created_at",
                     [uid],
                 )
             ]
+            # a temporary chat and its files are never exported (CHAT-PRIV-9)
+            skip = {
+                f
+                for r in state.sql(
+                    "SELECT id FROM assistant_conversations WHERE owner_id = ? AND temporary = 1",
+                    [uid],
+                )
+                for f in chat_retention.chat_files(state, str(r["id"]))
+            }
         # The zip goes to a spooled temp file and streams out in chunks: up to
         # the whole attachment quota per person never sits in memory at once.
         with tempfile.SpooledTemporaryFile(max_size=EXPORT_CHUNK_BYTES) as buffer:
@@ -188,6 +299,8 @@ class ChatAdminMixin:
                         [uid],
                     )
                 for r in rows:
+                    if r["id"] in skip:
+                        continue
                     try:
                         # write() copies the file in blocks, never the whole file at once
                         archive.write(
@@ -196,6 +309,11 @@ class ChatAdminMixin:
                     except OSError:
                         continue  # a missing file leaves a gap, not a failed export
                 archive.writestr("prefs.json", json.dumps(self.store.prefs(uid), indent=2))
+                memories = [
+                    {"id": m.id, "text": m.text, "createdAt": m.created_at}
+                    for m in self.store.memories(uid)
+                ]
+                archive.writestr("memories.json", json.dumps(memories, indent=2))
             buffer.seek(0)
             while chunk := buffer.read(EXPORT_CHUNK_BYTES):
                 yield chunk
@@ -263,7 +381,10 @@ class ChatAdminMixin:
                     [since],
                 )
             }
+            people = self._usage_by_person(state, since)
+            AuditLog(state).record_admin_read(principal.actor, "assistant_usage")
         return AssistantMetricsView(
+            people=people,
             rows=[
                 MetricsRowView(
                     model=r["model"],
@@ -276,8 +397,45 @@ class ChatAdminMixin:
                     failed_share=r["failed"],
                 )
                 for r in rows
-            ]
+            ],
         )
+
+    @staticmethod
+    def _usage_by_person(state: Any, since: str) -> list[PersonUsageView]:
+        """Counts per person from the append-only audit rows, which outlive
+        a purged chat, and the shared cases (CHAT-PRIV-10). No text."""
+        rows = state.sql(
+            "SELECT u.id, u.display_name,"
+            " (SELECT COUNT(*) FROM assistant_tool_audit a WHERE a.user_id = u.id"
+            "  AND a.created_at >= ?) AS calls,"
+            " (SELECT COUNT(*) FROM assistant_tool_audit a WHERE a.user_id = u.id"
+            "  AND a.created_at >= ? AND a.write = 1 AND a.status = 'done') AS writes,"
+            " (SELECT COUNT(*) FROM assistant_tool_audit a WHERE a.user_id = u.id"
+            "  AND a.created_at >= ? AND a.status = 'not_run') AS refused,"
+            " (SELECT COUNT(*) FROM assistant_tool_audit a WHERE a.user_id = u.id"
+            "  AND a.created_at >= ? AND a.injection_flag = 1) AS flags,"
+            " (SELECT COUNT(*) FROM audit_log l WHERE l.target_kind = 'user'"
+            "  AND l.target_id = u.id AND l.action = ? AND l.created_at >= ?) AS freezes,"
+            " (SELECT COUNT(*) FROM assistant_cases c WHERE c.user_id = u.id"
+            "  AND c.created_at >= ?) AS shared"
+            " FROM users u WHERE u.kind = 'human'",
+            [since, since, since, since, FREEZE_AUDIT_ACTION, since, since],
+        )
+        out = [
+            PersonUsageView(
+                user_id=str(r["id"]),
+                name=str(r["display_name"]),
+                tool_calls=int(r["calls"]),
+                writes=int(r["writes"]),
+                refused=int(r["refused"]),
+                injection_flags=int(r["flags"]),
+                freezes=int(r["freezes"]),
+                shared_cases=int(r["shared"]),
+            )
+            for r in rows
+        ]
+        used = [p for p in out if p.tool_calls or p.freezes or p.shared_cases]
+        return sorted(used, key=lambda p: (-p.tool_calls, p.name.lower()))
 
     # ---- shared cases ------------------------------------------------------------------------
 
@@ -300,7 +458,10 @@ class ChatAdminMixin:
             ],
             "model": getattr(turn, "model", None) or self.config.model_name,
             "promptVersion": getattr(turn, "prompt_version", None),
-            "skill": [conv_skill, None],
+            "skill": [
+                (turn.extra.get("skill_id") if turn is not None else None) or conv_skill,
+                turn.extra.get("skill_version") if turn is not None else None,
+            ],
         }
         case_id = f"case_{secrets.token_hex(8)}"
         with self._ctx.state() as state:
@@ -329,6 +490,52 @@ class ChatAdminMixin:
                 [MAX_CASES],
             )
         return [self._case_view(r) for r in rows]
+
+    def case(self, principal: Principal, case_id: str) -> CaseDetailView:
+        """One shared answer to review before promoting it (CHAT-OBS-6)."""
+        require(principal, Permission.SETTINGS_MANAGE)
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT id, message_id, status, created_at, frozen_json FROM assistant_cases"
+                " WHERE id = ?",
+                [case_id],
+            )
+        if not rows:
+            raise ChatError("No such case.", code="not_found", status=404)
+        frozen = json.loads(rows[0]["frozen_json"] or "{}")
+        skill = list(frozen.get("skill") or [None, None]) + [None, None]
+        base = self._case_view(rows[0])
+        return CaseDetailView(
+            **base.model_dump(),
+            messages=[
+                CaseMessageView(
+                    role=str(m.get("role", "")),
+                    content=mask_accounts(str(m.get("content", ""))),
+                    tool_calls=[str(c.get("name", "")) for c in m.get("toolCalls") or []],
+                )
+                for m in frozen.get("messages") or []
+            ],
+            model=frozen.get("model"),
+            prompt_version=frozen.get("promptVersion"),
+            skill_id=skill[0],
+            skill_version=skill[1],
+        )
+
+    def eval_candidates(self, principal: Principal) -> list[EvalCandidateView]:
+        """Models with a recorded eval, the one to pick first (CHAT-OBS-8)."""
+        require(principal, Permission.SETTINGS_MANAGE)
+        current = self.config.model_name
+        return [
+            EvalCandidateView(
+                model=c["model"],
+                pass_rate=c["pass_rate"],
+                tool_call_validity=c["tool_call_validity"],
+                run_at=c["run_at"],
+                passes=c["passes"],
+                current=c["current"],
+            )
+            for c in eval_candidates(load_baseline(), current)
+        ]
 
     def promote_case(self, principal: Principal, case_id: str) -> CaseView:
         """Strip who sent it and write it to the eval cases folder."""
@@ -421,6 +628,16 @@ class ChatAdminMixin:
         for file_id, owner in files:
             self.attachments.delete(owner, file_id)
         return purged
+
+    def purge_temporary(self, *, now: datetime | None = None) -> int:
+        """Erase every temporary chat idle past the reattach window
+        (CHAT-PRIV-9), with a tombstone each. Its audit rows stay."""
+        now = now or datetime.now(UTC)
+        with self._ctx.state() as state:
+            ids = chat_retention.due_temporary(state, self.config, now)
+        for cid, owner in ids:
+            self._purge_one(cid, owner, now)
+        return len(ids)
 
     def purge_now(self, principal: Principal, conversation_id: str) -> None:
         """Delete forever now (CHAT-LIST-14): purge one of your chats in

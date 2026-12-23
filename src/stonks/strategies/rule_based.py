@@ -72,7 +72,7 @@ from stonks.strategies.rules.interpreter import (
     window_size,
 )
 from stonks.strategies.rules.spec import RuleSpec, validate_spec
-from stonks.strategies.rules.templates import SMA_TREND_FOLLOWING
+from stonks.strategies.rules.templates import RIDE_THE_TREND
 
 RULE_STRATEGY_CLASS_PATH = "stonks.strategies.rule_based:RuleStrategy"
 
@@ -90,12 +90,21 @@ class _Evaluation:
     stop_width: float | None = None
 
 
+#: The top of a rule strategy's score (P32, REQ-FLOW-BLOCK-7). A rule
+#: forecasts no return: its score only says which names it prefers. Kept
+#: under 1%, the low end of a forecasting strategy's expected return, a raw
+#: price, volume or ratio can never take a shared ``single_winner`` book by
+#: its size alone.
+RULE_SCORE_CAP = 0.01
+
+
 def _rank_score(value: float, order: str) -> float:
-    """Map any real ranking value onto (0, inf), strictly increasing in the
-    preferred direction and without saturating: ``exp(asinh(x))``."""
+    """Map any real ranking value into ``(0, RULE_SCORE_CAP)``, strictly
+    increasing in the preferred direction: ``asinh`` first, so even a volume
+    in the billions keeps its order in floating point, then ``atan`` to
+    bound it."""
     x = value if order == "desc" else -value
-    root = math.sqrt(x * x + 1.0)
-    return x + root if x >= 0 else 1.0 / (root - x)
+    return RULE_SCORE_CAP * (0.5 + math.atan(math.asinh(x)) / math.pi)
 
 
 class RuleStrategy(BaseStrategy):
@@ -109,7 +118,7 @@ class RuleStrategy(BaseStrategy):
     # reads it off the instance).
     applicable_asset_classes: ClassVar[tuple[AssetClass, ...]] = _ALL_ASSET_CLASSES
     #: Spec used when ``params`` has none; :meth:`bind` overrides it.
-    default_spec: ClassVar[Mapping[str, Any]] = SMA_TREND_FOLLOWING.spec
+    default_spec: ClassVar[Mapping[str, Any]] = RIDE_THE_TREND.spec
 
     @classmethod
     def parameter_spec(cls) -> ParamSpace:

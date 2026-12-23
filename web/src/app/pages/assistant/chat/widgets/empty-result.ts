@@ -15,7 +15,7 @@ export const EMPTY_NEXT_STEPS: readonly string[] = [
   msg('Orders appear when a strategy or you place one.'),
   msg('Fills appear after an order executes.'),
   msg('Create one in the Studio.'),
-  msg('Create one in Portfolio.'),
+  msg('Create one in Portfolios.'),
   msg('Try a wider range or another name.'),
   msg('Nothing here yet.'),
 ];

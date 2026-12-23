@@ -141,6 +141,10 @@ When a portfolio moves to real money, each trade is labelled with the series its
 
 One note per trading day: the plan before the session and the review after it. The day is marked on the P&L calendar. Saving both empty removes the note. `GET /api/journal/days`, `PUT /api/journal/days/{day}`.
 
+## Notes from the assistant
+
+Under an assistant answer, More then Save to journal keeps the whole answer as a note on a ticker or one of your playbooks. The note keeps the time of the data the answer used and what its figures were checked against, and links back to the chat. Notes are yours alone and go with your account. Read them under Notes in the journal. `POST /api/assistant/messages/{id}/journal`, `GET /api/journal/notes`, `DELETE /api/journal/notes/{id}`.
+
 ## Speed
 
 The service keeps each book's built ledger in memory until a fill, an
@@ -155,8 +159,8 @@ currency. A leg whose currency has no exchange rate is left out and counted.
 
 ## Where to find it
 
-- Console: Search (Ctrl K), then Journal (`/journal`). The views are Trades, Calendar, Results and Playbooks.
+- Console: Search (Ctrl K), then Journal (`/journal`). The views are Trades, Calendar, Results, Playbooks, Notes and Costs.
 - CLI: `stonks journal trades | show | review | calendar | breakdown | playbooks`.
-- API: `/api/journal/*`. Reviews and playbooks need `portfolio.manage`.
+- API: `/api/journal/*`. Reviews, playbooks and notes need `portfolio.manage` to write.
 - MCP: `list_round_trips`, `get_round_trip`, `get_pnl_calendar`,
   `get_journal_breakdown`, `list_playbooks`.
