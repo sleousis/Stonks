@@ -71953,7 +71953,7 @@
     },
     "/api/auth/logout": {
       "post": {
-        "description": "End the browser session (safe to call when already signed out).",
+        "description": "End the browser session (safe to call when already signed out).\n\nReads are kept by the browser and asked again with their ``ETag``\n(:mod:`stonks.api.etag`), so signing out also tells it to drop them:\nnobody finds this person's portfolios in the cache of a shared device.",
         "operationId": "logout",
         "responses": {
           "204": {

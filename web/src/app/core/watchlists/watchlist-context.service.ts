@@ -49,23 +49,51 @@ export class WatchlistContextService {
 
   /**
    * One tap on Watch: add `ticker` to the target list, or take it off when
-   * the list holds it already. With no list yet it starts one. Says which
+   * the button said it is on it. With no list yet it starts one. Says which
    * list changed, so the button can tell the reader.
+   *
+   * A save replaces the whole list, so the tap goes onto the lists as they
+   * are now, never onto a copy read earlier: a change made on another device
+   * stays, and a list that could not be read is never taken for "no list"
+   * (the read rejects and nothing is written).
    */
   async toggleWatch(ticker: string): Promise<{ added: boolean; list: string }> {
-    await this.load();
     const name = ticker.trim().toUpperCase();
+    // What the button said when it was tapped: the tap means the opposite.
+    const shown = this.target();
+    const watched = this.watching(name);
+    await this.loading;
+    this.listSignal.set(await this.api.list(true));
+    this.stateSignal.set('ready');
+    if (shown && watched) return this.unwatch(name, shown);
     const list = this.target();
     if (!list) {
       const made = await this.api.create({ name: t(FIRST_LIST), tickers: [name] });
       this.listSignal.update((lists) => [...lists, made]);
       return { added: true, list: made.name };
     }
-    const added = !list.tickers.includes(name);
-    const tickers = added ? [...list.tickers, name] : list.tickers.filter((x) => x !== name);
-    const saved = await this.api.update(list.id, { tickers });
+    if (!list.tickers.includes(name)) await this.save(list.id, [...list.tickers, name]);
+    return { added: true, list: list.name };
+  }
+
+  /** Take `name` off the list the button showed, if that list still holds it. */
+  private async unwatch(
+    name: string,
+    shown: WatchlistView,
+  ): Promise<{ added: boolean; list: string }> {
+    const list = this.listSignal().find((w) => w.id === shown.id);
+    if (list?.tickers.includes(name)) {
+      await this.save(
+        list.id,
+        list.tickers.filter((x) => x !== name),
+      );
+    }
+    return { added: false, list: list?.name ?? shown.name };
+  }
+
+  private async save(id: string, tickers: string[]): Promise<void> {
+    const saved = await this.api.update(id, { tickers });
     this.listSignal.update((lists) => lists.map((w) => (w.id === saved.id ? saved : w)));
-    return { added, list: saved.name };
   }
 
   /** Read the lists once (`force` reads again). */

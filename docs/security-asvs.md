@@ -305,8 +305,8 @@ Two parts use OAuth: the remote MCP is a small authorization server, and the Goo
 | 14.2.2 | L2 | Server caches hold no sensitive data for long | met | Kept answers belong to one person and go after 24 hours. `tests/integration/app/test_api_hardening.py` |
 | 14.2.3 | L2 | No data to trackers | met | The console loads nothing from other hosts. `tests/unit/test_api_csp.py` |
 | 14.2.4 | L2 | Sensitive data is handled as its level says | gap | Needs the levels of 14.1.1 |
-| 14.3.1 | L1 | Signing out clears the browser | gap | The page reloads and the token goes. Chat drafts and the last choices stay in local storage, and no `Clear-Site-Data` is sent |
-| 14.3.2 | L2 | Sensitive answers are not cached | gap | Exports say `no-store`. Normal API answers say nothing |
+| 14.3.1 | L1 | Signing out clears the browser | gap | The page reloads, the token goes and the answer says `Clear-Site-Data: "cache"`, so the reads the browser kept go too. Chat drafts and the last choices stay in local storage |
+| 14.3.2 | L2 | Sensitive answers are not cached | gap | Exports say `no-store`. Normal API answers say `private, no-cache`: only this person's browser keeps them, it asks again each time, and signing out clears them. A session that ends by itself leaves them |
 | 14.3.3 | L2 | Browser storage holds nothing sensitive | gap | Chat drafts and prompt history are stored, and may hold portfolio details |
 
 ## Secure coding and architecture (15)

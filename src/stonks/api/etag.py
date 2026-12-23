@@ -7,6 +7,7 @@
   answer is 304 with no body: a phone on a weak link gets a few bytes
   instead of the whole read. Answers marked ``no-store``, downloads
   (``Content-Disposition``), event streams and errors pass untouched.
+  Signing out clears what the browser kept (``Clear-Site-Data``).
 - :class:`Preconditions` (REQ-API-WRITE-3) is the dependency for shared
   records (universes, watchlists, playbooks, settings). The read sets the
   record's tag with :meth:`Preconditions.tag`. A write calls

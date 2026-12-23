@@ -332,15 +332,17 @@ def _git(root: Path, *args: str) -> str:
 
 
 def changes(base: str, *, root: Path = REPO) -> list[Change]:
-    """Each file changed from ``base`` to ``HEAD``, with its added lines."""
+    """Each file changed on ``HEAD`` since it left ``base``, with its added
+    lines. What ``base`` gained since then is not part of the change."""
+    span = f"{base}...HEAD"
     statuses: dict[str, str] = {}
-    for line in _git(root, "diff", "--no-renames", "--name-status", base, "HEAD").splitlines():
+    for line in _git(root, "diff", "--no-renames", "--name-status", span).splitlines():
         status, _, path = line.partition("\t")
         if path:
             statuses[path] = status[:1]
     added: dict[str, list[str]] = {path: [] for path in statuses}
     current = None
-    for line in _git(root, "diff", "--no-renames", "-U0", base, "HEAD").splitlines():
+    for line in _git(root, "diff", "--no-renames", "-U0", span).splitlines():
         if line.startswith("+++ "):
             current = line[6:] if line.startswith("+++ b/") else None
         elif current is not None and line.startswith("+"):

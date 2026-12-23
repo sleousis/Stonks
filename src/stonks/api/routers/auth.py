@@ -704,7 +704,11 @@ def verify_passkey(
     "/logout", status_code=204, operation_id="logout", dependencies=needs(Permission.SIGN_IN)
 )
 def logout(request: Request, response: Response, auth: AuthDep) -> Response:
-    """End the browser session (safe to call when already signed out)."""
+    """End the browser session (safe to call when already signed out).
+
+    Reads are kept by the browser and asked again with their ``ETag``
+    (:mod:`stonks.api.etag`), so signing out also tells it to drop them:
+    nobody finds this person's portfolios in the cache of a shared device."""
     try:
         session = auth.session(
             session_token(request),
@@ -716,6 +720,7 @@ def logout(request: Request, response: Response, auth: AuthDep) -> Response:
     if session is not None:
         auth.logout(session.id_hash, actor=f"user:{session.user.id}", ip=client_ip(request))
     response.status_code = 204
+    response.headers["Clear-Site-Data"] = '"cache"'
     clear_session_cookies(response, secure=auth.settings.cookie_secure)
     return response
 

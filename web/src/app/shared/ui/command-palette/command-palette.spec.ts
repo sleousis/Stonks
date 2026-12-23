@@ -187,6 +187,7 @@ describe('CommandPalette', () => {
     const watch = options().find((o) => o.textContent?.includes('Watch MOMO.US'))!;
     expect(watch.textContent).toContain('Add to a new watchlist');
     watch.click();
+    (await nextRequest(controller, '/api/watchlists')).flush(page([]));
     const made = await nextRequest(controller, '/api/watchlists', 'POST');
     expect(made.request.body).toEqual({ name: 'Watchlist', tickers: ['MOMO.US'] });
     made.flush({

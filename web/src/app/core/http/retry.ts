@@ -24,16 +24,13 @@ const FINAL_CODES = new Set([LOAD_TIMEOUT_CODE, 'still_reading', 'not_configured
 
 /**
  * A write is sent again only when it carries an `Idempotency-Key` and the
- * server said it did nothing yet and to come back (a `Retry-After`): the
- * store or the app was busy or still starting, or the same key still runs.
- * Then the repeat either runs once or gets the first answer back.
+ * answer proves the repeat cannot act twice: the app was still starting and
+ * turned it away at the door, or the same key still runs and the repeat gets
+ * its answer. A busy store (`lake_busy`, `state_busy`) is not on the list:
+ * the lock can hit in the middle of a route, after an order went to the
+ * broker, and the server forgets the key of an answer with a `Retry-After`.
  */
-const WRITE_RETRY_CODES = new Set([
-  'lake_busy',
-  'state_busy',
-  'starting',
-  'idempotency_key_in_flight',
-]);
+const WRITE_RETRY_CODES = new Set(['starting', 'idempotency_key_in_flight']);
 
 function codeOf(err: HttpErrorResponse): string | null {
   const code = (err.error as { code?: unknown } | null)?.code;
@@ -68,9 +65,9 @@ export function retryWait(req: HttpRequest<unknown>, err: unknown, attempt: numb
  * not be reached, a gateway failed or the server was busy (503 with a
  * `Retry-After`) is sent again up to `RETRIES` times, waiting 0.5, 1 and 2 s
  * (or the server's `Retry-After`, at most 5 s), so a phone that drops off the
- * network for a moment never sees an error. Writes follow `retryWait`: only with an idempotency key, and never
- * after a lost connection. Registered inside the error interceptor, so only
- * the last failure is toasted.
+ * network for a moment never sees an error. Writes follow `retryWait`: only
+ * with an idempotency key, and never after a lost connection or a busy store.
+ * Registered inside the error interceptor, so only the last failure is toasted.
  */
 export const retryInterceptor: HttpInterceptorFn = (req, next) => {
   if (req.context.get(BACKGROUND_CALL)) return next(req);

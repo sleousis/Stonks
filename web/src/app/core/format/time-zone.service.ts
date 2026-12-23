@@ -100,6 +100,8 @@ export class TimeZoneService {
     this.format.setAccountLocale(locale);
     try {
       await this.auth.setFormat(locale);
+      // "Browser default" must win over a format this browser kept from before.
+      if (locale === null) this.format.update({ locale: null });
     } catch (err) {
       if (this.format.accountLocale() === locale) this.format.setAccountLocale(before);
       throw err;

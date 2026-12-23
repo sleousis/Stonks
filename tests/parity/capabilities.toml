@@ -1290,7 +1290,7 @@ mcp = { limited = "get_journal_breakdown by mistake returns the same figures" }
 id = "journal.playbooks"
 domain = "journal"
 title = "Playbooks"
-routes = ["GET /api/journal/playbooks", "POST /api/journal/playbooks", "PATCH /api/journal/playbooks/{playbook_id}"]
+routes = ["GET /api/journal/playbooks", "GET /api/journal/playbooks/{playbook_id}", "POST /api/journal/playbooks", "PATCH /api/journal/playbooks/{playbook_id}"]
 console = ["listPlaybooks", "createPlaybook", "updatePlaybook"]
 cli = ["stonks journal playbooks", "stonks journal playbook-add", "stonks journal playbook-edit"]
 mcp = "list_playbooks"

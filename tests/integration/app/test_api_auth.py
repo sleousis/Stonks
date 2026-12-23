@@ -145,6 +145,17 @@ def test_full_sign_in_then_me_then_logout(remote, settings):
     assert remote.get("/api/auth/me").status_code == 401
 
 
+def test_signing_out_clears_the_reads_the_browser_kept(remote, settings):
+    """REQ-API-MOB-3 lets the browser keep reads to ask again with their
+    ETag, so a sign-out on a shared device must drop them."""
+    add_user(settings.state.path, "alice@example.com")
+    s = _sign_in(remote, "alice@example.com")
+    assert "private" in remote.get("/api/portfolios").headers["Cache-Control"]
+    out = remote.post("/api/auth/logout", headers=s["csrf"])
+    assert out.status_code == 204
+    assert out.headers["Clear-Site-Data"] == '"cache"'
+
+
 def test_second_login_verifies_with_code_or_recovery_code(app, settings):
     add_user(settings.state.path, "alice@example.com")
     with _client(app) as first:

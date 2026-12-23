@@ -203,5 +203,15 @@ def test_changes_are_read_from_git(tmp_path):
     (tmp_path / "new.py").write_text("x = 1\n", encoding="utf-8")
     git("add", ".")
     git("commit", "-qm", "two")
-    found = sorted(changes("HEAD~1", root=tmp_path))
-    assert found == [("A", "new.py", ("x = 1",)), ("M", ".env.example", ("B_KEY=",))]
+    mine = [("A", "new.py", ("x = 1",)), ("M", ".env.example", ("B_KEY=",))]
+    assert sorted(changes("HEAD~1", root=tmp_path)) == mine
+
+    # A threat model edit that landed on the base meanwhile is not this change's.
+    git("branch", "work")
+    git("checkout", "-q", "-b", "base", "HEAD~1")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "threat-model.md").write_text("x\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-qm", "three")
+    git("checkout", "-q", "work")
+    assert sorted(changes("base", root=tmp_path)) == mine

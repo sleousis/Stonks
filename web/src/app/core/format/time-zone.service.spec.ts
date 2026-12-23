@@ -171,6 +171,19 @@ describe('TimeZoneService (REQ-ACCT-ID-9)', () => {
       expect(TestBed.inject(FormatService).prefs().locale).toBeNull();
     });
 
+    it('goes back to the browser default over a format this browser kept from before', async () => {
+      TestBed.inject(FormatService).update({ locale: 'de-CH' });
+      signIn('Europe/Berlin', { number_locale: 'fr-FR' });
+      const service = TestBed.inject(TimeZoneService);
+      service.followAccount();
+      fails = true;
+      await expect(service.chooseLocale(null)).rejects.toThrow('offline');
+      expect(activeFormat().locale).toBe('fr-FR');
+      fails = false;
+      await service.chooseLocale(null);
+      expect(activeFormat().locale).toBe(browserFormat().locale);
+    });
+
     it('keeps the choice on this device when signed out', async () => {
       const service = TestBed.inject(TimeZoneService);
       await service.chooseLocale('de-CH');

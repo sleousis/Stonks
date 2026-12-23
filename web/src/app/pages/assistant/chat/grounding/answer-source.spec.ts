@@ -61,14 +61,19 @@ describe('answerSource', () => {
 
   it('names the source and the as-of day of an answer built on market data, and says it is not advice', () => {
     expect(answerSource(message(), {}, zone)).toBe(
-      `Source: Stonks data (get_prices), as of ${dayMonth(at, zone)}. Not financial advice.`,
+      `Source: Stonks data (Get prices), as of ${dayMonth(at, zone)}. Not financial advice.`,
     );
+  });
+
+  it('names a tool by the label on its row', () => {
+    const row = tool({ name: 'get_prices', meta: { label: 'Read prices' } as ToolRow['meta'] });
+    expect(answerSource(message(), { c1: row }, zone)).toContain('Stonks data (Read prices), as of');
   });
 
   it('says it once when the answer already carries the not-advice notice', () => {
     const m = message({ notices: [{ kind: 'disclaimer' } as ChatMessage['notices'][number]] });
     expect(answerSource(m, {}, zone)).toBe(
-      `Source: Stonks data (get_prices), as of ${dayMonth(at, zone)}.`,
+      `Source: Stonks data (Get prices), as of ${dayMonth(at, zone)}.`,
     );
   });
 

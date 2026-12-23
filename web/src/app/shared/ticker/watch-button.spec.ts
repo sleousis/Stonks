@@ -48,6 +48,7 @@ describe('WatchButton (REQ-UX-NAV-10)', () => {
     expect(button.getAttribute('aria-pressed')).toBe('false');
     expect(button.title).toBe('Add to Tech');
     button.click();
+    (await nextRequest(http, '/api/watchlists')).flush(page([TECH]));
     const put = await nextRequest(http, '/api/watchlists/wl_1', 'PATCH');
     expect(put.request.body).toEqual({ tickers: ['AAPL.US', 'MSFT.US'] });
     put.flush({ ...TECH, tickers: ['AAPL.US', 'MSFT.US'] });
@@ -61,6 +62,7 @@ describe('WatchButton (REQ-UX-NAV-10)', () => {
   it('says the list did not change when the save fails', async () => {
     const { fixture, el } = await render(TRADER);
     el.querySelector<HTMLButtonElement>('button')!.click();
+    (await nextRequest(http, '/api/watchlists')).flush(page([TECH]));
     (await nextRequest(http, '/api/watchlists/wl_1', 'PATCH')).flush(null, {
       status: 500,
       statusText: 'Server Error',
