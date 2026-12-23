@@ -26,6 +26,7 @@ from stonks.accounts import Role
 from stonks.accounts.models import UiLanguage
 from stonks.api.cookies import clear_session_cookies, set_session_cookies
 from stonks.api.deps import (
+    SHOWN_ONCE,
     AuthDep,
     PageDep,
     PrincipalDep,
@@ -549,7 +550,10 @@ class QuotaOverridesView(BaseModel):
 
 
 @public_router.post(
-    "/login", response_model=LoginView, operation_id="login", dependencies=needs(Permission.SIGN_IN)
+    "/login",
+    response_model=LoginView,
+    operation_id="login",
+    dependencies=[*needs(Permission.SIGN_IN), SHOWN_ONCE],
 )
 def login(body: LoginRequest, request: Request, response: Response, auth: AuthDep) -> LoginView:
     """Check email and password and open a pending session. The second
@@ -576,7 +580,7 @@ def login(body: LoginRequest, request: Request, response: Response, auth: AuthDe
     "/mfa/enrol",
     response_model=EnrolStartView,
     operation_id="startMfaEnrolment",
-    dependencies=needs(Permission.SIGN_IN),
+    dependencies=[*needs(Permission.SIGN_IN), SHOWN_ONCE],
 )
 def start_enrolment(session: SessionDep, auth: AuthDep) -> EnrolStartView:
     """A new authenticator secret (show it as a QR code of ``otpauth_uri``).
@@ -589,7 +593,7 @@ def start_enrolment(session: SessionDep, auth: AuthDep) -> EnrolStartView:
     "/mfa/enrol/confirm",
     response_model=MfaView,
     operation_id="confirmMfaEnrolment",
-    dependencies=needs(Permission.SIGN_IN),
+    dependencies=[*needs(Permission.SIGN_IN), SHOWN_ONCE],
 )
 def confirm_enrolment(
     body: MfaCodeRequest, request: Request, response: Response, session: SessionDep, auth: AuthDep
@@ -616,7 +620,7 @@ def confirm_enrolment(
     "/mfa/verify",
     response_model=MfaView,
     operation_id="verifyMfa",
-    dependencies=needs(Permission.SIGN_IN),
+    dependencies=[*needs(Permission.SIGN_IN), SHOWN_ONCE],
 )
 def verify_mfa(
     body: MfaCodeRequest, request: Request, response: Response, session: SessionDep, auth: AuthDep
@@ -659,7 +663,7 @@ def start_passkey_verification(
     "/passkeys/verify",
     response_model=MfaView,
     operation_id="verifyPasskey",
-    dependencies=needs(Permission.SIGN_IN),
+    dependencies=[*needs(Permission.SIGN_IN), SHOWN_ONCE],
 )
 def verify_passkey(
     body: PasskeyAnswerRequest,
@@ -1074,7 +1078,7 @@ def cancel_mfa_recovery(request: Request, principal: PrincipalDep, signup: Signu
     "/recovery-codes",
     response_model=RecoveryCodesView,
     operation_id="regenerateRecoveryCodes",
-    dependencies=needs(Permission.RECOVERY_CODES),
+    dependencies=[*needs(Permission.RECOVERY_CODES), SHOWN_ONCE],
 )
 def regenerate_recovery_codes(
     request: Request, principal: PrincipalDep, auth: AuthDep
@@ -1167,7 +1171,7 @@ def list_tokens(principal: PrincipalDep, auth: AuthDep, page: PageDep) -> Page[T
     status_code=201,
     response_model=TokenCreatedView,
     operation_id="createApiToken",
-    dependencies=needs(Permission.TOKENS_MANAGE),
+    dependencies=[*needs(Permission.TOKENS_MANAGE), SHOWN_ONCE],
 )
 def create_token(
     body: TokenCreateRequest, request: Request, principal: PrincipalDep, auth: AuthDep
