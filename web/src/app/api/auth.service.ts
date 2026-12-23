@@ -41,6 +41,7 @@ import {
   resendSignupLink,
   resetPasswordByLink,
   revokeApiToken,
+  setMyFormat,
   setMyLanguage,
   setMyTimezone,
   signOutOtherSessions,
@@ -101,6 +102,11 @@ export class AuthService {
    */
   setLanguage(language: 'en' | 'el' | null) {
     return unwrap(setMyLanguage({ body: { language }, headers: SILENT_HEADERS }));
+  }
+
+  /** Keep your region format for figures and dates on the account (REQ-QUAL-I18N-4). */
+  setFormat(numberLocale: string | null) {
+    return unwrap(setMyFormat({ body: { number_locale: numberLocale } }));
   }
 
   /** Keep your time zone on the account (REQ-ACCT-ID-9). */

@@ -56,3 +56,35 @@ def test_sweep_files_escape_formula_cells(tmp_path):
     (parsed,) = list(csv.DictReader(io.StringIO(path.read_text(encoding="utf-8"))))
     assert parsed["strategy"] == "'=HYPERLINK(1)"
     assert parsed["ticker"] == "'@x" and parsed["error"] == "'-boom"
+
+
+def test_machine_exports_use_a_fixed_format_whatever_the_locale():
+    """REQ-QUAL-I18N-4: an export is read by machines, so figures keep a dot
+    decimal and no grouping, and times are ISO 8601 in UTC, never the
+    person's region format."""
+    from datetime import UTC, date, datetime, timedelta, timezone
+    from decimal import Decimal
+
+    from stonks.app.exports import to_csv as export_csv
+
+    athens = timezone(timedelta(hours=2))
+    body = export_csv(
+        ["n", "d", "day", "at", "naive"],
+        [
+            [
+                1234567.5,
+                Decimal("1234.50"),
+                date(2026, 12, 15),
+                datetime(2026, 12, 15, 12, 30, tzinfo=athens),
+                datetime(2026, 12, 15, 10, 30, tzinfo=UTC).replace(tzinfo=None),
+            ]
+        ],
+    )
+    row = next(csv.reader(io.StringIO(body.splitlines()[1])))
+    assert row == [
+        "1234567.5",
+        "1234.50",
+        "2026-12-15",
+        "2026-12-15T10:30:00Z",
+        "2026-12-15T10:30:00Z",
+    ]

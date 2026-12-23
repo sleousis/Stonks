@@ -165,6 +165,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | POST | `/api/auth/logout` | Logout | `auth.sign_in` |  |  |
 | GET | `/api/auth/me` | Me | sign-in |  | [MeView](#meview) |
 | PATCH | `/api/auth/me` | Update Me | `account.self` | [MeUpdateRequest](#meupdaterequest) | [MeView](#meview) |
+| PUT | `/api/auth/me/format` | Set My Format | `account.self` | [FormatRequest](#formatrequest) | [FormatView](#formatview) |
 | PUT | `/api/auth/me/language` | Set My Language | `account.self` | [LanguageRequest](#languagerequest) | [LanguageView](#languageview) |
 | GET | `/api/auth/me/real-money` | Get My Real Money | sign-in |  | [RealMoneyView](#realmoneyview) |
 | PUT | `/api/auth/me/timezone` | Set My Timezone | `account.self` | [TimezoneRequest](#timezonerequest) | [TimezoneView](#timezoneview) |
@@ -1184,6 +1185,7 @@ it leaves a `request.refused` row in the audit log.
 | `link_invalid` | 400 | This link has expired or was replaced. | Ask for a new link. |
 | `link_used` | 400 | This link was already used. | Sign in, or ask for a new link. |
 | `live_portfolio` | 409 | A portfolio still trades real money. | Move each portfolio named in blockers off a live stage first. Audited. |
+| `locale_unknown` | 422 | The region format is not one Stonks knows. | Pick a region format from the list. |
 | `locked` | 409 | Your admin fixed the model for all chats. | Ask your admin if you need another model. |
 | `looks_like_a_key` | 422 | The text looks like a key, so it was not saved. | Write only where the key is kept, in words. |
 | `method_not_allowed` | 405 | This path does not take this method. | Check the API reference for the right method. |
@@ -4662,6 +4664,18 @@ One entry per portfolio of yours where following the strategy needs a word. Empt
 | `description` | string | yes |  |
 | `name` | string | yes |  |
 
+### FormatRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `number_locale` | string \| null | yes |  |
+
+### FormatView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `number_locale` | string \| null | yes |  |
+
 ### FundCoverage
 
 | Field | Type | Required | Description |
@@ -6592,6 +6606,7 @@ Monte-Carlo permutation test settings (survival test ``permutation``).
 | `language` | "en" \| "el" \| null | no |  |
 | `mfa_enrolled` | boolean | yes |  |
 | `mfa_fresh` | boolean | yes |  |
+| `number_locale` | string \| null | no |  |
 | `passkeys` | integer | no |  |
 | `role` | [Role](#role) | yes |  |
 | `scopes` | list[[ApiScope](#apiscope)] | yes |  |

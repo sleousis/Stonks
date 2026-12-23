@@ -9322,6 +9322,26 @@ export type ForecastModelView = {
 };
 
 /**
+ * FormatRequest
+ */
+export type FormatRequest = {
+    /**
+     * Number Locale
+     */
+    number_locale: string | null;
+};
+
+/**
+ * FormatView
+ */
+export type FormatView = {
+    /**
+     * Number Locale
+     */
+    number_locale: string | null;
+};
+
+/**
  * FundCoverage
  */
 export type FundCoverage = {
@@ -15033,6 +15053,10 @@ export type MeView = {
      * Mfa Fresh
      */
     mfa_fresh: boolean;
+    /**
+     * Number Locale
+     */
+    number_locale?: string | null;
     /**
      * Passkeys
      */
@@ -39463,6 +39487,55 @@ export type UpdateMeResponses = {
 };
 
 export type UpdateMeResponse = UpdateMeResponses[keyof UpdateMeResponses];
+
+export type SetMyFormatData = {
+    body: FormatRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/me/format';
+};
+
+export type SetMyFormatErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SetMyFormatError = SetMyFormatErrors[keyof SetMyFormatErrors];
+
+export type SetMyFormatResponses = {
+    /**
+     * Successful Response
+     */
+    200: FormatView;
+};
+
+export type SetMyFormatResponse = SetMyFormatResponses[keyof SetMyFormatResponses];
 
 export type SetMyLanguageData = {
     body: LanguageRequest;

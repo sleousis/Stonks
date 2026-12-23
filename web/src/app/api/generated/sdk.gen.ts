@@ -1517,6 +1517,23 @@ export const updateMe = <ThrowOnError extends boolean = false>(options: Options<
 });
 
 /**
+ * Set My Format
+ *
+ * Keep the region format for figures and dates on your account
+ * (REQ-QUAL-I18N-4), so every browser you sign in on shows ``1.234,56 €``
+ * or ``€1,234.56`` the same way. Null follows the browser.
+ */
+export const setMyFormat = <ThrowOnError extends boolean = false>(options: Options<SetMyFormatData, ThrowOnError>): RequestResult<SetMyFormatResponses, SetMyFormatErrors, ThrowOnError> => (options.client ?? client).put<SetMyFormatResponses, SetMyFormatErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/auth/me/format',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Set My Language
  *
  * Keep the console language on your account (REQ-QUAL-I18N-9), so

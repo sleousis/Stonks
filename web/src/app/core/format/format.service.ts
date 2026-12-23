@@ -32,9 +32,11 @@ export const LOCALE_OPTIONS: readonly { value: string; label: string }[] = [
 
 /**
  * The one place that decides how numbers, money, percentages and dates look:
- * locale, time zone and date style. The choice is a per-browser convenience
- * kept in localStorage; it feeds the `activeFormat` signal every formatter in
- * format.ts reads, so figures re-render as soon as it changes.
+ * locale, time zone and date style. Signed in, the region format and the
+ * zone kept on the account win (REQ-QUAL-I18N-4, REQ-ACCT-ID-9); otherwise
+ * the choice is this browser's, kept in localStorage. It feeds the
+ * `activeFormat` signal every formatter in format.ts reads, so figures
+ * re-render as soon as it changes.
  *
  * Instantiated at startup (app.config) so the stored choice applies before
  * the first page renders.
@@ -47,9 +49,19 @@ export class FormatService {
   private readonly account = signal<string | null>(null);
   /** The signed-in account's zone, which wins over this device's. Set by TimeZoneService. */
   readonly accountZone = this.account.asReadonly();
+  private readonly accountLoc = signal<string | null>(null);
+  /**
+   * The signed-in account's region format for figures and dates
+   * (REQ-QUAL-I18N-4), which wins over this device's. Set by TimeZoneService.
+   */
+  readonly accountLocale = this.accountLoc.asReadonly();
   readonly active = computed<ActiveFormat>(() => {
     const format = resolve(this.state());
-    return { ...format, timeZone: this.account() ?? format.timeZone };
+    return {
+      ...format,
+      locale: this.accountLoc() ?? format.locale,
+      timeZone: this.account() ?? format.timeZone,
+    };
   });
   /** The browser's defaults, for "Browser default (…)" labels. */
   readonly browser = browserFormat();
@@ -69,6 +81,12 @@ export class FormatService {
   /** Never stored on the device: it goes with the sign-out. */
   setAccountZone(zone: string | null): void {
     this.account.set(validTimeZone(zone) ? zone : null);
+    activeFormat.set(this.active());
+  }
+
+  /** Never stored on the device: it goes with the sign-out. */
+  setAccountLocale(locale: string | null): void {
+    this.accountLoc.set(validLocale(locale) ? locale : null);
     activeFormat.set(this.active());
   }
 

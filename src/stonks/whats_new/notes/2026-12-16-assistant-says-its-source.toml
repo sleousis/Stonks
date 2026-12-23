@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "The assistant shows where its figures come from"
+el = "Ο βοηθός δείχνει από πού έρχονται τα νούμερά του"
+
+[body]
+en = "An answer about a share or an order now ends with one line: where its data came from, the day it is from, and that it is not financial advice."
+el = "Μια απάντηση για μια μετοχή ή μια εντολή τελειώνει πλέον με μία γραμμή: από πού ήρθαν τα δεδομένα, από ποια μέρα είναι, και ότι δεν αποτελεί επενδυτική συμβουλή."

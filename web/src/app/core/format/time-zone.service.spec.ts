@@ -6,7 +6,7 @@ import type { ConsentItem } from '../../api/account.service';
 import { AuthService } from '../../api/auth.service';
 import type { MeView } from '../../api/models';
 import { SessionService } from '../auth/session.service';
-import { activeFormat, browserFormat } from './format';
+import { activeFormat, browserFormat, formatMoney } from './format';
 import { FORMAT_STORAGE_KEY, FormatService } from './format.service';
 import { TimeZoneService } from './time-zone.service';
 
@@ -18,6 +18,7 @@ describe('TimeZoneService (REQ-ACCT-ID-9)', () => {
   let filled: string[];
   let kept: string;
   let fails: boolean;
+  let formats: (string | null)[];
 
   const signIn = (timezone: string | null, over: Partial<MeView> = {}) =>
     me.set({ ...TRADER, timezone, ...over });
@@ -29,6 +30,7 @@ describe('TimeZoneService (REQ-ACCT-ID-9)', () => {
     filled = [];
     kept = '';
     fails = false;
+    formats = [];
     TestBed.configureTestingModule({
       providers: [
         {
@@ -42,6 +44,11 @@ describe('TimeZoneService (REQ-ACCT-ID-9)', () => {
               chosen.push(timezone);
               if (fails) throw new Error('offline');
               return { timezone };
+            },
+            setFormat: async (number_locale: string | null) => {
+              formats.push(number_locale);
+              if (fails) throw new Error('offline');
+              return { number_locale };
             },
             fillInTimezone: async (timezone: string) => {
               filled.push(timezone);
@@ -130,5 +137,46 @@ describe('TimeZoneService (REQ-ACCT-ID-9)', () => {
     expect(activeFormat().timeZone).toBe('Europe/Athens');
     expect(TestBed.inject(FormatService).prefs().timeZone).toBe('Europe/Athens');
     expect([...chosen, ...filled]).toEqual([]);
+  });
+
+  // REQ-QUAL-I18N-4: the region format for figures follows the person too.
+  describe('region format', () => {
+    it('formats figures in the region format on the account, in every browser', () => {
+      signIn('Europe/Berlin', { number_locale: 'de-DE' });
+      TestBed.inject(TimeZoneService).followAccount();
+      expect(activeFormat().locale).toBe('de-DE');
+      expect(formatMoney(1234.56, { currency: 'EUR' })).toBe('1.234,56\u00a0€');
+      // It goes with the sign-out and never stays on a shared device.
+      me.set(null);
+      TestBed.tick();
+      expect(activeFormat().locale).toBe(browserFormat().locale);
+    });
+
+    it('keeps a choice on the account and goes back when it could not', async () => {
+      signIn('Europe/Berlin', { number_locale: null });
+      const service = TestBed.inject(TimeZoneService);
+      service.followAccount();
+      await service.chooseLocale('fr-FR');
+      expect(activeFormat().locale).toBe('fr-FR');
+      TestBed.tick(); // the same `me` again never undoes it
+      expect(activeFormat().locale).toBe('fr-FR');
+      fails = true;
+      await expect(service.chooseLocale('de-DE')).rejects.toThrow('offline');
+      expect(activeFormat().locale).toBe('fr-FR');
+      fails = false;
+      await service.chooseLocale(null);
+      expect(formats).toEqual(['fr-FR', 'de-DE', null]);
+      expect(activeFormat().locale).toBe(browserFormat().locale);
+      // Kept on the account only, never on this (maybe shared) device.
+      expect(TestBed.inject(FormatService).prefs().locale).toBeNull();
+    });
+
+    it('keeps the choice on this device when signed out', async () => {
+      const service = TestBed.inject(TimeZoneService);
+      await service.chooseLocale('de-CH');
+      expect(activeFormat().locale).toBe('de-CH');
+      expect(TestBed.inject(FormatService).prefs().locale).toBe('de-CH');
+      expect(formats).toEqual([]);
+    });
   });
 });

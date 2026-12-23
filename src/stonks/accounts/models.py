@@ -6,6 +6,7 @@ See ``docs/design/accounts-and-modes.md`` and migration ``010_accounts.sql``.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Literal
@@ -24,6 +25,12 @@ UserKind = Literal["human", "service"]
 UserStatus = Literal["active", "disabled"]
 #: The console language a person picked (REQ-QUAL-I18N-9).
 UiLanguage = Literal["en", "el"]
+#: A BCP 47 locale tag for figures and dates (REQ-QUAL-I18N-4): a language
+#: of 2 or 3 letters, then optional script, region and variant parts.
+NUMBER_LOCALE = re.compile(
+    r"^[A-Za-z]{2,3}(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|\d{3}))?(?:-[A-Za-z\d]{5,8})*$"
+)
+NUMBER_LOCALE_MAX = 35
 #: Who created the account: an admin (or the shell), or the person (sign-up).
 UserOrigin = Literal["admin", "self"]
 #: ``None``: no approval needed. See ``docs/design/open-signup.md``.
@@ -126,6 +133,9 @@ class User:
     deleted_at: str | None = None
     #: The console language this person picked; None follows the browser.
     language: UiLanguage | None = None
+    #: The region format for figures and dates this person picked (a BCP 47
+    #: tag such as ``de-DE``); None follows the browser.
+    number_locale: str | None = None
     #: When ``timezone`` was set; None: never, so it is only the default.
     timezone_set_at: str | None = None
 
@@ -158,6 +168,7 @@ class User:
                 "approved_at",
                 "deleted_at",
                 "language",
+                "number_locale",
                 "timezone_set_at",
             )
             if name in keys

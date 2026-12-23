@@ -17067,6 +17067,47 @@
         "title": "ForecastModelView",
         "type": "object"
       },
+      "FormatRequest": {
+        "properties": {
+          "number_locale": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number Locale"
+          }
+        },
+        "required": [
+          "number_locale"
+        ],
+        "title": "FormatRequest",
+        "type": "object"
+      },
+      "FormatView": {
+        "properties": {
+          "number_locale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number Locale"
+          }
+        },
+        "required": [
+          "number_locale"
+        ],
+        "title": "FormatView",
+        "type": "object"
+      },
       "FundCoverage": {
         "properties": {
           "age_days": {
@@ -27848,6 +27889,17 @@
           "mfa_fresh": {
             "title": "Mfa Fresh",
             "type": "boolean"
+          },
+          "number_locale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number Locale"
           },
           "passkeys": {
             "default": 0,
@@ -72118,6 +72170,114 @@
           }
         ],
         "summary": "Update Me",
+        "tags": [
+          "auth"
+        ],
+        "x-permission": "account.self"
+      }
+    },
+    "/api/auth/me/format": {
+      "put": {
+        "description": "Keep the region format for figures and dates on your account\n(REQ-QUAL-I18N-4), so every browser you sign in on shows ``1.234,56 €``\nor ``€1,234.56`` the same way. Null follows the browser.",
+        "operationId": "setMyFormat",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormatView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set My Format",
         "tags": [
           "auth"
         ],
@@ -125258,6 +125418,14 @@
       "meaning": "A portfolio still trades real money.",
       "refusal": true,
       "status": 409
+    },
+    {
+      "action": "Pick a region format from the list.",
+      "code": "locale_unknown",
+      "generic": false,
+      "meaning": "The region format is not one Stonks knows.",
+      "refusal": false,
+      "status": 422
     },
     {
       "action": "Ask your admin if you need another model.",

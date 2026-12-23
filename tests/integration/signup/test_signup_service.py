@@ -576,3 +576,49 @@ def test_the_newest_sign_up_of_an_unconfirmed_address_sets_the_zone(svc, db):
     _sign_up(svc, timezone="Asia/Tokyo", ip="10.0.0.2")
     (user,) = _users(db)
     assert user["timezone"] == "Asia/Tokyo"
+
+
+# ---- any name and any address (REQ-QUAL-I18N-8) --------------------------------
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Σάββας Παπαδόπουλος", "李小龍", "Zoë Ångström-Øster", "محمد علي", "Nguyễn Thị Minh"],
+)
+def test_any_unicode_name_signs_up(svc, db, name):
+    assert _sign_up(svc, display_name=name) == "check_email"
+    (user,) = _users(db)
+    assert user["display_name"] == name
+
+
+def test_a_name_is_stored_in_one_unicode_form(svc, db):
+    decomposed = "Zoe\u0308 Ange\u0301lique"
+    _sign_up(svc, display_name=decomposed)
+    (user,) = _users(db)
+    assert user["display_name"] == "Zoë Angélique"
+
+
+@pytest.mark.parametrize("name", ["Ada\u202eecalevol", "Ada\x00", "Ada\u200b"])
+def test_a_name_with_hidden_control_characters_is_refused(svc, name):
+    with pytest.raises(FieldError) as exc:
+        _sign_up(svc, display_name=name)
+    assert exc.value.field == "display_name"
+
+
+@pytest.mark.parametrize("address", ["χρήστης@παράδειγμα.ελ", "anna@bücher.de", "Zoë@example.com"])
+def test_an_internationalised_address_signs_up_confirms_and_signs_in(
+    svc, db, auth, mailer, address
+):
+    assert _sign_up(svc, email=address) == "check_email"
+    (user,) = _users(db)
+    assert user["email"] == address.lower()
+    sent = mailer.last("verify")
+    assert sent.to == address.lower()
+    assert svc.confirm_email(sent.token()) == "verified"
+    auth.login(address, PASSWORD, ip="10.0.0.1")
+
+
+def test_the_address_matches_however_its_accents_were_typed(svc, auth, mailer):
+    _sign_up(svc, email="zoë@example.com")
+    svc.confirm_email(mailer.last("verify").token())
+    auth.login("zoe\u0308@example.com", PASSWORD, ip="10.0.0.1")
