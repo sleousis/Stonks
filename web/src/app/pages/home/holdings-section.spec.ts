@@ -60,6 +60,36 @@ describe('HoldingsSection', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
+  it('keeps a name that no longer trades at its last price, with the day', async () => {
+    const top = Array.from({ length: 8 }, (_, i) =>
+      position({ ticker: `T${i}.US`, market_value: 1000 - i, price_date: '2026-09-28' }),
+    );
+    const el = await render(
+      portfolio([
+        ...top,
+        position({ ticker: 'SMALL.US', market_value: 2, price_date: '2026-09-28' }),
+        // smaller than the eight shown, and still listed
+        position({
+          ticker: 'GONE.US',
+          market_value: 1,
+          price: 12.5,
+          currency: 'USD',
+          price_date: '2026-09-11',
+          not_trading: 'taken_over',
+        }),
+      ]),
+    );
+    const rows = [...el.querySelectorAll('.holdings li')];
+    expect(rows.length).toBe(9);
+    const gone = rows[8].querySelector('.gone')!;
+    expect(gone.textContent).toContain('No longer trading');
+    expect(gone.textContent).toMatch(/Last price\s+\$12\.50, .*2026/);
+    expect(el.querySelectorAll('.gone').length).toBe(1);
+    // its old day is its own: the date under the list covers the others
+    expect(el.querySelector('app-as-of')?.textContent).not.toMatch(/11/);
+    expect(el.querySelector('.more')?.textContent).toContain('1 more');
+  });
+
   it('lists the biggest holding first, with a weight bar and the count', async () => {
     const el = await render(
       portfolio([

@@ -9666,7 +9666,8 @@
             "enum": [
               "stale_price",
               "price_gap",
-              "quarantine"
+              "quarantine",
+              "not_trading"
             ],
             "title": "Reason",
             "type": "string"
@@ -18645,7 +18646,8 @@
             "enum": [
               "stale_price",
               "price_gap",
-              "quarantine"
+              "quarantine",
+              "not_trading"
             ],
             "title": "Reason",
             "type": "string"
@@ -38591,6 +38593,23 @@
             "description": "Units per contract: 1 for a stock, 100 for a standard option. price and avg_cost are per unit; market_value, cost_basis and unrealized_pnl count it.",
             "title": "Multiplier",
             "type": "number"
+          },
+          "not_trading": {
+            "anyOf": [
+              {
+                "enum": [
+                  "delisted",
+                  "taken_over",
+                  "suspended"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the name no longer trades (delisted, taken over or suspended): it is valued at its last price, from price_date.",
+            "title": "Not Trading"
           },
           "price": {
             "anyOf": [

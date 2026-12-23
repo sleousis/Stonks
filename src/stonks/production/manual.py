@@ -88,6 +88,7 @@ from stonks.production.hooks import GateContext, run_gates
 from stonks.production.live.context import LiveContext
 from stonks.production.manual_history import manual_context
 from stonks.production.manual_stops import sync_manual_stops, working_manual_stop
+from stonks.production.not_trading import fetched_every_evening, find_not_trading
 from stonks.production.order_overrides import (
     OrderOverride,
     OverrideRefused,
@@ -347,6 +348,7 @@ def place_manual_order(
         portfolio = _load_or_seed_portfolio(state, book.initial_cash, book.portfolio_id)
 
     _check_scope(order, book, portfolio, _asset_classes(lake, [order.ticker]))
+    _check_trading(order, portfolio, lake, tick, now)
     held = [t for t, q in portfolio.positions.items() if abs(q) > _QTY_EPS]
     priced = load_prices(
         lake, [order.ticker], held, as_of, max_staleness_days=tick.max_price_staleness_days
@@ -625,6 +627,21 @@ def _check_scope(
     why = outside_scope(order.ticker, asset_classes, settings_of(book.risk, "tradable_scope"))
     if why is not None:
         raise ManualOrderRefused(why, field="ticker")
+
+
+def _check_trading(
+    order: ManualOrder, portfolio: Portfolio, lake: DuckDBLake, tick: TickSettings, now: datetime
+) -> None:
+    """A name that no longer trades is never bought (REQ-LEAD-BRK-14). An
+    order that only closes a position passes."""
+    held = float(portfolio.positions.get(order.ticker, 0.0))
+    if order.quantity <= (held if order.side == "sell" else -held) + _QTY_EPS:
+        return
+    day = now.date()
+    daily = fetched_every_evening(lake, tick.fetched_daily, day)
+    found = find_not_trading(lake, [order.ticker], day, daily=daily, now=now).get(order.ticker)
+    if found is not None:
+        raise ManualOrderRefused(f"{found.why}. Stonks buys no more of it", field="ticker")
 
 
 def _no_price(ticker: str, last: date | None, tick: TickSettings) -> ManualOrderRefused:

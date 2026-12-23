@@ -44,7 +44,13 @@ from stonks.core.interval import Interval
 from stonks.core.stream import QuoteTick
 from stonks.core.types import AssetClass, Fill, Order, Portfolio
 from stonks.engine.driver import BarClose
-from stonks.execution.brokers.base import QTY_EPSILON, BrokerOrderState, Execution, OrderState
+from stonks.execution.brokers.base import (
+    LOOKUP_PLACES,
+    QTY_EPSILON,
+    BrokerOrderState,
+    Execution,
+    OrderState,
+)
 from stonks.execution.order_state import TERMINAL, ledger_status
 from stonks.logging import get_logger
 
@@ -136,6 +142,10 @@ def floor_to(at: datetime, step: timedelta) -> datetime:
 
 class IntradaySimBroker:
     """See the module doc. One instance trades one book."""
+
+    #: ``get_order_state`` knows every order this broker ever took, so one it
+    #: does not know never arrived (REQ-LEAD-BRK-4).
+    order_lookup_covers = frozenset(LOOKUP_PLACES)
 
     def __init__(
         self,

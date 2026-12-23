@@ -64,18 +64,57 @@ def test_the_installed_routes_pass():
         assert c.route_gate(adapter).may_trade, adapter
 
 
-def test_real_money_is_refused_through_an_adapter_that_has_not_passed(monkeypatch):
-    from stonks.config import Settings
-    from stonks.core.types import Portfolio
-    from stonks.execution.brokers import make_broker
+class _Broker:
+    def __init__(self):
+        self.sent, self.cancelled = [], []
 
-    settings = Settings()
-    settings.brokers.kind = "alpaca"
-    settings.brokers.alpaca.paper = False
-    settings.brokers.alpaca.allow_live = True
+    def place_order(self, order):
+        self.sent.append(order)
+
+    def cancel_order(self, client_id):
+        self.cancelled.append(client_id)
+        return True
+
+
+@pytest.mark.parametrize("live", [True, False])
+def test_real_money_is_refused_through_an_adapter_that_has_not_passed(monkeypatch, tmp_path, live):
+    from stonks.config import Settings
+    from stonks.core.types import Order, Portfolio
+    from stonks.execution.brokers import make_broker
+    from stonks.execution.brokers.alpaca import AlpacaBroker
+
+    inner = _Broker()
+    monkeypatch.setattr(AlpacaBroker, "connect", classmethod(lambda cls, *a, **k: inner))
     monkeypatch.setattr(c, "route_gate", lambda name: c.RouteGate(name, False, c.NOT_PASSED))
-    with pytest.raises(LiveTradingRefusedError, match="broker checks"):
-        make_broker(settings, Portfolio(cash=0.0))
+    settings = Settings()
+    settings.state.path = tmp_path / "state.sqlite"
+    settings.brokers.kind = "alpaca"
+    settings.brokers.alpaca.paper = not live
+    settings.brokers.alpaca.allow_live = live
+    broker = make_broker(settings, Portfolio(cash=0.0))
+    sell = Order(client_id="c1", ticker="AAPL.US", side="sell", quantity=1.0)
+    if live:
+        with pytest.raises(LiveTradingRefusedError, match="broker checks"):
+            broker.place_order(sell)
+        assert inner.sent == []
+    else:  # paper money may exercise a changed adapter
+        broker.place_order(sell)
+        assert inner.sent == [sell]
+    # a kill switch still reaches the orders resting there
+    assert broker.cancel_order("c1") and inner.cancelled == ["c1"]
+
+
+def test_the_guard_covers_option_combos_and_leaves_a_proven_route_alone():
+    class Combo(_Broker):
+        def place_combo(self, combo):
+            self.sent.append(combo)
+
+    proven = Combo()
+    assert c.guard_route(proven, c.RouteGate("ibkr", True)) is proven
+    proven.place_combo("legs")
+    stale = c.guard_route(Combo(), c.RouteGate("ibkr", False, c.NOT_PASSED))
+    with pytest.raises(LiveTradingRefusedError):
+        stale.place_combo("legs")
 
 
 def test_trading_212_never_trades_on_its_own():

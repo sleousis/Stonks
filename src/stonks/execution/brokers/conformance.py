@@ -18,6 +18,8 @@ This module is the part the app needs at run time:
 - :func:`route_gate` says whether a route may take orders: only when its
   adapter is in the record with the hash of the installed source. Any
   other route is offered read only, with the reason (REQ-LEAD-BRK-5).
+- :func:`guard_route` puts that answer on a broker object: new orders are
+  refused, while reads, reconciliation and cancels still work.
 
 The hash reads text with ``\\n`` line ends, so a Windows checkout and a
 Linux install of the same code agree.
@@ -31,9 +33,9 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
-from typing import Literal, get_args
+from typing import Any, Literal, NoReturn, get_args
 
-from stonks.execution.brokers.base import BrokerKind
+from stonks.execution.brokers.base import BrokerKind, RouteNotProvenError
 
 #: The cases every adapter goes through, in order.
 ConformanceCase = Literal[
@@ -196,6 +198,23 @@ def route_gate(adapter: str) -> RouteGate:
     """The gate of one adapter in this install (the record and the code
     never change while the app runs, so the answer is cached)."""
     return _gate(adapter, load_record())
+
+
+def guard_route[B](broker: B, gate: RouteGate) -> B:
+    """Refuse every new order on ``broker`` while its route has not passed
+    the checks. On this very object, as the live stage guard does, so reads,
+    reconciliation and cancels still work: a kill switch must reach the
+    orders already resting there."""
+    if gate.may_trade:
+        return broker
+
+    def refuse(*args: Any, **kwargs: Any) -> NoReturn:
+        raise RouteNotProvenError(gate.reason or NOT_PASSED)
+
+    for method in ("place_order", "place_combo"):
+        if hasattr(broker, method):
+            setattr(broker, method, refuse)
+    return broker
 
 
 def provider_gate(provider: str) -> RouteGate:

@@ -11,7 +11,9 @@ from stonks.connections.base import CapabilityMissing
 from stonks.connections.ratelimit import reset_limiters
 from stonks.connections.service import ConnectionService
 from stonks.connections.settings import ConnectionsConfig
-from stonks.execution.brokers.conformance import NOT_PASSED, RouteGate
+from stonks.core.types import Order
+from stonks.execution.brokers.base import RouteNotProvenError
+from stonks.execution.brokers.conformance import NOT_IN_SUITE, NOT_PASSED, RouteGate
 from stonks.execution.brokers.etoro.instruments import reset_catalogs
 from tests.fakes.etoro_server import API_KEY, USER_KEY, FakeEtoro
 
@@ -51,8 +53,23 @@ def test_a_route_that_has_not_passed_only_reads_and_says_why(state, box, clock, 
     record = svc.connect_with_keys(alice, "etoro", KEYS, label="eToro")
     (acc,) = svc.accounts(alice, record.id)
     assert acc.portfolio_id is not None
-    # and no trader is ever handed out
-    with pytest.raises(CapabilityMissing, match="broker checks"):
+    # a trader opens only to read and cancel: every new order is refused
+    trader = svc.open_trader(alice, acc.portfolio_id)
+    order = Order(client_id="c1", ticker="AAPL.US", side="buy", quantity=1.0)
+    with pytest.raises(RouteNotProvenError, match="broker checks"):
+        trader.place_order(order)
+    assert trader.cancel_order("c1") is False
+    assert trader.get_order_state("c1") is None
+
+
+def test_a_route_no_check_covers_never_opens_a_trader(state, box, clock, alice, monkeypatch):
+    svc = service(state, box, clock, FakeEtoro())
+    record = svc.connect_with_keys(alice, "etoro", KEYS, label="eToro")
+    (acc,) = svc.accounts(alice, record.id)
+    monkeypatch.setattr(
+        route_gate, "provider_gate", lambda name: RouteGate(None, False, NOT_IN_SUITE)
+    )
+    with pytest.raises(CapabilityMissing, match="no broker checks"):
         svc.open_trader(alice, acc.portfolio_id)
 
 

@@ -247,7 +247,10 @@ def books(settings, people):
                     {
                         "portfolios": {
                             out["paper"]: {"stale_buys_dropped": ["OLD.US", "ASIDE.US"]},
-                            out["live"]: {"stale_buys_dropped": ["OLD.US"]},
+                            out["live"]: {
+                                "stale_buys_dropped": ["GONE.US", "OLD.US"],
+                                "not_trading_dropped": ["GONE.US"],
+                            },
                             out["bob"]: {"stale_buys_dropped": ["BOB.US"]},
                         }
                     }
@@ -275,6 +278,7 @@ def test_held_orders_name_the_ticker_the_reason_and_paper_or_live(client, people
     assert _held(view) == {
         "ASIDE.US": ("quarantine", [("paper", False)]),
         "GAP.US": ("price_gap", [("live", True)]),
+        "GONE.US": ("not_trading", [("live", True)]),
         "OLD.US": ("stale_price", [("live", True), ("paper", False)]),
     }
     assert all(o["detail"] and o["as_of"] == "2026-04-02" for o in view["held_orders"])

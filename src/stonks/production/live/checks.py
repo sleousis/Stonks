@@ -86,6 +86,7 @@ from stonks.production.auto_pause import (
     pause_portfolio_auto,
 )
 from stonks.production.halts import halts_enabled, notify_trip, trip_halt
+from stonks.production.live.holdings_watch import explain_gone_holdings
 from stonks.production.live.settings import LiveSettings, ReconcileSettings
 from stonks.production.ownership import owned_positions
 from stonks.production.rules._account_settings import AccountRulesSettings
@@ -363,6 +364,10 @@ def _inspect(
         again = reconcile_orders(broker, state, now=clock.now(), portfolio_id=portfolio_id)
         summary["recheck"] = _summary_dict(again)
         items, external = _diff(state, broker, portfolio_id, allow_manual, actions, siblings)
+    # REQ-LEAD-BRK-14: shares of a name that no longer trades, taken away by
+    # the broker itself, are explained and halt nothing
+    items, gone = explain_gone_holdings(state, portfolio_id, items)
+    explained += gone
     items += _reconcile_findings(state, start.summary)
     if kind == "eod":
         items += eod_items(

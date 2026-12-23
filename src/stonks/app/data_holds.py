@@ -38,7 +38,7 @@ from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.app.data_holds")
 
-HoldReason = Literal["stale_price", "price_gap", "quarantine"]
+HoldReason = Literal["stale_price", "price_gap", "quarantine", "not_trading"]
 
 #: A bar set aside this many days before the trading run explains a price
 #: that is not fresh.
@@ -102,6 +102,7 @@ _DETAIL: Mapping[HoldReason, str] = {
         "The newest prices failed the checks and were set aside, so new buys were left out."
         " Sells still go out."
     ),
+    "not_trading": "It no longer trades, so new buys were left out.",
 }
 
 
@@ -119,10 +120,10 @@ class DataHoldsService:
                 pid: tickers for pid, tickers in held_by_portfolio(state).items() if pid in books
             }
             check = latest_check(state)
-            tick_day, dropped = _dropped_buys(state, set(books))
+            tick_day, dropped, gone = _dropped_buys(state, set(books))
             halt = _data_halt(state, check, list(books.values()))
         gaps = self._gaps(check, tick_day)
-        orders = self._orders(books, holdings, tick_day, dropped, gaps, check)
+        orders = self._orders(books, holdings, tick_day, dropped, gaps, check, gone)
         return DataHoldsView(
             halt=halt, held_orders=orders, held_tickers=_held_tickers(books, holdings)
         )
@@ -144,18 +145,21 @@ class DataHoldsService:
         dropped: Mapping[str, set[str]],
         gaps: set[str],
         check: dict[str, Any] | None,
+        gone: set[str],
     ) -> list[HeldOrderView]:
         by_ticker: dict[str, set[str]] = {t: set(pids) for t, pids in dropped.items()}
         for pid, tickers in holdings.items():  # a gap also holds buys still to come
             for ticker in tickers:
                 if ticker in gaps:
                     by_ticker.setdefault(ticker, set()).add(pid)
-        stale = sorted(t for t in by_ticker if t not in gaps)
+        stale = sorted(t for t in by_ticker if t not in gaps | gone)
         aside = self._set_aside(stale, tick_day)
         out: list[HeldOrderView] = []
         for ticker in sorted(by_ticker):
             reason: HoldReason = (
-                "price_gap"
+                "not_trading"
+                if ticker in gone
+                else "price_gap"
                 if ticker in gaps
                 else "quarantine"
                 if ticker in aside
@@ -216,9 +220,12 @@ def _held_tickers(
     ]
 
 
-def _dropped_buys(state: SqliteState, mine: set[str]) -> tuple[date | None, dict[str, set[str]]]:
-    """The day of the newest finished trading run, and the buys it left out
-    for want of a fresh price: ticker to the reader's portfolios."""
+def _dropped_buys(
+    state: SqliteState, mine: set[str]
+) -> tuple[date | None, dict[str, set[str]], set[str]]:
+    """The day of the newest finished trading run, the buys it left out for
+    want of a fresh price (ticker to the reader's portfolios), and those of
+    them it left out because the name no longer trades."""
     rows = state.sql(
         "SELECT id, started_at, summary_json FROM tick_runs WHERE status IN ('ok', 'partial')"
         " AND summary_json IS NOT NULL ORDER BY started_at DESC, rowid DESC LIMIT 20"
@@ -236,13 +243,15 @@ def _dropped_buys(state: SqliteState, mine: set[str]) -> tuple[date | None, dict
         if not isinstance(per_book, dict):
             per_book = {summary.get("portfolio_id", DEFAULT_PORTFOLIO_ID): summary}
         dropped: dict[str, set[str]] = {}
+        gone: set[str] = set()
         for pid, book in per_book.items():
             if pid not in mine or not isinstance(book, dict):
                 continue
             for ticker in book.get("stale_buys_dropped") or []:
                 dropped.setdefault(str(ticker), set()).add(pid)
-        return day, dropped
-    return None, {}
+            gone.update(str(t) for t in book.get("not_trading_dropped") or [])
+        return day, dropped, gone
+    return None, {}, set()
 
 
 def _data_halt(

@@ -75,6 +75,12 @@ class StageRefusedError(OrderRejectedError, LiveTradingRefusedError):
     records it as rejected, never as an unknown outcome."""
 
 
+class RouteNotProvenError(OrderRejectedError, LiveTradingRefusedError):
+    """The broker's adapter has not passed the broker checks in this version
+    (REQ-LEAD-BRK-5). Raised before anything is sent, so the order is
+    recorded as rejected with the reason."""
+
+
 class BrokerUnavailableError(BrokerError):
     """The broker could not be reached (gateway down, link to the broker
     lost, competing session). A short outage: the book skips and alerts,

@@ -4,12 +4,13 @@ orders, ended orders and fills (REQ-LEAD-BRK-4)."""
 
 from __future__ import annotations
 
+import importlib
 from datetime import UTC, datetime
 
 import pytest
 
 from stonks.core.clock import FakeClock
-from stonks.execution.brokers.base import BrokerOpenOrder, Execution
+from stonks.execution.brokers.base import LOOKUP_PLACES, BrokerOpenOrder, Execution
 from stonks.execution.order_state import (
     ReconciliationPendingError,
     current_state,
@@ -21,6 +22,22 @@ from stonks.execution.reconcile import reconcile_orders, unsearched_places
 
 T0 = datetime(2026, 9, 28, 13, 30, tzinfo=UTC)
 CID = "2026-09-28:s1:AAPL.US:buy"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "stonks.execution.brokers.alpaca:AlpacaBroker",
+        "stonks.execution.brokers.ibkr.broker:IbkrBroker",
+        "stonks.execution.brokers.etoro.broker:EtoroBroker",
+        "stonks.engine.sim_broker:IntradaySimBroker",
+    ],
+)
+def test_every_adapter_says_where_it_looks(path):
+    """One that does not would keep a lost order unknown for ever."""
+    module, name = path.split(":")
+    adapter = getattr(importlib.import_module(module), name)
+    assert adapter.order_lookup_covers == frozenset(LOOKUP_PLACES)
 
 
 class LookupOnly:

@@ -5228,7 +5228,7 @@ export type DataHaltView = {
     /**
      * Reason
      */
-    reason: 'stale_price' | 'price_gap' | 'quarantine';
+    reason: 'stale_price' | 'price_gap' | 'quarantine' | 'not_trading';
     /**
      * Since
      */
@@ -10224,7 +10224,7 @@ export type HeldOrderView = {
     /**
      * Reason
      */
-    reason: 'stale_price' | 'price_gap' | 'quarantine';
+    reason: 'stale_price' | 'price_gap' | 'quarantine' | 'not_trading';
     /**
      * Ticker
      */
@@ -21300,6 +21300,12 @@ export type PositionView = {
      * Units per contract: 1 for a stock, 100 for a standard option. price and avg_cost are per unit; market_value, cost_basis and unrealized_pnl count it.
      */
     multiplier?: number;
+    /**
+     * Not Trading
+     *
+     * Set when the name no longer trades (delisted, taken over or suspended): it is valued at its last price, from price_date.
+     */
+    not_trading?: 'delisted' | 'taken_over' | 'suspended' | null;
     /**
      * Price
      */

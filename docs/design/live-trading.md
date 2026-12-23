@@ -605,11 +605,15 @@ sequenceDiagram
 | Stuck order at EOD | high | owner |
 | Order rejected by IBKR | high (owner decision NOTIF8) | owner |
 | Orders not reconciled | high | owner |
+| A holding no longer trades (delisted, taken over or suspended) | high | owner |
+| A holding trades again | normal | owner |
 | TCA gap outside the band for 20 fills | normal | owner, admins |
 | Stage demoted from real money | high | owner, admins |
 | Any other stage change | normal | owner, and admins when it reaches real money |
 
 "TCA gap outside the band" means the whole 95% interval of the mean gap of the newest 20 filled orders lies above `[production.live.tca_alert] band_bps`. The admins' copies name no portfolio.
+
+"No longer trades" (REQ-LEAD-BRK-14, `production/not_trading.py`) reads the instrument's delisting flag, or a session its whole market traded and it did not. The check runs after each trading run and after the nightly price top-up, for portfolios with real money and linked accounts. A market whose prices are late alerts nobody. New buys stop, closes still go out, and Stonks books no cash and no new shares until the broker reports them.
 
 High urgency skips quiet hours, as the notification design says.
 

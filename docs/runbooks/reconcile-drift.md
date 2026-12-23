@@ -20,6 +20,7 @@ flowchart LR
 - The end-of-day check also compares cash, settled cash and the Flex statement (roadmap 19.15, see below).
 - A difference it cannot explain opens a `broker_drift` halt on the portfolio. It stops every new order until a person clears it.
 - The halt never clears by itself.
+- Shares of a name that was delisted or taken over, which the broker then removes, are explained and halt nothing (REQ-LEAD-BRK-14). Stonks books no sale and no cash for them. The cash or the new shares show when the broker reports them. A name that is only suspended is still a difference.
 - Grafana or any Prometheus client can watch `stonks_reconcile_drift_items{severity="material"}`. Above 0 means a halt is open.
 
 ## Steps

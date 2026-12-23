@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { oldestDay } from '../../core/format/data-day';
 import {
   MISSING,
+  formatDate,
   formatMoney,
   formatNumber,
   formatPercent,
@@ -61,6 +62,17 @@ const TOP_HOLDINGS = 8;
             @for (h of holdings(); track h.ticker) {
               <li class="grid">
                 <span class="ticker">{{ h.ticker }}</span>
+                @if (h.gone) {
+                  <span class="gone">
+                    <strong>{{ 'No longer trading' | t }}</strong>
+                    @if (h.lastPrice) {
+                      <span>
+                        {{ 'Last price' | t }} <span class="num">{{ h.lastPrice }}</span>,
+                        <span class="num">{{ h.lastDay }}</span>
+                      </span>
+                    }
+                  </span>
+                }
                 <span class="qty num r">{{ h.quantity }}</span>
                 <span class="num r wide">{{ h.price }}</span>
                 <span class="value num r"><app-value [text]="h.value" /></span>
@@ -97,7 +109,7 @@ const TOP_HOLDINGS = 8;
     .grid {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 4.5rem 6.5rem 7.5rem 5rem 8.5rem;
-      gap: var(--space-4);
+      column-gap: var(--space-4);
       align-items: center;
     }
     .head {
@@ -117,12 +129,30 @@ const TOP_HOLDINGS = 8;
       border-bottom: 1px solid var(--rule);
       font-size: var(--text-md);
     }
+    .holdings li:has(.gone) {
+      padding-block: var(--space-3);
+    }
     .r {
       text-align: right;
     }
     .ticker {
       font-weight: var(--weight-bold);
       overflow-wrap: anywhere;
+    }
+    /* A second line under the ticker, across the row: the last price a name
+       that no longer trades keeps, and its day (REQ-LEAD-BRK-14). */
+    .gone {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      display: flex;
+      flex-wrap: wrap;
+      column-gap: var(--space-3);
+      color: var(--muted);
+      font-size: var(--text-sm);
+    }
+    .gone strong {
+      color: var(--warn);
+      font-weight: var(--weight-medium);
     }
     .weight {
       display: flex;
@@ -158,7 +188,7 @@ const TOP_HOLDINGS = 8;
       }
       .holdings li {
         grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-areas: 'ticker value' 'qty pnl';
+        grid-template-areas: 'ticker value' 'qty pnl' 'gone gone';
         gap: 2px var(--space-3);
         padding: var(--space-3) 0;
       }
@@ -170,6 +200,9 @@ const TOP_HOLDINGS = 8;
         text-align: left;
         color: var(--muted);
         font-size: var(--text-sm);
+      }
+      .gone {
+        grid-area: gone;
       }
       .value {
         grid-area: value;
@@ -206,32 +239,46 @@ export class HoldingsSection {
   protected readonly unpricedNote = computed(() =>
     t('They have no price yet, so the total leaves them out.'),
   );
-  /** The oldest price among the holdings, so the date covers them all. */
-  protected readonly priceDay = computed(() => oldestDay(this.sorted().map((p) => p.price_date)));
+  /**
+   * The oldest price among the holdings, so the date covers them all. A name
+   * that no longer trades shows its own last day in its row instead.
+   */
+  protected readonly priceDay = computed(() =>
+    oldestDay(
+      this.sorted()
+        .filter((p) => !p.not_trading)
+        .map((p) => p.price_date),
+    ),
+  );
   protected readonly count = computed(() => this.sorted().length);
   private readonly maxWeight = computed(() =>
     Math.max(0, ...this.sorted().map((p) => Math.abs(p.weight ?? 0))),
   );
+  /** The biggest ones, and every one that no longer trades, however small. */
+  private readonly shown = computed(() =>
+    this.sorted().filter((p, i) => i < TOP_HOLDINGS || p.not_trading),
+  );
   protected readonly holdings = computed(() => {
     const currency = this.book()?.currency ?? undefined;
     const top = this.maxWeight() || 1;
-    return this.sorted()
-      .slice(0, TOP_HOLDINGS)
-      .map((p) => ({
-        ticker: p.ticker,
-        quantity: `${formatNumber(p.quantity)} shares`,
-        price: p.price == null ? '' : formatPrice(p.price, p.currency ?? currency),
-        value:
-          p.market_value == null
-            ? MISSING
-            : formatMoney(p.market_value, { currency: p.currency ?? currency }),
-        pnl:
-          p.unrealized_pnl_pct == null ? '' : formatPercent(p.unrealized_pnl_pct, { signed: true }),
-        tone: toneClass(p.unrealized_pnl_pct),
-        weight: p.weight,
-        weightText: p.weight == null ? '' : formatPercent(p.weight, { digits: 0 }),
-        bar: p.weight == null ? 0 : (Math.abs(p.weight) / top) * 100,
-      }));
+    return this.shown().map((p) => ({
+      ticker: p.ticker,
+      gone: !!p.not_trading,
+      lastPrice: p.price == null ? '' : formatPrice(p.price, p.currency ?? currency),
+      lastDay: formatDate(p.price_date),
+      quantity: `${formatNumber(p.quantity)} shares`,
+      price: p.price == null ? '' : formatPrice(p.price, p.currency ?? currency),
+      value:
+        p.market_value == null
+          ? MISSING
+          : formatMoney(p.market_value, { currency: p.currency ?? currency }),
+      pnl:
+        p.unrealized_pnl_pct == null ? '' : formatPercent(p.unrealized_pnl_pct, { signed: true }),
+      tone: toneClass(p.unrealized_pnl_pct),
+      weight: p.weight,
+      weightText: p.weight == null ? '' : formatPercent(p.weight, { digits: 0 }),
+      bar: p.weight == null ? 0 : (Math.abs(p.weight) / top) * 100,
+    }));
   });
-  protected readonly more = computed(() => Math.max(0, this.sorted().length - TOP_HOLDINGS));
+  protected readonly more = computed(() => Math.max(0, this.count() - this.shown().length));
 }

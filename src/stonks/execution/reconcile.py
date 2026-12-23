@@ -237,23 +237,12 @@ def reconcile_order(
     if book_fill is None:
         book_fill = not isinstance(broker, ExecutionSource)
     broker_state = broker.get_order_state(client_id)
-    current = current_state(state, client_id)
     if broker_state is None:
         _log.warning("reconcile.order_unknown_to_broker", client_id=client_id)
-        if reject_unknown and current == "unknown":
-            # a send with no answer: never received only once the broker's
-            # open orders, ended orders and fills were all searched
-            # (REQ-LEAD-BRK-4). Until then it stays unknown and the submit
-            # window stays shut.
-            missing = unsearched_places(broker, client_id, now)
-            if missing:
-                _log.warning(
-                    "reconcile.unknown_not_proven_absent", client_id=client_id, missing=missing
-                )
-                return OrderSync(unknown=True)
-        rejected = reject_unknown and _reject_never_received(state, client_id, now)
+        rejected = reject_unknown and _reject_absent(broker, state, client_id, now)
         return OrderSync(unknown=True, updated=rejected)
 
+    current = current_state(state, client_id)
     revived = current == "rejected" and never_arrived(state, client_id)
     if revived:
         # rejected only because the broker had not listed it yet: it did
@@ -370,6 +359,22 @@ def unsearched_places(broker: object, client_id: str, now: datetime) -> tuple[Lo
 
 def _has_state(state: SqliteState) -> bool:
     return "state" in ledger_columns(state, "orders")
+
+
+def _reject_absent(broker: object, state: SqliteState, client_id: str, now: datetime) -> bool:
+    """Reject an order its broker does not know as never received. A send
+    with no answer (``unknown``) counts as never received only once the
+    broker's open orders, ended orders and fills were all searched
+    (REQ-LEAD-BRK-4). Until then it stays unknown and the submit window
+    stays shut."""
+    if current_state(state, client_id) == "unknown":
+        missing = unsearched_places(broker, client_id, now)
+        if missing:
+            _log.warning(
+                "reconcile.unknown_not_proven_absent", client_id=client_id, missing=missing
+            )
+            return False
+    return _reject_never_received(state, client_id, now)
 
 
 def _reject_never_received(state: SqliteState, client_id: str, now: datetime) -> bool:
@@ -579,7 +584,7 @@ def _reconcile_by_executions(
         )
         still_open = set(_open_client_ids(state, portfolio_id))
         unknown = tuple(c for c in synced.unknown_orders if c in still_open)
-        rejected = sum(_reject_never_received(state, c, now) for c in unknown)
+        rejected = sum(_reject_absent(broker, state, c, now) for c in unknown)
         return ReconcileSummary(
             orders_checked=synced.orders_checked,
             orders_updated=synced.orders_updated

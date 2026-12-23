@@ -128,6 +128,7 @@ def build_tick_settings(
         decisions=p.decisions,
         scoped=scoped,
         bars_due=dict(bars_due) if bars_due else None,
+        fetched_daily=p.universe,
         scoring_workers=p.scoring_workers or default_max_workers(),
         parallel_min_estimates=p.parallel_min_estimates,
         universe_id=p.universe if isinstance(p.universe, str) and not scoped else None,

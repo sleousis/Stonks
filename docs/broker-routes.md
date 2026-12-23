@@ -2,14 +2,14 @@
 
 This page lists each way Stonks can reach a broker, with the facts that decide what it may do there. Each fact carries the date it was last checked on the broker's own pages or in the design notes named below. A test (`tests/unit/test_broker_routes_doc.py`) fails when a checked date is older than 180 days, so the facts get checked again. A cell that says "Not checked" is a known gap, not a fact.
 
-Which routes may be added is an owner question (LEAD6 in [open-questions.md](requirements/open-questions.md)). Routes Stonks refuses live in `src/stonks/connections/route_policy.py`. Every route that can place orders also has to pass the broker checks (`tests/integration/brokers`) in the installed version, or it only reads.
+Which routes may be added is decided in LEAD6 of [decisions.md](requirements/decisions.md). Routes Stonks refuses live in `src/stonks/connections/route_policy.py`. Every route that can place orders also has to pass the broker checks (`tests/integration/brokers`) in the installed version, or it only reads.
 
 ## The routes
 
 | Route | Fact | Value | Checked | Source |
 |---|---|---|---|---|
 | Interactive Brokers | Official API | TWS API through IB Gateway | 2026-12-14 | [beyond-competitors.md](design/beyond-competitors.md) |
-| Interactive Brokers | Licence | Not checked | Not checked | |
+| Interactive Brokers | Licence | Interactive Brokers Ireland Limited, Central Bank of Ireland, reference C423427, investment firm under MiFID | 2026-12-23 | [Central Bank of Ireland register](https://registers.centralbank.ie/FirmDataPage.aspx?firmReferenceNumber=C423427) |
 | Interactive Brokers | Fractions | No. Its retail API refuses fractional orders, so Stonks sends whole shares | 2026-12-14 | [beyond-competitors.md](design/beyond-competitors.md#9-choices-and-why) |
 | Interactive Brokers | Paper account | Yes, a paper account behind its own gateway | 2026-12-14 | [beyond-competitors.md](design/beyond-competitors.md) |
 | Interactive Brokers | Resting stops | Yes, a stop rests at the broker | 2026-12-14 | [beyond-competitors.md](design/beyond-competitors.md) |
@@ -20,15 +20,15 @@ Which routes may be added is an owner question (LEAD6 in [open-questions.md](req
 | eToro | Fractions | Yes, where the instrument allows fractional units | 2026-09-29 | [etoro.md](design/etoro.md) |
 | eToro | Paper account | Yes, a demo account with its own key | 2026-09-29 | [etoro.md](design/etoro.md) |
 | eToro | Resting stops | No. The public API has no resting limit or stop order | 2026-09-29 | [etoro.md](design/etoro.md) |
-| eToro | Fees | Not checked | Not checked | |
+| eToro | Fees | A stock costs 1 or 2 US dollars to open and again to close, by exchange. ETFs are free. Converting currency costs extra | 2026-12-23 | [eToro fees](https://www.etoro.com/trading/fees/) |
 | eToro | Smallest order | The minimum position size eToro reports per instrument | 2026-09-29 | [etoro.md](design/etoro.md) |
-| Alpaca | Official API | Alpaca trading API through its own library | Not checked | |
-| Alpaca | Licence | Not checked | Not checked | |
-| Alpaca | Fractions | Not checked | Not checked | |
-| Alpaca | Paper account | Not checked | Not checked | |
-| Alpaca | Resting stops | Not checked | Not checked | |
-| Alpaca | Fees | Not checked | Not checked | |
-| Alpaca | Smallest order | Not checked | Not checked | |
+| Alpaca | Official API | Alpaca trading API through its own library | 2026-12-23 | [Alpaca orders](https://docs.alpaca.markets/docs/orders-at-alpaca) |
+| Alpaca | Licence | Alpaca Securities LLC, broker-dealer registered with the SEC, member of FINRA and SIPC. No EU licence is named there | 2026-12-23 | [Alpaca client summary](https://files.alpaca.markets/disclosures/library/FormCRS.pdf) |
+| Alpaca | Fractions | Yes, for stocks it marks as fractionable, with day orders only | 2026-12-23 | [Alpaca fractional trading](https://docs.alpaca.markets/docs/fractional-trading) |
+| Alpaca | Paper account | Yes, free, with its own key and address | 2026-12-23 | [Alpaca paper trading](https://docs.alpaca.markets/docs/paper-trading) |
+| Alpaca | Resting stops | Yes for whole shares, good until cancelled. Alpaca cancels them after 90 days | 2026-12-23 | [Alpaca orders](https://docs.alpaca.markets/docs/orders-at-alpaca) |
+| Alpaca | Fees | No commission in general. FINRA fees are passed on, one on sells and one on every trade | 2026-12-23 | [Alpaca client summary](https://files.alpaca.markets/disclosures/library/FormCRS.pdf), [Alpaca regulatory fees](https://docs.alpaca.markets/us/docs/regulatory-fees) |
+| Alpaca | Smallest order | 1 US dollar for a fractional order, else one share | 2026-12-23 | [Alpaca fractional trading](https://docs.alpaca.markets/docs/fractional-trading) |
 | Trading 212 | Automatic trading | Refused. Its API terms (sections 4.2(a), 6.2 and 6.3) forbid algorithmic trading | 2026-12-14 | [beyond-competitors.md](design/beyond-competitors.md#9-choices-and-why) |
 | DEGIRO | Trading | None. Stonks reads its CSV exports only | 2026-09-29 | [degiro.md](design/degiro.md) |
 

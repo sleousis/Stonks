@@ -171,3 +171,27 @@ def test_the_stage_gate_warns_after_a_check_from_stored_prices(world):
     report = gate_report(world.state, world.live,
                          clock=FakeClock(datetime(2026, 3, 18, 14, tzinfo=UTC)))  # fmt: skip
     assert "preopen_quotes" in [c.name for c in report.checks]
+
+
+def test_a_name_that_stopped_trading_overnight_is_not_bought(world):
+    """REQ-LEAD-BRK-14: the run decided to buy it, then it was delisted."""
+    asked = []
+
+    def gone(tickers, at):
+        asked.append((list(tickers), at))
+        return {"UP.US": "UP.US was taken over and no longer trades"}
+
+    def open_broker(portfolio_id: str):
+        account = PortfolioRepository(world.state).get(Scope.service("t"), portfolio_id)
+        return world.traders(account)
+
+    [pf] = submit_tickets(
+        world.state, open_broker, clock=FakeClock(IN_WINDOW), risk=BAND,
+        lake_quotes=_reader(world), not_trading=gone,
+    ).portfolios  # fmt: skip
+    assert pf.sent == 0 and pf.gap_held and world.book.orders == {}
+    assert asked == [(["UP.US"], IN_WINDOW)]
+    [alert] = world.state.sql(
+        "SELECT body FROM notification_outbox WHERE dedupe_key LIKE 'preopen_gap:%'"
+    )
+    assert "no longer trades" in alert["body"]

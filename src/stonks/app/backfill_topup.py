@@ -30,6 +30,9 @@ from stonks.auth.principal import Principal
 from stonks.config import Settings
 from stonks.core.progress import step
 from stonks.ingest.sources.base import DataSource
+from stonks.logging import get_logger
+
+_log = get_logger("stonks.app.backfill_topup")
 
 BACKFILL_TOPUP_JOB = "backfill_topup"
 
@@ -157,6 +160,8 @@ def run_topup(
         should_stop=stop,
     )
     report = runner.run()
+    if report.units_done:
+        _watch_holdings(settings, lake, state, clock())
     return BackfillTopupView(
         stopped=report.stopped,
         detail=report.detail,
@@ -166,6 +171,21 @@ def run_topup(
         units_retry=report.units_retry,
         calls=report.calls,
     )
+
+
+def _watch_holdings(settings: Settings, lake: Any, state: Any, now: datetime) -> None:
+    """REQ-LEAD-BRK-14: a holding outside the trading universe gets its price
+    here, so its owner hears tonight that it no longer trades, not after the
+    next trading run. Never fails the top-up."""
+    from stonks.production.live.holdings_watch import watch_holdings
+    from stonks.production.not_trading import fetched_every_evening
+
+    try:
+        day = now.astimezone(UTC).date()
+        daily = fetched_every_evening(lake, settings.production.universe, day)
+        watch_holdings(state, lake, day, daily=daily, now=now)
+    except Exception as exc:
+        _log.warning("topup.holdings_watch_failed", error=str(exc))
 
 
 class _TopupCursor(BaseModel):
