@@ -240,9 +240,12 @@ def test_passkey_sign_in(browse, stack, viewport):
 
 
 def test_profile_creates_and_revokes_an_api_token(browse, stack, viewport):
+    """Create, copy once and revoke, on desktop and on a phone with 44 px
+    targets throughout (REQ-API-MOB-2)."""
     person = fresh_person(stack, "trader", f"tok-{viewport}@e2e.test", "Toki Token")
     v = sign_in(browse, person)
     page = v.go("/profile#tokens")
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     tokens = page.locator("#tokens")
     expect(tokens).to_contain_text("No API tokens")
     tokens.get_by_role("button", name="New token…").click()
@@ -252,10 +255,19 @@ def test_profile_creates_and_revokes_an_api_token(browse, stack, viewport):
     name = f"e2e script {viewport}"
     form.get_by_label("Name").fill(name)
     v.check_page("profile-token-form")
+    v.check_touch_targets("profile-token-form")
     form.get_by_role("button", name="Create token").click()
-    expect(tokens.locator("app-one-time-secret")).to_be_visible()
+    secret = tokens.locator("app-one-time-secret")
+    expect(secret).to_be_visible()
     row = tokens.get_by_role("list", name="Your tokens").locator("li", has_text=name)
     expect(row).to_be_visible()
+    v.check_touch_targets("profile-token-created")
+
+    # Copy once: the token lands on the clipboard and the button says so.
+    secret.get_by_role("button", name="Copy").click()
+    expect(secret.get_by_role("button", name="Copied")).to_be_visible()
+    copied = page.evaluate("() => navigator.clipboard.readText()")
+    assert copied.strip(), "the clipboard holds no token"
 
     row.get_by_role("button", name=f"Revoke {name}").click()
     page.get_by_role("dialog").get_by_role("button", name="Revoke token").click()

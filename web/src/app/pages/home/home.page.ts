@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { SessionService } from '../../core/auth/session.service';
 import { isStaleDay, oldestDay } from '../../core/format/data-day';
 import { dayChangeFrom } from '../../core/format/day-change';
+import { ServerClockService } from '../../core/http/server-clock';
 import { msg, t } from '../../core/i18n/translate';
 import {
   activeFormat,
@@ -350,6 +351,8 @@ export class HomePage {
   protected readonly store = inject(HomeStore);
   private readonly ctx = inject(PortfolioContextService);
   private readonly day = inject(TradingDayService);
+  /** Which run is next is read on the server's clock (REQ-UX-RESIL-10). */
+  private readonly clock = inject(ServerClockService);
 
   constructor() {
     this.store.need('portfolio', 'follows', 'runs', 'waiting');
@@ -374,7 +377,7 @@ export class HomePage {
     if (!run || !reason) return null;
     return {
       id: run.id,
-      at: runTime(run.started_at, Date.now()),
+      at: runTime(run.started_at, this.clock.now()),
       word: runWord(run.status),
       reason,
     };
@@ -386,7 +389,7 @@ export class HomePage {
     const book = this.store.portfolio.hasValue() ? this.store.portfolio.value() : null;
     const series = this.store.pnl.hasValue() ? this.store.pnl.value() : null;
     const change = dayChangeFrom(series?.day_change, series?.rows.at(-1) ?? null);
-    const now = Date.now();
+    const now = this.clock.now();
     const job = nextTradingRun(this.day.jobs(), now);
     const last = this.lastRunProblem() ? null : this.lastRun();
     return standfirst({
