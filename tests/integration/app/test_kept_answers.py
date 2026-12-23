@@ -18,6 +18,7 @@ from tests.integration.app.test_api_auth import (  # noqa: F401 - fixtures
     auth,
     box,
 )
+from tests.integration.app.test_api_permissions import _api_routes
 from tests.integration.auth.helpers import PASSWORD
 
 #: Fields that hold a secret in an answer.
@@ -105,11 +106,8 @@ def test_every_post_that_answers_with_a_secret_is_marked(app):  # noqa: F811
                 showing.add(operation["operationId"])
     marked = {
         route.operation_id
-        for route in app.routes
-        if any(
-            dep.call is SHOWN_ONCE.dependency
-            for dep in getattr(getattr(route, "dependant", None), "dependencies", ())
-        )
+        for route in _api_routes(app.routes)
+        if any(dep.call is SHOWN_ONCE.dependency for dep in route.dependant.dependencies)
     }
     assert "createApiToken" in showing
     assert showing | SECRET_LINKS == marked
