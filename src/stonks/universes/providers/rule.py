@@ -10,6 +10,13 @@ from the rebalance date it qualified on until the next rebalance date it
 failed. The rule reads only bars and
 instrument rows already in the lake, so ingest (or ensure) the candidate
 data first.
+
+Only real rebalance dates are evaluated: a refresh between two of them
+changes nothing. An open-ended rule (no ``end``) keeps the members it
+stored and evaluates only the rebalance dates after the last one it
+evaluated, so a refresh only appends and never rewrites the past. A
+changed rule, or one that has matched nothing so far, is evaluated again
+from its start.
 """
 
 from __future__ import annotations
@@ -21,7 +28,13 @@ from pydantic import model_validator
 
 from stonks.screener.engine import screen_tickers
 from stonks.screener.spec import ScreenSpec
-from stonks.universes.base import Materialized, MembershipSpan, RefreshContext, UniverseProvider
+from stonks.universes.base import (
+    Materialized,
+    MembershipSpan,
+    RefreshContext,
+    StoredMembership,
+    UniverseProvider,
+)
 
 Rebalance = Literal["weekly", "monthly", "quarterly"]
 
@@ -44,7 +57,9 @@ class RuleSpec(ScreenSpec):
 
 def rebalance_dates(start: date, end: date, every: Rebalance) -> list[date]:
     """``start``, then the first day of each week (Monday), month or
-    quarter after it, up to ``end``, then ``end``."""
+    quarter after it, up to ``end``. ``end`` itself is no rebalance date
+    unless it falls on one: a refresh between two rebalance dates must not
+    rank the names again."""
     out = [start]
     if every == "weekly":
         day = start + timedelta(days=7 - start.weekday())
@@ -64,8 +79,6 @@ def rebalance_dates(start: date, end: date, every: Rebalance) -> list[date]:
             if day > end:
                 break
             out.append(day)
-    if end != out[-1]:
-        out.append(end)
     return out
 
 
@@ -82,6 +95,13 @@ class RuleProvider(UniverseProvider):
         close = end + timedelta(days=1) if spec.end is not None else None
         opened: dict[str, date] = {}
         spans: list[MembershipSpan] = []
+        kept = _kept(ctx.previous, dates) if spec.end is None else None
+        if kept is not None:
+            spans = [s for s in kept.spans if s.end_date is not None]
+            opened = {s.ticker: s.start_date for s in kept.spans if s.end_date is None}
+            dates = [d for d in dates if d > kept.through]
+            if not dates:
+                return Materialized(spans=list(kept.spans), rebalanced_through=kept.through)
         for day in dates:
             try:
                 members = set(screen_tickers(ctx.lake, spec, day))
@@ -93,4 +113,20 @@ class RuleProvider(UniverseProvider):
                 opened.setdefault(ticker, day)
         spans += [MembershipSpan(t, start, close) for t, start in opened.items()]
         warnings = [] if spans else ["the rule matched no instrument on any rebalance date"]
-        return Materialized(spans=spans, warnings=warnings)
+        through = dates[-1] if spec.end is None else None
+        return Materialized(spans=spans, warnings=warnings, rebalanced_through=through)
+
+
+def _kept(previous: StoredMembership | None, dates: list[date]) -> StoredMembership | None:
+    """``previous`` when it can be kept as it is: evaluated through one of
+    ``dates``, with every span starting and ending on a rebalance date up
+    to it. Members stored before this rule existed do not pass, so they
+    are evaluated again once. Neither does an empty universe: it has no
+    past to keep, and its candidates' data may have arrived since."""
+    if previous is None or not previous.spans or previous.through not in dates:
+        return None
+    done = {d for d in dates if d <= previous.through}
+    for span in previous.spans:
+        if span.start_date not in done or (span.end_date is not None and span.end_date not in done):
+            return None
+    return previous
