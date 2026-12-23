@@ -4,6 +4,8 @@ How big a server Stonks needs, what it costs, and where it stops scaling. Roadma
 
 Every number below was measured on one machine with `tools/benchmark.py`. VM sizes and prices are **estimates** built from those numbers. Check them on your own data before you buy.
 
+Backtest speed next to NautilusTrader and LEAN is measured separately, see [the engine benchmark](benchmarks/engines.md).
+
 ## How it was measured
 
 All runs use seeded, synthetic data in a temp folder. Nothing touches the network.

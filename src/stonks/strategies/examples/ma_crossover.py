@@ -22,6 +22,7 @@ from typing import Any, cast
 
 import numpy as np
 import pandas as pd
+from numpy.lib.stride_tricks import sliding_window_view
 
 from stonks.core.params import ParameterSpec
 from stonks.strategies._common import BarCache
@@ -93,6 +94,27 @@ class MACrossoverStrategy(SingleTickerLongFlat):
             "signal": 1.0 if long else 0.0,
             "score": fast_ma / slow_ma - 1.0 if slow_ma > 0 else 0.0,
         }
+
+    def _block_state(self, closes: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """:meth:`_evaluate` on every bar at once (REQ-LEAD-SPEED-5). Each
+        mean is taken over the same window as the one-by-one path, so the
+        two agree bit for bit on the same closes."""
+        fast, slow = int(self.params["fast"]), int(self.params["slow"])
+        signal = np.full(len(closes), np.nan)
+        score = np.full(len(closes), np.nan)
+        if len(closes) < slow:
+            return signal, score
+        window = sliding_window_view(closes, slow)
+        slow_ma = window.mean(axis=1)
+        fast_ma = sliding_window_view(closes, fast)[slow - fast :].mean(axis=1)
+        finite = np.isfinite(window).all(axis=1)
+        positive = slow_ma > 0
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ratio = np.where(positive, fast_ma / slow_ma - 1.0, 0.0)
+        long = positive & (fast_ma > slow_ma)
+        signal[slow - 1 :] = np.where(finite, long.astype(float), np.nan)
+        score[slow - 1 :] = np.where(finite, ratio, np.nan)
+        return signal, score
 
     # ---- vectorised fast path (lab/vectorized.py) ---------------------------
 
