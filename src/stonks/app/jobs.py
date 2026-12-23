@@ -554,17 +554,24 @@ class JobStore:
         return self._job(rows[0], tree=True)
 
     def latest_of_draft(
-        self, draft_id: str, kinds: Iterable[str], *, owner_id: str | None = None
+        self,
+        draft_id: str,
+        kinds: Iterable[str],
+        *,
+        owner_id: str | None = None,
+        succeeded: bool = False,
     ) -> Job | None:
         """The newest job of ``kinds`` queued for a Studio draft (its params
-        carry the ``draft_id``), whatever its status; ``None`` when there is
-        none or it was pruned. ``owner_id`` keeps to that person's jobs."""
+        carry the ``draft_id``), whatever its status unless ``succeeded``;
+        ``None`` when there is none or it was pruned. ``owner_id`` keeps to
+        that person's jobs."""
         wanted = sorted(set(kinds))
         marks = ", ".join("?" * len(wanted))
         mine, owner = (" AND owner_id = ?", [owner_id]) if owner_id is not None else ("", [])
+        done = " AND status = 'succeeded'" if succeeded else ""
         with self._state() as s:
             rows = s.sql(
-                f"SELECT * FROM jobs WHERE kind IN ({marks}){mine}"
+                f"SELECT * FROM jobs WHERE kind IN ({marks}){mine}{done}"
                 " AND json_extract(params_json, '$.draft_id') = ?"
                 " ORDER BY created_at DESC, rowid DESC LIMIT 1",
                 [*wanted, *owner, draft_id],

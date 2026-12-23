@@ -539,6 +539,9 @@ def gate_report(
             GateInput(state, portfolio_id, metrics, facts, settings, clock.now().date())
         )
         checks += list(facts.extra_checks)
+        weak_gap = preopen_from_lake_check(state, portfolio_id)
+        if weak_gap is not None:
+            checks.append(weak_gap)
         if current == PAPER_STAGE:
             titles = unsupported_paper_algos(state, portfolio_id)
             if titles:
@@ -729,6 +732,39 @@ def _auction_path(g: GateInput) -> GateCheck:
         True,
         f"{counted(filled, 'opening-auction order')} filled at the broker",
         value=filled,
+    )
+
+
+#: The warning of :func:`preopen_from_lake_check` (one fixed sentence, so
+#: the console can translate it; the count is the check's value).
+PREOPEN_FROM_LAKE_NOTE = (
+    "this broker gives no pre-open quotes, so the overnight move was measured"
+    " against the last stored price: a gap at the open can still pass"
+)
+
+
+def preopen_from_lake_check(state: SqliteState, portfolio_id: str) -> GateCheck | None:
+    """A warning, never blocking, when a pre-open gap check of this stage
+    used a stored bar because the broker gave no quote (eToro, Alpaca).
+    ``None`` while every check had a broker quote."""
+    from stonks.production.live.gap import PREOPEN_FROM_LAKE_ACTION
+
+    if not _table_exists(state, "audit_log"):
+        return None
+    since = stage_since(state, portfolio_id)
+    rows = state.sql(
+        "SELECT COUNT(*) AS n FROM audit_log WHERE action = ? AND portfolio_id = ?"
+        " AND created_at >= ?",
+        [PREOPEN_FROM_LAKE_ACTION, portfolio_id, since.isoformat() if since else "0000"],
+    )
+    runs = int(rows[0]["n"]) if rows else 0
+    if not runs:
+        return None
+    return GateCheck(
+        "preopen_quotes",
+        None,
+        PREOPEN_FROM_LAKE_NOTE,
+        value=runs,
     )
 
 

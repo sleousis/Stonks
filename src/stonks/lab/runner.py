@@ -271,17 +271,22 @@ class LabRunResult:
     def ic_meta(self) -> dict[str, Any]:
         """``ic_estimate`` (and its horizon) from the ``signal_ic`` report,
         for BL-08's alpha normalisation; empty when the run had none."""
-        for report in self.survival_reports:
-            if report.test_id != "signal_ic":
-                continue
-            estimate = report.metrics.get("ic_estimate")
-            if estimate is None or not math.isfinite(estimate):
-                return {}
-            return {
-                "ic_estimate": float(estimate),
-                "ic_horizon": int(report.metrics.get("ic_horizon") or 0),
-            }
-        return {}
+        return ic_meta_of(self.survival_reports)
+
+
+def ic_meta_of(reports: Sequence[SurvivalReport]) -> dict[str, Any]:
+    """``ic_estimate`` and ``ic_horizon`` from a ``signal_ic`` report, else empty."""
+    for report in reports:
+        if report.test_id != "signal_ic":
+            continue
+        estimate = report.metrics.get("ic_estimate")
+        if estimate is None or not math.isfinite(estimate):
+            return {}
+        return {
+            "ic_estimate": float(estimate),
+            "ic_horizon": int(report.metrics.get("ic_horizon") or 0),
+        }
+    return {}
 
 
 class LabRunner:
