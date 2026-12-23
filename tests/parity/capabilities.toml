@@ -205,6 +205,15 @@ cli = "stonks db info"
 mcp = { limited = "the console's empty pages say when a data plan is missing; MCP reads the data itself" }
 
 [[capability]]
+id = "market.history_coverage"
+domain = "data"
+title = "How far back each market's history goes: prices, delisted names, statements and statements as filed"
+routes = ["GET /api/market/history-coverage"]
+console = "getHistoryCoverage"
+cli = { limited = "a table on the Data page, counted live from the lake" }
+mcp = { limited = "the Data page shows it; MCP reads the data itself" }
+
+[[capability]]
 id = "catalog"
 domain = "data"
 title = "Strategy classes, intervals and asset classes"
