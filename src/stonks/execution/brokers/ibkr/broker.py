@@ -157,6 +157,9 @@ class IbkrBroker:
     #: The execution algos IBKR runs itself (roadmap 23.16,
     #: ``NativeAlgoBroker``): the order goes out with ``algoStrategy``.
     native_algos: frozenset[str] = frozenset({"adaptive", "twap", "vwap"})
+    #: The API takes whole shares only from retail clients, so a fraction
+    #: held here was bought outside Stonks (REQ-LEAD-BUY-10).
+    whole_shares_only: bool = True
 
     def __init__(
         self,

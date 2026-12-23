@@ -176,6 +176,17 @@ class _Eligibility:
     max_units: float | None
 
 
+@dataclass(frozen=True)
+class PlanInstrument:
+    """What a plan may do with one eToro instrument (REQ-LEAD-BUY-8)."""
+
+    allowed: bool
+    #: True only where the client owns part of the real share.
+    fractional_share: bool
+    #: Why it is refused, in plain words (``None`` when allowed).
+    reason: str | None
+
+
 class EtoroBroker:
     """Trades one eToro account (demo or real) for one portfolio."""
 
@@ -380,6 +391,31 @@ class EtoroBroker:
                 step=1.0 if rules.whole_units else None,
                 min_notional=rules.min_exposure if rules.min_exposure else None,
             )
+        return out
+
+    def plan_instruments(self, tickers: Sequence[str]) -> dict[str, PlanInstrument]:
+        """Whether a plan may hold each of ``tickers`` here (REQ-LEAD-BUY-8).
+        An instrument eToro offers only as a derivative (a CFD, or with
+        leverage) is refused when the plan is made, as is one eToro does
+        not list or whose rules cannot be read now. ``fractional_share`` is
+        true only where the client owns part of the real share."""
+        out: dict[str, PlanInstrument] = {}
+        for ticker in tickers:
+            try:
+                rules = self._rules(self._resolve(ticker))
+            except Exception as exc:  # one instrument never stops the others
+                _log.info("etoro.plan_instrument_unknown", ticker=ticker,
+                          error=type(exc).__name__)  # fmt: skip
+                out[ticker] = PlanInstrument(
+                    False, False, "eToro's rules for it cannot be read now, try again later"
+                )
+                continue
+            if not rules.real_long:
+                out[ticker] = PlanInstrument(
+                    False, False, "eToro offers it only as a derivative, not as the real share"
+                )
+                continue
+            out[ticker] = PlanInstrument(True, not rules.whole_units, None)
         return out
 
     # ---- opens ---------------------------------------------------------------------------
@@ -917,4 +953,4 @@ def _time(value: Any) -> datetime | None:
     return parse_time(value)
 
 
-__all__ = ["CLOSE_PREFIX", "STATUS_STATES", "EtoroBroker", "request_id"]
+__all__ = ["CLOSE_PREFIX", "STATUS_STATES", "EtoroBroker", "PlanInstrument", "request_id"]

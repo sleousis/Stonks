@@ -8112,6 +8112,14 @@ export type ExternalOrderView = {
  */
 export type ExternalView = {
     /**
+     * Fractions
+     *
+     * The part below one share of each holding at a broker that takes whole shares only (REQ-LEAD-BUY-10). It was bought outside Stonks, is never drift, and only the broker can sell it, so it is to be marked Sell this part at your broker.
+     */
+    fractions?: {
+        [key: string]: number;
+    };
+    /**
      * Orders
      */
     orders: Array<ExternalOrderView>;

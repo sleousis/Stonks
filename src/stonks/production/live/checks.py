@@ -66,6 +66,7 @@ from stonks.execution.drift import (
     cash_drift,
     cash_tolerance,
     eod_items,
+    fractions_below_one,
     order_drift,
     position_drift,
     report_status,
@@ -716,8 +717,15 @@ def _diff(
     or external holdings."""
     held = without_siblings(state, broker.fetch_portfolio().positions, siblings, actions)
     owned = owned_positions(state, portfolio_id, actions)
-    items, external_positions = position_drift(owned, held, allow_manual=allow_manual)
-    external: dict[str, Any] = {"positions": external_positions, "orders": []}
+    whole = frozenset(held) if whole_shares_only(broker) else frozenset()
+    items, external_positions = position_drift(
+        owned, held, allow_manual=allow_manual, whole_shares=whole
+    )
+    external: dict[str, Any] = {
+        "positions": external_positions,
+        "orders": [],
+        "fractions": fractions_below_one(held, whole),
+    }
     if isinstance(broker, OpenOrderSource):
         working = _drop_sibling_orders(state, list(broker.open_orders()), siblings)
         ids = [o.client_id for o in working if o.client_id is not None]
@@ -739,6 +747,13 @@ def _diff(
         order_items, _ = order_drift(ledger, [], allow_manual=True)
         order_items = [i for i in order_items if i.kind == "unresolved_order"]
     return items + order_items, external
+
+
+def whole_shares_only(broker: object) -> bool:
+    """Whether the broker's API takes whole shares only, so any fraction it
+    holds was bought outside Stonks (REQ-LEAD-BUY-10). A broker says so
+    with ``whole_shares_only = True``."""
+    return getattr(broker, "whole_shares_only", False) is True
 
 
 def _served(broker: Broker) -> tuple[str, ...]:
