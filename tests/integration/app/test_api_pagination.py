@@ -26,6 +26,7 @@ CATALOGS = {
     "/api/studio/templates",
     "/api/calendars/alert-kinds",
     "/api/screener/metrics",
+    "/api/screener/presets",
     "/api/options/strategies",
     "/api/options/structures",
     "/api/statement-imports/presets",
