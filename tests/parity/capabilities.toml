@@ -232,6 +232,33 @@ cli = "stonks audit filed-facts"
 mcp = { limited = "an operator load check against a downloaded SEC data set" }
 
 [[capability]]
+id = "history.sample_check"
+domain = "data"
+title = "Compare a random sample of stored prices, splits, dividends and statement values with a second source (REQ-LEAD-HIST-13)"
+routes = ["GET /api/health/sample-check"]
+console = { limited = "an operator check of stored history: the monthly job alerts the admins and the shell shows each miss" }
+cli = "stonks audit sample-check"
+mcp = { limited = "an operator check of stored history: the monthly job alerts the admins and the shell shows each miss" }
+
+[[capability]]
+id = "filed_facts.review"
+domain = "data"
+title = "A person checks stored as-filed figures against the filings, and the share the vendor reports otherwise (REQ-LEAD-HIST-16)"
+routes = []
+console = { limited = "an operator review sheet a person fills in from the filings" }
+cli = ["stonks audit filing-review draw", "stonks audit filing-review score"]
+mcp = { limited = "an operator review sheet a person fills in from the filings" }
+
+[[capability]]
+id = "history.sample_check_run"
+domain = "data"
+title = "Run the monthly sample check of stored history now and store both match rates"
+routes = ["POST /api/health/sample-check/run"]
+console = { limited = "run by the scheduler once a month" }
+cli = { limited = "run by the scheduler once a month, stonks audit sample-check runs it by hand" }
+mcp = { limited = "run by the scheduler once a month" }
+
+[[capability]]
 id = "statements.flags"
 domain = "data"
 title = "Statement audit flags"
@@ -501,6 +528,39 @@ cli = "stonks factors tearsheet"
 mcp = "run_factor_tearsheet"
 
 [[capability]]
+id = "factors.rankings"
+domain = "lab"
+title = "Keep your own ranking systems: weighted trees of up to 50 factors or formulas (REQ-LEAD-RANK-1)"
+routes = [
+  "GET /api/factors/rankings",
+  "POST /api/factors/rankings",
+  "GET /api/factors/rankings/{ranking_id}",
+  "PATCH /api/factors/rankings/{ranking_id}",
+  "DELETE /api/factors/rankings/{ranking_id}",
+]
+console = { limited = "the ranked list page is REQ-LEAD-RANK-17, a later row, so ranking systems are kept from the shell, the API and MCP until then" }
+cli = ["stonks factors ranking list", "stonks factors ranking show", "stonks factors ranking save", "stonks factors ranking delete"]
+mcp = ["list_ranking_systems", "get_ranking_system", "create_ranking_system", "update_ranking_system", "delete_ranking_system"]
+
+[[capability]]
+id = "factors.ranking_scores"
+domain = "lab"
+title = "Score a universe from 0 to 100 with one of your ranking systems on a day"
+routes = ["POST /api/factors/rankings/{ranking_id}/scores"]
+console = { limited = "the ranked list page is REQ-LEAD-RANK-17, a later row" }
+cli = "stonks factors ranking scores"
+mcp = "get_ranking_scores"
+
+[[capability]]
+id = "factors.rank_gap"
+domain = "lab"
+title = "Trade a factor with and without a separate sell rank, compare turnover, cost and return, and count both as trials (REQ-LEAD-RANK-12)"
+routes = []
+console = { limited = "a research comparison run from the shell until the rank test page (REQ-LEAD-RANK-17)" }
+cli = "stonks factors rank-gap"
+mcp = { limited = "a research comparison run from the shell until the rank test page (REQ-LEAD-RANK-17)" }
+
+[[capability]]
 id = "factors.dataset"
 domain = "lab"
 title = "Export a factor dataset (features and a next-open label) for a model"
@@ -526,6 +586,15 @@ routes = []
 console = { limited = "a research run from the shell until the rank test page lands (REQ-LEAD-RANK-17)" }
 cli = "stonks factors ranktest"
 mcp = { limited = "a research run from the shell until the rank test page lands (REQ-LEAD-RANK-17)" }
+
+[[capability]]
+id = "factors.ranktest_verify"
+domain = "lab"
+title = "Run a stored rank test again: the same numbers, or the tickers whose data changed and the size of the drift (REQ-LEAD-RANK-10)"
+routes = []
+console = { limited = "a research check run from the shell until the rank test page lands (REQ-LEAD-RANK-17)" }
+cli = "stonks factors ranktest-verify"
+mcp = { limited = "a research check run from the shell until the rank test page lands (REQ-LEAD-RANK-17)" }
 
 [[capability]]
 id = "lab.survival_tests"
@@ -1087,6 +1156,33 @@ routes = ["GET /api/insights/look-through"]
 console = "getLookThrough"
 cli = { limited = "trader reads live in the console and MCP" }
 mcp = "get_look_through"
+
+[[capability]]
+id = "records.seal"
+domain = "insights"
+title = "Declare a portfolio's record before it starts, seal each session, correct and verify it"
+routes = []
+console = { limited = "declared and checked from the shell until the record page is built (REQ-LEAD-GAP-1)" }
+cli = ["stonks record declare", "stonks record list", "stonks record show", "stonks record seal", "stonks record correct", "stonks record verify"]
+mcp = { limited = "a record is declared by its trader, never from the assistant" }
+
+[[capability]]
+id = "records.timestamps"
+domain = "insights"
+title = "Turn outside timestamps of a record on or off, see their state and stamp now"
+routes = []
+console = { limited = "switched and read from the shell until the record page is built (REQ-LEAD-GAP-1)" }
+cli = ["stonks record timestamps", "stonks record stamp"]
+mcp = { limited = "the record's owner turns it on, never the assistant" }
+
+[[capability]]
+id = "insights.strategy_returns"
+domain = "insights"
+title = "Each strategy's own return, yearly return, Sharpe ratio and worst drop in a portfolio"
+routes = ["GET /api/insights/strategy-returns"]
+console = { limited = "read through the API and MCP until the record page shows it (REQ-LEAD-GAP-7)" }
+cli = { limited = "a trader reads it through the API and MCP" }
+mcp = "get_strategy_returns"
 
 [[capability]]
 id = "insights.period_report"
@@ -2820,6 +2916,25 @@ cli = { limited = "the assistant is an in-app chat" }
 mcp = { limited = "an MCP client is already an assistant" }
 
 [[capability]]
+id = "assistant.memories"
+domain = "assistant"
+title = "Notes the assistant keeps for every chat"
+routes = [
+  "GET /api/assistant/memories",
+  "POST /api/assistant/memories",
+  "PATCH /api/assistant/memories/{memory_id}",
+  "DELETE /api/assistant/memories/{memory_id}",
+]
+console = [
+  "listAssistantMemories",
+  "createAssistantMemory",
+  "updateAssistantMemory",
+  "deleteAssistantMemory",
+]
+cli = { limited = "the assistant is an in-app chat" }
+mcp = { limited = "an MCP client keeps its own memory" }
+
+[[capability]]
 id = "assistant.attachments.content"
 domain = "assistant"
 title = "An attachment's bytes or thumbnail"
@@ -3168,6 +3283,24 @@ routes = ["GET /api/portfolios/{portfolio_id}/live/path"]
 console = ["getLivePath"]
 cli = ["stonks live stage path"]
 mcp = "get_live_path"
+
+[[capability]]
+id = "live.path_steps"
+domain = "trading"
+title = "Tick the steps on the path to real money that Stonks cannot see, each stored with its date"
+routes = ["PUT /api/portfolios/{portfolio_id}/live/path/steps/{step}"]
+console = ["tickLivePathStep"]
+cli = { limited = "a tick is the portfolio owner's own word, given in the web app; stonks live stage path lists the steps" }
+mcp = { limited = "a tick is the portfolio owner's own word, given in the web app" }
+
+[[capability]]
+id = "live.record"
+domain = "trading"
+title = "A portfolio's real-money record: three returns per session, the gap, one phrase, proof so far, the frozen expectation and the events"
+routes = ["GET /api/portfolios/{portfolio_id}/live/record"]
+console = ["getLiveRecord"]
+cli = ["stonks live record"]
+mcp = "get_live_record"
 
 [[capability]]
 id = "live.stops"

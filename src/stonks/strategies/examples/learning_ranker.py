@@ -38,6 +38,13 @@ backtest or the tick runs the construction pipeline.
 
 Unfitted, the strategy holds nothing. Daily bars only.
 
+**Baseline** (``equal_weight_baseline``, REQ-LEAD-RANK-19). The same
+strategy with the model swapped for the plain average of the same factors'
+per-date ranks, each turned by its direction. It needs no training, scores
+the same anchors and universe and holds the same slice, so a lab run can
+show both on the same dates and costs (the ``model_vs_equal_weight``
+survival test).
+
 **Lifecycle.** The class overrides ``fit``, so it is ``retrainable``: the
 weekly ``model_retrain`` job refits it into a candidate version that runs
 as a model book, and a swap goes through governance
@@ -284,6 +291,11 @@ class LearningRanker(BaseStrategy):
 
     def fitted_state(self) -> dict[str, Any]:
         return dict(self._state)
+
+    def equal_weight_baseline(self) -> LearningRanker:
+        """This strategy with the equal-weight average of its factors in
+        place of the trained model (module doc)."""
+        return _EqualWeightBlend(dict(self.params))
 
     def ranker_report(self) -> RankerReport | None:
         """The fitted model's importance and IC for the report section."""
@@ -543,6 +555,37 @@ class LearningRanker(BaseStrategy):
             instance._model = load_regressor(path / _MODEL_DIR)
             instance._state = state
         return instance
+
+
+class _BlendModel:
+    """The mean of a row's centred factor ranks, each turned by its
+    factor's direction. Missing ranks are left out of the mean."""
+
+    def __init__(self, directions: Sequence[int]) -> None:
+        self._directions = np.asarray(directions, dtype=float)
+
+    def predict(self, x: np.ndarray) -> np.ndarray:
+        oriented = np.asarray(x, dtype=float) * self._directions
+        known = np.isfinite(oriented)
+        counts = known.sum(axis=1)
+        sums = np.where(known, oriented, 0.0).sum(axis=1)
+        return np.divide(sums, counts, out=np.full(len(sums), np.nan), where=counts > 0)
+
+
+class _EqualWeightBlend(LearningRanker):
+    """The learning ranker's baseline: no model, the plain average of its
+    factors (REQ-LEAD-RANK-19). Never in the catalog, never trained."""
+
+    id = "equal_weight_blend"
+    summary = "The plain average of the same factors' ranks, the bar a trained model must clear."
+
+    def __init__(self, params: Any) -> None:
+        super().__init__(params)
+        self._model = cast(Regressor, _BlendModel([f.direction for f in self._factors]))
+        self._state = {"baseline": "equal_weight", "feature_names": self.feature_names}
+
+    def fit(self, dataset: Any) -> None:
+        """Nothing to learn: the weights are equal by definition."""
 
 
 def _resolve(spec: Any) -> list[Factor]:

@@ -106,6 +106,18 @@ def _code_strategies_allowed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(boundary, "PLATFORM", "linux")
 
 
+@pytest.fixture(autouse=True)
+def _forget_log_secrets() -> Iterator[None]:
+    """A test that configures logging with its settings' secrets (some are
+    short words such as ``test``) must not scrub them from the next test's
+    lines on the same worker."""
+    import stonks.logging as stonks_logging
+
+    kept = stonks_logging._SECRETS
+    yield
+    stonks_logging._SECRETS = kept
+
+
 # Test-run switches, not app settings: they must survive the isolation.
 _TEST_SWITCHES = frozenset({"STONKS_UPDATE_GOLDEN", "STONKS_RUN_LIVE_TESTS", "STONKS_UX_SHOTS"})
 

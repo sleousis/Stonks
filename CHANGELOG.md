@@ -24,7 +24,7 @@ Going back to 1.0.0 after this upgrade means restoring the backup taken before i
 
 - state migration 073: old assistant chats become a tree of messages, and turns a crash left running are closed.
 - state migration 078: an API token without an end date gets one.
-- state migration 128: the answers kept for repeated requests in the last 24 hours are cleared.
+- state migration 135: the answers kept for repeated requests in the last 24 hours are cleared.
 
 ### Code strategies and lab workers
 

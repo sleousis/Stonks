@@ -26,6 +26,7 @@ import type {
   SurvivalReportView,
 } from '../../api/models';
 import { OrdersService } from '../../api/orders.service';
+import { PortfoliosService } from '../../api/portfolios.service';
 import { StrategiesService } from '../../api/strategies.service';
 import { SubscriptionsService } from '../../api/subscriptions.service';
 import { ModelVersionsService } from '../../api/model-versions.service';
@@ -41,6 +42,7 @@ import {
   followerBooks,
   isRealMoneyBroker,
   promoteThroughGate,
+  recordBooks,
 } from '../../shared/governance';
 import {
   LIFECYCLE,
@@ -82,6 +84,7 @@ import { WhyNotPanel } from '../../shared/ui/why-not-panel';
 import { StrategyVerdict } from '../../shared/ui/strategy-verdict';
 import { assetClassWords } from '../lab/lab-requests';
 import { OrderStatus } from '../orders/order-status';
+import { LiveRecordCard } from '../going-live/live-record-card';
 import { FollowPanel } from './follow-panel';
 import { GoliveCheckList } from './golive-check-list';
 import { MANAGERS_ONLY, ModelVersionsPanel } from './model-versions-panel';
@@ -343,6 +346,7 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
     FiguresNote,
     RefreshNote,
     TimeSeriesChart,
+    LiveRecordCard,
     DataTable,
     TableCell,
     SideTag,
@@ -361,6 +365,7 @@ export class StrategyDetailPage {
   private readonly ordersApi = inject(OrdersService);
   private readonly systemApi = inject(SystemService);
   private readonly subscriptionsApi = inject(SubscriptionsService);
+  private readonly portfoliosApi = inject(PortfoliosService);
   private readonly portfolioCtx = inject(PortfolioContextService);
   private readonly toasts = inject(ToastService);
   protected readonly session = inject(SessionService);
@@ -494,6 +499,24 @@ export class StrategyDetailPage {
       (this.goliveReport()?.real_money_books ?? 0) > 0 ||
       (this.broker.hasValue() && isRealMoneyBroker(this.broker.value())),
   );
+
+  /**
+   * Your real-money portfolios that trade it, each drawn with its record
+   * next to its test (REQ-LEAD-GAP-2). Read only once the approval check
+   * counts a real-money follower. A failed read shows no record, never an
+   * error: the strategy's own results stay on the page.
+   */
+  protected readonly records = resource({
+    params: () =>
+      (this.goliveReport()?.real_money_books ?? 0) > 0 ? { id: this.id() } : undefined,
+    loader: async ({ params }) => {
+      const [follows, books] = await Promise.all([
+        this.subscriptionsApi.list(),
+        this.portfoliosApi.list(),
+      ]).catch(() => [[], []] as const);
+      return recordBooks(params.id, follows, books);
+    },
+  });
 
   /** The approval check, from the same read as the trial record. */
   protected readonly goliveReport = computed(() => this.sheetValue()?.golive ?? null);

@@ -57,6 +57,8 @@ Concurrency model
   memory outside DuckDB's cache passes ``[jobs]`` limit, :meth:`JobRunner.abort_research` stops
   every running cancellable research job the same way; each ends
   ``failed`` with a plain sentence (:meth:`JobContext.request_abort`).
+  While the guard reads memory short, queued research jobs wait in the
+  queue and start once it is not (REQ-LEAD-RANK-20).
 - **Shutdown** cancels queued jobs and asks cancellable running jobs to
   stop; other running jobs finish. See :meth:`JobRunner.shutdown` for why
   ``wait=False`` does not make the process exit earlier.
@@ -1783,17 +1785,33 @@ class JobRunner:
             self._start_queued(paused_only=True)
 
     def _gate_holds(self, job_id: str, kind: str) -> bool:
-        """Whether the start gate keeps ``job_id`` waiting now."""
+        """Whether the start gate or short memory keeps ``job_id`` waiting now."""
         gate = self._start_gate
-        if gate is None:
+        memory = self._memory_holds(kind)
+        if gate is None and not memory:
             return False
         try:
             job = self._store.get(job_id)
             if job.status != "queued":  # cancelled while it waited: the claim skips it
                 return False
-            return not gate(kind, job.owner_id)
+            return memory or (gate is not None and not gate(kind, job.owner_id))
         except Exception as exc:  # a broken gate never blocks work
             _log.warning("job.start_gate_failed", job_id=job_id, error=str(exc))
+            return False
+
+    def _memory_holds(self, kind: str) -> bool:
+        """Whether a research ``kind`` (cancellable, not an operator job)
+        waits because the memory guard reads memory short: starting it then
+        would only get it stopped (REQ-LEAD-RANK-20). Operator jobs never
+        wait here, and a failed reading never blocks work."""
+        guard = self._memory_guard
+        reg = self._handlers.get(kind)
+        if guard is None or reg is None or not reg.cancellable or reg.operation:
+            return False
+        try:
+            return bool(guard.holds_starts())
+        except Exception as exc:  # a broken reading never blocks work
+            _log.warning("job.memory_hold_failed", kind=kind, error=str(exc))
             return False
 
     def _defer(self, job_id: str, kind: str, params: dict[str, Any], ctx: JobContext) -> None:

@@ -60,8 +60,10 @@ from stonks.app.portfolio import PortfolioService
 from stonks.app.portfolio_access import PortfolioAccessService
 from stonks.app.price_alerts import PriceAlertService
 from stonks.app.price_checks import PriceCheckService
+from stonks.app.ranking import RankingService
 from stonks.app.real_money import RealMoneyService
 from stonks.app.retirement_choices import RetirementChoiceService
+from stonks.app.sample_checks import SampleCheckService
 from stonks.app.schedule import ScheduleService
 from stonks.app.screen_alerts import ScreenAlertService
 from stonks.app.screener import ScreenerService
@@ -310,6 +312,7 @@ class Services:
     lab_workers: LabWorkerService
     operations: OperationsService
     price_checks: PriceCheckService
+    sample_checks: SampleCheckService
     brokers: BrokerService
     studio: StudioService
     alerts: AlertService
@@ -337,6 +340,8 @@ class Services:
     research: ResearchService
     telegram: TelegramService
     factors: FactorService
+    #: Saved ranking systems and their scores (REQ-LEAD-RANK-1).
+    ranking: RankingService
     options: OptionsService
     calendars: CalendarService
     #: The iCalendar feed behind a revocable token (REQ-UNIV-CAL-17).
@@ -496,6 +501,7 @@ class Services:
                 context, degraded=degraded.blocks, deploy_check=deploys.health_check
             ),
             price_checks=PriceCheckService(context),
+            sample_checks=SampleCheckService(context),
             brokers=BrokerService(
                 context, connector=broker_connector, secrets=lambda: _configured_secrets(context)
             ),
@@ -533,6 +539,7 @@ class Services:
             telegram=TelegramService(context),
             briefings=BriefingService(context, assistant),
             factors=FactorService(context, runner),
+            ranking=RankingService(context),
             options=OptionsService(context, runner, portfolio),
             calendars=CalendarService(context, runner, after_refresh=calendar_push.push_all),
             calendar_feeds=calendar_feeds,
