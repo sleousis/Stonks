@@ -35,6 +35,8 @@ def test_build_tick_settings_maps_every_production_field():
     built = build_tick_settings(settings, ["A.US", "B.US"])
     assert built == TickSettings(
         universe=["A.US", "B.US"],
+        # the configured names, whatever this run trades (REQ-LEAD-BRK-14)
+        fetched_daily=["CFG.US"],
         threshold=0.02,
         initial_cash=5_000.0,
         slippage_bps=3.0,

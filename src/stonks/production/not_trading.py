@@ -39,7 +39,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import pandas as pd
 
@@ -214,9 +214,7 @@ def _names(lake: DuckDBLake, tickers: list[str]) -> dict[str, _Name]:
         str(r["id"]): _Name(
             asset_class=str(r["asset_class"]),
             is_delisted=bool(r["gone"]),
-            delisted_date=None
-            if pd.isna(r["delisted_date"])
-            else pd.Timestamp(r["delisted_date"]).date(),
+            delisted_date=None if pd.isna(r["delisted_date"]) else _as_date(r["delisted_date"]),
             taken_over=bool(r["merged"]),
             is_fund=bool(r["fund"]),
         )
@@ -230,7 +228,11 @@ def _last_dates(lake: DuckDBLake, tickers: list[str], as_of: date) -> dict[str, 
         " WHERE ticker = ANY(?) AND date <= ? GROUP BY ticker",
         [tickers, as_of],
     )
-    return {str(r["ticker"]): pd.Timestamp(r["date"]).date() for r in frame.to_dict("records")}
+    return {str(r["ticker"]): _as_date(r["date"]) for r in frame.to_dict("records")}
+
+
+def _as_date(value: Any) -> date:
+    return cast(date, pd.Timestamp(value).date())
 
 
 def _closed_before(ticker: str, asset_class: str, at: datetime) -> date | None:
