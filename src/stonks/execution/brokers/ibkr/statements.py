@@ -14,6 +14,7 @@ import threading
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import Literal
 
 from stonks.core.options import format_number
 from stonks.execution.brokers.ibkr.client import IbContract, IbOptionEvent, execution_key
@@ -35,6 +36,8 @@ __all__ = [
 
 #: Flex cash transaction types that are dividends (lower case).
 _DIVIDENDS = frozenset({"dividends", "payment in lieu of dividends"})
+#: Flex cash transaction types that move the owner's money in or out.
+_DEPOSITS = frozenset({"deposits/withdrawals", "deposits & withdrawals"})
 
 _CACHE: dict[str, tuple[float, list[FlexStatement]]] = {}
 _LOCK = threading.Lock()
@@ -72,7 +75,10 @@ def _execution(t: FlexTrade) -> StatementExecution | None:
 
 
 def _cash(c: FlexCashTransaction) -> StatementCash:
-    kind = "dividend" if c.type.strip().lower() in _DIVIDENDS else "other"
+    kind_of = c.type.strip().lower()
+    kind: Literal["dividend", "deposit", "other"] = (
+        "dividend" if kind_of in _DIVIDENDS else "deposit" if kind_of in _DEPOSITS else "other"
+    )
     return StatementCash(
         kind=kind,
         amount=c.amount,
