@@ -42,6 +42,8 @@ function ticket(over: Partial<TicketView> = {}): TicketView {
     status_reason: null,
     strategy_id: 'momentum-v3',
     ticker: 'AAA.US',
+    // The server stamps each order; the live fixture portfolio trades real money.
+    live: over.portfolio_id === 'pf_live',
     ...over,
   } as TicketView;
 }

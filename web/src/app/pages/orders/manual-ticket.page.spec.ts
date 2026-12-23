@@ -900,6 +900,76 @@ describe('ManualTicketPage', () => {
     await settle();
   });
 
+  describe('letting an order through once without a picked portfolio (REQ-PORT-PRE-11)', () => {
+    const refuse = async (el: HTMLElement) => {
+      fill(el);
+      button(el, 'Review order').click();
+      (await nextRequest(http, '/api/orders/manual/preview', 'POST')).flush(
+        {
+          title: 'Conflict',
+          status: 409,
+          code: 'order_refused',
+          detail: 'the risk rules refuse this order',
+          risk_adjustments: [
+            {
+              rule: 'max_weight_per_ticker',
+              ticker: 'AAA.US',
+              side: 'buy',
+              original_quantity: 10,
+              adjusted_quantity: 0,
+              reason: 'caps the holding',
+            },
+          ],
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+      await settle();
+    };
+
+    it('names the default portfolio, which no pick sends', async () => {
+      setup();
+      TestBed.inject(PortfolioContextService).query = () => ({});
+      vi.spyOn(TestBed.inject(ConfirmService), 'confirmWithReason').mockResolvedValue('planned');
+      await refuse(await render());
+      button(fixture.nativeElement, 'Let it through once').click();
+      const granted = await nextRequest(http, '/api/orders/manual/overrides', 'POST');
+      expect(granted.request.body).toMatchObject({ portfolio_id: 'pf_1', reason: 'planned' });
+      granted.flush({ title: 'x', status: 500, detail: 'x' }, { status: 500, statusText: 'x' });
+      await settle();
+    });
+
+    it('says so before the code when it does not know the portfolio', async () => {
+      setup();
+      const load = vi.fn(async () => undefined);
+      Object.assign(TestBed.inject(PortfolioContextService), {
+        query: () => ({}),
+        current: signal(null),
+        load,
+      });
+      const el = await render();
+      await refuse(el);
+      button(el, 'Let it through once').click();
+      await settle();
+      // The list may only have failed to load: it is read again first.
+      expect(load).toHaveBeenCalledWith(true);
+      expect(el.querySelector('.failure')?.textContent).toContain('Pick a portfolio first.');
+      expect(ensure).not.toHaveBeenCalled();
+      http.expectNone('/api/orders/manual/overrides');
+    });
+  });
+
+  it('shows real money once the check says so, whatever the list said', async () => {
+    setup(false, 'broker');
+    const el = await render();
+    fill(el);
+    confirm.mockResolvedValueOnce(false);
+    button(el, 'Review order').click();
+    (await nextRequest(http, '/api/orders/manual/preview', 'POST')).flush(result({ live: true }));
+    await settle();
+    expect(confirm.mock.calls[0][0].ticket!.live).toBe(true);
+    expect(el.querySelector('.ticket-sheet')?.classList).toContain('live');
+  });
+
   it('starts from the ticker and side in the address', async () => {
     setup();
     const el = await render({ ticker: 'bbb.us', side: 'sell' });

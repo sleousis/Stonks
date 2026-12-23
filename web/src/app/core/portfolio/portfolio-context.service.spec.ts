@@ -140,6 +140,50 @@ describe('PortfolioContextService', () => {
     expect(ctx.options().map((p) => p.id)).toEqual(['pf_new']);
   });
 
+  it('shows real money at once after a stage change, then reads the list again', async () => {
+    const paper = { id: 'pf_1', name: 'Main', trading: 'paper', live_stage: 'broker_paper' };
+    await load([{ ...paper, is_default: true }]);
+    expect(ctx.live()).toBe(false);
+    const reading = ctx.stageMoved({
+      portfolio_id: 'pf_1',
+      stage: 'live_small',
+      real_money: true,
+    });
+    // Before the list answers: the stage change itself said so.
+    expect(ctx.live()).toBe(true);
+    expect(ctx.current()).toMatchObject({ live: true, live_stage: 'live_small' });
+    (await nextRequest(controller, '/api/portfolios')).flush(
+      page([{ ...paper, is_default: true, trading: 'live', live: true, live_stage: 'live_small' }]),
+    );
+    await reading;
+    expect(ctx.live()).toBe(true);
+  });
+
+  it('a re-read that fails keeps the list, so LIVE stays, and tries again', async () => {
+    vi.useFakeTimers();
+    try {
+      const live = [{ id: 'pf_live', name: 'Real', trading: 'live', is_default: true }];
+      const answer = async (body: object, status = 200) => {
+        await vi.advanceTimersByTimeAsync(0);
+        controller
+          .expectOne((r) => r.url.startsWith('/api/portfolios'))
+          .flush(body, { status, statusText: 'x' });
+        await vi.advanceTimersByTimeAsync(0);
+      };
+      void ctx.load();
+      await answer(page(live));
+      void ctx.load(true);
+      await answer({ title: 'x', status: 500 }, 500);
+      expect(ctx.state()).toBe('ready');
+      expect(ctx.live()).toBe(true);
+      await vi.advanceTimersByTimeAsync(2000);
+      await answer(page([...live, { id: 'pf_b', name: 'Second', trading: 'paper' }]));
+      expect(ctx.options().length).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('the stored pick is per user (UX-07)', async () => {
     localStorage.setItem('stonks.portfolio.usr_1', 'pf_b');
     localStorage.setItem('stonks.portfolio.usr_admin', 'pf_default');

@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/lab"
+
+[title]
+en = "The Lab opens without jumping"
+el = "Το Εργαστήριο ανοίγει χωρίς να αναπηδά"
+
+[body]
+en = "On a phone or a tablet, the Lab page no longer moves while its list of strategies loads. What you are about to tap stays where it is."
+el = "Σε κινητό ή τάμπλετ, η σελίδα του Εργαστηρίου δεν μετακινείται πια όσο φορτώνει η λίστα με τις στρατηγικές. Αυτό που πάτε να πατήσετε μένει στη θέση του."

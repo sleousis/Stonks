@@ -1037,7 +1037,8 @@ export class ManualTicketPage implements OnInit {
   protected readonly placed = signal<ManualOrderResult | null>(null);
   private key = newKey();
 
-  protected readonly live = computed(() => this.ctx.live());
+  /** Real money: the list says so, or the server's check of this order did. */
+  protected readonly live = computed(() => this.ctx.live() || !!this.preview()?.live);
   protected readonly portfolioName = computed(
     () => this.ctx.current()?.name ?? t('your portfolio'),
   );
@@ -1116,7 +1117,7 @@ export class ManualTicketPage implements OnInit {
   /** The tax preview's question: a real-money order once it has been checked. */
   protected readonly taxQuestion = computed<TaxQuestion | null>(() => {
     const p = this.preview();
-    if (!p || !(p.live || this.live())) return null;
+    if (!p || !this.live()) return null;
     return {
       ticker: p.ticker,
       side: p.side,
@@ -1451,6 +1452,14 @@ export class ManualTicketPage implements OnInit {
     const refused = this.refusal();
     const body = this.request();
     if (!refused || !body || !refused.adjustments.length) return;
+    // The override names its portfolio, also when the order goes to the
+    // default one and nobody picked it. Known before the code is asked for.
+    if (!this.ctx.current()) await this.ctx.load(true);
+    const portfolio = this.ctx.current()?.id;
+    if (!portfolio) {
+      this.failure.set(t('Pick a portfolio first.'));
+      return;
+    }
     const rule = [...refused.adjustments].sort(
       (a, b) => a.adjusted_quantity - b.adjusted_quantity,
     )[0].rule;
@@ -1466,8 +1475,6 @@ export class ManualTicketPage implements OnInit {
       reason: { label: msg('Why') },
     });
     if (why === null) return;
-    const portfolio = this.ctx.query().portfolio_id;
-    if (!portfolio) return;
     this.busy.set(true);
     try {
       const granted = await this.api.grantOverride({

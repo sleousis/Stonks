@@ -23,8 +23,8 @@ import { TicketsPage } from './tickets.page';
 
 function ticket(over: Partial<TicketView> = {}): TicketView {
   return {
-    mode: 'paper',
-    live: false,
+    mode: 'approve',
+    live: true,
     id: 'tkt_0000000000000001',
     portfolio_id: 'pf_live',
     portfolio_name: 'Growth',

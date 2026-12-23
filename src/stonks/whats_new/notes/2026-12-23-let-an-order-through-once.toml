@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/orders"
+
+[title]
+en = "Let it through once works in your main portfolio"
+el = "Το «Να περάσει μία φορά» λειτουργεί στο κύριο χαρτοφυλάκιό σας"
+
+[body]
+en = "When a limit refuses an order you place by hand, you can let that one order through. The button did nothing if you had not picked a portfolio first. Now it uses the portfolio on your screen."
+el = "Όταν ένα όριο αρνείται μια εντολή που βάζετε εσείς, μπορείτε να αφήσετε τη συγκεκριμένη εντολή να περάσει. Το κουμπί δεν έκανε τίποτα αν δεν είχατε διαλέξει πρώτα χαρτοφυλάκιο. Τώρα χρησιμοποιεί το χαρτοφυλάκιο που βλέπετε στην οθόνη."

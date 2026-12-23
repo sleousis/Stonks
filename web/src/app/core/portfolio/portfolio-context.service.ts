@@ -1,5 +1,6 @@
 import { DestroyRef, Injectable, computed, inject, linkedSignal, signal } from '@angular/core';
 
+import type { LiveStageView } from '../../api/models';
 import { type PortfolioRef, PortfoliosService } from '../../api/portfolios.service';
 import { SessionService } from '../auth/session.service';
 import { ApiError } from '../http/api-error';
@@ -25,7 +26,8 @@ const RETRY_MAX_MS = 60_000;
  *   (`stonks.portfolio.<user_id>`), and dropped if the portfolio is no
  *   longer in the list.
  * - A failed read retries on its own with a growing wait (UX-15), so one
- *   blip at start-up does not hide the LIVE stamp for the session.
+ *   blip at start-up does not hide the LIVE stamp for the session. A failed
+ *   re-read keeps the list it had.
  */
 @Injectable({ providedIn: 'root' })
 export class PortfolioContextService {
@@ -113,6 +115,27 @@ export class PortfolioContextService {
     writePick(this.userId(), value);
   }
 
+  /**
+   * A portfolio moved to another stage. Its row says paper or real money at
+   * once, from the server's own answer, and the list is then read again: no
+   * page may stamp a real-money order PAPER until the next reload.
+   */
+  stageMoved(to: Pick<LiveStageView, 'portfolio_id' | 'stage' | 'real_money'>): Promise<void> {
+    this.optionsSignal.update((list) =>
+      list.map((p) =>
+        p.id === to.portfolio_id
+          ? {
+              ...p,
+              live_stage: to.stage,
+              live: to.real_money,
+              trading: to.real_money ? 'live' : 'paper',
+            }
+          : p,
+      ),
+    );
+    return this.load(true);
+  }
+
   /** `{ portfolio_id }` for a read's query, or `{}` for the default portfolio. */
   query(): { portfolio_id?: string } {
     const id = this.selectedId();
@@ -135,6 +158,11 @@ export class PortfolioContextService {
     } catch (err) {
       if (generation !== this.generation) return;
       const missing = err instanceof ApiError && (err.status === 404 || err.status === 405);
+      if (this.stateSignal() === 'ready' && !missing) {
+        // A re-read that failed: the list stays, so LIVE does, and it is asked again.
+        this.scheduleRetry();
+        return;
+      }
       this.optionsSignal.set([]);
       this.stateSignal.set(missing ? 'missing' : 'failed');
       if (!missing) this.scheduleRetry();
@@ -146,7 +174,7 @@ export class PortfolioContextService {
     this.failures += 1;
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
-      void this.load();
+      void this.load(true);
     }, wait);
   }
 
