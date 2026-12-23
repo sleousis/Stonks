@@ -8,6 +8,7 @@ import { UPDATE_AWAY_MS, UPDATE_POLL_MS, UpdateBannerService } from './update-ba
 
 describe('UpdateBannerService (REQ-OPS-CD-30)', () => {
   const canRead = signal(false);
+  const me = signal<{ role: string } | null>(null);
   const connected = signal(false);
   const listeners = new Map<string, () => void>();
   const banner = vi.fn();
@@ -22,13 +23,14 @@ describe('UpdateBannerService (REQ-OPS-CD-30)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     canRead.set(false);
+    me.set({ role: 'viewer' });
     connected.set(false);
     listeners.clear();
     banner.mockReset().mockResolvedValue(null);
     TestBed.configureTestingModule({
       providers: [
         { provide: DeploysService, useValue: { banner } },
-        { provide: SessionService, useValue: { canRead } },
+        { provide: SessionService, useValue: { canRead, me } },
         {
           provide: ConsoleEventsService,
           useValue: {
@@ -75,6 +77,14 @@ describe('UpdateBannerService (REQ-OPS-CD-30)', () => {
     connected.set(false);
     await vi.advanceTimersByTimeAsync(UPDATE_POLL_MS);
     expect(banner).toHaveBeenCalledTimes(2);
+  });
+
+  it('never asks for a deputy, whose page has no place for it (REQ-OPS-ABS-2)', async () => {
+    me.set({ role: 'deputy' });
+    canRead.set(true);
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(UPDATE_POLL_MS);
+    expect(banner).not.toHaveBeenCalled();
   });
 
   it('keeps the banner when Stonks has already gone away, and clears it at sign-out', async () => {
