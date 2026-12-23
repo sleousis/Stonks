@@ -58,6 +58,7 @@ DELETES_WITH_A_BODY: dict[str, str] = {
     "clearAlertEmail": "answers the preferences after the change",
     "deleteDraft": "answers the deleted draft (its strategy stays)",
     "removeSymbolChange": "answers the removed row",
+    "deleteIndexHistoryDay": "answers what the index history still holds, the CLI prints it",
 }
 
 BASELINE = Path(__file__).with_name("money_without_currency.json")

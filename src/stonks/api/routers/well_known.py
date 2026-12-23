@@ -54,7 +54,12 @@ def get_security_txt(signup: Annotated[Any, Depends(get_signup)]) -> PlainTextRe
     return PlainTextResponse(security_txt(signup.settings.contact_email, datetime.now(UTC)))
 
 
-@router.get("/security.txt", include_in_schema=False, dependencies=needs(Permission.PUBLIC))
+@router.get(
+    "/security.txt",
+    response_class=RedirectResponse,
+    include_in_schema=False,
+    dependencies=needs(Permission.PUBLIC),
+)
 def legacy_security_txt() -> RedirectResponse:
     """RFC 9116 section 3: the old place points at the well-known one."""
     return RedirectResponse(PATH, status_code=308)
