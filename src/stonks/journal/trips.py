@@ -30,7 +30,9 @@ round trip per (lot, closing fill). The journal adds what a person reviews:
   the same rules. They are a person's own trades, so their sleeve is
   ``manual``, and ``source`` says where each came from. Their id is the
   activity id plus ``ACTIVITY_ID_BASE``, so it never meets a fill id and a
-  review stays on its trade (REQ-BOOKS-JRN-23).
+  review stays on its trade (REQ-BOOKS-JRN-23). Shares only a holdings
+  export explains open with an id from ``HOLDING_ID_BASE`` on
+  (REQ-BOOKS-JRN-28).
 - **Bar coverage.** Excursions need a daily bar on the entry day, on the
   last day (the exit day, or the latest close of an open leg, at most
   ``MAX_BAR_GAP_DAYS`` before now) and no longer gap between. Otherwise MAE,
@@ -59,12 +61,13 @@ import pandas as pd
 
 from stonks.backtest.corporate_actions import CorporateActionRecord
 from stonks.backtest.trades import Excursions, RoundTrip, TradeSide, build_round_trips
-from stonks.connections.outside_trades import outside_trades
+from stonks.connections.outside_trades import HOLDING_ID_BASE, opening_holdings, outside_trades
 from stonks.core.instruments import InstrumentBook
 from stonks.core.types import Fill, OrderSide
 from stonks.journal.stops import FoundStop, StopSource, find_stop
 
 if TYPE_CHECKING:
+    from stonks.fx import FxRates
     from stonks.store.state import SqliteState
 
 Origin = Literal["strategy", "manual"]
@@ -500,6 +503,39 @@ def _context(raw: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+def openings_in_trade_currency(ledger: Ledger, fx: FxRates | None) -> Ledger:
+    """``ledger`` with each opening holding priced in the currency its
+    ticker's outside trades are in. A DEGIRO export prices a US share in
+    dollars and its trades in euros, and one trade counts one currency. With
+    no rate for the day the shares open at the price of the first sale after
+    it, so nothing is made up: that sale counts no P&L."""
+    theirs = {
+        f.ticker: f.currency
+        for f in ledger.fills
+        if f.currency and f.fill_id < HOLDING_ID_BASE and f.source != "stonks"
+    }
+
+    def priced(f: LedgerFill) -> LedgerFill:
+        want = theirs.get(f.ticker)
+        if f.fill_id < HOLDING_ID_BASE or not f.currency or not want or f.currency == want:
+            return f
+        rate = fx.rate(f.currency, want, f.filled_at.date()) if fx is not None else None
+        if rate is not None:
+            return replace(f, price=f.price * rate, currency=want)
+        sale = next(
+            (
+                s.price
+                for s in ledger.fills
+                if s.ticker == f.ticker and s.side == "sell" and s.filled_at > f.filled_at
+            ),
+            None,
+        )
+        return f if sale is None else replace(f, price=sale, currency=want)
+
+    fills = tuple(priced(f) for f in ledger.fills)
+    return ledger if fills == ledger.fills else replace(ledger, fills=fills)
+
+
 def load_ledger(state: SqliteState, portfolio_id: str) -> Ledger:
     """One portfolio's fills, orders and applied corporate actions."""
     fill_rows = state.sql(
@@ -525,6 +561,7 @@ def load_ledger(state: SqliteState, portfolio_id: str) -> Ledger:
         )
         for r in fill_rows
     )
+    trades = outside_trades(state, portfolio_id)
     outside = tuple(
         LedgerFill(
             fill_id=t.ledger_id,
@@ -540,8 +577,30 @@ def load_ledger(state: SqliteState, portfolio_id: str) -> Ledger:
             source=t.source,
             currency=t.currency,
         )
-        for t in outside_trades(state, portfolio_id)
+        for t in trades
     )
+    # Shares a holdings export proves were held that no trade explains open
+    # a trade, so selling them closes one instead of opening a short. Their
+    # P&L counts from the day Stonks first knows of them (docs/journal.md).
+    opening = tuple(
+        LedgerFill(
+            fill_id=h.ledger_id,
+            client_id=f"holding:{h.ledger_id}",
+            ticker=h.symbol,
+            side="buy",
+            quantity=h.quantity,
+            price=h.price,
+            fee=0.0,
+            filled_at=h.opened_at,
+            strategy_id=None,
+            origin="manual",
+            source="import",
+            currency=h.currency,
+        )
+        for h in opening_holdings(state, portfolio_id, trades)
+        if h.price is not None
+    )
+    outside = (*outside, *opening)
     if outside:
         fills = tuple(sorted((*fills, *outside), key=lambda f: (f.filled_at, f.fill_id)))
     order_rows = state.sql(

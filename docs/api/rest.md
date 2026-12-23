@@ -11946,6 +11946,7 @@ Gains realised this year and the estimated tax on them, in the base currency. Sh
 |-------|------|----------|-------------|
 | `adviser_note` | string \| null | no |  |
 | `base_currency` | string | yes |  |
+| `cost_unknown` | integer | no | Disposals left out because their cost is unknown: the shares came from a holdings export and no purchase trade of them is imported. |
 | `disposals` | integer | yes |  |
 | `estimated_tax` | number | yes |  |
 | `exempt` | boolean | no | The jurisdiction exempts these gains: the estimate is 0. |

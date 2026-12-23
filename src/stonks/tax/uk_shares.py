@@ -24,6 +24,12 @@ An option that was assigned or exercised is no disposal of its own: its
 premium moves into the price of the shares it delivered, before those shares
 are matched (REQ-ADV-OPTLIVE-19).
 
+Shares whose price paid is unknown (an opening holding from a holdings
+export) enter the pool with an unknown cost, and so does every sale that
+draws on them: their cost and gain stay empty, never guessed. Their day is
+the day Stonks first knows of them, not a purchase, so the same day and 30
+day rules never match them.
+
 Only the fills given count. A report as of a day does not know the buys of
 the next 30 days, so a later report can move cost between a sale and the
 pool.
@@ -62,6 +68,8 @@ class _Side:
     left: float = 0.0
     #: The stock fill these assigned or exercised contracts became.
     settles_into: int | None = None
+    #: False for buys whose price paid is unknown.
+    known: bool = True
 
     @property
     def per_share(self) -> float:
@@ -78,20 +86,20 @@ class _Pool:
         if not self.parts:
             self.first_fill_id = buy.fill_id
         self.quantity += buy.left
-        self.parts.append(CostPart(buy.day, buy.currency, buy.per_share * buy.left))
+        self.parts.append(CostPart(buy.day, buy.currency, buy.per_share * buy.left, buy.known))
         buy.left = 0.0
 
     def take(self, quantity: float) -> tuple[CostPart, ...]:
         """Remove ``quantity`` at the average cost: the same fraction of
         every entry."""
         share = quantity / self.quantity
-        taken = tuple(CostPart(p.day, p.currency, p.amount * share) for p in self.parts)
+        taken = tuple(CostPart(p.day, p.currency, p.amount * share, p.known) for p in self.parts)
         self.quantity -= quantity
         if self.quantity <= _EPS:
             self.quantity, self.parts = 0.0, []
         else:
             self.parts = [
-                CostPart(p.day, p.currency, p.amount - t.amount)
+                CostPart(p.day, p.currency, p.amount - t.amount, p.known)
                 for p, t in zip(self.parts, taken, strict=True)
             ]
         return taken
@@ -179,6 +187,7 @@ def _match_ticker(
                 close_fill_id=sale.fill_id,
                 matching=rule,
                 cost_parts=parts,
+                cost_known=all(p.known for p in parts),
             )
         )
 
@@ -187,17 +196,21 @@ def _match_ticker(
         if quantity <= _EPS:
             return
         buy.left -= quantity
-        part = CostPart(buy.day, buy.currency, buy.per_share * quantity)
+        part = CostPart(buy.day, buy.currency, buy.per_share * quantity, buy.known)
         dispose(sale, quantity, rule, (part,), buy.fill_id)
 
     for sale in sales:
         for buy in buys:
-            if buy.day == sale.day:
+            if buy.known and buy.day == sale.day:
                 match(sale, buy, "same_day")
     for sale in sales:
         for buy in buys:
             # an exercise is no sale, so a later buy never supplies its cost
-            if sale.settles_into is None and sale.day < buy.day <= sale.day + MATCH_WINDOW:
+            if (
+                buy.known
+                and sale.settles_into is None
+                and sale.day < buy.day <= sale.day + MATCH_WINDOW
+            ):
                 match(sale, buy, "thirty_days")
 
     pool = _Pool()
@@ -235,6 +248,7 @@ def _match_ticker(
                 open_fill_id=pool.first_fill_id,
                 matching="section_104",
                 cost_parts=parts,
+                cost_known=all(p.known for p in parts),
             )
         )
     held.extend(
@@ -256,15 +270,16 @@ def _match_ticker(
 def _by_day(fills: Sequence[TaxFill], side: str, factor: Callable[[date], float]) -> list[_Side]:
     """The buys or the sales as one transaction per day and currency. A
     buy's fee adds to its cost, a sale's comes off its proceeds. Contracts
-    that became shares stay apart, one group per stock fill."""
+    that became shares stay apart, one group per stock fill, and so do
+    shares of unknown cost."""
     fee_sign = 1.0 if side == "buy" else -1.0
-    days: dict[tuple[date, str | None, int | None], _Side] = {}
+    days: dict[tuple[date, str | None, int | None, bool], _Side] = {}
     for f in fills:
         if f.side != side:
             continue
         group = days.setdefault(
-            (f.day, f.currency, f.settles_into),
-            _Side(side, f.day, f.currency, settles_into=f.settles_into),
+            (f.day, f.currency, f.settles_into, f.cost_known),
+            _Side(side, f.day, f.currency, settles_into=f.settles_into, known=f.cost_known),
         )
         shares = f.quantity * factor(f.day)
         group.fill_id = f.id
