@@ -78,7 +78,7 @@ import { TelegramLink } from './telegram-link';
           <div class="panel-body body">
             <p class="lead">
               {{
-                "Your own rules on a ticker's price. They check each day's closing price after the evening data update, not the prices during the day. Where they reach you follows the Price alerts row in Which alerts go where."
+                "Your own rules on a ticker's price. They check each day's closing price after the evening data update, and prices during the day only while the price stream is on. Where they reach you follows the Price alerts row in Which alerts go where."
                   | t
               }}
             </p>

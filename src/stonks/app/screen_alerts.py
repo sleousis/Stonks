@@ -166,7 +166,7 @@ _SELECT = (
 )
 
 
-class ScreenTooSlow(Exception):
+class ScreenTooSlow(ValueError):
     """One alert's screen passed its time limit. Its message becomes the
     alert's ``last_error``."""
 

@@ -62,7 +62,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
     <app-page-header
       [title]="'Price alerts' | t"
       [description]="
-        'Get told when a price crosses a level or moves fast. Alerts read daily closing prices, not the prices during the day.'
+        'Get told when a price crosses a level or moves fast. Alerts read daily closing prices, and prices during the day only while the price stream is on.'
           | t
       "
     />

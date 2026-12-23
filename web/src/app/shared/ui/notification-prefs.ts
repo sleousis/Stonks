@@ -678,6 +678,11 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
       margin: var(--space-1) 0 0;
       padding-left: var(--space-5);
     }
+    /* The names are longer than a phone is wide. */
+    .needs code {
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
     /* REQ-NOTIF-PREF-15: at 320px the grid stacks to one column. Each alert
        is a block, each channel a row of its own with its name beside the switch. */
     @media (max-width: 30rem) {

@@ -319,11 +319,10 @@ def plain_error(exc: Exception) -> str:
     people. Anything else can name files and hosts, so it becomes one plain
     sentence and the raw text stays in the log."""
     from stonks.app.errors import AppError
-    from stonks.core.timebox import TimeLimitExceeded
 
-    if isinstance(exc, KeyError) and exc.args:  # str() would add quotes
+    if isinstance(exc, KeyError) and " " in str(exc):  # a sentence, and str() adds quotes
         return str(exc.args[0])
-    if isinstance(exc, AppError | TimeLimitExceeded | ValueError) and str(exc):
+    if isinstance(exc, AppError | ValueError) and str(exc):
         return str(exc)
     return "Stonks could not run this screen because of a problem on our side."
 

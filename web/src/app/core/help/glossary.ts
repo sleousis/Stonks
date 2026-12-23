@@ -1222,7 +1222,7 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
   price_alert: {
     term: msg('Price alert'),
     short: msg(
-      "A rule on a ticker's price. It checks each day's close after the evening data update, not the prices during the day.",
+      "A rule on a ticker's price. It checks each day's close after the evening data update, and prices during the day only while the price stream is on.",
     ),
     aliases: ['Price alerts'],
   },
