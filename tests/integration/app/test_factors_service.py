@@ -225,6 +225,24 @@ def test_rank_tests_stop_the_day_before_the_lockbox(service, monkeypatch):
         service.rank_test(request.model_copy(update={"start": date(2026, 2, 10)}))
 
 
+@pytest.mark.lockbox
+def test_a_stored_rank_test_never_reruns_inside_the_lockbox(service, monkeypatch):
+    """REQ-LEAD-RANK-10: a lockbox made longer later would cut the window, and
+    the cut would read as drift."""
+    lockbox = "stonks.app.lab_lockbox.LabLockbox.start"
+    monkeypatch.setattr(lockbox, lambda self: None)
+    request = RankTestRequest(
+        factor="ROC5", universe_id="fac", start=date(2025, 9, 1), end=date(2026, 3, 31),
+        n_buckets=5, every_bars=10,
+    )  # fmt: skip
+    service.rank_test(request)
+    [run] = _rank_runs(service)
+    assert not service.verify_rank_test(run["id"]).moved
+    monkeypatch.setattr(lockbox, lambda self: date(2026, 2, 2))
+    with pytest.raises(ValidationError, match="lockbox"):
+        service.verify_rank_test(run["id"])
+
+
 def test_a_rank_test_runs_unchanged_on_a_second_universe(service):
     """REQ-LEAD-RANK-9: the same test on two stored universes, side by side."""
     from stonks.lab.rank_test import side_by_side
