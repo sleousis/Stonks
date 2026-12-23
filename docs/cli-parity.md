@@ -96,6 +96,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks tickets reject` | `POST /api/tickets/{ticket_id}/reject` |
 | `stonks universe create` | `POST /api/universes` |
 | `stonks universe delete` | `DELETE /api/universes/{universe_id}` |
+| `stonks universe delete-index-day` | `DELETE /api/universes/index-history/{index_id}/{day}` |
 | `stonks universe ensure` | `POST /api/universes/{universe_id}/ensure` |
 | `stonks universe import-index` | `POST /api/universes/index-history` |
 | `stonks universe refresh` | `POST /api/universes/{universe_id}/refresh` |
@@ -430,7 +431,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/ticks` | `stonks tick`, `stonks tca refresh` |
 | `POST /api/universes` | `stonks universe create` |
 | `POST /api/universes/index-history` | `stonks universe import-index` |
-| `DELETE /api/universes/index-history/{index_id}/{day}` | - |
+| `DELETE /api/universes/index-history/{index_id}/{day}` | `stonks universe delete-index-day` |
 | `DELETE /api/universes/{universe_id}` | `stonks universe delete` |
 | `PUT /api/universes/{universe_id}` | `stonks universe update` |
 | `POST /api/universes/{universe_id}/ensure` | `stonks universe ensure` |

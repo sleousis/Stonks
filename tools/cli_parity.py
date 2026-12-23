@@ -74,6 +74,7 @@ ROUTES: dict[str, tuple[str, ...]] = {
     "universe refresh": ("POST /api/universes/{universe_id}/refresh",),
     "universe ensure": ("POST /api/universes/{universe_id}/ensure",),
     "universe import-index": ("POST /api/universes/index-history",),
+    "universe delete-index-day": ("DELETE /api/universes/index-history/{index_id}/{day}",),
     "users create": ("POST /api/auth/users",),
     "users reset-password": ("POST /api/auth/users/{user_id}/password",),
     "users set-role": (_USER,),
