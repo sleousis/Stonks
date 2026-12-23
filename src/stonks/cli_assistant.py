@@ -178,7 +178,9 @@ def _evaluate_building(
             reference_pc=reference_pc,
         )
     good = b.passes(result) if not names else all(o.right for o in outcomes)
-    if not names:
+    if base_url is None:
+        console.print("The scripted model checks this code. Give --base-url to measure a model.")
+    elif not names:
         console.print(
             f"building by describing: {'passes' if good else 'Trying out'}"
             f" (needs {b.PASS_MARK} of {len(b.BUILDING_CASES)} in each language)"

@@ -285,6 +285,8 @@ def test_the_command_runs_the_cases_against_the_fake():
     result = CliRunner().invoke(app, ["--building", "--case", "new_high"])
     assert result.exit_code == 0, result.output
     assert "en: 1 of 1 right in meaning" in result.output
+    assert "The scripted model checks this code" in result.output
+    assert "passes" not in result.output
 
 
 def test_the_command_refuses_to_record_a_part_run_or_a_fake():
