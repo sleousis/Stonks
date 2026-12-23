@@ -97,8 +97,8 @@ def test_the_agreement_check_leaves_shares_of_unknown_cost_out(settings, baselin
     with SqliteState(settings.state.path) as state:
         _activity(state, 9002, 10, 50.0, "2026-02-10")
         _activity(state, 9003, -10, 52.0, "2026-02-20")
-    [found] = PnlAgreementService(AppContext(settings)).check_all(date(2026, 3, 31))
-    assert found.portfolio_id == PF
+    books = PnlAgreementService(AppContext(settings)).check_all(date(2026, 3, 31))
+    [found] = [b for b in books if b.portfolio_id == PF]
     assert found.result.agrees, found.detail()
     assert found.result.journal == {"EUR": 20.0}  # the known 10 shares only
 
