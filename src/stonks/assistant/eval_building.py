@@ -142,8 +142,11 @@ def _object(**fields: str) -> dict[str, Any]:
 
 
 class DraftBridge(ToolBridge):
-    """The eval sandbox with a real Studio: the real rule schema, the real
-    checks and drafts kept in memory."""
+    """The eval sandbox with the real rule schema and the real checks.
+
+    Rules that are not valid are refused with every problem, so a model can
+    correct itself. The last draft counts. ``update_draft`` is not offered: it
+    always asks the person first, and there is no person here."""
 
     def __init__(self, base: Any, clock: Callable[[], float] = time.monotonic) -> None:
         self._base = base
@@ -178,14 +181,6 @@ class DraftBridge(ToolBridge):
                 False,
                 False,
             ),
-            "update_draft": ToolInfo(
-                "update_draft",
-                "replace the spec of a draft",
-                _object(draft_id="string", spec="object"),
-                False,
-                False,
-                False,
-            ),
         }
         return [t for t in await self._base.tools() if t.name not in own] + list(own.values())
 
@@ -197,17 +192,18 @@ class DraftBridge(ToolBridge):
         if name == "get_rule_schema":
             self.calls.append((name, dict(arguments)))
             return ToolOutcome(True, rule_spec_json_schema())
-        if name in ("validate_rule_spec", "create_draft", "update_draft"):
+        if name in ("validate_rule_spec", "create_draft"):
             self.calls.append((name, dict(arguments)))
             spec = arguments.get("spec")
             issues = _issues(spec)
-            answer: dict[str, Any] = {"valid": not issues, "issues": issues}
-            if name != "validate_rule_spec":
-                self.spec = spec
-                if not issues and self.drafted_at is None:
-                    self.drafted_at = self._clock()
-                answer |= {"id": "draft_eval", "status": "draft"}
-            return ToolOutcome(True, answer)
+            if name == "validate_rule_spec":
+                return ToolOutcome(True, {"valid": not issues, "issues": issues})
+            self.spec = spec
+            if issues:
+                return ToolOutcome(False, error=f"the rules are not valid: {json.dumps(issues)}")
+            if self.drafted_at is None:
+                self.drafted_at = self._clock()
+            return ToolOutcome(True, {"id": "draft_eval", "status": "draft"})
         return await self._base.call(name, arguments, progress)
 
 

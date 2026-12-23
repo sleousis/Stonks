@@ -179,11 +179,17 @@ def test_the_60_40_mix_holds_the_reference_shares_on_every_day(lake):
         assert got[day] == pytest.approx({t: q for t, q in shares.items() if q}, rel=1e-6), day
         if day == START or day in ENDS:
             worth = cash + sum(shares[t] * CLOSES[t][i] for t in MIX)
-            waiting = {}
-            for t, weight in MIX.items():
-                gap = weight - shares[t] * CLOSES[t][i] / worth
-                # changes below 0.5% of the book are not worth their cost
-                waiting[t] = shares[t] if abs(gap) < 0.005 else weight * worth / CLOSES[t][i]
+            gaps = {t: weight * worth - shares[t] * CLOSES[t][i] for t, weight in MIX.items()}
+            # changes below 0.5% of the book are not worth their cost
+            gaps = {t: g for t, g in gaps.items() if abs(g) >= 0.005 * worth}
+            buys = sum(g for g in gaps.values() if g > 0)
+            sells = -sum(g for g in gaps.values() if g < 0)
+            paid = min(1.0, (cash + sells) / buys) if buys else 1.0  # never on credit
+            waiting = {
+                t: shares[t]
+                + gaps.get(t, 0.0) * (paid if gaps.get(t, 0.0) > 0 else 1.0) / CLOSES[t][i]
+                for t in MIX
+            }
     assert len(got) == 1258  # five years of sessions
     assert cash == pytest.approx(0.0, abs=0.02 * CASH)
 

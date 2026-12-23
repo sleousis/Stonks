@@ -464,6 +464,8 @@ that sizes by score holds other shares, and the follow step says so.
   `daily`, `weekly`, `monthly`, `quarterly` or `yearly` period, or `never`.
 - `drift_limit` also trades back on any day a name is that far from its share.
   `0.05` is 5 points of the portfolio, and `0` turns it off.
+- Changes under 0.5% of the portfolio are left out, since they cost more than
+  they bring. Purchases never use more than the cash there is.
 - A name with no price yet is bought from the cash on the first day it has one.
 - Nothing trades while a name you hold has no price.
 

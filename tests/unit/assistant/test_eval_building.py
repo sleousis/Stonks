@@ -13,6 +13,7 @@ from typer.testing import CliRunner
 
 from stonks.assistant import eval_building as b
 from stonks.assistant.building_cases import BUILDING_CASES, rules
+from stonks.assistant.evals import SandboxBridge
 from stonks.assistant.fake import FakeChatModel, Script, call
 from stonks.assistant.prompt import PROMPT_VERSION
 from stonks.cli_assistant import app
@@ -172,12 +173,17 @@ def test_a_wrong_first_draft_can_be_corrected():
     model = FakeChatModel(
         [
             Script(calls=(call("create_draft", {"name": "x", "spec": {"version": 1}}),)),
-            Script(calls=(call("update_draft", {"draft_id": "d", "spec": case.rules}),)),
+            Script(calls=(call("create_draft", {"name": "x", "spec": case.rules}, id="again"),)),
             Script(text="Fixed."),
         ]
     )
     (outcome,) = _run(lambda _: model, names=(case.name,), languages=("en",))
     assert outcome.right and outcome.first_draft is not None
+
+
+def test_the_sandbox_offers_no_tool_that_waits_for_a_person():
+    bridge = b.DraftBridge(SandboxBridge())
+    assert "update_draft" not in {t.name for t in anyio.run(bridge.tools)}
 
 
 def test_times_run_from_the_message_to_the_first_valid_draft():
