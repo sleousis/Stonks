@@ -72,6 +72,25 @@ def test_a_new_module_is_mounted_without_editing_a_list(tmp_path: Path, clean_pa
     ]
 
 
+def test_a_router_under_another_ones_prefix_is_mounted_first(tmp_path: Path, clean_path) -> None:
+    """``/api/alpha/rankings`` is not the id in ``/api/alpha/{alpha_id}``,
+    whatever the two modules are called."""
+    pkg = _package(
+        tmp_path,
+        "fake_routers_d",
+        {
+            "alpha": _ONE.replace("{name}", "alpha"),
+            "alphabet": _ONE.replace("{name}", "alphabet"),
+            "rankings": _ONE.replace("{name}", "alpha/rankings"),
+        },
+    )
+    assert [m.router.prefix for m in discover_mounts(pkg)] == [
+        "/api/alpha/rankings",
+        "/api/alpha",
+        "/api/alphabet",
+    ]
+
+
 def test_a_module_without_mounts_is_refused(tmp_path: Path, clean_path) -> None:
     pkg = _package(tmp_path, "fake_routers_b", {"gamma": "X = 1\n"})
     with pytest.raises(RouterDiscoveryError, match="gamma"):
@@ -131,8 +150,9 @@ def _sample(path: str) -> str:
 
 
 def test_no_route_hides_behind_an_earlier_one() -> None:
-    """Discovery mounts routers in module order, so mount order must not
-    matter: no route's path may also match a route mounted before it."""
+    """Discovery sets the mount order (module names, and a router under
+    another one's prefix first), so no route's path may also match a route
+    mounted before it."""
     routes = [r for m in routers.MOUNTS for r in m.router.routes if isinstance(r, APIRoute)]
     hidden = []
     for i, route in enumerate(routes):

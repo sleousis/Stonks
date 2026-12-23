@@ -52,6 +52,8 @@ export interface RunUsage {
   elapsedMs?: number;
   modelCalls?: number;
   toolMs?: number;
+  /** Loop steps that ran tools (CHAT-STREAM-11). */
+  toolSteps?: number;
 }
 
 /** CUSTOM stonks.usage: at most once a second during a model call. */

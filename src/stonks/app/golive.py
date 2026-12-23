@@ -77,6 +77,12 @@ class PromotionChecklistView(BaseModel):
     currency: str | None = None
     #: Share of the out-of-sample backtest's orders whole shares skipped.
     lot_skipped_share: FiniteFloat = None
+    #: How the paper result reads against its test, in one phrase: On
+    #: track, Below what its test suggested or Too early to tell, by the
+    #: one rule the real-money record also uses (REQ-LEAD-GAP-3).
+    track: str | None = None
+    #: Why, in one sentence.
+    track_reason: str | None = None
 
 
 class CostComparisonView(BaseModel):

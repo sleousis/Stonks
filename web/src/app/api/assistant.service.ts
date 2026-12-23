@@ -41,6 +41,12 @@ export const ASSISTANT_FETCH = new InjectionToken<typeof fetch>('ASSISTANT_FETCH
 });
 
 /** The server's status view as the page shell reads it (spec 6.11). */
+/** The context floor warning of a status, or null (CHAT-MEM-1). */
+function contextFloor(v: AssistantStatusView): { fix: string | null } | null {
+  const w = (v.warnings ?? []).find((x) => x.code === 'context_floor');
+  return w ? { fix: w.adminFix ?? null } : null;
+}
+
 export function toStatus(v: AssistantStatusView): AssistantStatus {
   const env = v.envelope;
   const limits = v.limits;
@@ -76,10 +82,12 @@ export function toStatus(v: AssistantStatusView): AssistantStatus {
     remoteModel: v.remoteModel && !v.remoteModel.accepted ? v.remoteModel.host : null,
     role,
     isAdmin: v.isAdmin ?? role === 'admin',
+    contextFloor: contextFloor(v),
     maxSteps: v.maxSteps ?? 8,
     retryInS: null,
     loading: v.loading ?? false,
     loadingSince: v.loadingSince ?? null,
+    loadEstimateSeconds: v.loadEstimateSeconds ?? null,
   };
 }
 
@@ -116,6 +124,16 @@ function toMetrics(v: AssistantMetricsView): AssistantMetrics {
       tokensPerS: r.tokensPerSecond ?? null,
       thumbsDownRate: r.thumbsDownRate ?? null,
       unverifiedShare: r.unverifiedShare ?? null,
+    })),
+    people: (v.people ?? []).map((p) => ({
+      userId: p.userId,
+      name: p.name,
+      toolCalls: p.toolCalls ?? 0,
+      writes: p.writes ?? 0,
+      refused: p.refused ?? 0,
+      injectionFlags: p.injectionFlags ?? 0,
+      freezes: p.freezes ?? 0,
+      sharedCases: p.sharedCases ?? 0,
     })),
   };
 }

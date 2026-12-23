@@ -29,11 +29,13 @@ from stonks.app.live import (
     LiveStageView,
     LiveStopsView,
     MarginView,
+    OwnerStepBody,
     RealMoneyPathView,
     StageDemoteBody,
     StagePromoteBody,
     StopChoiceBody,
 )
+from stonks.app.live_record import LiveRecordView
 from stonks.app.options_live import OptionsApprovalUpdate, OptionsLiveService, OptionsLiveView
 from stonks.auth import Permission
 
@@ -220,6 +222,46 @@ def get_live_path(
     drill and the allocation. Each item has its state and the one action
     that clears it. Checked now, read only."""
     return _service(services).path(principal, portfolio_id)
+
+
+@router.get(
+    "/{portfolio_id}/live/record",
+    response_model=LiveRecordView,
+    operation_id="getLiveRecord",
+    dependencies=needs(Permission.READ),
+)
+def get_live_record(
+    portfolio_id: PortfolioId, services: ServicesDep, principal: PrincipalDep
+) -> LiveRecordView:
+    """The portfolio's real-money record: for each session since its first
+    live day its own return, its model book's and the replayed backtest's,
+    as growth of 1 with the test's range, a missing value kept with its
+    reason. With it: the total gap in one sentence, one phrase (On track,
+    Below what its test suggested or Too early to tell), whether it is
+    proof yet, the expectation frozen at the move to real money, and every
+    change, deposit, order by hand and halt with its date and reason.
+    Empty for a portfolio that never traded real money."""
+    return _service(services).record(principal, portfolio_id)
+
+
+@router.put(
+    "/{portfolio_id}/live/path/steps/{step}",
+    response_model=RealMoneyPathView,
+    operation_id="tickLivePathStep",
+    dependencies=needs(Permission.PORTFOLIO_TRADE),
+)
+def tick_live_path_step(
+    portfolio_id: PortfolioId,
+    step: Annotated[str, Path(max_length=40)],
+    body: OwnerStepBody,
+    services: ServicesDep,
+    principal: PrincipalDep,
+) -> RealMoneyPathView:
+    """Tick (or untick) a step on the path that Stonks cannot see, such as
+    the account approved and funded or the broker's own order limits. The
+    tick is stored with its date and never changed: a new tick adds a row.
+    Only the portfolio's owner. It opens no gate."""
+    return _service(services).tick_owner_step(principal, portfolio_id, step, body)
 
 
 @router.get(

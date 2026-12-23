@@ -46,6 +46,11 @@
               />
             </div>
             <p class="detail">{{ item.detail | t }}</p>
+            @if (item.due) {
+              <p class="due">
+                {{ 'Earliest' | t }} <span class="num">{{ item.due | day }}</span>
+              </p>
+            }
             @if (item.action) {
               <p class="action">
                 @if (link(item); as l) {
@@ -63,6 +68,65 @@
           </li>
         }
       </ol>
+      @if (v.first_real_order) {
+        <p class="first-order" data-testid="first-real-order">
+          {{ 'Earliest first real order' | t }}
+          <strong class="num">{{ v.first_real_order | day }}</strong>
+          <span class="muted">{{
+            (v.first_real_order_sessions === 1
+              ? 'One trading day from today, if every gate passes on its first day'
+              : '{n} trading days from today, if every gate passes on its first day'
+            ) | t: { n: v.first_real_order_sessions ?? 0 }
+          }}</span>
+        </p>
+      }
+      @if (v.owner_steps?.length) {
+        <section class="steps" aria-labelledby="broker-steps-title">
+          <div class="steps-head">
+            <h3 id="broker-steps-title">{{ 'Steps at your broker' | t }}</h3>
+            <span class="num count">{{ stepsDone() }}/{{ v.owner_steps!.length }}</span>
+          </div>
+          <p class="muted">
+            {{
+              'Stonks cannot see these. Mark each one done when you have done it. A mark is your own note and opens no gate.'
+                | t
+            }}
+          </p>
+          @if (tickError(); as e) {
+            <p class="error" role="alert">{{ e }}</p>
+          }
+          <ul class="owner-steps">
+            @for (step of v.owner_steps; track step.key) {
+              @let w = stepWords(step);
+              <li [attr.data-testid]="'step-' + step.key" [attr.data-done]="step.done">
+                <label class="tick">
+                  <input
+                    type="checkbox"
+                    [checked]="step.done"
+                    [disabled]="saving() === step.key"
+                    (change)="tick(step, $any($event.target).checked)"
+                  />
+                  <span class="words">
+                    <strong>{{ w.title }}</strong>
+                    <span class="step-detail">{{ w.detail }}</span>
+                  </span>
+                </label>
+                <p class="step-foot">
+                  <a [href]="guideUrl(step.guide)" target="_blank" rel="noopener">{{
+                    'How to do it' | t
+                  }}</a>
+                  @if (step.at) {
+                    <span class="muted">
+                      {{ (step.done ? 'Marked done' : 'Marked not done') | t }}
+                      <span class="num">{{ step.at | dateTime }}</span>
+                    </span>
+                  }
+                </p>
+              </li>
+            }
+          </ul>
+        </section>
+      }
     }
   </div>
 </section>

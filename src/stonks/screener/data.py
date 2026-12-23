@@ -206,7 +206,8 @@ class ScreenData:
         """Price aggregates of every fresh ticker from one query, indexed by
         ticker: ``last_close`` (the last close), ``dollar_volume`` (mean
         close times volume of the last :data:`DOLLAR_VOLUME_SESSIONS`
-        sessions), ``price`` (the last adjusted close, the close where the
+        sessions), ``traded_value_median`` (their median, which one block
+        trade cannot lift), ``price`` (the last adjusted close, the close where the
         vendor gave none), ``price_<n>`` (the adjusted close ``n`` sessions
         before, for each of :data:`PRICE_LAGS`), ``high_252``,
         ``volatility`` (annualised, over :data:`QUARTER` sessions), and the
@@ -249,7 +250,8 @@ class ScreenData:
                       FROM b WHERE close IS NOT NULL GROUP BY ticker
                 ),
                 traded AS (
-                    SELECT ticker, avg(close * volume) AS dollar_volume
+                    SELECT ticker, avg(close * volume) AS dollar_volume,
+                           median(close * volume) AS traded_value_median
                       FROM (SELECT ticker, close, volume,
                                    row_number() OVER (
                                        PARTITION BY ticker ORDER BY timestamp DESC) AS rn
@@ -258,7 +260,8 @@ class ScreenData:
                      GROUP BY ticker
                 )
                 SELECT COALESCE(p.ticker, c.ticker, t.ticker) AS ticker,
-                       c.last_close, t.dollar_volume, p.* EXCLUDE (ticker)
+                       c.last_close, t.dollar_volume, t.traded_value_median,
+                       p.* EXCLUDE (ticker)
                   FROM prices p
                   FULL JOIN closes c ON c.ticker = p.ticker
                   FULL JOIN traded t ON t.ticker = COALESCE(p.ticker, c.ticker)""",
@@ -298,6 +301,10 @@ class ScreenData:
     @property
     def dollar_volume(self) -> dict[str, float]:
         return self.column(self.price_stats, "dollar_volume")
+
+    @property
+    def traded_value_median(self) -> dict[str, float]:
+        return self.column(self.price_stats, "traded_value_median")
 
     @property
     def last_close(self) -> dict[str, float]:

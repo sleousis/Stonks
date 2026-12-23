@@ -28,6 +28,7 @@ import type {
   Candle,
   ChartEngine,
   ChartHandle,
+  ChartMark,
   ChartPoint,
   ChartSeries,
   ChartTheme,
@@ -125,6 +126,7 @@ function toData(points: readonly ChartPoint[]): LineData<Time>[] {
 class LightweightChart implements ChartHandle {
   private readonly chart: IChartApi;
   private readonly series = new Map<string, ISeriesApi<SeriesType>>();
+  private readonly marks = new Map<string, ISeriesMarkersPluginApi<Time>>();
   private specs: readonly ChartSeries[] = [];
   private theme: ChartTheme;
   private listener: ((r: CrosshairReadout) => void) | null = null;
@@ -171,6 +173,8 @@ class LightweightChart implements ChartHandle {
     const wanted = new Set(specs.map((s) => s.id));
     for (const [id, api] of this.series) {
       if (!wanted.has(id)) {
+        this.marks.get(id)?.detach();
+        this.marks.delete(id);
         this.chart.removeSeries(api);
         this.series.delete(id);
       }
@@ -221,6 +225,7 @@ class LightweightChart implements ChartHandle {
         autoscaleInfoProvider: flatAutoscale(flatRanges.get(spec.pane ?? 0)),
       });
       api.setData(toData(spec.points));
+      this.paintMarks(spec, api);
     }
     // One point has no time span: a lone day label under it says nothing.
     const longest = Math.max(0, ...specs.map((s) => s.points.length));
@@ -239,7 +244,9 @@ class LightweightChart implements ChartHandle {
     this.theme = theme;
     this.applyTheme();
     for (const spec of this.specs) {
-      this.series.get(spec.id)?.applyOptions(this.seriesStyle(spec));
+      const api = this.series.get(spec.id);
+      api?.applyOptions(this.seriesStyle(spec));
+      if (api) this.paintMarks(spec, api);
     }
   }
 
@@ -257,6 +264,7 @@ class LightweightChart implements ChartHandle {
 
   destroy(): void {
     this.listener = null;
+    this.marks.clear();
     this.view.stop();
     this.resizeObserver?.disconnect();
     cancelAnimationFrame(this.frame);
@@ -278,6 +286,30 @@ class LightweightChart implements ChartHandle {
         horzLines: { color: t.grid, style: LineStyle.Dotted },
       },
     });
+  }
+
+  /** A series' numbered marks, in ink above its points, in order of time. */
+  private paintMarks(spec: ChartSeries, api: ISeriesApi<SeriesType>): void {
+    const wanted: readonly ChartMark[] = spec.marks ?? [];
+    let plugin = this.marks.get(spec.id);
+    if (!plugin) {
+      if (wanted.length === 0) return;
+      plugin = createSeriesMarkers(api, []);
+      this.marks.set(spec.id, plugin);
+    }
+    const color = this.theme.colors.ink;
+    plugin.setMarkers(
+      sortedByTime(
+        wanted.map<SeriesMarker<Time>>((m) => ({
+          time: toTime(m.time),
+          position: 'aboveBar',
+          shape: 'circle',
+          color,
+          text: m.text,
+          size: 1,
+        })),
+      ),
+    );
   }
 
   private seriesStyle(spec: ChartSeries) {

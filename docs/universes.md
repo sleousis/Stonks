@@ -246,8 +246,10 @@ Funds and ETFs are equities, because the asset classes are a closed set (`equity
 
 | Group | Metrics |
 |---|---|
-| price | `price`, `dollar_volume_20d`, `return_1m`, `return_3m`, `return_6m`, `return_12m`, `volatility_3m`, `from_high_52w` |
+| price | `price`, `dollar_volume_20d`, `traded_value_median_20d`, `return_1m`, `return_3m`, `return_6m`, `return_12m`, `volatility_3m`, `from_high_52w` |
 | fundamental | `market_cap`, `pe_ratio`, `pb_ratio`, `ps_ratio`, `dividend_yield`, `net_margin`, `roe`, `debt_to_equity`, `revenue_growth` |
+
+`traded_value_median_20d` is the median day of close times volume over the last 20 sessions, so one block trade cannot make a thin name look liquid. With `base_currency` set, every money metric compares in that currency at the rate known on the date. A rule universe with `"base_currency": "EUR"` and filters on `price`, `market_cap` and `traded_value_median_20d` keeps only the names above those floors in euro on each rebalance date, before any ranking reads it.
 
 `GET /api/screener/metrics` lists them with units. A new metric is one `ScreenMetric` class in `screener/metrics/`.
 

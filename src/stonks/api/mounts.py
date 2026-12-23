@@ -14,9 +14,11 @@ The groups, in mount order:
 - ``stream``: runs its own auth dependency (the job event stream).
 - ``metrics``: the scrape token or a loopback peer.
 
-Within a group, routers come in module order. No route may match a route
-mounted before it (``tests/unit/test_api_router_discovery.py``), so that
-order never decides which route answers.
+Within a group, routers come in module order, except that a router under
+another one's prefix comes before it: ``/api/factors/rankings`` is not the
+id in ``/api/factors/{factor_id}``. No route may match a route mounted
+before it (``tests/unit/test_api_router_discovery.py``), so a module's name
+never decides which route answers.
 """
 
 from __future__ import annotations
@@ -63,9 +65,25 @@ def _declared(module: ModuleType) -> tuple[Mount, ...]:
     return tuple(mounts)
 
 
+def _nested_first(mounts: list[Mount]) -> list[Mount]:
+    """``mounts`` with each router under another one's prefix moved to just
+    before it. The rest keep their order."""
+    placed: list[Mount] = []
+    for mount in mounts:
+        outer = (
+            i
+            for i, other in enumerate(placed)
+            if other.group == mount.group
+            and other.router.prefix
+            and mount.router.prefix.startswith(f"{other.router.prefix}/")
+        )
+        placed.insert(next(outer, len(placed)), mount)
+    return placed
+
+
 def discover_mounts(package: ModuleType | str) -> list[Mount]:
     """Every ``Mount`` the public modules of ``package`` declare, ordered by
-    group (see :data:`GROUPS`) and then by module."""
+    group (see :data:`GROUPS`), then by module, a nested prefix first."""
     found: list[Mount] = []
     seen: dict[int, str] = {}
     for module in public_modules(package, skip=()):
@@ -76,4 +94,4 @@ def discover_mounts(package: ModuleType | str) -> list[Mount]:
                 )
             seen[id(mount.router)] = module.__name__
             found.append(mount)
-    return sorted(found, key=lambda m: GROUPS.index(m.group))
+    return _nested_first(sorted(found, key=lambda m: GROUPS.index(m.group)))

@@ -210,6 +210,9 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Confirm it again in Approvals after the update."),
     _E("price_moved", 409, "The price moved too far since the draft was made.",
        "Review the new price and make a new draft."),
+    _E("would_short", 409, "The suggested sell is larger than the free position, so it would "
+       "open a short.",
+       "Lower the quantity to at most what the portfolio holds.", refusal=True),
     _E("draft_voided", 409, "This order draft is no longer valid.",
        "Make a new draft."),
     _E("draft_not_recheckable", 409, "Only an expired draft, or one whose price moved, can "
@@ -242,6 +245,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Wait for one to run, or remove one."),
     _E("queue_item_started", 409, "That queued message already started.",
        "Stop the turn instead."),
+    _E("drafts_pending", 409, "This answer drafted an order that is still waiting.",
+       "Withdraw the drafted order to answer again, or keep it."),
     _E("already_answered", 409, "This question was already answered.",
        "Reload the chat."),
     _E("card_expired", 410, "This card is no longer valid.",
@@ -274,6 +279,8 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Reload and make your change again."),
     _E("quota", 409, "You have as many as you can keep.",
        "Delete one first."),
+    _E("temporary", 409, "A temporary chat is not kept.",
+       "Start a normal chat to share an answer or save a memory."),
     _E("pdf_locked", 422, "The PDF is password protected.",
        "Attach a copy without a password."),
     _E("scan_unreadable", 422, "No text could be read from this file.",

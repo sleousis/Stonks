@@ -477,6 +477,37 @@ def backtest_fingerprint(
         return None
 
 
+def panel_fingerprint(
+    lake: Any,
+    universe: Iterable[str],
+    references: Iterable[str],
+    interval: str,
+    start: Any,
+    end: Any,
+) -> dict[str, Any]:
+    """The fingerprint of a research run that reads no strategy, such as a
+    rank test (REQ-LEAD-RANK-10): the bars of every name from the first
+    stored one (all look-back history) to ``end``, their corporate actions
+    and the universe's statement versions. :func:`refingerprint` recomputes
+    it."""
+    names = sorted(set(universe))
+    return _fingerprint(
+        lake,
+        names,
+        sorted(set(references) - set(names)),
+        interval,
+        start,
+        end,
+        statements=True,
+        warmup_days=None,
+    )
+
+
+def code_identity() -> dict[str, Any]:
+    """The git sha and source hash :func:`code_identity_changed` compares."""
+    return {**git_info(), "source_hash": _safe_source_hash()}
+
+
 def refingerprint(lake: Any, stored: dict[str, Any]) -> dict[str, Any]:
     """A stored :func:`data_fingerprint` recomputed on ``lake`` today: the
     same tickers, references, window, interval, warm-up and tables, so the

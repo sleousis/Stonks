@@ -26,3 +26,13 @@ def test_a_stored_check_is_read_back(client, settings):
     view = client.get("/api/health/price-check", headers=AUTH).json()
     assert view["status"] == "gaps" and view["held"] == ["UP.US"]
     assert view["items"][0]["detail"] == "close 5.0% off"
+
+
+def test_the_sample_check_reads_null_and_a_run_while_off(client):
+    """REQ-LEAD-HIST-13 over the REST API: the newest monthly sample check,
+    and the run the scheduler's api backend starts."""
+    got = client.get("/api/health/sample-check", headers=AUTH)
+    assert got.status_code == 200 and got.json() is None
+    ran = client.post("/api/health/sample-check/run", json={}, headers=AUTH)
+    assert ran.status_code == 200, ran.text
+    assert ran.json() == {"ran": False, "reason": "disabled", "check": None}

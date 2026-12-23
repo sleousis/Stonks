@@ -36,6 +36,18 @@ interface SeriesBase {
   /** Dashed line; pairs with a colour so more lines stay distinct. */
   dashed?: boolean;
   points: readonly ChartPoint[];
+  /** Marks on this line, each at one of its points' times. */
+  marks?: readonly ChartMark[];
+}
+
+/**
+ * A numbered mark on a line (an event on a record), drawn above the point at
+ * `time`. `text` is short, the number of the row that explains it below the
+ * chart, so the mark is never the only place its meaning lives.
+ */
+export interface ChartMark {
+  time: string;
+  text: string;
 }
 
 /** One line. A money line names its currency (ISO 4217), or null when nobody knows it. */
