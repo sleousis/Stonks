@@ -1,4 +1,4 @@
-"""Check the threat model (REQ-QUAL-THR-1, REQ-QUAL-THR-2, REQ-QUAL-THR-3).
+"""Check the threat model (REQ-QUAL-THR-1, -2, -3, -5).
 
 ``docs/threat-model.md`` has one section per threat: what it could reach, the
 controls with the test that proves each, and the risk that is left. This
@@ -7,18 +7,25 @@ that is gone, or when a harm has neither a tested control nor a row under
 Open gaps. Only the owner accepts a gap, with a reason and a review date. CI
 runs it (lint).
 
+It also fails when the page's ``Last review`` is more than a year old, and,
+with ``--changed BASE``, when the change since ``BASE`` adds an open route,
+an outside data source, a secret or a way to place an order without changing
+the page too (REQ-QUAL-THR-5). CI runs that on each pull request.
+
     uv run python -m tools.threat_check            # is the page whole?
     uv run python -m tools.threat_check --write    # refresh the coverage table
     uv run python -m tools.threat_check --strict   # also fail while a harm has only an open gap
+    uv run python -m tools.threat_check --changed origin/main   # does this change need the page?
 """
 
 from __future__ import annotations
 
 import argparse
 import re
+import subprocess
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -246,11 +253,111 @@ def check(text: str, root: Path) -> list[str]:
     return problems
 
 
+# ---- keeping it current (REQ-QUAL-THR-5) ---------------------------------------------
+
+#: The whole page is read again at least this often.
+REVIEW_EVERY = timedelta(days=365)
+_LAST_REVIEW = re.compile(r"^Last review: (\d{4}-\d{2}-\d{2})\.?\s*$", re.M)
+PAGE_PATH = "docs/threat-model.md"
+
+#: One change in a diff: git's status letter, the path, and the added lines.
+Change = tuple[str, str, tuple[str, ...]]
+
+#: A new file here is an outside data source, or a way to place an order.
+_NEW_SOURCE_DIRS = ("src/stonks/ingest/sources/", "src/stonks/streaming/sources/")
+_NEW_ORDER_DIRS = ("src/stonks/execution/brokers/", "src/stonks/connections/providers/")
+#: An added line with one of these in the API declares an open route, or a
+#: route that places or approves orders.
+_OPEN_ROUTE = re.compile(r"Permission\.PUBLIC\b")
+_ORDER_ROUTE = re.compile(
+    r"Permission\.(ORDER_LIVE|ORDER_APPROVE|PORTFOLIO_TRADE|AUTO_ENABLE|CONNECTION_MANAGE)\b"
+)
+#: Templates of the environment, where a new secret first shows.
+_ENV_FILES = re.compile(r"(^|/)(\.env\.example|[\w.-]*env[\w.-]*\.example)$")
+_ENV_VAR = re.compile(r"^#?\s*[A-Z][A-Z0-9_]*(KEY|TOKEN|SECRET|PASSWORD|PASS)[A-Z0-9_]*=")
+
+
+def review_problems(text: str, today: date) -> list[str]:
+    """The page names its last review, and it is less than a year old."""
+    match = _LAST_REVIEW.search(text)
+    if match is None:
+        return ["the page has no 'Last review: YYYY-MM-DD.' line"]
+    last = date.fromisoformat(match[1])
+    if today - last > REVIEW_EVERY:
+        return [
+            f"the last review is from {last}, more than a year ago: read the whole page "
+            "again and set 'Last review'"
+        ]
+    return []
+
+
+def _reasons(change: Change) -> list[str]:
+    status, path, added = change
+    if status == "D":
+        return []
+    reasons = []
+    is_new = status == "A"
+    if path.startswith("src/stonks/api/") and any(_OPEN_ROUTE.search(a) for a in added):
+        reasons.append("an open route")
+    if is_new and path.startswith(_NEW_SOURCE_DIRS) and not path.endswith("__init__.py"):
+        reasons.append("an outside data source")
+    if _ENV_FILES.search(path) and any(_ENV_VAR.match(a.strip()) for a in added):
+        reasons.append("a secret")
+    new_order_path = is_new and path.startswith(_NEW_ORDER_DIRS)
+    order_route = path.startswith("src/stonks/api/") and any(_ORDER_ROUTE.search(a) for a in added)
+    if (new_order_path and not path.endswith("__init__.py")) or order_route:
+        reasons.append("a way to place an order")
+    return reasons
+
+
+def changed_problems(diff: Iterable[Change]) -> list[str]:
+    """What in ``diff`` asks for the threat model to change with it, when the
+    page itself is not in ``diff``."""
+    diff = list(diff)
+    if any(path == PAGE_PATH for _, path, _ in diff):
+        return []
+    return [
+        f"{path} adds {' and '.join(reasons)}: update {PAGE_PATH} in the same change"
+        for change in diff
+        for path in [change[1]]
+        if (reasons := _reasons(change))
+    ]
+
+
+def _git(root: Path, *args: str) -> str:
+    out = subprocess.run(
+        ["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8", check=True
+    )
+    return out.stdout
+
+
+def changes(base: str, *, root: Path = REPO) -> list[Change]:
+    """Each file changed from ``base`` to ``HEAD``, with its added lines."""
+    statuses: dict[str, str] = {}
+    for line in _git(root, "diff", "--no-renames", "--name-status", base, "HEAD").splitlines():
+        status, _, path = line.partition("\t")
+        if path:
+            statuses[path] = status[:1]
+    added: dict[str, list[str]] = {path: [] for path in statuses}
+    current = None
+    for line in _git(root, "diff", "--no-renames", "-U0", base, "HEAD").splitlines():
+        if line.startswith("+++ "):
+            current = line[6:] if line.startswith("+++ b/") else None
+        elif current is not None and line.startswith("+"):
+            added.setdefault(current, []).append(line[1:])
+    return [(status, path, tuple(added.get(path, ()))) for path, status in statuses.items()]
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0] if __doc__ else None)
     parser.add_argument("--write", action="store_true", help="refresh the coverage table")
     parser.add_argument(
         "--strict", action="store_true", help="also fail while a harm has only an open gap"
+    )
+    parser.add_argument(
+        "--changed",
+        metavar="BASE",
+        help="also fail when the change since BASE needs the page and does not change it",
     )
     args = parser.parse_args(argv)
     if not PAGE.is_file():
@@ -260,11 +367,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.write:
         text = with_coverage(text)
         PAGE.write_text(text, encoding="utf-8", newline="\n")
-    problems = check(text, REPO)
+    today = datetime.now(UTC).date()
+    problems = check(text, REPO) + review_problems(text, today)
+    if args.changed:
+        problems += changed_problems(changes(args.changed))
     for problem in problems:
         print(problem)
     m = model(text)
-    today = datetime.now(UTC).date()
     bare = uncovered(m, today)
     for threat, harm in bare:
         print(f"open: {threat} could reach {harm} and no tested control stops it")

@@ -9,13 +9,14 @@
 # Build:  docker build -t stonks .
 # Run:    docker run -p 8000:8000 -v stonks-data:/data -e STONKS_API_TOKEN=... stonks
 
-ARG PYTHON_VERSION=3.13
+# Every base image is pinned by tag and digest, so a retagged image cannot
+# change a release unseen (REQ-QUAL-SEC-16). Dependabot moves both together.
 
 # ---- 1. Angular console ----------------------------------------------------
 # The bundle is platform-neutral, so build it on the native builder platform
 # (fast) even when the final image is multi-arch.
 # Node stays on the LTS major that CI builds and tests the console with.
-FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS console
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS console
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
@@ -23,9 +24,9 @@ COPY web/ ./
 RUN npm run build
 
 # ---- 2. Python package with uv ---------------------------------------------
-FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
-FROM python:${PYTHON_VERSION}-slim-bookworm AS build
+FROM python:3.13-slim-bookworm@sha256:e7eb637a371cde6969075753238611dfda78dc9eeea4b5790708ebf4f1addee7 AS build
 COPY --from=uv /uv /uvx /bin/
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -47,7 +48,7 @@ RUN --mount=type=bind,source=tools/licence_check.py,target=/tmp/licence_check.py
     /app/.venv/bin/python /tmp/licence_check.py --installed --notices /app/THIRD_PARTY_LICENSES.txt
 
 # ---- 3. Runtime --------------------------------------------------------------
-FROM python:${PYTHON_VERSION}-slim-bookworm AS runtime
+FROM python:3.13-slim-bookworm@sha256:e7eb637a371cde6969075753238611dfda78dc9eeea4b5790708ebf4f1addee7 AS runtime
 
 LABEL org.opencontainers.image.title="stonks" \
       org.opencontainers.image.description="Stonks research and trading system: API, console and scheduler" \

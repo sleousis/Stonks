@@ -122,7 +122,7 @@ uv run stonks halts resume <halt-id> --reason "incident closed"
 
 It asks for `RESUME TRADING` when real money is covered. Make new tokens for the clients of step 3, and resume updates if you paused them. Write down what happened and when, and if a control was missing, add it to the gaps in the [threat model](../threat-model.md#open-gaps).
 
-If another person's data was read, tell them soon. EU rules give 72 hours to tell the data protection authority when the people are put at risk. Whether they apply to your install is for you to check.
+If another person's data may have been read, changed or lost, follow [the personal data breach runbook](personal-data-breach.md) as well. It has the 72 hours to tell the data protection authority and how to tell the people affected.
 
 ## The PC is gone or hostile
 

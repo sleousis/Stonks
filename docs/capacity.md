@@ -30,6 +30,7 @@ uv run python -m tools.benchmark books                # every books page's read 
 uv run python -m tools.benchmark actions              # kill switch, ticket approval, order preview
 uv run python -m tools.load_jobs                      # reads while lab runs work
 uv run python -m tools.benchmark_gate                 # the CI slowdown gate
+uv run python -m tools.release_bench --report release-bench.md   # the release benchmark on the home PC (warns only)
 uv run python -m tools.page_reads --url URL --token TOKEN   # the options and engine pages' reads against 500 ms (warns only)
 ```
 
@@ -238,6 +239,14 @@ Measured by the slowdown gate on a GitHub Linux runner (2026-12-14), one run. Th
 - **Warn, never block.** Everything except tick and ingest only warns, as the owner decided (EXEC11, QUAL11). A warning case that cannot run is reported as a warning too.
 - **New baseline.** After a change that is meant to be slower, or on a new machine, run `uv run python -m tools.benchmark_gate --update` there and commit the file. For CI, the `benchmark-gate` artifact of each run holds its entry, ready to paste under `machines`. GitHub hands out faster and slower runners, and the calibration does not cancel all of the difference: the tick reads up to 1.4 times higher on a fast one. Take the entry from a run with a `calibration` under 0.04 s, or a blocking case can fail on a fast runner with no change in the code. A new case needs its entry before its pull request can pass.
 
+## Release benchmark
+
+For each release the owner runs `uv run python -m tools.release_bench --report release-bench.md` on the home PC before the tag (the release checklist in CONTRIBUTING.md). It runs `tools.benchmark all` (storage, tick, lab and API, about ten minutes), and compares the figures behind the budgets above with `tools/release_bench_baseline.json`: the tick times, the lab runs, the API's p95 and p99 and its memory, and the lake's bytes per ticker-year (REQ-QUAL-PERF-8).
+
+- **Warns past 20 %.** A figure more than 1.2 times its baseline prints a warning. The command always exits 0, so it never blocks a release (owner decision QUAL11).
+- **Calibrated.** Times are divided by the same calibration run as the slowdown gate. Memory and bytes are compared as they are. Changes under 50 ms, 5 ms of latency or 15 MB are ignored.
+- **Baseline.** One entry per machine under `local-<system>`. With no entry the run passes with a notice. After a release that is meant to be slower, or on a new PC, run it with `--update` and commit the file. `--input FILE` judges a stored `tools.benchmark all` run instead of measuring again.
+
 ## Recommended sizes
 
 Estimates. Prices are rough monthly figures from 2026 list prices and change often.
@@ -260,6 +269,8 @@ Why these sizes:
 - The tick is a few seconds a day even at 20 traders. What grows with traders is lab work, and that goes to the worker.
 - Keep the disk under 70 % full. Backups snapshot the data, and with the DuckDB bar table each lab snapshot copies the whole lake (two are kept). Use the Parquet bar store before you turn the worker on: its snapshots are hard links.
 - For a big search, resize the VM for an hour rather than buying for the peak.
+
+**Before Stonks gets a public address.** These sizes are for a family install. Open sign-up has no cap on people, so before the address is public (owner decision S8 keeps it private today) the owner sets the expected number of people, measures the PC or VM with `uv run python -m tools.load_target --people N`, and updates this table and the load target (REQ-QUAL-PORT-9).
 
 ### Add-ons
 

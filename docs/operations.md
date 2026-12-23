@@ -2064,4 +2064,5 @@ The dump only reads the process. It does not pause or stop it, so take it before
 - [Gateway login expired](runbooks/gateway-reauth.md)
 - [Kill switch and drills](runbooks/kill-switch-drill.md)
 - [Lost device, leaked token or break-in](runbooks/security-incident.md)
+- [Personal data was lost, read or changed](runbooks/personal-data-breach.md)
 - IB Gateway set-up and the weekly login: `deploy/ibkr/README.md`

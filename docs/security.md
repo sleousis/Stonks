@@ -328,6 +328,12 @@ A trader's own webhook URL points at a host they chose. So it must be `https`, i
 - A GET changes nothing, since mail scanners open every link. The request log keeps paths only, so a token is never logged.
 - Links do not expire. Dropping the key that sealed them ends them.
 
+## Reporting a vulnerability
+
+- `GET /.well-known/security.txt` (RFC 9116) takes no sign-in. It lists where to report a vulnerability and the disclosure policy in [SECURITY.md](../SECURITY.md).
+- Its first contact is the admin's address from System settings (`accounts.signup.contact_email`, the same as the contact page), when one is set. The project's private GitHub advisory form is always listed too. No address is written in the repository.
+- The expiry date is always 180 days ahead, because the file is made on each request. `/security.txt` redirects to it.
+
 ## Telegram bot
 
 - The bot token is read from `STONKS_TELEGRAM_BOT_TOKEN` only. It is never in TOML, never logged, and scrubbed from errors.

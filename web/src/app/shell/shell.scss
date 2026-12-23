@@ -102,6 +102,7 @@ main.bare {
   animation: none;
 
   > app-zone-note,
+  > app-data-credit,
   > app-version-stamp {
     pointer-events: auto;
   }
