@@ -10788,6 +10788,29 @@
         "open_world": true,
         "read_only": false
       },
+      "description": "Sync every one of your connections now (read-only at the\nproviders). The answer lists the syncs that worked under ok and the\nconnections that could not sync under failed, each with a reason.\nWithout confirm=true returns a preview and syncs nothing.",
+      "input_schema": {
+        "properties": {
+          "confirm": {
+            "default": false,
+            "description": "must be true to apply; false (default) returns a preview only",
+            "title": "Confirm",
+            "type": "boolean"
+          }
+        },
+        "title": "sync_all_connectionsArguments",
+        "type": "object"
+      },
+      "name": "sync_all_connections",
+      "needs_confirm": true
+    },
+    {
+      "annotations": {
+        "destructive": true,
+        "idempotent": true,
+        "open_world": true,
+        "read_only": false
+      },
       "description": "Sync one of your connections now: read balances, positions and\nactivity from the provider (read-only there) into the linked broker\nportfolios. Without confirm=true returns a preview and syncs nothing.",
       "input_schema": {
         "properties": {

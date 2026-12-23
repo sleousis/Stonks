@@ -309,6 +309,7 @@ stops at its next trial).
 | `enable_draft`, `disable_draft` (active / back to shadow) | `POST /api/studio/drafts/{id}/{enable,disable}` |
 | `run_tick` (not idempotent) | `POST /api/ticks` |
 | `sync_connection` (idempotent, `openWorld`: reads from the broker, read-only there) | `POST /api/connections/{id}/sync` |
+| `sync_all_connections` (the same for every connection: `ok` syncs and `failed` connections, each with a reason) | `POST /api/connections/sync` |
 | `delete_draft` (the registered strategy stays) | `DELETE /api/studio/drafts/{id}` |
 | `engage_kill_switch` (`buys_only` stops buys only, and `flatten` is its deprecated name) | `POST /api/halts/kill` |
 | `subscribe`, `update_subscription` (never to auto) | `POST /api/subscriptions`, `PATCH /api/subscriptions/{id}` |

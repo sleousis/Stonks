@@ -16,7 +16,7 @@ Commands::
     connect PROVIDER --redirect URL   hosted-portal providers: prints the portal link
     callback CONNECTION --state S [--outcome O]   finish a portal connection
     link CONNECTION ACCOUNT [--portfolio ID] [--name N]
-    sync [CONNECTION] [--due]      sync one connection now, or every due one
+    sync [CONNECTION] [--due|--all]  sync one connection now, every due one, or all of yours
     disconnect CONNECTION --yes
     import-env                     [brokers].kind = alpaca: make pf_default mirror it
     rotate-keys                    re-seal credentials under the active master key
@@ -89,6 +89,7 @@ def _parser() -> argparse.ArgumentParser:
     s = sub.add_parser("sync")
     s.add_argument("connection", nargs="?")
     s.add_argument("--due", action="store_true", help="every due connection (scheduler pass)")
+    s.add_argument("--all", action="store_true", help="every connection of the --as user")
     d = sub.add_parser("disconnect")
     d.add_argument("connection")
     d.add_argument("--yes", action="store_true")
@@ -174,9 +175,17 @@ def _dispatch(
         )
         _say(f"account {args.account} -> portfolio {pid}")
         return 0
+    if cmd == "sync" and args.all:
+        records = service.list(scope)
+        pending = [r.id for r in records if r.status == "pending"]
+        results = [service.sync(scope, r.id) for r in records if r.status != "pending"]
+        _print_sync(args, results)
+        for cid in pending if not args.json else []:
+            _say(f"{cid}\tpending\tfinish connecting before syncing")
+        return 0 if all(r.ok for r in results) and not pending else 1
     if cmd == "sync":
         if not args.connection:
-            raise _UsageError("give a connection id or --due")
+            raise _UsageError("give a connection id, --due or --all")
         result = service.sync(scope, args.connection)
         _print_sync(args, [result])
         return 0 if result.ok else 1

@@ -169,6 +169,7 @@ R = "a reason long enough to pass every check"
 #: (case name, tool, arguments without confirm)
 CASES: list[tuple[str, str, dict[str, Any]]] = [
     ("sync_connection", "sync_connection", {"connection_id": "conn1"}),
+    ("sync_all_connections", "sync_all_connections", {}),
     (
         "set_execution_algo",
         "set_execution_algo",

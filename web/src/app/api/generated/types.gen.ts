@@ -2850,6 +2850,22 @@ export type BtwView = {
 };
 
 /**
+ * BulkFailure
+ *
+ * One item a bulk route could not act on.
+ */
+export type BulkFailure = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
  * CalendarBucketView
  */
 export type CalendarBucketView = {
@@ -29417,6 +29433,24 @@ export type SymbolMappingView = {
 };
 
 /**
+ * SyncAllView
+ *
+ * Every connection of the caller synced at once (REQ-API-ERR-10):
+ * ``ok`` holds each sync that worked (``status`` ``ok`` or ``partial``),
+ * ``failed`` each connection that could not sync, with the reason.
+ */
+export type SyncAllView = {
+    /**
+     * Failed
+     */
+    failed: Array<BulkFailure>;
+    /**
+     * Ok
+     */
+    ok: Array<SyncResultView>;
+};
+
+/**
  * SyncResultView
  */
 export type SyncResultView = {
@@ -43706,6 +43740,47 @@ export type ListProvidersResponses = {
 
 export type ListProvidersResponse = ListProvidersResponses[keyof ListProvidersResponses];
 
+export type SyncAllConnectionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/connections/sync';
+};
+
+export type SyncAllConnectionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SyncAllConnectionsError = SyncAllConnectionsErrors[keyof SyncAllConnectionsErrors];
+
+export type SyncAllConnectionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: SyncAllView;
+};
+
+export type SyncAllConnectionsResponse = SyncAllConnectionsResponses[keyof SyncAllConnectionsResponses];
+
 export type DeleteConnectionData = {
     body?: never;
     path: {
@@ -54591,6 +54666,52 @@ export type ListTradingModesResponses = {
 
 export type ListTradingModesResponse = ListTradingModesResponses[keyof ListTradingModesResponses];
 
+export type ClosePortfolioData = {
+    body?: never;
+    path: {
+        /**
+         * Portfolio Id
+         */
+        portfolio_id: string;
+    };
+    query?: never;
+    url: '/api/portfolios/{portfolio_id}';
+};
+
+export type ClosePortfolioErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ClosePortfolioError = ClosePortfolioErrors[keyof ClosePortfolioErrors];
+
+export type ClosePortfolioResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ClosePortfolioResponse = ClosePortfolioResponses[keyof ClosePortfolioResponses];
+
 export type RenamePortfolioData = {
     body: PortfolioRename;
     path: {
@@ -64126,7 +64247,7 @@ export type DeleteUniverseResponses = {
     /**
      * Successful Response
      */
-    200: UniverseView;
+    204: void;
 };
 
 export type DeleteUniverseResponse = DeleteUniverseResponses[keyof DeleteUniverseResponses];

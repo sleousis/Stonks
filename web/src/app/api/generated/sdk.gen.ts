@@ -2611,6 +2611,20 @@ export const listProviders = <ThrowOnError extends boolean = false>(options?: Op
 });
 
 /**
+ * Sync All Connections
+ *
+ * Sync every one of your connections now (read-only at the providers).
+ * Answers 200 with ``ok`` (each sync that worked) and ``failed`` (each
+ * connection that could not sync, with a plain reason), so one broker
+ * that is down never hides the others.
+ */
+export const syncAllConnections = <ThrowOnError extends boolean = false>(options?: Options<SyncAllConnectionsData, ThrowOnError>): RequestResult<SyncAllConnectionsResponses, SyncAllConnectionsErrors, ThrowOnError> => (options?.client ?? client).post<SyncAllConnectionsResponses, SyncAllConnectionsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/connections/sync',
+    ...options
+});
+
+/**
  * Delete Connection
  *
  * Remove the connection, its credentials, accounts and activities.
@@ -5706,6 +5720,21 @@ export const listTradingModes = <ThrowOnError extends boolean = false>(options?:
 });
 
 /**
+ * Close Portfolio
+ *
+ * Close one of your portfolios: it is archived and stops trading, and
+ * its orders, fills and snapshots stay for tax and the audit log. A
+ * second delete answers 204 again. 409 while it still has working
+ * orders, waiting tickets or a live stage, or when it is the default
+ * portfolio. A broker portfolio needs the trader role.
+ */
+export const closePortfolio = <ThrowOnError extends boolean = false>(options: Options<ClosePortfolioData, ThrowOnError>): RequestResult<ClosePortfolioResponses, ClosePortfolioErrors, ThrowOnError> => (options.client ?? client).delete<ClosePortfolioResponses, ClosePortfolioErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/portfolios/{portfolio_id}',
+    ...options
+});
+
+/**
  * Rename Portfolio
  *
  * Rename one of your portfolios (404 when it isn't yours). A broker
@@ -8372,8 +8401,8 @@ export const getUniverseRefreshResult = <ThrowOnError extends boolean = false>(o
 /**
  * Delete Universe
  *
- * Delete the definition and its membership rows (returns the
- * definition). 409 ``universe_in_use`` with ``used_by`` while the daily
+ * Delete the definition and its membership rows (204, then 404 for a
+ * second delete). 409 ``universe_in_use`` with ``used_by`` while the daily
  * tick, a registered strategy, a rule universe or a screen alert names it.
  */
 export const deleteUniverse = <ThrowOnError extends boolean = false>(options: Options<DeleteUniverseData, ThrowOnError>): RequestResult<DeleteUniverseResponses, DeleteUniverseErrors, ThrowOnError> => (options.client ?? client).delete<DeleteUniverseResponses, DeleteUniverseErrors, ThrowOnError>({

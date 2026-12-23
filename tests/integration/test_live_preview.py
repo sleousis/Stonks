@@ -3,6 +3,9 @@ the broker, asks its what-if, and never transmits."""
 
 from __future__ import annotations
 
+import threading
+import time
+
 import pytest
 
 import tests.integration.test_tick_modes as modes
@@ -38,12 +41,17 @@ def world(tmp_path, lake_trending):
 class _WhatIfBroker:
     """A broker with a what-if that also records any write."""
 
-    def __init__(self, fail: bool = False) -> None:
+    def __init__(self, fail: bool = False, hang: threading.Event | None = None) -> None:
         self.fail = fail
+        self.hang = hang
         self.writes: list[str] = []
         self.closed = False
+        self.calls = 0
 
     def fetch_portfolio(self) -> Portfolio:
+        self.calls += 1
+        if self.hang is not None:
+            self.hang.wait(5)
         return Portfolio(cash=1_000.0)
 
     def place_order(self, order):
@@ -136,3 +144,93 @@ def test_a_portfolio_without_a_live_book_cannot_be_previewed(world):
         run_preview(
             world.state, world.lake, world.registry, modes.SETTINGS, plan, world.sim, as_of=DAY1
         )
+
+
+# ---- a deadline on every broker call (REQ-API-ERR-12) ----------------------------------
+
+
+class _Silent(Exception):
+    """What the request's deadline raises: the app maps it to 503."""
+
+
+def _deadline(seconds: float):
+    """A stand-in for the app's ``call_upstream``: ``fn()`` on a thread,
+    :class:`_Silent` after ``seconds``. The broker's own errors pass through."""
+
+    def guard(fn):
+        out: dict = {}
+
+        def run() -> None:
+            try:
+                out["value"] = fn()
+            except BaseException as exc:
+                out["error"] = exc
+
+        worker = threading.Thread(target=run, daemon=True)
+        worker.start()
+        worker.join(seconds)
+        if worker.is_alive():
+            raise _Silent("the broker did not answer in time")
+        if "error" in out:
+            raise out["error"]
+        return out["value"]
+
+    return guard
+
+
+def test_a_silent_broker_ends_the_preview_with_the_deadline_error(world):
+    hang = threading.Event()
+    inner = _WhatIfBroker(hang=hang)
+    plan = load_tick_plan(world.state, modes.SETTINGS, traders=lambda account: inner, dry_run=True)
+    started = time.monotonic()
+    try:
+        with pytest.raises(_Silent):
+            run_preview(
+                world.state,
+                world.lake,
+                world.registry,
+                modes.SETTINGS,
+                plan,
+                world.live,
+                as_of=DAY1,
+                deadline=_deadline(0.2),
+            )
+    finally:
+        hang.set()
+    # one wait, then every later call fails at once: the request is not held open
+    assert time.monotonic() - started < 3
+    assert inner.calls == 1 and inner.writes == []
+
+
+def test_a_broker_inside_the_deadline_previews_as_before(world):
+    inner = _WhatIfBroker()
+    plan = load_tick_plan(world.state, modes.SETTINGS, traders=lambda account: inner, dry_run=True)
+    preview = run_preview(
+        world.state,
+        world.lake,
+        world.registry,
+        modes.SETTINGS,
+        plan,
+        world.live,
+        as_of=DAY1,
+        deadline=_deadline(5),
+    )
+    assert preview.what_if_available and preview.orders
+    assert all(o.what_if is not None for o in preview.orders)
+
+
+def test_a_what_if_error_of_the_broker_is_still_per_order(world):
+    """The broker's own error is not a silence: the preview still answers."""
+    inner = _WhatIfBroker(fail=True)
+    plan = load_tick_plan(world.state, modes.SETTINGS, traders=lambda account: inner, dry_run=True)
+    preview = run_preview(
+        world.state,
+        world.lake,
+        world.registry,
+        modes.SETTINGS,
+        plan,
+        world.live,
+        as_of=DAY1,
+        deadline=_deadline(5),
+    )
+    assert preview.orders and all("timed out" in (o.what_if_error or "") for o in preview.orders)

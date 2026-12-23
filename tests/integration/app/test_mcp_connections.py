@@ -100,6 +100,19 @@ async def test_sync_connection_is_guarded(mcp, test_client):
 
 
 @pytest.mark.anyio
+async def test_sync_all_connections_is_guarded_and_answers_ok_and_failed(mcp, test_client):
+    cid = _connect(test_client)
+    preview = await call(mcp, "sync_all_connections")
+    assert preview["preview"] is True and preview["applied"] is False
+    assert [c["id"] for c in preview["connections"]] == [cid]
+    assert test_client.get(f"/api/connections/{cid}", headers=AUTH).json()["last_sync_at"] is None
+    done = await call(mcp, "sync_all_connections", {"confirm": True})
+    assert done["applied"] is True
+    assert [r["connection_id"] for r in done["result"]["ok"]] == [cid]
+    assert done["result"]["failed"] == []
+
+
+@pytest.mark.anyio
 async def test_run_signal_ic_and_wait(mcp):
     job = await call(
         mcp,

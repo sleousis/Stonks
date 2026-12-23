@@ -294,6 +294,7 @@ GUARDED_TOOLS = {
     "enable_draft",
     "disable_draft",
     "sync_connection",
+    "sync_all_connections",
     "engage_kill_switch",
     "subscribe",
     "update_subscription",

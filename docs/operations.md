@@ -1246,6 +1246,7 @@ uv run python -m stonks.connections providers
 STONKS_CONNECT_API_KEY=... STONKS_CONNECT_SECRET_KEY=... uv run python -m stonks.connections connect alpaca
 uv run python -m stonks.connections link <connection> <account>
 uv run python -m stonks.connections sync --due        # every due connection
+uv run python -m stonks.connections sync --all        # every connection of the user, due or not
 uv run python -m stonks.connections rotate-keys       # after adding a new master key
 ```
 

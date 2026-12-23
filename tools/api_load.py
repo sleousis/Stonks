@@ -6,7 +6,16 @@ report latency percentiles (roadmap 14.10, docs/capacity.md).
     uv run python -m tools.api_load --clients 20 --token $ALICE --token $BOB
 
 With several ``--token`` values the clients take turns, so the load comes
-from several people. ``tools/bench_api.py`` signs 20 people in on a seeded
+from several people.
+
+    uv run python -m tools.api_load --release-check --url http://127.0.0.1:8001 --token $T
+
+is the release check on the owner's home PC with the full lake
+(REQ-API-OPS-6, owner decision API13): the Today reads answer in p95 under
+300 ms, ``GET /api/health`` under 50 ms and a job start under 500 ms. Each
+number over its budget prints a warning, and the check always exits 0: it
+never blocks a release. The job it starts is a dry-run tick of one ticker,
+which writes only a dry-run tick row (``--no-job`` leaves it out). ``tools/bench_api.py`` signs 20 people in on a seeded
 server and runs this load as them (REQ-QUAL-PERF-1).
 
 Each client loops over :data:`DEFAULT_PATHS` with a short think time, like
@@ -36,6 +45,32 @@ DEFAULT_PATHS: tuple[str, ...] = (
     "/api/ticks?limit=20",
     "/api/jobs?limit=20",
 )
+
+
+#: What the console reads to draw Today (web/src/app/pages/home/home-store.ts).
+TODAY_PATHS: tuple[str, ...] = (
+    "/api/auth/me",
+    "/api/portfolios",
+    "/api/portfolio",
+    "/api/pnl",
+    "/api/orders?limit=50",
+    "/api/orders/fills?limit=50",
+    "/api/subscriptions",
+    "/api/shadow/pnl",
+    "/api/tickets?status=awaiting_approval",
+    "/api/ticks?limit=20",
+    "/api/onboarding",
+    "/api/market/breadth",
+)
+
+#: Release budgets on the owner's home PC (REQ-API-OPS-6, owner decision API13).
+TODAY_P95_MS = 300.0
+HEALTH_P95_MS = 50.0
+JOB_START_MS = 500.0
+
+#: The job the release check starts: a dry-run tick of one ticker.
+JOB_PATH = "/api/ticks"
+JOB_BODY: dict[str, object] = {"dry_run": True, "tickers": ["SPY.US"]}
 
 
 @dataclass(frozen=True)
@@ -165,6 +200,110 @@ def run_load(
     return replace(result, p95_ms_by_path=by_path)
 
 
+@dataclass(frozen=True)
+class ReleaseCheck:
+    today_p95_ms: float
+    health_p95_ms: float
+    #: None when no job was started.
+    job_start_ms: float | None
+    slowest_today_path: str | None
+    #: One plain sentence per number over its budget. Never blocks.
+    warnings: list[str] = field(default_factory=list[str])
+
+
+def _job_starter(base_url: str, headers: Mapping[str, str], timeout: float) -> Callable[[], None]:
+    def start() -> None:
+        req = urllib.request.Request(
+            base_url.rstrip("/") + JOB_PATH,
+            data=json.dumps(JOB_BODY).encode(),
+            headers={**headers, "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            resp.read()
+
+    return start
+
+
+def release_check(
+    base_url: str,
+    *,
+    token: str | None = None,
+    seconds: float = 20.0,
+    clients: int = 4,
+    fetch: Callable[[str], None] | None = None,
+    start_job: Callable[[], object] | None = None,
+) -> ReleaseCheck:
+    """Measure the three release numbers and warn on each one over budget.
+    ``start_job`` starts one job (None: no job is started)."""
+    warnings: list[str] = []
+    today = run_load(
+        base_url, token=token, clients=clients, seconds=seconds, paths=TODAY_PATHS, fetch=fetch
+    )
+    # health alone, one client, so it is not queued behind the heavier reads
+    health = run_load(
+        base_url,
+        token=token,
+        clients=1,
+        seconds=max(seconds / 4, 0.05),
+        think_seconds=0.0,
+        paths=("/api/health",),
+        fetch=fetch,
+    )
+    slowest = max(today.p95_ms_by_path, key=lambda p: today.p95_ms_by_path[p], default=None)
+    if today.p95_ms > TODAY_P95_MS:
+        warnings.append(
+            f"Today reads p95 {today.p95_ms:.0f} ms is over {TODAY_P95_MS:.0f} ms"
+            f" (slowest: {slowest})"
+        )
+    if health.p95_ms > HEALTH_P95_MS:
+        warnings.append(f"health p95 {health.p95_ms:.0f} ms is over {HEALTH_P95_MS:.0f} ms")
+    for result, what in ((today, "Today reads"), (health, "health reads")):
+        if result.errors:
+            warnings.append(f"{result.errors} of {result.requests} {what} failed")
+    job_ms: float | None = None
+    if start_job is not None:
+        started = time.perf_counter()
+        try:
+            start_job()
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            warnings.append(f"the job start failed: {exc}")
+        else:
+            job_ms = round((time.perf_counter() - started) * 1000.0, 1)
+            if job_ms > JOB_START_MS:
+                warnings.append(f"job start {job_ms:.0f} ms is over {JOB_START_MS:.0f} ms")
+    return ReleaseCheck(
+        today_p95_ms=today.p95_ms,
+        health_p95_ms=health.p95_ms,
+        job_start_ms=job_ms,
+        slowest_today_path=slowest,
+        warnings=warnings,
+    )
+
+
+def _release_main(args: argparse.Namespace) -> int:
+    token = (args.token or [None])[0]
+    check = release_check(
+        args.url,
+        token=token,
+        seconds=args.seconds,
+        clients=args.clients,
+        start_job=None if args.no_job else _job_starter(args.url, bearer(token), 30.0),
+    )
+    if args.json:
+        print(json.dumps(asdict(check)))
+    else:
+        job = "not started" if check.job_start_ms is None else f"{check.job_start_ms:.0f} ms"
+        print(
+            f"Today reads p95 {check.today_p95_ms:.0f} ms (budget {TODAY_P95_MS:.0f}), "
+            f"health p95 {check.health_p95_ms:.0f} ms (budget {HEALTH_P95_MS:.0f}), "
+            f"job start {job} (budget {JOB_START_MS:.0f})"
+        )
+        for warning in check.warnings:
+            print(f"warning: {warning}")
+    return 0  # a benchmark warns and never blocks a release (owner decision API13)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m tools.api_load", description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:8000")
@@ -175,7 +314,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--seconds", type=float, default=20.0)
     parser.add_argument("--think", type=float, default=0.1, help="pause between requests (s)")
     parser.add_argument("--json", action="store_true", help="print JSON")
+    parser.add_argument(
+        "--release-check",
+        action="store_true",
+        help="the release budgets on the home PC: warns, never fails (REQ-API-OPS-6)",
+    )
+    parser.add_argument("--no-job", action="store_true", help="release check without a job start")
     args = parser.parse_args(argv)
+    if args.release_check:
+        return _release_main(args)
     result = run_load(
         args.url,
         people=[bearer(t) for t in args.token or ()],

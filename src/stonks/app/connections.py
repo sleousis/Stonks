@@ -10,6 +10,7 @@ has a field that could hold them.
 
 from __future__ import annotations
 
+import concurrent.futures
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import datetime
@@ -18,8 +19,15 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from stonks.accounts import AccountsError, NotFound, Role, Scope
+from stonks.app.bulk import BulkFailure
 from stonks.app.context import AppContext
-from stonks.app.errors import ConfigurationError, ConflictError, NotFoundError, ValidationError
+from stonks.app.errors import (
+    AppError,
+    ConfigurationError,
+    ConflictError,
+    NotFoundError,
+    ValidationError,
+)
 from stonks.app.serialize import UtcDatetime
 from stonks.app.upstream import call_upstream
 from stonks.connections.base import (
@@ -45,6 +53,9 @@ _log = get_logger("stonks.app.connections")
 
 #: Longest credential value accepted (API keys and secrets are far shorter).
 CREDENTIAL_MAX = 1024
+
+#: Connections synced side by side by :meth:`ConnectionsAppService.sync_all`.
+_SYNC_ALL_WORKERS = 4
 
 
 class ProviderUnavailableError(ConfigurationError):
@@ -210,6 +221,15 @@ class SyncResultView(BaseModel):
     error: str | None
     next_sync_at: UtcDatetime | None
     accounts_seen: int
+
+
+class SyncAllView(BaseModel):
+    """Every connection of the caller synced at once (REQ-API-ERR-10):
+    ``ok`` holds each sync that worked (``status`` ``ok`` or ``partial``),
+    ``failed`` each connection that could not sync, with the reason."""
+
+    ok: list[SyncResultView]
+    failed: list[BulkFailure]
 
 
 class DisconnectView(BaseModel):
@@ -427,6 +447,33 @@ class ConnectionsAppService:
             next_sync_at=r.next_sync_at,  # type: ignore[arg-type]
             accounts_seen=r.accounts_seen,
         )
+
+    def sync_all(self, scope: Scope) -> SyncAllView:
+        """Sync every connection of the caller, up to four side by side, so
+        the request lasts about one provider deadline for a usual person
+        (REQ-API-ERR-12). One connection failing never stops the others
+        (REQ-API-ERR-10)."""
+        ids = [c.id for c in self.list(scope)]
+        if not ids:
+            return SyncAllView(ok=[], failed=[])
+        workers = min(len(ids), _SYNC_ALL_WORKERS)
+        with concurrent.futures.ThreadPoolExecutor(
+            max_workers=workers, thread_name_prefix="sync-all"
+        ) as pool:
+            futures = [pool.submit(self.sync, scope, cid) for cid in ids]
+        ok: list[SyncResultView] = []
+        failed: list[BulkFailure] = []
+        for cid, future in zip(ids, futures, strict=True):
+            try:
+                result = future.result()
+            except AppError as exc:
+                failed.append(BulkFailure(id=cid, reason=str(exc)))
+                continue
+            if result.status == "error":
+                failed.append(BulkFailure(id=cid, reason=result.error or "the sync failed"))
+            else:
+                ok.append(result)
+        return SyncAllView(ok=ok, failed=failed)
 
     def disconnect(self, scope: Scope, connection_id: str) -> DisconnectView:
         with self._service() as svc:

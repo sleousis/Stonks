@@ -155,7 +155,7 @@ def test_delete(client):
     body = {"id": "gone", "kind": "list", "spec": {"tickers": ["UP.US"]}}
     client.post("/api/universes", json=body, headers=AUTH)
     resp = client.delete("/api/universes/gone", headers=AUTH)
-    assert resp.status_code == 200
+    assert resp.status_code == 204 and resp.content == b""
     assert client.get("/api/universes/gone").status_code == 404
 
 
