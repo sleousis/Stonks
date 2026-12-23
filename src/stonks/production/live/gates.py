@@ -631,7 +631,7 @@ def _mix_plan_checks(plan: MixPlan, broker_linked: bool, need: int) -> list[Gate
             if runs
             else "the plan of this portfolio is paused"
             if plan.acts
-            else "the plan of this portfolio only reminds you; let it buy on paper first",
+            else "the plan of this portfolio only reminds you, so let it buy on paper first",
             value=1 if runs else 0,
             required=1,
         ),

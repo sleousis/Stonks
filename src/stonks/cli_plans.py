@@ -354,8 +354,8 @@ def rebalance(plan_id: str = _PLAN, user: str = _USER) -> None:
 @app.command("replay")
 def replay(
     plan_id: str = _PLAN,
-    start: str | None = typer.Option(None, "--start", help="YYYY-MM-DD; default 5 years ago"),
-    end_day: str | None = typer.Option(None, "--end", help="YYYY-MM-DD; default today"),
+    start: str | None = typer.Option(None, "--start", help="YYYY-MM-DD, default 5 years ago"),
+    end_day: str | None = typer.Option(None, "--end", help="YYYY-MM-DD, default today"),
     benchmark: str | None = typer.Option(None, "--benchmark", help="one ticker to compare with"),
     user: str = _USER,
     as_json: bool = _JSON,
