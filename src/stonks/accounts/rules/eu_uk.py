@@ -47,6 +47,7 @@ ACCEPTED: dict[str, frozenset[str]] = {
 class PriipsKid(AccountRule):
     name = "priips_kid"
     order = 80
+    instrument_only = True
     jurisdictions = frozenset({"eu", "uk", "cy"})
 
     def check(

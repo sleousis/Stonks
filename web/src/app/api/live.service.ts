@@ -11,6 +11,7 @@ import {
   getLiveGateReport,
   getLiveMargin,
   getLivePath,
+  getLiveRecord,
   getLiveRules,
   listReconcileReports,
   getLiveStage,
@@ -21,6 +22,7 @@ import {
   setAccountProfile,
   setLiveAllocation,
   setOptionsApproval,
+  tickLivePathStep,
 } from './generated/sdk.gen';
 import type {
   AccountProfileBody,
@@ -102,6 +104,22 @@ export class LiveService {
    */
   path(portfolioId: string) {
     return unwrap(getLivePath({ path: { portfolio_id: portfolioId } }));
+  }
+
+  /**
+   * Tick (or untick) a step on the path that Stonks cannot see. Stored with
+   * its date and never changed: a new tick adds a row (REQ-LEAD-START-2).
+   */
+  tickStep(portfolioId: string, step: string, done: boolean) {
+    return unwrap(tickLivePathStep({ path: { portfolio_id: portfolioId, step }, body: { done } }));
+  }
+
+  /**
+   * The real-money record: three returns per session, the test's range, the
+   * gap, one phrase, proof so far, the frozen expectation and the events.
+   */
+  record(portfolioId: string) {
+    return unwrap(getLiveRecord({ path: { portfolio_id: portfolioId } }));
   }
 
   promote(portfolioId: string, body: StagePromoteBody) {

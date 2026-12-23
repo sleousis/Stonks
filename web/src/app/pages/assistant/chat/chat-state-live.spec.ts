@@ -87,6 +87,14 @@ describe('chat-state live layer', () => {
     expect(s.watchedRunId).toBe('trn_1');
   });
 
+  it('CHAT-STREAM-11: RUN_FINISHED toolSteps lands on the summary', () => {
+    const events = interleavedScript();
+    const last = events[events.length - 1] as unknown as { usage: Record<string, unknown> };
+    last.usage = { ...last.usage, toolSteps: 12 };
+    const s = run(events);
+    expect(s.messages[1].summary?.toolSteps).toBe(12);
+  });
+
   it('CHAT-STREAM: stonks.usage is kept while the run is set and dropped when it ends', () => {
     const events = interleavedScript();
     const s = run(events.slice(0, -1));

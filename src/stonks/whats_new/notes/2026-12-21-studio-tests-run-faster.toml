@@ -1,0 +1,10 @@
+kind = "better"
+link = "/studio"
+
+[title]
+en = "Strategies you build test faster"
+el = "Οι στρατηγικές που φτιάχνετε δοκιμάζονται πιο γρήγορα"
+
+[body]
+en = "Testing a strategy you made yourself now takes about a fifth of the time it did. The results stay exactly the same."
+el = "Η δοκιμή μιας στρατηγικής που φτιάξατε μόνοι σας θέλει πλέον περίπου το ένα πέμπτο του χρόνου. Τα αποτελέσματα μένουν ακριβώς ίδια."
