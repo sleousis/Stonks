@@ -820,6 +820,7 @@ class _TickRun:
                     universe_id=self.settings.universe_id,
                     costs=self.settings.costs,
                     check=self.check_time,
+                    session=self.pit_session(),
                 ).score(as_of=self.as_of)
             except Exception as exc:
                 self._shadow_error = exc
@@ -860,14 +861,20 @@ class _TickRun:
             self._vols.update(vols_from_history(history))
         return self._vols
 
+    def pit_session(self) -> PitSession:
+        """The tick's one point-in-time session: every ranker and every book
+        reads through it, so each series is read once per tick (P12, plan
+        rows 1 and 30)."""
+        if self._pit is None:
+            self._pit = PitSession(self.lake)
+        return self._pit
+
     def market_history(
         self, tickers: Collection[str], lookback: int
     ) -> portfolio_returns.MarketHistory:
         """Daily returns up to ``as_of`` through one point-in-time session
         per tick, so every book reads each ticker's bars once (P12)."""
-        if self._pit is None:
-            self._pit = PitSession(self.lake)
-        view = self._pit.at(self.as_of, decision_interval=Interval.DAY_1)
+        view = self.pit_session().at(self.as_of, decision_interval=Interval.DAY_1)
         return portfolio_returns.market_history(view, tickers, lookback=lookback)
 
 
@@ -891,6 +898,7 @@ def _run_tick_body(
         raise ValueError("portfolio books need the accounts schema; run `stonks db init`")
 
     clock = _PhaseClock()
+    pit = PitSession(lake)
     # 1. signal phase: every active strategy scored once.
     with TickDeadline(
         lake, settings.signal_timeout_seconds, "scoring the strategies", _SIGNAL_LIMIT
@@ -906,6 +914,7 @@ def _run_tick_body(
             universe_id=settings.universe_id,
             costs=settings.costs,
             check=deadline.check,
+            session=pit,
         ).score(as_of=as_of)
     pool = StrategyPool(registry, lake, costs=settings.costs)
     pool.add(signals)
@@ -928,6 +937,7 @@ def _run_tick_body(
         statuses=(statuses := {h.id: h.status for h in registry.list_all()}),
         active=frozenset(sid for sid, st in statuses.items() if st == "active"),
         price_holds=_price_holds(state, as_of),
+        _pit=pit,
     )
     _expect_consumers(run)
     if _needs_shadow_signals(run):
@@ -3341,6 +3351,7 @@ def _version_book_phase(
             loaders=loaders,
             costs=settings.costs,
             check=run.check_time,
+            session=run.pit_session(),
         ).score(as_of=run.as_of)
 
         def strategy(bid: str) -> Strategy:
