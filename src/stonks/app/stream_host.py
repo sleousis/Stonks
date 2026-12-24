@@ -376,7 +376,7 @@ class StreamHostService:
                     body=END_OF_DAY[reason],
                     audience=Audience.users(person),
                     dedupe_key=key,
-                    deep_link="/settings/system",
+                    deep_link="/settings?tab=system",
                     # a fact about the install, not something to act on
                     skip_channels=("webpush", "email", "telegram", "webhook"),
                 )

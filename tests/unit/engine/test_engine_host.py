@@ -177,10 +177,10 @@ def test_a_streamed_minute_keeps_what_its_volume_covers(day, ctx, portfolio):
     today = datetime(2026, 9, 25), datetime(2026, 9, 26)
     # the engine's thread may still read: a connection of our own
     con = process.lake.con.cursor()
-    seen = stream_bars.coverage(con, "AAA.US", "1m", *today)
     first = OPEN.replace(tzinfo=None)
-    assert {first + timedelta(minutes=n) for n in (0, 10, 20, 21)} <= set(seen)
-    assert set(seen.values()) == {"venue"}
+    minutes = {first + timedelta(minutes=n) for n in (0, 10, 20, 21)}
+    until(lambda: minutes <= set(stream_bars.coverage(con, "AAA.US", "1m", *today)))
+    assert set(stream_bars.coverage(con, "AAA.US", "1m", *today).values()) == {"venue"}
     # yesterday's bars are the vendor's own
     before = datetime(2026, 9, 24), first - timedelta(minutes=1)
     assert stream_bars.coverage(con, "AAA.US", "1m", *before) == {}

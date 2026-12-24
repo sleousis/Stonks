@@ -30,6 +30,8 @@ SESSIONS = 20
 FILLED_ORDERS = 30
 COST_RATIO = 1.5
 _BPS = 10_000.0
+#: Exactly the limit passes: the sums above are floats.
+_ROUNDING = 1e-6
 
 
 def intraday_checks(
@@ -129,7 +131,7 @@ def _cost(state: SqliteState, portfolio_id: str, days: list[date]) -> GateCheck:
     limit = COST_RATIO * expected
     return GateCheck(
         name,
-        paid <= limit,
+        paid <= limit + _ROUNDING,
         f"fills cost {paid:.1f} bps on average over {orders} orders, the backtest expects"
         f" {expected:.1f} (at most {limit:.1f})",
         value=round(paid, 2),
