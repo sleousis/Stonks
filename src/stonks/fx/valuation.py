@@ -14,7 +14,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 
+import pandas as pd
+
 from stonks.fx.rates import FxRates
+from stonks.fx.used import MAX_RATE_AGE_DAYS
 
 
 @dataclass(frozen=True)
@@ -69,3 +72,35 @@ def values_in_base(
             value += converted
         points.append((snap.day, value))
     return (None if missing else points), sorted(missing)
+
+
+def closes_in_base(
+    closes: pd.DataFrame, currencies: Mapping[str, str], base: str, fx: FxRates
+) -> tuple[pd.DataFrame, list[str]]:
+    """``(closes, missing)``: daily closes (one column per ticker) in
+    ``base``, each at the rate of its own day, so a move of the currency is
+    part of the return. A day whose latest rate is more than a week old has
+    no price. ``missing`` names the currencies with no usable rate at all.
+    A ticker without a currency counts as ``base``."""
+    out = closes.copy()
+    missing: set[str] = set()
+    days = [ts.date() for ts in closes.index]
+    foreign: dict[str, list[str]] = {}
+    for ticker in closes.columns:
+        code = currencies.get(str(ticker), base)
+        if code != base:
+            foreign.setdefault(code, []).append(str(ticker))
+    for code, tickers in foreign.items():
+        rates = pd.Series([_fresh_rate(fx, code, base, d) for d in days], index=closes.index)
+        if rates.isna().all():
+            missing.add(code)
+        out[tickers] = closes[tickers].mul(rates, axis=0)
+    return out, sorted(missing)
+
+
+def _fresh_rate(fx: FxRates, source: str, target: str, day: date) -> float:
+    rate = fx.rate(source, target, day)
+    read = fx.rate_day(source, target, day)
+    if rate is None or (read is not None and (day - read).days > MAX_RATE_AGE_DAYS):
+        return float("nan")
+    return rate

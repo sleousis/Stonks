@@ -3,12 +3,21 @@ portfolios, synced broker accounts included, plus admin totals."""
 
 # No ``from __future__ import annotations`` (see common.py).
 
-from typing import Annotated, Any
+from datetime import date
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
+from typing_extensions import TypedDict
 
 from stonks.insights.period_report import PERIOD_PATTERN
-from stonks.mcp.tools.common import READ, PortfolioId, RouteRead, ToolContext, register_route_reads
+from stonks.mcp.tools.common import (
+    READ,
+    PortfolioId,
+    RouteRead,
+    Ticker,
+    ToolContext,
+    register_route_reads,
+)
 
 ROUTE_READS: tuple[RouteRead, ...] = (
     RouteRead(
@@ -27,6 +36,13 @@ Benchmark = Annotated[
         description="ticker beta is measured against; default SPY.US",
     ),
 ]
+
+
+class TogetherName(TypedDict):
+    """A name, and the money in it."""
+
+    ticker: Ticker
+    amount: Annotated[float, Field(gt=0, description="money, in the answer's currency")]
 
 
 def register(t: ToolContext) -> None:
@@ -82,6 +98,45 @@ def register(t: ToolContext) -> None:
         of SPY and QQQ. Funds without a holdings list stay whole, and a
         list older than 120 days is marked ``stale``."""
         return await t.get("/api/insights/look-through", {"portfolio_id": portfolio_id, "top": top})
+
+    @server.tool(annotations=READ)
+    async def get_moves_together(
+        portfolio_id: PortfolioId = None,
+        watchlist_id: Annotated[
+            str | None, Field(max_length=64, description="one of your watchlists, instead")
+        ] = None,
+        tickers: Annotated[
+            list[str] | None,
+            Field(min_length=2, max_length=200, description="or any names, same money in each"),
+        ] = None,
+        basket: Annotated[
+            list[TogetherName] | None,
+            Field(max_length=25, description="with a portfolio: names to try before buying"),
+        ] = None,
+        period: Annotated[
+            Literal["3m", "6m", "1y", "3y", "5y"], Field(description="how far back")
+        ] = "1y",
+        as_of: Annotated[date | None, Field(description="last day; default today")] = None,
+    ) -> dict[str, Any]:
+        """What moves together and what carries the risk in one of your
+        portfolios, a watchlist or a list of tickers. ``closest`` and
+        ``farthest`` pairs with their 95% range, ``groups`` that act like
+        one, each holding's ``risk_share`` next to its ``money_share``,
+        ``whole.independent_bets`` and, with ``basket``, the same before and
+        after. Quote ``first_day``, ``last_day`` and ``shared_days`` with a
+        figure. A name in ``left_out`` has no figure: give its reason, never
+        a guess. It says what the past days did, not what to buy or sell."""
+        source = "list" if tickers else "watchlist" if watchlist_id else "portfolio"
+        body: dict[str, Any] = {"source": source, "period": period, "pairs": False}
+        if source == "portfolio":
+            body |= {"portfolio_id": portfolio_id, "basket": basket or []}
+        elif source == "watchlist":
+            body["watchlist_id"] = watchlist_id
+        else:
+            body["names"] = [{"ticker": n} for n in tickers or []]
+        if as_of:
+            body["as_of"] = as_of.isoformat()
+        return await t.post("/api/insights/together", body)
 
     @server.tool(annotations=READ)
     async def get_behaviour_report(

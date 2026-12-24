@@ -66,6 +66,7 @@ from stonks.insights.models import MonthlyReturn, ReturnFigure
 from stonks.insights.returns import Flow, mwr, mwr_is_annualized, net_flows, twr
 from stonks.insights.series import Segment, SeriesKind, StageEvent, stage_segments
 from stonks.logging import get_logger
+from stonks.portfolio.returns import adjusted_closes, daily_returns
 from stonks.production.ledger import ledger_filter
 from stonks.production.pnl import (
     DEFAULT_MAX_GAP_DAYS,
@@ -826,6 +827,10 @@ class InsightsService:
 
     # ---- loading ---------------------------------------------------------------
 
+    def book(self, portfolio_id: str) -> Book:
+        """The portfolio's latest cash and holdings, each in its own currency."""
+        return self._load(portfolio_id).book
+
     def _load(self, portfolio_id: str) -> _Loaded:
         with self._ctx.state() as state:
             base = state.sql("SELECT base_currency FROM portfolios WHERE id = ?", [portfolio_id])
@@ -945,17 +950,8 @@ class InsightsService:
             end = self._last_price_day(lake, tickers)
             if end is None:
                 return pd.DataFrame()
-            df = lake.sql(
-                "SELECT ticker, date, COALESCE(adj_close, close) AS px"
-                f" FROM {prices_relation(lake, tickers)}"
-                " WHERE ticker = ANY(?) AND date > ? AND date <= ? ORDER BY date",
-                [tickers, end - timedelta(days=LOOKBACK_DAYS), end],
-            )
-        if df.empty:
-            return pd.DataFrame()
-        wide = df.pivot_table(index="date", columns="ticker", values="px", aggfunc="last")
-        wide.index = pd.to_datetime(wide.index)
-        return wide.sort_index().pct_change(fill_method=None).iloc[1:]
+            closes = adjusted_closes(lake, tickers, end - timedelta(days=LOOKBACK_DAYS - 1), end)
+        return daily_returns(closes)
 
     @staticmethod
     def _betas(
