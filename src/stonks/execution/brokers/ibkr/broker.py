@@ -77,6 +77,7 @@ from stonks.execution.brokers.base import (
     OrderState,
     Quote,
     StageRefusedError,
+    StopSupport,
     UnsupportedTickerError,
 )
 from stonks.execution.brokers.ibkr import fx_broker, option_broker
@@ -157,6 +158,8 @@ class IbkrBroker:
     #: The execution algos IBKR runs itself (roadmap 23.16,
     #: ``NativeAlgoBroker``): the order goes out with ``algoStrategy``.
     native_algos: frozenset[str] = frozenset({"adaptive", "twap", "vwap"})
+    #: ``ProtectiveStopHolder``: a ``gtc`` stop order waits at IBKR.
+    stop_support = StopSupport("Interactive Brokers", holds=True)
 
     def __init__(
         self,

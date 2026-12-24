@@ -11,7 +11,7 @@ import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, page, tick } from '../../../testing/http';
-import { book } from '../../../testing/portfolio-fixtures';
+import { ETORO_STOP_NOTE, book } from '../../../testing/portfolio-fixtures';
 import { OPTIONS_OFF } from '../../../testing/fake-options-live';
 import {
   LiveSettings,
@@ -36,6 +36,12 @@ const RULES: LiveRulesView = {
     { name: 'capital_ramp', on: true, settings: { enabled: true } },
     { name: 'price_band', on: false, settings: { band_pct: null } },
     { name: 'account_rules', on: true, settings: { enabled: true } },
+    {
+      name: 'protective_stops',
+      on: false,
+      settings: { enabled: true },
+      blocked: ETORO_STOP_NOTE,
+    },
   ],
   account_rules_on: true,
   profile_set: false,
@@ -445,6 +451,10 @@ describe('LiveSettings', () => {
     const items = [...el.querySelectorAll('.rules li')].map((li) => li.textContent ?? '');
     expect(items.find((t) => t.includes('Allocation cap'))).toContain('On');
     expect(items.find((t) => t.includes('Price band'))).toContain('Off');
+    // REQ-EXEC-DOWN-10: turned on, but this broker cannot hold a stop.
+    const stops = items.find((t) => t.includes('Protective stops'));
+    expect(stops).toContain('Off');
+    expect(stops).toContain('eToro cannot hold a protective stop');
     expect(el.textContent).toContain('no profile is saved, so nothing opens');
   });
 

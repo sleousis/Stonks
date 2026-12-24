@@ -44,6 +44,7 @@ from stonks.production.live.stages import (
     trades_real_money,
 )
 from stonks.production.live.stamp import BookStamps
+from stonks.production.live.stop_support import stop_note
 from stonks.production.pnl import day_change, load_pnl, stale_as_of
 from stonks.store.bars import prices_relation
 
@@ -350,6 +351,11 @@ class PortfolioSummaryView(BookStamped):
     base_currency: str
     initial_cash: float | None
     broker_connection_id: str | None
+    stop_note: str | None = Field(
+        default=None,
+        description="Why no stop can wait at this portfolio's broker, in one sentence that names "
+        "it (eToro, Alpaca); null where one can, and for a paper portfolio.",
+    )
     trading: Trading
     #: Where the portfolio stands on the way to real money (``sim_paper``, ``gateway_readonly``,
     #: ``broker_paper``, ``live_small``, ``live_scale``).
@@ -479,6 +485,7 @@ class PortfolioService:
             figures = {p.id: self._figures(state, p.id) for p in books}
             following = _following(state, [p.id for p in books])
             modes = {m.portfolio_id: m for m in self._modes(state, books, stages)}
+            stop_notes = {p.id: stop_note(state, self._ctx.settings, p.id) for p in books}
         default_id = _default_book(books)
         return [
             PortfolioSummaryView(
@@ -489,6 +496,7 @@ class PortfolioService:
                 base_currency=p.base_currency,
                 initial_cash=p.initial_cash,
                 broker_connection_id=p.broker_connection_id,
+                stop_note=stop_notes[p.id],
                 trading=modes[p.id].trading,
                 live_stage=modes[p.id].live_stage,
                 mode=modes[p.id].mode,

@@ -189,6 +189,7 @@ class IbkrConnection(BrokerConnection):
             Capability.SHORT,
         }
     )
+    stop_support = IbkrBroker.stop_support
     #: The gateway paces itself (``session.py``). These buckets keep a burst
     #: of syncs from crowding the tick.
     rate_limit: ClassVar[RateLimit] = RateLimit(per_minute=600, per_connection_per_minute=120)

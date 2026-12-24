@@ -16,7 +16,7 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { trigger } from '../../../testing/alert-trigger-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
 import { setTickers, tickerChips } from '../../../testing/ticker-field';
-import { book } from '../../../testing/portfolio-fixtures';
+import { ETORO_STOP_NOTE, book } from '../../../testing/portfolio-fixtures';
 import { ManualTicketPage, SLOW_CHECK_MS, orderLines } from './manual-ticket.page';
 import { provideFakeCalendars } from '../../../testing/fake-calendars';
 import { provideFakeTax } from '../../../testing/fake-tax';
@@ -50,11 +50,14 @@ describe('ManualTicketPage', () => {
   const live = signal(false);
   const checkStamps = vi.fn();
 
-  function setup(isLive = false, kind: 'simulated' | 'broker' = 'simulated') {
+  function setup(
+    isLive = false,
+    kind: 'simulated' | 'broker' = 'simulated',
+    stop_note: string | null = null,
+  ) {
     live.set(isLive);
-    const current = signal(
-      book({ id: 'pf_1', name: 'Tess book', trading: isLive ? 'live' : 'paper', kind }),
-    );
+    const trading = isLive ? 'live' : 'paper';
+    const current = signal(book({ id: 'pf_1', name: 'Tess book', trading, kind, stop_note }));
     ensure = vi.fn(async () => true);
     TestBed.configureTestingModule({
       providers: [
@@ -818,6 +821,33 @@ describe('ManualTicketPage', () => {
     const lines = confirm.mock.calls[0][0].ticket!.lines;
     expect(lines.find((l) => l.label === 'Type')?.value).toBe('Stop at $30.00, limit $30.50');
     expect(lines.find((l) => l.label === 'Works')?.value).toBe('Until cancelled');
+  });
+
+  it('promises no stop where the broker cannot hold one (REQ-EXEC-DOWN-10)', async () => {
+    setup(true, 'broker', ETORO_STOP_NOTE);
+    const el = await render();
+    const types = el.querySelectorAll(
+      '[role="radiogroup"][aria-label="Order type"] [role="radio"]',
+    );
+    expect([...types].map((r) => r.textContent?.trim())).toEqual(['Market', 'Limit']);
+    const hint = el.querySelector('#mo-stop-hint')?.textContent;
+    expect(hint).toContain('eToro cannot hold a protective stop');
+    expect(hint).toContain('Nothing sells at it.');
+    expect(hint).not.toContain('Your broker gets a stop order');
+
+    fill(el);
+    type(el, '#mo-stop', '24');
+    button(el, 'Review order').click();
+    const answer = result({ live: true, stop_price: 24, stop_note: ETORO_STOP_NOTE });
+    (await nextRequest(http, '/api/orders/manual/preview', 'POST')).flush(answer);
+    (await nextRequest(http, '/api/orders/manual', 'POST')).flush(answer);
+    await settle();
+    const lines = confirm.mock.calls[0][0].ticket!.lines;
+    expect(lines.find((l) => l.label === 'Stop, plan only')?.value).toBe('$24.00');
+    expect(lines.find((l) => l.label === 'Stop')).toBeUndefined();
+    const said = el.querySelector('[data-testid="stop-not-held"]')?.textContent;
+    expect(said).toContain('Nothing sells at your stop.');
+    expect(el.textContent).not.toContain('The stop goes to your broker');
   });
 
   it('names the size in shares when a large order asks again (REQ-EXEC-MAN-14)', async () => {

@@ -46,6 +46,7 @@ def test_has_every_live_capability():
         "global_cancel",
         "account",
         "what_if",
+        "stops",
         "executions",
         "quotes",
         "open_orders",
