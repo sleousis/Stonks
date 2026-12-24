@@ -1,4 +1,4 @@
-"""Migration 135: answers kept for a repeated ``Idempotency-Key`` before
+"""Migration 137: answers kept for a repeated ``Idempotency-Key`` before
 one-time secrets were left out are cleared, and so are the plain hashes of
 their requests (REQ-API-WRITE-2)."""
 
@@ -16,7 +16,7 @@ def test_the_migration_clears_kept_answers_and_plain_fingerprints(tmp_path, monk
     path = tmp_path / "old.sqlite"
     real = state_module.migration_files
     monkeypatch.setattr(
-        state_module, "migration_files", lambda d: [f for f in real(d) if f[0] < 135]
+        state_module, "migration_files", lambda d: [f for f in real(d) if f[0] < 137]
     )
     fp = hashlib.sha256(b"x").hexdigest()
     now = datetime.now(UTC).isoformat(timespec="seconds")

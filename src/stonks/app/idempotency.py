@@ -63,7 +63,7 @@ def _seal(fp: str, salt: bytes) -> str:
 
 def _matches(stored: str, fp: str) -> bool:
     """Whether ``stored`` is the seal of ``fp``. A row from before migration
-    135 has no fingerprint any more: its key alone names the request."""
+    137 has no fingerprint any more: its key alone names the request."""
     if not stored:
         return True
     salt, _, _ = stored.partition(":")
@@ -71,7 +71,7 @@ def _matches(stored: str, fp: str) -> bool:
 
 
 #: Stands in for the content type of an answer that was not kept
-#: (migration 135 writes it too).
+#: (migration 137 writes it too).
 _SHOWN_ONCE = "shown-once"
 
 
