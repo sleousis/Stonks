@@ -79,6 +79,7 @@ export const MEASURE_LABELS: Readonly<Record<string, string>> = {
   entry_price: msg('Entry price'),
   exit_price: msg('Exit price'),
   price: msg('Price'),
+  benchmark_return: msg('Return of the benchmark'),
   return: msg('Return'),
   gain: msg('Change'),
 };
@@ -98,17 +99,21 @@ function measureWords(s: FigureSource): string | null {
   return s.field ? s.field.replace(/_/g, ' ') : null;
 }
 
-/** "AAPL.US, P/E, 14 Dec": what a figure is in the data. */
-function what(s: FigureSource, about: string | null): string {
-  const parts = [about, measureWords(s), s.day ? calendarDay(s.day) : null];
-  return parts.filter((p) => p).join(', ');
+/**
+ * "AAPL.US, P/E, 14 Dec" or "Technology, Share of the portfolio": what a
+ * figure is in the data. `lead` stands first, before its ticker or row.
+ */
+function what(s: FigureSource, lead?: string): string {
+  const day = s.day ? calendarDay(s.day) : null;
+  return [lead, s.ticker, s.row, measureWords(s), day].filter((p) => p).join(', ');
 }
 
 /** "Source: Prices, AAPL.US, Close, 14 Dec, as of 15 Dec, 22:00" (CHAT-GRND-1). */
 export function sourceWords(s: FigureSource, timeZone: string): string {
-  if (s.file) return COPY['C-GRND-22'](what(s, [s.file, s.ticker].filter(Boolean).join(', ')));
+  if (s.file) return COPY['C-GRND-22'](what(s, s.file));
   const at = s.asOf ? dayMonth(s.asOf, timeZone, wordsLocale(), true) : t('now');
-  return COPY['C-GRND-3'](s.tool, what(s, s.ticker ?? s.key), at);
+  // What the tool was asked about stands in when the row has no name of its own.
+  return COPY['C-GRND-3'](s.tool, what(s, s.ticker || s.row ? undefined : s.key), at);
 }
 
 /** What the data says about a figure the answer got wrong (CHAT-GRND-2). */
@@ -116,7 +121,7 @@ export function mismatchWords(f: Figure): string | null {
   const s = f.source;
   if (!f.mismatch || !s) return null;
   if (f.mismatch.on === 'row') return COPY['C-GRND-27'];
-  const held = what(s, s.ticker ?? null) || s.key;
+  const held = what(s) || s.key;
   if (f.mismatch.on === 'sign' && s.value !== undefined && s.unit !== 'count')
     return s.value < 0 ? COPY['C-GRND-24'](held) : COPY['C-GRND-25'](held);
   return COPY['C-GRND-23'](held);

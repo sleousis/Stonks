@@ -503,7 +503,7 @@ def _source(data: ToolData, fact: Fact) -> dict[str, Any]:
     measure, day and value it has there."""
     # "value" or "result" says nothing about what the figure is
     field = fact.field if fact.field not in BARE_KEYS else None
-    held: dict[str, Any] = {"ticker": fact.ticker, "field": field or None}
+    held: dict[str, Any] = {"ticker": fact.ticker, "row": fact.row, "field": field or None}
     label = measures.label_of(fact.measures)
     if label is not None:
         held["measure"] = {"id": label[0], "label": label[1]}

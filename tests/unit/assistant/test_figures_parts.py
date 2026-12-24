@@ -162,6 +162,21 @@ def test_named_rows_of_one_list_are_told_apart():
     assert walk.names["Main"] == set(held[1.5])
 
 
+@pytest.mark.parametrize(
+    ("result", "row"),
+    [
+        ({"id": "pf_1", "name": "Marks book", "cash": 1.5}, "Marks book"),
+        ({"sectors": [{"key": "Technology", "weight": 1.5}]}, "Technology"),
+        ({"rows": [{"strike": 250.0, "type": "call", "iv": 1.5}]}, "250 call"),
+        ({"rows": [{"strike": 250.0, "put": {"iv": 1.5}}]}, "250 put"),
+        ({"name": "Main", "positions": [{"ticker": "KO.US", "price": 1.5}]}, "Main"),
+        ({"ticker": "KO.US", "name": "Coca-Cola", "price": 1.5}, None),
+    ],
+)
+def test_the_row_of_a_figure_has_the_name_people_read(result: object, row: str | None):
+    assert [f.row for f in _facts(result) if f.size == 1.5] == [row]
+
+
 def test_a_company_name_loses_its_legal_ending():
     walk = walk_tools([ToolData("c1", "x", {}, [{"ticker": "KO.US", "name": "Coca-Cola Company"}])])
     assert set(walk.names) == {"KO.US", "KO", "Coca-Cola Company", "Coca-Cola"}

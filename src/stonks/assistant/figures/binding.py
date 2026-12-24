@@ -216,6 +216,8 @@ class FigureIndex:
                 return None
             # "gain" is how it moved: the word that names the measure says more
             return Mismatch("measure", min(said, key=lambda m: (m == "gain", m)))
+        if claim.own and "benchmark_return" in fact.measures:
+            return Mismatch("measure", "return")
         if claim.average and self._rows(fact).count > 1 and not _is_average(fact.field):
             return Mismatch("measure", "average")
         return None

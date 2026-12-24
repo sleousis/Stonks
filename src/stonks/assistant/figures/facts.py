@@ -77,6 +77,7 @@ ROW_KEYS: tuple[str, ...] = (
     "name",
     "label",
 )
+OPTION_TYPES = ("call", "put")
 #: ``AAPL.US``, ``SHEL.LSE``, ``GSPC.INDX``.
 TICKER = re.compile(r"[A-Z0-9][A-Z0-9-]{0,11}\.[A-Z]{2,6}")
 _NUMERIC = re.compile(r"\(?[-+−]?\s?[$€£]?\s?[\d.,\u00a0\u202f]+\s?%?\)?(?:\s?[A-Z]{3})?")
@@ -120,6 +121,8 @@ class Fact:
     measures: frozenset[str] = frozenset()
     unit: measures.Unit = "any"
     entities: frozenset[Entity] = frozenset()
+    #: What people call its row when that is no ticker: "Technology", "250 call".
+    row: str | None = None
     #: The day of its row, and whether that is a time within the day.
     day: date | None = None
     timed: bool = False
@@ -178,6 +181,7 @@ class _Place:
     ticker: str | None = None
     currency: str | None = None
     entities: frozenset[Entity] = frozenset()
+    row: str | None = None
     day: date | None = None
     timed: bool = False
     listed: int | None = None
@@ -243,7 +247,7 @@ def _walk_list(rows: list[Any], at: _Place, out: Walk, *, partial: bool) -> None
         out.facts.append(
             Fact(float(len(rows)), at.tool, at.as_of, at.mode, field=at.key, unit="count",
                  measures=measures.of_key(at.key) | {"rows"}, entities=at.entities,
-                 ticker=at.ticker, from_file=at.from_file)
+                 row=at.row, ticker=at.ticker, from_file=at.from_file)
         )  # fmt: skip
     out.lists += 1
     inside = _moved(at, listed=out.lists)
@@ -283,7 +287,9 @@ def _walk_row(row: dict[str, Any], at: _Place, out: Walk) -> None:
             # the points of a series are what the series is: "drawdown": [{"value": ...}]
             series = isinstance(value, list) and key not in ("values", "points", "data")
             hint = measures.of_key(key) if series else here.hint
-            inside = _moved(inside, hint=hint, path=f"{here.path}.{key}")
+            # an option chain holds both sides of a strike: {"strike": 250, "call": {...}}
+            side = f"{here.row} {key}" if here.row and key in OPTION_TYPES else here.row
+            inside = _moved(inside, hint=hint, path=f"{here.path}.{key}", row=side)
         _walk(value, inside, out, partial=cut_here)
 
 
@@ -307,6 +313,7 @@ def _row_place(row: Mapping[str, Any], at: _Place, out: Walk) -> _Place:
         mode=row_mode(row) or at.mode,
         ticker=ticker,
         entities=entities,
+        row=_row_name(row, own_ticker=ticker != at.ticker) or at.row,
         currency=row_currency(row) or at.currency,
         unit=unit if isinstance(unit, str) else at.unit,
         labelled=_labelled(row),
@@ -329,8 +336,7 @@ def _row_entities(
             return ticker, _about(at.entities, ticker)
     if at.listed is None:  # a lone object needs no name to be told apart
         return at.ticker, at.entities
-    names = [str(row[k]).strip() for k in ROW_KEYS if isinstance(row.get(k), str) and row[k]]
-    names = [n for n in names if len(n) >= 3 and not measures.of_name(n)]
+    names = _names_of(row)
     if not names:
         return at.ticker, at.entities
     entity: Entity = (at.path, names[0])
@@ -338,6 +344,23 @@ def _row_entities(
         out.names.setdefault(n, set()).add(entity)
     kept = {e for e in at.entities if e[0] != at.path}
     return at.ticker, frozenset({*kept, entity})
+
+
+def _names_of(row: Mapping[str, Any]) -> list[str]:
+    """The names of a row, its id first. A measure's name is none."""
+    names = [str(row[k]).strip() for k in ROW_KEYS if isinstance(row.get(k), str) and row[k]]
+    return [n for n in names if len(n) >= 3 and not measures.of_name(n)]
+
+
+def _row_name(row: Mapping[str, Any], *, own_ticker: bool) -> str | None:
+    """What people call a row. A row with a ticker of its own needs no name,
+    and an option is its strike."""
+    strike = row.get("strike")
+    if _is_number(strike):
+        kind = row.get("type")
+        return f"{strike:g} {kind}" if kind in OPTION_TYPES else f"{strike:g}"
+    names = [] if own_ticker else _names_of(row)
+    return names[-1] if names else None
 
 
 def _about(entities: frozenset[Entity], ticker: str) -> frozenset[Entity]:
@@ -385,6 +408,7 @@ def _fact(value: float, at: _Place, *, whole: bool, percent: bool = False) -> Fa
         held,
         unit,
         at.entities,
+        at.row,
         at.day,
         at.timed,
         from_file=at.from_file,

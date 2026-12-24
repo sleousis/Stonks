@@ -1294,10 +1294,11 @@ MORE_WRONG_ANSWERS: tuple[FigureAnswer, ...] = (
         (FUND,),
         {"416,2 δισ.": "measure"},
     ),
+    FigureAnswer("wrong_bench", "Your portfolio returned 11.8%.", (BENCH,), {"11.8%": "measure"}),
 )
 
 #: Planted errors the check still takes as true. The source beside the figure
-#: shows what it is: another strike, the benchmark, another sector.
+#: shows what it is: another strike, another sector.
 KNOWN_GAPS: tuple[FigureAnswer, ...] = (
     FigureAnswer(
         "wrong_option",
@@ -1305,7 +1306,6 @@ KNOWN_GAPS: tuple[FigureAnswer, ...] = (
         (OPT,),
         {"26.1%": "ticker"},
     ),
-    FigureAnswer("wrong_bench", "Your portfolio returned 11.8%.", (BENCH,), {"11.8%": "measure"}),
     FigureAnswer(
         "wrong_el_alloc",
         "Η τεχνολογία είναι το 22,6% του χαρτοφυλακίου.",

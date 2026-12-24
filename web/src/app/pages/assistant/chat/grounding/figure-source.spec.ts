@@ -70,6 +70,19 @@ describe('where a figure comes from', () => {
     );
   });
 
+  it('CHAT-GRND-1: a row with no ticker is named by its own name', () => {
+    const cash: FigureSource = {
+      toolCallId: 't1',
+      tool: 'Portfolios',
+      key: 'list_portfolios',
+      asOf: null,
+      row: 'Main',
+      measure: { id: 'cash', label: 'Cash' },
+    };
+    expect(sourceWords(cash, ZONE)).toBe('Source: Portfolios, Main, Cash, as of now');
+    expect(sourceWords({ ...pe, row: '250 call' }, ZONE)).toContain('AAPL.US, 250 call, P/E');
+  });
+
   it('CHAT-GRND-1: a source without the newer fields reads as it did', () => {
     const old: FigureSource = { toolCallId: 't1', tool: 'Prices', key: 'AAPL.US', asOf: null };
     expect(sourceWords(old, ZONE)).toBe('Source: Prices, AAPL.US, as of now');

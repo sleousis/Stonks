@@ -37,6 +37,8 @@ class Claim:
     extreme: bool = False
     #: It says the figure is an average.
     average: bool = False
+    #: It is said of the person's own portfolio or strategy.
+    own: bool = False
     #: The thousands or millions a figure shares with the next one: "391.0 and
     #: 93.7 billion".
     scale: float = 1.0

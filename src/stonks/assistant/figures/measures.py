@@ -226,6 +226,10 @@ MEASURES: tuple[Measure, ...] = (
             r"|τιμ(?:η|ησ|εσ|ων)\b|διαπραγματευετ\w+",
             r"(?:reference |last |fill |arrival |decision |benchmark |market )?price|px|last|mark|quote|vwap", vague=True),
     # ---- gains
+    Measure("benchmark_return", "Return of the benchmark", "percent",
+            r"(?:benchmark|index|market)(?:'s)? returns?|αποδοσ\w+ του δεικτη",
+            r"(?:benchmark|bench|index|market)(?: total)? (?:returns?|cagr|performance)",
+            parent="return", signed=True),
     Measure("return", "Return", "percent", r"returns?\b|returned\b|performance|[ym]td\b|(?:year|month) to date|αποδοσ\w+|επιδοσ\w+",
             r"(?:\w+ )?(?:returns?|twr|mwr|performance)(?: pct| percent)?(?: \d+[dmwy]| ytd| mtd)?|mtd|ytd",
             parent="gain", signed=True, also=("pnl", "unrealised_pnl", "realised_pnl"), vague=True),

@@ -396,6 +396,8 @@ export interface FigureSource {
   /** The attached file's name. */
   file?: string;
   ticker?: string;
+  /** What its row is called when that is no ticker: "Technology", "250 call". */
+  row?: string;
   /** The name of the value in the result, as the tool wrote it. */
   field?: string;
   measure?: { id: string; label: string };

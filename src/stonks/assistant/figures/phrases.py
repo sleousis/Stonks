@@ -63,6 +63,14 @@ _AVERAGE = re.compile(r"\b(?:average|mean|median|typical|μεσο[συ]?|μεσ�
 _NOT_AN_AVERAGE = re.compile(
     r"moving average|average (?:cost|price|entry|volume|win|loss)|κινητ\w+ μεσ\w+"
 )
+#: The person's own book or strategy, and what it is held against.
+_OWN = re.compile(
+    r"\b(?:your (?:portfolio|book|account)|(?:the|this) (?:portfolio|strategy|backtest)|you (?:are|made)"
+    r"|(?:το|τησ|του) (?:χαρτοφυλακι\w+|στρατηγικησ?)|η στρατηγικη)\b"
+)
+_BENCHMARK = re.compile(
+    r"\b(?:benchmark|index|market|s&p|nasdaq|buy[- ]and[- ]hold|δεικτ\w+|αγορα\w?)\b"
+)
 #: "35.1 vs 28.4": the second figure is of something else.
 CONTRAST = re.compile(r"\W*(?:vs|versus|against|compared (?:with|to)|than|εναντι|αντι)\b")
 #: A comma or a dash between two parts of a sentence.
@@ -136,6 +144,12 @@ def says_average(text: str) -> bool:
     return _AVERAGE.search(_NOT_AN_AVERAGE.sub(_blank, text)) is not None
 
 
+def says_own(before: str, after: str) -> bool:
+    """Whether a figure is said of the person's own portfolio or strategy,
+    with no word of a benchmark near it."""
+    return _OWN.search(before) is not None and _BENCHMARK.search(before + after) is None
+
+
 def unit_of_figure(text: str, m: NumberMention) -> SaidUnit:
     """The unit a figure is written with, from its own signs and the
     currency right before or after it."""
@@ -169,6 +183,7 @@ __all__ = [
     "says_extreme",
     "says_latest",
     "says_loss",
+    "says_own",
     "says_some_time",
     "unit_of_figure",
     "unit_of_label",

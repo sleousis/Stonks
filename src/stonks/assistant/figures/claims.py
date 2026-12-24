@@ -272,6 +272,7 @@ class _Reader:
             extreme=phrases.says_extreme(p.said(f.sentence))
             or any(s.extreme for s in self._scopes),
             average=phrases.says_average(p.said(f.before)),
+            own=not subjects and phrases.says_own(p.said(f.before), p.said(f.after)),
             latest=phrases.says_latest(around),
         )
 
