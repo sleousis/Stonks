@@ -4,6 +4,8 @@ import { provideRouter } from '@angular/router';
 
 import type { PortfolioView, PositionView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
+import { activeLanguage } from '../../core/i18n/language';
+import { loadGreek } from '../../core/i18n/translate';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
 import { HoldingsSection } from './holdings-section';
@@ -114,6 +116,18 @@ describe('HoldingsSection', () => {
   it('rounds paper shares to two decimals (NB-14)', async () => {
     const el = await render(portfolio([position({ quantity: 139.9214, market_value: 139.92 })]));
     expect(el.querySelector('.qty')?.textContent).toBe('139.92 shares');
+  });
+
+  it('counts the shares in Greek in a Greek console', async () => {
+    const before = activeLanguage();
+    await loadGreek();
+    activeLanguage.set('el');
+    try {
+      const el = await render(portfolio([position({ quantity: 12, market_value: 120 })]));
+      expect(el.querySelector('.qty')?.textContent).toBe('12 μετοχές');
+    } finally {
+      activeLanguage.set(before);
+    }
   });
 
   it('shows each holding in its own currency', async () => {

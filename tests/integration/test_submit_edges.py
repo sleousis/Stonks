@@ -156,7 +156,7 @@ def test_a_submit_with_no_answer_is_unknown_and_never_sent_twice(world):
 
 
 class LosesOneAnswer(_Quoting):
-    """The first send reaches the broker but its answer never comes back."""
+    """The first UP.US send reaches the broker but its answer never comes back."""
 
     def __init__(self, inner, lost: list[str]) -> None:
         super().__init__(inner, {})
@@ -164,7 +164,7 @@ class LosesOneAnswer(_Quoting):
 
     def place_order(self, order):
         out = super().place_order(order)
-        if not self.lost:
+        if not self.lost and order.ticker == "UP.US":
             self.lost.append(order.client_id)
             raise TimeoutError("read timeout")
         return out
@@ -188,11 +188,13 @@ def _another_ticket(world, first, client_id: str, ticker: str):
 def test_another_order_for_the_share_waits_while_the_first_has_no_answer(world):
     """REQ-LEAD-BRK-4: a share waits like an option's underlying does. The
     other instruments of the same run still go out."""
-    first = ticket(world)
-    second = _another_ticket(world, first, f"{first.client_id}-2", "UP.US")
-    other = _another_ticket(world, first, f"{first.client_id}-3", "FLAT.US")
+    one = ticket(world)
+    two = _another_ticket(world, one, f"{one.client_id}-2", "UP.US")
+    other = _another_ticket(world, one, f"{one.client_id}-3", "FLAT.US")
     lost: list[str] = []
     [pf] = submit(world, lambda t: LosesOneAnswer(t, lost)).portfolios
+    # two tickets of one share go out in id order, which is random
+    first, second = (one, two) if lost == [one.client_id] else (two, one)
     assert lost == [first.client_id]
     assert current_state(world.state, first.client_id) == "unknown"
     assert current_state(world.state, second.client_id) is None  # never written, never sent
