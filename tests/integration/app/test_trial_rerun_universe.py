@@ -64,6 +64,28 @@ def test_a_name_that_joins_later_moves_no_past_day(settings, seeded):
     assert after.points[-1][1] > 1.0  # it trades once it is one
 
 
+def test_a_change_of_what_a_test_trades_is_never_named_as_revised_data(settings, seeded):
+    settings.production.universe = ["FLAT.US"]
+    with SqliteState(settings.state.path) as state:
+        StrategyRegistry(
+            state=state,
+            artifacts_dir=settings.registry.artifacts_dir,
+            clock=FixedClock(datetime(2026, 3, 2, 9, tzinfo=UTC)).now,
+        ).register(BuyAndHold({"ticker": "UP.US", "allocation": 1.0}), [], strategy_id="up")
+        assert _rerun(settings, state, date(2026, 3, 13)).ran == 1
+
+        settings.production.universe = ["FLAT.US", "UP.US"]
+        assert _rerun(settings, state, date(2026, 3, 20)).moved == {}
+        grown = latest_rerun(state, "up")
+        assert grown is not None and grown.points[-1][1] > 1.0
+
+        settings.production.slippage_bps = 50.0  # and the costs of a test
+        dearer = _rerun(settings, state, date(2026, 3, 27))
+        after = latest_rerun(state, "up")
+    assert (dearer.ran, dearer.moved) == (1, {})
+    assert after is not None and after.moves == ()
+
+
 class Lister(BuyAndHold):
     """Asks for the names it may rank, as a strategy without a list does."""
 

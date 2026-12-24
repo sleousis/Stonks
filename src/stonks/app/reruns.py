@@ -15,6 +15,8 @@ a look at the data.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import threading
 from collections.abc import Callable
 from concurrent.futures import Future
@@ -72,6 +74,23 @@ class TrialRerunsView(BaseModel):
 
 def _registry(settings: Any, state: SqliteState) -> StrategyRegistry:
     return StrategyRegistry(state=state, artifacts_dir=Path(settings.registry.artifacts_dir))
+
+
+def _setup_id(settings: Any) -> str:
+    """What a rerun trades and pays besides the strategy itself: the
+    configured universe, the costs and the construction of a test. A change
+    of one starts a new comparison, so it is never named as revised data."""
+    production = settings.production
+    parts = [
+        production.universe,
+        production.slippage_bps,
+        production.fee_per_trade,
+        production.initial_cash,
+        settings.backtest.model_dump(mode="json"),
+    ]
+    return hashlib.sha256(
+        json.dumps(parts, sort_keys=True, default=str).encode("utf-8")
+    ).hexdigest()
 
 
 def _has_universe(settings: Any, lake: Any, day: date) -> bool:
@@ -173,7 +192,7 @@ def rerun_on_trial(
             _test_runner(settings, lake, universe=settings.production.universe),
             through=through,
             initial_cash=settings.production.initial_cash,
-            code=source_hash(),
+            code=f"{source_hash()}:{_setup_id(settings)}",
             model_version=model_version,
             clock=FixedClock(now),
         )
