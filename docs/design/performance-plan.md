@@ -1,6 +1,6 @@
 # A faster, leaner Stonks
 
-Status: plan, not built. Written 2026-12-18 from seven review lanes (storage, research compute, ingest, server, console, production, platform) and one skeptic pass over them. Code was read at origin/main 977912b15.
+Status: rows 1 to 10, 15 and 25 are built, and each of them names its pull request. The other rows are still a plan. Written 2026-12-18 from seven review lanes (storage, research compute, ingest, server, console, production, platform) and one skeptic pass over them. Code was read at origin/main 977912b15.
 
 How the numbers were taken. "Measured" means a lane ran it during this review, on Python 3.13.14, DuckDB 2.0.1 and pandas 3.1.2 on the owner's Windows PC, with seeded synthetic lakes from `tools/benchmark.py` or the test fixtures, and the method is named next to it. Real timings come from reading `data/eodhd/app.log`, `app.log.1` and `backfill.log`. No lane opened the live lake. "Estimate" means a projection from measured unit costs, or a figure nobody ran. Free RAM stayed between 2.4 and 7 GB during the review, below the 8 GB rule for heavy work, so no lane ran a full promotion lab, the 500-ticker tick or the parallel test suite. Those totals are projections.
 
