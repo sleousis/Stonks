@@ -11,7 +11,7 @@ import asyncio
 import contextlib
 import sys
 import time
-from collections.abc import Callable, Coroutine, Iterable
+from collections.abc import Coroutine, Iterable
 from typing import Any
 
 from prompt_toolkit import PromptSession, print_formatted_text
@@ -181,7 +181,7 @@ class ChatPrompt:
         self._waiting: list[Line] = []
         self._writer: asyncio.Task[None] | None = None
         self._typed: asyncio.Queue[str] = asyncio.Queue()
-        self._tasks: set[asyncio.Task[None]] = set()
+        self._tasks: set[asyncio.Task[object]] = set()
         self._pressed = -_TWICE
         self._session: PromptSession[str] | None = None
         self._chat: Chat | None = None
@@ -259,12 +259,12 @@ class ChatPrompt:
                 task.cancel()
             await asyncio.gather(*self._tasks, return_exceptions=True)
 
-    def _go(self, work: Coroutine[Any, Any, None]) -> None:
+    def _go(self, work: Coroutine[Any, Any, object]) -> None:
         task = asyncio.ensure_future(work)
         self._tasks.add(task)
         task.add_done_callback(self._over)
 
-    def _over(self, task: asyncio.Task[None]) -> None:
+    def _over(self, task: asyncio.Task[object]) -> None:
         """An error nobody expected ends the chat. A prompt that no longer
         does anything would be worse."""
         self._tasks.discard(task)
@@ -317,7 +317,7 @@ class ChatPrompt:
         def interrupt(event: KeyPressEvent) -> None:
             chat, buffer, now = self._chat, event.current_buffer, time.monotonic()
             if chat is not None and chat.running:
-                self._go(_ignore(chat.stop))
+                self._go(chat.stop())
             elif buffer.text:
                 buffer.reset()
             elif now - self._pressed < _TWICE:
@@ -334,7 +334,3 @@ class ChatPrompt:
 
     def _text(self) -> str:
         return self._session.default_buffer.text if self._session is not None else ""
-
-
-async def _ignore(work: Callable[[], Coroutine[Any, Any, bool]]) -> None:
-    await work()

@@ -119,8 +119,8 @@ class PageSink:
 
 
 class PipeSink:
-    """stdout is a pipe or a file: the answer as Markdown there, and the
-    rest beside it."""
+    """stdout is a pipe or a file: the answer and the tables it shows as
+    Markdown there, and the rest beside it."""
 
     def __init__(self, out: TextIO, side: Pane, base: str) -> None:
         self._out = out
@@ -149,7 +149,7 @@ class PipeSink:
                 self._part(text)
             case SaidEnd():
                 self._end_part()
-            case Found():
+            case Found() if item.markdown.strip():
                 self._end_part()
                 self._part("\n\n".join(filter(None, [item.stamp, item.markdown.strip()])))
                 self._end_part()

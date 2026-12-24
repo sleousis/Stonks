@@ -9,6 +9,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+import httpx2
 import pytest
 
 from stonks.terminal.api import ApiError
@@ -328,6 +329,47 @@ def test_a_chat_deleted_elsewhere_or_away_for_long_goes_on() -> None:
         d.app.emit(chat, custom("reset", {"reason": "deleted"}))
         await d.until("This chat was deleted.")
         assert d.chat.id is None
+
+
+def test_a_card_answered_in_the_console_is_gone_here() -> None:
+    @desk(Turn([*said("Which?"), QUESTION]))
+    async def d(d: Desk) -> None:
+        await d.chat.enter("Buy SAP?")
+        await d.until("Which listing do you mean?")
+        chat = d.app.chats["cnv_1"]
+        chat.hold = None
+        d.app.emit(chat, custom("queue", {"items": [], "hold": None}))
+        await asyncio.sleep(0.05)
+        await d.chat.enter("1")
+        await d.until("Fine.")
+
+    assert d.app.sent("POST", "/messages")[-1]["text"] == "1"
+
+
+def test_a_lost_connection_is_said_until_it_is_back() -> None:
+    @desk(Turn([*said("One"), finished()]))
+    async def d(d: Desk) -> None:
+        path = "GET /api/assistant/conversations/cnv_1/events"
+        d.app.refuse[path] = httpx2.ConnectError("gone")
+        await d.chat.enter("Go")
+        await d.until(lambda: "Connection lost" in plain(d.chat.rows()[-1]))
+        del d.app.refuse[path]
+        await d.until("One")
+        assert d.chat.rows() == [[]]
+
+
+def test_a_refused_stream_opens_the_chat_again_with_the_next_message() -> None:
+    @desk()
+    async def d(d: Desk) -> None:
+        path = "GET /api/assistant/conversations/cnv_1/events"
+        d.app.refuse[path] = (403, {"detail": "Not now."})
+        await d.chat.enter("one")
+        await d.until("Not now.")
+        await d.until(lambda: not d.chat.running)
+        d.app.refuse.clear()
+        await d.chat.enter("two")
+        await d.until("> two")
+        await d.until(lambda: d.text.count("Fine.") == 2)
 
 
 def test_an_assistant_that_is_off_ends_the_command() -> None:

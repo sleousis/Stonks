@@ -119,7 +119,8 @@ class Chat:
         """The live lines: the row that grows, then apart from it what runs
         and what waits."""
         width = self._screen.width()
-        below = [self._progress.line(width), cards.queue_line(self._queue, width)]
+        gone: Line = [("bad", "Connection lost, trying again")] if self._lost else []
+        below = [gone or self._progress.line(width), cards.queue_line(self._queue, width)]
         return [*self._page.live(), [], *(line for line in below if line)]
 
     def about(self) -> str:
@@ -257,8 +258,12 @@ class Chat:
                         else:
                             await self._take(item)
                     self._screen.refresh()
-        except ApiError as error:
+        except ApiError as error:  # refused for good, the next message opens the chat again
+            self._page.end_text()
             self._page.say(str(error), bad=True)
+            self._following, self._reader = None, TurnReader()
+            self._progress.set(None)
+            self._screen.refresh()
         if not reset:
             return
         self._following = None
@@ -280,6 +285,8 @@ class Chat:
                 self.title = title
             case Queue():
                 self._queue = item
+                if item.hold not in ("card", "question"):
+                    self._card = None  # answered in the console, or it expired
                 if item.hold == "stopped" and self._stopping:
                     self._stopping = False
                     await self._take_back()
@@ -358,6 +365,8 @@ class Chat:
             self._picked = {}
             self.id = str(chat["id"])
             self._follow(0)
+        elif self._following is None:
+            await self._open(self.id or "")
         try:
             await self._api.send(self.id or "", words, message)
         except ApiError:

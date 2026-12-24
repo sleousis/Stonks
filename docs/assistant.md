@@ -81,7 +81,7 @@ uv run stonks ask "How is my portfolio?" # one question, one answer
 
 **`stonks ask`** answers one question and ends, so it fits a script.
 
-- In a pipe or a file, stdout holds the answer alone, as Markdown. The steps go to stderr. `--json` prints one JSON object with the answer, the steps, the checked numbers and what waits for you.
+- In a pipe or a file, stdout holds the answer and the tables it shows, as Markdown, and nothing else. The steps go to stderr. `--json` prints one JSON object with the answer, the steps, the checked numbers and what waits for you.
 - Without a question it reads one from the pipe. A `-` adds the pipe to your words: `cat notes.txt | uv run stonks ask "What does this say about risk?" -`.
 - `--read-only` offers the assistant nothing that changes anything.
 - It ends with 0 when it answered, 1 when it did not, 2 for a wrong call and 4 when the answer waits for you ([exit codes](operations.md#exit-codes)).

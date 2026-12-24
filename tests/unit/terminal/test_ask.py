@@ -83,6 +83,14 @@ def test_a_pipe_gets_the_answer_and_nothing_else() -> None:
     assert "- Positions: Main book" in err
 
 
+def test_a_table_the_answer_shows_is_part_of_it() -> None:
+    table = {"kind": "positions", "mode": "PAPER", "fallbackMarkdown": "| A |\n|---|\n| 1 |"}
+    app = FakeApp(Turn([custom("widget", table), *said("See above."), finished()]))
+    pipes = Pipes(app)
+    assert run(pipes.go) == ExitCode.OK
+    assert pipes.out.getvalue() == "PAPER\n\n| A |\n|---|\n| 1 |\n\nSee above.\n"
+
+
 def test_no_control_code_reaches_a_pipe() -> None:
     code, out, err = ask(Turn([step("News\x1b]0;x\x07"), *said("a\x1b", "[31mred"), finished()]))
     assert (code, out) == (ExitCode.OK, "ared\n")
