@@ -139,6 +139,7 @@ class Ranker:
         loaders: Mapping[str, Callable[[], Strategy]] | None = None,
         costs: CostModelSettings | None = None,
         check: Callable[[], None] | None = None,
+        session: PitSession | None = None,
     ) -> None:
         """``universe_id``: the stored universe the tick trades; names that
         are not members on the tick date are not scored. ``workers`` > 1 scores the strategies that opt in with
@@ -152,7 +153,11 @@ class Ranker:
         :mod:`stonks.strategies.costs`). ``check`` runs before every
         strategy and estimate and raises to stop the whole ranking (the
         tick's time limit): a failed estimate only drops its ticker, a
-        stopped ranking must never read as "no opinion"."""
+        stopped ranking must never read as "no opinion". ``session`` is the
+        tick's point-in-time session: rankers that share it share one bar
+        cache, so a ticker is read once per tick (performance plan row 1).
+        ``None`` opens one per :meth:`rank`."""
+        self._session = session
         self._check = check or _no_check
         self._loaders = None if loaders is None else dict(loaders)
         self._costs = costs
@@ -175,7 +180,8 @@ class Ranker:
         return self.signals
 
     def rank(self, as_of: date) -> list[RankedPick]:
-        view = PitSession(self._lake).at(as_of, decision_interval=Interval.DAY_1)
+        session = self._session if self._session is not None else PitSession(self._lake)
+        view = session.at(as_of, decision_interval=Interval.DAY_1)
         universe = self._members(view, as_of)
         sources: list[tuple[str, Callable[[], Strategy], str]]
         if self._loaders is not None:
