@@ -233,6 +233,27 @@ def test_ingest_prices_for_the_lookback_window(settings, monkeypatch):
         assert len(lake.sql("SELECT * FROM prices")) == 2
 
 
+def test_the_daily_ingest_covers_a_ticker_held_outside_the_universe(settings, monkeypatch):
+    """Review 179: a stock bought by hand is refreshed like the universe."""
+    source = FakeSource()
+    monkeypatch.setattr(jobs_mod, "build_source", lambda sid, cfg: source)
+    with SqliteState(settings.state.path) as state:
+        state.execute(
+            "INSERT INTO tick_runs (id, started_at, status)"
+            " VALUES ('t1', '2026-09-24T21:00:00', 'ok')"
+        )
+        state.execute(
+            "INSERT INTO portfolio_snapshots (tick_id, taken_at, cash, positions_json, total_value,"
+            " as_of, portfolio_id) VALUES ('t1', '2026-09-24T21:00:00+00:00', 0, ?, 0,"
+            " '2026-09-24', 'pf_default')",
+            ['{"HAND.US": 3}'],
+        )
+    ctx, _ = _ctx(settings, "ingest_prices", date(2026, 9, 25))
+    out = get_action("ingest_prices")(ctx)
+    assert out.status == "succeeded", out.detail
+    assert [c[0] for c in source.calls] == ["AAPL.US", "MSFT.US", "HAND.US"]
+
+
 def test_ingest_skips_closed_days(settings, monkeypatch):
     source = FakeSource()
     monkeypatch.setattr(jobs_mod, "build_source", lambda sid, cfg: source)

@@ -96,7 +96,8 @@ uv run python -m stonks.store.bars_migrate --rebuild-index   # stop stonks serve
 | 031 | `bar_series_writes`, `lake_restores`, `instrument_ids`, `instrument_id_changes` |
 | 032 | `universe_refresh_failures` |
 | 033 | `filed_fact_versions` (statement figures as filed, REQ-LEAD-HIST-8) |
-| 035 | `fx_rates_versions` (P12) |
+| 035 | `corporate_action_failures` (tickers whose last splits and dividends fetch failed) |
+| 036 | `fx_rates_versions` (P12) |
 
 ### Statement versions
 
@@ -132,7 +133,7 @@ Vendors revise macro prints and fund lists in place too. Migration `025` gives `
 
 ### FX rate versions
 
-Migration `035` gives `fx_rates` a `fx_rates_versions` twin with `known_at`. `upsert_fx_rates(df, known_at=...)` adds a version when a rate changes.
+Migration `036` gives `fx_rates` a `fx_rates_versions` twin with `known_at`. `upsert_fx_rates(df, known_at=...)` adds a version when a rate changes.
 
 - `get_fx_rates(...)` reads the settled rate of each day: the last version seen within 7 days of the day, or else the first one seen. A later revision never moves a past figure.
 - `get_fx_rates(..., known_at=...)` reads the rates exactly as stored then. Tax files use it.

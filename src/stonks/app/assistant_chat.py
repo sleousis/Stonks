@@ -105,6 +105,7 @@ from stonks.assistant.chat_store import (
     ConversationNotFound,
     ConversationRow,
     MessageRow,
+    QueueRow,
     TurnBusy,
     now_iso,
     path_to,
@@ -128,8 +129,10 @@ from stonks.assistant.settings import AssistantConfig, loaded_placement, slow_mo
 from stonks.assistant.tools import ToolBridge
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.logging import get_logger
 from stonks.production.order_drafts import withdraw_for_conversation
+from stonks.quotas.service import quotas_for
 
 _log = get_logger("stonks.app.assistant_chat")
 
@@ -154,6 +157,12 @@ def catalog_version() -> str:
         return "unknown"
 
 
+#: The daily allowance (``[accounts.quotas]``) everything a person asks the
+#: assistant counts against.
+MESSAGE_QUOTA = "assistant_messages_per_day"
+#: Follow-ups that ask for a new answer count like a message. An answered card
+#: and a turn that goes on after an update belong to a message counted before.
+COUNTED_KINDS = frozenset({"regenerate", "retry", "refresh", "continue", "keep_going"})
 #: Longest wait for a side answer (/btw), the model slot included.
 BTW_SECONDS = 60.0
 #: The newest sent prompts the history endpoint pages through.
@@ -587,7 +596,7 @@ class AssistantChatService(
         with self._ctx.state() as state:
             gate = guard.gate_for(state, principal.user_id, cfg.envelope)
             try:
-                halts = chat_halts(state, principal.user_id, datetime.now(UTC).date())
+                halts = chat_halts(state, principal.user_id, today(SYSTEM_CLOCK))
             except Exception as exc:  # the status still answers; the gate already fails closed
                 _log.warning("assistant_chat.halts_failed", error=type(exc).__name__)
                 halts = []
@@ -1384,6 +1393,7 @@ class AssistantChatService(
         self._running_runtime()
         if self.store.running_turn(principal.user_id) is not None:
             return BtwView(waiting=True)
+        self._charge_message(principal.user_id)
         from stonks.assistant.chat_loop import btw_messages
         from stonks.assistant.model import ModelTurn
 
@@ -1476,6 +1486,19 @@ class AssistantChatService(
 
     # ---- sending ----------------------------------------------------------------------
 
+    def _charge_message(self, owner_id: str) -> None:
+        """Count one message against the person's daily allowance, or raise
+        the 429 ``quota_exceeded``. Called once a request is known to be good,
+        so a refused one costs nothing."""
+        quotas_for(self._ctx).charge(owner_id, MESSAGE_QUOTA)
+
+    def _refund_messages(self, items: Sequence[QueueRow]) -> None:
+        """A queued message taken back before it started was never answered."""
+        quotas = quotas_for(self._ctx)
+        for item in items:
+            day = datetime.fromisoformat(item.created_at).astimezone(UTC).date()
+            quotas.refund(item.owner_id, MESSAGE_QUOTA, day.isoformat())
+
     def send(self, principal: Principal, conversation_id: str, body: MessageSend) -> SendResult:
         conv = self._owned(principal, conversation_id)
         self._configured()
@@ -1534,6 +1557,7 @@ class AssistantChatService(
                     code="queue_full",
                     status=409,
                 )
+            self._charge_message(owner)
             item = self.store.enqueue(
                 conv.id,
                 owner,
@@ -1547,6 +1571,7 @@ class AssistantChatService(
             self.runtime.emit_queue(conv.id)
             return SendResult(message=None, queue_item=self._queue_item(conv.id, item.id))
         kind = "edit" if body.edit_of is not None else "message"
+        self._charge_message(owner)
         message, turn_id = self._start_user_turn(
             principal,
             conv,
@@ -1581,6 +1606,7 @@ class AssistantChatService(
                 code="queue_full",
                 status=409,
             )
+        self._charge_message(owner)
         item = self.store.enqueue(
             conv.id, owner, body.client_message_id, body.text, body.attachment_ids, refs, None
         )
@@ -1715,9 +1741,13 @@ class AssistantChatService(
         **extra: Any,
     ) -> TurnAccepted:
         """Start a follow-up run (retry, continue, resume, ...). ``model`` in
-        ``extra`` runs this one turn on another model (CHAT-MSG-9)."""
+        ``extra`` runs this one turn on another model (CHAT-MSG-9). A new
+        answer (:data:`COUNTED_KINDS`) counts as a message."""
         self._configured()
         self._running_runtime()
+        quotas = quotas_for(self._ctx)
+        if kind in COUNTED_KINDS:
+            quotas.check(principal.user_id, MESSAGE_QUOTA)
         try:
             turn_id = self.store.start_turn(
                 conv.id,
@@ -1737,6 +1767,8 @@ class AssistantChatService(
                 code="busy",
                 status=409,
             ) from None
+        if kind in COUNTED_KINDS:
+            quotas.record(principal.user_id, MESSAGE_QUOTA)
         if extra.get("model"):
             self._turn_models[conv.id] = (turn_id, extra["model"])
         else:
@@ -2460,6 +2492,8 @@ class AssistantChatService(
         turn = self._owned_turn(principal, turn_id)
         if turn.status == "running":
             raise ChatError("That answer is still running.", code="busy", status=409)
+        # Checked first: over the allowance, a paused turn stays paused.
+        quotas_for(self._ctx).check(principal.user_id, MESSAGE_QUOTA)
         # A person who asks again takes the paused turn's place.
         self.store.settle_paused(turn.id, status="paused", outcome="continued")
         conv = self._owned(principal, turn.conversation_id)
@@ -2679,9 +2713,10 @@ class AssistantChatService(
 
     def remove_queue_item(self, principal: Principal, conversation_id: str, item_id: str) -> None:
         conv = self._owned(principal, conversation_id)
-        self._owned_item(conv, item_id)
+        item = self._owned_item(conv, item_id)
         if not self.store.set_queue_state(item_id, "removed", only_from="queued"):
             raise ChatError("That message already started.", code="queue_item_started", status=409)
+        self._refund_messages([item])
         self._principals[principal.user_id] = principal
         self.runtime.emit_queue(conv.id)
         self._dispatch(principal.user_id)
@@ -2689,7 +2724,9 @@ class AssistantChatService(
     def return_queue(self, principal: Principal, conversation_id: str) -> list[QueueItemView]:
         conv = self._owned(principal, conversation_id)
         snapshot = self.runtime.queue_snapshot(conv.id)
-        taken = {i.id for i in self.store.take_queue(conv.id)}
+        rows = self.store.take_queue(conv.id)
+        taken = {i.id for i in rows}
+        self._refund_messages(rows)
         self.store.set_hold(conv.id, None)
         self.runtime.emit_queue(conv.id)
         return [

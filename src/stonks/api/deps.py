@@ -17,7 +17,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from stonks.accounts import Scope
+from stonks.accounts import Role, Scope
 from stonks.accounts.credential import bind_credential
 from stonks.api.cookies import session_cookie
 from stonks.api.request_id import adopt_client_request_id
@@ -148,6 +148,52 @@ PASSWORD_DUE_ALLOWED: frozenset[tuple[str, str]] = frozenset(
     }
 )
 
+#: Everything a deputy may call (REQ-OPS-ABS-2): read the status, stop
+#: trading, and keep their own sign-in. Any other route answers 403, a new
+#: one too: adding a route here is a decision, and a test walks every route.
+DEPUTY_ROUTES: frozenset[tuple[str, str]] = frozenset(
+    {
+        # Status.
+        ("GET", "/api/health"),
+        ("GET", "/api/health/live"),
+        ("GET", "/api/health/ready"),
+        ("GET", "/api/health/report"),
+        ("GET", "/api/status/outages"),
+        ("GET", "/api/status/page"),
+        ("GET", "/api/halts"),
+        ("GET", "/api/halts/{halt_id}"),
+        # Stop trading. It also cancels the orders working at the broker, and
+        # pressing it again sends the cancels again.
+        ("POST", "/api/halts/kill"),
+        # Their own account and second factor.
+        ("GET", "/api/auth/check"),
+        ("GET", "/api/auth/me"),
+        ("PATCH", "/api/auth/me"),
+        ("PUT", "/api/auth/me/language"),
+        ("GET", "/api/auth/signup"),
+        ("GET", "/api/auth/legal/{kind}"),
+        ("GET", "/api/auth/consents"),
+        ("POST", "/api/auth/consents"),
+        ("POST", "/api/auth/password"),
+        ("POST", "/api/auth/recovery-codes"),
+        ("GET", "/api/auth/mfa/recovery"),
+        ("DELETE", "/api/auth/mfa/recovery"),
+        ("GET", "/api/auth/passkeys"),
+        ("POST", "/api/auth/passkeys"),
+        ("POST", "/api/auth/passkeys/options"),
+        ("DELETE", "/api/auth/passkeys/{passkey_id}"),
+        ("GET", "/api/auth/sessions"),
+        ("POST", "/api/auth/sessions/sign-out-others"),
+        ("DELETE", "/api/auth/sessions/{session_id}"),
+        # The rights every person has over their own data.
+        ("GET", "/api/account/exports"),
+        ("POST", "/api/account/exports"),
+        ("GET", "/api/account/exports/{export_id}/download"),
+        ("GET", "/api/account/deletion"),
+        ("DELETE", "/api/account"),
+    }
+)
+
 
 def _check_first_password(request: Request, principal: Principal) -> None:
     """403 ``password_change_required`` on every other route, reads
@@ -158,6 +204,16 @@ def _check_first_password(request: Request, principal: Principal) -> None:
     path = getattr(route, "path", request.url.path)
     if (request.method, path) not in PASSWORD_DUE_ALLOWED:
         raise PasswordChangeRequired()
+
+
+def _check_deputy(request: Request, principal: Principal) -> None:
+    """403 for a deputy on any route outside :data:`DEPUTY_ROUTES`. Every
+    way to a principal passes here, so no router can forget it."""
+    if principal.role is not Role.DEPUTY:
+        return
+    path = getattr(request.scope.get("route"), "path", None)
+    if (request.method, path) not in DEPUTY_ROUTES:
+        raise PermissionDenied("a deputy can read the status and stop trading, nothing else")
 
 
 def _check_consent(request: Request, principal: Principal) -> None:
@@ -204,6 +260,7 @@ def _resolve(request: Request, creds: HTTPAuthorizationCredentials | None) -> Pr
         raise ReadsOpen()
     else:
         raise NotAuthenticated()
+    _check_deputy(request, principal)
     _check_first_password(request, principal)
     request.state.principal = principal
     adopt_client_request_id(request)

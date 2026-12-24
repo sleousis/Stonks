@@ -45,6 +45,7 @@ from stonks.scheduling.jobs import (
     estimates_body,
     fund_lists_body,
     fx_body,
+    ingest_universe,
     job_is_scoped,
     job_universe,
     no_estimates,
@@ -255,7 +256,7 @@ def _run_job(
 @API_ACTIONS.register("ingest_prices")
 def api_ingest_prices(ctx: RunContext) -> JobOutcome:
     ex = _executor(ctx)
-    universe = job_universe(ctx, _members(ex))
+    universe = ingest_universe(ctx, _members(ex), watched=True)
     if not universe:
         return JobOutcome("skipped", {"reason": "empty_universe"})
     closed = closed_day_outcome(ctx, universe, {})
@@ -278,7 +279,7 @@ def api_ingest_prices(ctx: RunContext) -> JobOutcome:
 @API_ACTIONS.register("ingest_metadata")
 def api_ingest_metadata(ctx: RunContext) -> JobOutcome:
     ex = _executor(ctx)
-    universe = job_universe(ctx, _members(ex))
+    universe = ingest_universe(ctx, _members(ex))
     if not universe:
         return JobOutcome("skipped", {"reason": "empty_universe"})
     closed = closed_day_outcome(ctx, universe, {})

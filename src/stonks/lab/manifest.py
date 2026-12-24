@@ -357,7 +357,7 @@ DATA_TABLES: dict[str, _TableSpec] = {
 
 #: Bookkeeping columns left out of a table's hash: a re-fetch of the same
 #: values rewrites them without changing the data. ``evidence_grade``
-#: (DuckDB 036) is derived from the dates, and runs made before it existed
+#: (DuckDB 037) is derived from the dates, and runs made before it existed
 #: must still verify.
 _BOOKKEEPING_COLUMNS = frozenset(
     {"updated_at", "ingested_at", "fetched_at", "created_at", "evidence_grade"}
@@ -692,7 +692,7 @@ _STATEMENT_VERSIONS = (
 def _statement_hashes(lake: Any, universe: list[str], end: date) -> dict[str, str]:
     """Per ticker, a hash of every statement version (all columns and
     ``known_at``) with a period end on or before ``end``. Tickers with none
-    are left out. The evidence grade (DuckDB 036) is left out: it is derived
+    are left out. The evidence grade (DuckDB 037) is left out: it is derived
     from the dates, and runs made before it must still verify. Every SEC
     figure as filed (``filed_fact_versions``) is hashed with them."""
     if not universe:

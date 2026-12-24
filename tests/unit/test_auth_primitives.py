@@ -138,7 +138,9 @@ def test_role_scopes_never_exceed_the_role():
         ApiScope.TRADE,
         ApiScope.LAB,
     }
-    assert ROLE_SCOPES[Role.ADMIN] == set(ApiScope)
+    # ``stop`` is the deputy's browser session and nobody's token.
+    assert ROLE_SCOPES[Role.ADMIN] == set(ApiScope) - {ApiScope.STOP}
+    assert ROLE_SCOPES[Role.DEPUTY] == {ApiScope.READ, ApiScope.STOP}
 
 
 def test_principal_actor_and_data_scope():

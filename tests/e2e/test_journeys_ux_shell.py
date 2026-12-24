@@ -361,7 +361,7 @@ def test_add_person_preselects_trader_with_a_line_per_role(browse, stack):
     expect(page.get_by_role("heading", level=1)).to_have_text("People")
     page.get_by_role("button", name="Add person").click()
     form = page.locator("#add-user")
-    expect(form.get_by_role("group", name="Role").get_by_role("radio")).to_have_count(3)
+    expect(form.get_by_role("group", name="Role").get_by_role("radio")).to_have_count(4)
     # An invite link is the default way in (REQ-UX-HELP-8).
     ways = form.get_by_role("group", name="How they get in").get_by_role("radio")
     expect(ways).to_have_count(2)
@@ -374,6 +374,9 @@ def test_add_person_preselects_trader_with_a_line_per_role(browse, stack):
         "Trader: follows strategies and approves orders on their own portfolios."
     )
     expect(form).to_contain_text("Admin: everything, including people and settings.")
+    expect(form).to_contain_text(
+        "Deputy: can stop all trading while you are away, and nothing else."
+    )
     close = page.get_by_role("button", name="Close")
     expect(close).not_to_have_class(re.compile(r"\bbtn-primary\b"))
     expect(page.locator("main .btn-primary")).to_have_count(1)

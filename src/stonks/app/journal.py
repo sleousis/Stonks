@@ -35,6 +35,7 @@ from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.connections.outside_trades import HOLDING_ID_BASE
+from stonks.core.give_way import give_way
 from stonks.core.options import is_option_id
 from stonks.fx import day_range, stale_rate_day
 from stonks.fx.units import money_units
@@ -1329,6 +1330,7 @@ class JournalService:
         fx_days: dict[str, date | None] = {}
         missing: set[str] = set()
         for t in trades:
+            give_way()
             ccy = t.currency or currencies.get(t.ticker, base)
             rate = 1.0 if ccy == base else (fx.rate(ccy, base, _day_of(t)) if fx else None)
             if rate is None:

@@ -43,11 +43,17 @@ from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.connections.activity_match import matched_import_ids
-from stonks.connections.outside_trades import ACTIVITY_ID_BASE, opening_holdings
+from stonks.connections.outside_trades import (
+    ACTIVITY_ID_BASE,
+    OutsideTrade,
+    opening_holdings,
+    outside_trades,
+)
 from stonks.core.countries import isin_country, payer_country
 from stonks.core.jurisdictions import Jurisdiction
 from stonks.fx import FxRates, RatesUsed, load_fx_rates
-from stonks.fx.units import major_unit, money_units
+from stonks.fx.units import money_units
+from stonks.insights.realised import Realised, tax_realised
 from stonks.options.live.events import settled_fills
 from stonks.store.bars import prices_relation
 from stonks.store.state import SqliteState
@@ -820,6 +826,7 @@ class TaxService:
             view = _settings_view(state, portfolio_id)
             notes = _data_notes(state, portfolio_id, day.year, fixed)
         inputs = self._lot_inputs(portfolio_id, known_at, view=view)
+        notes += _note_rows(_history_note(inputs))
         file = open_lots_file(day, self._open_lot_rows(inputs, day, known_at), notes)
         text = file.text(inputs.settings, inputs.base)
         with self._ctx.state() as state, state.transaction():
@@ -848,6 +855,7 @@ class TaxService:
         made = self._make_year(portfolio_id, year, YEAR_FILES, who)
         view = made.view
         notes = [view.matching_rule] if view.matching_rule else []
+        notes.extend(made.history)
         if year == today.year and (today.month, today.day) != (12, 31):
             notes.append(f"The year still runs: these files go up to {today.isoformat()}.")
         notes.extend(n.removeprefix("# ") for n in made.notes)
@@ -874,7 +882,7 @@ class TaxService:
             with self._ctx.state() as state:
                 view = _settings_view(state, portfolio_id)
                 notes = _data_notes(state, portfolio_id, year, used)
-            files = self._files(portfolio_id, year, kinds, view, known_at, notes)
+            files, history = self._files(portfolio_id, year, kinds, view, known_at, notes)
             texts = [f.text(_tax_settings(view), view.base_currency) for f in files]
             with self._ctx.state() as state, state.transaction():
                 times = known_times(state, portfolio_id, year) if closed else []
@@ -893,7 +901,7 @@ class TaxService:
                             data_known_at=known_at,
                             actor=_maker(who),
                         )
-                    return _Made(view=view, files=files, texts=texts, notes=notes)
+                    return _Made(view=view, files=files, texts=texts, notes=notes, history=history)
                 # another file fixed or rebuilt the year meanwhile: use its data
                 known_at = fixed = times[-1]
 
@@ -905,7 +913,8 @@ class TaxService:
         view: TaxSettingsView,
         known_at: datetime,
         notes: Sequence[str],
-    ) -> list[PackFile]:
+    ) -> tuple[list[PackFile], list[str]]:
+        """The files, and the warning on sales with no purchase on record."""
         base = view.base_currency
         out: list[PackFile] = []
         inputs = (
@@ -913,8 +922,10 @@ class TaxService:
             if {"gains", "open_lots", "fees"} & set(kinds)
             else None
         )
+        history = _history_note(inputs) if inputs is not None else []
+        lot_notes = [*notes, *_note_rows(history)]
         if inputs is not None and "gains" in kinds:
-            out.append(gains_file(year, *self._gains(inputs, year, known_at, notes)))
+            out.append(gains_file(year, *self._gains(inputs, year, known_at, lot_notes)))
         if "dividends" in kinds:
             events = self._dividend_events(portfolio_id, year, known_at)
             fx = self._fx({e.currency for e in events if e.currency}, base, known_at)
@@ -927,7 +938,7 @@ class TaxService:
             out.append(dividends_file(year, rows, [*([held] if held else []), *notes]))
         if inputs is not None and "open_lots" in kinds:
             day = min(date(year, 12, 31), datetime.now(UTC).date())
-            out.append(open_lots_file(day, self._open_lot_rows(inputs, day, known_at), notes))
+            out.append(open_lots_file(day, self._open_lot_rows(inputs, day, known_at), lot_notes))
         if inputs is not None and {"fees", "interest"} & set(kinds):
             with self._ctx.state() as state:
                 fees, interest = _charges(state, portfolio_id, base)
@@ -945,7 +956,7 @@ class TaxService:
                 out.append(fees_file(year, fee_rows(fees, year, base, rates), notes))
             if "interest" in kinds:
                 out.append(interest_file(year, interest_rows(interest, year, base, rates), notes))
-        return out
+        return out, history
 
     def _gains(
         self, inputs: _LotInputs, year: int, known_at: datetime, notes: Sequence[str]
@@ -1065,29 +1076,22 @@ class TaxService:
         inputs = self._lot_inputs(portfolio_id, datetime.now(UTC))
         return open_lots(inputs.fills, as_of, inputs.settings, inputs.picks, inputs.splits)
 
-    def realised_before_wash(self, portfolio_id: str, start: date, end: date) -> dict[str, float]:
+    def realised_before_wash(self, portfolio_id: str, start: date, end: date) -> list[Realised]:
         """Realised gains closed in ``[start, end]`` before any wash sale
-        adjustment, per trade currency, for the agreement check with the
-        journal (REQ-BOOKS-PNL-16). Only Stonks' own fills count, options
-        included: the check leaves imported and synced trades out of the
-        journal too."""
-        from stonks.insights.realised import tax_realised
-
+        adjustment, for the agreement check with the journal
+        (REQ-BOOKS-PNL-16). The same fills, splits and fees as the tax files,
+        closed oldest lot first: UK share matching and a chosen lot method
+        find another cost by law or by choice, which is no error. A sale of
+        shares whose cost is unknown has no gain, so it is left out."""
         inputs = self._lot_inputs(portfolio_id, datetime.now(UTC))
-        fills = [f for f in inputs.fills if f.id < _IMPORTED_ID_BASE]
-        settings = replace(inputs.settings, wash_sales=False)
-        disposals = realized_disposals(fills, settings, inputs.picks, inputs.splits)
-        return tax_realised(disposals, start, end, default_currency=inputs.base)
-
-    def closes_lots(self, portfolio_id: str) -> bool:
-        """Whether sales close lots. False where the jurisdiction matches
-        shares by rule (UK), whose costs differ from lots by design."""
-        with self._ctx.state() as state:
-            view = _settings_view(state, portfolio_id)
-        return regime(view.jurisdiction).lot_matching == "lots"
+        plain = TaxSettings(jurisdiction="us", lot_method="fifo", wash_sales=False)
+        disposals = realized_disposals(inputs.fills, plain, None, inputs.splits)
+        known = [d for d in disposals if d.cost_known]
+        return tax_realised(known, start, end, default_currency=inputs.base)
 
     def trade_currencies(self, tickers: list[str]) -> dict[str, str]:
-        """Each ticker's trade currency from the lake (unknown ones left out)."""
+        """Each ticker's trade currency in its major unit, as fills are
+        priced (unknown ones left out)."""
         return self._currencies(tickers)
 
     def _lot_inputs(
@@ -1116,9 +1120,9 @@ class TaxService:
                 " WHERE portfolio_id = ? AND kind = 'split' ORDER BY ex_date, ticker",
                 [portfolio_id],
             )
-            imported = _imported(state, portfolio_id, "trade")
+            outside = outside_trades(state, portfolio_id)
             settled = settled_fills(state, portfolio_id)
-            opening = opening_holdings(state, portfolio_id)
+            opening = opening_holdings(state, portfolio_id, outside)
         splits = [
             TaxSplit(
                 ticker=r["ticker"],
@@ -1170,7 +1174,7 @@ class TaxService:
             )
             for r in raw
         ]
-        fills.extend(_imported_fills(imported))
+        fills.extend(_outside_fill(t) for t in outside)
         # shares a holdings export lists that no trade explains: held, at an
         # unknown cost (never the export's price, which is not what they cost)
         fills.extend(
@@ -1408,6 +1412,8 @@ class _Made:
     files: list[PackFile]
     texts: list[str]
     notes: list[str]
+    #: The warning on sales with no purchase on record (:func:`_history_note`).
+    history: list[str]
 
 
 def _crypto(asset_classes: dict[str, str]) -> frozenset[str]:
@@ -1469,15 +1475,8 @@ def _minute(t: datetime) -> str:
     return f"{t.astimezone(UTC):%Y-%m-%d %H:%M} UTC"
 
 
-#: Imported trades count as fills with ids above any ledger fill id, in
-#: import order, so they never meet a real fill's id or its lot picks. The
-#: journal uses the same id space (REQ-BOOKS-JRN-23).
-_IMPORTED_ID_BASE = ACTIVITY_ID_BASE
-
-
 def _imported(state: SqliteState, portfolio_id: str, kind: str) -> list[Any]:
-    """Activities a CSV statement import added to this portfolio. Only
-    imports: a broker sync's trades may also be Stonks' own fills."""
+    """Activities a CSV statement import added to this portfolio."""
     return state.sql(
         "SELECT a.id, a.ticker, a.raw_symbol, a.quantity, a.price, a.amount, a.fee,"
         " a.currency, a.trade_date, a.description FROM broker_activities a"
@@ -1488,32 +1487,51 @@ def _imported(state: SqliteState, portfolio_id: str, kind: str) -> list[Any]:
     )
 
 
-def _imported_fills(rows: list[Any]) -> list[TaxFill]:
-    """Imported trades as lot fills. Price and fee are in the activity's
-    currency (a DEGIRO trade's account currency) in its major unit, so a row
-    in pence meets closes in pounds. The instrument is its ticker, or its
-    ISIN when no ticker maps."""
-    out: list[TaxFill] = []
-    for r in rows:
-        qty = float(r["quantity"] or 0.0)
-        symbol = r["ticker"] or r["raw_symbol"]
-        if abs(qty) <= _EPS or r["price"] is None or not symbol:
-            continue
-        day = date.fromisoformat(str(r["trade_date"])[:10])
-        currency, factor = major_unit(r["currency"])
-        out.append(
-            TaxFill(
-                id=_IMPORTED_ID_BASE + int(r["id"]),
-                ticker=str(symbol),
-                side="buy" if qty > 0 else "sell",
-                quantity=abs(qty),
-                price=float(r["price"]) * factor,
-                fee=abs(float(r["fee"] or 0.0)) * factor,
-                filled_at=datetime(day.year, day.month, day.day, tzinfo=UTC),
-                currency=currency,
-            )
-        )
-    return out
+def _outside_fill(trade: OutsideTrade) -> TaxFill:
+    """A synced or imported trade as a lot fill. Price and fee are in the
+    currency its source named (a DEGIRO trade's account currency) in its
+    major unit, so a row in pence meets closes in pounds. The instrument
+    is its ticker, or its ISIN when no ticker maps."""
+    return TaxFill(
+        id=trade.ledger_id,
+        ticker=trade.symbol,
+        side=trade.side,
+        quantity=trade.quantity,
+        price=trade.price * _multiplier(trade.symbol),
+        fee=trade.fee,
+        filled_at=trade.traded_at,
+        currency=trade.currency,
+    )
+
+
+def _history_note(inputs: _LotInputs) -> list[str]:
+    """A warning naming the tickers where a broker's or an import's sale sold
+    more than the trades on record held. A broker sync often starts after
+    the purchase, and the replay then reads that sale as a short sale."""
+    due: dict[str, list[TaxSplit]] = {}
+    for split in sorted(inputs.splits, key=lambda s: s.ex_date):
+        due.setdefault(split.ticker, []).append(split)
+    held: dict[str, float] = {}
+    short: set[str] = set()
+    for f in sorted(inputs.fills, key=lambda f: (f.filled_at, f.id)):
+        waiting = due.get(f.ticker, [])
+        while waiting and waiting[0].ex_date <= f.day:
+            held[f.ticker] = held.get(f.ticker, 0.0) * waiting.pop(0).ratio
+        signed = f.quantity if f.side == "buy" else -f.quantity
+        held[f.ticker] = held.get(f.ticker, 0.0) + signed
+        if f.id >= ACTIVITY_ID_BASE and f.side == "sell" and held[f.ticker] < -_EPS:
+            short.add(f.ticker)
+    if not short:
+        return []
+    return [
+        f"{', '.join(sorted(short))}: your broker or an import reports more sold than bought here, "
+        "so the sale counts as a short sale. If you bought earlier, import the older statements."
+    ]
+
+
+def _note_rows(notes: Sequence[str]) -> list[str]:
+    """``notes`` as the note rows at the end of a file."""
+    return [f"# {n}" for n in notes]
 
 
 def _imported_dividends(state: SqliteState, portfolio_id: str) -> list[DividendEvent]:

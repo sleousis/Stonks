@@ -56,7 +56,7 @@ The first tax file you make after a year has ended fixes the year's data: the ex
 
 Each file is also kept as it was made, with the settings it used: `GET /api/tax/files`, `stonks tax files`, or **Files made before** on the Tax page. Download one and it is byte for byte the first one. A file that comes out the same is kept once.
 
-Code: `src/stonks/app/tax_files.py`, state migration `135` (`tax_year_data`, `tax_files`).
+Code: `src/stonks/app/tax_files.py`, state migration `137` (`tax_year_data`, `tax_files`).
 
 ## Before you change a setting
 
@@ -66,6 +66,7 @@ Code: `src/stonks/app/tax_files.py`, state migration `135` (`tax_year_data`, `ta
 
 `GET /api/tax/exports/gains?year=2025` or `stonks tax gains --year 2025`. One row per lot sold in the year.
 
+- **Which trades count**: Stonks' own, those of a CSV import and those a broker sync brought. A trade that arrives twice counts once. A broker sync may start after you bought: the sale then has no purchase and reads as a short sale. The file names those tickers, and importing the older statements fixes them.
 - **FIFO** by default: a sale closes the oldest lots first.
 - **Specific lots**: set `lot_method` to `specific`, then pick the lots each sale closes with `PUT /api/tax/lots/picks`. What you did not pick is closed FIFO.
 - Fees are in the cost of a buy and come off the proceeds of a sale.

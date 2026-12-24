@@ -127,12 +127,12 @@ def get_resume_checks(halt_id: int, halts: HaltsDep, principal: PrincipalDep) ->
     status_code=201,
     response_model=HaltView,
     operation_id="engageKillSwitch",
-    dependencies=needs(Permission.KILLSWITCH_USER),
+    dependencies=needs(Permission.TRADING_STOP),
 )
 def engage_kill_switch(
     body: KillSwitchRequest, request: Request, halts: HaltsDep, principal: PrincipalDep
 ) -> HaltView:
-    """Stop new orders: every portfolio (``global``, admins only), all of
+    """Stop new orders: every portfolio (``global``, admins and the deputy), all of
     yours (``user``) or one of yours (``portfolio``). ``buys_only`` stops
     buys only, so sells and exits still go through and no position is
     closed (``flatten`` is its deprecated name). Returns the open kill switch

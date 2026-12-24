@@ -1222,6 +1222,13 @@ class DuckDBLake:
             return pd.DataFrame(columns=["ticker", "interval", "source", "run_id"])
         return _writes.last_writes(self.con, list(tickers))
 
+    def newest_bars_by_market(self, sources: Sequence[str]) -> dict[str, date]:
+        """Per market (the ticker's exchange code), the day of the newest
+        daily bar any of ``sources`` wrote (REQ-DATA-LOSS-2)."""
+        if not self._has_table(_writes.TABLE):
+            return {}
+        return _writes.newest_by_market(self.con, list(sources))
+
     # ---- restores (migration 031) ---------------------------------------------
 
     def record_restore(
@@ -3122,7 +3129,7 @@ class DuckDBLake:
         """Upsert daily FX rates keyed by ``(base_currency, quote_currency,
         observation_date)``. A re-run is a no-op. A revision overwrites the
         current row, and every change is also kept in ``fx_rates_versions``
-        (DuckDB 035), stamped ``known_at`` (now, in naive UTC, by default),
+        (DuckDB 036), stamped ``known_at`` (now, in naive UTC, by default),
         so a past figure keeps the rate it was made with (REQ-BOOKS-FX-8)."""
         if df.empty:
             return 0
@@ -3501,7 +3508,7 @@ class DuckDBLake:
         self, df: pd.DataFrame, *, known_at: datetime | None = None
     ) -> int:
         """Upsert the latest estimates, and keep each changed row as a new
-        version in ``analyst_forecasts_versions`` (DuckDB 036,
+        version in ``analyst_forecasts_versions`` (DuckDB 037,
         REQ-LEAD-HIST-5) stamped ``known_at`` (now, naive UTC, by default),
         so the next refresh no longer erases the history."""
         if df.empty:
@@ -3541,7 +3548,7 @@ class DuckDBLake:
         return count
 
     def get_analyst_forecast_versions(self, ticker: str) -> pd.DataFrame:
-        """Every stored version of ``ticker``'s estimates (DuckDB 036): the
+        """Every stored version of ``ticker``'s estimates (DuckDB 037): the
         table's columns and ``known_at``, oldest first. Estimates seen
         before the versions existed are not here: nobody knows when they
         were seen (REQ-LEAD-HIST-5)."""

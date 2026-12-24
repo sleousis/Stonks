@@ -1689,7 +1689,7 @@ def users_reset_password(
     console.print(f"password reset for {user.id}; sessions signed out, API tokens revoked")
 
 
-_ROLES = ("viewer", "trader", "admin")
+_ROLES = ("viewer", "trader", "admin", "deputy")
 
 
 @users_app.command("create")
@@ -1697,7 +1697,10 @@ def users_create(
     email: str = typer.Option(..., "--email", help="their sign-in email"),
     name: str = typer.Option(..., "--name", help="the name the console shows"),
     role: str = typer.Option(
-        "trader", "--role", callback=_choice("--role", _ROLES), help="viewer | trader | admin"
+        "trader",
+        "--role",
+        callback=_choice("--role", _ROLES),
+        help="viewer | trader | admin | deputy",
     ),
 ) -> None:
     """Add a person with a first password. At the first sign-in they set up
@@ -1722,7 +1725,7 @@ def users_create(
 def users_set_role(
     email: str = typer.Option(..., "--email", help="the person's sign-in email"),
     role: str = typer.Option(
-        ..., "--role", callback=_choice("--role", _ROLES), help="viewer | trader | admin"
+        ..., "--role", callback=_choice("--role", _ROLES), help="viewer | trader | admin | deputy"
     ),
 ) -> None:
     """Change a person's role. The last active admin keeps theirs."""
