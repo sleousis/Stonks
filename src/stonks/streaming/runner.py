@@ -7,6 +7,9 @@ flowing into the bar store:
    (the event engine of 21.2, price alerts), and the
    :class:`~stonks.streaming.bars.BarBuilder`. Closed bars go to the
    :class:`~stonks.streaming.writer.BarWriter` and the bar subscribers.
+   A bar closes on the time of the events, not on the clock
+   (:func:`~stonks.streaming.bars.stream_time`): ticks that waited while
+   this thread wrote, refilled or decided still find their minute open.
 2. A lost connection is retried with exponential backoff and jitter
    (:class:`Backoff`, reset once a connection delivers). A refused login
    (:class:`~stonks.streaming.base.StreamAuthError`) is never retried.
@@ -17,7 +20,9 @@ flowing into the bar store:
    ``backfill_delay_seconds`` later, so the vendor has finished the minute),
    the gap is backfilled through the REST intraday ingest
    (:class:`PipelineBackfiller`). Writes are idempotent, so the backfill and
-   the stream never duplicate a bar.
+   the stream never duplicate a bar. The delay runs on event time too, so
+   the minute the stream came back in is built and written before the
+   vendor's bar lands on it.
 5. :class:`~stonks.streaming.health.StreamHealth` records all of it, and
    says when the source sends only delayed quotes (logged once as
    ``stream.delayed_only``). Delayed quotes build bars only with
@@ -37,9 +42,9 @@ flowing into the bar store:
 
 A subscriber that raises is counted and logged, never allowed to stop the
 stream. A failed bar write keeps its bars for the next flush. On stop the
-runner writes every bar whose minute has ended (the minute in progress is
-left to the next run or backfill), and at the end of a finite source
-(a replay) every bar.
+runner writes every bar whose minute has ended (the minute in progress, or
+one whose ticks still waited in line, is left to the next run or backfill),
+and at the end of a finite source (a replay) every bar.
 
 Time comes from the :class:`~stonks.core.clock.Clock`. A replay drives a
 ``FakeClock``, so the runner behaves the same on recorded and live data.
@@ -57,7 +62,7 @@ from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.interval import Interval
 from stonks.core.stream import Heartbeat, StreamBar, StreamEvent
 from stonks.logging import get_logger
-from stonks.streaming.bars import BarBuilder
+from stonks.streaming.bars import BarBuilder, stream_time
 from stonks.streaming.base import (
     StreamAuthError,
     StreamContext,
@@ -223,6 +228,10 @@ class StreamRunner:
         self._delayed_gap: Gap | None = None
         self._delayed_every = timedelta(seconds=settings.delayed_backfill_seconds)
         self._warned_delayed = False
+        #: How far the stream is (:func:`~stonks.streaming.bars.stream_time`).
+        self._reached: datetime | None = None
+        #: The source was asked for more and nothing waits in line.
+        self._caught_up = False
 
     # ---- control --------------------------------------------------------------------
 
@@ -335,6 +344,7 @@ class StreamRunner:
     def _consume(self) -> None:
         connected = False
         for event in self.source.stream(self.tickers):
+            self._caught_up = False
             if self._stop.is_set():
                 return
             now = self.clock.now()
@@ -342,9 +352,11 @@ class StreamRunner:
                 connected = True
                 self._on_connect(now)
             self._handle(event, now)
-            self._maybe_backfill(now)
+            self._maybe_backfill(self._reached or now)
             self._maybe_backfill_delayed(now)
             self._check_stale(now)
+            # a stop from here on finds the source empty or waiting
+            self._caught_up = not self._stop.is_set()
 
     def _on_connect(self, now: datetime) -> None:
         self.health.connects += 1
@@ -386,6 +398,7 @@ class StreamRunner:
     def _handle(self, event: StreamEvent, now: datetime) -> None:
         if self._from_the_future(event, now):
             return
+        self._reached = stream_time(event, now)
         self.health.count(event, now)
         if self.health.delayed_only and not self._warned_delayed:
             self._warned_delayed = True
@@ -397,9 +410,7 @@ class StreamRunner:
         self._record(event)
         for subscriber in self.subscribers:
             self._notify(subscriber, event)
-        bars = self.builder.on_event(event)
-        if not isinstance(event, Heartbeat):
-            bars += self.builder.close_due(now)
+        bars = self.builder.advance(event, now)
         self.health.late_ticks = self.builder.late_ticks
         self._emit(bars)
         if self.writer is not None:
@@ -450,11 +461,11 @@ class StreamRunner:
             self._gap = Gap(session.open, None, "startup")
             self.health.add_gap(self._gap)
 
-    def _maybe_backfill(self, now: datetime, *, force: bool = False) -> None:
+    def _maybe_backfill(self, reached: datetime, *, force: bool = False) -> None:
         gap = self._gap
         if gap is None or gap.end is None:
             return
-        if not force and now < gap.end + self._backfill_delay:
+        if not force and reached < gap.end + self._backfill_delay:
             return
         self._gap = None
         if self.backfiller is None or gap.end - gap.start < self._min_gap:
@@ -524,7 +535,8 @@ class StreamRunner:
 
     def _shutdown(self, *, drain: bool) -> None:
         now = self.clock.now()
-        self._emit(self.builder.drain() if drain else self.builder.flush(now))
+        reached = now if self._caught_up or self._reached is None else self._reached
+        self._emit(self.builder.drain() if drain else self.builder.flush(reached))
         self._maybe_backfill(now, force=True)
         self._maybe_backfill_delayed(now, force=True)
         if self.writer is not None:
