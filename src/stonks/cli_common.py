@@ -144,6 +144,9 @@ class ExitCode(IntEnum):
     #: Another process holds what the command needs: the running app holds
     #: the lake, or ``stonks serve`` could not start.
     BUSY = 3
+    #: The assistant's answer waits for a yes or a choice (``stonks ask``).
+    #: The console takes it, never this command.
+    WAITING = 4
     #: ``stonks serve`` stopped so the launcher starts it again (the
     #: deployer's restart contract, ``autodeploy/contract.py``).
     RESTART = 75
@@ -226,10 +229,16 @@ def call[T](fn: Callable[[], T]) -> T:
         raise typer.BadParameter(str(exc)) from None
 
 
-def app_client(server: str | None, connect: Callable[[str, str], Any] | None = None) -> Any:
+def app_client(
+    server: str | None,
+    connect: Callable[[str, str], Any] | None = None,
+    *,
+    whose: str = "an admin's",
+) -> Any:
     """A client of the running app at ``server``, else the URL the
     environment or the settings name. It carries ``STONKS_CLI_TOKEN`` and
-    exits with 2 when there is none. ``connect`` replaces the client (tests)."""
+    exits with 2 when there is none. ``connect`` makes another client.
+    ``whose`` says who the token belongs to, for commands anybody runs."""
     import os
 
     from stonks.auth.client_token import client_token
@@ -242,7 +251,7 @@ def app_client(server: str | None, connect: Callable[[str, str], Any] | None = N
     token = client_token()
     if token is None:
         typer.echo(
-            "STONKS_CLI_TOKEN is not set: the app needs an admin's personal API token", err=True
+            f"STONKS_CLI_TOKEN is not set: the app needs {whose} personal API token", err=True
         )
         raise typer.Exit(code=ExitCode.USAGE)
     try:

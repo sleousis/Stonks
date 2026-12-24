@@ -106,8 +106,10 @@ class _Inline:
         match = _LINK.match(self._raw)
         if match is None:
             closed = self._raw.find("]")
-            open_ended = closed < 0 or closed == len(self._raw) - 1 or (
-                self._raw[closed + 1] == "(" and ")" not in self._raw[closed:]
+            open_ended = (
+                closed < 0
+                or closed == len(self._raw) - 1
+                or (self._raw[closed + 1] == "(" and ")" not in self._raw[closed:])
             )
             return None if open_ended and self._waits(final) else self._literal(1)
         self._raw = self._raw[match.end() :]

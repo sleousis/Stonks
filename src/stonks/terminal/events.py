@@ -130,11 +130,15 @@ class Card:
 
 @dataclass(frozen=True)
 class Figures:
-    """How many numbers of the answer were checked against Stonks data."""
+    """How the answer holds up against the data the turn read."""
 
     checked: int
-    unchecked: tuple[str, ...]
+    unchecked: tuple[str, ...] = ()
     timed_out: bool = False
+    #: "Prices as of 2026-12-10 close, 2 sessions old." or empty.
+    stale: str = ""
+    #: What the answer says was done, and no tool did.
+    not_done: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -415,9 +419,14 @@ class TurnReader:
         figures = _maps(v.get("figures"))
         checked = sum(f.get("status") == "verified" for f in figures)
         rest = [_line(f, "text", 40) for f in figures if f.get("status") != "verified"]
-        timed_out = v.get("state") == "timed_out"
-        if figures or timed_out:
-            self._figures = Figures(checked, tuple(dict.fromkeys(rest)), timed_out)
+        found = Figures(
+            checked,
+            tuple(dict.fromkeys(rest)),
+            timed_out=v.get("state") == "timed_out",
+            stale=_stale(v.get("stale")),
+            not_done=tuple(_line(c, "text") for c in _maps(v.get("claims"))),
+        )
+        self._figures = found if found != Figures(0) else None
         return []
 
     def _outcome(self, v: Mapping[str, Any], _: Mapping[str, Any]) -> list[Item]:
@@ -517,6 +526,17 @@ def _status(v: Mapping[str, Any]) -> str:
             return "Finishing a change before it stops"
         case _:
             return "Thinking"
+
+
+def _stale(value: Any) -> str:
+    if not isinstance(value, Mapping):
+        return ""
+    if value.get("kind") == "broker_sync":
+        return "The last sync with the broker is old or failed."
+    day, old = _line(value, "day", 20), _int(value.get("sessions"))
+    if not day:
+        return "The prices are older than the last market close."
+    return f"Prices as of {day} close" + (f", {count(old, 'session')} old." if old else ".")
 
 
 def _stamp(value: Any) -> str:

@@ -111,9 +111,8 @@ class Cleaner:
 
     def _inside_string(self, ch: str) -> str:
         self._length += 1
-        if ch in (_BEL, _STRING_END) or (self._state == "string-esc" and ch == "\\"):
-            self._state = ""
-        elif self._length > _MAX_STRING:
+        ended = ch in (_BEL, _STRING_END) or (self._state == "string-esc" and ch == "\\")
+        if ended or self._length > _MAX_STRING:
             self._state = ""
         else:
             self._state = "string-esc" if ch == _ESC else "string"

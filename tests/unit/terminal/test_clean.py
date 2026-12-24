@@ -32,7 +32,9 @@ NASTY = [
 ]
 
 
-@pytest.mark.parametrize(("raw", "seen"), [(r, s) for _, r, s in NASTY], ids=[n for n, _, _ in NASTY])
+@pytest.mark.parametrize(
+    ("raw", "seen"), [(r, s) for _, r, s in NASTY], ids=[n for n, _, _ in NASTY]
+)
 def test_control_codes_are_removed(raw: str, seen: str) -> None:
     assert clean(raw) == seen
 

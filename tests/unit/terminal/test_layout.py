@@ -117,7 +117,9 @@ def test_a_table_is_aligned_and_its_numbers_sit_right() -> None:
 
 
 def test_a_table_too_wide_is_stacked() -> None:
-    table = "| Ticker | Company name | Value |\n|---|---|---|\n| AAPL.US | Apple Incorporated | 12 |"
+    table = (
+        "| Ticker | Company name | Value |\n|---|---|---|\n| AAPL.US | Apple Incorporated | 12 |"
+    )
     rows = texts(render(table, 24))
     assert rows == ["Ticker: AAPL.US", "Company name: Apple", "  Incorporated", "Value: 12"]
 

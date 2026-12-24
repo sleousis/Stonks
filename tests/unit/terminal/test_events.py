@@ -31,7 +31,9 @@ GOLDEN = Path(__file__).parents[2] / "fixtures" / "assistant" / "agui"
 
 
 def wire(name: str) -> list[dict[str, Any]]:
-    return json.loads((GOLDEN / f"{name}.json").read_text(encoding="utf-8"))["wire"]
+    """The frames of one file, without their numbers: each file starts at 1."""
+    frames = json.loads((GOLDEN / f"{name}.json").read_text(encoding="utf-8"))["wire"]
+    return [{k: v for k, v in frame.items() if k != "seq"} for frame in frames]
 
 
 def read(*events: dict[str, Any], reader: TurnReader | None = None) -> list[Item]:
@@ -86,8 +88,15 @@ def test_a_failed_step_says_why() -> None:
 
 def test_a_running_step_moves_the_status_only() -> None:
     reader = TurnReader()
-    assert read(*wire("tool_call_start"), reader=reader) == []
-    assert reader.status is not None
+    assert read(*wire("status_tool"), reader=reader) == []
+    assert reader.status == "Read portfolio"
+
+
+def test_an_event_sent_again_is_read_once() -> None:
+    event = {"type": "TEXT_MESSAGE_CONTENT", "messageId": 1, "delta": "a", "seq": 7}
+    reader = TurnReader()
+    assert read(event, event, reader=reader) == [Said("a")]
+    assert reader.seq == 7
 
 
 def test_a_confirmation_is_a_card_that_waits_for_the_console() -> None:
@@ -159,6 +168,16 @@ def test_figures_are_counted_and_the_unchecked_ones_named() -> None:
     assert end.figures is not None
     assert end.figures.checked == 1
     assert end.figures.unchecked[0] == "12%"
+    assert end.figures.not_done == ("I created an alert",)
+
+
+def test_old_prices_are_said() -> None:
+    stale = {"kind": "prices", "day": "2026-12-10", "sessions": 2}
+    end = ended(read(custom("grounding", {"figures": [], "stale": stale}), *wire("done")))
+    assert end.figures is not None
+    assert end.figures.stale == "Prices as of 2026-12-10 close, 2 sessions old."
+    end = ended(read(custom("grounding", {"figures": [], "stale": None}), *wire("done")))
+    assert end.figures is None
 
 
 def test_a_message_from_another_device_is_shown() -> None:
