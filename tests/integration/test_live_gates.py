@@ -381,6 +381,8 @@ def test_real_money_needs_stops_or_the_owners_written_word(state, stage):
     accepted = check()
     assert accepted.passed is True and accepted.value == "risk_accepted"
     assert "accepted in writing" in accepted.detail
+    at_ibkr = check(stop_support=HOLDS)
+    assert at_ibkr.passed is True and at_ibkr.detail.startswith("protective stops are off")
     turn_stops_on(state, Scope.service("t"), PF)  # takes the acceptance back
     assert check().passed is False
 

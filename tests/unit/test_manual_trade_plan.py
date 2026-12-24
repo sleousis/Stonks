@@ -178,8 +178,8 @@ def test_a_rule_that_asks_for_a_stop_is_not_met_where_none_can_wait(
 ):
     """``require_stop_live`` wants a stop that waits at the broker. A price
     on the ticket is none at eToro, and the refusal says so."""
-    rules = RuleSettings(manual_discipline=ManualDisciplineSettings(require_stop_live=True))
-    risk = RiskPolicy().model_copy(update={"rules": rules})
+    asked = ManualDisciplineSettings(enabled=True, require_stop_live=True)
+    risk = RiskPolicy().model_copy(update={"rules": RuleSettings(manual_discipline=asked)})
 
     def place(broker, key):
         book = replace(_book(portfolio_id, owner, broker=broker), risk=risk, live=True)

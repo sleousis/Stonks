@@ -32,7 +32,7 @@ def book(app, settings, people):
     """Alice's portfolio at a broker, in broker paper, with a fresh code."""
 
     def make(provider: str | None, *stages: str) -> str:
-        pid = _portfolio(settings, people["alice"], "Live")
+        pid = _portfolio(settings, people["alice"], f"At {provider}")
         if provider is not None:
             _link(settings, pid, provider)
         _move(settings, pid, "broker_paper", *stages)
