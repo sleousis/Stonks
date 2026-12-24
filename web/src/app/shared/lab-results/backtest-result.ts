@@ -1,7 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
 import type { BacktestResult, FlowNext } from '../../api/models';
-import { formatMoney, formatNumber, formatPercent, toneClass } from '../../core/format/format';
+import {
+  formatDate,
+  formatMoney,
+  formatNumber,
+  formatPercent,
+  toneClass,
+} from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { ChartSeries } from '../chart/chart-engine';
@@ -64,6 +70,10 @@ export function chartTime(timestamp: string, interval: string): string {
       <p class="meta muted">
         {{ strategyName(r.strategy_id) }} · {{ '{interval} bars' | t: { interval: r.interval } }} ·
         <span class="num-text">{{ '{start} to {end}' | t: { start: r.start, end: r.end } }}</span>
+        @if (r.data_as_of; as day) {
+          ·
+          <span class="num-text data-day">{{ 'Prices up to {day}.' | t: { day: date(day) } }}</span>
+        }
       </p>
       <app-flow-result
         [summary]="s"
@@ -92,6 +102,10 @@ export function chartTime(timestamp: string, interval: string): string {
       <p class="meta muted">
         {{ strategyName(r.strategy_id) }} · {{ '{interval} bars' | t: { interval: r.interval } }} ·
         <span class="num-text">{{ '{start} to {end}' | t: { start: r.start, end: r.end } }}</span>
+        @if (r.data_as_of; as day) {
+          ·
+          <span class="num-text data-day">{{ 'Prices up to {day}.' | t: { day: date(day) } }}</span>
+        }
       </p>
       @if (r.checks; as c) {
         <app-test-check-note [check]="c" />
@@ -226,6 +240,7 @@ export function chartTime(timestamp: string, interval: string): string {
   `,
 })
 export class BacktestResultView {
+  protected readonly date = formatDate;
   readonly result = input.required<BacktestResult>();
   /** Next steps of a rule strategy's result the page can do, and the tapped one. */
   readonly actions = input<readonly FlowNext['code'][]>([]);

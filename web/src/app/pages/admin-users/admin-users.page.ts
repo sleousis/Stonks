@@ -41,6 +41,7 @@ const ROLE_COUNTS: Readonly<Record<Role, readonly [string, string]>> = {
   viewer: [msg('1 viewer'), msg('{n} viewers')],
   trader: [msg('1 trader'), msg('{n} traders')],
   admin: [msg('1 admin'), msg('{n} admins')],
+  deputy: [msg('1 deputy'), msg('{n} deputies')],
 };
 
 /** "sees everything, changes nothing.": the help as it reads after "Viewer: ". */

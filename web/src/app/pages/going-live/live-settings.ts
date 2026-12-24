@@ -185,6 +185,8 @@ export class LiveSettings {
   protected readonly portfolio = computed(
     () => this.ctx.options().find((p) => p.id === this.id()) ?? null,
   );
+  /** Its own currency; only a new one resets the currency typed below. */
+  private readonly baseCurrency = computed(() => this.portfolio()?.base_currency ?? 'USD');
   /** Linked to a real broker, at any stage (paper at Broker paper). */
   protected readonly isLive = computed(() => {
     const p = this.portfolio();
@@ -229,7 +231,7 @@ export class LiveSettings {
   });
   protected readonly currency = linkedSignal(() => {
     const a = this.allocation.hasValue() ? this.allocation.value() : null;
-    return a?.currency ?? this.portfolio()?.base_currency ?? 'USD';
+    return a?.currency ?? this.baseCurrency();
   });
   /** The currencies to pick from, with the stored one kept when it is not listed. */
   protected readonly currencies = computed(() => currencyChoices(this.currency()));

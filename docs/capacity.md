@@ -22,9 +22,11 @@ uv run python -m tools.benchmark risk --positions 100 # risk step, every rule on
 uv run python -m tools.benchmark tickets --batch 50   # ticket approval
 uv run python -m tools.benchmark registry --count 10000 --versions 100
 uv run python -m tools.benchmark preview --positions 100 # manual order preview, paper and at a fake broker
+uv run python -m tools.benchmark books-tick --ticks 4      # the tick beside a journal read of 50,000 fills (warns over 10%)
 uv run python -m tools.benchmark rules                # one backtest of two Studio templates
 uv run python -m tools.benchmark permutations         # one MCPT permutation sample, 10 tickers by 500 bars
 uv run python -m tools.benchmark tick-full            # 20 strategies, 50 portfolios, 500 tickers
+uv run python -m tools.benchmark tick-reads           # signal phase of 20 strategies on 100 tickers, with a read counter
 uv run python -m tools.benchmark reads --clients 20   # reads by 20 signed-in people
 uv run python -m tools.benchmark books                # every books page's read with 5,000 fills, against 2 s (warns only)
 uv run python -m tools.benchmark actions              # kill switch, ticket approval, order preview
@@ -65,6 +67,17 @@ The state DB grows by 2 to 4 KB per strategy per tick, plus about 2 KB per extra
 | 5 | 20 | 1.33 |
 
 About 0.1 s per strategy on 30 tickers, and about 0.04 s per extra portfolio. Strategy time grows with the universe, so a 500-ticker universe costs roughly 1.5 to 2 s per strategy (estimate, linear). The tick runs once a day, so it is never the limit.
+
+### Signal phase reads
+
+Every strategy of a tick reads bars through the tick's one point-in-time session, so a ticker's history and its corporate actions are read once per tick, however many strategies score it (performance plan row 1). The tick scores in its own process by default (`[production] scoring_workers = 1`, row 10).
+
+| Case | Before | After | Budget |
+|------|--------|-------|--------|
+| `tick-reads`: 20 Momentum strategies, 100 tickers, median of 3 signal phases | 13.5 s, 20 bar and 20 corporate-action reads per ticker | 0.76 s, 1 and 1 | At most 1 bar read and 1 corporate-action read per ticker per tick, a hard count (`tests/unit/test_ranker_pit.py`) |
+| Same signal phase through a 4-process pool | 6.8 s | Off by default | Serial 0.68 s |
+
+Measured on the home PC on 2026-12-21 with seeded random-walk bars (320 days).
 
 ### Lab
 
@@ -113,6 +126,8 @@ A lab run inside the API made the median read 60 % slower. On the worker the API
 The last two rows are six runs. When ten people never click at the same moment the ratio inside the API is 1.34 to 1.47.
 
 The jobs and the requests share one Python process, where one thread runs at a time. Python lets a busy thread keep its turn for 5 ms, so each step of a read waited behind the lab runs: with that setting the ten people waited 3.5 times as long as one person. `[api] switch_interval_ms` (0.2) makes turns shorter. Two threads of pandas work took no longer with it. Shorter still (0.1 and 0.05) was no better. Use a lab worker when many people read while labs run. A GitHub runner has too few cores for this test: its ratio was 6.2, so CI prints the ratio and does not judge it.
+
+**The trading run goes first.** A journal read of a 50,000-fill book is about two seconds of plain Python. Read again and again beside the tick (5 strategies, 5 portfolios, 30 tickers), it took the median tick from 1.37 s to 6.60 s on 2026-12-14 (four pairs, `benchmark books-tick`, with Python's own 5 ms turns). Long books reads now work in 2 ms slices and rest 50 ms between them while a tick runs (`src/stonks/core/give_way.py`), at most 10 s of rest per read and run. With that and the API's 0.2 ms turns the same ticks take 1.31 s alone and 1.30 s beside the read. The read itself then takes about 2.8 s.
 
 ### Load target
 

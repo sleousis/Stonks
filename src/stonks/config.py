@@ -467,9 +467,16 @@ class HealthConfig(BaseModel):
     # REQ-DATA-FRESH-9: a scheduled data job whose last success is older than
     # this many whole days is a warning.
     max_data_job_age_days: int = Field(default=4, ge=0)
+    # REQ-OPS-ABS-1: while a portfolio trades real money, a deputy who has
+    # not signed in for this many days is a warning, like having none.
+    deputy_sign_in_days: int = Field(default=90, ge=1)
     # REQ-OPS-ABS-4: the report asks again where the keys are kept when the
     # last confirmation is older than this. Always a warning.
     key_location_confirm_days: int = Field(default=365, ge=1)
+    # REQ-OPS-ABS-5: a person away this many days while their own portfolio
+    # trades real money gets a high alert. Only that person, and it never
+    # stops or limits trading (Owner OPS13, S10).
+    trader_away_days: int = Field(default=14, ge=1)
 
 
 class ProductionConfig(BaseModel):
@@ -522,7 +529,11 @@ class ProductionConfig(BaseModel):
     # Worker processes that score strategies opting in with
     # ``parallel_scoring`` (0 = every core, 1 = in the tick's process). A
     # pool starts only for at least ``parallel_min_estimates`` estimates.
-    scoring_workers: int = Field(default=0, ge=0)
+    # 1 by default: the pool copies a lake snapshot every tick and opens a
+    # session per task, which measured slower than serial scoring on the
+    # shared bar cache (performance plan row 10). Raise it only for
+    # strategies with an expensive ``estimate_return``.
+    scoring_workers: int = Field(default=1, ge=0)
     parallel_min_estimates: int = Field(default=2000, ge=1)
     # A tick that runs longer than this sends one admin alert
     # (REQ-PORT-TICK-21). It never stops the tick.
