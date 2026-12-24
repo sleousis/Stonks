@@ -711,6 +711,7 @@ def test_no_write_route_reads_or_changes_another_users_data(app, settings, auth,
     No answer may carry Bob's markers, and afterwards every state row that
     names Bob is exactly as it was, with nothing new added to his name."""
     path = settings.state.path
+    settings.api.rate_ceiling_per_minute = 0  # a 429 would hide the routes after it
     alice_id, bob_id = pair
     alice = _alice_headers(auth, alice_id)
     markers, ids = _seed_bob(app, path, bob_id)

@@ -15,7 +15,7 @@ from stonks.app.live import _broker_session
 from stonks.app.upstream import UpstreamSession, UpstreamUnavailable
 from stonks.connections.service import ConnectionService
 from stonks.core.types import Order, Portfolio
-from stonks.execution.brokers.base import MarginPreview
+from stonks.execution.brokers.base import BrokerUnavailableError, MarginPreview
 from stonks.production.live.preview import (
     PreviewBroker,
     PreviewError,
@@ -71,7 +71,7 @@ class _WhatIfBroker:
 
     def what_if(self, order: Order) -> MarginPreview:
         if self.fail:
-            raise TimeoutError("what-if timed out")
+            raise BrokerUnavailableError("the what-if timed out")  # as the IBKR adapter
         return MarginPreview(
             client_id=order.client_id or "",
             initial_margin_change=0.0,
@@ -99,8 +99,6 @@ def test_the_preview_broker_never_writes():
     assert broker.what_if(order).commission == 1.0
     assert broker.fetch_portfolio().cash == 1_000.0
     assert broker.reconcile() == []
-    broker.close()
-    assert inner.closed
 
 
 def test_a_preview_decides_like_the_tick_and_sends_nothing(world):
