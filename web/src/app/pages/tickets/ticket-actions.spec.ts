@@ -21,6 +21,7 @@ function ticket(over: Partial<TicketView> = {}): TicketView {
     notional: 100,
     currency: 'USD',
     status: 'awaiting_approval',
+    live: false,
     ...over,
   } as TicketView;
 }
@@ -35,7 +36,13 @@ describe('ticketRuns', () => {
     const runs = ticketRuns(
       [
         ticket(),
-        ticket({ id: 'tk2', portfolio_id: 'pf_live', portfolio_name: 'Real', notional: 50 }),
+        ticket({
+          id: 'tk2',
+          portfolio_id: 'pf_live',
+          portfolio_name: 'Real',
+          notional: 50,
+          live: true,
+        }),
         ticket({ id: 'tk3', notional: 25 }),
       ],
       BOOKS,
@@ -58,8 +65,15 @@ describe('ticketRuns', () => {
     expect(runAmount({ tickets: [ticket({ currency: null })] })).toBe('100.00');
   });
 
-  it('treats a run of an unknown portfolio as real money, the safe way round', () => {
-    const [run] = ticketRuns([ticket({ portfolio_id: 'pf_gone' })], BOOKS);
+  it('takes paper or real money from the ticket, not from a list read before a stage change', () => {
+    const [promoted] = ticketRuns([ticket({ live: true })], BOOKS);
+    expect(promoted.live).toBe(true);
+    const [demoted] = ticketRuns([ticket({ portfolio_id: 'pf_live', live: false })], BOOKS);
+    expect(demoted.live).toBe(false);
+  });
+
+  it('is real money as soon as one ticket of the run is', () => {
+    const [run] = ticketRuns([ticket(), ticket({ id: 'tk2', live: true })], BOOKS);
     expect(run.live).toBe(true);
   });
 });
@@ -134,8 +148,8 @@ describe('TicketActions.approveRun', () => {
   it('keeps LIVE on the ticket of a real-money run', async () => {
     const live = ticketRuns(
       [
-        ticket({ portfolio_id: 'pf_live', portfolio_name: 'Real' }),
-        ticket({ id: 'tk2', portfolio_id: 'pf_live', portfolio_name: 'Real' }),
+        ticket({ portfolio_id: 'pf_live', portfolio_name: 'Real', live: true }),
+        ticket({ id: 'tk2', portfolio_id: 'pf_live', portfolio_name: 'Real', live: true }),
       ],
       BOOKS,
     )[0];

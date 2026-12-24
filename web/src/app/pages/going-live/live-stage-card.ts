@@ -27,6 +27,7 @@ import {
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import {
   CHECK_STATE_PILL,
   CHECK_STATE_WORDS,
@@ -123,6 +124,7 @@ export class LiveStageCard {
   private readonly stepUp = inject(StepUpService);
   private readonly toasts = inject(ToastService);
   private readonly session = inject(SessionService);
+  private readonly ctx = inject(PortfolioContextService);
 
   readonly portfolioId = input.required<string>();
   readonly portfolioName = input.required<string>();
@@ -255,6 +257,8 @@ export class LiveStageCard {
         confirm: target,
       });
       this.stage.set(view);
+      // Every page stamps PAPER or LIVE from this list.
+      void this.ctx.stageMoved(view);
       this.report.reload();
       this.upReason.set('');
       this.upTried.set(false);
@@ -319,6 +323,8 @@ export class LiveStageCard {
         reason: this.downReason().trim(),
       });
       this.stage.set(view);
+      // Every page stamps PAPER or LIVE from this list.
+      void this.ctx.stageMoved(view);
       this.report.reload();
       this.downReason.set('');
       this.downTried.set(false);

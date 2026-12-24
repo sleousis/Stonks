@@ -53,10 +53,8 @@ describe('ManualOrderActions', () => {
   let fixture: ComponentFixture<Host>;
   let http: HttpTestingController;
   let ensure: Mock<(reason?: string) => Promise<boolean>>;
-  const live = signal(false);
 
   beforeEach(() => {
-    live.set(false);
     ensure = vi.fn(async () => true);
     const current = signal(book({ id: 'pf_1', name: 'Tess book' }));
     TestBed.configureTestingModule({
@@ -68,7 +66,7 @@ describe('ManualOrderActions', () => {
           provide: PortfolioContextService,
           useValue: {
             current,
-            live: computed(() => live()),
+            live: computed(() => false),
             selectedId: computed(() => 'pf_1'),
             query: () => ({ portfolio_id: 'pf_1' }),
           },
@@ -143,15 +141,15 @@ describe('ManualOrderActions', () => {
     expect(confirmButton(form()).classList).not.toContain('btn-danger');
     [...form().querySelectorAll('button')].find((b) => b.type === 'button')!.click();
     await settle();
-    live.set(true);
+    // The order says it is real money; the portfolio list may be older.
+    fixture.componentInstance.order = order({ live: true });
     byText(el, 'Cancel')!.click();
     await settle();
     expect(confirmButton(form()).classList).toContain('btn-danger');
   });
 
   it('changes a working order and shows a refusal inside the sheet', async () => {
-    live.set(true);
-    const el = await render();
+    const el = await render(order({ live: true }));
     byText(el, 'Change')!.click();
     await settle();
     expect(ensure).toHaveBeenCalled();
