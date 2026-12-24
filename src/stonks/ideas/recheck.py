@@ -62,10 +62,30 @@ def is_due(last_checked: date | None, today: date, *, every_days: int) -> bool:
     return last_checked is None or (today - last_checked).days >= every_days
 
 
+#: Words in a figure's name that make it a result on the scale of the
+#: tolerance: Sharpe ratios, probabilities, yearly returns and falls.
+_RESULT_WORDS = frozenset({"sharpe", "cagr", "drawdown", "dd", "dsr", "psr0", "pbo", "wfe", "p"})
+#: ... unless one of these says it is an error band or one of many paths.
+_DETAIL_WORDS = frozenset({"se", "std", "ci", "path"})
+
+
+def is_result(name: str) -> bool:
+    """Whether a test's figure says how the idea did. A count (trials, bars,
+    trades), an amount of money, an error band or one fold of many moves
+    with every month of data and every check, and says nothing."""
+    words = set(name.split("_"))
+    return (
+        bool(words & _RESULT_WORDS)
+        and not words & _DETAIL_WORDS
+        and not name.startswith(("n_", "fold"))
+    )
+
+
 def compare(stored: IdeaResult, current: IdeaResult, *, tolerance: float) -> list[str]:
     """What changed from ``stored`` to ``current`` in words: the standing,
-    then each test that now passes or fails, then each figure of a test
-    that moved by more than ``tolerance``. Empty when nothing moved."""
+    then each test that now passes or fails, then each result of a test
+    (:func:`is_result`) that moved by more than ``tolerance``. Empty when
+    nothing moved."""
     out: list[str] = []
     before, now = held_up(stored), held_up(current)
     if before and not now:
@@ -82,7 +102,7 @@ def compare(stored: IdeaResult, current: IdeaResult, *, tolerance: float) -> lis
         judged = not test.not_needed and not was.not_needed
         if judged and test.passed != was.passed:
             out.append(f"{label} now {'passes' if test.passed else 'fails'}.")
-        for name in sorted(set(was.metrics) & set(test.metrics)):
+        for name in sorted(n for n in set(was.metrics) & set(test.metrics) if is_result(n)):
             a, b = was.metrics[name], test.metrics[name]
             if a is None or b is None:  # not a finite figure: nothing to compare
                 continue

@@ -190,6 +190,17 @@ describe('PlanPage', () => {
     await tick();
   });
 
+  it('offers no mark to a person who may not manage plans', async () => {
+    vi.spyOn(TestBed.inject(SessionService), 'can').mockReturnValue(false);
+    const el = await render();
+    const dates = el.querySelector<HTMLElement>('section[aria-labelledby="dates-title"]')!;
+    const marks = [...dates.querySelectorAll<HTMLButtonElement>('button')].filter((b) =>
+      ['Done', 'Changed', 'Skipped'].includes(b.textContent!.trim()),
+    );
+    expect(marks.length).toBe(3);
+    expect(marks.every((b) => b.disabled)).toBe(true);
+  });
+
   it('sends what you paid with the currency of the plan', async () => {
     await render();
     const page = fixture.componentInstance;

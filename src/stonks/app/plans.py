@@ -50,7 +50,7 @@ from stonks.logging import get_logger
 from stonks.notify.events import Event
 from stonks.plans import runner
 from stonks.plans.guard import follows_trading, mix_plan_on
-from stonks.plans.runner import Fill, PlanRow, PlanWaits, RunSummary
+from stonks.plans.runner import Fill, PlanRow, PlanStopped, PlanWaits, RunSummary
 from stonks.plans.schedule import open_day
 from stonks.plans.sizing import REASONS, size_lines
 from stonks.plans.store import change_plan, create_plan, set_status, skip_next
@@ -289,36 +289,63 @@ class AppPlanActions:
         return int(done.flow.id or 0)
 
     def buy(self, plan: PlanRow, due: date, ticker: str, shares: float, day: date) -> Fill:
-        from stonks.app.manual_orders import ManualOrderRequest
+        """The buy goes through the manual order path with every rule and
+        halt. A large manual order asks the person to type its amount back
+        (REQ-PORT-PRE-14): the person set this one when they saved the plan,
+        and it is never for more than the date's list, so the plan confirms
+        it. The fill price comes back in the plan's currency."""
+        from stonks.app.manual_orders import LargeOrderUnconfirmedError, ManualOrderRequest
 
         if self._services is None:
             raise RuntimeError("buying needs the app's order service")
         self._simulated_only(plan)
         if self._state.sql("SELECT 1 FROM tick_runs WHERE status = 'running' LIMIT 1"):
             raise PlanWaits("a trading run is working; the date is worked at the next run")
-        key = runner.plan_client_key(plan.id, due, ticker)
+        place = self._services.manual_orders.place
+        who = Scope.service("plans")
+        order = ManualOrderRequest(
+            portfolio_id=plan.portfolio_id,
+            ticker=ticker,
+            side="buy",
+            quantity=shares,
+            reason=f"Regular investing: {plan.label}, date {due.isoformat()}",
+            client_id=runner.plan_client_key(plan.id, due, ticker),
+            # A limit that leaves room for less buys less, and the rest
+            # of the money is carried.
+            allow_reduce=True,
+        )
         try:
-            result = self._services.manual_orders.place(
-                Scope.service("plans"),
-                ManualOrderRequest(
-                    portfolio_id=plan.portfolio_id,
-                    ticker=ticker,
-                    side="buy",
-                    quantity=shares,
-                    reason=f"Regular investing: {plan.label}, date {due.isoformat()}",
-                    client_id=key,
-                    # A limit that leaves room for less buys less, and the rest
-                    # of the money is carried.
-                    allow_reduce=True,
-                ),
-            )
+            try:
+                result = place(who, order)
+            except LargeOrderUnconfirmedError as exc:
+                amount = exc.large.notional
+                result = place(who, order.model_copy(update={"confirm_amount": amount}))
         except (OrderHeld, BusyError, LakeUnavailableError) as exc:
             raise PlanWaits(str(exc)) from None
         if result.status in ("filled", "partially_filled"):
-            return Fill(
-                "filled", result.client_id, float(result.filled_quantity), result.fill_price
+            price = self._in_plan_currency(
+                result.fill_price, result.currency, plan.terms.currency, day
             )
+            return Fill("filled", result.client_id, float(result.filled_quantity), price)
         return Fill("refused", result.client_id, reason=result.reason or result.status)
+
+    def _in_plan_currency(
+        self, price: float | None, unit: str | None, currency: str, day: date
+    ) -> float | None:
+        """A fill's price, which is in the instrument's currency, in the
+        plan's. ``None`` when no rate gives it now: the order is out, so
+        this never fails."""
+        from stonks.fx import load_fx_rates
+
+        if price is None or unit is None or unit == currency:
+            return price
+        try:
+            with self._ctx.lake() as lake:
+                rate = load_fx_rates(lake, {unit, currency}, end=day).rate(unit, currency, day)
+        except Exception as exc:
+            _log.warning("plans.fill_price.no_rate", unit=unit, error=type(exc).__name__)
+            return None
+        return price * rate if rate is not None else None
 
     def _simulated_only(self, plan: PlanRow) -> None:
         """Checked again on every date: a portfolio can move to a broker or
@@ -326,7 +353,7 @@ class AppPlanActions:
         rows = self._state.sql("SELECT kind FROM portfolios WHERE id = ?", [plan.portfolio_id])
         kind = str(rows[0]["kind"]) if rows else ""
         if not rows or trades_at_broker(self._ctx, self._state, plan.portfolio_id, kind):
-            raise RuntimeError("the plan's portfolio is no longer simulated")
+            raise PlanStopped("the plan's portfolio is no longer simulated")
 
     def publish(self, event: Event) -> None:
         self._publish(event)
@@ -529,7 +556,7 @@ class PlanService:
             actions = self._actions(state)
             try:
                 runner.catch_up(state, actions, plan_id, due, self.today())
-            except (ValueError, PlanWaits) as exc:
+            except (ValueError, PlanWaits, PlanStopped) as exc:
                 raise ConflictError(str(exc)) from None
             self._audit(state, principal, plan_id, "plan.catch_up", {"due_date": due.isoformat()})
         return next(d for d in self.dates(principal, plan_id) if d.due_date == due)

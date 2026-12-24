@@ -89,6 +89,27 @@ def test_a_figure_that_moved_beyond_the_tolerance_is_named_with_both_values():
     assert "sharpe" in changes[0] and "1.00" in changes[0] and "0.80" in changes[0]
 
 
+def test_a_count_or_an_amount_of_money_is_not_a_result():
+    """Each check adds a trial and a month of bars, so these move every time.
+    An entry that always says it moved says nothing."""
+
+    def result(**metrics: float) -> IdeaResult:
+        test = IdeaTest(test_id="deflated_sharpe", passed=True, metrics=metrics)
+        return _result(deflated_sharpe=(True, 1.0)).model_copy(update={"tests": [test]})
+
+    stored = result(
+        dsr=0.97, sharpe_oos=1.00, n_trials=4, n_bars=2516, total_pnl=812.5, kurtosis=8.1,
+        sharpe_se=0.30, fold2_max_drawdown_oos=-0.10,
+    )  # fmt: skip
+    current = result(
+        dsr=0.96, sharpe_oos=1.02, n_trials=5, n_bars=2537, total_pnl=954.0, kurtosis=8.6,
+        sharpe_se=0.36, fold2_max_drawdown_oos=-0.22,
+    )  # fmt: skip
+    assert compare(stored, current, tolerance=0.05) == []
+    [change] = compare(stored, result(dsr=0.61, n_trials=5), tolerance=0.05)
+    assert "dsr" in change and "0.97" in change and "0.61" in change
+
+
 def test_a_test_that_now_fails_and_the_standing_that_fell_are_said_in_words():
     stored = _result(walk_forward=(True, 1.0), monte_carlo=(True, 0.5))
     current = _result(walk_forward=(True, 1.0), monte_carlo=(False, 0.5))

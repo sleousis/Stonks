@@ -13,7 +13,7 @@ import { PlansService } from '../../api/plans.service';
 import { PortfoliosService } from '../../api/portfolios.service';
 import { SubscriptionsService } from '../../api/subscriptions.service';
 import { SessionService } from '../../core/auth/session.service';
-import { isoDay } from '../../core/format/format';
+import { formatDate, isoDay } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
@@ -521,7 +521,9 @@ export class PlansPage {
     try {
       const plan = await this.api.create(body);
       this.toasts.success(
-        t('Plan saved. Its first date is {date}.', { date: plan.next?.due_date ?? '' }),
+        t('Plan saved. Its first date is {date}.', {
+          date: formatDate(plan.next?.due_date ?? body.first_date),
+        }),
       );
       await this.router.navigate(['/plans', plan.id]);
     } catch (e) {

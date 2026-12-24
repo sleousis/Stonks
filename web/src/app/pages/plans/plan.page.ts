@@ -344,7 +344,7 @@ interface Marking {
                             <button
                               type="button"
                               class="btn btn-compact"
-                              [disabled]="busy()"
+                              [disabled]="busy() || !canManage()"
                               (click)="startMark(d, line, 'done')"
                             >
                               {{ 'Done' | t }}
@@ -352,7 +352,7 @@ interface Marking {
                             <button
                               type="button"
                               class="btn btn-compact"
-                              [disabled]="busy()"
+                              [disabled]="busy() || !canManage()"
                               (click)="startMark(d, line, 'changed')"
                             >
                               {{ 'Changed' | t }}
@@ -360,7 +360,7 @@ interface Marking {
                             <button
                               type="button"
                               class="btn btn-compact"
-                              [disabled]="busy()"
+                              [disabled]="busy() || !canManage()"
                               (click)="skipLine(p, d, line)"
                             >
                               {{ 'Skipped' | t }}

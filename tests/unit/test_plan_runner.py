@@ -8,7 +8,7 @@ and the real exchange calendars.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 import pytest
@@ -435,6 +435,65 @@ def test_an_archived_portfolio_gets_no_deposit(state) -> None:
     row = _dates(state, plan.id)["2026-03-02"]
     assert row["state"] == "skipped" and "archived" in row["reason"]
     assert book.deposits == {}
+
+
+def test_a_claimed_date_is_not_worked_once_the_plan_is_paused(state) -> None:
+    """The date waited for a trading run. The person paused the plan before
+    the next run, and a paused plan buys nothing."""
+    plan = _plan(state, runs_as="simulated")
+    book = FakeBook({"AAA.US": 40.0, "BBB.US": 25.0}, wait={"deposit"})
+    run_plans(state, book, date(2026, 3, 2))
+    set_status(state, plan.id, "pause", actor=f"user:{state.owner}", today=date(2026, 3, 2))
+    book.wait.clear()
+    out = run_plans(state, book, date(2026, 3, 3))
+    row = _dates(state, plan.id)["2026-03-02"]
+    assert out.skipped == 1 and row["state"] == "skipped"
+    assert row["reason"] == "the plan was paused" and row["amount"] == 0
+    assert book.deposits == {} and book.orders == {}
+
+
+def test_a_plan_keeps_how_it_runs(state) -> None:
+    """The money and the shares of a reminder plan are at the person's own
+    broker. A simulated portfolio never spends or holds them."""
+    plan = _plan(state)
+    with pytest.raises(ValueError, match="keeps how it runs"):
+        change_plan(
+            state,
+            plan.id,
+            _terms(runs_as="simulated"),
+            actor=f"user:{state.owner}",
+            today=date(2026, 3, 1),
+        )
+    assert load_plan(state, plan.id).version == 1
+
+
+def test_a_tap_that_has_to_wait_leaves_the_date_missed(state) -> None:
+    """Nothing started, so the date can be tapped again."""
+    plan = _plan(state, runs_as="simulated")
+    book = FakeBook({"AAA.US": 40.0, "BBB.US": 25.0})
+    run_plans(state, book, date(2026, 3, 10))
+    before = _dates(state, plan.id)["2026-03-02"]
+    assert before["state"] == "missed"
+    book.wait.add("deposit")
+    with pytest.raises(PlanWaits):
+        catch_up(state, book, plan.id, date(2026, 3, 2), date(2026, 3, 10))
+    after = _dates(state, plan.id)["2026-03-02"]
+    assert (after["state"], after["reason"], after["amount"]) == ("missed", before["reason"], 0)
+    book.wait.clear()
+    assert catch_up(state, book, plan.id, date(2026, 3, 2), date(2026, 3, 10)) == "bought"
+
+
+def test_a_fill_with_no_known_price_counts_at_its_listed_price(state) -> None:
+    """The order went out and no rate says what it cost in the plan's
+    currency. Its money is spent, so it is never carried and spent again."""
+
+    class NoPrice(FakeBook):
+        def buy(self, plan, due, ticker, shares, day):
+            return replace(super().buy(plan, due, ticker, shares, day), price=None)
+
+    plan = _plan(state, runs_as="simulated")
+    run_plans(state, NoPrice({"AAA.US": 40.0, "BBB.US": 25.0}), date(2026, 3, 2))
+    assert carried(state, plan.id) == pytest.approx(200 - 2 * 40 - 4 * 25)
 
 
 STEPS = [

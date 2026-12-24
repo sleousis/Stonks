@@ -57,7 +57,7 @@ uv run stonks ideas list --jurisdiction eu
 
 ## Checked again every month
 
-Each idea with a stored result runs again on current data about once a month (REQ-LEAD-IDEA-3). The window is as long as the stored one and ends the day before the lockbox. The run is compared with the stored result. When a test now passes or fails, or a figure moved by more than `[lab.verify] tolerance`, the check says so in words and an alert goes out. Each check is a row of `idea_checks`, and `stonks ideas list` shows the date of the newest one and what changed.
+Each idea with a stored result runs again on current data about once a month (REQ-LEAD-IDEA-3). The window is as long as the stored one and ends the day before the lockbox. The run is compared with the stored result. When a test now passes or fails, or a result such as a Sharpe ratio, a probability, a yearly return or a fall moved by more than `[lab.verify] tolerance`, the check says so in words and an alert goes out. Counts of trials and bars, amounts of money and error bands move with every check, so they are not compared. Each check is a row of `idea_checks`, and `stonks ideas list` shows the date of the newest one and what changed.
 
 The weekly `ideas_recheck` job runs the ideas that are due, at most 10 in a run and the longest unchecked first, so one run fits the scheduler's time limit. An idea that could not run is tried again the next week. Run it now with `uv run stonks schedule run-now ideas_recheck`, or queue it with `POST /api/ideas/recheck`. `GET /api/ideas/checks` lists the newest check of each idea. An idea with no stored result is not run, because there is nothing to compare it with.
 

@@ -80,13 +80,20 @@ def change_plan(
     state: SqliteState, plan_id: str, terms: PlanTerms, *, actor: str, today: date
 ) -> PlanRow:
     """A new version from the next due date (of the new terms) that has no
-    row yet. A plan keeps its currency: the money its dates carry is in it."""
+    row yet. A plan keeps its currency: the money its dates carry is in it.
+    It keeps how it runs too: what a reminder plan carries and holds is at
+    the person's own broker, never on a simulated portfolio."""
     plan = load_plan(state, plan_id)
     if plan.status == "ended":
         raise ValueError("an ended plan cannot change")
     if terms.currency != plan.terms.currency:
         raise ValueError(
             f"a plan keeps its currency ({plan.terms.currency}): end this one and make a new plan"
+        )
+    if terms.runs_as != plan.terms.runs_as:
+        raise ValueError(
+            "a plan keeps how it runs, on a simulated portfolio or as reminders: end this one"
+            " and make a new plan"
         )
     old = versions(state, plan_id)
     worked = state.sql(

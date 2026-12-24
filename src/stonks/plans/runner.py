@@ -8,8 +8,9 @@ has not ended it looks at each due date up to today:
    day of each ticker's exchange (:func:`ready_day`).
 2. **Paused or skipped.** A date of a paused plan, and the one date the
    person chose to skip, ends ``skipped`` with the reason.
-   A date of an archived portfolio ends ``skipped`` too, and a person whose
-   account is off has no date worked.
+   So does a date that was claimed and had not started when the plan was
+   paused. A date of an archived portfolio ends ``skipped`` too, and a
+   person whose account is off has no date worked.
 3. **Too late.** When more than :data:`CATCH_UP_TRADING_DAYS` trading days
    have passed since the date was ready (Stonks was off, or the date could
    not be started), it ends ``missed`` and the person is told. They can
@@ -66,6 +67,7 @@ __all__ = [
     "Fill",
     "PlanActions",
     "PlanRow",
+    "PlanStopped",
     "PlanWaits",
     "RunSummary",
     "Version",
@@ -122,6 +124,11 @@ class PlanWaits(RuntimeError):
     next run goes on from this step."""
 
 
+class PlanStopped(RuntimeError):
+    """The plan may not put money in any more: its portfolio left the
+    simulator. Said in words to a person who taps, logged by the run."""
+
+
 @dataclass(frozen=True)
 class Version:
     version: int
@@ -151,6 +158,7 @@ class Fill:
     status: Literal["filled", "refused"]
     client_id: str | None
     shares: float = 0.0
+    #: In the plan's currency; ``None`` when no rate gives it.
     price: float | None = None
     reason: str | None = None
 
@@ -351,7 +359,10 @@ def _net(state: SqliteState, row: Mapping[str, object]) -> float:
     for line in lines:
         status = line["status"]
         if status == "ordered":
-            out += float(line["filled_shares"] or 0.0) * float(line["fill_price"] or 0.0)
+            # a fill whose price is not known in the plan's currency still
+            # spent its money: about what the list said
+            paid = line["fill_price"] if line["fill_price"] is not None else line["price"]
+            out += float(line["filled_shares"] or 0.0) * float(paid or 0.0)
         elif status in ("done", "changed"):
             out += float(line["entered_shares"] or 0.0) * float(line["entered_price"] or 0.0)
             out += float(line["entered_fee"] or 0.0)
@@ -439,9 +450,13 @@ def _run_one(
                 late = trading_days_after(_main_calendar(version.terms, actions), ready, today)
                 if late > CATCH_UP_TRADING_DAYS or archived:
                     reason = ARCHIVED if archived else _not_started(late)
-                    _give_up(state, plan_id, due, reason)
+                    _give_up(state, plan_id, due, "missed", reason)
                     summary.missed += 1
                     missed.append(due)
+                    continue
+                if plan.status == "paused":
+                    _give_up(state, plan_id, due, "skipped", PAUSED)
+                    summary.skipped += 1
                     continue
             _work(state, actions, plan, version, due, today, int(row["late_days"] or 0), crash)
             summary.worked += 1
@@ -516,13 +531,19 @@ def _started(state: SqliteState, plan_id: str, due: date, row: Mapping[str, Any]
     )
 
 
-def _give_up(state: SqliteState, plan_id: str, due: date, reason: str) -> None:
-    """A claimed date that never started ends missed, with nothing put in."""
+def _give_up(
+    state: SqliteState,
+    plan_id: str,
+    due: date,
+    final: Literal["missed", "skipped"],
+    reason: str | None,
+) -> None:
+    """A claimed date that never started ends, with nothing put in."""
     with state.transaction():
         state.execute(
-            "UPDATE invest_plan_dates SET state = 'missed', reason = ?, amount = 0,"
+            "UPDATE invest_plan_dates SET state = ?, reason = ?, amount = 0,"
             " updated_at = ? WHERE plan_id = ? AND due_date = ? AND state = 'working'",
-            [reason, _now(), plan_id, due.isoformat()],
+            [final, reason, _now(), plan_id, due.isoformat()],
         )
         _recarry(state, plan_id, due)
 
@@ -542,7 +563,8 @@ def _count(summary: RunSummary, state: SqliteState, plan_id: str, due: date) -> 
 
 def catch_up(state: SqliteState, actions: PlanActions, plan_id: str, due: date, today: date) -> str:
     """Work a missed date because the person tapped it: once, and only a
-    date that was missed. Returns the date's final state."""
+    date that was missed. Returns the date's final state. When it cannot
+    start now it stays missed, so the person can tap it again."""
     plan = load_plan(state, plan_id)
     if plan.status == "ended":
         raise ValueError("the plan has ended")
@@ -567,7 +589,13 @@ def catch_up(state: SqliteState, actions: PlanActions, plan_id: str, due: date, 
             )
             if cur.rowcount != 1:
                 raise ValueError("the date is being worked already")
-    _work(state, actions, plan, version, due, today, int(row["late_days"] or 0), _no_crash)
+    try:
+        _work(state, actions, plan, version, due, today, int(row["late_days"] or 0), _no_crash)
+    except Exception:
+        left = _date_row(state, plan_id, due)
+        if row["state"] == "missed" and left and not _started(state, plan_id, due, left):
+            _give_up(state, plan_id, due, "missed", row["reason"])
+        raise
     final = _date_row(state, plan_id, due)
     return str(final["state"]) if final else "working"
 
