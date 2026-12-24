@@ -116,10 +116,9 @@ import { say } from './flow-model';
       color: var(--ink-2);
       font-size: var(--text-sm);
     }
+    /* Its words, not its padding, line up with the row above on a row of its own. */
     .describe {
-      @include bp.phone {
-        margin-left: calc(-1 * 10px);
-      }
+      margin-left: calc(-10px - var(--border-rule));
     }
     .clock-mark {
       flex: none;

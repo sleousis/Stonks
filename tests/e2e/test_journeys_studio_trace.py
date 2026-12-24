@@ -40,7 +40,7 @@ def test_the_day_says_why_and_lights_the_path(browse, stack, viewport):
     _values_ready(page)
     day = page.locator("app-flow-day")
     expect(day.locator(".sentence")).to_contain_text(
-        re.compile(r"^(Bought|Held|Sold|Not bought|No price)"), timeout=30_000
+        re.compile(r"^\s*(Bought|Held|Sold|Not bought|No price)"), timeout=30_000
     )
     steps = day.locator(".path .step")
     expect(steps.first).to_be_visible()
