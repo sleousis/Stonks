@@ -41,7 +41,7 @@ def ordered_tickers(state: SqliteState, portfolio_ids: Sequence[str], now: datet
     )
     orders = state.sql(
         f"SELECT ticker, MAX(created_at) AS at FROM orders WHERE portfolio_id IN ({marks})"
-        " AND (status IN ('pending', 'submitted') OR (status = 'filled'"
+        " AND (status IN ('pending', 'partially_filled') OR (status = 'filled'"
         " AND COALESCE(updated_at, created_at) >= ?)) GROUP BY ticker ORDER BY at DESC, ticker",
         [*portfolio_ids, (now - RECENT_ORDERS).isoformat()],
     )

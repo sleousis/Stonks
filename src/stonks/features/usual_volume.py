@@ -169,7 +169,7 @@ def stream_coverage(
     """The streamed bars of a series and what their volume covers, from a
     lake that knows (``{}`` from one that does not)."""
     read: Any = getattr(lake, "stream_coverage", None)
-    return read(ticker, interval, start, end) if callable(read) else {}
+    return {} if read is None else read(ticker, interval, start, end)
 
 
 class LakeUsualVolumes:

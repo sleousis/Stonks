@@ -35,8 +35,8 @@ def order(state, n: int, day: date, *, price: float, expected: float = 5.0) -> N
         [f"o{n}", at, at, PF, at, expected],
     )
     state.execute(
-        "INSERT INTO fills (order_client_id, ticker, side, quantity, price, fee, filled_at,"
-        " arrival_price) VALUES (?, 'A.US', 'buy', 10, ?, 0, ?, 100.0)",
+        "INSERT INTO fills (order_client_id, ticker, quantity, price, fee, filled_at,"
+        " arrival_price) VALUES (?, 'A.US', 10, ?, 0, ?, 100.0)",
         [f"o{n}", price, at],
     )
 

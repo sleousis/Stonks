@@ -176,7 +176,9 @@ describe('IntradaySheet (REQ-LEAD-INTRA-1)', () => {
     await tick();
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="state"]')).toBeNull();
-    expect(el.querySelector('button[type="submit"].btn-primary')?.textContent).toContain('Turn on');
+    // the ticker field brings a form of its own, so the sheet's button is the last one
+    const buttons = [...el.querySelectorAll('button[type="submit"].btn-primary')];
+    expect(buttons.at(-1)?.textContent).toContain('Turn on');
   });
 
   it('says why it cannot, with no form', async () => {

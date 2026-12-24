@@ -41,7 +41,7 @@ def ada(state) -> str:
     return DEFAULT_OWNER_ID
 
 
-def order(state, book: str, ticker: str, status: str = "submitted", hours_ago: float = 0) -> None:
+def order(state, book: str, ticker: str, status: str = "pending", hours_ago: float = 0) -> None:
     at = (NOW - timedelta(hours=hours_ago)).isoformat()
     state.execute(
         "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status, created_at,"
@@ -84,11 +84,12 @@ def test_the_most_useful_symbols_come_first_up_to_the_limit(state, ada):
     alert(state, ada, "OLD.US", expires_on="2026-09-01")
     alert(state, ada, "OFF.US", enabled=False)
     order(state, book, "ORDER.US")
+    order(state, book, "PART.US", "partially_filled", hours_ago=30)
     order(state, book, "BOUGHT.US", "filled", hours_ago=2)
     order(state, book, "LASTWEEK.US", "filled", hours_ago=200)
     picked = pick_symbols(state, now=NOW, limit=50, intraday=["DAY.US"], extra=["FILE.US"])
-    assert set(picked[:2]) == {"ORDER.US", "BOUGHT.US"}
-    assert picked[2:] == ["DAY.US", "ALERT.US", "WATCH.US", "FILE.US"]
+    assert set(picked[:3]) == {"ORDER.US", "PART.US", "BOUGHT.US"}
+    assert picked[3:] == ["DAY.US", "ALERT.US", "WATCH.US", "FILE.US"]
     assert pick_symbols(state, now=NOW, limit=3, intraday=["DAY.US"]) == picked[:3]
 
 
