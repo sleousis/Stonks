@@ -14,6 +14,11 @@ export const ROLES: readonly { value: Role; label: string; help: string }[] = [
     help: msg('Follows strategies and approves orders on their own portfolios.'),
   },
   { value: 'admin', label: msg('Admin'), help: msg('Everything, including people and settings.') },
+  {
+    value: 'deputy',
+    label: msg('Deputy'),
+    help: msg('Can stop all trading while you are away, and nothing else.'),
+  },
 ];
 
 /** The role's word in the console language. */

@@ -23,6 +23,7 @@ Everything runs on seeded, synthetic data in a temp folder. No network.
     uv run python -m tools.benchmark tick-reads [--strategies 20 --count 100]
     uv run python -m tools.benchmark reads [--clients 20 --seconds 30]
     uv run python -m tools.benchmark actions [--samples 40 --broker-seconds 0.25]
+    uv run python -m tools.benchmark books-tick [--count 50000 --ticks 4]
     uv run python -m tools.benchmark startup
 
 Sections:
@@ -74,6 +75,9 @@ Sections:
   and one corporate-action read each, performance plan rows 1 and 10).
 - ``actions``: kill switch, ticket approval and order preview over HTTP
   (REQ-QUAL-PERF-2, ``tools/bench_api.py``).
+- ``books-tick``: the production tick alone and beside a journal read of a book
+  with N fills (REQ-BOOKS-PERF-4, ``tools/bench_books.py``). Over the 10%
+  bar prints a warning and still exits 0.
 - ``startup``: seconds and resident memory of a fresh interpreter that
   imports ``stonks.config``, ``stonks.cli`` and ``stonks.api.app``, the best
   of three, and the heavy libraries each one loads (performance plan rows 4
@@ -1805,6 +1809,7 @@ SECTIONS = (
     "tick-reads",
     "reads",
     "actions",
+    "books-tick",
     "startup",
 )
 
@@ -1862,8 +1867,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--count",
         type=int,
         default=None,
-        help="ingest: tickers (5000); ingest-history: tickers (20); bars: tickers (50); registry: strategies (10000); "
-        "imports: rows (20000); books: fills (5000); rules, permutations: tickers (10)",
+        help="ingest: tickers (5000); ingest-history: tickers (20); bars: tickers (50); "
+        "registry: strategies (10000); imports: rows (20000); books: fills (5000); "
+        "rules, permutations: tickers (10); books-tick: fills (50000)",
     )
     return parser
 
@@ -1933,6 +1939,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["actions"] = bench_actions(
             args.samples, batch=args.batch, broker_seconds=args.broker_seconds
         )
+    if "books-tick" in wanted:
+        from tools.bench_books import FILLS, bench_books_tick
+
+        report["books_tick"] = bench_books_tick(args.count or FILLS, ticks=args.ticks)
+        if report["books_tick"]["over_bar"]:
+            print(
+                f"warning: a books read slowed the tick by {report['books_tick']['slowdown']:.0%}, "
+                f"over the {report['books_tick']['bar']:.0%} bar",
+                file=sys.stderr,
+            )
     if "startup" in wanted:
         report["startup"] = bench_startup()
         for warning in report["startup"]["over_budget"]:
