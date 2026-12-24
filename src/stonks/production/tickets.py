@@ -104,23 +104,18 @@ class SubmitWindow:
     expires_at: datetime
 
 
-#: Calendars with no opening auction to lead up to: their tickets use the
-#: default calendar's window.
-_NO_OPEN = frozenset({"24/7", "24/5"})
-
-
 def submit_calendar(settings: SubmitSettings, ticker: str | None = None) -> str:
     """The calendar whose open a ticket of ``ticker`` leads up to: its own
     exchange's (REQ-LEAD-START-5), else ``settings.calendar`` (no ticker,
     ``per_exchange`` off, an option, a suffix no calendar knows, or a market
     that never closes)."""
     from stonks.core.options import is_option_id
-    from stonks.scheduling.calendar import EXCHANGE_CALENDARS
+    from stonks.scheduling.calendar import EXCHANGE_CALENDARS, NO_OPENING
 
     if not settings.per_exchange or not ticker or "." not in ticker or is_option_id(ticker):
         return settings.calendar
     name = EXCHANGE_CALENDARS.get(ticker.rsplit(".", 1)[1].upper())
-    return settings.calendar if name is None or name in _NO_OPEN else name
+    return settings.calendar if name is None or name in NO_OPENING else name
 
 
 def submit_window(as_of: date, settings: SubmitSettings, ticker: str | None = None) -> SubmitWindow:

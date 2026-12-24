@@ -267,17 +267,19 @@ def test_a_fault_pauses_approve_subscriptions_too(state, sent):
 # ---- start and end of day --------------------------------------------------------------------
 
 
-def test_sod_cancels_yesterdays_working_orders(state):
+def test_sod_cancels_the_working_orders_of_an_ended_session(state, sent):
     gw = FakeIbGateway()
     broker = ib_broker(state, gw)
-    yesterday = MON - timedelta(days=1)
-    bought(state, gw, broker, created=yesterday, fill=False)
+    # Friday, sent before the open that its auction order was for
+    friday = MON - timedelta(days=3, minutes=20)
+    bought(state, gw, broker, created=friday, fill=False)
     state.execute("UPDATE orders SET time_in_force = 'opg' WHERE client_id = ?", [CID])
 
-    result = check(state, broker, "sod", now=MON)
-    assert result.status == "clean"
-    [item] = result.report.explained
-    assert (item.kind, item.key, item.explained) == ("stale_order", CID, True)
+    result = check(state, broker, "sod", now=MON, sent=sent)
+    assert result.status == "warn" and result.may_submit
+    [item] = result.report.items
+    assert (item.kind, item.key, item.explained) == ("stale_order", CID, False)
+    assert [e.title for e in sent] == ["Old order cancelled"]
     assert gw.cancels  # the gateway was asked
     assert current_state(state, CID) in ("cancelled", "expired")
 
@@ -285,10 +287,10 @@ def test_sod_cancels_yesterdays_working_orders(state):
 def test_sod_leaves_gtc_orders_alone(state):
     gw = FakeIbGateway()
     broker = ib_broker(state, gw)
-    bought(state, gw, broker, created=MON - timedelta(days=1), fill=False)
+    bought(state, gw, broker, created=MON - timedelta(days=4), fill=False)
     state.execute("UPDATE orders SET time_in_force = 'gtc' WHERE client_id = ?", [CID])
     result = check(state, broker, "sod", now=MON)
-    assert result.report.explained == () and not gw.cancels
+    assert result.status == "clean" and not gw.cancels
 
 
 def test_eod_warns_on_a_stuck_order_and_a_missing_commission(state, sent):

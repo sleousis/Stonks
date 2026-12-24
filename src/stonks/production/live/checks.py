@@ -9,7 +9,9 @@ owns (``execution/drift.py``) and stores a ``reconcile_reports`` row.
 Kinds:
 
 - ``sod`` (open minus 60 minutes): cancels day and opening-auction orders
-  still working from an earlier session, then the full comparison.
+  whose session is over (the exchange calendar decides, never the date)
+  and tells the owner, then the full comparison. An order sent after the
+  last close waits for the coming open and stays.
 - ``submit``: the gate a submit window waits for (:func:`submit_gate`).
   Nothing is sent unless it passes.
 - ``eod`` (close plus 15 minutes, before the tick decides): also flags
@@ -42,9 +44,11 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any, Literal, cast
+from urllib.parse import quote
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.corporate_actions import CorporateActions
+from stonks.core.options import is_option_id, parse_contract_id
 from stonks.core.progress import counted
 from stonks.core.protocols import Broker
 from stonks.execution.brokers.base import (
@@ -54,6 +58,7 @@ from stonks.execution.brokers.base import (
     LiveTradingRefusedError,
     OpenOrderSource,
     OrderCanceller,
+    OrderState,
     OrderStateSource,
 )
 from stonks.execution.drift import (
@@ -71,7 +76,12 @@ from stonks.execution.drift import (
     report_status,
     statement_drift,
 )
-from stonks.execution.order_state import IllegalTransitionError, current_state, state_from_status
+from stonks.execution.order_state import (
+    TERMINAL,
+    IllegalTransitionError,
+    current_state,
+    state_from_status,
+)
 from stonks.execution.reconcile import (
     ReconcileSummary,
     reconcile_order,
@@ -89,6 +99,8 @@ from stonks.production.halts import halts_enabled, notify_trip, trip_halt
 from stonks.production.live.settings import LiveSettings, ReconcileSettings
 from stonks.production.ownership import owned_positions
 from stonks.production.rules._account_settings import AccountRulesSettings
+from stonks.production.trading_moments import session_over
+from stonks.scheduling.calendar import UnknownCalendarError, calendar_for_ticker
 from stonks.store.state import SqliteState
 
 if TYPE_CHECKING:
@@ -202,6 +214,17 @@ class _Inspection:
     summary: dict[str, Any]
 
 
+@dataclass(frozen=True)
+class _OldOrder:
+    """An order the start-of-day check found left from an ended session.
+    ``item`` is explained when the order had already ended by itself."""
+
+    item: DriftItem
+    #: How an alert names it: ``sell AAPL.US``.
+    name: str
+    cancelled: bool
+
+
 def reports_enabled(state: SqliteState) -> bool:
     rows = state.sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [TABLE])
     return bool(rows)
@@ -245,8 +268,12 @@ def run_check(
         statements=statements,
         settlement=settlement or AccountRulesSettings(),
     )
+    # filled while the check runs: a failure halfway must not hide a cancel
+    old: list[_OldOrder] = []
     try:
-        found = _inspect(state, broker, portfolio_id, kind, settings, clock, day, actions, account)
+        found = _inspect(
+            state, broker, portfolio_id, kind, settings, clock, day, actions, account, old
+        )
         status: CheckStatus = report_status(found.items)
     except (
         BrokerError,
@@ -255,7 +282,7 @@ def run_check(
         TimeoutError,
         IllegalTransitionError,
     ) as exc:
-        found = _Inspection([], [], {}, {})
+        found = _Inspection(*_split(old), {}, {})
         status = "outage" if broker_failure_kind(exc) == "outage" else "fault"
         detail = f"{type(exc).__name__}: {exc}"[:500]
         _log.warning(
@@ -290,7 +317,10 @@ def run_check(
             paused = pause_portfolio_auto(state, portfolio_id, broker_error_reason(why), as_of=day)
         _alert_outage(state, portfolio_id, kind, day, detail or "", publish)
     elif status == "warn":
-        _alert_warnings(state, portfolio_id, kind, day, open_items, publish)
+        others = [i for i in open_items if i.kind != "stale_order"]
+        if others:
+            _alert_warnings(state, portfolio_id, kind, day, others, publish)
+    _alert_old_orders(state, portfolio_id, day, old, publish)
     report = ReconcileReport(
         id=report_id,
         portfolio_id=portfolio_id,
@@ -348,12 +378,12 @@ def _inspect(
     day: date,
     actions: CorporateActions | None,
     account: _Account,
+    old: list[_OldOrder],
 ) -> _Inspection:
     start = startup_reconcile(broker, state, portfolio_id=portfolio_id, clock=clock)
     summary: dict[str, Any] = _summary_dict(start.summary)
-    explained: list[DriftItem] = []
     if kind == "sod" and settings.cancel_stale_orders:
-        explained = _cancel_stale(state, broker, portfolio_id, day, clock)
+        _cancel_old_orders(state, broker, portfolio_id, clock, old)
     allow_manual = settings.allow_manual_trades
     siblings = [p for p in account.portfolios if p != portfolio_id]
     items, external = _diff(state, broker, portfolio_id, allow_manual, actions, siblings)
@@ -374,7 +404,8 @@ def _inspect(
         )
         items += found
         summary.update(notes)
-    return _Inspection(_dedupe(items), explained, external, summary)
+    left, explained = _split(old)
+    return _Inspection(_dedupe(items + left), explained, external, summary)
 
 
 # ---- end of day: statement and cash (roadmap 19.15) ---------------------------------------
@@ -891,56 +922,115 @@ def _missing_commissions(state: SqliteState, portfolio_id: str, day: date) -> li
     return [str(r["broker_exec_id"]) for r in rows]
 
 
-def _cancel_stale(
-    state: SqliteState, broker: Broker, portfolio_id: str, day: date, clock: Clock
-) -> list[DriftItem]:
-    """Cancel day and opening-auction orders still working from an earlier
-    session. Returns what was cancelled (explained) or could not be."""
-    if not isinstance(broker, OrderCanceller):
-        return []
-    rows = state.sql(
-        "SELECT client_id, ticker, status, state, created_at FROM orders WHERE portfolio_id = ?"
-        " AND status IN ('pending', 'partially_filled') AND substr(created_at, 1, 10) < ?"
-        " AND COALESCE(time_in_force, 'day') <> 'gtc' ORDER BY created_at, client_id",
-        [portfolio_id, day.isoformat()],
+def _split(old: Sequence[_OldOrder]) -> tuple[list[DriftItem], list[DriftItem]]:
+    """``(items the owner must see, items that explain themselves)``."""
+    items = [o.item for o in old]
+    return [i for i in items if not i.explained], [i for i in items if i.explained]
+
+
+def _session_over(row: Any, now: datetime) -> bool:
+    """Whether the session the order ``row`` was sent for has ended, by its
+    own market's calendar. An order that names no time in force went out
+    with the broker's default, the opening auction
+    (``[brokers.ibkr.orders] default_time_in_force``), and a stop as a day
+    order. Raises ``UnknownCalendarError`` or ``ValueError`` when nobody can
+    tell."""
+    ticker = str(row["ticker"])
+    market = parse_contract_id(ticker).underlying if is_option_id(ticker) else ticker
+    is_stop = row["order_type"] in ("stop", "stop_limit")
+    return session_over(
+        calendar_for_ticker(market),
+        _utc(datetime.fromisoformat(str(row["created_at"]))),
+        now,
+        opening_auction=not is_stop and (row["time_in_force"] or "opg") == "opg",
     )
-    out: list[DriftItem] = []
+
+
+def _old_order(
+    row: Any,
+    detail: str,
+    *,
+    broker: str | None = None,
+    cancelled: bool = False,
+    explained: bool = False,
+) -> _OldOrder:
+    item = DriftItem(
+        kind="stale_order",
+        key=row["client_id"],
+        ours=_row_state(row),
+        broker=broker,
+        material=False,
+        explained=explained,
+        detail=f"placed {str(row['created_at'])[:10]}: {detail}",
+    )
+    return _OldOrder(item, f"{row['side']} {row['ticker']}", cancelled)
+
+
+def _cancel_old_orders(
+    state: SqliteState, broker: Broker, portfolio_id: str, clock: Clock, old: list[_OldOrder]
+) -> None:
+    """Cancel the day and opening-auction orders left from a session that is
+    over. Each one goes into ``old`` as it is dealt with, so a broker that
+    stops answering halfway never hides a cancel that went through.
+
+    An order whose market no calendar knows is left alone, since it may be
+    an exit meant for this open. From an earlier day it is still reported."""
+    if not isinstance(broker, OrderCanceller):
+        return
+    now = clock.now()
+    rows = state.sql(
+        "SELECT client_id, ticker, side, order_type, time_in_force, status, state, created_at"
+        " FROM orders WHERE portfolio_id = ? AND status IN ('pending', 'partially_filled')"
+        " AND COALESCE(time_in_force, '') <> 'gtc' ORDER BY created_at, client_id",
+        [portfolio_id],
+    )
     for r in rows:
-        current = _row_state(r)
-        if current not in WORKING:
+        if _row_state(r) not in WORKING:
             continue
         client_id = r["client_id"]
-        placed = str(r["created_at"])[:10]
         try:
-            broker.cancel_order(client_id)
+            if not _session_over(r, now):
+                continue
+        except (UnknownCalendarError, ValueError):
+            if str(r["created_at"])[:10] < now.date().isoformat():
+                old.append(
+                    _old_order(
+                        r,
+                        "left at the broker, because Stonks does not know the trading hours"
+                        " of its market",
+                    )
+                )
+            continue
+        try:
+            sent = broker.cancel_order(client_id)
         except BrokerError as exc:
+            old.append(_old_order(r, f"its session is over, and the cancel failed: {exc}"))
             if broker_failure_kind(exc) == "outage":
                 raise
-            out.append(
-                DriftItem(
-                    kind="stale_order",
-                    key=client_id,
-                    ours=current,
-                    broker=None,
-                    material=False,
-                    detail=f"still working from {placed}, and the cancel failed: {exc}",
-                )
-            )
             continue
-        if isinstance(broker, OrderStateSource):
-            reconcile_order(broker, state, client_id, now=clock.now(), book_fill=False)
-        out.append(
-            DriftItem(
-                kind="stale_order",
-                key=client_id,
-                ours=current,
-                broker=current_state(state, client_id),
-                material=False,
-                explained=True,
-                detail=f"still working from {placed}: cancelled at the start of the day",
-            )
+        try:
+            if isinstance(broker, OrderStateSource):
+                reconcile_order(broker, state, client_id, now=now, book_fill=False)
+        finally:
+            old.append(_cancel_outcome(r, sent, current_state(state, client_id)))
+
+
+def _cancel_outcome(row: Any, sent: bool, ended: OrderState | None) -> _OldOrder:
+    """What became of an old order after the cancel. ``sent``: the broker
+    took the cancel. An order that filled, or ended by itself, first is
+    never called cancelled."""
+    if ended == "filled" or (ended in TERMINAL and not sent):
+        return _old_order(
+            row, f"it was already {ended} before the cancel", broker=ended, explained=True
         )
-    return out
+    if sent:
+        return _old_order(
+            row,
+            "its session is over, so it was cancelled at the start of the day",
+            broker=ended,
+            cancelled=True,
+        )
+    return _old_order(row, "its session is over, and the broker found nothing to cancel")
 
 
 def _outage_sessions(state: SqliteState, portfolio_id: str, day: date) -> int:
@@ -1043,6 +1133,53 @@ def _alert_warnings(
         portfolio_id=portfolio_id,
     )
     _send(state, publish, event)
+
+
+def _alert_old_orders(
+    state: SqliteState,
+    portfolio_id: str,
+    day: date,
+    old: Sequence[_OldOrder],
+    publish: Publish | None,
+) -> None:
+    """Tell the owner of every old order the check cancelled, and of every
+    one it could not. Each group is one alert."""
+    from stonks.notify.events import Audience, Event, batch_key, name_some
+
+    for cancelled in (True, False):
+        found = [o for o in old if o.cancelled is cancelled and not o.item.explained]
+        if not found:
+            continue
+        ids = [o.item.key for o in found]
+        names = name_some(o.name for o in found)
+        what = "Old order" if len(found) == 1 else "Old orders"
+        if cancelled:
+            title = f"{what} cancelled"
+            body = (
+                f"{names}: cancelled, because the session is over. After a cancelled sell you "
+                "still hold the position. Place your own order again if you still want it."
+            )
+        else:
+            title = f"{what} still at the broker"
+            body = (
+                f"{names}: sent on an earlier day and not cancelled. What is left at the broker "
+                "may still fill. Check it there, and cancel what you no longer want."
+            )
+        event = Event(
+            category="risk",
+            level="warning",
+            urgency="high",
+            title=title,
+            body=body,
+            audience=Audience.owner_of(portfolio_id),
+            dedupe_key=(
+                f"old_orders:{portfolio_id}:{day.isoformat()}:"
+                f"{'cancelled' if cancelled else 'left'}:{batch_key(ids)}"
+            ),
+            deep_link=f"/orders/{quote(ids[0], safe='')}" if len(ids) == 1 else "/orders",
+            portfolio_id=portfolio_id,
+        )
+        _send(state, publish, event)
 
 
 # ---- storage -------------------------------------------------------------------------------
