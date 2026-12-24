@@ -62,7 +62,7 @@ x-app: &app
 # and write the image as ghcr.io/gnzsnz/ib-gateway:<tag>@sha256:<digest>.
 # Update it on purpose, like the Stonks image, and test on paper first.
 x-ib-gateway: &ib-gateway
-  image: ghcr.io/gnzsnz/ib-gateway:10.53.1c
+  image: ghcr.io/gnzsnz/ib-gateway:10.54.1b
   restart: unless-stopped
   # The image has TWS_PASSWORD_FILE but no file variant for the user id.
   # Read it from its secret file here, so no credential sits in the Compose
@@ -316,7 +316,7 @@ services:
   #   docker compose exec model-server ollama pull <model>
   # Pinned to the version the owner's PC runs natively, by digest.
   model-server:
-    image: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
+    image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
     profiles: ["ai"]
     restart: unless-stopped
     expose:
@@ -367,7 +367,7 @@ services:
   # socket-proxy: the Docker API, read only, on an internal network that no
   # host port reaches. No POST, no exec, no images, no volumes.
   socket-proxy:
-    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
+    image: tecnativa/docker-socket-proxy:3.4@sha256:c515059ceacd2c91caae8c89476d2bdd16d5380cd87fd408dabc11a1ba106c78
     profiles: ["monitoring"]
     restart: unless-stopped
     environment:
