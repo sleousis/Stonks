@@ -699,6 +699,7 @@ def test_no_write_route_reads_or_changes_another_users_data(app, settings, auth,
     the path, the body (built from the route's schema) and ``portfolio_id``.
     No answer may carry Bob's markers, and afterwards every state row that
     names Bob is exactly as it was, with nothing new added to his name."""
+    settings.api.rate_ceiling_per_minute = 0  # a 429 would hide the routes after it
     path = settings.state.path
     alice_id, bob_id = pair
     alice = _alice_headers(auth, alice_id)

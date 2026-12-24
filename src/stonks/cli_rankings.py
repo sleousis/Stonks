@@ -99,7 +99,7 @@ def show(
         print_json(saved)
         return
     console.print(f"{saved.id}  {saved.name}  ({saved.factor_count} factors)")
-    console.print_json(saved.spec.model_dump_json())
+    print_json(saved.spec)
 
 
 @app.command("save")
