@@ -16,7 +16,7 @@ export interface TicketRun {
   portfolioName: string;
   asOf: string;
   expiresAt: string;
-  /** Real money. A portfolio the list does not know counts as live, the safe way round. */
+  /** Real money, as the server stamped the tickets. It says yes when it cannot tell. */
   live: boolean;
   /** The portfolio's stage, for the stamp's words (BROKER PAPER). */
   stage: string | null;
@@ -26,6 +26,8 @@ export interface TicketRun {
 /**
  * Waiting tickets as runs, one per portfolio and decision day, in the order
  * the tickets came. Approvals and Today's Waiting for you both group with this.
+ * Paper or real money comes from the tickets: the portfolio list may be from
+ * before a stage change.
  */
 export function ticketRuns(
   tickets: readonly TicketView[],
@@ -43,12 +45,13 @@ export function ticketRuns(
         portfolioName: t.portfolio_name,
         asOf: t.as_of,
         expiresAt: t.expires_at,
-        live: book ? book.trading === 'live' : true,
+        live: t.live,
         stage: book?.live_stage ?? null,
         tickets: [],
       };
       byKey.set(key, run);
     }
+    run.live ||= t.live;
     run.tickets.push(t);
   }
   return [...byKey.values()];
