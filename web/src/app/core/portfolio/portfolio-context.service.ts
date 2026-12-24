@@ -1,5 +1,14 @@
-import { DestroyRef, Injectable, computed, inject, linkedSignal, signal } from '@angular/core';
+import {
+  DestroyRef,
+  Injectable,
+  computed,
+  inject,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core';
 
+import type { LiveStageView } from '../../api/models';
 import { type PortfolioRef, PortfoliosService } from '../../api/portfolios.service';
 import { SessionService } from '../auth/session.service';
 import { ApiError } from '../http/api-error';
@@ -25,7 +34,8 @@ const RETRY_MAX_MS = 60_000;
  *   (`stonks.portfolio.<user_id>`), and dropped if the portfolio is no
  *   longer in the list.
  * - A failed read retries on its own with a growing wait (UX-15), so one
- *   blip at start-up does not hide the LIVE stamp for the session.
+ *   blip at start-up does not hide the LIVE stamp for the session. A failed
+ *   re-read keeps the list it had.
  */
 @Injectable({ providedIn: 'root' })
 export class PortfolioContextService {
@@ -43,10 +53,16 @@ export class PortfolioContextService {
   /** Bumped per read, so a forced re-read wins over one still running. */
   private generation = 0;
   private failures = 0;
+  private readonly askedBeforeSignal = signal(false);
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly options = this.optionsSignal.asReadonly();
   readonly state = this.stateSignal.asReadonly();
+  /**
+   * A read of the list has failed, so a running one is a repeat. Pages stay
+   * up during it: taking them away would lose a half-written order.
+   */
+  readonly askedBefore = this.askedBeforeSignal.asReadonly();
   /**
    * The chosen portfolio id, or null for the default. Null until the list
    * has loaded and still holds the stored choice, so a stale id is never sent.
@@ -113,6 +129,41 @@ export class PortfolioContextService {
     writePick(this.userId(), value);
   }
 
+  /**
+   * A portfolio moved to another stage. Its row says paper or real money at
+   * once, from the server's own answer, and the list is then read again: no
+   * page may stamp a real-money order PAPER until the next reload.
+   */
+  stageMoved(to: Pick<LiveStageView, 'portfolio_id' | 'stage' | 'real_money'>): Promise<void> {
+    this.optionsSignal.update((list) =>
+      list.map((p) =>
+        p.id === to.portfolio_id
+          ? {
+              ...p,
+              live_stage: to.stage,
+              live: to.real_money,
+              trading: to.real_money ? 'live' : 'paper',
+            }
+          : p,
+      ),
+    );
+    return this.load(true);
+  }
+
+  /**
+   * Orders and tickets carry the server's own PAPER or LIVE. One that
+   * disagrees with the list means the stage changed somewhere else (another
+   * tab, the shell), so the list is read again and every stamp follows.
+   */
+  checkStamps(rows: readonly { portfolio_id: string; live: boolean }[]): void {
+    const list = untracked(this.optionsSignal);
+    const stale = rows.some((row) => {
+      const book = list.find((p) => p.id === row.portfolio_id);
+      return !!book && (book.trading === 'live') !== row.live;
+    });
+    if (stale) untracked(() => void this.load(true));
+  }
+
   /** `{ portfolio_id }` for a read's query, or `{}` for the default portfolio. */
   query(): { portfolio_id?: string } {
     const id = this.selectedId();
@@ -135,7 +186,13 @@ export class PortfolioContextService {
     } catch (err) {
       if (generation !== this.generation) return;
       const missing = err instanceof ApiError && (err.status === 404 || err.status === 405);
+      if (this.stateSignal() === 'ready' && !missing) {
+        // A re-read that failed: the list stays, so LIVE does, and it is asked again.
+        this.scheduleRetry();
+        return;
+      }
       this.optionsSignal.set([]);
+      this.askedBeforeSignal.set(true);
       this.stateSignal.set(missing ? 'missing' : 'failed');
       if (!missing) this.scheduleRetry();
     }
@@ -146,7 +203,7 @@ export class PortfolioContextService {
     this.failures += 1;
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
-      void this.load();
+      void this.load(true);
     }, wait);
   }
 

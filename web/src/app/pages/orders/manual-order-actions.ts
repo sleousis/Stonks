@@ -13,7 +13,6 @@ import { StepUpService } from '../../core/auth/step-up.service';
 import { formatQuantity } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { ToastService } from '../../core/notify/toast.service';
-import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { StatusChangeDialog } from '../../shared/ui/status-change-dialog';
 import { OrderChangeSheet } from './order-change-sheet';
 
@@ -54,7 +53,6 @@ export function canChange(order: Pick<OrderView, 'status' | 'origin'>): boolean 
 })
 export class ManualOrderActions {
   private readonly manual = inject(ManualOrdersService);
-  private readonly ctx = inject(PortfolioContextService);
   private readonly stepUp = inject(StepUpService);
   private readonly toasts = inject(ToastService);
   private readonly dialog = viewChild.required(StatusChangeDialog);
@@ -66,7 +64,8 @@ export class ManualOrderActions {
   readonly changed = output<void>();
 
   async change(order: OrderView): Promise<void> {
-    const live = this.ctx.live();
+    // The order's own stamp: the portfolio list may be from before a stage change.
+    const { live } = order;
     if (
       live &&
       !(await this.stepUp.ensure(
@@ -107,7 +106,7 @@ export class ManualOrderActions {
       message: t('What has filled stays filled. The rest of the order stops.'),
       confirmLabel: t('Cancel order'),
       // Red only for real money (the vocabulary's one rule).
-      tone: this.ctx.live() ? 'danger' : 'default',
+      tone: order.live ? 'danger' : 'default',
       minReason: 1,
       reasonHint: t('Kept with the order.'),
     });

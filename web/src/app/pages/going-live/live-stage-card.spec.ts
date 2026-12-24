@@ -11,6 +11,7 @@ import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import {
   CHECK_STATE_PILL,
   CHECK_STATE_WORDS,
@@ -143,6 +144,7 @@ describe('LiveStageCard', () => {
   let allowed: boolean;
   let confirm: ReturnType<typeof vi.spyOn>;
   let ensure: ReturnType<typeof vi.spyOn>;
+  let stageMoved: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     allowed = true;
@@ -153,6 +155,9 @@ describe('LiveStageCard', () => {
     vi.spyOn(session, 'whyNot').mockImplementation(() => (allowed ? null : 'Traders only.'));
     confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockResolvedValue(true);
     ensure = vi.spyOn(TestBed.inject(StepUpService), 'ensure').mockResolvedValue(true);
+    stageMoved = vi
+      .spyOn(TestBed.inject(PortfolioContextService), 'stageMoved')
+      .mockResolvedValue(undefined);
   });
 
   afterEach(() => http.verify());
@@ -263,6 +268,10 @@ describe('LiveStageCard', () => {
     expect(el.querySelector('.step[aria-current="step"]')?.textContent).toContain(
       'Real money, small',
     );
+    // Every page that stamps PAPER or LIVE from the portfolio list hears of it.
+    expect(stageMoved).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ portfolio_id: 'pf_live', stage: 'live_small', real_money: true }),
+    );
   });
 
   it('shows the order preview kept with a move up, or why there is none', async () => {
@@ -326,6 +335,9 @@ describe('LiveStageCard', () => {
     post.flush({ ...STAGE, stage: 'gateway_readonly', next_stage: 'broker_paper' });
     (await nextRequest(http, '/api/portfolios/pf_live/live/gate-report')).flush(report(false));
     await tick();
+    expect(stageMoved).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ stage: 'gateway_readonly', real_money: false }),
+    );
   });
 
   it('stamps a move down to a lower real-money stage as real money', async () => {

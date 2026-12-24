@@ -42,6 +42,8 @@ function ticket(over: Partial<TicketView> = {}): TicketView {
     status_reason: null,
     strategy_id: 'momentum-v3',
     ticker: 'AAA.US',
+    // The server stamps each order; the live fixture portfolio trades real money.
+    live: over.portfolio_id === 'pf_live',
     ...over,
   } as TicketView;
 }
@@ -51,11 +53,13 @@ const page = <T>(items: T[], total = items.length) => ({ items, total, limit: 50
 describe('WaitingBlock', () => {
   let fixture: ComponentFixture<WaitingBlock>;
   let http: HttpTestingController;
+  let checkStamps: ReturnType<typeof vi.fn>;
   let approve: ReturnType<typeof vi.fn>;
   let approveRun: ReturnType<typeof vi.fn>;
   let can: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
+    checkStamps = vi.fn();
     approve = vi.fn(async () => []);
     approveRun = vi.fn(async (run: { tickets: TicketView[] }) =>
       run.tickets.map((t) => ({ ...t, status: 'approved' })),
@@ -81,6 +85,7 @@ describe('WaitingBlock', () => {
             current: () => book({ id: 'pf_paper', name: 'Practice' }),
             selectedId: computed(() => 'pf_paper'),
             query: () => ({}),
+            checkStamps,
           },
         },
       ],
@@ -102,6 +107,11 @@ describe('WaitingBlock', () => {
     }
     return fixture.nativeElement as HTMLElement;
   }
+
+  it('checks PAPER or LIVE of what waits against the portfolio list', async () => {
+    await render([ticket()]);
+    expect(checkStamps).toHaveBeenCalledWith([expect.objectContaining({ id: ticket().id })]);
+  });
 
   it('shows nothing while nothing waits', async () => {
     const el = await render([]);
