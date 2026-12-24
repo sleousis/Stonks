@@ -8,8 +8,9 @@ import anyio
 import pytest
 from mcp import Client
 
+from stonks.assistant.skills import BUILTINS
 from stonks.mcp.client import ApiClient
-from stonks.mcp.prompts import PROMPTS
+from stonks.mcp.prompts import PROMPTS, skill_prompt_name
 from stonks.mcp.server import build_server
 
 
@@ -74,8 +75,6 @@ async def test_a_limited_token_gets_only_prompts_whose_tools_it_has():
 
 @pytest.mark.anyio
 async def test_builtin_skills_are_mcp_prompts_with_typed_arguments():
-    from stonks.assistant.skills import BUILTINS
-
     async with Client(_server()) as client:
         listed = {p.name: p for p in (await client.list_prompts()).prompts}
         metric = listed["skill_explain_metric"]
@@ -91,8 +90,19 @@ async def test_builtin_skills_are_mcp_prompts_with_typed_arguments():
 
 
 @pytest.mark.anyio
+async def test_every_builtin_skill_is_offered_to_a_token_with_every_tool():
+    """A built-in that names a tool nobody has was silently left out."""
+    async with Client(_server()) as client:
+        names = {p.name for p in (await client.list_prompts()).prompts}
+    assert {skill_prompt_name(s) for s in BUILTINS.values()} <= names
+
+
+@pytest.mark.anyio
 async def test_a_skill_prompt_needs_every_tool_it_names():
     async with Client(_server(toolsets={"decisions"})) as client:
         names = {p.name for p in (await client.list_prompts()).prompts}
-    assert "skill_portfolio_review" not in names
-    assert "skill_explain_metric" in names  # it names no tools
+    assert {n for n in names if n.startswith("skill_")} == set()
+    async with Client(_server(toolsets={"reads", "calendars"})) as client:
+        names = {p.name for p in (await client.list_prompts()).prompts}
+    assert "skill_news_digest" in names
+    assert "skill_price_alert_setup" not in names

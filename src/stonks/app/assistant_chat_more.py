@@ -684,13 +684,17 @@ class ChatExtrasMixin:
 
     def skill_loader(self, owner_id: str) -> Callable[[str], str | None]:
         """``load_skill`` for one person's turn: a body by name, built-in or
-        their own, as their words (CHAT-SKILL-6, CHAT-SKILL-7)."""
+        their own, as their words (CHAT-SKILL-6, CHAT-SKILL-7), then where
+        the tools it names are (CHAT-SKILL-15)."""
+        from stonks.assistant import catalog
+
         store = self.skill_store
 
         def load(name: str) -> str | None:
             for found in store.list(owner_id):
                 if found.name == name:
-                    return skills_mod.prompt_block(found)
+                    note = catalog.skill_tools_note(found.allowed_tools)
+                    return "\n".join(x for x in (skills_mod.prompt_block(found), note) if x)
             return None
 
         return load

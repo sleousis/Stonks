@@ -1875,15 +1875,20 @@ class AssistantChatService(
             reserve,
             self.instructions_version(principal.user_id),
         )
-        allowed = set(skill.allowed_tools) if skill is not None and skill.allowed_tools else None
+        # the picked skill brings the tools it names and keeps to them (CHAT-SKILL-15)
+        skill_tools = (skill.allowed_tools or None) if skill is not None else None
+        allowed = set(skill_tools) if skill_tools is not None else None
         vision = info is not None and _capable(cfg.vision, "vision", info.capabilities)
         attachments = self.attachments
 
         def offered(infos: dict[str, Any], state: TurnState) -> dict[str, Any]:
-            # a skill narrows the tools, never widens them
             out = catalog.turn_offer(
                 infos,
-                names=catalog.offered(conv_now().tool_categories, order_tools=gate.order_tools),
+                names=catalog.offered(
+                    conv_now().tool_categories,
+                    order_tools=gate.order_tools,
+                    skill_tools=skill_tools,
+                ),
                 research_only=gate.research_only or conv.research_only,
                 allowed=allowed,
                 # the loop drops writes after outside text itself, unless the
@@ -1972,6 +1977,7 @@ class AssistantChatService(
                 portfolio_id=pinned,
                 write_intent=write_intent,
                 skill_steps=skill.steps if skill is not None else (),
+                skill_tools=skill_tools,
                 resume=plan.extra.get("resume"),
                 continue_text=plan.extra.get("continue_text"),
                 notes=(*plan.extra.get("notes", ()), *self._standing_notes(plan)),

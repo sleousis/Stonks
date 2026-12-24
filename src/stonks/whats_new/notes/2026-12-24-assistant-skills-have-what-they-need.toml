@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/assistant"
+
+[title]
+en = "Assistant skills have what they need"
+el = "Οι δεξιότητες του βοηθού έχουν ό,τι χρειάζονται"
+
+[body]
+en = "When you pick a skill in the chat, the assistant now gets the tools that skill asks for, as far as your account allows. The news digest used to see your holdings but often no news. The assistant also finds the right tool more easily when you ask about things like fees or dividends."
+el = "Όταν επιλέγετε μια δεξιότητα στη συνομιλία, ο βοηθός παίρνει πλέον τα εργαλεία που χρειάζεται αυτή η δεξιότητα, όσο το επιτρέπει ο λογαριασμός σας. Η σύνοψη ειδήσεων έβλεπε τις θέσεις σας, αλλά συχνά καμία είδηση. Ο βοηθός βρίσκει επίσης πιο εύκολα το σωστό εργαλείο όταν ρωτάτε για προμήθειες ή μερίσματα."

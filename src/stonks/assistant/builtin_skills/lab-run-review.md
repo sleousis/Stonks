@@ -6,10 +6,13 @@ arguments:
   - name: run_id
     description: The lab run to read.
     required: true
+allowed-tools: [list_ledger_runs, get_ledger_run, list_survival_tests, get_strategy, get_job]
 metadata:
   owner: stonks
-  version: 1
+  version: 2
 ---
 
-Read the run, its trials and survival tests. Say which tests passed and
-failed and why that matters. Never call a backtest a promise.
+Read the run, its trials and survival tests with get_ledger_run. If no run is
+named, offer the newest ones from list_ledger_runs. Say which tests passed and
+failed and why that matters (list_survival_tests says what each one checks).
+Never call a backtest a promise.

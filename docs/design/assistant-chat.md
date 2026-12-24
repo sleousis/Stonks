@@ -379,7 +379,9 @@ writes memory. A chat can leave memory out (`memoryOff`).
 - Tool text from outside Stonks (news, filings) is wrapped as untrusted.
   After it, only read tools are offered for the rest of the turn.
 - A skill or your instructions reach the model as your words, never as
-  system rules. A skill can only narrow the tools.
+  system rules. A picked skill that lists tools brings those tools and keeps
+  to them. It never brings order tools, tools the account does not have, or
+  Stop trading, and research only still holds.
 - `ask_user` refuses questions that ask for passwords, codes or keys.
 - Suggested orders are re-checked on approval: a voided draft answers 409
   `draft_voided`, a price that moved past the band answers 409
@@ -406,7 +408,11 @@ writes memory. A chat can leave memory out (`memoryOff`).
 - Skills: a built-in is one `*.md` file in `assistant/builtin_skills/`. People's own live in SQLite.
   The prompt lists only names and descriptions. A body loads when the skill is picked
   or the model calls `load_skill`. A built-in can declare `steps`, read tools that code
-  runs in order before the model writes the summary.
+  runs in order before the model writes the summary. A built-in lists the tools its text
+  needs under `allowed-tools`. Picking it opens them (`catalog.skill_opens`), and a test
+  fails when a name does not exist.
+- Tool search: `find_tools` ranks with `assistant/tool_search.py`, by any matching word of
+  a tool's name, label or description.
 
 ## Admin
 

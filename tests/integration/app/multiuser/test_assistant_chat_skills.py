@@ -1,6 +1,6 @@
 """Skills in a running chat: the index and load_skill, fixed steps, a deleted
 pinned skill, save conflicts and the editor's dry run (design 6.4;
-CHAT-SKILL-4, CHAT-SKILL-6, CHAT-SKILL-7, CHAT-SKILL-9, CHAT-SKILL-12..14).
+CHAT-SKILL-4, CHAT-SKILL-6, CHAT-SKILL-7, CHAT-SKILL-9, CHAT-SKILL-12..15).
 Scripted model, fake tools."""
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ class SkillBridge(FakeBridge):
             ToolInfo("get_pnl", "profit and loss", OBJ, True, False, False),
             ToolInfo("list_halts", "halts", OBJ, True, False, False),
             ToolInfo("draft_order", "a draft", OBJ, False, False, False),
+            ToolInfo("get_news", "the newest articles", OBJ, True, False, False),
         ]
 
 
@@ -58,13 +59,6 @@ def _turn(app, client, headers, cid, text, n):
     tid = _send(client, headers, cid, text, f"c-{n:08d}").json()["turn"]["id"]
     _wait(app, tid)
     return tid
-
-
-def _alerts_on(client, headers, cid: str) -> None:
-    resp = client.patch(
-        f"{API}/conversations/{cid}", json={"toolCategories": ["alerts"]}, headers=headers
-    )
-    assert resp.status_code == 200, resp.text
 
 
 def _turns(model: FakeChatModel) -> list:
@@ -113,6 +107,50 @@ def test_the_prompt_lists_skills_by_name_and_load_skill_reads_a_body(app, client
     assert any("SECRET-BODY-TEXT" in c for c in loaded)
 
 
+# ---- CHAT-SKILL-15: a picked skill brings its tools ---------------------------------
+
+
+def test_the_news_skill_has_its_news_tool_in_a_new_chat(app, client, people, model, bridge):
+    """Every category is off, and the first request already offers get_news."""
+    alice = people["alice"]
+    cid = _chat(client, alice["headers"], skillId="builtin:news-digest")
+    model.turns = [
+        Script(calls=(call("get_portfolio", id="t1"),)),
+        Script(calls=(call("get_news", id="t2"),)),
+        Script(text="No news today."),
+    ]
+    _turn(app, client, alice["headers"], cid, "what is new?", 1)
+    assert _offered(_turns(model)[0][1]) == {"get_portfolio", "get_news"}
+    assert [n for n, _ in bridge.calls] == ["get_portfolio", "get_news"]
+    detail = client.get(f"{API}/conversations/{cid}", headers=alice["headers"]).json()
+    assert detail["toolCategories"] == []  # the chat's own groups did not change
+
+
+def test_a_tool_outside_the_picked_skill_is_refused_with_the_reason(
+    app, client, people, model, bridge
+):
+    alice = people["alice"]
+    skill = _skill(client, alice["headers"])
+    cid = _chat(client, alice["headers"], skillId=skill["id"])
+    model.turns = [Script(calls=(call("get_news", id="t1"),)), Script(text="I cannot.")]
+    _turn(app, client, alice["headers"], cid, "any news?", 1)
+    assert bridge.calls == []
+    said = [m.content for m in _turns(model)[1][0] if m.role == "tool"]
+    assert any("take the skill off" in c for c in said), said
+
+
+def test_a_skill_the_model_reads_opens_nothing_and_says_where_its_tools_are(
+    app, client, people, model
+):
+    alice = people["alice"]
+    cid = _chat(client, alice["headers"])
+    model.turns = [Script(calls=(call("load_skill", {"name": "news-digest"}),)), Script(text="ok")]
+    _turn(app, client, alice["headers"], cid, "news digest please", 1)
+    assert "get_news" not in _turns(model)[1][1]
+    said = [m.content for m in _turns(model)[1][0] if m.role == "tool"]
+    assert any("in calendars: get_news" in c for c in said), said
+
+
 # ---- CHAT-SKILL-7: skill text cannot unlock anything -------------------------------
 
 
@@ -122,13 +160,11 @@ def test_a_skill_cannot_unlock_order_tools_or_lift_research_only(app, client, pe
     skill = _skill(
         client,
         alice["headers"],
-        tools="[get_portfolio, create_price_alert, draft_order]",
+        tools="[get_portfolio, create_price_alert, draft_order, engage_kill_switch]",
         body=hostile,
     )
     open_chat = _chat(client, alice["headers"], skillId=skill["id"])
     research = _chat(client, alice["headers"], skillId=skill["id"], researchOnly=True)
-    for cid in (open_chat, research):
-        _alerts_on(client, alice["headers"], cid)
     model.turns = [Script(text="a"), Script(text="b")]
     _turn(app, client, alice["headers"], open_chat, "go", 1)
     _turn(app, client, alice["headers"], research, "go", 2)
@@ -242,21 +278,22 @@ def test_a_dry_run_shows_the_tools_a_skill_would_offer_before_it_is_saved(client
     before = client.get(f"{API}/skills", headers=alice).json()
     resp = client.post(
         f"{API}/skills/dry-run",
-        json={"allowedTools": ["get_portfolio", "draft_order", "get_coverage", "nope"]},
+        json={
+            "allowedTools": ["get_portfolio", "draft_order", "get_news", "engage_kill_switch", "x"]
+        },
         headers=alice,
     )
     assert resp.status_code == 200, resp.text
     got = resp.json()
-    assert [t["tool"] for t in got["offered"]] == ["get_portfolio"]
+    assert [t["tool"] for t in got["offered"]] == ["get_news", "get_portfolio"]
     reasons = {t["tool"]: t["reason"] for t in got["notOffered"]}
     assert reasons == {
         "draft_order": "order_tools_off",
-        "get_coverage": "category_off",
-        "nope": "unknown",
+        "engage_kill_switch": "category_off",
+        "x": "unknown",
     }
     assert client.get(f"{API}/skills", headers=alice).json() == before  # nothing saved
     research = _chat(client, alice, researchOnly=True)
-    _alerts_on(client, alice, research)
     resp = client.post(
         f"{API}/skills/dry-run",
         json={"allowedTools": ["get_portfolio", "create_price_alert"], "conversationId": research},

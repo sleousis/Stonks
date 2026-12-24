@@ -32,7 +32,7 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import Any, Protocol
 
-from stonks.assistant import compute
+from stonks.assistant import compute, tool_search
 from stonks.assistant.model import ToolSpec
 from stonks.logging import get_logger
 
@@ -570,11 +570,26 @@ def effective_categories(
     return tuple(reversed(kept))
 
 
+def skill_opens(tools: Iterable[str]) -> frozenset[str]:
+    """The tools a picked skill brings although their category is off
+    (CHAT-SKILL-15): only what turning a category on would bring too. Never
+    order tools or anything in :data:`NEVER`. A tool that asks every time
+    (:data:`ALWAYS_ASK`) still needs its category on."""
+    reachable = {t for _about, held in categories().values() for t in held}
+    return frozenset(tools) & (reachable - NEVER - ORDER_TOOLS - ALWAYS_ASK)
+
+
 def offered(
-    categories_on: Iterable[str], *, order_tools: bool, budget: int | None = MAX_REQUEST_SCHEMAS
+    categories_on: Iterable[str],
+    *,
+    order_tools: bool,
+    budget: int | None = MAX_REQUEST_SCHEMAS,
+    skill_tools: Iterable[str] | None = None,
 ) -> frozenset[str]:
-    """The tool names one request of a conversation may see."""
-    names = set(DEFAULT_TOOLS)
+    """The tool names one request of a conversation may see: the default
+    tools, its categories and what the picked skill's ``skill_tools`` open.
+    ``turn_offer`` then narrows them to the skill's list."""
+    names = set(DEFAULT_TOOLS) | skill_opens(skill_tools or ())
     cats = categories()
     for category in effective_categories(categories_on, order_tools=order_tools, budget=budget):
         names |= cats[category][1]
@@ -592,9 +607,9 @@ def turn_offer(
     external_seen: bool,
 ) -> dict[str, Any]:
     """The tools one request of a turn offers: the chat's ``names``, writes
-    dropped in research mode, narrowed to the skill's ``allowed`` tools (a
-    skill narrows, never widens, CHAT-SKILL) and to reads once external text
-    was read (CHAT-SAFE-5). The chat service and the runtime evals share it."""
+    dropped in research mode, narrowed to the skill's ``allowed`` tools
+    (CHAT-SKILL-2) and to reads once external text was read (CHAT-SAFE-5).
+    Each step only removes. The chat service and the runtime evals share it."""
     out = {n: i for n, i in infos.items() if n in names and (i.read_only or not research_only)}
     if allowed is not None:
         out = {n: i for n, i in out.items() if n in allowed}
@@ -613,14 +628,16 @@ def turn_tools(
     reads_only: bool = False,
 ) -> dict[str, Any]:
     """``turn_offer`` from a chat's categories: the skill editor's dry run
-    asks it, so the dry run and the turn never disagree. Each step only
-    removes, so a skill (or anything it says) can never add a tool
-    (CHAT-SKILL-2, CHAT-SKILL-7, CHAT-SKILL-14)."""
+    asks it, so the dry run and the turn never disagree. The skill's list
+    opens what :func:`skill_opens` allows. ``infos`` (the account's own
+    tools), research only and the order tools setting still hold, whatever
+    the skill says (CHAT-SKILL-2, CHAT-SKILL-7, CHAT-SKILL-14)."""
+    named = None if allowed is None else frozenset(allowed)
     return turn_offer(
         infos,
-        names=offered(categories, order_tools=order_tools),
+        names=offered(categories, order_tools=order_tools, skill_tools=named),
         research_only=research_only,
-        allowed=None if allowed is None else frozenset(allowed),
+        allowed=named,
         external_seen=reads_only,
     )
 
@@ -951,7 +968,8 @@ def meta_specs() -> tuple[ToolSpec, ...]:
         ),
         ToolSpec(
             "find_tools",
-            "Search every tool you could turn on by a few words; says which category holds it.",
+            "Search every tool you could turn on by a few words, best match first; says which"
+            " category holds it.",
             {
                 "type": "object",
                 "properties": {"query": {"type": "string", "maxLength": 100}},
@@ -1054,6 +1072,34 @@ def category_of(name: str) -> str | None:
     return None
 
 
+def skill_tools_note(tools: Iterable[str] | None) -> str:
+    """What ``load_skill`` adds after a skill's text: the tools it names and
+    the category that holds each one. Reading a skill opens nothing, only a
+    skill the person picked does (CHAT-SKILL-15)."""
+    start: list[str] = []
+    homes: dict[str, list[str]] = {}
+    for tool in sorted(set(tools or ()) - NEVER):
+        category = category_of(tool)
+        if category is not None:
+            homes.setdefault(category, []).append(tool)
+        elif tool in DEFAULT_TOOLS:
+            start.append(tool)
+    lines = [f"- there from the start: {', '.join(start)}"] if start else []
+    lines += [f"- in {category}: {', '.join(names)}" for category, names in sorted(homes.items())]
+    if not lines:
+        return ""
+    if homes:
+        lines.append("Turn on a category that is off with enable_tool_category first.")
+    return "\n".join(["Tools this skill names:", *lines])
+
+
+#: Why turning a category on does not help while a skill is picked.
+_SKILL_KEEPS = (
+    "The skill picked in this chat keeps to its own tools. The person can take the skill off"
+    " the chat to use others."
+)
+
+
 def why_not_offered(
     name: str,
     categories: Iterable[str],
@@ -1063,10 +1109,12 @@ def why_not_offered(
     known: bool = True,
     read_only: bool = True,
     arguments: Mapping[str, Any] | None = None,
+    skill_tools: Iterable[str] | None = None,
 ) -> str:
     """Why the chat does not offer ``name``, in one plain sentence that says
     what would turn it on (2026-12-12: a model was told only "not available"
-    and guessed at a server setting)."""
+    and guessed at a server setting). ``skill_tools`` is the picked skill's
+    list, or None."""
     on = set(categories)
     if name in REGISTRY_CHANGES:
         link = registry_link(arguments or {})
@@ -1085,6 +1133,9 @@ def why_not_offered(
             " in the assistant settings."
         )
     category = category_of(name)
+    can_use = category is not None or name in DEFAULT_TOOLS or name in ORDER_TOOLS
+    if can_use and skill_tools is not None and name not in set(skill_tools):
+        return f"the tool {name!r} is not one the picked skill names. {_SKILL_KEEPS}"
     if category is not None and category not in on:
         return (
             f"the tool {name!r} is in the {category} category, which is off in this chat."
@@ -1092,7 +1143,7 @@ def why_not_offered(
         )
     if research_only and not read_only:
         return f"the tool {name!r} changes something, and this chat is research only."
-    if category is None and name not in DEFAULT_TOOLS and name not in ORDER_TOOLS:
+    if not can_use:
         return f"the tool {name!r} is not one the assistant can use."
     if not known:
         return (
@@ -1102,37 +1153,67 @@ def why_not_offered(
     return f"the tool {name!r} is not available in this chat."
 
 
+#: Most tools one search returns, best first.
+MAX_FOUND = 10
+
+
+def _descriptions() -> dict[str, str]:
+    """Each tool's description, or nothing when the index cannot be built
+    (the search then has names and labels, as ``categories`` falls back)."""
+    from stonks.assistant.tool_index import tool_index
+
+    try:
+        return {t.name: t.description for t in tool_index().tools}
+    except Exception as exc:
+        _log.warning("assistant.search_without_descriptions", error=type(exc).__name__)
+        return {}
+
+
 def find_tools(
     query: str,
     categories: Iterable[str] | None = None,
     *,
     offered_now: Iterable[str] | None = None,
+    skill_tools: Iterable[str] | None = None,
 ) -> dict[str, Any]:
-    """Tools whose name or label matches the query, with their category.
-
-    Underscores count as spaces in the query too, so a tool's own name
-    finds it (``start_research`` found nothing before 2026-12-12). With
-    ``categories`` each match says whether its category is on and, with
-    ``offered_now``, whether this chat offers the tool right now."""
-    words = [w for w in query.lower().replace("_", " ").split() if w]
+    """The tools any word of the query matches, best first, each with its
+    category (CHAT-TOOL-34). A tool's own name returns that tool alone, and
+    underscores count as spaces (``start_research`` found nothing before
+    2026-12-12). With ``categories`` each match says whether its category is
+    on and, with ``offered_now``, whether this chat offers the tool right
+    now. When the best match is one only a person uses, the hint says so."""
     on = set(categories) if categories is not None else None
     now = set(offered_now) if offered_now is not None else None
+    homes: dict[str, str] = {}
+    for category, (_about, held) in sorted(_all_categories().items()):
+        for tool in held - NEVER:
+            homes.setdefault(tool, category)
+    name = "_".join(query.lower().replace("_", " ").split())
+    if name in homes or name in NEVER:
+        ranked = [name]
+    else:
+        about = _descriptions()
+        texts = [tool_search.ToolText(t, label(t), about.get(t, "")) for t in homes]
+        # by name alone: "borrow" in one's description is no wish to load data
+        texts += [tool_search.ToolText(t, label(t)) for t in NEVER]
+        ranked = tool_search.rank(query, texts)
     hits: list[dict[str, Any]] = []
-    for category, (_about, tools) in sorted(_all_categories().items()):
-        for tool in sorted(tools - NEVER):
-            text = f"{tool} {label(tool)}".lower().replace("_", " ")
-            if words and all(w in text for w in words):
-                hit: dict[str, Any] = {"tool": tool, "label": label(tool), "category": category}
-                if on is not None:
-                    hit["category_on"] = category in on
-                if now is not None:
-                    hit["offered"] = tool in now
-                hits.append(hit)
-    if not hits and words:
-        name = "_".join(words)
-        if name in NEVER:
-            return {"matches": [], "hint": why_not_offered(name, on or (), order_tools=False)}
-    return {"matches": hits[:20], "hint": "Turn a category on with enable_tool_category."}
+    for tool in [t for t in ranked if t in homes][:MAX_FOUND]:
+        hit: dict[str, Any] = {"tool": tool, "label": label(tool), "category": homes[tool]}
+        if on is not None:
+            hit["category_on"] = homes[tool] in on
+        if now is not None:
+            hit["offered"] = tool in now
+        hits.append(hit)
+    if ranked and ranked[0] in NEVER:
+        hint = why_not_offered(ranked[0], on or (), order_tools=False)
+    elif not hits:
+        hint = "No tool matched. Try another word, or read list_tool_categories."
+    elif skill_tools is not None and not {h["tool"] for h in hits} & set(skill_tools):
+        hint = _SKILL_KEEPS
+    else:
+        hint = "Turn a category on with enable_tool_category."
+    return {"matches": hits, "hint": hint}
 
 
 def question_problem(arguments: Mapping[str, Any]) -> str | None:
