@@ -145,6 +145,27 @@ def test_broker_marks_compare_the_close_in_major_units(lake):
     assert status == {"A.US": "gap", "VOD.LSE": "ok"}
 
 
+def test_live_marks_never_judge_a_close_that_is_not_in_yet(state, lake):
+    """A slow price ingest leaves the day before's closes in the lake. The
+    broker's marks moved since, which is a market day and not a wrong vendor."""
+    names = ["A.US", "B.US", "C.US"]
+    seed(lake, tuple(names))
+
+    class Quote:
+        reference = closes(len(DAYS) - 1) * 1.10  # a 10% day
+
+    class Broker:
+        def quotes(self, tickers):
+            return dict.fromkeys(tickers, Quote())
+
+    marks = BrokerMarks(Broker())
+    next_day = date(2026, 9, 28)
+    report = run_price_check(state, lake, marks, names, next_day, settings(), now=NOW)
+    assert report.status == "unavailable" and report.held == ()
+    assert {i.detail for i in report.items} == {"the vendor has no close for 2026-09-28 yet"}
+    assert active_halts(state, next_day) == []
+
+
 def test_tickers_to_check_are_held_then_signalled(state):
     state.execute(
         "INSERT INTO tick_runs (id, started_at, status) VALUES ('t1', '2026-09-24T21:00:00', 'ok')"

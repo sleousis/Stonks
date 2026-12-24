@@ -4,8 +4,8 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date
-from typing import Any, cast
+from datetime import date, datetime
+from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 
@@ -16,7 +16,11 @@ from stonks.core.corporate_actions import (
     Dividend,
     Split,
 )
+from stonks.core.text import capped
 from stonks.features.price_adjustment import later_split_ratio
+
+if TYPE_CHECKING:  # pragma: no cover
+    from stonks.store.lake import DuckDBLake
 
 
 class LakeCorporateActions:
@@ -62,6 +66,36 @@ def volume_in_todays_shares(
     if (ratio == 1.0).all():
         return bars
     return bars.assign(volume=pd.to_numeric(bars["volume"], errors="coerce") * ratio)
+
+
+#: Longest stored reason for a failed fetch.
+MAX_FAILURE_ERROR = 300
+
+
+def record_actions_failure(lake: DuckDBLake, ticker: str, error: str, at: datetime) -> None:
+    """Remember that ``ticker``'s splits and dividends could not be fetched
+    at ``at`` (naive UTC). The next good fetch clears it (REQ-DATA-ADJ-6)."""
+    lake.con.execute(
+        "INSERT INTO corporate_action_failures VALUES (?, ?, ?)"
+        " ON CONFLICT (ticker) DO UPDATE SET"
+        " failed_at = EXCLUDED.failed_at, error = EXCLUDED.error",
+        [ticker, at, capped(error, MAX_FAILURE_ERROR)],
+    )
+
+
+def clear_actions_failure(lake: DuckDBLake, ticker: str) -> None:
+    """``ticker``'s splits and dividends were fetched: nothing to wait for."""
+    lake.con.execute("DELETE FROM corporate_action_failures WHERE ticker = ?", [ticker])
+
+
+def actions_failed_on(lake: DuckDBLake, ticker: str, day: date) -> bool:
+    """Whether the last fetch of ``ticker``'s splits and dividends failed on
+    ``day`` (UTC) and none worked since."""
+    row = lake.con.execute(
+        "SELECT 1 FROM corporate_action_failures WHERE ticker = ? AND CAST(failed_at AS DATE) = ?",
+        [ticker, day],
+    ).fetchone()
+    return row is not None
 
 
 def _optional_date(value: Any) -> date | None:
