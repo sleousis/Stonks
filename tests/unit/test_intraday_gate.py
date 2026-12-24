@@ -29,9 +29,9 @@ def session(state, n: int, *, filled: int = 2, check: str = "same", **kw) -> dat
 def order(state, n: int, day: date, *, price: float, expected: float = 5.0) -> None:
     at = f"{day.isoformat()}T15:00:00+00:00"
     state.execute(
-        "INSERT INTO orders (client_id, ticker, side, quantity, status, created_at, updated_at,"
-        " portfolio_id, decision_price, decided_at, expected_cost_bps)"
-        " VALUES (?, 'A.US', 'buy', 10, 'filled', ?, ?, ?, 100.0, ?, ?)",
+        "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status, created_at,"
+        " updated_at, portfolio_id, decision_price, decided_at, expected_cost_bps)"
+        " VALUES (?, 'A.US', 'buy', 10, 'market', 'filled', ?, ?, ?, 100.0, ?, ?)",
         [f"o{n}", at, at, PF, at, expected],
     )
     state.execute(

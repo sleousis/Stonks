@@ -344,6 +344,8 @@ def test_an_engine_book_takes_the_portfolio_owner_and_follow_limits(settings, tm
 def test_an_engine_book_of_an_unknown_portfolio_keeps_the_global_limits(state):
     from stonks.config import RiskPolicy
     from stonks.engine.book_checks import book_risk
+    from stonks.engine.book_defaults import with_intraday_defaults
 
     base = RiskPolicy(max_weight_per_ticker=0.3)
-    assert book_risk(state, "pf_nowhere", ["mm"], base) == (base, {})
+    # with the intraday rules on (REQ-LEAD-INTRA-3)
+    assert book_risk(state, "pf_nowhere", ["mm"], base) == (with_intraday_defaults(base), {})

@@ -67,6 +67,8 @@ def test_the_same_day_decides_the_same(log, lake, state):
     waiting = row(state)
     assert (waiting["finished"], waiting["paper"], waiting["check_status"]) == (1, 1, "waiting")
     assert waiting["filled_orders"] > 5
+    # the strategy picks nothing on some minutes and its exit still decides
+    assert any(o.side == "sell" for d in runs[0].decisions for o in d.orders)
     sent: list = []
     assert check_day(state, lake, runs, DAY, strategies(), publish=sent.append) == {PF: "same"}
     assert sent == [] and row(state)["check_status"] == "same"
@@ -114,15 +116,18 @@ def test_minutes_the_engine_was_down_for_count(log, lake):
 
 
 def test_an_order_the_ledger_does_not_have_is_a_difference(log, lake, state):
+    def send_one_more(decisions: list[dict]) -> None:
+        decisions[-1]["sent"].append("lost-order")
+
+    tamper(log, send_one_more)
     runs = read_log(log)
     record_sessions(state, runs, DAY, WINDOW)
-    gone = next(iter(next(d.sent for d in runs[0].decisions if d.sent)))
-    state.execute("DELETE FROM fills WHERE order_client_id = ?", [gone])
-    state.execute("DELETE FROM orders WHERE client_id = ?", [gone])
     assert check_day(state, lake, runs, DAY, strategies(), publish=lambda _e: None) == {
         PF: "differs"
     }
-    assert any("not in the ledger" in x for x in json.loads(row(state)["check_json"]))
+    assert json.loads(row(state)["check_json"]) == [
+        "order lost-order was sent and is not in the ledger"
+    ]
 
 
 def test_a_day_cut_short_is_not_a_finished_session(log, state):

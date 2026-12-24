@@ -3,8 +3,9 @@
 After the close the day's recorded minutes go through the same decision
 step the backtest runs, minute by minute, and every decision is compared
 with the one the engine logged (:mod:`stonks.engine.session_log`). What the
-book held comes from the log at each minute, so real fills are taken as
-given: only decisions and orders are compared, never prices.
+book held and which strategy owned its exit come from the log at each
+minute, so real fills are taken as given: only decisions and orders are
+compared, never prices.
 
 A ticker that missed minutes when the engine decided is left out for that
 minute: the engine knew it and opened nothing (REQ-LEAD-LIVE-10). Also
@@ -22,7 +23,7 @@ import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import pandas as pd
 
@@ -89,7 +90,8 @@ def session_closes(
         for row in frame.to_dict("records"):
             if not math.isfinite(float(row["close"])):
                 continue
-            at = pd.Timestamp(row["timestamp"]).to_pydatetime().replace(tzinfo=UTC)
+            stamp = cast(pd.Timestamp, pd.Timestamp(row["timestamp"]))
+            at = stamp.to_pydatetime().replace(tzinfo=UTC)
             bar = StreamBar(
                 ticker,
                 at,
@@ -138,6 +140,7 @@ class _Replay:
             seen = self.logged.get((event.at, book.id))
             if seen is not None:
                 self.portfolios[book.id] = seen.portfolio
+                self.step.take_over(book.id, seen.portfolio.positions, seen.owner)
                 self.equity[book.id] += seen.equity
                 self.sent[book.id] += seen.sent_at
             self.contexts[book.id] = IntradayContext(

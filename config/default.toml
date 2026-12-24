@@ -696,9 +696,9 @@ retain_days = 30          # remove day folders older than this (0 keeps all)
 # a portfolio the daily trading run also trades must name its tickers: the
 # engine owns those and the daily run never trades them (ADV10). A book on a
 # real-money portfolio refuses [streaming] accept_delayed_quotes (ADV5).
-# A book on a US margin account under the pattern day trader threshold
-# ([production.risk.rules.account_rules] pdt_equity_threshold) is refused when
-# the engine is turned on and when it starts.
+# A margin account that falls under the old day trading count and holds less
+# than [production.risk.rules.account_rules] pdt_equity_threshold is refused
+# when the engine is turned on and when it starts.
 # The switch is also an admin setting in the console (Intraday and options).
 enabled = true
 halt_feed = true                   # live books read exchange halts from the broker (ADV8)

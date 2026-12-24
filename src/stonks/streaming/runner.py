@@ -56,6 +56,7 @@ import random
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
 from typing import TYPE_CHECKING, Protocol
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
@@ -913,11 +914,7 @@ def build_runner(
         except SourceConfigError as exc:
             _log.warning("stream.backfill_off", error=str(exc))
     if last_stored is None and lake is not None:
-        own = lake
-
-        def last_stored(tickers: Sequence[str], since: datetime) -> dict[str, datetime]:
-            return newest_minutes(own, tickers, since)
-
+        last_stored = partial(newest_minutes, lake)
     if quality is None and lake is not None and bar_store is not None:
         quality = build_quality_gate(settings, lake, source=source.source_id or "stream")
     return StreamRunner(

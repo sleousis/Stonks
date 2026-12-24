@@ -8,6 +8,7 @@ from dataclasses import replace
 import pytest
 
 from stonks.accounts import PortfolioRepository, Role, Scope, UserRepository
+from stonks.accounts.models import DEFAULT_OWNER_ID
 from stonks.config import Settings
 from stonks.engine.process import engine_universe, resolve_strategies
 from stonks.engine.sessions import SessionRules
@@ -17,12 +18,8 @@ from stonks.engine.stored_books import StoredBook, StoredBooks, with_stored_book
 
 @pytest.fixture
 def owner(state) -> Scope:
-    uid = (
-        UserRepository(state)
-        .create(display_name="Ada", role=Role.ADMIN, actor="t", email="ada@x.io")
-        .id
-    )
-    return Scope(user_id=uid, role=Role.ADMIN)
+    """The person who runs the install, so the holder of its data key."""
+    return Scope(user_id=DEFAULT_OWNER_ID, role=Role.ADMIN)
 
 
 @pytest.fixture
@@ -76,7 +73,7 @@ def test_one_strategy_runs_per_ticker(state, stored, settings):
     [
         "UPDATE intraday_books SET enabled = 0",
         "UPDATE portfolios SET status = 'archived' WHERE name = 'Day trading'",
-        "UPDATE users SET status = 'disabled' WHERE display_name = 'Ada'",
+        f"UPDATE users SET status = 'disabled' WHERE id = '{DEFAULT_OWNER_ID}'",
     ],
 )
 def test_a_book_that_is_off_or_whose_owner_left_does_not_trade(state, stored, settings, sql):
@@ -87,8 +84,9 @@ def test_a_book_that_is_off_or_whose_owner_left_does_not_trade(state, stored, se
 def test_a_book_trades_only_on_live_prices_its_owner_may_see(state, stored, settings):
     """REQ-LEAD-INTRA-1, LEAD7: the live prices belong to the holder of the
     data key. A book whose owner is somebody else by now stops."""
-    state.execute("UPDATE users SET role = 'trader' WHERE display_name = 'Ada'")
+    assert len(with_stored_books(settings).engine.books) == 1
     UserRepository(state).create(display_name="Bo", role=Role.ADMIN, actor="t", email="bo@x.io")
+    state.execute("UPDATE users SET role = 'trader' WHERE id = ?", [DEFAULT_OWNER_ID])
     assert with_stored_books(settings).engine.books == []
 
 

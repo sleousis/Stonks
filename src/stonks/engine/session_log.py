@@ -2,9 +2,9 @@
 
 One JSON lines file per day under the engine's control folder
 (``sessions/<day>.jsonl``). A ``start`` line holds the books and settings a
-run began with, then every decision of a book is one line: what it held,
-its intraday risk state, the tickers that missed minutes, the orders it
-decided and those it sent. After the close :mod:`stonks.engine.parity`
+run began with, then every decision of a book is one line: what it held
+and which strategy owned its exit, its intraday risk state, the tickers
+that missed minutes, the orders it decided and those it sent. After the close :mod:`stonks.engine.parity`
 replays the day against it.
 
 Writing never stops the engine. A log that fails is a day that cannot be
@@ -53,6 +53,8 @@ class LoggedDecision:
     at: datetime
     book_id: str
     portfolio: Portfolio
+    #: The strategy that owned the holdings' exit.
+    owner: str | None
     #: New ``(time, value)`` marks and order times since the last decision.
     equity: tuple[tuple[datetime, float], ...]
     sent_at: tuple[datetime, ...]
@@ -136,6 +138,7 @@ class SessionLog:
             "book": d.book_id,
             "cash": held.cash,
             "positions": held.positions,
+            "owner": d.exit_owner,
             "equity": [[t.isoformat(), v] for t, v in new_equity],
             "sent_at": [t.isoformat() for t in new_sent],
             "stale": bool(context is not None and context.stream_stale),
@@ -212,6 +215,7 @@ def read_log(path: Path) -> list[LoggedRun]:
                 at=datetime.fromisoformat(raw["at"]),
                 book_id=raw["book"],
                 portfolio=Portfolio(cash=float(raw["cash"]), positions=dict(raw["positions"])),
+                owner=raw["owner"],
                 equity=tuple((datetime.fromisoformat(t), float(v)) for t, v in raw["equity"]),
                 sent_at=tuple(datetime.fromisoformat(t) for t in raw["sent_at"]),
                 stale=bool(raw["stale"]),

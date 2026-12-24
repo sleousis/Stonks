@@ -82,7 +82,7 @@ def engine_lake(source: DuckDBLake, tickers: Sequence[str], session: date) -> Du
             frame = pd.concat(frames, ignore_index=True)
             if daily:
                 # today's daily bar does not exist while the session runs
-                frame = frame[pd.to_datetime(frame["timestamp"]) < start]
+                frame = frame.loc[pd.to_datetime(frame["timestamp"]) < start]
             if not frame.empty:
                 lake.upsert_bars(frame, interval=interval)
         return lake

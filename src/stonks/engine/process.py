@@ -59,7 +59,7 @@ import time
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.interval import Interval
@@ -113,7 +113,6 @@ if TYPE_CHECKING:
     from stonks.production.intraday_pnl import IntradayPnlTracker
     from stonks.production.rules._intraday import IntradayContext
     from stonks.store.bars import BarStore
-    from stonks.streaming.runner import StreamRunner
 
 _log = get_logger("stonks.engine.process")
 
@@ -208,6 +207,19 @@ class EngineStats:
         return out
 
 
+class LiveRunner(Protocol):
+    """What the engine needs of a live stream: the
+    :class:`~stonks.streaming.runner.StreamRunner` of its own process, or the
+    app's one stream (:class:`~stonks.streaming.feed.EngineFeed`)."""
+
+    source: StreamingSource
+    subscribers: list[Callable[[StreamEvent], object]]
+
+    def run(self) -> object: ...
+
+    def stop(self) -> None: ...
+
+
 class EngineProcess:
     """See the module doc. Give either ``source`` (a replay) or ``runner``
     (live). ``on_decision`` sees every routed decision (tests, the console)."""
@@ -224,7 +236,7 @@ class EngineProcess:
         universe: Sequence[str],
         session: date,
         source: StreamingSource | None = None,
-        runner: StreamRunner | None = None,
+        runner: LiveRunner | None = None,
         clock: Clock = SYSTEM_CLOCK,
         interval: Interval = Interval.MIN_1,
         control: EngineControl | None = None,
@@ -1211,7 +1223,7 @@ def build_engine(
     state: SqliteState,
     session: date,
     source: StreamingSource | None = None,
-    runner: StreamRunner | None = None,
+    runner: LiveRunner | None = None,
     clock: Clock = SYSTEM_CLOCK,
     control: EngineControl | None = None,
     brokers: Mapping[str, BrokerFactory] | None = None,

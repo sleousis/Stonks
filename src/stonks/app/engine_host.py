@@ -163,7 +163,7 @@ class EngineHostService(EngineLauncher):
             self._feed,
             tickers,
             clock=self._clock,
-            heartbeat_seconds=settings.streaming.eodhd.heartbeat_seconds,
+            heartbeat_seconds=settings.streaming.heartbeat_seconds,
         )
         try:
             with self._ctx.lake() as real:

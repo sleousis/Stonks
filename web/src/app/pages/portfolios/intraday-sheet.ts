@@ -90,7 +90,7 @@ export function minutes(text: string): number | null {
   imports: [TranslatePipe, Sheet, ErrorState, LoadingState, TickerInput, CheckList],
   template: `
     <app-sheet
-      wide
+      [wide]="true"
       [open]="!!book()"
       labelledBy="intraday-title"
       describedBy="intraday-message"

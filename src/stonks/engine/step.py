@@ -32,7 +32,7 @@ still exit it when nothing is picked.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -107,6 +107,8 @@ class StepDecision:
     result: PipelineResult | None = None
     #: What the book held when it decided.
     portfolio: Portfolio | None = None
+    #: The strategy that owned the holdings' exit when it decided.
+    exit_owner: str | None = None
 
 
 class DecisionStep:
@@ -206,6 +208,14 @@ class DecisionStep:
             return
         self._fill_seq += 1
         self._fill_owner[book_id][ticker] = (self._fill_seq, strategy_id)
+
+    def take_over(self, book_id: str, tickers: Iterable[str], owner: str | None) -> None:
+        """``owner`` owns the exit of the holdings in ``tickers`` and nobody
+        else does (``None``: nobody). A replay without fills of its own says
+        so before each decision."""
+        self._fill_owner[book_id].clear()
+        for ticker in tickers:
+            self.record_fill(book_id, ticker, owner)
 
     # ---- the handler -----------------------------------------------------------------
 
@@ -329,7 +339,8 @@ class DecisionStep:
         if book.sessions is not None:
             orders, dropped, flattened = self._gate(book, book.sessions, orders, portfolio, at)
         held = Portfolio(cash=portfolio.cash, positions=dict(portfolio.positions))
-        return StepDecision(book.id, at, as_of, orders, dropped, flattened, result, held)
+        owner = self._exit_owner(book.id, held.positions)
+        return StepDecision(book.id, at, as_of, orders, dropped, flattened, result, held, owner)
 
     def _gate(
         self,

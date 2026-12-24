@@ -86,6 +86,10 @@ def test_streamed_bars_never_count_as_history(lake):
     w.flush()
     # five final opens are left: 200 to 600
     assert UsualVolume(lake).at("AAA.US", OPEN) == 400.0
+    # the next minute of that session is final and still counts
+    assert UsualVolume(lake, min_sessions=6).at("AAA.US", OPEN + timedelta(minutes=1)) == 10.0
+    # and too few sessions knowing a minute is no answer, never a quiet minute
+    assert UsualVolume(lake, min_sessions=6).at("AAA.US", OPEN) is None
 
 
 def test_a_later_session_is_never_read(lake):

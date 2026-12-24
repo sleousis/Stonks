@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from stonks.accounts import Role, UserRepository
+from stonks.accounts.models import DEFAULT_OWNER_ID
 from stonks.app.context import AppContext
 from stonks.app.stream_host import StreamHostService
 from stonks.config import Settings
@@ -84,14 +84,10 @@ def ctx(tmp_path) -> Iterator[AppContext]:
 
 @pytest.fixture
 def ada(ctx) -> str:
+    """The person who runs the install, so the holder of its data key."""
     with ctx.state() as state:
-        uid = (
-            UserRepository(state)
-            .create(display_name="Ada", role=Role.ADMIN, actor="t", email="ada@x.io")
-            .id
-        )
-        watch(state, uid, ["A.US", "OTHER.XX"])
-    return uid
+        watch(state, DEFAULT_OWNER_ID, ["A.US", "OTHER.XX"])
+    return DEFAULT_OWNER_ID
 
 
 class Hosted:

@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from stonks.accounts import PortfolioRepository, Role, Scope, UserRepository
+from stonks.accounts.models import DEFAULT_OWNER_ID, DEFAULT_PORTFOLIO_ID
 from stonks.store.state import SqliteState
 from stonks.streaming.access import key_holder, may_use_live
 from stonks.streaming.symbols import pick_symbols
@@ -34,11 +35,17 @@ def person(state, name: str, role: Role) -> tuple[str, str]:
     return uid, book.id
 
 
+@pytest.fixture
+def ada(state) -> str:
+    """The person who runs the install, so the holder of its data key."""
+    return DEFAULT_OWNER_ID
+
+
 def order(state, book: str, ticker: str, status: str = "submitted", hours_ago: float = 0) -> None:
     at = (NOW - timedelta(hours=hours_ago)).isoformat()
     state.execute(
-        "INSERT INTO orders (client_id, ticker, side, quantity, status, created_at, updated_at,"
-        " portfolio_id) VALUES (?, ?, 'buy', 1, ?, ?, ?, ?)",
+        "INSERT INTO orders (client_id, ticker, side, quantity, order_type, status, created_at,"
+        " updated_at, portfolio_id) VALUES (?, ?, 'buy', 1, 'market', ?, ?, ?, ?)",
         [f"o-{book}-{ticker}-{status}", ticker, status, at, at, book],
     )
 
@@ -61,17 +68,17 @@ def watch(state, owner: str, tickers: list[str]) -> None:
 
 
 def test_the_key_holder_is_the_first_active_admin(state):
-    assert key_holder(state) is None
+    assert key_holder(state) == DEFAULT_OWNER_ID
     bob, _ = person(state, "bob", Role.TRADER)
-    ada, _ = person(state, "ada", Role.ADMIN)
-    person(state, "eve", Role.ADMIN)
-    assert key_holder(state) == ada
-    assert may_use_live(state, ada)
+    eve, _ = person(state, "eve", Role.ADMIN)
+    assert key_holder(state) == DEFAULT_OWNER_ID and not may_use_live(state, eve)
+    state.execute("UPDATE users SET status = 'disabled' WHERE id = ?", [DEFAULT_OWNER_ID])
+    assert key_holder(state) == eve and may_use_live(state, eve)
     assert not may_use_live(state, bob) and not may_use_live(state, None)
 
 
-def test_the_most_useful_symbols_come_first_up_to_the_limit(state):
-    ada, book = person(state, "ada", Role.ADMIN)
+def test_the_most_useful_symbols_come_first_up_to_the_limit(state, ada):
+    book = DEFAULT_PORTFOLIO_ID
     watch(state, ada, ["WATCH.US", "ORDER.US"])
     alert(state, ada, "ALERT.US")
     alert(state, ada, "OLD.US", expires_on="2026-09-01")
@@ -86,15 +93,13 @@ def test_the_most_useful_symbols_come_first_up_to_the_limit(state):
 
 
 def test_other_people_s_lists_never_take_a_place(state):
-    person(state, "ada", Role.ADMIN)
     bob, book = person(state, "bob", Role.TRADER)
     watch(state, bob, ["BOB.US"])
     order(state, book, "BOBS.US")
     assert pick_symbols(state, now=NOW, limit=50) == []
 
 
-def test_a_symbol_the_source_cannot_stream_takes_no_place(state):
-    ada, _ = person(state, "ada", Role.ADMIN)
+def test_a_symbol_the_source_cannot_stream_takes_no_place(state, ada):
     watch(state, ada, ["A.XX", "B.US"])
     picked = pick_symbols(state, now=NOW, limit=1, supports=lambda t: t.endswith(".US"))
     assert picked == ["B.US"]

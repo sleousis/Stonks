@@ -367,7 +367,7 @@ A failure in steps 5 and 6 is logged and the loop goes on. Halted orders, trippe
 
 **Refused orders.** When a broker refuses an engine order, `orders.status_reason` gets one plain sentence (`engine/order_words.py`), the raw text goes to the log, and the owner gets one notice per ticker, side and day.
 
-**Day trading rule.** Under the old count, a book on a US margin account worth less than `pdt_equity_threshold` (25,000 USD) is refused when an admin turns the engine on, in the `engine_start` job and at the start of the process (`check_day_trading` in `engine/book_checks.py`). A broker book's value comes from the broker, so that one is judged at the start of the process.
+**Day trading rule.** Under the old count, a book on a margin account worth less than `pdt_equity_threshold` (25,000 USD) is refused when an admin turns the engine on, in the `engine_start` job and at the start of the process (`check_day_trading` in `engine/book_checks.py`). A broker book's value comes from the broker, so that one is judged at the start of the process.
 
 **Control files** live in `[engine] control_dir` (default `engine` next to the state DB): `engine.lock` (an OS lock the running process holds, dropped by the OS if it dies), `stop` (a stop request with who asked and why), `start` (who asked for the next start and why, read and removed by the process) and `engine.log`.
 

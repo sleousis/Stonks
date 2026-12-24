@@ -10,7 +10,8 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from stonks.accounts import PortfolioRepository, Role, Scope, UserRepository
+from stonks.accounts import PortfolioRepository, Role, Scope
+from stonks.accounts.models import DEFAULT_OWNER_ID
 from stonks.app.context import AppContext
 from stonks.app.engine_host import EngineHostService
 from stonks.config import Settings
@@ -63,12 +64,9 @@ def ctx(tmp_path) -> Iterator[AppContext]:
 
 @pytest.fixture
 def portfolio(ctx) -> str:
+    """Of the person who runs the install, the holder of its data key."""
+    uid = DEFAULT_OWNER_ID
     with ctx.state() as state:
-        uid = (
-            UserRepository(state)
-            .create(display_name="Ada", role=Role.ADMIN, actor="t", email="ada@x.io")
-            .id
-        )
         pid = PortfolioRepository(state).create(Scope(user_id=uid, role=Role.ADMIN), name="Day").id
         StoredBooks(state).save(
             StoredBook(

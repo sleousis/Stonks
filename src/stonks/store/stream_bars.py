@@ -46,8 +46,8 @@ def record(
         return
     keys = pd.DataFrame(
         {
-            "ticker": rows["ticker"].astype(str).to_numpy(),
-            "interval": rows["interval"].astype(str).to_numpy(),
+            "ticker": [str(t) for t in rows["ticker"]],
+            "interval": [str(i) for i in rows["interval"]],
             "timestamp": pd.to_datetime(rows["timestamp"]).to_numpy(),
         }
     )
