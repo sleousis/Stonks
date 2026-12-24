@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/orders"
+
+[title]
+en = "A half-written order stays on the screen"
+el = "Μια μισογραμμένη εντολή μένει στην οθόνη"
+
+[body]
+en = "When Stonks could not read your portfolios for a moment, the New order page started over and lost what you had typed. Now it keeps your order while it tries again."
+el = "Όταν το Stonks δεν μπορούσε για λίγο να διαβάσει τα χαρτοφυλάκιά σας, η σελίδα νέας εντολής άρχιζε από την αρχή και έχανε ό,τι είχατε γράψει. Τώρα κρατά την εντολή σας όσο ξαναπροσπαθεί."
