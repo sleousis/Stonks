@@ -103,6 +103,8 @@ class Chat:
         self._card: Card | None = None
         #: Picked before the first message, sent when the chat is made.
         self._picked: dict[str, str] = {}
+        #: What a new chat runs with.
+        self._usual: dict[str, Any] = {}
         self.offers = Offers()
         self.id: str | None = None
         self.title = ""
@@ -142,10 +144,11 @@ class Chat:
         status = await self._api.status()
         if not status.get("configured", True):
             raise ApiError("The assistant is off: no model server is set up.", status=503)
-        self.model = clean_line(status.get("model"), 60)
         for load in (self._load_models, self._load_skills):
             with contextlib.suppress(ApiError):  # only lists: the chat works without them
                 await load()
+        self._usual = {"model": status.get("model")}
+        self._settings(self._usual)
         if last and chat is None:
             rows = await self._api.chats(limit=50)
             newest = max(rows, key=lambda c: str(c["updatedAt"]), default=None)
@@ -261,7 +264,7 @@ class Chat:
         except ApiError as error:  # refused for good, the next message opens the chat again
             self._page.end_text()
             self._page.say(str(error), bad=True)
-            self._following, self._reader = None, TurnReader()
+            self._following, self._reader, self._lost = None, TurnReader(), False
             self._progress.set(None)
             self._screen.refresh()
         if not reset:
@@ -451,7 +454,8 @@ class Chat:
 
     async def _new(self, _: str) -> None:
         await self._let_go()
-        self.id, self.title, self.skill = None, "", ""
+        self.id, self.title, self._picked = None, "", {}
+        self._settings(self._usual)
         self._page.say("New chat. The one before stays in /chats.")
 
     async def _chats(self, words: str) -> None:

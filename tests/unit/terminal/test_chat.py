@@ -262,6 +262,8 @@ def test_the_model_and_the_skill_are_kept_for_the_first_message() -> None:
         await d.chat.enter("/skills none")
         await d.chat.enter("/model nope")
         assert "No model nope." in d.text
+        await d.chat.enter("/new")
+        assert d.chat.about() == "New chat | Qwen3 14B"
 
     assert d.app.sent("POST", "/conversations") == [{"model": "gemma", "skillId": "sk_1"}]
     assert d.app.sent("PATCH", "cnv_1") == [{"clearSkill": True}]
