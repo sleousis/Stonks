@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/orders"
+
+[title]
+en = "Real money is marked as soon as you switch"
+el = "Τα πραγματικά χρήματα φαίνονται μόλις αλλάξετε στάδιο"
+
+[body]
+en = "When you move a portfolio to real money, every page now shows LIVE at once. Orders waiting for your approval used to say PAPER until you reloaded the page."
+el = "Όταν περνάτε ένα χαρτοφυλάκιο σε πραγματικά χρήματα, κάθε σελίδα δείχνει πλέον αμέσως ΠΡΑΓΜΑΤΙΚΑ. Οι εντολές που περίμεναν την έγκρισή σας έγραφαν ΕΙΚΟΝΙΚΑ μέχρι να ανανεώσετε τη σελίδα."
