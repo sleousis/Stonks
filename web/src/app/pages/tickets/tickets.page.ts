@@ -835,6 +835,8 @@ export class TicketsPage {
       this.ticketCount.set(this.waiting().length, this.pendingDrafts().length);
     }
   });
+  /** The rail says PAPER or LIVE from the portfolio list, so a stale one is read again. */
+  private readonly stamps = effect(() => this.portfolios.checkStamps(this.waiting()));
   protected readonly groups = computed<Group[]>(() =>
     ticketRuns(this.waiting(), this.portfolios.options()),
   );
@@ -954,7 +956,7 @@ export class TicketsPage {
 
   protected async reject(ticket: TicketView): Promise<void> {
     const what = ticketsWhat([ticket], '');
-    const reason = await this.rejectSheet().open(what, this.isLive(ticket.portfolio_id));
+    const reason = await this.rejectSheet().open(what, ticket.live);
     if (reason === null) return;
     this.mark([ticket.id], true);
     try {
@@ -964,11 +966,6 @@ export class TicketsPage {
     } finally {
       this.mark([ticket.id], false);
     }
-  }
-
-  private isLive(portfolioId: string): boolean {
-    const book = this.portfolios.options().find((p) => p.id === portfolioId);
-    return book ? book.trading === 'live' : true;
   }
 
   private replace(updated: readonly TicketView[]): void {

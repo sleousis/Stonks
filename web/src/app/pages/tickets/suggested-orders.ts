@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   input,
   output,
@@ -206,7 +207,7 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
     <ul class="tickets">
       @for (d of drafts(); track d.id) {
         <li>
-          <article class="ticket" [class.live]="isLive(d)" [attr.aria-labelledby]="'draft-' + d.id">
+          <article class="ticket" [class.live]="d.live" [attr.aria-labelledby]="'draft-' + d.id">
             <p class="ticket-head">
               <app-side-tag [side]="d.side" />
               <span class="ticket-kind" [id]="'draft-' + d.id">
@@ -214,7 +215,7 @@ export function draftRefusalText(err: unknown): { text: string; recheck: boolean
                 <span class="num">{{ num(d.quantity) }}</span>
                 <strong class="ticker">{{ d.ticker }}</strong>
               </span>
-              <app-mode-stamp [live]="isLive(d)" />
+              <app-mode-stamp [live]="d.live" />
             </p>
             <p class="source">{{ sourceOf(d) }}</p>
             @if (d.source === 'assistant') {
@@ -414,6 +415,11 @@ export class SuggestedOrders {
   /** An order was approved or rejected: read the list again. */
   readonly changed = output<void>();
 
+  constructor() {
+    // The rail says PAPER or LIVE from the portfolio list, so a stale one is read again.
+    effect(() => this.ctx.checkStamps(this.drafts()));
+  }
+
   protected readonly busy = signal<string | null>(null);
   /** The last failure per suggested order, shown on its card. */
   protected readonly problems = signal<Record<string, string>>({});
@@ -444,11 +450,6 @@ export class SuggestedOrders {
     this.setProblem(d.id, null);
     this.recheck.update((all) => ({ ...all, [d.id]: false }));
     this.changed.emit();
-  }
-
-  /** Real money: the order's portfolio trades at a real broker. Brass is for this only. */
-  protected isLive(d: OrderDraftView): boolean {
-    return this.ctx.options().find((p) => p.id === d.portfolio_id)?.trading === 'live';
   }
 
   private portfolioName(d: OrderDraftView): string {
@@ -482,10 +483,9 @@ export class SuggestedOrders {
   }
 
   protected async approve(d: OrderDraftView): Promise<void> {
-    // A portfolio missing from the list (not loaded, failed) may trade real
-    // money: ask as for real money rather than confirm it as paper.
-    const known = this.ctx.options().some((p) => p.id === d.portfolio_id);
-    const live = known ? this.isLive(d) : true;
+    // The server's own stamp, which says real money when it cannot tell. The
+    // portfolio list may be from before a stage change, or not loaded.
+    const live = d.live;
     const ok = await this.stepUp.ensure(t('Approve the order for {ticker}.', { ticker: d.ticker }));
     if (!ok) return;
     const confirmed = await this.confirm.confirm({
@@ -560,7 +560,7 @@ export class SuggestedOrders {
       title: t('Reject the suggested order for {ticker}?', { ticker: d.ticker }),
       message: t('Nothing is placed. The assistant sees that you said no.'),
       confirmLabel: t('Reject'),
-      tone: this.isLive(d) ? 'danger' : 'default',
+      tone: d.live ? 'danger' : 'default',
       minReason: 0,
       reasonHint: t('Optional. Kept with the suggested order.'),
     });
