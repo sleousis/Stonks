@@ -83,7 +83,7 @@ def _members(lake, uid: str, spec: dict) -> set[str]:
 
 
 def test_a_name_below_a_floor_leaves_before_ranking(market):
-    # the rule starts on the day of the block trade, so that day is a rebalance date
+    # a rule ranks only on its rebalance dates, so it starts on the block trade's day
     base = {"start": END.isoformat(), "base_currency": "EUR"}
     # 3 million euro a day: BBB trades 4 million, AAA and CCC about 1.2 to 1.6
     by_mean = _members(

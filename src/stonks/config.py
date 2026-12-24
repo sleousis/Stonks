@@ -529,7 +529,11 @@ class ProductionConfig(BaseModel):
     # Worker processes that score strategies opting in with
     # ``parallel_scoring`` (0 = every core, 1 = in the tick's process). A
     # pool starts only for at least ``parallel_min_estimates`` estimates.
-    scoring_workers: int = Field(default=0, ge=0)
+    # 1 by default: the pool copies a lake snapshot every tick and opens a
+    # session per task, which measured slower than serial scoring on the
+    # shared bar cache (performance plan row 10). Raise it only for
+    # strategies with an expensive ``estimate_return``.
+    scoring_workers: int = Field(default=1, ge=0)
     parallel_min_estimates: int = Field(default=2000, ge=1)
     # A tick that runs longer than this sends one admin alert
     # (REQ-PORT-TICK-21). It never stops the tick.
