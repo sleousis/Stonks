@@ -9,6 +9,7 @@ from stonks.config import RiskPolicy
 from stonks.core.types import Order, Portfolio
 from stonks.engine.price_collar import PriceCollar, band_is_on
 from stonks.engine.router import IntradayRouter
+from stonks.engine.sessions import FLATTEN_STRATEGY_ID
 from stonks.engine.sim_broker import IntradaySimBroker
 from stonks.execution.brokers.base import OrderRejectedError
 from tests.fixtures.risk_rules import policy
@@ -65,6 +66,21 @@ def test_a_band_that_raises_refuses_an_open_and_lets_a_close_go():
         bad(buy())
     for order in (sell(position_effect="close"), sell()):
         assert bad(order) == order
+
+
+def test_a_flatten_order_goes_as_the_session_built_it():
+    # the last-minute flatten is a market order on purpose, so the book is
+    # flat at the close, and an earlier attempt carries its own tight collar
+    flat = sell(strategy_id=FLATTEN_STRATEGY_ID, position_effect="close")
+    assert collar()(flat) == flat
+    assert collar(marks={})(flat) == flat
+    limit = sell(
+        strategy_id=FLATTEN_STRATEGY_ID,
+        position_effect="close",
+        order_type="limit",
+        limit_price=9.0,
+    )
+    assert collar()(limit) == limit
 
 
 def test_the_band_is_off_without_a_width_or_with_risk_off():

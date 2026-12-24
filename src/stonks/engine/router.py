@@ -42,7 +42,8 @@ intraday broker (``engine/sim_broker.py``) and for IBKR:
   (:class:`~stonks.engine.price_collar.PriceCollar`): a market order
   leaves as a limit near the last bar close and a limit is only tightened.
   An opening order the rule refuses, or one the rule could not check, is
-  ``rejected``. A closing order always goes out. The broker's own collar
+  ``rejected``. A closing order always goes out, and a flatten order goes
+  as the session built it. The broker's own collar
   (IBKR) stays behind it.
 - **Flatten attempts** (:meth:`IntradayRouter.flatten_attempt`). The step
   asks for the same flatten order on every bar of the window under the
