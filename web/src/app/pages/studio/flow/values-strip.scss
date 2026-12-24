@@ -41,10 +41,10 @@
     font-variant-numeric: tabular-nums;
   }
 
-  // On a phone the stock and the day each fill their row.
+  // On a phone the stock shares its row with Add a stock, and the day fills the next.
   &.stock {
     @include bp.phone {
-      flex: 1;
+      flex: 1 1 7rem;
 
       .input {
         width: 100%;
@@ -85,10 +85,6 @@
     stroke: currentColor;
     stroke-width: 1.6;
     stroke-linecap: round;
-  }
-
-  @include bp.from-tablet {
-    margin-left: auto;
   }
 }
 
@@ -285,7 +281,7 @@
   padding-left: var(--space-2);
   border: 1px solid var(--rule-strong);
   border-radius: var(--radius-sm);
-  font-family: var(--font-figure);
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
 }
 

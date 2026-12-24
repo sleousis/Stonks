@@ -69,7 +69,7 @@ const H = 16;
     :host(.stale) .ticks rect:not(.track) {
       fill: var(--muted);
     }
-    /* Words in the body face, a number in the figure face (the Mono Figure Rule). */
+    /* Words in the body face, a number in Martian Mono (the Mono Figure Rule). */
     .said {
       font-size: var(--text-xs);
       font-weight: var(--weight-semibold);
@@ -77,8 +77,7 @@ const H = 16;
       white-space: nowrap;
     }
     :host([data-kind='number']) .said {
-      font-family: var(--font-figure);
-      font-weight: var(--weight-figure);
+      font-family: var(--font-mono);
     }
     :host([data-reason]) .said {
       /* A reason is a sentence: it wraps, so no phone page grows wider. */

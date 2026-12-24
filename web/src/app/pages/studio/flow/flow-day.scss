@@ -99,10 +99,78 @@
   font-variant-numeric: tabular-nums;
 }
 
+// A hairline over the days with a cobalt thumb: the day is the current position
+// (the One Cobalt Rule). The line reaches half a thumb past the chart on both
+// sides, so the thumb stands right under the day it is on.
+.slide {
+  --thumb: 20px;
+
+  display: block;
+  margin-inline: calc(var(--thumb) / -2);
+}
+
+@mixin track {
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--rule-control);
+}
+
+@mixin thumb {
+  box-sizing: border-box;
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 3px solid var(--bg);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
 .slide input {
+  display: block;
   width: 100%;
   min-height: var(--touch-min);
-  accent-color: var(--accent);
+  margin: 0;
+  background: none;
+  cursor: pointer;
+
+  // Windows high contrast keeps the browser's own slider.
+  @media (forced-colors: none) {
+    appearance: none;
+
+    // Each engine drops a rule that names a part it does not know.
+    &::-webkit-slider-runnable-track {
+      @include track;
+    }
+
+    &::-moz-range-track {
+      @include track;
+    }
+
+    &::-webkit-slider-thumb {
+      appearance: none;
+      margin-top: calc((var(--thumb) - 2px) / -2);
+
+      @include thumb;
+    }
+
+    &::-moz-range-thumb {
+      @include thumb;
+    }
+
+    &:focus-visible {
+      outline: none;
+    }
+
+    &:focus-visible::-webkit-slider-thumb {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+
+    &:focus-visible::-moz-range-thumb {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+  }
 }
 
 .from-test {
@@ -138,10 +206,6 @@
 
 .step {
   border-top: 1px solid var(--rule);
-
-  &:last-child {
-    border-bottom: 1px solid var(--rule);
-  }
 
   &.first-no .step-open {
     background: var(--warn-soft);

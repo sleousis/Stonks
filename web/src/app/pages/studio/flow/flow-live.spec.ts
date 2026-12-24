@@ -197,6 +197,21 @@ describe('FlowLive', () => {
     expect(live.spoken()).toBe('Saved. Ready to test.');
   });
 
+  it('greys the values and never says "Updating" once a newer answer failed (REQ-FLOW-LIVE-2)', async () => {
+    (await ask()).flush(values('rev1'));
+    await tick();
+    expect(live.stale()).toBe(false);
+    live.ticker.set('BBB.US');
+    TestBed.tick();
+    expect(live.staleWords()).toContain('Updating');
+    (await ask()).flush({ title: 'x', status: 500 }, { status: 500, statusText: 'x' });
+    await tick();
+    expect(live.state()).toBe('failed');
+    // Still the old stock's values, so they stay grey, beside the reason and Retry.
+    expect(live.stale()).toBe(true);
+    expect(live.staleWords()).toBe('');
+  });
+
   it('steps one trading day back and one forward, never past the practice end (REQ-FLOW-PHONE-3)', async () => {
     (await ask()).flush(
       values('rev1', {

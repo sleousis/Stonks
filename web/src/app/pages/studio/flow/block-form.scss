@@ -133,7 +133,7 @@ fieldset.group {
 
   .input {
     max-width: 9rem;
-    font-family: var(--font-figure);
+    font-family: var(--font-mono);
   }
 }
 
@@ -145,13 +145,13 @@ fieldset.group {
 .texts {
   min-height: 5rem;
   padding: var(--space-2) var(--space-3);
-  font-family: var(--font-figure);
+  font-family: var(--font-mono);
   resize: vertical;
 }
 
 .stamped {
   color: var(--ink-2);
-  font-family: var(--font-figure);
+  font-family: var(--font-mono);
 }
 
 .hint {
@@ -184,7 +184,8 @@ fieldset.group {
 
 .value-date {
   margin-left: 0.25em;
-  font-family: var(--font-figure);
+  font-family: var(--font-mono);
+  font-size: var(--mono-scale);
   font-variant-numeric: tabular-nums;
 }
 

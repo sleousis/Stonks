@@ -18,6 +18,12 @@
         }
       </select>
     </label>
+    @if (!ownShown()) {
+      <button type="button" class="btn btn-ghost btn-compact add-own" (click)="startOwn()">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
+        {{ 'Add a stock' | t }}
+      </button>
+    }
     <!-- The day: large steps one trading day back or forward, for one thumb (REQ-FLOW-PHONE-3).
          It stands from the start, so nothing below moves when the first answer comes. -->
     <div class="day-pick" role="group" [attr.aria-label]="'The day the values are for' | t">
@@ -54,12 +60,6 @@
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
       </button>
     </div>
-    @if (!ownShown()) {
-      <button type="button" class="btn btn-ghost btn-compact add-own" (click)="startOwn()">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
-        {{ 'Add a stock' | t }}
-      </button>
-    }
   </div>
 
   <!-- What the values say, in one row that keeps its height: the counts and what happened to

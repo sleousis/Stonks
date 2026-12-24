@@ -209,9 +209,10 @@ export class FlowBuild {
     effect(() => {
       const answer = this.live.answer();
       if (this.live.state() === 'failed') this.explaining = false;
-      if (!this.explaining || answer === this.askedOver || !answer?.trace) return;
+      if (!this.explaining || answer === this.askedOver) return;
+      // Once only: an answer with no reason must not move focus at a later edit.
       this.explaining = false;
-      afterNextRender(() => this.seeWhy(), { injector: this.injector });
+      if (answer?.trace) afterNextRender(() => this.seeWhy(), { injector: this.injector });
     });
     const media = globalThis.matchMedia?.(WIDE_QUERY);
     if (media) {

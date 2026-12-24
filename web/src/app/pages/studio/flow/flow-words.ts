@@ -214,8 +214,11 @@ export function flowSentences(
       color: var(--muted);
       font-size: var(--text-xs);
     }
+    /* The space belongs to the sentence, so a value that wraps starts at the edge. */
+    .said-sentence {
+      margin-right: 0.5em;
+    }
     .said-value {
-      margin-left: 0.5em;
       vertical-align: baseline;
     }
     .sells,

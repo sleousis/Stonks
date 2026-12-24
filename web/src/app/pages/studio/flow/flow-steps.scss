@@ -59,9 +59,9 @@
   border-radius: 50%;
   background: var(--bg);
   color: var(--ink-2);
-  font-family: var(--font-figure);
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
-  font-weight: var(--weight-figure);
+  font-variant-numeric: tabular-nums;
 }
 
 .lane-words {

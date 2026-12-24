@@ -261,6 +261,53 @@ describe('FlowBuild, the step list', () => {
     expect(el.querySelector('app-flow-steps .said-no')?.textContent).toContain('Buy when');
   });
 
+  it('leaves focus alone when the first answer about a trade has no reason', async () => {
+    await setup();
+    await tick(SETTLE_MS + 5);
+    const revision = fixture.componentInstance.editor.flow()!.revision;
+    (await nextRequest(controller, VALUES_URL, 'POST')).flush(notBought(revision));
+    await settle();
+    TestBed.inject(FlowWhy).ask({ test: 'job1', ticker: 'BBB.US', bought: '2026-03-31' });
+    await settle();
+    await tick(SETTLE_MS + 5);
+    (await nextRequest(controller, VALUES_URL, 'POST')).flush(
+      notBought(revision, { ticker: 'BBB.US', trace: null }),
+    );
+    await settle();
+    // A later edit brings an answer with a reason: the person is elsewhere by now.
+    const form = await open('How hard it fell or rose');
+    const period = form.querySelector<HTMLInputElement>('#set-period')!;
+    period.focus();
+    change(period, '10');
+    await sent();
+    await tick(SETTLE_MS + 5);
+    const now = fixture.componentInstance.editor.flow()!.revision;
+    (await nextRequest(controller, VALUES_URL, 'POST')).flush(notBought(now, { ticker: 'BBB.US' }));
+    await settle();
+    expect(document.activeElement?.id).toBe('set-period');
+  });
+
+  it('says a failure once, never beside "Updating" or an old answer (REQ-FLOW-LIVE-2)', async () => {
+    await setup();
+    await tick(SETTLE_MS + 5);
+    const revision = fixture.componentInstance.editor.flow()!.revision;
+    (await nextRequest(controller, VALUES_URL, 'POST')).flush(notBought(revision));
+    await settle();
+    const form = await open('How hard it fell or rose');
+    change(form.querySelector<HTMLInputElement>('#set-period')!, '10');
+    await sent();
+    await tick(SETTLE_MS + 5);
+    (await nextRequest(controller, VALUES_URL, 'POST')).flush(
+      { title: 'x', status: 500 },
+      { status: 500, statusText: 'x' },
+    );
+    await settle();
+    const strip = el.querySelector<HTMLElement>('app-values-strip')!;
+    expect(strip.querySelector('[role="alert"]')).not.toBeNull();
+    expect(strip.querySelector('.now')?.textContent).not.toContain('Updating');
+    expect(strip.querySelector('.verdict')).toBeNull();
+  });
+
   it('keeps the place of the answer while the values update, so nothing jumps (REQ-FLOW-MAP-7)', async () => {
     await setup();
     await tick(SETTLE_MS + 5);

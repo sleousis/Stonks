@@ -122,11 +122,14 @@ export class FlowLive {
   /** The next question is a move to another day: it waits only `STEP_SETTLE_MS`. */
   private stepping = false;
 
-  /** The values belong to an older version of the flow, or a newer one is on its way. */
+  /**
+   * The values on screen answer an older question: a newer one is on its way,
+   * waits its turn or failed, or the flow has changed since.
+   */
   readonly stale = computed(() => {
     const a = this.answer();
     if (!a) return false;
-    return this.state() === 'updating' || a.revision !== this.editor.flow()?.revision;
+    return this.state() !== 'ready' || a.revision !== this.editor.flow()?.revision;
   });
   readonly byId = computed(
     () => new Map<string, BlockValue>((this.answer()?.blocks ?? []).map((b) => [b.id, b])),
@@ -156,9 +159,10 @@ export class FlowLive {
     return !!day && (!end || nextWeekday(day) <= end);
   });
 
-  /** "Updating", said beside the values with the reason they are grey. */
+  /** "Updating", said beside the values with the reason they are grey. A failure says its own. */
   readonly staleWords = computed(() => {
     if (this.state() === 'waiting') return this.message();
+    if (this.state() === 'failed') return '';
     if (this.stale()) return t('Updating the values for your change');
     return '';
   });

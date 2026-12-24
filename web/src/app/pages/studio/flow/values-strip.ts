@@ -57,8 +57,9 @@ export class ValuesStrip {
   protected readonly summary = computed(() => this.answer()?.summary ?? null);
   protected readonly missing = computed(() => this.answer()?.missing ?? []);
 
+  /** Never said of an older answer, so it is never read as current. */
   protected readonly verdict = computed(() => {
-    const a = this.answer();
+    const a = this.live.stale() ? null : this.answer();
     const decision = a?.trace?.decision;
     return a?.ticker && decision ? t(VERDICTS[decision], { ticker: a.ticker }) : '';
   });

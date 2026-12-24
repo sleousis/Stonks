@@ -185,8 +185,9 @@ export function limitFigure(n: number, step: number): string {
       border-radius: var(--radius-sm);
       background: var(--accent);
       color: var(--on-accent);
-      font-family: var(--font-figure);
+      font-family: var(--font-mono);
       font-size: var(--text-2xs);
+      font-weight: var(--weight-semibold);
       font-variant-numeric: tabular-nums;
     }
     .say {
@@ -245,8 +246,8 @@ export function limitFigure(n: number, step: number): string {
       }
     }
     .nudge-figure {
-      font-family: var(--font-figure);
-      font-weight: var(--weight-figure);
+      font-family: var(--font-mono);
+      font-weight: var(--weight-semibold);
       font-size: var(--text-md);
       font-variant-numeric: tabular-nums;
     }
