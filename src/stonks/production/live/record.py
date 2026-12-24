@@ -343,15 +343,20 @@ def session_returns(dates: Sequence[date], curve: Sequence[float]) -> dict[date,
 
 def lake_backtest_runner(
     lake: Any,
-    universe: Sequence[str],
+    universe: Sequence[str] | Callable[[date, date], Sequence[str]],
     *,
     make_broker: Callable[[Book], Any] | None = None,
     options: Mapping[str, Any] | None = None,
 ) -> BacktestRunner:
     """The production :class:`BacktestRunner`: the lab's ``Backtester``
     with a simulated broker that starts from the portfolio's own book.
-    ``make_broker`` builds it with the test's costs and fills (default:
-    none), ``options`` are the test's other ``BacktestConfig`` settings."""
+    ``universe`` is a list, or gives every name of a window's first and
+    last day. ``make_broker`` builds the broker with the test's costs and
+    fills (default: none), ``options`` are the test's other
+    ``BacktestConfig`` settings.
+
+    A strategy without a list of its own ranks these names and its
+    reference tickers, as in the lab, never the whole lake (P49)."""
 
     def run(
         strategies: Sequence[Any],
@@ -362,13 +367,17 @@ def lake_backtest_runner(
     ) -> ReplayRun:
         from stonks.backtest.engine import BacktestConfig, Backtester
         from stonks.backtest.simulated_broker import SimulatedBroker
+        from stonks.strategies.base import strategy_data_tickers
 
-        names = sorted({*universe, *book.positions})
+        members = universe(first_day, day) if callable(universe) else universe
+        names = sorted({*members, *book.positions})
+        read = [t for s in strategies for t in strategy_data_tickers(s)]
         config = BacktestConfig(
             start=datetime.combine(first_day, time.min),
             end=datetime.combine(day, time.max),
             universe=names,
             strategy_weights=list(weights) if len(strategies) > 1 else None,
+            listed_tickers=(*names, *read),
             **(options or {}),
         )
         broker = (make_broker or SimulatedBroker)(

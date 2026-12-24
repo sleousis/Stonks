@@ -116,12 +116,12 @@ EN = Words(
     corrected="corrected",
     checks="What can be checked, and what cannot",
     declared="Declared on {declared}, before its first session.",
-    sealed="Each session was sealed after it closed. The {count} entries form one chain, so a "
+    sealed="Each session was sealed after it closed. The entries form one chain, {count} so far, so a "
     "changed, missing or added session shows.",
-    corrections="{count} later corrections. The figures from before each one stay in the entries.",
+    corrections="Later corrections: {count}. The figures from before each one stay in the entries.",
     stamped="A service outside Stonks timestamped the chain up to entry {stamped} of {newest}.",
     unstamped="No service outside Stonks has timestamped the chain yet.",
-    paper_before="{count} paper sessions came before real money. No figure here includes them.",
+    paper_before="Paper sessions before real money: {count}. No figure here includes them.",
     unproven="The money amounts, the trades and the returns worked out from them are the "
     "owner's own word. Nobody outside can check them here.",
     entries_file="The sealed entries",
@@ -172,14 +172,14 @@ EL = Words(
     corrected="διορθώθηκε",
     checks="Τι μπορεί να ελεγχθεί και τι όχι",
     declared="Δηλώθηκε στις {declared}, πριν από την πρώτη συνεδρίαση.",
-    sealed="Κάθε συνεδρίαση σφραγίστηκε μετά το κλείσιμό της. Οι {count} εγγραφές σχηματίζουν "
-    "μία αλυσίδα, ώστε μια αλλαγμένη, χαμένη ή πρόσθετη συνεδρίαση να φαίνεται.",
-    corrections="{count} μεταγενέστερες διορθώσεις. Τα στοιχεία πριν από καθεμία μένουν στις "
+    sealed="Κάθε συνεδρίαση σφραγίστηκε μετά το κλείσιμό της. Οι εγγραφές σχηματίζουν μία αλυσίδα, "
+    "{count} έως τώρα, ώστε μια αλλαγμένη, χαμένη ή πρόσθετη συνεδρίαση να φαίνεται.",
+    corrections="Μεταγενέστερες διορθώσεις: {count}. Τα στοιχεία πριν από καθεμία μένουν στις "
     "εγγραφές.",
     stamped="Μια υπηρεσία εκτός Stonks χρονοσφράγισε την αλυσίδα έως την εγγραφή {stamped} από "
     "{newest}.",
     unstamped="Καμία υπηρεσία εκτός Stonks δεν έχει χρονοσφραγίσει ακόμη την αλυσίδα.",
-    paper_before="{count} συνεδριάσεις με εικονικά χρήματα προηγήθηκαν των πραγματικών. Κανένα "
+    paper_before="Συνεδριάσεις με εικονικά χρήματα πριν από τα πραγματικά: {count}. Κανένα "
     "στοιχείο εδώ δεν τις περιλαμβάνει.",
     unproven="Τα χρηματικά ποσά, οι συναλλαγές και οι αποδόσεις που προκύπτουν από αυτά είναι "
     "δήλωση του ιδιοκτήτη. Κανείς τρίτος δεν μπορεί να τα ελέγξει εδώ.",

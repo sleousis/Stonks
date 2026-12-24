@@ -37,6 +37,7 @@ Stored prices are sometimes corrected later. Every Saturday the `trial_reruns` j
 
 - It counts no look at the data and changes no strategy.
 - A past day whose return moved is named under the chart with its old and new value, and kept for good. Only the day that moved is named, not the days after it that carry the change along.
+- With a stored universe each name trades only on the days it was a member, so one that joins later moves no past day.
 - After a change of the strategy's settings, fitted model or of the Stonks code, the next rerun starts a new comparison. So new code is never taken for corrected data.
 - A rerun that fails keeps the last line and says so.
 

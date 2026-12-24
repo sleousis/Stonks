@@ -31,7 +31,7 @@ from collections.abc import Callable, Mapping
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from stonks.scheduling.api_client import SchedulerApiClient
+from stonks.scheduling.api_client import SchedulerApiClient, SchedulerApiError
 from stonks.scheduling.jobs import (
     ActionRegistry,
     JobExecutor,
@@ -58,6 +58,9 @@ from stonks.scheduling.jobs import (
 API_ACTIONS = ActionRegistry("api")
 
 TERMINAL_JOB_STATUSES = frozenset({"succeeded", "failed", "cancelled", "interrupted"})
+
+#: Error codes of a request whose work goes on in the server.
+_STILL_RUNNING = frozenset({"timeout", "idempotency_key_in_flight"})
 
 #: Substring of the tick's refusal to trade a date older than its latest
 #: snapshot (``BackdatedTickError``): a late catch-up, not a failure.
@@ -195,6 +198,25 @@ class ApiExecutor(JobExecutor):
 
     def bind_stop(self, stop: threading.Event) -> None:
         self._stop = stop
+
+    def post_and_wait(self, path: str, body: dict[str, Any], *, key: str) -> Any:
+        """``POST`` to a route that does its work before it answers, such as
+        a rerun of every strategy on trial, and wait for that work as long as
+        for a job. The server answers 503 ``timeout`` once its request budget
+        is over and still finishes (REQ-API-JOBS-9). The same ``key`` again
+        then gets the answer and never starts the work twice."""
+        deadline = self._monotonic() + self._timeout
+        while True:
+            try:
+                return self.client.post(path, body, key=key, timeout=self._timeout)
+            except SchedulerApiError as exc:
+                if exc.code not in _STILL_RUNNING:
+                    raise
+            if self._stop is not None and self._stop.is_set():
+                raise JobWaitTimeoutError(f"scheduler stopping; {path} keeps running in the API")
+            if self._monotonic() >= deadline:
+                raise JobWaitTimeoutError(f"{path} still runs after timeout")
+            self._sleep(self._poll)
 
     def wait_for_job(self, job_id: str) -> dict[str, Any]:
         """Poll ``GET /api/jobs/{id}`` until the job is terminal."""
@@ -808,8 +830,8 @@ def api_live_gate_days(ctx: RunContext) -> JobOutcome:
         with SqliteState(ctx.settings.state.path) as state:
             if not real_money_portfolios(state):
                 return 0
-        view = _executor(ctx).client.post(
-            "/api/health/real-money-records/run", {"as_of": day.isoformat()}
+        view = _executor(ctx).post_and_wait(
+            "/api/health/real-money-records/run", {"as_of": day.isoformat()}, key=ctx.run_id
         )
         return int(view["recorded"])
 
@@ -825,8 +847,10 @@ def api_trial_reruns(ctx: RunContext) -> JobOutcome:
     from stonks.scheduling.local import trial_reruns_outcome
 
     return trial_reruns_outcome(
-        _executor(ctx).client.post(
-            "/api/health/trial-reruns/run", {"as_of": ctx.fire.as_of.isoformat()}
+        _executor(ctx).post_and_wait(
+            "/api/health/trial-reruns/run",
+            {"as_of": ctx.fire.as_of.isoformat()},
+            key=ctx.run_id,
         )
     )
 

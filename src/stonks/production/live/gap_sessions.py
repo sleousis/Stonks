@@ -206,7 +206,7 @@ def build_sessions(
         after = _at(closes, w.day, market)
         unmoved = _at(closes, w.before, market, rates_of=w.day)
         real_orders = ledger.orders(w, replay_orders, market)
-        # what exchange rates did to the holdings and the cash of the real book
+        # what exchange rates did to the real book's holdings (its cash is its own currency)
         currency = sum(
             q / splits.get(t, 1.0) * (unmoved[t] - previous[t])
             for t, q in real_held.items()

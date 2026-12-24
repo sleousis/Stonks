@@ -15,7 +15,9 @@ a look at the data.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
+from concurrent.futures import Future
 from contextlib import AbstractContextManager
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -35,7 +37,7 @@ from stonks.production.live.record import (
     record_days,
 )
 from stonks.production.trial_rerun import rerun_trials
-from stonks.production.universe import EmptyUniverseError, production_tickers
+from stonks.production.universe import EmptyUniverseError, production_tickers, window_tickers
 from stonks.registry.store import StrategyRegistry
 from stonks.registry.versions import ModelVersionRegistry
 from stonks.store.state import SqliteState
@@ -72,18 +74,36 @@ def _registry(settings: Any, state: SqliteState) -> StrategyRegistry:
     return StrategyRegistry(state=state, artifacts_dir=Path(settings.registry.artifacts_dir))
 
 
-def _test_runner(settings: Any, lake: Any, universe: list[str]) -> BacktestRunner:
+def _has_universe(settings: Any, lake: Any, day: date) -> bool:
+    try:
+        production_tickers(lake, settings.production.universe, day)
+    except EmptyUniverseError:
+        return False
+    return True
+
+
+def _test_runner(settings: Any, lake: Any, *, universe: Any) -> BacktestRunner:
     """A backtest with the costs, fills and construction a test has, so a
-    difference from a real or a trial result is never one of those."""
+    difference from a real or a trial result is never one of those.
+
+    With a stored universe (its id) each name trades only on the days it was
+    a member (P14). A name that joins later would else trade in the past as
+    well, and its days would read as moved by revised data."""
     from stonks.execution.brokers.simulated import SimulatedCosts
 
     costs = SimulatedCosts.from_settings(settings)
     fills = settings.backtest.execution.fill_model
+    stored = universe if isinstance(universe, str) else None
+
+    def members(first_day: date, day: date) -> list[str]:
+        return window_tickers(lake, universe, first_day, day)
+
     return lake_backtest_runner(
         lake,
-        universe,
+        members if universe else (),
         make_broker=lambda book: costs.build_broker(book, fills()),
         options={
+            "universe_id": stored,
             "construction": settings.backtest.construction,
             "lots": settings.backtest.lots,
             "delisting": settings.backtest.delisting,
@@ -109,12 +129,10 @@ def record_real_money(
 
     clock = FixedClock(now)
     with open_lake() as lake:
-        try:
-            universe = production_tickers(lake, settings.production.universe, day)
-        except EmptyUniverseError:
-            universe = []
+        # without a universe the replay still trades what the book holds
+        universe = settings.production.universe if _has_universe(settings, lake, day) else ()
         replay = BacktestReplay(
-            load, _test_runner(settings, lake, universe), cash_rate=lake_cash_rate(lake)
+            load, _test_runner(settings, lake, universe=universe), cash_rate=lake_cash_rate(lake)
         )
         stored = record_days(state, day, replay=replay, clock=clock)
         split_gaps(
@@ -147,14 +165,12 @@ def rerun_on_trial(
             return None  # a strategy that fits no model
 
     with open_lake() as lake:
-        try:
-            universe = production_tickers(lake, settings.production.universe, through)
-        except EmptyUniverseError:
+        if not _has_universe(settings, lake, through):
             return TrialRerunsView(ran=0, failed=[], moved={}, reason="empty_universe")
         found = rerun_trials(
             state,
             registry,
-            _test_runner(settings, lake, universe),
+            _test_runner(settings, lake, universe=settings.production.universe),
             through=through,
             initial_cash=settings.production.initial_cash,
             code=source_hash(),
@@ -165,22 +181,55 @@ def rerun_on_trial(
 
 
 class RerunService:
-    """Both runs inside the server, through its own stores."""
+    """Both runs inside the server, through its own stores. A run takes
+    minutes and its caller may ask again meanwhile, so whoever asks for the
+    same day while it runs gets that run's result and starts none."""
 
     def __init__(self, context: AppContext) -> None:
         self._ctx = context
+        self._lock = threading.Lock()
+        self._running: dict[tuple[str, date], Future[Any]] = {}
 
     def record_real_money(self, as_of: date | None = None) -> RealMoneyRecordsView:
         now = datetime.now(UTC)
-        with self._ctx.state() as state:
-            recorded = record_real_money(
-                self._ctx.settings, state, as_of or now.date(), now=now, open_lake=self._ctx.lake
-            )
-        return RealMoneyRecordsView(recorded=recorded)
+        day = as_of or now.date()
+
+        def work() -> RealMoneyRecordsView:
+            with self._ctx.state() as state:
+                recorded = record_real_money(
+                    self._ctx.settings, state, day, now=now, open_lake=self._ctx.lake
+                )
+            return RealMoneyRecordsView(recorded=recorded)
+
+        return self._once("real_money", day, work)
 
     def trial_reruns(self, as_of: date | None = None) -> TrialRerunsView:
         now = datetime.now(UTC)
-        with self._ctx.state() as state:
-            return rerun_on_trial(
-                self._ctx.settings, state, as_of or now.date(), now=now, open_lake=self._ctx.lake
-            )
+        day = as_of or now.date()
+
+        def work() -> TrialRerunsView:
+            with self._ctx.state() as state:
+                return rerun_on_trial(
+                    self._ctx.settings, state, day, now=now, open_lake=self._ctx.lake
+                )
+
+        return self._once("trial", day, work)
+
+    def _once[T](self, kind: str, day: date, work: Callable[[], T]) -> T:
+        key = (kind, day)
+        mine: Future[T] = Future()
+        with self._lock:
+            running = self._running.setdefault(key, mine)
+        if running is not mine:
+            return running.result()
+        try:
+            result = work()
+        except BaseException as exc:
+            mine.set_exception(exc)
+            raise
+        else:
+            mine.set_result(result)
+            return result
+        finally:
+            with self._lock:
+                del self._running[key]

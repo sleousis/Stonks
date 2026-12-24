@@ -10477,6 +10477,7 @@
   "Copies others saved stay with them.": "Τα αντίγραφα που κράτησαν άλλοι μένουν σε αυτούς.",
   "The record is withdrawn.": "Το ιστορικό αποσύρθηκε.",
   "Rerun with today's data": "Επανάληψη με τα σημερινά δεδομένα",
+  "Weekly rerun of strategies on trial": "Εβδομαδιαία επανάληψη των στρατηγικών σε δοκιμή",
   "Once a week the version on trial runs again over its days on trial, since {day}. It changes nothing and counts as no new test.": "Μία φορά την εβδομάδα η έκδοση σε δοκιμή τρέχει ξανά για τις ημέρες της δοκιμής της, από {day}. Δεν αλλάζει τίποτα και δεν μετρά ως νέα δοκιμή.",
   "Prices or figures corrected later moved these days:": "Τιμές ή στοιχεία που διορθώθηκαν αργότερα άλλαξαν αυτές τις ημέρες:",
   "Days that corrected data moved": "Ημέρες που άλλαξαν από διορθωμένα δεδομένα",

@@ -4,6 +4,7 @@ FastAPI app (TestClient behind an httpx2 MockTransport) and the
 
 from __future__ import annotations
 
+import time
 from datetime import UTC, date, datetime
 
 import httpx2
@@ -11,9 +12,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from stonks.api import create_app
+from stonks.app.reruns import RerunService, TrialRerunsView
+from stonks.core.clock import FixedClock
 from stonks.notify import Notification, Notifier
+from stonks.production.trial_rerun import latest_rerun
+from stonks.registry.store import StrategyRegistry
 from stonks.scheduling.api_backend import ApiExecutor
-from stonks.scheduling.api_client import SchedulerApiClient
+from stonks.scheduling.api_client import SchedulerApiClient, SchedulerApiError
 from stonks.scheduling.config import SchedulerConfig
 from stonks.scheduling.in_process import InProcessExecutor, start_in_process_scheduler
 from stonks.scheduling.jobs import JobSpec, RunContext
@@ -21,6 +26,7 @@ from stonks.scheduling.runs import RunStore
 from stonks.scheduling.scheduler import InstanceLock, Scheduler
 from stonks.scheduling.triggers import Fire, SessionTrigger
 from stonks.store.state import SqliteState
+from stonks.strategies.examples.buy_and_hold import BuyAndHold
 from tests.integration.app.conftest import API_TOKEN
 
 BASE = "http://127.0.0.1:8000"
@@ -126,6 +132,70 @@ def test_scheduler_loop_on_the_api_backend(settings, api_executor, tmp_path):
     assert store.get("tick", "2026-03-23").detail["tick_id"].startswith("tick_2026-03-23_")
 
 
+def _on_trial_since(settings, day: date) -> None:
+    """One more strategy, on trial since ``day``."""
+    since = FixedClock(datetime(day.year, day.month, day.day, 9, tzinfo=UTC))
+    with SqliteState(settings.state.path) as state:
+        StrategyRegistry(
+            state=state, artifacts_dir=settings.registry.artifacts_dir, clock=since.now
+        ).register(
+            BuyAndHold({"ticker": "UP.US", "allocation": 1.0}), reports=[], strategy_id="on_trial"
+        )
+
+
+def _check_trial_rerun(settings, ex) -> None:
+    """REQ-LEAD-GAP-9: the weekly job runs the version on trial from the day
+    it went on trial, through the lab's own backtest."""
+    settings.production.universe = ["UP.US"]
+    _on_trial_since(settings, date(2026, 3, 2))
+    ctx, _ = _ctx(settings, ex, "trial_reruns", date(2026, 3, 21))
+    out = ex.execute(ctx)
+    assert out.status == "succeeded", out.detail
+    # bah_shadow went on trial only now, its first session is still ahead
+    assert out.detail == {"ran": 1, "failed": [], "moved": {}}
+    with SqliteState(settings.state.path) as state:
+        found = latest_rerun(state, "on_trial")
+        looks = state.sql("SELECT COUNT(*) AS n FROM lab_trials")[0]["n"]
+    assert found is not None and found.missing is None
+    assert (found.on_trial_since, found.through) == (date(2026, 3, 2), date(2026, 3, 20))
+    assert found.points[-1][1] > 1.0  # UP.US only rises
+    assert looks == 0
+
+
+def test_api_reruns_the_strategies_on_trial(settings, api_executor):
+    _check_trial_rerun(settings, api_executor)
+
+
+def test_a_long_rerun_is_waited_for_and_never_started_twice(settings, api_executor, monkeypatch):
+    """The server stops waiting for its own route after the request budget
+    and answers 503, while the rerun goes on. The job waits for its answer."""
+    started: list[date | None] = []
+
+    def slow(self, as_of=None):
+        started.append(as_of)
+        time.sleep(0.6)
+        return TrialRerunsView(ran=3, failed=[], moved={"mom": 1})
+
+    monkeypatch.setattr(RerunService, "trial_reruns", slow)
+    monkeypatch.setattr(settings.api, "request_budget_seconds", 0.2)
+    ctx, _ = _ctx(settings, api_executor, "trial_reruns", date(2026, 3, 21))
+    out = api_executor.execute(ctx)
+    assert (out.status, out.detail) == ("succeeded", {"ran": 3, "failed": [], "moved": {"mom": 1}})
+    assert started == [date(2026, 3, 21)]
+
+
+def test_a_rerun_the_server_refuses_fails_at_once(settings, api_executor):
+    api_executor.client.close()
+    client = SchedulerApiClient(
+        BASE,
+        token=API_TOKEN,
+        transport=httpx2.MockTransport(lambda _: httpx2.Response(403, json={"code": "forbidden"})),
+    )
+    ctx, _ = _ctx(settings, ApiExecutor(client), "trial_reruns", date(2026, 3, 21))
+    with pytest.raises(SchedulerApiError, match="403"):
+        ctx.executor.execute(ctx)
+
+
 # ---- in_process backend ------------------------------------------------------------------
 
 
@@ -223,3 +293,7 @@ def test_the_in_process_backend_reads_a_crashed_jobs_raw_error(services):
     job = services.runner.submit("sched_boom", {})
     status, error, result, _ = InProcessExecutor(services).run_job(job, "sched_boom", None)
     assert (status, error, result) == ("failed", "RuntimeError: kaput", None)
+
+
+def test_in_process_reruns_the_strategies_on_trial(settings, services):
+    _check_trial_rerun(settings, InProcessExecutor(services))
