@@ -288,6 +288,46 @@ def ranktest(
     _print_rank_test(factor, result)
 
 
+@app.command("ranktest-verify")
+def ranktest_verify(
+    run_id: str = typer.Argument(..., help="the lab run id of a stored rank test"),
+    tolerance: float = typer.Option(
+        1e-9, "--tolerance", min=0.0, help="largest change of a figure that is not drift"
+    ),
+    json_path: str | None = typer.Option(None, "--json", help="write the check as JSON"),
+) -> None:
+    """Run a stored rank test again on today's data (REQ-LEAD-RANK-10): the
+    same numbers, or the tickers whose data changed and how far each figure
+    moved. The rerun is not counted as a new trial. Exit code 1 when a
+    figure moved."""
+    check = call(lambda: _service().verify_rank_test(run_id, tolerance=tolerance))
+    if json_path is not None:
+        Path(json_path).write_text(json.dumps(check.to_dict(), indent=2), encoding="utf-8")
+    code = {True: "changed", False: "unchanged", None: "unknown"}[check.code_changed]
+    console.print(
+        f"{check.factor}: {check.window[0]} to {check.window[1]}, run {check.run_id}, code {code}"
+    )
+    if check.data_changed:
+        console.print(f"data changed for {', '.join(check.changed_tickers)}")
+    else:
+        console.print("data unchanged")
+    if not check.moved:
+        console.print("same numbers")
+        return
+    table = Table(title=f"{len(check.drifts)} figures moved")
+    for col in ("figure", "stored", "now", "change"):
+        table.add_column(col)
+    for d in check.drifts:
+        table.add_row(
+            d.name,
+            _fmt(d.stored, "{:+.6f}"),
+            _fmt(d.current, "{:+.6f}"),
+            "-" if d.change == float("inf") else f"{d.change:.6f}",
+        )
+    console.print(table)
+    raise typer.Exit(1)
+
+
 def _print_rank_test(factor: str, result: Any) -> None:
     head = f"{factor}: {result.window[0]} to {result.window[1]}, {result.n_decisions} decisions"
     if result.status != "ok":
@@ -317,6 +357,9 @@ def _print_rank_test(factor: str, result: Any) -> None:
             f"benchmark {result.benchmark or 'none'} "
             f"{_fmt(_finite(result.benchmark_return.get(period)), '{:+.2%}')} a year"
         )
+    capacity = getattr(result, "capacity", None)
+    if capacity is not None:
+        console.print(f"Top bucket at {capacity.tested_cash:,.0f}: {capacity.note}")
 
 
 def _finite(x: float | None) -> float | None:
@@ -437,3 +480,10 @@ def dataset(
     frame = call(run)
     write_dataset(frame, target)
     console.print(f"wrote {len(frame)} rows x {len(frame.columns)} columns to {target}")
+
+
+from stonks.cli_rankings import app as ranking_app  # noqa: E402
+from stonks.cli_rankings import rank_gap  # noqa: E402
+
+app.add_typer(ranking_app, name="ranking")
+app.command("rank-gap")(rank_gap)

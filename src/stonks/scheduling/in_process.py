@@ -379,6 +379,15 @@ def in_process_price_alerts(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", out.as_dict())
 
 
+@IN_PROCESS_ACTIONS.register("record_timestamps")
+def in_process_record_timestamps(ctx: RunContext) -> JobOutcome:
+    """Outside timestamps of sealed records on the server's state file
+    (REQ-LEAD-SEAL-4)."""
+    from stonks.scheduling.local import record_timestamps_outcome
+
+    return record_timestamps_outcome(_executor(ctx).services.context.settings)
+
+
 @IN_PROCESS_ACTIONS.register("account_cleanup")
 def in_process_account_cleanup(ctx: RunContext) -> JobOutcome:
     """Open sign-up housekeeping on the server's state file."""
@@ -429,6 +438,18 @@ def in_process_price_check(ctx: RunContext) -> JobOutcome:
         return JobOutcome("skipped", {"reason": "disabled"})
     view = _executor(ctx).services.price_checks.run(ctx.fire.as_of)
     return price_check_outcome(ctx, view.model_dump(mode="json"))
+
+
+@IN_PROCESS_ACTIONS.register("sample_check")
+def in_process_sample_check(ctx: RunContext) -> JobOutcome:
+    """The monthly sampled check of stored history through the server's
+    own stores (REQ-LEAD-HIST-13)."""
+    from stonks.scheduling.local import sample_check_outcome
+
+    if not ctx.settings.production.sample_check.enabled:
+        return JobOutcome("skipped", {"reason": "disabled"})
+    view = _executor(ctx).services.sample_checks.run(now=ctx.now)
+    return sample_check_outcome(ctx, view.model_dump(mode="json"))
 
 
 @IN_PROCESS_ACTIONS.register("briefings")

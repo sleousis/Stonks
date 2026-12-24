@@ -93,6 +93,10 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/assistant/conversations/{conversation_id}/turns` | List Turns | sign-in |  | [Page_TurnView_](#page_turnview_) |
 | GET | `/api/assistant/export` | Export All | sign-in |  | `application/zip` |
 | DELETE | `/api/assistant/freeze` | Clear Freeze | `killswitch.resume` |  |  |
+| GET | `/api/assistant/memories` | List Memories | sign-in |  | list[[MemoryView](#memoryview)] |
+| POST | `/api/assistant/memories` | Create Memory | `data.read` | [MemoryCreate](#memorycreate) | [MemoryView](#memoryview) |
+| PATCH | `/api/assistant/memories/{memory_id}` | Update Memory | `data.read` | [MemoryUpdate](#memoryupdate) | [MemoryView](#memoryview) |
+| DELETE | `/api/assistant/memories/{memory_id}` | Delete Memory | `data.read` |  |  |
 | GET | `/api/assistant/mentions` | Search Mentions | sign-in |  | [MentionPage](#mentionpage) |
 | POST | `/api/assistant/messages/{message_id}/branch-to-new` | Branch To New | `data.read` |  | [ConversationView](#conversationview) |
 | PUT | `/api/assistant/messages/{message_id}/feedback` | Set Feedback | `data.read` | [FeedbackSet](#feedbackset) | [MessageView](#messageview) |
@@ -396,6 +400,12 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 |--------|------|---------|------|---------|----------|
 | GET | `/api/factors` | List Factors | sign-in |  | [FactorCatalogView](#factorcatalogview) |
 | POST | `/api/factors/check` | Check Expression | `data.read` | [ExpressionCheckRequest](#expressioncheckrequest) | [ExpressionCheckView](#expressioncheckview) |
+| GET | `/api/factors/rankings` | List Rankings | sign-in |  | [Page_RankingSystemView_](#page_rankingsystemview_) |
+| POST | `/api/factors/rankings` | Create Ranking | `lab.run` | [RankingSystemCreate](#rankingsystemcreate) | [RankingSystemView](#rankingsystemview) |
+| GET | `/api/factors/rankings/{ranking_id}` | Get Ranking | sign-in |  | [RankingSystemView](#rankingsystemview) |
+| PATCH | `/api/factors/rankings/{ranking_id}` | Update Ranking | `lab.run` | [RankingSystemUpdate](#rankingsystemupdate) | [RankingSystemView](#rankingsystemview) |
+| DELETE | `/api/factors/rankings/{ranking_id}` | Delete Ranking | `lab.run` |  |  |
+| POST | `/api/factors/rankings/{ranking_id}/scores` | Ranking Scores | `data.read` | [RankingScoresRequest](#rankingscoresrequest) | [RankingScoresView](#rankingscoresview) |
 | POST | `/api/factors/tearsheets` | Start Tearsheet | `lab.run` | [FactorTearSheetRequest](#factortearsheetrequest) | [Job](#job) |
 | GET | `/api/factors/tearsheets/{job_id}/result` | Get Tearsheet Result | sign-in |  | [FactorTearSheetView](#factortearsheetview) |
 | POST | `/api/factors/values` | Factor Values | `data.read` | [FactorValuesRequest](#factorvaluesrequest) | [FactorValuesView](#factorvaluesview) |
@@ -440,6 +450,8 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/health/ready` | Readiness probe (state migrated, lake present) | none |  | [ProbeView](#probeview) |
 | GET | `/api/health/report` | Health Report | sign-in |  | [HealthReportView](#healthreportview) |
 | POST | `/api/health/run` | Run Health Checks | `operations.run` | [HealthRunRequest](#healthrunrequest) | [HealthReportView](#healthreportview) |
+| GET | `/api/health/sample-check` | Latest Sample Check | sign-in |  | [SampleCheckView](#samplecheckview) \| null |
+| POST | `/api/health/sample-check/run` | Run Sample Check | `operations.run` | [SampleCheckRunBody](#samplecheckrunbody) | [SampleCheckRunView](#samplecheckrunview) |
 
 ## ingest endpoints
 
@@ -471,6 +483,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/insights/behaviour` | Get Behaviour | sign-in |  | [BehaviourView](#behaviourview) |
 | GET | `/api/insights/look-through` | Get Look Through | `data.read` |  | [LookThroughView](#lookthroughview) |
 | GET | `/api/insights/period-report` | Get Period Report | `data.read` |  | [PeriodReportView](#periodreportview) |
+| GET | `/api/insights/strategy-returns` | Get Strategy Returns | `data.read` |  | [StrategyReturnsView](#strategyreturnsview) |
 | GET | `/api/insights/totals` | Get Totals | `portfolio.totals` |  | [InsightsTotalsView](#insightstotalsview) |
 
 ## jobs endpoints
@@ -580,7 +593,9 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/portfolios/{portfolio_id}/live/options` | Get Options Live | `data.read` |  | [OptionsLiveView](#optionsliveview) |
 | PUT | `/api/portfolios/{portfolio_id}/live/options/approval` | Set Options Approval | `live.manage` | [OptionsApprovalUpdate](#optionsapprovalupdate) | [OptionsLiveView](#optionsliveview) |
 | GET | `/api/portfolios/{portfolio_id}/live/path` | Get Live Path | `data.read` |  | [RealMoneyPathView](#realmoneypathview) |
+| PUT | `/api/portfolios/{portfolio_id}/live/path/steps/{step}` | Tick Live Path Step | `portfolio.trade` | [OwnerStepBody](#ownerstepbody) | [RealMoneyPathView](#realmoneypathview) |
 | POST | `/api/portfolios/{portfolio_id}/live/preview` | Preview Live Orders | `portfolio.trade` |  | [LivePreviewView](#livepreviewview) |
+| GET | `/api/portfolios/{portfolio_id}/live/record` | Get Live Record | `data.read` |  | [LiveRecordView](#liverecordview) |
 | GET | `/api/portfolios/{portfolio_id}/live/rules` | Get Live Rules | `data.read` |  | [LiveRulesView](#liverulesview) |
 | GET | `/api/portfolios/{portfolio_id}/live/stage` | Get Live Stage | `data.read` |  | [LiveStageView](#livestageview) |
 | POST | `/api/portfolios/{portfolio_id}/live/stage/demote` | Demote Live Stage | `portfolio.trade` | [StageDemoteBody](#stagedemotebody) | [LiveStageView](#livestageview) |
@@ -1155,6 +1170,7 @@ it leaves a `request.refused` row in the audit log.
 | `draft_moved` | 409 | The draft was changed somewhere else since you opened it. | Open the newer one, or keep yours as a copy. |
 | `draft_not_recheckable` | 409 | Only an expired draft, or one whose price moved, can be checked again. | Review the draft in Approvals. |
 | `draft_voided` | 409 | This order draft is no longer valid. | Make a new draft. |
+| `drafts_pending` | 409 | This answer drafted an order that is still waiting. | Withdraw the drafted order to answer again, or keep it. |
 | `email_unavailable` | 409 | The server cannot send email now. | Ask your admin to set up email. |
 | `email_unverified` | 403 | Your email address is not confirmed yet. | Use the link in the email we sent you. |
 | `empty` | 422 | The message or file is empty. | Add some content and send it again. |
@@ -1228,6 +1244,7 @@ it leaves a `request.refused` row in the audit log.
 | `state_busy` | 503 | The database is busy with another write. | Wait for the time in Retry-After and try again. |
 | `step_up_required` | 403 | This needs a fresh code from your authenticator app. | Confirm it is you with a code, then try again. Audited. |
 | `still_reading` | 503 | The answer is still being worked out and no earlier one is known. | Wait for the time in Retry-After and try again. |
+| `temporary` | 409 | A temporary chat is not kept. | Start a normal chat to share an answer or save a memory. |
 | `tick_running` | 409 | Today's trading run is writing the books now. | Approve the draft again when the run ends. |
 | `timeout` | 503 | The server did not finish in its time budget. It may still finish. | Reload in a moment to see whether it went through before you try again. |
 | `timezone_unknown` | 422 | The time zone is not one Stonks knows. | Pick a time zone from the list. |
@@ -1242,6 +1259,7 @@ it leaves a `request.refused` row in the audit log.
 | `upstream_unavailable` | 503 | A broker or data vendor did not answer in time. | Try again in a minute. The provider field names who did not answer. |
 | `validation_failed` | 422 | The request does not match its schema. | Fix the fields listed in errors and send it again. |
 | `window_closed` | 409 | The live book's submit window is closed. | Approve the draft again after the window opens at opens_at. |
+| `would_short` | 409 | The suggested sell is larger than the free position, so it would open a short. | Lower the quantity to at most what the portfolio holds. Audited. |
 | `wrong_password` | 422 | Your password is wrong. | Type your current password again. |
 
 ## Schemas
@@ -1590,6 +1608,7 @@ One server-sent event of a turn. ``kind`` is also the SSE event name.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `people` | list[[PersonUsageView](#personusageview)] | no |  |
 | `rows` | list[[MetricsRowView](#metricsrowview)] | yes |  |
 
 ### AssistantResumeRequest
@@ -1618,6 +1637,7 @@ What the chat page needs to know before the first send.
 | `halts` | list[[AssistantHaltView](#assistanthaltview)] | no |  |
 | `isAdmin` | boolean | no |  |
 | `limits` | [LimitsView](#limitsview) | yes |  |
+| `loadEstimateSeconds` | number \| null | no | The usual load time of the model (median of recent loads); null until enough loads were seen (CHAT-STREAM-6). |
 | `loaded` | boolean | no |  |
 | `loading` | boolean | no | A load of the model runs now (a warm-up or a switch); it is never cut short. |
 | `loadingSince` | date-time \| null | no | When the running load started; null when none runs. |
@@ -2918,6 +2938,7 @@ A chat's kept model and thinking choice.
 | `portfolioId` | string \| null | no |  |
 | `researchOnly` | boolean | no | Offer no write tool at all in this conversation. |
 | `skillId` | string \| null | no |  |
+| `temporary` | boolean | no | A temporary chat: never listed, searched, exported or shared for review, and erased once its last turn ended longer ago than the reattach window. |
 | `thinking` | boolean | no |  |
 | `title` | string | no |  |
 
@@ -2928,11 +2949,13 @@ A chat's kept model and thinking choice.
 | `activeLeafId` | integer \| null | no |  |
 | `archived` | boolean | no |  |
 | `askBeforeChange` | boolean | no |  |
+| `contextPct` | number \| null | no | Share of the model's context the last answer used, in percent (CHAT-MEM-5). |
 | `createdAt` | date-time | yes |  |
 | `deleted` | boolean | no |  |
 | `hasMore` | boolean | no |  |
 | `id` | string | yes |  |
 | `lastSeq` | integer | no |  |
+| `memoryOff` | boolean | no | This chat leaves your saved memories out (CHAT-MEM-12). |
 | `messages` | list[[MessageView](#messageview)] | yes | One page of the active path, oldest first. |
 | `mode` | "ask" \| "auto" \| "research" | no | What the assistant may do here: ask before changes, change research data without asking, or research only. askBeforeChange is true for ask. |
 | `model` | string \| null | no |  |
@@ -2946,8 +2969,10 @@ A chat's kept model and thinking choice.
 | `running` | boolean | no | A turn runs in this chat now. |
 | `runningTurn` | [RunningTurnView](#runningturnview) \| null | no |  |
 | `skill` | [SkillRefView](#skillrefview) \| null | no |  |
-| `sourceConversationId` | string \| null | no |  |
+| `sourceConversationId` | string \| null | no | Branched from this chat (Branch in new chat). |
+| `sourceMessageId` | integer \| null | no | The message in the source chat the branch was copied up to. |
 | `staleRefs` | list[[ContextRefView](#contextrefview)] | no |  |
+| `temporary` | boolean | no | A temporary chat: never listed, searched, exported or shared for review, and erased a few minutes after its last answer. |
 | `thinking` | boolean | no |  |
 | `title` | string | yes |  |
 | `titleSource` | "auto" \| "user" \| "fallback" | no |  |
@@ -2967,6 +2992,7 @@ A chat's kept model and thinking choice.
 | `clearModel` | boolean | no | Back to the default model. |
 | `clearPortfolio` | boolean | no |  |
 | `clearSkill` | boolean | no |  |
+| `memoryOff` | boolean \| null | no | Leave your saved memories out of this chat (CHAT-MEM-12). |
 | `mode` | "ask" \| "auto" \| "research" \| null | no | ask, auto or research. Role, freeze and halt limits still win: a viewer or a frozen or halted desk stays at research. |
 | `model` | string \| null | no | Pick a model from the catalog for this chat (CHAT-MODEL-9). |
 | `pinned` | boolean \| null | no |  |
@@ -2982,10 +3008,12 @@ A chat's kept model and thinking choice.
 |-------|------|----------|-------------|
 | `archived` | boolean | no |  |
 | `askBeforeChange` | boolean | no |  |
+| `contextPct` | number \| null | no | Share of the model's context the last answer used, in percent (CHAT-MEM-5). |
 | `createdAt` | date-time | yes |  |
 | `deleted` | boolean | no |  |
 | `id` | string | yes |  |
 | `lastSeq` | integer | no |  |
+| `memoryOff` | boolean | no | This chat leaves your saved memories out (CHAT-MEM-12). |
 | `mode` | "ask" \| "auto" \| "research" | no | What the assistant may do here: ask before changes, change research data without asking, or research only. askBeforeChange is true for ask. |
 | `model` | string \| null | no |  |
 | `pendingOrders` | integer | no |  |
@@ -2995,7 +3023,9 @@ A chat's kept model and thinking choice.
 | `researchOnly` | boolean | no |  |
 | `running` | boolean | no | A turn runs in this chat now. |
 | `skill` | [SkillRefView](#skillrefview) \| null | no |  |
-| `sourceConversationId` | string \| null | no |  |
+| `sourceConversationId` | string \| null | no | Branched from this chat (Branch in new chat). |
+| `sourceMessageId` | integer \| null | no | The message in the source chat the branch was copied up to. |
+| `temporary` | boolean | no | A temporary chat: never listed, searched, exported or shared for review, and erased a few minutes after its last answer. |
 | `thinking` | boolean | no |  |
 | `title` | string | yes |  |
 | `titleSource` | "auto" \| "user" \| "fallback" | no |  |
@@ -3688,7 +3718,7 @@ A :class:`~stonks.app.lab.LabRunRequest` without the strategy. A rule draft's sp
 | `seed` | integer | no |  |
 | `start` | date | yes |  |
 | `strict_preflight` | boolean \| null | no |  |
-| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "lookahead" \| "mc_trades" \| "mcpt" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
+| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "lookahead" \| "mc_trades" \| "mcpt" \| "model_vs_equal_weight" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
 | `test_options` | dict[str, object] \| null | no |  |
 | `train_ratio` | number | no |  |
 | `tuner` | "grid" \| "optuna" \| "prescreen" \| "random" | no |  |
@@ -4182,6 +4212,24 @@ An exchange our instruments name, for the exchange picker.
 |-------|------|----------|-------------|
 | `name` | string | yes |  |
 | `params` | object | no |  |
+
+### ExpectationView
+
+What the tests expected at the move to real money, frozen then.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `created_at` | string | yes |  |
+| `drag_annual` | number \| null | yes |  |
+| `first_day` | date | yes |  |
+| `missing` | list[string] | no |  |
+| `settings` | object | yes |  |
+| `strategies` | list[object] | yes |  |
+| `turnover_annual` | number \| null | yes |  |
+| `worst_drop` | number \| null | yes |  |
+| `yearly_return_high` | number \| null | yes |  |
+| `yearly_return_low` | number \| null | yes |  |
+| `yearly_return_mid` | number \| null | yes |  |
 
 ### ExportView
 
@@ -5740,7 +5788,7 @@ Tunes the class the ``strategy`` ref points at over its parameter space. The ref
 | `start` | date | yes |  |
 | `strategy` | [StrategyRef](#strategyref) | yes |  |
 | `strict_preflight` | boolean \| null | no |  |
-| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "lookahead" \| "mc_trades" \| "mcpt" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
+| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "lookahead" \| "mc_trades" \| "mcpt" \| "model_vs_equal_weight" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
 | `test_options` | dict[str, object] \| null | no |  |
 | `train_ratio` | number | no |  |
 | `tuner` | "grid" \| "optuna" \| "prescreen" \| "random" | no |  |
@@ -6118,6 +6166,22 @@ One page of the instruments listed on ``as_of``.
 | `status` | string | yes |  |
 | `transmitted` | boolean | yes |  |
 | `what_if_available` | boolean | yes |  |
+
+### LiveRecordView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `events` | list[[RecordEventView](#recordeventview)] | yes |  |
+| `expectation` | [ExpectationView](#expectationview) \| null | yes |  |
+| `first_day` | date \| null | yes |  |
+| `gap_sentence` | string | yes |  |
+| `phrase` | "on_track" \| "below_test" \| "too_early" | yes |  |
+| `phrase_reason` | string | yes |  |
+| `phrase_words` | string | yes |  |
+| `points` | list[[RecordPointView](#recordpointview)] | yes |  |
+| `portfolio_id` | string | yes |  |
+| `proof` | [ProofView](#proofview) | yes |  |
+| `sessions` | integer | yes |  |
 
 ### LiveRuleView
 
@@ -6601,6 +6665,31 @@ One stretch of membership: a member from ``start_date`` up to the day before ``e
 | `end_date` | date \| null | no |  |
 | `start_date` | date \| null | no |  |
 | `ticker` | string | yes |  |
+
+### MemoryCreate
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `conversationId` | string \| null | no | The chat you saved it from: it shows Saved to memory there. |
+| `text` | string | yes |  |
+
+### MemoryUpdate
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `text` | string | yes |  |
+
+### MemoryView
+
+A note you asked the assistant to keep (CHAT-MEM-12).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `createdAt` | date-time | yes |  |
+| `id` | string | yes |  |
+| `sourceConversationId` | string \| null | no |  |
+| `text` | string | yes |  |
+| `updatedAt` | date-time | yes |  |
 
 ### MentionPage
 
@@ -7409,6 +7498,25 @@ What is down now that a signed-in person should know about.
 | `max_entries_in_a_day` | integer | yes |  |
 | `other_day_pnl` | number | yes |  |
 
+### OwnerStepBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `done` | boolean | yes |  |
+
+### OwnerStepView
+
+A step Stonks cannot see, ticked by the portfolio's owner (REQ-LEAD-START-2).
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `at` | date-time \| null | no |  |
+| `detail` | string | yes |  |
+| `done` | boolean | yes |  |
+| `guide` | string | yes |  |
+| `key` | string | yes |  |
+| `title` | string | yes |  |
+
 ### Page_AlertView_
 
 | Field | Type | Required | Description |
@@ -7720,6 +7828,15 @@ What is down now that a signed-in person should know about.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[QuarantinedBarView](#quarantinedbarview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_RankingSystemView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[RankingSystemView](#rankingsystemview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -8168,6 +8285,7 @@ An earlier return series of the portfolio, kept readable after a move between pa
 |-------|------|----------|-------------|
 | `action` | string \| null | yes |  |
 | `detail` | string | yes |  |
+| `due` | date \| null | no |  |
 | `key` | string | yes |  |
 | `place` | "follows" \| "strategies" \| "connections" \| "profile" \| "stage" \| "allocation" \| "admin" \| null | yes |  |
 | `required` | any | no |  |
@@ -8312,6 +8430,21 @@ An earlier return series of the portfolio, kept readable after a move between pa
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `signed_out` | integer | yes |  |
+
+### PersonUsageView
+
+One person's assistant use over the last 30 days (CHAT-PRIV-10): counts only, never message text.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `freezes` | integer | no |  |
+| `injectionFlags` | integer | no | Tool results that read like instructions to the model. |
+| `name` | string | yes |  |
+| `refused` | integer | no | Tool calls refused or not run. |
+| `sharedCases` | integer | no | Answers the person shared for review. |
+| `toolCalls` | integer | no |  |
+| `userId` | string | yes |  |
+| `writes` | integer | no | Write tools that ran. |
 
 ### PersonView
 
@@ -9267,6 +9400,8 @@ What a reviewer reads before promoting; it doesn't change the verdict. ``None`` 
 | `n_trials_class` | integer \| null | no |  |
 | `pbo` | number \| null | no |  |
 | `premortem` | string \| null | no |  |
+| `track` | string \| null | no |  |
+| `track_reason` | string \| null | no |  |
 
 ### PromotionPreviewView
 
@@ -9289,6 +9424,16 @@ One prompt you sent, for Up and the history search.
 | `sentAt` | date-time | yes |  |
 | `text` | string | yes |  |
 | `title` | string | yes |  |
+
+### ProofView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `needed` | integer \| null | yes |  |
+| `proven` | boolean | yes |  |
+| `sessions` | integer | yes |  |
+| `sharpe` | number \| null | yes |  |
+| `words` | string | yes |  |
 
 ### ProtectiveStopSettings
 
@@ -9480,6 +9625,109 @@ Per-person quota overrides. A kind left out uses the default; null means no limi
 | `resets_at` | string \| null | yes |  |
 | `used` | integer | yes |  |
 
+### RankGroup-Input
+
+A weighted group of factors and smaller groups.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `children` | list[[RankLeaf](#rankleaf) \| [RankGroup-Input](#rankgroup-input)] | yes |  |
+| `kind` | "group" | no |  |
+| `name` | string | no |  |
+| `weight` | number | no |  |
+
+### RankGroup-Output
+
+A weighted group of factors and smaller groups.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `children` | list[[RankLeaf](#rankleaf) \| [RankGroup-Output](#rankgroup-output)] | yes |  |
+| `kind` | "group" | no |  |
+| `name` | string | no |  |
+| `weight` | number | no |  |
+
+### RankLeaf
+
+One factor of a ranking system.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `direction` | "higher" \| "lower" \| null | no |  |
+| `factor` | string | yes |  |
+| `kind` | "factor" | no |  |
+| `weight` | number | no |  |
+
+### RankedName
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `missing_factors` | integer | yes |  |
+| `rank` | integer | yes |  |
+| `score` | number | yes |  |
+| `ticker` | string | yes |  |
+
+### RankingScoresRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `universe` | list[string] \| null | no |  |
+| `universe_id` | string \| null | no |  |
+
+### RankingScoresView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | string | yes |  |
+| `factor_count` | integer | yes |  |
+| `names` | list[[RankedName](#rankedname)] | yes |  |
+| `ranking_id` | string | yes |  |
+| `unscored` | list[string] | yes |  |
+
+### RankingSpec-Input
+
+What a saved ranking system holds: its tree and its missing rule.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `missing` | "middle" \| "lowest" | no |  |
+| `root` | [RankGroup-Input](#rankgroup-input) | yes |  |
+
+### RankingSpec-Output
+
+What a saved ranking system holds: its tree and its missing rule.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `missing` | "middle" \| "lowest" | no |  |
+| `root` | [RankGroup-Output](#rankgroup-output) | yes |  |
+
+### RankingSystemCreate
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `name` | string | yes |  |
+| `spec` | [RankingSpec-Input](#rankingspec-input) | yes |  |
+
+### RankingSystemUpdate
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `name` | string \| null | no |  |
+| `spec` | [RankingSpec-Input](#rankingspec-input) \| null | no |  |
+
+### RankingSystemView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `created_at` | date-time | yes |  |
+| `factor_count` | integer | yes |  |
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+| `spec` | [RankingSpec-Output](#rankingspec-output) | yes |  |
+| `updated_at` | date-time | yes |  |
+
 ### Readiness
 
 ``GET /api/deploy/readiness`` (machine token, ``deploy.agent``).
@@ -9500,8 +9748,12 @@ Every gate left between paper and live for one portfolio, in order.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `calendar` | string \| null | no |  |
+| `first_real_order` | date \| null | no |  |
+| `first_real_order_sessions` | integer \| null | no |  |
 | `items` | list[[PathItemView](#pathitemview)] | yes |  |
 | `next_key` | string \| null | yes |  |
+| `owner_steps` | list[[OwnerStepView](#ownerstepview)] | no |  |
 | `portfolio_id` | string | yes |  |
 | `ready` | boolean | yes |  |
 | `stage` | "sim_paper" \| "gateway_readonly" \| "broker_paper" \| "live_small" \| "live_scale" | yes |  |
@@ -9555,6 +9807,29 @@ Where one person stands on the way to real money.
 | `status` | "clean" \| "warn" \| "drift" \| "outage" \| "fault" | yes |  |
 | `summary` | object | yes |  |
 | `taken_at` | string | yes |  |
+
+### RecordEventView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `day` | date | yes |  |
+| `kind` | "strategy" \| "model_version" \| "weight" \| "limit" \| "amount" \| "deposit" \| "withdrawal" \| "manual_order" \| "halt" \| "stage" | yes |  |
+| `reason` | string | yes |  |
+| `title` | string | yes |  |
+
+### RecordPointView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `day` | date | yes |  |
+| `live` | number \| null | no |  |
+| `live_missing` | string \| null | no |  |
+| `model` | number \| null | no |  |
+| `model_missing` | string \| null | no |  |
+| `replay` | number \| null | no |  |
+| `replay_missing` | string \| null | no |  |
+| `test_high` | number \| null | no |  |
+| `test_low` | number \| null | no |  |
 
 ### RecoveryCodesView
 
@@ -10187,6 +10462,47 @@ A starting point, titled by its idea (REQ-FLOW-START-2).
 | `startedAt` | date-time | yes |  |
 | `status` | object \| null | no | The run's last stonks.status value (the true phase). |
 | `usage` | object \| null | no | The run's last stonks.usage value. |
+
+### SampleCheckRunBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `force` | boolean | no |  |
+
+### SampleCheckRunView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `check` | [SampleCheckView](#samplecheckview) \| null | no |  |
+| `ran` | boolean | yes |  |
+| `reason` | string \| null | no |  |
+
+### SampleCheckView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `alert` | boolean | yes |  |
+| `id` | integer | yes |  |
+| `prices` | [SampleHalfView](#samplehalfview) | yes |  |
+| `ran_at` | date-time | yes |  |
+| `seed` | integer \| null | no |  |
+| `source` | string | yes |  |
+| `statements` | [SampleHalfView](#samplehalfview) | yes |  |
+
+### SampleHalfView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `alert` | boolean | yes |  |
+| `compared` | integer | yes |  |
+| `kind` | string | yes |  |
+| `match_rate` | number \| null | no |  |
+| `matched` | integer | yes |  |
+| `min_match_rate` | number | yes |  |
+| `misses` | list[object] | no |  |
+| `passed` | boolean | yes |  |
+| `sampled` | integer | yes |  |
+| `unknown` | integer | yes |  |
 
 ### SavedFlow
 
@@ -11018,6 +11334,14 @@ Set on a strategy of the starter set (``stonks starter install``): a simple refe
 | `summary` | string | yes |  |
 | `title` | string | yes |  |
 
+### StarterSetView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | "us" \| "eu" | yes |  |
+| `title` | string | yes |  |
+| `universe` | list[string] | yes |  |
+
 ### StarterStrategyView
 
 | Field | Type | Required | Description |
@@ -11341,6 +11665,27 @@ Which strategy to run: a registered id, or a catalog class + params.
 | `class_path` | string \| null | no |  |
 | `params` | object | no |  |
 | `strategy_id` | string \| null | no |  |
+
+### StrategyReturnView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `first` | date \| null | yes |  |
+| `last` | date \| null | yes |  |
+| `sessions` | integer | yes |  |
+| `sharpe` | number \| null | yes |  |
+| `strategy_id` | string | yes |  |
+| `twr` | number \| null | yes |  |
+| `worst_drop` | number \| null | yes |  |
+| `yearly` | number \| null | yes |  |
+
+### StrategyReturnsView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `notes` | list[string] | yes |  |
+| `portfolio_id` | string | yes |  |
+| `strategies` | list[[StrategyReturnView](#strategyreturnview)] | yes |  |
 
 ### StrategyReviewView
 
@@ -11673,7 +12018,7 @@ A sweep over a basket: ``universe`` (tickers) or ``universe_id`` (every member d
 | `start` | date | yes |  |
 | `strategies` | list[string] \| null | no |  |
 | `strict_preflight` | boolean \| null | no |  |
-| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "lookahead" \| "mc_trades" \| "mcpt" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
+| `survival_tests` | list["benchmark_relative" \| "cost_stress" \| "cpcv" \| "crisis" \| "cross_instrument" \| "data_snooping" \| "deflated_sharpe" \| "drift" \| "event_study" \| "forecast_skill" \| "lookahead" \| "mc_trades" \| "mcpt" \| "model_vs_equal_weight" \| "oos" \| "pbo" \| "period_stability" \| "permutation" \| "perturbation" \| "plateau" \| "pool_correlation" \| "runs_test" \| "signal_ic" \| "stress" \| "vs_random" \| "walk_forward" \| "walk_forward_mcpt"] \| null | no |  |
 | `test_options` | dict[str, object] \| null | no |  |
 | `train_ratio` | number | no |  |
 | `tuner` | "grid" \| "optuna" \| "prescreen" \| "random" | no |  |
@@ -13234,5 +13579,7 @@ The server's ``[lab.offload]`` timing, which the worker follows.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `installed` | boolean | yes | Every starter is registered (in any status). |
+| `set` | "us" \| "eu" | no |  |
+| `sets` | list[[StarterSetView](#startersetview)] | no |  |
 | `strategies` | list[[StarterStrategyView](#starterstrategyview)] | yes |  |
 | `universe` | list[string] | yes | The starter trading universe. |

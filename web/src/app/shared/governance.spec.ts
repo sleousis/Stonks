@@ -18,6 +18,7 @@ import {
   demoteOptions,
   followerBooks,
   isGoLiveRefusal,
+  recordBooks,
   promoteThroughGate,
 } from './governance';
 import { StatusChangeDialog } from './ui/status-change-dialog';
@@ -373,5 +374,35 @@ describe('followerBooks (STRAT-GATE-12)', () => {
     expect(out).toEqual([
       { name: 'One of your portfolios', mode: 'Paper', live: false, stage: null, readOnly: false },
     ]);
+  });
+});
+
+describe('recordBooks (REQ-LEAD-GAP-2)', () => {
+  const books = [
+    { id: 'pf_1', name: 'Main', trading: 'paper', live_stage: 'sim_paper' },
+    { id: 'pf_2', name: 'Real', trading: 'live', live_stage: 'live_small' },
+    { id: 'pf_3', name: 'Scale', trading: 'live', live_stage: 'live_scale' },
+    { id: 'pf_4', name: 'Alerts', trading: 'live', live_stage: 'live_small' },
+  ];
+
+  it('lists your real-money portfolios that trade the strategy, once each', () => {
+    const follows = [
+      { strategy_id: 's1', portfolio_id: 'pf_1', mode: 'paper' },
+      { strategy_id: 's1', portfolio_id: 'pf_2', mode: 'auto' },
+      { strategy_id: 's1', portfolio_id: 'pf_2', mode: 'auto' },
+      { strategy_id: 's1', portfolio_id: 'pf_3', mode: 'approve' },
+      { strategy_id: 's1', portfolio_id: 'pf_4', mode: 'notify' },
+      { strategy_id: 's2', portfolio_id: 'pf_3', mode: 'auto' },
+    ];
+    expect(recordBooks('s1', follows, books)).toEqual([
+      { id: 'pf_2', name: 'Real' },
+      { id: 'pf_3', name: 'Scale' },
+    ]);
+  });
+
+  it('is empty when no portfolio of yours trades it with real money', () => {
+    expect(
+      recordBooks('s1', [{ strategy_id: 's1', portfolio_id: 'pf_9', mode: 'auto' }], books),
+    ).toEqual([]);
   });
 });
