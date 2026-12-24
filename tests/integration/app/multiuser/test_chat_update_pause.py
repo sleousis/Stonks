@@ -205,6 +205,24 @@ def test_a_person_disabled_meanwhile_gets_no_second_half(app, client, people, mo
     assert model.requests == []
 
 
+def test_a_revoked_token_gets_no_second_half(app, client, people, model, bridge):
+    alice = people["alice"]
+    part = _part(app, 0)
+    part.begin(None, long_jobs="wait")
+    cid = _chat(client, alice["headers"])
+    tid = _send(client, alice["headers"], cid, "hi", "c-00000001").json()["turn"]["id"]
+    _wait(app, tid)
+    with app.state.services.context.state() as state:
+        state.execute(
+            "UPDATE api_tokens SET revoked_at = '2026-12-22T00:00:00+00:00' WHERE user_id = ?",
+            [alice["id"]],
+        )
+    part.lift()
+    store = app.state.services.assistant_chat.store
+    _until(lambda: store.turn(tid).status == "stopped")
+    assert model.requests == []
+
+
 def test_the_saved_person_never_gains_a_scope_or_a_second_factor():
     from stonks.accounts import Role
     from stonks.app.assistant_chat_update import restored_principal, saved_principal

@@ -130,6 +130,12 @@ class ChatUpdateMixin:
                 self.store.settle_paused(turn.id, status="interrupted", outcome="interrupted")
         return False
 
+    def stop_paused(self, owner_id: str) -> None:
+        """End the person's paused turns: their account is disabled or their
+        session revoked, so no second half may run."""
+        for turn in self.store.paused_for_update(owner_id):
+            self.store.settle_paused(turn.id, status="stopped", outcome="stopped")
+
     def _continue_turn(self, turn: TurnRow) -> bool:
         self._configured()
         saved: dict[str, Any] = turn.extra["flags"]["after_update"]

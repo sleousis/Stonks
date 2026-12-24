@@ -12,7 +12,7 @@ sequences and asks how bad that year could have been:
   ``ruin_drawdown`` stops there: it is ruined.
 - Metrics: ``risk_of_ruin`` (share of ruined paths), ``median_max_dd`` and
   ``p95_max_dd`` (positive drawdown fractions), ``median_return`` and
-  ``p05_return`` (the year's compounded return), ``return_to_dd``
+  ``p05_return`` and ``p95_return`` (the year's compounded return), ``return_to_dd``
   (median return / median max drawdown) and ``prob_profit``.
 
 It passes when there are at least ``min_trades`` closed trades,
@@ -96,6 +96,10 @@ class TradePathsResult:
     p05_return: float
     return_to_dd: float
     prob_profit: float
+    #: The year's compounded return at the 95th percentile: with
+    #: ``p05_return``, the range a real-money record is held against
+    #: (REQ-LEAD-GAP-5).
+    p95_return: float = float("nan")
 
     def metrics(self) -> dict[str, float]:
         return {
@@ -104,6 +108,7 @@ class TradePathsResult:
             "p95_max_dd": self.p95_max_dd,
             "median_return": self.median_return,
             "p05_return": self.p05_return,
+            "p95_return": self.p95_return,
             "return_to_dd": self.return_to_dd,
             "prob_profit": self.prob_profit,
         }
@@ -148,6 +153,7 @@ def simulate_trade_paths(
         p05_return=float(np.percentile(final, 5) - 1.0),
         return_to_dd=float(ratio),
         prob_profit=float((final > 1.0).mean()),
+        p95_return=float(np.percentile(final, 95) - 1.0),
     )
 
 

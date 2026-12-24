@@ -33,6 +33,12 @@ The factor list, the label horizon and every hyperparameter are params. The lab 
 
 The fit also scores the model on purged, embargoed k-fold out-of-fold predictions (`cv_folds`, `embargo_pct`). It reports the daily IC, its mean, IR and hit rate, and each feature's importance: the drop in fold IC when that feature is shuffled. This is a diagnostic. Nothing is picked from it.
 
+## Against the plain average
+
+Every lab run of the learning ranker adds the `model_vs_equal_weight` survival test, whatever the preset. It backtests the fitted model and its baseline on the same window, universe, dates and costs. The baseline is the same strategy with the model swapped for the plain average of the same factors' ranks, each turned by its direction, so it needs no training and adds no trial. The test passes when the model's yearly return after costs is higher. When it is not, the notes say in words that the model did not beat the simple average of its factors.
+
+`uv run python -m tools.ranker_train_bench` times the training on synthetic rows (100 features, 1,000 names and 10 years of weekly dates by default).
+
 ## Params
 
 | Param | Default | Meaning |
