@@ -225,8 +225,16 @@ def backfill_run(
 ) -> None:
     if max_calls is not None:
         app.refuse("its backfill has no --max-calls: use --budget, or stop the app first")
+    if until_budget:
+        app.refuse(
+            "its backfill waits for the daily reset by itself: leave --until-budget out, or stop"
+            " the app first"
+        )
     body = _given(
-        phases=split_csv(phases) or None, exchanges=split_csv(exchanges) or None, budget=budget
+        phases=split_csv(phases) or None,
+        exchanges=split_csv(exchanges) or None,
+        budget=budget,
+        reason=shell_reason(),
     )
     view = app.post("/api/ingest/backfill/start", body, what="backfill")
     app.done(f"backfill {view.get('state')} (stonks ingest backfill status shows it)")

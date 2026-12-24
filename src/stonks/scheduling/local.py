@@ -71,6 +71,7 @@ from stonks.scheduling.jobs import (
     ensure_window,
     fund_lists_body,
     fx_body,
+    ingest_universe,
     job_is_scoped,
     job_universe,
     no_fund_lists,
@@ -141,7 +142,7 @@ def ingest_prices_action(ctx: RunContext) -> JobOutcome:
     from stonks.ingest.wiring import build_ingest_pipeline
     from stonks.store.lake import DuckDBLake
 
-    universe = job_universe(ctx, lake_members(ctx))
+    universe = ingest_universe(ctx, lake_members(ctx), watched=True)
     if not universe:
         return JobOutcome("skipped", {"reason": "empty_universe"})
     lookback = int(ctx.params.get("lookback_days", 7))
@@ -169,13 +170,13 @@ def ingest_prices_action(ctx: RunContext) -> JobOutcome:
 
 @register_action("ingest_metadata")
 def ingest_metadata_action(ctx: RunContext) -> JobOutcome:
-    """Metadata for the universe: splits and dividends among it, which the
-    tick applies to held positions (TO-05)."""
+    """Metadata for the universe and every held ticker: splits and dividends
+    among it, which the tick applies to held positions (TO-05)."""
     from stonks.ingest.sources.registry import DEFAULT_SOURCE_ID
     from stonks.ingest.wiring import build_ingest_pipeline
     from stonks.store.lake import DuckDBLake
 
-    universe = job_universe(ctx, lake_members(ctx))
+    universe = ingest_universe(ctx, lake_members(ctx))
     if not universe:
         return JobOutcome("skipped", {"reason": "empty_universe"})
     source = build_source(str(ctx.params.get("source", DEFAULT_SOURCE_ID)), ctx.settings.sources)

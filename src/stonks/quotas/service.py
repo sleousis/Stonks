@@ -211,6 +211,16 @@ class QuotaService:
         self.check(user_id, kind, amount)
         self.record(user_id, kind, amount)
 
+    def refund(self, user_id: str, kind: str, day: str, amount: int = 1) -> None:
+        """Give back use charged on ``day`` (an ISO date) for work that never
+        started (a queued message taken back)."""
+        with self._state() as state:
+            state.execute(
+                "UPDATE usage_counters SET used = MAX(0, used - ?)"
+                " WHERE user_id = ? AND kind = ? AND day = ?",
+                [int(amount), user_id, kind, day],
+            )
+
     def _audit_once(self, state: SqliteState, user_id: str, kind: str, limit: int) -> None:
         """At most one ``quota.exceeded`` row per person, kind and day."""
         seen = state.sql(
