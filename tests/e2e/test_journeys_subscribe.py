@@ -47,6 +47,14 @@ def test_a_trader_opens_a_portfolio_and_follows_a_strategy(browse, stack, viewpo
     follow.get_by_role("radio", name=re.compile("^Alerts only")).check()
     v.check_page("strategy-follow")
     follow.get_by_role("button", name="Follow").click()
+    # The very first follow says the risk notice again and starts nothing
+    # before a yes (REQ-ACCT-REG-7).
+    notice = page.get_by_role("dialog", name=re.compile("^Follow .+\\?$"))
+    expect(notice).to_contain_text("Signals and strategies are not advice.")
+    expect(notice.get_by_role("link", name="Read the risk notice")).to_be_visible()
+    v.check_page("strategy-follow-notice")
+    assert v.api("GET", "/api/subscriptions").json()["items"] == []
+    notice.get_by_role("button", name="Follow").click()
     # Once followed, the same follow control as Today (M8).
     control = follow.locator("app-follow-control")
     expect(control).to_be_visible()

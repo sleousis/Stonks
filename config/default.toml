@@ -300,6 +300,9 @@ submit_in_window = false
 # yearly borrow fee is at or above this fraction, waits for a person as a
 # ticket, even in auto (roadmap 19.16).
 hard_to_borrow_fee_rate = 0.03
+# The sources whose daily bars real money may open a position on. A fallback
+# source serves everything else (docs/vendor-loss.md).
+price_sources = ["eodhd"]
 
 [production.live.submit]
 calendar = "XNYS"                  # for a ticket whose exchange has no calendar of its own
@@ -399,9 +402,16 @@ expect_power_backup = false
 stalled_backfill_minutes = 90
 # A warning when a scheduled data job last succeeded longer ago than this.
 max_data_job_age_days = 4
+# A warning while a portfolio trades real money and no deputy is named, or the
+# deputy has not signed in for this many days (REQ-OPS-ABS-1).
+deputy_sign_in_days = 90
 # A warning when nobody confirmed for this long where the keys are kept
 # (REQ-OPS-ABS-4).
 key_location_confirm_days = 365
+# A high alert to a person who has not signed in for this many days while
+# their own portfolio trades real money (REQ-OPS-ABS-5). Only that person
+# hears of it, and nobody's absence stops or limits trading.
+trader_away_days = 14
 
 [backtest.costs]
 # Transaction costs for lab runs, backtests and simulated tick fills
@@ -1042,7 +1052,7 @@ captcha_site_key = ""
 notify_admins = "approval_only"    # approval_only | every_account
 terms_version = 1                  # raise a version to make everyone accept again
 privacy_version = 1
-risk_version = 1
+risk_version = 2
 # contact_email is shown on the public contact page. Set it in System settings,
 # never in this file: the repository is public (owner decision QUAL9).
 password_screen_online = false     # also ask Have I Been Pwned (network)

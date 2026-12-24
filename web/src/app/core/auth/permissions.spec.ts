@@ -52,6 +52,23 @@ describe('permissions', () => {
     expect(allowed({ ...TRADER, via: 'token' }, 'tokens.manage')).toBe(false);
   });
 
+  it('lets a deputy stop trading and nothing that raises risk (REQ-OPS-ABS-2)', () => {
+    const deputy: MeView = { ...TRADER, role: 'deputy', scopes: ['read', 'stop'] };
+    const held = (Object.keys(POLICY) as (keyof typeof POLICY)[]).filter((p) => allowed(deputy, p));
+    expect(held.sort()).toEqual([
+      'account.delete',
+      'account.export',
+      'account.self',
+      'auth.sign_in',
+      'data.read',
+      'mfa.recovery_codes',
+      'password.change',
+      'public',
+      'trading.stop',
+      'trading.stop_all',
+    ]);
+  });
+
   it('denies everything when nobody is signed in', () => {
     expect(allowed(null, 'data.read')).toBe(false);
     expect(denial(null, 'lab.run')).toBe('Sign in to do this.');
