@@ -70,7 +70,8 @@ def test_a_trader_makes_a_plan_and_a_draft_waits_for_them(browse, stack, viewpor
     expect(waits).to_contain_text("250.00")
     assert v.api("GET", f"/api/plans/{plan_id}").json()["terms"]["amount"] == 100.0
     page.get_by_role("button", name="Change how it works").click()
-    expect(page.locator("app-plan-change")).to_be_visible()
+    change = page.locator("app-plan-change")
+    expect(change.get_by_label("Share of the mix")).to_have_value("100")
     v.check_page("plan-page")
     v.check_touch_targets("plan-page")
 
@@ -82,6 +83,44 @@ def test_a_trader_makes_a_plan_and_a_draft_waits_for_them(browse, stack, viewpor
     page.get_by_role("button", name="Replay the past").click()
     expect(page.locator("app-plan-replay tbody tr")).to_have_count(2, timeout=30_000)
     v.check_page("plan-replay")
+    v.guard.assert_clean()
+
+
+def test_the_mix_of_a_plan_is_changed_on_its_page(browse, stack, viewport):
+    """What a plan stopped buying is swapped there (REQ-LEAD-PLAN-11)."""
+    who = fresh_person(stack, "trader", f"mixes-{viewport}@example.com", "Max Mixes")
+    pid = _portfolio(stack, who.user_id, "Two of them")
+    v: Visit = browse(who)
+    made = v.api(
+        "POST",
+        "/api/plans",
+        data={
+            "amount": 500,
+            "currency": "USD",
+            "cadence": "monthly",
+            "first_date": stack.market_end.isoformat(),
+            "target": {"kind": "mix", "weights": {"AAA.US": 0.6, "CCC.US": 0.4}},
+            "acts": "remind",
+            "portfolio_id": pid,
+        },
+    )
+    assert made.status == 201, made.text()
+    plan_id = made.json()["id"]
+    page = v.go(f"/plans/{plan_id}")
+    page.get_by_role("button", name="Change how it works").click()
+    change = page.locator("app-plan-change")
+    change.get_by_role("button", name="Remove ticker 1").click()
+    change.get_by_role("button", name="Save the change").click()
+    expect(change.get_by_role("alert")).to_contain_text("must add up to 100%")
+    v.check_page("plan-mix")
+    v.check_touch_targets("plan-mix")
+    change.get_by_label("Share of the mix").fill("100")
+    expect(change.get_by_role("alert")).to_have_count(0)
+    change.get_by_role("button", name="Save the change").click()
+    page.get_by_role("dialog").get_by_role("button", name="Save the change").click()
+    expect(change).to_have_count(0)
+    target = v.api("GET", f"/api/plans/{plan_id}").json()["terms"]["target"]
+    assert target == {"kind": "mix", "weights": {"CCC.US": 1.0}}
     v.guard.assert_clean()
 
 
