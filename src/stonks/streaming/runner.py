@@ -11,7 +11,8 @@ flowing into the bar store:
    (:func:`~stonks.streaming.bars.stream_time`): ticks that waited while
    this thread wrote, refilled or decided still find their minute open.
 2. A lost connection is retried with exponential backoff and jitter
-   (:class:`Backoff`, reset once a connection delivers). A refused login
+   (:class:`~stonks.streaming.backoff.Backoff`, reset once a connection
+   delivers). A refused login
    (:class:`~stonks.streaming.base.StreamAuthError`) is never retried.
 3. A stream that stays silent for ``stale_after_seconds`` while the market
    is open counts as lost, since a half-open socket can look alive.
@@ -40,8 +41,16 @@ flowing into the bar store:
    cannot write (a full disk) stops with an alert while the stream goes on
    (REQ-ADV-STREAM-18).
 
+Bar writes and refills are lake work, one at a time and in order. Work that
+may wait (the app's write lane, ``waits`` on the sink) runs on a thread of
+its own, so a busy lane never holds up the ticks. Its result is taken in on
+the stream thread, the only one that touches the health and the gaps. A lake
+this process holds itself is written in place: its connection belongs to the
+stream thread.
+
 A subscriber that raises is counted and logged, never allowed to stop the
-stream. A failed bar write keeps its bars for the next flush. On stop the
+stream. A failed bar write keeps its bars and is tried again after a growing
+wait (``write_retry``). On stop the
 runner writes every bar whose minute has ended (the minute in progress, or
 one whose ticks still waited in line, is left to the next run or backfill),
 and at the end of a finite source (a replay) every bar.
@@ -52,9 +61,11 @@ Time comes from the :class:`~stonks.core.clock.Clock`. A replay drives a
 
 from __future__ import annotations
 
+import contextlib
 import random
 import threading
 from collections.abc import Callable, Sequence
+from concurrent.futures import Future, wait
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
@@ -62,6 +73,7 @@ from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.interval import Interval
 from stonks.core.stream import Heartbeat, StreamBar, StreamEvent
 from stonks.logging import get_logger
+from stonks.streaming.backoff import Backoff
 from stonks.streaming.bars import BarBuilder, stream_time
 from stonks.streaming.base import (
     StreamAuthError,
@@ -73,7 +85,7 @@ from stonks.streaming.base import (
 from stonks.streaming.health import Gap, GapReason, StreamHealth
 from stonks.streaming.quality import StreamQualityGate
 from stonks.streaming.recorder import StreamRecorder
-from stonks.streaming.settings import StreamBackoffSettings, StreamingSettings
+from stonks.streaming.settings import StreamingSettings
 from stonks.streaming.writer import BarSink, BarWriter
 
 if TYPE_CHECKING:
@@ -122,27 +134,6 @@ class Backfiller(Protocol):
 
 class _StaleError(StreamDisconnectedError):
     """No data for too long while the market is open."""
-
-
-class Backoff:
-    """``initial * multiplier ** n`` seconds, capped at ``max``, each spread
-    by up to ``jitter`` of itself."""
-
-    def __init__(self, settings: StreamBackoffSettings, *, rng: random.Random | None = None):
-        self.settings = settings
-        self._rng = rng or random.Random()
-        self._attempt = 0
-
-    def next_delay(self) -> float:
-        s = self.settings
-        base = min(s.max_seconds, s.initial_seconds * s.multiplier**self._attempt)
-        self._attempt += 1
-        if s.jitter:
-            base *= 1.0 + self._rng.uniform(-s.jitter, s.jitter)
-        return base
-
-    def reset(self) -> None:
-        self._attempt = 0
 
 
 class PipelineBackfiller:
@@ -196,6 +187,7 @@ class StreamRunner:
                 flush_bars=settings.flush_bars,
                 flush_every=timedelta(seconds=settings.flush_seconds),
                 quality=quality,
+                retry=settings.write_retry,
             )
             if store is not None
             else None
@@ -203,6 +195,10 @@ class StreamRunner:
         self.recorder = recorder
         self.alert = alert
         self.backfiller = backfiller if settings.backfill else None
+        lake_work = [x for x in (store, self.backfiller) if x is not None]
+        #: Lake work goes on a thread of its own when it may wait.
+        self._beside = bool(lake_work) and all(getattr(x, "waits", False) for x in lake_work)
+        self._work: tuple[Future[object], Callable[[BaseException | None], None]] | None = None
         self.hours = hours
         self.clock = clock
         self.backoff = Backoff(settings.backoff, rng=rng)
@@ -351,6 +347,7 @@ class StreamRunner:
             if not connected:
                 connected = True
                 self._on_connect(now)
+            self._take_in()
             self._handle(event, now)
             self._maybe_backfill(self._reached or now)
             self._maybe_backfill_delayed(now)
@@ -413,13 +410,9 @@ class StreamRunner:
         bars = self.builder.advance(event, now)
         self.health.late_ticks = self.builder.late_ticks
         self._emit(bars)
-        if self.writer is not None:
-            try:
-                self.writer.maybe_flush(now)
-            except Exception as exc:  # the buffer stays for the next flush
-                self._write_failed(exc)
-            self.health.bars_written = self.writer.bars_written
-            self.health.bars_quarantined = self.writer.bars_quarantined
+        writer = self.writer
+        if writer is not None and self._work is None and writer.due(now):
+            self._start(lambda: writer.maybe_flush(now), self._flushed)
 
     def _emit(self, bars: list[StreamBar]) -> None:
         if not bars:
@@ -439,17 +432,61 @@ class StreamRunner:
             self.health.subscriber_errors += 1
             _log.warning("stream.subscriber_failed", error=str(exc), kind=type(item).__name__)
 
-    def _write_failed(self, exc: BaseException) -> None:
-        self.health.write_errors += 1
-        self.health.note_error("bar_write", f"bar write failed: {exc}")
-        _log.warning("stream.write_failed", error=str(exc))
-
     def _check_stale(self, now: datetime) -> None:
         if self.hours is None or not self.hours.is_open_at(now):
             return
         marks = [t for t in (self.health.last_event_at, self.health.connected_at) if t]
         if marks and now - max(marks) > self._stale_after:
             raise _StaleError(f"no data for {self.settings.stale_after_seconds:g} s")
+
+    # ---- lake work ------------------------------------------------------------------
+
+    def _start(
+        self, work: Callable[[], object], done: Callable[[BaseException | None], None]
+    ) -> None:
+        """Run ``work`` (a write, a refill), then ``done`` with its error on
+        this thread. The caller checks that no other work runs."""
+        if not self._beside:
+            error: Exception | None = None
+            try:
+                work()
+            except Exception as exc:
+                error = exc
+            done(error)
+            return
+        future: Future[object] = Future()
+
+        def run() -> None:
+            try:
+                future.set_result(work())
+            except BaseException as exc:
+                future.set_exception(exc)
+
+        self._work = (future, done)
+        threading.Thread(target=run, name="stonks-stream-lake", daemon=True).start()
+
+    def _take_in(self, *, finish: bool = False) -> None:
+        """Take in the lake work that has ended. ``finish`` waits for it."""
+        if self._work is None:
+            return
+        future, done = self._work
+        if finish:
+            wait([future])
+        if future.done():
+            self._work = None
+            done(future.exception())
+
+    def _flushed(self, _error: BaseException | None = None) -> None:
+        """Read the writer's counts. It keeps the bars of a failed write."""
+        writer, health = self.writer, self.health
+        if writer is None:
+            return
+        if writer.failed_flushes > health.write_errors:
+            health.note_error("bar_write", f"bar write failed: {writer.last_error}")
+            _log.warning("stream.write_failed", error=writer.last_error, waiting=writer.pending)
+        health.write_errors = writer.failed_flushes
+        health.bars_written = writer.bars_written
+        health.bars_quarantined = writer.bars_quarantined
 
     # ---- gaps -----------------------------------------------------------------------
 
@@ -463,7 +500,7 @@ class StreamRunner:
 
     def _maybe_backfill(self, reached: datetime, *, force: bool = False) -> None:
         gap = self._gap
-        if gap is None or gap.end is None:
+        if gap is None or gap.end is None or self._work is not None:
             return
         if not force and reached < gap.end + self._backfill_delay:
             return
@@ -491,7 +528,7 @@ class StreamRunner:
         ``delayed_backfill_seconds``. The newest ``backfill_delay_seconds``
         wait for the next round, so the vendor has finished them."""
         gap = self._delayed_gap
-        if gap is None or gap.end is None:
+        if gap is None or gap.end is None or self._work is not None:
             return
         if not force and now - gap.start < self._delayed_every:
             return
@@ -507,45 +544,48 @@ class StreamRunner:
         self._backfill(gap, gap.start, cut)
 
     def _backfill(self, gap: Gap, start: datetime, end: datetime) -> None:
-        assert self.backfiller is not None
-        if self.writer is not None:
-            # stream bars first, so the vendor's bars land last
-            try:
-                self.writer.flush()
-            except Exception as exc:
-                self._write_failed(exc)
-        try:
-            self.backfiller.backfill(self.tickers, start, end)
-        except Exception as exc:
-            gap.backfilled = False
-            self.health.backfills_failed += 1
-            self.health.note_error("backfill", f"backfill failed: {exc}")
-            _log.warning("stream.backfill_failed", error=str(exc), reason=gap.reason)
-            return
-        gap.backfilled = True
-        self.health.backfills_ok += 1
-        _log.info(
-            "stream.backfilled",
-            reason=gap.reason,
-            start=start.isoformat(),
-            end=end.isoformat(),
-        )
+        backfiller, writer, tickers = self.backfiller, self.writer, list(self.tickers)
+        assert backfiller is not None
+
+        def refill() -> None:
+            if writer is not None:
+                # stream bars first, so the vendor's bars land last
+                with contextlib.suppress(Exception):  # the writer counts it
+                    writer.flush()
+            backfiller.backfill(tickers, start, end)
+
+        def done(error: BaseException | None) -> None:
+            self._flushed()
+            gap.backfilled = error is None
+            if error is not None:
+                self.health.backfills_failed += 1
+                self.health.note_error("backfill", f"backfill failed: {error}")
+                _log.warning("stream.backfill_failed", error=str(error), reason=gap.reason)
+                return
+            self.health.backfills_ok += 1
+            _log.info(
+                "stream.backfilled",
+                reason=gap.reason,
+                start=start.isoformat(),
+                end=end.isoformat(),
+            )
+
+        self._start(refill, done)
 
     # ---- shutdown -------------------------------------------------------------------
 
     def _shutdown(self, *, drain: bool) -> None:
+        self._take_in(finish=True)
         now = self.clock.now()
         reached = now if self._caught_up or self._reached is None else self._reached
         self._emit(self.builder.drain() if drain else self.builder.flush(reached))
         self._maybe_backfill(now, force=True)
+        self._take_in(finish=True)
         self._maybe_backfill_delayed(now, force=True)
+        self._take_in(finish=True)
         if self.writer is not None:
-            try:
-                self.writer.flush()
-            except Exception as exc:
-                self._write_failed(exc)
-            self.health.bars_written = self.writer.bars_written
-            self.health.bars_quarantined = self.writer.bars_quarantined
+            self._start(self.writer.flush, self._flushed)
+            self._take_in(finish=True)
         if self.recorder is not None:
             try:
                 self.recorder.close()

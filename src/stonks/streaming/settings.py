@@ -45,8 +45,8 @@ def _refuse_secrets(data: Any) -> Any:
 
 
 class StreamBackoffSettings(BaseModel):
-    """Reconnect delays: ``initial * multiplier ** n``, capped at ``max``,
-    each spread by up to ``jitter`` of itself."""
+    """Growing waits between tries: ``initial * multiplier ** n``, capped at
+    ``max``, each spread by up to ``jitter`` of itself."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -54,6 +54,10 @@ class StreamBackoffSettings(BaseModel):
     max_seconds: float = Field(default=60.0, gt=0)
     multiplier: float = Field(default=2.0, ge=1.0)
     jitter: float = Field(default=0.2, ge=0.0, le=1.0)
+
+
+def _write_retry() -> StreamBackoffSettings:
+    return StreamBackoffSettings(initial_seconds=5.0, max_seconds=60.0, jitter=0.0)
 
 
 class EodhdStreamSettings(BaseModel):
@@ -170,6 +174,9 @@ class StreamingSettings(BaseModel):
     #: Closed bars are written after this many seconds or bars.
     flush_seconds: float = Field(default=5.0, gt=0)
     flush_bars: int = Field(default=500, ge=1)
+    #: How long a failed bar write waits before the next try (a busy write
+    #: lane, a full disk). Its bars stay buffered.
+    write_retry: StreamBackoffSettings = Field(default_factory=_write_retry)
     #: A source yields a heartbeat after this long without data.
     heartbeat_seconds: float = Field(default=5.0, gt=0)
     #: No data for this long while the market is open counts as a disconnect.
@@ -183,6 +190,7 @@ class StreamingSettings(BaseModel):
     #: A gap is backfilled this long after data flows again, so the vendor
     #: has finished the minute the stream came back in.
     backfill_delay_seconds: float = Field(default=120.0, ge=0)
+    #: How long a lost connection waits before the next try.
     backoff: StreamBackoffSettings = Field(default_factory=StreamBackoffSettings)
     eodhd: EodhdStreamSettings = Field(default_factory=EodhdStreamSettings)
     ibkr: IbkrStreamSettings = Field(default_factory=IbkrStreamSettings)

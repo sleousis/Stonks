@@ -13,8 +13,9 @@ the quality checks' quarantine and the REST gap backfill.
 
 ``run`` is the lane: it takes a function, runs it on the lane's worker and
 returns its result (``JobRunner.run_in_lane`` bound to ``lake_write``). A
-lane that stays busy raises, and the writer keeps its bars for the next
-flush.
+lane that stays busy raises, and the writer keeps its bars for a later
+flush. Both sinks say ``waits = True``: a call can block while the lane is
+held, so the stream runner makes it beside the tick loop.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import AbstractContextManager
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 import pandas as pd
 
@@ -40,6 +41,8 @@ OpenLake = Callable[[], AbstractContextManager["DuckDBLake"]]
 
 
 class LaneBarSink:
+    waits: ClassVar[bool] = True
+
     def __init__(self, run: LaneRun, open_lake: OpenLake) -> None:
         self._run = run
         self._open = open_lake
@@ -86,6 +89,8 @@ class LaneBackfiller:
     """Fills a stream gap through the REST intraday ingest, on the lane.
     ``build`` makes the :class:`~stonks.streaming.runner.Backfiller` for an
     open lake (``PipelineBackfiller`` over the app's ingest pipeline)."""
+
+    waits: ClassVar[bool] = True
 
     def __init__(self, run: LaneRun, open_lake: OpenLake, build: Callable[[DuckDBLake], Any]):
         self._run = run

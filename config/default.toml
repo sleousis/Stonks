@@ -711,6 +711,8 @@ backfill_source = "eodhd"
 max_symbols = 50          # subscribe at most this many, refuse and log the rest
 quality = true            # [ingest.quality] checks on streamed bars, rejects to quarantined_bars
 future_tolerance_seconds = 5  # a tick stamped further ahead of the clock is dropped and counted
+# How long a failed bar write waits before the next try. The bars stay buffered.
+write_retry = { initial_seconds = 5, multiplier = 2, max_seconds = 60, jitter = 0 }
 run_in_app = false        # run inside `stonks serve`, writing through the lake_write lane
 
 [streaming.record]
