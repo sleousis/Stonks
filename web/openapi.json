@@ -1319,7 +1319,8 @@
           "lab_worker",
           "status_probe",
           "paper",
-          "deploy_agent"
+          "deploy_agent",
+          "stop"
         ],
         "title": "ApiScope",
         "type": "string"
@@ -2987,6 +2988,20 @@
             ],
             "title": "Currency"
           },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the last bar the test read (REQ-DATA-LOSS-3).",
+            "readOnly": true,
+            "title": "Data As Of"
+          },
           "drawdown": {
             "items": {
               "$ref": "#/components/schemas/EquityPoint"
@@ -3208,7 +3223,8 @@
           "max_drawdown",
           "cagr",
           "profit_factor",
-          "equity"
+          "equity",
+          "data_as_of"
         ],
         "title": "BacktestResult",
         "type": "object"
@@ -9813,7 +9829,9 @@
             "enum": [
               "stale_price",
               "price_gap",
-              "quarantine"
+              "quarantine",
+              "backup_source",
+              "source_gone"
             ],
             "title": "Reason",
             "type": "string"
@@ -10035,6 +10053,19 @@
             ],
             "description": "The day the change is measured from (null with one day of history or across a gap longer than a long weekend).",
             "title": "Previous Day"
+          },
+          "prices_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the oldest price behind the figure: ``day``, or an earlier one while a position has no newer price (REQ-DATA-LOSS-4).",
+            "title": "Prices From"
           },
           "stale": {
             "default": false,
@@ -17973,6 +18004,14 @@
               }
             ]
           },
+          "other_follows": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OtherFollowsView"
+            },
+            "title": "Other Follows",
+            "type": "array"
+          },
           "passed": {
             "title": "Passed",
             "type": "boolean"
@@ -18548,6 +18587,12 @@
             "title": "Delivery Waiting Minutes",
             "type": "integer"
           },
+          "deputy_sign_in_days": {
+            "default": 90,
+            "minimum": 1.0,
+            "title": "Deputy Sign In Days",
+            "type": "integer"
+          },
           "expect_power_backup": {
             "default": false,
             "title": "Expect Power Backup",
@@ -18654,6 +18699,12 @@
             "default": 60,
             "minimum": 1.0,
             "title": "Stuck Tick Minutes",
+            "type": "integer"
+          },
+          "trader_away_days": {
+            "default": 14,
+            "minimum": 1.0,
+            "title": "Trader Away Days",
             "type": "integer"
           }
         },
@@ -18919,7 +18970,9 @@
             "enum": [
               "stale_price",
               "price_gap",
-              "quarantine"
+              "quarantine",
+              "backup_source",
+              "source_gone"
             ],
             "title": "Reason",
             "type": "string"
@@ -23758,6 +23811,19 @@
           "class_path": {
             "title": "Class Path",
             "type": "string"
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the last bar the run read (REQ-DATA-LOSS-3).",
+            "title": "Data As Of"
           },
           "end": {
             "anyOf": [
@@ -32392,6 +32458,35 @@
         "title": "OrphanedReviewView",
         "type": "object"
       },
+      "OtherFollowsView": {
+        "description": "Other people's portfolios that will trade the strategy, counted by\nfollow mode and stamp. Never whose they are.",
+        "properties": {
+          "live": {
+            "title": "Live",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "paper",
+              "approve",
+              "auto"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "portfolios": {
+            "title": "Portfolios",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode",
+          "live",
+          "portfolios"
+        ],
+        "title": "OtherFollowsView",
+        "type": "object"
+      },
       "OutageView": {
         "description": "One part that is down, in one line for the console.",
         "properties": {
@@ -38754,6 +38849,25 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "prices_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of the oldest price behind value (REQ-DATA-LOSS-4); null before the first snapshot.",
+            "title": "Prices From"
+          },
+          "stale": {
+            "default": false,
+            "description": "The value rests on a price older than one trading day.",
+            "title": "Stale",
+            "type": "boolean"
           },
           "status": {
             "enum": [
@@ -46277,7 +46391,8 @@
         "enum": [
           "viewer",
           "trader",
-          "admin"
+          "admin",
+          "deputy"
         ],
         "title": "Role",
         "type": "string"
@@ -60351,6 +60466,34 @@
       },
       "UniverseView": {
         "properties": {
+          "can_edit": {
+            "default": true,
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "changed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed At"
+          },
+          "changed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed By"
+          },
           "created_at": {
             "anyOf": [
               {
@@ -60430,6 +60573,17 @@
               }
             ],
             "title": "Owner Id"
+          },
+          "owner_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Name"
           },
           "refresh_error": {
             "anyOf": [
@@ -88189,7 +88343,7 @@
     },
     "/api/halts/kill": {
       "post": {
-        "description": "Stop new orders: every portfolio (``global``, admins only), all of\nyours (``user``) or one of yours (``portfolio``). ``buys_only`` stops\nbuys only, so sells and exits still go through and no position is\nclosed (``flatten`` is its deprecated name). Returns the open kill switch\nwhen one is already on at that scope.",
+        "description": "Stop new orders: every portfolio (``global``, admins and the deputy), all of\nyours (``user``) or one of yours (``portfolio``). ``buys_only`` stops\nbuys only, so sells and exits still go through and no position is\nclosed (``flatten`` is its deprecated name). Returns the open kill switch\nwhen one is already on at that scope.",
         "operationId": "engageKillSwitch",
         "requestBody": {
           "content": {
@@ -88272,7 +88426,7 @@
         "tags": [
           "halts"
         ],
-        "x-permission": "killswitch.user"
+        "x-permission": "trading.stop"
       }
     },
     "/api/halts/strategy-stops": {

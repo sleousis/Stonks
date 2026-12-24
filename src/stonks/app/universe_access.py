@@ -11,8 +11,12 @@
   universe a person may not see answers like one that does not exist.
 - A universe with no owner row (stored before ownership existed, or by a
   path that names no person) is readable by everyone and belongs to the
-  admins: only an admin may change, share or delete it. The shell records
-  its own admin as the owner of a universe it makes.
+  admins: only an admin may change, share or delete it, so a person who
+  just signed up cannot rewrite a list others rely on (REQ-UNIV-SET-17).
+  An admin who turns its switch becomes its owner. The shell records its
+  own admin as the owner of a universe it makes.
+- The newest change of each universe, who and when, is in
+  ``universe_changes`` and on the view.
 - Every change to a definition writes an append-only audit row with the
   actor, the old and the new spec. Only a change to the trading universe
   also needs a reason (Owner UNIV2).
@@ -33,12 +37,19 @@ from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.principal import Principal
+from stonks.store.state import SqliteState
 from stonks.universes import UniverseDefinition
 from stonks.universes.store import UniverseStore
 from stonks.universes.usage import open_universes
 
 #: Shortest reason a trading-universe change takes.
 MIN_REASON = 3
+
+#: Audit actions that change a universe itself. A refresh or a fill only
+#: brings its members or prices up to date.
+CHANGES = frozenset(
+    {"universe.created", "universe.updated", "universe.shared", "universe.unshared"}
+)
 
 #: Who a change nobody asked for by name is audited under (a scheduled
 #: refresh, an older job without an actor).
@@ -161,7 +172,7 @@ class UniverseAccess:
         if row is None:
             raise PermissionDenied(
                 f"universe {universe_id!r} has no owner, so it belongs to the admins; "
-                "only an admin may change it"
+                "only an admin may change it. Make your own copy to change the list"
             )
         if row[0] != principal.user_id:
             raise PermissionDenied(
@@ -170,17 +181,21 @@ class UniverseAccess:
             )
 
     def describe(self, principal: Principal | None, universe_id: str) -> dict[str, Any]:
-        """The fields a view shows: owner, shared, trading, open_to_all, mine."""
-        return self._describe(principal, universe_id, self.rows(), self.open_ids())
+        """The fields a view shows: the owner and the last change by name,
+        shared, trading, open_to_all, mine, can_edit."""
+        return self._describe(
+            principal, universe_id, self.rows(), self.open_ids(), self._changes(), self._names()
+        )
 
     def describe_all(
         self, principal: Principal | None, ids: list[str]
     ) -> dict[str, dict[str, Any]]:
         """:meth:`describe` for each id the person may see, with one read."""
         rows, opened = self.rows(), self.open_ids()
+        changes, names = self._changes(), self._names()
         everything = principal is None or principal.role == Role.ADMIN
         return {
-            i: self._describe(principal, i, rows, opened)
+            i: self._describe(principal, i, rows, opened, changes, names)
             for i in ids
             if everything or self._readable_by(principal.user_id, i, rows, opened)  # type: ignore[union-attr]
         }
@@ -191,15 +206,40 @@ class UniverseAccess:
         universe_id: str,
         rows: Mapping[str, tuple[str, bool]],
         opened: set[str],
+        changes: Mapping[str, tuple[str, str]],
+        names: Mapping[str, str],
     ) -> dict[str, Any]:
         row = rows.get(universe_id)
+        actor, changed_at = changes.get(universe_id, (None, None))
         return {
             "owner_id": row[0] if row else None,
+            "owner_name": names.get(row[0]) if row else None,
+            "changed_by": names.get(actor.removeprefix("user:")) if actor else None,
+            "changed_at": changed_at,
+            "can_edit": principal is None
+            or principal.role == Role.ADMIN
+            or bool(row and row[0] == principal.user_id),
             "shared": True if row is None else row[1],
             "trading": universe_id == self.trading_universe(),
             "open_to_all": universe_id in opened,
             "mine": bool(row and principal is not None and row[0] == principal.user_id),
         }
+
+    def _changes(self) -> dict[str, tuple[str, str]]:
+        """``{universe_id: (actor, at)}``: the newest change of each."""
+        with self._ctx.state() as state:
+            found = state.sql("SELECT universe_id, changed_by, changed_at FROM universe_changes")
+        return {r["universe_id"]: (r["changed_by"], r["changed_at"]) for r in found}
+
+    def _names(self) -> dict[str, str]:
+        """Display names of everyone who owns or last changed a universe."""
+        with self._ctx.state() as state:
+            found = state.sql(
+                "SELECT id, display_name FROM users WHERE id IN"
+                " (SELECT owner_id FROM universe_access) OR 'user:' || id IN"
+                " (SELECT changed_by FROM universe_changes)"
+            )
+        return {r["id"]: r["display_name"] for r in found}
 
     # ---- writes -------------------------------------------------------------
 
@@ -227,6 +267,7 @@ class UniverseAccess:
     def forget(self, universe_id: str) -> None:
         with self._ctx.state() as state:
             state.execute("DELETE FROM universe_access WHERE universe_id = ?", [universe_id])
+            state.execute("DELETE FROM universe_changes WHERE universe_id = ?", [universe_id])
 
     def set_shared(self, principal: Principal, universe_id: str, shared: bool) -> None:
         self.check_edit(principal, universe_id)
@@ -248,11 +289,12 @@ class UniverseAccess:
                     "UPDATE universe_access SET shared = ?, updated_at = ? WHERE universe_id = ?",
                     [int(shared), now, universe_id],
                 )
-            AuditLog(state).record(
+            self._write(
+                state,
                 actor_of(principal),
                 "universe.shared" if shared else "universe.unshared",
-                "universe",
                 universe_id,
+                {},
             )
 
     def audit(
@@ -283,7 +325,21 @@ class UniverseAccess:
         details: Mapping[str, Any],
     ) -> None:
         """One audit row on ``universe_id`` with ready-made ``details``."""
-        with self._ctx.state() as state:
-            AuditLog(state).record(
-                actor_of(principal), action, "universe", universe_id, details=details
+        with self._ctx.state() as state, state.transaction():
+            self._write(state, actor_of(principal), action, universe_id, details)
+
+    def _write(
+        self,
+        state: SqliteState,
+        actor: str,
+        action: str,
+        universe_id: str,
+        details: Mapping[str, Any],
+    ) -> None:
+        AuditLog(state).record(actor, action, "universe", universe_id, details=details)
+        if action in CHANGES:
+            state.execute(
+                "INSERT OR REPLACE INTO universe_changes (universe_id, changed_by, changed_at)"
+                " VALUES (?, ?, ?)",
+                [universe_id, actor, self._clock().isoformat()],
             )

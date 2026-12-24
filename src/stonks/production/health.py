@@ -18,12 +18,19 @@ Checks:
   most ``[status_board] backup_late_hours`` old and the last attempt did
   not fail (REQ-OPS-BAK-23). No backup yet is a warning. ``offsite_backup`` does the same for the copy
   off the machine while ``[backup.offsite]`` is on.
+- ``vendor_prices`` and ``price_fallback`` (with settings): the real-money
+  price source gave the last full session, and no production ticker runs on
+  a fallback source's bars (:mod:`stonks.production.price_loss`). Neither
+  opens the global operational halt.
 - ``disk_space``: the disk holding the lake has at least
   ``min_free_disk_pct`` percent and ``min_free_disk_gb`` GB free
   (REQ-OPS-HLT-9). It never opens the operational halt.
 - ``scheduler_heartbeat``, ``missed_fires``, ``access_rates`` and (with
   settings) ``vendor_budget``: how the install runs, see
   :mod:`stonks.production.ops_checks`. None opens the operational halt.
+- ``deputy`` (with settings): while a portfolio trades real money, a deputy
+  who can stop it is named and has signed in lately (REQ-OPS-ABS-1). A
+  warning, see :mod:`stonks.production.deputy_check`.
 - ``notification_backlog``, ``notification_worker`` and
   ``notification_dead`` (REQ-NOTIF-OPS-2): deliveries waiting longer than
   ``delivery_waiting_minutes``, whether a worker delivers, and what was
@@ -154,6 +161,10 @@ def check_health(
     elif settings is not None:
         lake_path = Path(settings.lake.path)
     checks.extend(_guard("disk_space", lambda: _disk_space(lake_path, config)))
+    if settings is not None and lake is not None:
+        checks.extend(
+            _guard("vendor_prices", lambda: _vendor(state, lake, settings, universe, now))
+        )
     if settings is not None:
         checks.extend(
             _guard(
@@ -190,6 +201,7 @@ def _ops_checks(
     """The scheduler heartbeat, the outside check, late fires, sign-in rates and the vendor
     budget (:mod:`stonks.production.ops_checks`)."""
     from stonks.production import ops_checks as ops
+    from stonks.production.deputy_check import deputy_check
 
     checks: list[HealthCheck] = []
     scheduler = getattr(settings, "scheduler", None)
@@ -208,6 +220,7 @@ def _ops_checks(
         checks.extend(
             _guard("vendor_budget", lambda: [ops.vendor_budget_check(state, settings, now)])
         )
+        checks.extend(_guard("deputy", lambda: [deputy_check(state, settings, config, now)]))
     return checks
 
 
@@ -383,6 +396,19 @@ def _broker_gateways(state: SqliteState) -> list[HealthCheck]:
     from stonks.production.broker_health import gateway_health_checks
 
     return gateway_health_checks(state)
+
+
+def _vendor(
+    state: SqliteState,
+    lake: DuckDBLake,
+    settings: Any,
+    universe: Sequence[str],
+    now: datetime,
+) -> list[HealthCheck]:
+    """``vendor_prices`` and ``price_fallback`` (REQ-DATA-LOSS-2)."""
+    from stonks.production.price_loss import vendor_checks
+
+    return vendor_checks(state, lake, settings, universe, now)
 
 
 def _price_check(state: SqliteState) -> list[HealthCheck]:
