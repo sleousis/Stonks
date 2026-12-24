@@ -26,23 +26,25 @@ import {
   amountLine,
   bandPoints,
   draftChanges,
+  targetLine,
   whereLabel,
 } from './plan-text';
+import { type MixRow, PlanWeights, mixRows, readMix } from './plan-weights';
 
 type Cadence = PlanTerms['cadence'];
 type Where = 'paper' | 'broker';
 
 /**
- * Change a plan from its next date: the amount, the rhythm, how it acts,
- * where it buys and when it suggests a rebalance (REQ-LEAD-PLAN-3, -7,
- * REQ-LEAD-BUY-6). Real money can be picked only once every step on the way
+ * Change a plan from its next date: the amount, the rhythm, the mix, how it
+ * acts, where it buys and when it suggests a rebalance (REQ-LEAD-PLAN-3, -7,
+ * -11, REQ-LEAD-BUY-6). Real money can be picked only once every step on the way
  * there is done, and the server asks for a fresh code when more real money
  * is at stake.
  */
 @Component({
   selector: 'app-plan-change',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ModeStamp, PlanActsPicker, PlanPreview, Segmented, TranslatePipe],
+  imports: [ModeStamp, PlanActsPicker, PlanPreview, PlanWeights, Segmented, TranslatePipe],
   template: `
     <form class="change" novalidate (submit)="$event.preventDefault(); save()">
       <div class="fields">
@@ -64,6 +66,12 @@ type Where = 'paper' | 'broker';
           />
         </div>
         <app-segmented [label]="'How often' | t" [options]="cadences" [(value)]="cadence" />
+        @if (mix()) {
+          <fieldset class="weights">
+            <legend>{{ 'The mix' | t }}</legend>
+            <app-plan-weights [(rows)]="rows" [error]="mixError()" idPrefix="plan-change" />
+          </fieldset>
+        }
         <app-plan-acts name="plan-change-acts" [(value)]="acts" />
         @if (acts() !== 'remind' && canPickBroker()) {
           <fieldset class="where" [class.real]="where() === 'broker'">
@@ -160,6 +168,13 @@ type Where = 'paper' | 'broker';
       padding: 0;
       border: 0;
     }
+    .weights {
+      min-width: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+    .weights legend,
     .where legend {
       margin-bottom: var(--space-2);
       padding: 0;
@@ -226,6 +241,20 @@ export class PlanChange {
   protected readonly error = signal<string | null>(null);
 
   protected readonly mix = computed(() => this.plan().terms.target.kind === 'mix');
+  /** The mix as it is saved, and as it is typed here. */
+  private readonly savedRows = computed(() => {
+    const target = this.plan().terms.target;
+    return target.kind === 'mix' ? mixRows(target.weights) : [];
+  });
+  protected readonly rows = linkedSignal<MixRow[]>(() => this.savedRows());
+  /** What was typed, or null while the mix is the saved one: it is sent as it was. */
+  private readonly typedMix = computed(() =>
+    JSON.stringify(this.rows()) === JSON.stringify(this.savedRows()) ? null : readMix(this.rows()),
+  );
+  private readonly mixProblem = computed(() => this.typedMix()?.error ?? null);
+  /** Told once a save was tried, not while the shares are half typed. */
+  private readonly tried = signal(false);
+  protected readonly mixError = computed(() => (this.tried() ? this.mixProblem() : null));
   /** The broker is offered once nothing is missing on the way to it, or while it is in use. */
   protected readonly canPickBroker = computed(() => {
     const p = this.plan();
@@ -239,12 +268,13 @@ export class PlanChange {
     const now = this.plan().terms;
     const amount = Number(this.amount());
     const band = Number(this.band());
-    if (!(amount > 0) || !(band > 0 && band <= 100)) return null;
+    if (!(amount > 0) || !(band > 0 && band <= 100) || this.mixProblem()) return null;
     const acts = this.acts();
     return {
       ...now,
       amount,
       cadence: this.cadence(),
+      target: this.typedMix() ? { kind: 'mix', weights: this.typedMix()!.weights } : now.target,
       acts,
       book: acts === 'remind' ? 'paper' : this.where(),
       drift_band: band / 100,
@@ -258,12 +288,16 @@ export class PlanChange {
 
   protected async save(): Promise<void> {
     if (this.busy()) return;
+    this.tried.set(true);
     const terms = this.terms();
     if (!terms) {
+      const band = Number(this.band());
       this.error.set(
-        Number(this.amount()) > 0
-          ? t('Type a gap between 0 and 100 percentage points.')
-          : t('Type an amount above zero.'),
+        !(Number(this.amount()) > 0)
+          ? t('Type an amount above zero.')
+          : !(band > 0 && band <= 100)
+            ? t('Type a gap between 0 and 100 percentage points.')
+            : null, // the mix says its own problem beside its rows
       );
       return;
     }
@@ -288,6 +322,7 @@ export class PlanChange {
         orders: terms.book === 'broker',
         lines: [
           { label: t('Amount and timing'), value: amountLine(terms) },
+          { label: t('Buys'), value: targetLine(terms) },
           { label: t('Acts'), value: actsLabel(terms) },
           { label: t('Where it buys'), value: whereLabel(terms) },
         ],

@@ -84,6 +84,7 @@ __all__ = [
     "answer_date",
     "carried",
     "catch_up",
+    "close_date",
     "holdings",
     "load_plan",
     "mark_line",
@@ -115,6 +116,13 @@ DECLINED = "you said no to this date"
 NOT_ANSWERED = "you did not answer before the next date, so nothing was bought"
 MONEY_WAITS = "the money is not at your broker yet"
 MONEY_MISSED = "the money was not at your broker within 5 trading days, so nothing was bought"
+#: The broker did not answer, or answered in another currency. Stonks does not
+#: know then whether the money is there, and never says that it is not.
+CASH_UNKNOWN = "your broker did not say how much money is free in the plan's currency"
+CASH_UNKNOWN_MISSED = (
+    "your broker did not say within 5 trading days how much money is free in the plan's"
+    " currency, so nothing was bought"
+)
 
 
 def _late(days: int) -> str:
@@ -549,10 +557,10 @@ def _run_one(
     candidates: list[tuple[date, Version, int]] = []
     for due, version, ready in open_dates:
         if plan.status == "paused":
-            _close(state, plan, version, due, today, "skipped", PAUSED)
+            close_date(state, plan, version, due, today, "skipped", PAUSED)
             summary.skipped += 1
         elif plan.skip_date == due:
-            _close(state, plan, version, due, today, "skipped", SKIPPED)
+            close_date(state, plan, version, due, today, "skipped", SKIPPED)
             with state.transaction():
                 state.execute(
                     "UPDATE invest_plans SET skip_date = NULL WHERE id = ? AND skip_date = ?",
@@ -568,7 +576,7 @@ def _run_one(
         for old_due, old_version, old_late in older:
             too_late = old_late > CATCH_UP_TRADING_DAYS
             reason = _late(old_late) if too_late else refusal or LATER_WORKED
-            _close(state, plan, old_version, old_due, today, "missed", reason)
+            close_date(state, plan, old_version, old_due, today, "missed", reason)
             summary.missed += 1
             missed.append(old_due)
         if refusal is None:
@@ -579,7 +587,7 @@ def _run_one(
             summary.worked += 1
             _count(summary, state, plan_id, due)
         else:
-            _close(state, plan, version, due, today, "missed", refusal)
+            close_date(state, plan, version, due, today, "missed", refusal)
             summary.missed += 1
             missed.append(due)
     if missed:
@@ -817,7 +825,7 @@ def _claim(
         )
 
 
-def _close(
+def close_date(
     state: SqliteState,
     plan: PlanRow,
     version: Version,
@@ -952,21 +960,28 @@ def _work_broker(job: _Job, row: Mapping[str, Any]) -> None:
     assert isinstance(target, MixTarget)
     if not job.lines():
         wanted = _money(row)
+        cash = job.actions.free_cash(job.plan)
         spend = plan_spend(
             float(row["amount"] or 0.0),
             carry=float(row["carried_in"] or 0.0),
-            settled_free_cash=job.actions.free_cash(job.plan),
+            settled_free_cash=cash,
         )
         began = date.fromisoformat(row["work_date"])
         waited = trading_days_after(_main_calendar(job.terms, job.actions), began, job.today)
         step = short_cash_step(cash_ok=not spend.short, trading_days_after=waited)
         if step == "retry":
-            if row["reason"] is None:
-                _publish(job.actions, job.plan, messages.money_short_event(job.plan, job.due))
-            job.mark(reason=MONEY_WAITS)
+            why, tell = (
+                (CASH_UNKNOWN, messages.broker_silent_event)
+                if cash is None
+                else (MONEY_WAITS, messages.money_short_event)
+            )
+            if row["reason"] != why:
+                _publish(job.actions, job.plan, tell(job.plan, job.due))
+            job.mark(reason=why)
             return
         if step == "missed":
-            job.mark(state="missed", reason=MONEY_MISSED, amount=0)
+            why = CASH_UNKNOWN_MISSED if cash is None else MONEY_MISSED
+            job.mark(state="missed", reason=why, amount=0)
             _tell_missed(job.state, job.actions, job.plan, [job.due])
             return
         job.mark(reason=None)
@@ -1163,12 +1178,24 @@ def _publish(actions: PlanActions, plan: PlanRow, event: Event) -> bool:
     return True
 
 
+#: The lines that say a date buys something: a ticket at a broker, an order
+#: that filled on paper, a line still to buy on a list.
+_BUYS = {
+    ("remind", False): "status = 'open'",
+    ("ask", False): "status = 'open'",
+    ("auto", False): "status = 'ordered'",
+    ("ask", True): "ticket_id IS NOT NULL",
+    ("auto", True): "ticket_id IS NOT NULL",
+}
+
+
 def _tell_once(job: _Job, row: Mapping[str, Any]) -> None:
     """One message for a worked date on the person's channels (no amount:
     the details open in the app)."""
     if row["notified_at"] is not None:
         return
-    event = messages.due_event(job.plan, job.terms, job.due, book=job.book)
+    buys = bool(job.lines(_BUYS[job.terms.acts, job.book in AT_BROKER]))
+    event = messages.due_event(job.plan, job.terms, job.due, book=job.book, buys=buys)
     if _publish(job.actions, job.plan, event):
         job.mark(notified_at=_now())
     job.crash("notify")

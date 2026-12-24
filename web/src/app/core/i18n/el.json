@@ -10566,6 +10566,8 @@
   "you did not answer before the next date, so nothing was bought": "δεν απαντήσατε πριν από την επόμενη ημερομηνία, οπότε δεν αγοράστηκε τίποτα",
   "the money is not at your broker yet": "τα χρήματα δεν είναι ακόμη στον χρηματιστή σας",
   "the money was not at your broker within 5 trading days, so nothing was bought": "τα χρήματα δεν έφτασαν στον χρηματιστή σας μέσα σε 5 ημέρες συναλλαγών, οπότε δεν αγοράστηκε τίποτα",
+  "your broker did not say how much money is free in the plan's currency": "ο χρηματιστής σας δεν είπε πόσα χρήματα είναι διαθέσιμα στο νόμισμα του πλάνου",
+  "your broker did not say within 5 trading days how much money is free in the plan's currency, so nothing was bought": "ο χρηματιστής σας δεν είπε μέσα σε 5 ημέρες συναλλαγών πόσα χρήματα είναι διαθέσιμα στο νόμισμα του πλάνου, οπότε δεν αγοράστηκε τίποτα",
   "{what}: {before} becomes {after}": "{what}: {before} γίνεται {after}",
   "Buys": "Αγορές",
   "Rebalance hint": "Πρόταση αναπροσαρμογής",

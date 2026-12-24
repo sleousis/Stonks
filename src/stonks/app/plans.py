@@ -571,7 +571,14 @@ class PlanService:
                 raise ConflictError(
                     "this plan cannot buy at your broker yet: " + ", ".join(missing)
                 )
-        self._check_buyable(state, account, terms)
+            if plan is None:
+                # the step to real money is a change, so it always meets the
+                # second factor, also where no paper days are asked for
+                raise ConflictError(
+                    "a new plan starts on paper or as reminders. Change it to buy at your"
+                    " broker afterwards"
+                )
+        self._check_buyable(state, account, terms, plan)
 
     def _check_acts(self, state: SqliteState, account: AccountPortfolio, terms: PlanTerms) -> None:
         from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
@@ -631,10 +638,16 @@ class PlanService:
             )
 
     def _check_buyable(
-        self, state: SqliteState, account: AccountPortfolio, terms: PlanTerms
+        self,
+        state: SqliteState,
+        account: AccountPortfolio,
+        terms: PlanTerms,
+        plan: PlanRow | None,
     ) -> None:
         """REQ-LEAD-COST-5: a plan with real money takes only what the
-        account may buy. On paper the page only says so."""
+        account may buy. On paper the page only says so. A ticker the plan
+        stopped buying already (REQ-LEAD-PLAN-11) does not hold up its
+        other changes: nothing of it is bought."""
         if plan_book(state, account.id, terms) == "paper":
             return
         blocked = []
@@ -648,6 +661,9 @@ class PlanService:
             )
             with self._ctx.lake() as lake:
                 blocked = blocked_tickers(state, lake, account.id, tickers, self.today()) or []
+            if plan is not None and isinstance(terms.target, MixTarget):
+                stopped = open_stops(state, plan.id).keys() & set(plan.terms.tickers)
+                blocked = [b for b in blocked if b.ticker not in stopped]
         except NotFoundError:
             raise
         except Exception as exc:

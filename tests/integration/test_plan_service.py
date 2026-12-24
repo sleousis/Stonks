@@ -5,7 +5,7 @@ REQ-LEAD-EASE-3). Nothing here talks to a broker."""
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from types import SimpleNamespace
 
 import pandas as pd
@@ -17,14 +17,17 @@ from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.plan_actions import AppPlanActions
 from stonks.app.plan_views import PlanDraftCreate, PlanLineMark, PlanPreviewAsk
 from stonks.app.plans import DraftOnlyError, SplitQuestionError
+from stonks.app.tickets import APPROVE_PHRASE, TicketApproval, TicketService
 from stonks.auth.errors import StepUpRequired
+from stonks.core.types import Order
 from stonks.plans.books import mix_plan_running
 from stonks.plans.runner import load_plan
 from stonks.plans.terms import PlanTerms
 from stonks.production.live.gates import GateFacts, gate_report
 from stonks.production.live.path import real_money_path
-from stonks.production.live.settings import StageGateSettings
+from stonks.production.live.settings import StageGateSettings, SubmitSettings
 from stonks.production.live.stages import change_stage, real_money_books
+from stonks.production.tickets import submit_window, write_tickets
 from stonks.store.state import SqliteState
 from tests.fixtures.plan_world import PlanWorld
 
@@ -138,6 +141,39 @@ def test_a_real_money_plan_refuses_what_you_may_not_buy_and_paper_only_says_so(w
     assert world.plans.create(world.me(), paper).money == "paper"
 
 
+def test_a_ticker_the_plan_stopped_buying_does_not_block_its_other_changes(world):
+    """What the account may not buy any more is not bought, so the person can
+    still lower the amount. Another ticker they may not buy is refused."""
+    pid = world.portfolio("Mine")
+    world.at(START)
+    plan = world.plan(pid, MIX, acts="remind")
+    _restrict(world, pid, "AAA.US")
+    world.run(START)
+    assert [s.ticker for s in world.plans.get(world.me(), plan.id).stops] == ["AAA.US"]
+    lower = plan.terms.model_copy(update={"amount": 100.0})
+    assert world.plans.change(world.me(), plan.id, lower).terms.amount == 100.0
+    _restrict(world, pid, "BIG.US")
+    other = PlanTerms.model_validate(
+        plan.terms.model_dump()
+        | {"target": {"kind": "mix", "weights": {"BBB.US": 0.5, "BIG.US": 0.5}}}
+    )
+    with pytest.raises(ConflictError, match=r"BIG\.US"):
+        world.plans.change(world.me(), plan.id, other)
+
+
+def test_the_preview_of_a_change_keeps_what_the_plan_stopped_buying(world):
+    pid = world.portfolio("Mine")
+    world.at(START)
+    plan = world.plan(pid, MIX, acts="remind")
+    _restrict(world, pid, "AAA.US")
+    world.run(START)
+    view = world.plans.preview(world.me(), _body(world, pid, MIX, plan_id=plan.id))
+    assert view.next is not None
+    lines = {ln.ticker: ln for ln in view.next.lines}
+    assert lines["AAA.US"].shares == 0 and "stopped buying" in (lines["AAA.US"].reason or "")
+    assert lines["AAA.US"].held_back == 150.0
+
+
 def test_an_account_nobody_described_is_not_checked(world):
     pid = world.portfolio("Mine")
     world.at(START)
@@ -240,6 +276,17 @@ def test_a_plan_starts_as_reminders_or_on_paper(world):
         world.plan(pid, MIX, book="broker")
     _at_broker(world, pid)
     with pytest.raises(ConflictError, match="0 of 20 paper days"):
+        world.plan(pid, MIX, book="broker")
+
+
+def test_a_new_plan_never_starts_at_the_broker_even_with_no_paper_days_asked(ready):
+    """An install may ask for no paper days. A plan still starts on paper, so
+    the move to real money always passes the second factor."""
+    world, pid, plan = ready
+    world.plans.act(world.me(), plan.id, "end")
+    _at_broker(world, pid, "gateway_readonly", "broker_paper", "live_small")
+    world.settings.production.live.stages.min_paper_days = 0
+    with pytest.raises(ConflictError, match="starts on paper"):
         world.plan(pid, MIX, book="broker")
 
 
@@ -505,6 +552,44 @@ def test_the_hint_of_the_next_date_never_touches_the_state(world, tmp_path):
     world.plans.list(world.me())
     with SqliteState(world.settings.state.path) as state:
         assert state.sql("SELECT COUNT(*) AS n FROM audit_log")[0]["n"] == before
+
+
+def test_approving_a_ticket_after_a_split_approves_it_in_new_shares(world, monkeypatch):
+    """The ticket waits over a split: the yes is to the shares that go out
+    (REQ-LEAD-PLAN-12)."""
+    monkeypatch.setattr("stonks.accounts.real_money.require_real_money", lambda *a, **k: None)
+    pid = world.portfolio("Broker")
+    decided, split_day = world.sessions[0], world.sessions[1]
+    order = Order(
+        client_id="c_split",
+        ticker="BBB.US",
+        side="buy",
+        quantity=10.0,
+        order_type="limit",
+        limit_price=50.0,
+        decision_price=50.0,
+    )
+    with world.state() as state:
+        [ticket] = write_tickets(
+            state,
+            [order],
+            portfolio_id=pid,
+            tick_id=None,
+            as_of=decided,
+            window=lambda o: submit_window(decided, SubmitSettings(), o.ticker),
+            hold=lambda _o: "approve_mode",
+            now=datetime.combine(decided, time(22, 0), UTC),
+        )
+    with world.lake() as lake:
+        lake.upsert_stock_splits(
+            pd.DataFrame([{"ticker": "BBB.US", "date": split_day, "ratio": 5.0}])
+        )
+    morning = datetime.combine(split_day, time(9, 0), UTC)
+    tickets = TicketService(world.context, clock=lambda: morning)
+    [view] = tickets.approve(
+        world.owner, TicketApproval(ticket_ids=[ticket.id]), confirmation=APPROVE_PHRASE
+    ).items
+    assert (view.status, view.quantity, view.limit_price) == ("approved", 50.0, 10.0)
 
 
 def test_an_order_that_ended_early_keeps_what_it_bought(real, monkeypatch):

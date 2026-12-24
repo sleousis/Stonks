@@ -24,7 +24,6 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
-import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { PlanActsPicker } from './plan-acts';
 import { PlanPreview } from './plan-preview';
 import {
@@ -35,15 +34,10 @@ import {
   stampStage,
   targetLine,
 } from './plan-text';
+import { type MixRow, PlanWeights, readMix } from './plan-weights';
 
 type Cadence = 'weekly' | 'monthly' | 'quarterly';
 type TargetKind = 'mix' | 'strategy';
-
-interface MixRow {
-  id: number;
-  ticker: string;
-  percent: string;
-}
 
 /**
  * Regular investing: a set amount into one of your portfolios on a
@@ -69,7 +63,7 @@ interface MixRow {
     ErrorState,
     PlanActsPicker,
     PlanPreview,
-    TickerInput,
+    PlanWeights,
     TranslatePipe,
   ],
   template: `
@@ -197,65 +191,7 @@ interface MixRow {
             </div>
             <app-segmented [label]="'Buy' | t" [options]="targets" [(value)]="targetKind" />
             @if (targetKind() === 'mix') {
-              <div class="mix" role="group" [attr.aria-label]="'Tickers and their shares' | t">
-                @for (row of rows(); track row.id; let i = $index) {
-                  <div class="mix-row">
-                    <app-ticker-input
-                      [label]="'Ticker {n}' | t: { n: i + 1 }"
-                      [idPrefix]="'plan-ticker-' + row.id"
-                      [single]="true"
-                      [tickers]="row.ticker ? [row.ticker] : []"
-                      (tickersChange)="setRow(row.id, 'ticker', $event[0] ?? '')"
-                    />
-                    <div class="field pct">
-                      <label [for]="'plan-share-' + row.id">{{ 'Share of the mix' | t }}</label>
-                      <span class="with-unit">
-                        <input
-                          [id]="'plan-share-' + row.id"
-                          class="input num"
-                          type="number"
-                          inputmode="decimal"
-                          min="0"
-                          max="100"
-                          step="any"
-                          [value]="row.percent"
-                          (input)="setRow(row.id, 'percent', $any($event.target).value)"
-                        />
-                        <span class="unit" aria-hidden="true">%</span>
-                      </span>
-                    </div>
-                    @if (rows().length > 1) {
-                      <button
-                        type="button"
-                        class="btn btn-ghost btn-icon"
-                        [attr.aria-label]="t('Remove ticker {n}', { n: i + 1 })"
-                        (click)="removeRow(row.id)"
-                      >
-                        <svg
-                          viewBox="0 0 12 12"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="1.6"
-                          aria-hidden="true"
-                        >
-                          <path d="M3 3l6 6M9 3l-6 6" />
-                        </svg>
-                      </button>
-                    }
-                  </div>
-                }
-                <div class="mix-foot">
-                  <button type="button" class="btn btn-compact" (click)="addRow()">
-                    {{ 'Add a ticker' | t }}
-                  </button>
-                  <span class="num total" [class.off]="totalPercent() !== 100"
-                    >{{ 'Total' | t }} {{ totalPercent() }}%</span
-                  >
-                </div>
-                @if (errors()['mix']; as e) {
-                  <span class="hint error">{{ e }}</span>
-                }
-              </div>
+              <app-plan-weights [(rows)]="rows" [error]="errors()['mix'] ?? null" />
             } @else {
               <div class="field">
                 <label for="plan-strategy">{{ 'Strategy this portfolio follows' | t }}</label>
@@ -402,40 +338,12 @@ interface MixRow {
       margin-bottom: var(--space-2);
       font-weight: var(--weight-semibold);
     }
-    .mix {
-      display: grid;
-      gap: var(--space-2);
-    }
-    .mix-row {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 7rem auto;
-      align-items: end;
-      gap: var(--space-2) var(--space-3);
-    }
-    .with-unit {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-    }
     .check {
       padding-top: var(--space-4);
       border-top: 2px solid var(--rule-strong);
     }
     .callout {
       margin: 0;
-    }
-    .mix-foot {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-2);
-    }
-    .unit {
-      color: var(--ink-2);
-    }
-    .total.off {
-      color: var(--down);
     }
     .actions {
       display: flex;
@@ -476,7 +384,6 @@ export class PlansPage {
   readonly first = signal(isoDay());
   readonly portfolio = signal('');
   readonly targetKind = signal<TargetKind>('mix');
-  private nextRow = 1;
   readonly rows = signal<MixRow[]>([{ id: 0, ticker: '', percent: '100' }]);
   readonly strategy = signal('');
   readonly acts = signal<PlanActs>('remind');
@@ -485,9 +392,6 @@ export class PlansPage {
   readonly errors = signal<Record<string, string>>({});
 
   readonly canManage = computed(() => this.session.can('portfolio.manage'));
-  readonly totalPercent = computed(
-    () => Math.round(this.rows().reduce((sum, r) => sum + (Number(r.percent) || 0), 0) * 100) / 100,
-  );
   /** The strategies the chosen portfolio follows. */
   readonly follows = computed(() =>
     (this.subscriptions.value() ?? []).filter(
@@ -517,18 +421,6 @@ export class PlansPage {
     if (found) this.currency.set(found.base_currency.toUpperCase());
   }
 
-  setRow(id: number, key: 'ticker' | 'percent', value: string): void {
-    this.rows.update((rows) => rows.map((r) => (r.id === id ? { ...r, [key]: value } : r)));
-  }
-
-  addRow(): void {
-    this.rows.update((rows) => [...rows, { id: this.nextRow++, ticker: '', percent: '' }]);
-  }
-
-  removeRow(id: number): void {
-    this.rows.update((rows) => rows.filter((r) => r.id !== id));
-  }
-
   /** The request in the form, with the problems to show next to their fields. */
   private read(): { body: PlanCreate; errors: Record<string, string> } {
     const errors: Record<string, string> = {};
@@ -537,18 +429,8 @@ export class PlansPage {
     if (!this.portfolio()) errors['portfolio'] = t('Pick the portfolio the money goes into.');
     let target: PlanCreate['target'];
     if (this.targetKind() === 'mix') {
-      const weights: Record<string, number> = {};
-      if (this.totalPercent() !== 100) errors['mix'] = t('The shares must add up to 100%.');
-      for (const row of this.rows()) {
-        const percent = Number(row.percent);
-        if (!row.ticker || !(percent > 0)) {
-          errors['mix'] = t('Give each ticker a share above 0%.');
-        } else if (weights[row.ticker]) {
-          errors['mix'] = t('{ticker} is listed twice.', { ticker: row.ticker });
-        } else {
-          weights[row.ticker] = percent / 100;
-        }
-      }
+      const { weights, error } = readMix(this.rows());
+      if (error) errors['mix'] = error;
       target = { kind: 'mix', weights };
     } else {
       if (!this.strategy()) errors['strategy'] = t('Pick a strategy this portfolio follows.');

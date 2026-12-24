@@ -29,7 +29,7 @@ flowchart LR
 
 A paper day is a trading day on which the plan held its mix on paper and no halt was in force. A fixed mix claims no edge, so it needs no lab test. Everything else is the same as for a strategy: the stages on Going live, the account checks and every order check. No admin approves it. Raising the amount, changing the mix or moving to Automatic with real money asks for a fresh second factor.
 
-An API token, the CLI, MCP and the assistant can only draft a change to a plan with real money. The draft waits on the plan's page until you make it there.
+An API token, MCP and the assistant can only draft a change to a plan with real money. The CLI makes a change itself, except one that asks for a second factor: that becomes a draft too. A draft waits on the plan's page until you make it there.
 
 ## What a plan does when something is wrong
 
@@ -38,8 +38,8 @@ An API token, the CLI, MCP and the assistant can only draft a change to a plan w
 | The day is a holiday | It moves to the next open day of each ticker's exchange. |
 | Stonks was off | It runs once on return, up to 5 trading days late. A later date is missed, and you can still buy it with one tap. |
 | One share costs more than the money for it | The money is kept until it pays for a share. The page says about how many months that takes before you save the plan. |
-| The money is not at your broker | It looks again on each of 5 trading days, then marks the date missed. It never borrows. |
-| A ticker is delisted, merged or suspended, or you may not buy it any more | The plan stops buying it, keeps its share of the money and tells you the same day. It never picks something else. |
+| The money is not at your broker, or your broker does not say how much is free | It looks again on each of 5 trading days, then marks the date missed. It never borrows. |
+| A ticker is delisted, merged or suspended, or you may not buy it any more | The plan stops buying it, keeps its share of the money and tells you the same day. It never picks something else. You change the mix on the plan's page, under Change how it works. |
 | A split between the list and the purchase | The list is counted again in new shares. If what you type looks like old shares, Stonks asks before it stores it. |
 | Trading is stopped | The plan buys nothing, and its page says so. |
 

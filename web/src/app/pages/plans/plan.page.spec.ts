@@ -9,6 +9,7 @@ import { ConfirmService } from '../../core/confirm/confirm.service';
 import { activeLanguage } from '../../core/i18n/language';
 import { loadGreek } from '../../core/i18n/translate';
 import { nextRequest, page, tick } from '../../../testing/http';
+import { setTickers, tickerChips } from '../../../testing/ticker-field';
 import { PREVIEW_DEBOUNCE_MS } from './plan-preview';
 import { PlanPage } from './plan.page';
 
@@ -407,6 +408,41 @@ describe('PlanPage', () => {
     expect(el.querySelector('#plan-change-error')!.textContent).toContain(
       'use a portfolio of its own',
     );
+  });
+
+  it('swaps a ticker it stopped buying for another one (REQ-LEAD-PLAN-11)', async () => {
+    const el = await render();
+    button(el, 'Change how it works').click();
+    fixture.detectChanges();
+    expect(tickerChips(el, 'plan-change-ticker-0')).toEqual(['AAA.XETRA']);
+    const share = (n: number) => el.querySelector<HTMLInputElement>(`#plan-change-share-${n}`)!;
+    expect([share(0).value, share(1).value]).toEqual(['60', '40']);
+    el.querySelector<HTMLButtonElement>('button[aria-label="Remove ticker 1"]')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('#plan-change-mix-error')).toBeNull(); // not while typing
+    button(el, 'Save the change').click();
+    fixture.detectChanges();
+    expect(el.querySelector('#plan-change-mix-error')!.textContent).toContain(
+      'The shares must add up to 100%.',
+    );
+    expect(share(1).getAttribute('aria-describedby')).toBe('plan-change-mix-error');
+    http.expectNone((r) => r.method === 'PUT');
+    button(el, 'Add a ticker').click();
+    fixture.detectChanges();
+    setTickers(fixture, 'plan-change-ticker-2', ['CCC.XETRA']);
+    share(2).value = '60';
+    share(2).dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(el.querySelector('#plan-change-mix-error')).toBeNull();
+    button(el, 'Save the change').click();
+    const req = await nextRequest(http, '/api/plans/pln_1', 'PUT');
+    expect(req.request.body).toEqual({
+      ...plan().terms,
+      target: { kind: 'mix', weights: { 'BBB.XETRA': 0.4, 'CCC.XETRA': 0.6 } },
+    });
+    req.flush(plan());
+    await settle();
+    http.match((r) => r.url.startsWith('/api/plans/')).forEach((r) => r.flush([]));
   });
 
   it('replays the plan beside the same money in cash', async () => {

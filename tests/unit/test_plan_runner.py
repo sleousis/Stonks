@@ -183,6 +183,21 @@ def test_pause_skip_resume_and_end(state) -> None:
     assert actions == ["plan.create", "plan.skip", "plan.pause", "plan.resume", "plan.end"]
 
 
+def test_a_date_that_passed_while_paused_keeps_the_plans_own_book(state) -> None:
+    """A paper plan's skipped date is never shown as the person's own money."""
+    plan = _plan(state, cadence="weekly", acts="auto")
+    actor = f"user:{state.owner}"
+    book = FakeBook({"AAA.US": 30.0, "BBB.US": 30.0})
+    run_plans(state, book, date(2026, 3, 2))
+    left = _dates(state, plan.id)["2026-03-02"]["carried_out"]
+    assert left > 0
+    set_status(state, plan.id, "pause", actor=actor, today=date(2026, 3, 3))
+    set_status(state, plan.id, "resume", actor=actor, today=date(2026, 3, 12))
+    skipped = _dates(state, plan.id)["2026-03-09"]
+    assert (skipped["state"], skipped["book"]) == ("skipped", "paper")
+    assert skipped["carried_in"] == skipped["carried_out"] == left
+
+
 def test_a_change_starts_with_the_next_date_and_keeps_the_old_version(state) -> None:
     plan = _plan(state)
     actor = f"user:{state.owner}"

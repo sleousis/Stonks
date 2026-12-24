@@ -23,6 +23,7 @@ from stonks.accounts.audit import AuditLog
 from stonks.plans.runner import (
     PAUSED,
     PlanRow,
+    close_date,
     load_plan,
     next_date,
     scheduled_dates,
@@ -135,7 +136,7 @@ def set_status(
     now = _now()
     with state.transaction():
         if action == "resume":
-            _close_paused(state, plan, today, now)
+            _close_paused(state, plan, today)
         state.execute(
             "UPDATE invest_plans SET status = ?, updated_at = ?, ended_at = ? WHERE id = ?",
             [target, now, now if action == "end" else None, plan_id],
@@ -151,26 +152,14 @@ def set_status(
     return load_plan(state, plan_id)
 
 
-def _close_paused(state: SqliteState, plan: PlanRow, today: date, now: str) -> None:
+def _close_paused(state: SqliteState, plan: PlanRow, today: date) -> None:
     """Dates before today with no row passed while the plan was paused."""
     yesterday = date.fromordinal(today.toordinal() - 1)
+    rows = state.sql("SELECT due_date FROM invest_plan_dates WHERE plan_id = ?", [plan.id])
+    known = {r["due_date"] for r in rows}
     for due, version in scheduled_dates(versions(state, plan.id), yesterday):
-        state.execute(
-            "INSERT INTO invest_plan_dates (plan_id, due_date, owner_id, version, state, reason,"
-            " work_date, amount, carried_in, created_at, updated_at)"
-            " VALUES (?, ?, ?, ?, 'skipped', ?, ?, 0, 0, ?, ?)"
-            " ON CONFLICT (plan_id, due_date) DO NOTHING",
-            [
-                plan.id,
-                due.isoformat(),
-                plan.owner_id,
-                version.version,
-                PAUSED,
-                today.isoformat(),
-                now,
-                now,
-            ],
-        )
+        if due.isoformat() not in known:
+            close_date(state, plan, version, due, today, "skipped", PAUSED)
 
 
 def skip_next(state: SqliteState, plan_id: str, *, actor: str, today: date) -> PlanRow:

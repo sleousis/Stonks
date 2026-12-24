@@ -26,6 +26,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from stonks.plans.runner import PlanRow
 
 __all__ = [
+    "broker_silent_event",
     "cleared_event",
     "due_event",
     "missed_event",
@@ -67,40 +68,87 @@ def _names_key(stops: Sequence[TickerStop]) -> str:
     return hashlib.sha256(names.encode("utf-8")).hexdigest()[:12]
 
 
-def due_event(plan: PlanRow, terms: PlanTerms, due: date, *, book: PlanBook) -> Event:
+def due_event(
+    plan: PlanRow, terms: PlanTerms, due: date, *, book: PlanBook, buys: bool = True
+) -> Event:
     """The one message of a worked date. A plan that buys says whose money
-    it is (PAPER or LIVE)."""
-    event = _due(plan, terms, due, at_broker=book in AT_BROKER)
+    it is (PAPER or LIVE). ``buys`` is whether anything is bought or to buy:
+    a date that bought nothing says so."""
+    event = _due(plan, terms, due, at_broker=book in AT_BROKER, buys=buys)
     if book == "own":
         return event
     return replace(event, portfolio_id=plan.portfolio_id, live=book == "real")
 
 
-def _due(plan: PlanRow, terms: PlanTerms, due: date, *, at_broker: bool) -> Event:
-    day, link = due.isoformat(), _link(plan.id, due)
+def _due(plan: PlanRow, terms: PlanTerms, due: date, *, at_broker: bool, buys: bool) -> Event:
     if terms.acts == "remind":
-        body = (
-            f"Your list for {day} is ready. Open it to see what to buy and mark each line"
-            " done, changed or skipped."
-            if isinstance(terms.target, MixTarget)
-            else f"The date {day} has come. Add the money to the portfolio at your broker for"
+        title, body = "Plan due", _due_by_hand(terms, due.isoformat(), buys)
+    elif terms.acts == "ask":
+        title, body = "Plan asks first", _due_asks(terms, due.isoformat(), at_broker, buys)
+    else:
+        title, body = "Plan worked", _due_worked(terms, due.isoformat(), at_broker, buys)
+    return _event(
+        plan,
+        title,
+        body,
+        due.isoformat(),
+        link=_link(plan.id, due),
+        urgency="low" if terms.acts == "auto" else "normal",
+    )
+
+
+def _due_by_hand(terms: PlanTerms, day: str, buys: bool) -> str:
+    if not isinstance(terms.target, MixTarget):
+        return (
+            f"The date {day} has come. Add the money to the portfolio at your broker for"
             f" {terms.target.strategy_id} to invest."
         )
-        return _event(plan, "Plan due", body, day, link=link)
-    if terms.acts == "ask":
-        body = (
+    if not buys:
+        return f"There is nothing to buy for {day}. Open the plan to see why."
+    return (
+        f"Your list for {day} is ready. Open it to see what to buy and mark each line"
+        " done, changed or skipped."
+    )
+
+
+def _no_order(day: str) -> str:
+    return f"No order was made for {day}. Open the plan to see why."
+
+
+def _due_asks(terms: PlanTerms, day: str, at_broker: bool, buys: bool) -> str:
+    if not isinstance(terms.target, MixTarget):
+        return (
+            f"The deposit for {day} waits for your yes. Without it {terms.target.strategy_id}"
+            " gets no new money."
+        )
+    if at_broker:
+        return (
             f"The orders for {day} wait for your yes on the Tickets page. Without it nothing is"
             " bought."
-            if at_broker
-            else f"The list for {day} waits for your yes. Without it nothing is bought."
+            if buys
+            else _no_order(day)
         )
-        return _event(plan, "Plan asks first", body, day, link=link)
-    body = (
-        f"The orders for {day} are ready and go to your broker before the market opens."
-        if at_broker
-        else f"The deposit and the buys of {day} are on the portfolio."
+    return f"The list for {day} waits for your yes. Without it nothing is bought."
+
+
+def _due_worked(terms: PlanTerms, day: str, at_broker: bool, buys: bool) -> str:
+    if not isinstance(terms.target, MixTarget):
+        return (
+            f"The deposit of {day} is on the portfolio for {terms.target.strategy_id} to invest"
+            " at its next run."
+        )
+    if at_broker:
+        return (
+            f"The orders for {day} are ready and go to your broker before the market opens."
+            if buys
+            else _no_order(day)
+        )
+    if buys:
+        return f"The deposit and the buys of {day} are on the portfolio."
+    return (
+        f"The deposit of {day} is on the portfolio, and nothing was bought. Open the plan to"
+        " see why."
     )
-    return _event(plan, "Plan worked", body, day, link=link, urgency="low")
 
 
 def repeat_event(plan: PlanRow, terms: PlanTerms, due: date) -> Event:
@@ -137,6 +185,20 @@ def money_short_event(plan: PlanRow, due: date) -> Event:
         f"The money for {due.isoformat()} is not at your broker yet. The plan looks again each"
         " trading day for 5 trading days and then marks the date missed.",
         f"{due.isoformat()}:money",
+        link=_link(plan.id, due),
+        level="warning",
+    )
+
+
+def broker_silent_event(plan: PlanRow, due: date) -> Event:
+    """The broker did not say what is free: never told as missing money."""
+    return _event(
+        plan,
+        "Plan waits for your broker",
+        "Your broker did not say how much money is free in the plan's currency, so nothing is"
+        f" bought for {due.isoformat()} yet. The plan looks again each trading day for 5 trading"
+        " days and then marks the date missed.",
+        f"{due.isoformat()}:broker",
         link=_link(plan.id, due),
         level="warning",
     )

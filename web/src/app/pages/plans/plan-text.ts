@@ -108,6 +108,10 @@ export const SERVER_REASONS: readonly string[] = [
   msg('you did not answer before the next date, so nothing was bought'),
   msg('the money is not at your broker yet'),
   msg('the money was not at your broker within 5 trading days, so nothing was bought'),
+  msg("your broker did not say how much money is free in the plan's currency"),
+  msg(
+    "your broker did not say within 5 trading days how much money is free in the plan's currency, so nothing was bought",
+  ),
   msg('Past prices, with splits and dividends counted in. The past does not say what comes next.'),
 ];
 

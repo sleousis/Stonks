@@ -200,16 +200,21 @@ def preview_terms(
         quotes = actions.prices(terms.tickers, today, terms.currency)
         prices = {t: q[0] for t, q in quotes.items()}
         rules = _page_rules(actions, draft, book)
+        stopped = open_stops(state, plan.id).keys() & set(terms.tickers) if plan else set()
         sizing = size_lines(
             terms.amount + carried,
             terms.target.weights,
             prices,
             held,
             amount=terms.amount,
+            stopped=stopped,
+            reserved=runner.reserved(state, plan.id, book) if plan else {},
             rules=rules,
         )
         view.next = _with_lines(ctx, actions, terms, nxt, sizing, quotes)
-        view.saving = _saving(terms, prices, held, carried, rules)
+        view.saving = _saving(
+            terms, {t: p for t, p in prices.items() if t not in stopped}, held, carried, rules
+        )
     except Exception as exc:  # the form still shows the date
         _log.warning("plans.preview.no_prices", error=type(exc).__name__)
         return view

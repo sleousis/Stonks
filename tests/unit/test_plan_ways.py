@@ -182,12 +182,29 @@ def test_money_that_arrives_in_time_is_used(state) -> None:
     plan = make_plan(state, acts="auto", book="broker")
     book = _book(cash=None)  # the broker did not answer
     run_plans(state, book, DUE)
+    # never told as missing money: Stonks does not know that
+    assert plan_dates(state, plan.id)["2026-03-02"]["reason"] == (
+        "your broker did not say how much money is free in the plan's currency"
+    )
+    assert book.titles() == ["Plan waits for your broker"]
     book.cash = 200.0
     run_plans(state, book, date(2026, 3, 4))
     assert len(book.orders) == 2
     book.fill_all()
     run_plans(state, book, date(2026, 3, 5))
     assert plan_dates(state, plan.id)["2026-03-02"]["state"] == "bought"
+
+
+def test_a_broker_that_never_answers_ends_the_date_with_that_reason(state) -> None:
+    plan = make_plan(state, acts="auto", book="broker")
+    book = _book(cash=None)
+    for day in (2, 3, 4, 5, 6, 9):
+        run_plans(state, book, date(2026, 3, day))
+    row = plan_dates(state, plan.id)["2026-03-02"]
+    assert row["state"] == "missed"
+    assert "your broker did not say within 5 trading days how much" in row["reason"]
+    assert book.orders == {}
+    assert book.titles() == ["Plan waits for your broker", "Plan date missed"]
 
 
 def test_pausing_while_the_money_is_awaited_buys_nothing(state) -> None:
@@ -300,6 +317,40 @@ def test_an_answered_list_is_not_repeated(state) -> None:
     assert len(book.events) == 1
 
 
+@pytest.mark.parametrize(
+    ("over", "said", "never"),
+    [
+        ({"acts": "auto"}, "nothing was bought", "the buys of"),
+        ({"acts": "auto", "book": "broker"}, "No order was made", "go to your broker"),
+        ({"acts": "ask", "book": "broker"}, "No order was made", "wait for your yes"),
+    ],
+)
+def test_a_date_that_bought_nothing_never_says_it_did(state, over, said, never) -> None:
+    make_plan(state, **over)
+    book = _book(refuse={"AAA.US", "BBB.US"})
+    run_plans(state, book, DUE)
+    [event] = book.events
+    assert said in event.body and never not in event.body
+
+
+def test_an_empty_reminder_list_is_not_called_ready(state) -> None:
+    make_plan(state, amount=10.0)  # less than one share of either ticker
+    book = _book()
+    run_plans(state, book, DUE)
+    [event] = book.events
+    assert "nothing to buy" in event.body and "mark each line" not in event.body
+
+
+@pytest.mark.parametrize("acts", ["ask", "auto"])
+def test_a_plan_on_a_strategy_speaks_of_its_deposit_only(state, acts) -> None:
+    make_plan(state, acts=acts, target={"kind": "strategy", "strategy_id": "strat_x"})
+    book = _book()
+    run_plans(state, book, DUE)
+    [event] = book.events
+    assert "deposit" in event.body and "strat_x" in event.body
+    assert "buys" not in event.body and "list" not in event.body
+
+
 URGING = re.compile(
     r"\b(hurry|now or|last chance|don't miss|act now|urgent|quick|asap|only today|must)\b", re.I
 )
@@ -323,6 +374,12 @@ def test_no_plan_message_urges_or_names_an_amount(state) -> None:
     book.stopped = {}
     for day in range(3, 11):
         run_plans(state, book, date(2026, 3, day))
+    make_plan(state, acts="auto", book="broker", amount=1234.0, cadence="weekly")
+    book.cash = None
+    run_plans(state, book, date(2026, 3, 16))
+    make_plan(state, acts="auto", amount=1234.0, first_date=date(2026, 3, 17))
+    book.refuse = {"AAA.US", "BBB.US"}
+    run_plans(state, book, date(2026, 3, 17))
     titles = set(book.titles())
     assert titles == {
         "Plan due",
@@ -331,6 +388,7 @@ def test_no_plan_message_urges_or_names_an_amount(state) -> None:
         "Plan date missed",
         "Plan list still open",
         "Plan waits for its money",
+        "Plan waits for your broker",
         "Plan stopped buying a ticker",
         "Plan buys a ticker again",
     }
