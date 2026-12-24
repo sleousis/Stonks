@@ -217,6 +217,29 @@ def job_universe(ctx: RunContext, members: MembersResolver | None = None) -> lis
         return []
 
 
+def ingest_universe(
+    ctx: RunContext, members: MembersResolver | None = None, *, watched: bool = False
+) -> list[str]:
+    """What a daily ingest covers: the job's universe, then every ticker
+    held in a portfolio and, with ``watched``, the ones people set a price
+    alert on or keep on a watchlist (at most ``params.max_watched``, see
+    :mod:`stonks.scheduling.followed`). A job with its own
+    ``params.tickers`` covers only those."""
+    from stonks.scheduling.followed import MAX_WATCHED, with_followed
+
+    universe = job_universe(ctx, members)
+    if job_is_scoped(ctx):
+        return universe
+    settings = ctx.settings
+    return with_followed(
+        universe,
+        settings.state.path,
+        ctx.fire.as_of,
+        limit=settings.ingest.requests.max_tickers,
+        max_watched=int(ctx.params.get("max_watched", MAX_WATCHED)) if watched else 0,
+    )
+
+
 def ensure_window(ctx: RunContext) -> tuple[date, date]:
     """The trailing window the ``universes_refresh`` job fills
     (``params.ensure_days``, default 10) up to the fire's date."""

@@ -19,8 +19,8 @@ One process runs every enabled :class:`JobSpec` on its trigger:
   latest fire. Missed-run storms can't happen.
 - **Lanes.** Jobs run one at a time in fire order on their lane (the lake
   has a single writer; the tick must follow the ingest). Trading jobs
-  (``[scheduler].trading_actions``: ``ingest_prices``, ``tick``,
-  ``live_submit``) run on the ``trading`` lane, its own thread, so a long
+  (``[scheduler].trading_actions``: splits and prices in, the checks on
+  them, ``tick``, ``live_submit``) run on the ``trading`` lane, its own thread, so a long
   backup, backfill top-up or lab job on the ``general`` lane never delays
   them (REQ-OPS-SCHED-20). The ``local`` backend writes the lake from this
   process with nothing else to serialize the writes, so there the lanes

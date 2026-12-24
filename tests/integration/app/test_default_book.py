@@ -160,11 +160,12 @@ def test_migration_022_subscribes_the_default_book_to_active_strategies(tmp_path
         state.close()
 
 
-def test_xa2_retiring_asks_the_owner_whose_book_holds_its_positions(settings, seeded):
-    """REQ-STRAT-XA-2: the retire step opens the question for pf_default,
-    which holds the strategy's UP.US."""
+@pytest.mark.parametrize("status", ["retired", "shadow"])
+def test_xa2_stopping_asks_the_owner_whose_book_holds_its_positions(settings, seeded, status):
+    """REQ-STRAT-XA-2: retiring and going back to On trial open the question
+    for pf_default, which holds the strategy's UP.US."""
     sid = seeded["active_id"]
-    change_status(AppContext(settings), sid, "retired", actor="t", reason="no edge left now")
+    change_status(AppContext(settings), sid, status, actor="t", reason="no edge left now")
     with SqliteState(settings.state.path) as state:
         [row] = state.sql(
             "SELECT portfolio_id, owner_id, tickers_json, choice FROM retirement_choices"

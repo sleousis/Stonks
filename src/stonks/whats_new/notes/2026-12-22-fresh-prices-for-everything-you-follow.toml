@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/notifications"
+
+[title]
+en = "Fresh prices for everything you follow"
+el = "Φρέσκες τιμές για όλα όσα παρακολουθείτε"
+
+[body]
+en = "Stonks now updates the price of every stock you hold, watch or set an alert on, every trading day. Before, a stock you bought yourself could keep an old price. If a stock with an alert has had no new price for over a week, we now tell you."
+el = "Το Stonks ενημερώνει πλέον κάθε ημέρα συναλλαγών την τιμή κάθε μετοχής που έχετε, παρακολουθείτε ή για την οποία έχετε βάλει ειδοποίηση. Πριν, μια μετοχή που αγοράσατε εσείς μπορούσε να μείνει με παλιά τιμή. Αν μια μετοχή με ειδοποίηση δεν έχει νέα τιμή για πάνω από μία εβδομάδα, σας το λέμε πλέον."

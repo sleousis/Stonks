@@ -4,7 +4,7 @@ Status: plan, not built. Written 2026-12-14. The requirements are [LEAD](../requ
 
 Competitor facts were read on their official pages on 2026-12-14. "Excerpt" means only a search excerpt was seen. The links are in the [source list](../requirements/lead.md#sources). Nothing here is legal, tax or investment advice.
 
-Which open source rival code to adopt, port or rebuild, with licences: [open-source-adopt-or-build.md](open-source-adopt-or-build.md).
+Which open source rival code to adopt, port or rebuild, with licences: [open-source-adopt-or-build.md](open-source-adopt-or-build.md). What to take from Vibe-Trading, an open source AI research agent: [vibe-trading-study.md](vibe-trading-study.md).
 
 Where Stonks spends its time and how to make it faster and leaner, including the verdict on changing language: [performance-plan.md](performance-plan.md).
 

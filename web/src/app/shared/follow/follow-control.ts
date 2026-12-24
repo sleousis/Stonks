@@ -25,14 +25,12 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { MODES, modeLabel } from '../governance-labels';
+import { RISK_NOTICE } from '../risk-notice';
 import { strategyDisplayName } from '../strategy-names';
 import { HelpTip } from '../ui/help-tip';
 import { blockerDetail, gateChecklist, isGatedMode, lockedModesLine } from './follow-rules';
 
 let nextId = 0;
-
-/** The current risk notice, readable signed in or not. */
-export const RISK_NOTICE = '/legal/risk';
 
 /** What a gated switch adds to the request: the reason and the typed portfolio name. */
 type Confirmed = Pick<SubscriptionUpdate, 'reason' | 'confirm_portfolio_name'>;

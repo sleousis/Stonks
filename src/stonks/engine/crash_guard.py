@@ -85,7 +85,7 @@ def check_crash_limit(
 ) -> None:
     """Raise :class:`EngineCrashLoopError` when the crash limit is reached,
     after halting the books, alerting the admins and writing the history."""
-    from stonks.production.halts import trip_halt
+    from stonks.production.halts import escalate_halt, trip_halt
 
     crashes = recent_crashes(state, now, limit.window, mode=mode)
     if crashes < limit.limit:
@@ -107,6 +107,9 @@ def check_crash_limit(
             halt="all",
             on=now.date(),
         )
+        if not new and halt.halt != "all":  # a buys-only halt of the kind was open
+            halt = escalate_halt(state, halt.id, actor=ENGINE_ACTOR, reason=reason)
+            new = True
         if new:
             created.append(halt.id)
     EngineHistory(state).record(

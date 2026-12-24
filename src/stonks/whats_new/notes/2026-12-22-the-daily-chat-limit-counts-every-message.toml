@@ -1,0 +1,10 @@
+kind = "fixed"
+audience = "admins"
+
+[title]
+en = "The daily chat limit counts every message"
+el = "Το ημερήσιο όριο της συνομιλίας μετράει κάθε μήνυμα"
+
+[body]
+en = "If you set how many messages a person may send to the assistant each day, the chat now keeps to it. New answers to the same question and side questions count too. If you set no limit, nothing changes."
+el = "Αν ορίσετε πόσα μηνύματα μπορεί να στέλνει κάθε άτομο στον βοηθό την ημέρα, η συνομιλία πλέον το τηρεί. Μετράνε και οι νέες απαντήσεις στην ίδια ερώτηση και οι παράπλευρες ερωτήσεις. Αν δεν ορίσετε όριο, δεν αλλάζει τίποτα."
