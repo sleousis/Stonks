@@ -60,6 +60,10 @@ def _write_retry() -> StreamBackoffSettings:
     return StreamBackoffSettings(initial_seconds=5.0, max_seconds=60.0, jitter=0.0)
 
 
+def _refill_retry() -> StreamBackoffSettings:
+    return StreamBackoffSettings(initial_seconds=120.0, max_seconds=900.0, jitter=0.0)
+
+
 class EodhdStreamSettings(BaseModel):
     """EODHD's websocket feeds. A ticker's suffix picks its feed."""
 
@@ -190,6 +194,12 @@ class StreamingSettings(BaseModel):
     #: A gap is backfilled this long after data flows again, so the vendor
     #: has finished the minute the stream came back in.
     backfill_delay_seconds: float = Field(default=120.0, ge=0)
+    #: How long a failed backfill waits before the next try. Every gap still
+    #: open is asked for in one call, only for the tickers that miss bars.
+    refill_retry: StreamBackoffSettings = Field(default_factory=_refill_retry)
+    #: A gap is given up this long after it ended (a US session is 6.5 hours).
+    #: It stays counted as open in the stream status.
+    refill_retry_hours: float = Field(default=8.0, ge=0)
     #: How long a lost connection waits before the next try.
     backoff: StreamBackoffSettings = Field(default_factory=StreamBackoffSettings)
     eodhd: EodhdStreamSettings = Field(default_factory=EodhdStreamSettings)

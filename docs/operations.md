@@ -456,6 +456,7 @@ The intraday engine runs in its own process. Its monitor writes one `engine_stat
 | `stonks_stream_last_event_age_seconds` | Seconds since the last trade, quote or bar |
 | `stonks_stream_bars_written_total`, `stonks_stream_late_ticks_total` | Bars built from the stream, late prices dropped |
 | `stonks_stream_connects_total`, `_disconnects_total`, `_gaps_total`, `_backfills_total` | Connection churn and gap repair |
+| `stonks_stream_gaps_open` | Gaps the REST backfill could not fill so far. It tries again for 8 hours |
 | `stonks_engine_up` | The engine runs and reported within `stale_after_seconds` (120) |
 | `stonks_engine_last_dispatch_age_seconds` | Seconds since the last bar close was dispatched |
 | `stonks_engine_bar_closes_total`, `_bars_total`, `_late_bars_total` | Driver counters |
@@ -468,6 +469,7 @@ The intraday engine runs in its own process. Its monitor writes one `engine_stat
 - `stonks_engine_up == 0` during market hours.
 - `histogram_quantile(0.95, rate(stonks_engine_event_to_order_seconds_bucket[15m])) > 2`.
 - `rate(stonks_engine_handler_errors_total[5m]) > 0`.
+- `stonks_stream_gaps_open > 0` for an hour: minutes are missing and the vendor does not fill them.
 
 Settings live under `[streaming.monitor]`: `deadman_minutes`, `stale_after_seconds` and `publish_seconds`.
 

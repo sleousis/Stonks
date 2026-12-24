@@ -51,12 +51,15 @@ _KINDS = ("trade", "quote", "bar", "heartbeat")
 class Gap:
     """A stretch with no stream bars in the lake: no data at all, or for
     ``delayed`` only delayed bars, which stay out. ``backfilled`` is ``None`` until a
-    backfill ran (or when none was needed), then whether it worked."""
+    backfill ran (or when none was needed), then whether every ticker came back."""
 
     start: datetime
     end: datetime | None
     reason: GapReason
     backfilled: bool | None = None
+    #: The tickers it covers, ``None`` for every subscribed one. After a
+    #: partial backfill the ones still missing.
+    tickers: tuple[str, ...] | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -64,6 +67,7 @@ class Gap:
             "end": self.end.isoformat() if self.end else None,
             "reason": self.reason,
             "backfilled": self.backfilled,
+            "tickers": list(self.tickers) if self.tickers is not None else None,
         }
 
 
@@ -129,6 +133,11 @@ class StreamHealth:
         """The source sent delayed data and nothing live."""
         return self.delayed_events > 0 and self.live_events == 0
 
+    @property
+    def gaps_open(self) -> int:
+        """Gaps (of the last ones kept) a backfill could not fill so far."""
+        return sum(1 for gap in self.gaps if gap.backfilled is False)
+
     def add_gap(self, gap: Gap) -> None:
         self.gaps.append(gap)
         self.gaps_total[gap.reason] = self.gaps_total.get(gap.reason, 0) + 1
@@ -155,6 +164,7 @@ class StreamHealth:
             "backfills": {"ok": self.backfills_ok, "failed": self.backfills_failed},
             "gaps": [g.as_dict() for g in self.gaps],
             "gaps_total": dict(self.gaps_total),
+            "gaps_open": self.gaps_open,
             "last_error": self.last_error,
             "last_problem": self.last_problem,
             "delayed_events": self.delayed_events,
@@ -224,12 +234,14 @@ class StreamHealth:
                 continue
             end = gap.get("end")
             reason = gap.get("reason")
+            tickers = gap.get("tickers")
             health.gaps.append(
                 Gap(
                     start=datetime.fromisoformat(start),
                     end=datetime.fromisoformat(end) if isinstance(end, str) else None,
                     reason=reason if reason in GAP_REASONS else "stale",
                     backfilled=gap.get("backfilled"),
+                    tickers=tuple(str(t) for t in tickers) if tickers is not None else None,
                 )
             )
         return health
@@ -338,6 +350,12 @@ def stream_metric_families(health: StreamHealth) -> list[MetricFamily]:
             "Gaps in the stream, by reason.",
             "counter",
             [Sample(float(n), {**src, "reason": r}) for r, n in sorted(health.gaps_total.items())],
+        ),
+        one(
+            "stonks_stream_gaps_open",
+            "Gaps a REST backfill could not fill so far.",
+            "gauge",
+            health.gaps_open,
         ),
         MetricFamily(
             "stonks_stream_backfills_total",

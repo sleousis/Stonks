@@ -50,6 +50,15 @@ class StreamAuthError(StreamError):
     """The vendor refused the login. Retrying would not help."""
 
 
+class BackfillError(StreamError):
+    """A gap's refill came back without some tickers. ``failed`` names them,
+    empty when none came back."""
+
+    def __init__(self, message: str, *, failed: Sequence[str] = ()) -> None:
+        super().__init__(message)
+        self.failed = tuple(failed)
+
+
 class StreamConfigError(StreamError, ValueError):
     """The source is unknown or missing configuration."""
 
