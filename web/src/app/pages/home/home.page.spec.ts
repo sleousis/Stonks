@@ -255,6 +255,7 @@ describe('HomePage', () => {
         {
           id: 'tk1',
           portfolio_id: 'pf_1',
+          live: false,
           portfolio_name: 'Main',
           as_of: '2026-09-25',
           expires_at: '2026-09-28T13:00:00Z',
