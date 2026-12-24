@@ -19,9 +19,12 @@ one portfolio into another.
 
 Point in time (BL-49): strategies score through a
 ``stonks.store.pit.PointInTimeLake`` of the tick date, never the lake
-itself, and :attr:`SignalSet.lake_view` keeps that view alive for the
-``decide`` calls that follow. With ``universe_id`` (the tick trades a stored
-universe) a ticker that is not a member on the tick date is not scored.
+itself, and :attr:`SignalSet.views` keeps each strategy's view alive for the
+``decide`` calls that follow. A view lists the names the run was asked for
+and the tickers its strategy declares, as in the lab, so a strategy that
+ranks never ranks the rest of the lake (REQ-PORT-TICK-25). With
+``universe_id`` (the tick trades a stored universe) a ticker that is not a
+member on the tick date is not scored.
 
 A failed score is never "no opinion", which would sell what the strategy
 holds. Every strategy is scored through the shared
@@ -55,7 +58,8 @@ from stonks.core.protocols import Strategy
 from stonks.logging import get_logger
 from stonks.registry.store import StrategyRegistry
 from stonks.store.lake import DuckDBLake
-from stonks.store.pit import PitSession
+from stonks.store.pit import PitSession, PointInTimeLake
+from stonks.strategies._common import strategy_view
 from stonks.strategies.costs import bind_costs
 from stonks.strategies.soft_fail import ScoreFailure, TickerScorer, score_tickers
 
@@ -92,8 +96,12 @@ class SignalSet:
     unscored: Mapping[str, ScoreFailure] = field(default_factory=dict)
     #: The universe the scores are ordered by (merges keep this order).
     universe: tuple[str, ...] = ()
-    #: The point-in-time view the strategies scored through (BL-49).
+    #: The point-in-time view (BL-49) that lists the run's names and nothing
+    #: a single strategy declares.
     lake_view: Any = field(default=None, compare=False, repr=False)
+    #: ``strategy_id -> the view it scored through``: ``lake_view``, or one
+    #: that lists the tickers the strategy declares too.
+    views: Mapping[str, Any] = field(default_factory=dict, compare=False, repr=False)
 
     @property
     def strategy_ids(self) -> list[str]:
@@ -136,6 +144,7 @@ class SignalSet:
             unscored={**self.unscored, **other.unscored},
             universe=tuple(dict.fromkeys((*self.universe, *other.universe))),
             lake_view=self.lake_view,
+            views={**self.views, **other.views},
         )
 
 
@@ -175,7 +184,9 @@ class Ranker:
         stopped ranking must never read as "no opinion". ``session`` is the
         tick's point-in-time session: rankers that share it share one bar
         cache, so a ticker is read once per tick (performance plan row 1).
-        ``None`` opens one per :meth:`rank`."""
+        It lists the names a strategy that ranks sees, besides the tickers
+        that strategy declares (REQ-PORT-TICK-25). ``None`` opens one per
+        :meth:`rank`, which lists the universe."""
         self._session = session
         self._check = check or _no_check
         self._loaders = None if loaders is None else dict(loaders)
@@ -199,8 +210,12 @@ class Ranker:
         return self.signals
 
     def rank(self, as_of: date) -> list[RankedPick]:
-        session = self._session if self._session is not None else PitSession(self._lake)
+        session = self._session
+        if session is None:
+            session = PitSession(self._lake, listed=self._universe)
         view = session.at(as_of, decision_interval=Interval.DAY_1)
+        by_names: dict[tuple[str, ...] | None, PointInTimeLake] = {view.listed: view}
+        views: dict[str, PointInTimeLake] = {}
         universe = self._members(view, as_of)
         sources: list[tuple[str, Callable[[], Strategy], str]]
         if self._loaders is not None:
@@ -236,6 +251,7 @@ class Ranker:
             # must not take down the whole tick; name it and keep ranking.
             try:
                 strategy = load()
+                own = strategy_view(session, strategy, as_of, decision_interval=Interval.DAY_1)
             except Exception as exc:
                 _log.warning(
                     "ranker.strategy_load.failed",
@@ -245,15 +261,16 @@ class Ranker:
                 )
                 unscored[sid] = ScoreFailure.of(exc)
                 continue
+            views[sid] = by_names.setdefault(own.listed, own)
             instances[sid] = bind_costs(strategy, self._costs)
-        parallel = self._score_parallel(instances, as_of, asset_classes, universe)
+        parallel = self._score_parallel(instances, as_of, asset_classes, universe, views)
         for sid, strategy in instances.items():
             short: dict[str, float] = {}
             if sid in parallel:
                 longs, failure = parallel[sid]
             else:
                 longs, short, failure = self._score_one(
-                    sid, strategy, as_of, asset_classes, universe, view
+                    sid, strategy, as_of, asset_classes, universe, views[sid]
                 )
             if failure is not None:
                 unscored[sid] = failure
@@ -271,6 +288,7 @@ class Ranker:
             unscored=unscored,
             universe=tuple(universe),
             lake_view=view,
+            views=views,
         )
         return self.signals.ranked()
 
@@ -301,10 +319,11 @@ class Ranker:
         as_of: date,
         asset_classes: Mapping[str, str],
         universe: Sequence[str],
+        views: Mapping[str, PointInTimeLake],
     ) -> dict[str, tuple[dict[str, float], ScoreFailure | None]]:
-        """Scores (and failures) of the opted-in strategies from worker processes, or
-        ``{}`` when the pool isn't worth it (or fails: then the serial path
-        scores them)."""
+        """Scores and failures of the opted-in strategies from worker
+        processes, or ``{}`` when the pool isn't worth it (or fails: then
+        the serial path scores them)."""
         from stonks.production.scoring import parallel_safe, score_in_workers
 
         if self._workers <= 1:
@@ -319,6 +338,7 @@ class Ranker:
             return score_in_workers(
                 self._lake, safe, tickers, as_of=as_of, threshold=self._threshold,
                 workers=self._workers, check=self._check,
+                listed={sid: views[sid].listed for sid in safe},
             )  # fmt: skip
         except Exception as exc:
             self._check()

@@ -139,6 +139,8 @@ def build_tick_settings(
         lots=settings.backtest.lots,
         engine_sleeves=engine_sleeves(settings.engine),
         budget_seconds=p.tick_budget_minutes * 60.0,
+        benchmark=settings.lab.benchmark,
+        ranked_universe=p.universe if scoped else (),
         settings_hash=settings_fingerprint(settings),
     )
 

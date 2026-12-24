@@ -16,7 +16,6 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, nullcontext
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
-from types import SimpleNamespace
 from typing import Annotated, Any, Literal, Self
 
 import numpy as np
@@ -84,7 +83,7 @@ from stonks.core.types import Portfolio
 from stonks.ingest.ensure import DataEnsurer, EnsureReport
 from stonks.ingest.wiring import build_ingest_pipeline
 from stonks.lab.backtesting import run_backtest
-from stonks.lab.dataset import LabDataset, data_tickers, scoring_window
+from stonks.lab.dataset import LabDataset, listed_tickers, scoring_window
 from stonks.lab.ensure_shortfall import EnsureShortfall
 from stonks.lab.evidence import strategy_evidence
 from stonks.lab.governance import check_request_limits, check_sweep_limits, hypothesis_problem
@@ -123,7 +122,6 @@ from stonks.logging import get_logger
 from stonks.registry.store import StrategyRegistry
 from stonks.stats.sharpe import ReturnMoments, return_moments
 from stonks.strategies._wrapping import runs_user_code
-from stonks.strategies.base import strategy_data_tickers
 from stonks.strategies.costs import bind_costs
 from stonks.strategies.rules.meaning import rule_inside
 from stonks.universes.base import UNIVERSE_ID_PATTERN
@@ -1514,13 +1512,6 @@ def _register_result(
         ) from exc
 
 
-def _listed_tickers(strategy: Strategy, universe: list[str], benchmark: str) -> tuple[str, ...]:
-    """Every name an API backtest of ``strategy`` reads, through the lab's
-    shared :func:`~stonks.lab.dataset.data_tickers`."""
-    context = SimpleNamespace(universe=universe, benchmark=benchmark)
-    return tuple(data_tickers(context, strategy_data_tickers(strategy)))
-
-
 def _requested_universe(request: Any, lake: Any) -> list[str]:
     """The request's tickers, or its stored universe's members over the window."""
     tickers = list(request.universe)
@@ -1576,7 +1567,7 @@ def backtest_report(
         # benchmark), as the lab does: a cross-sectional strategy with an
         # empty universe param never ranks the whole lake (P49). The
         # 2026-12-08 incident: one API backtest loaded every series.
-        listed_tickers=_listed_tickers(strategy, universe, benchmark) if universe else None,
+        listed_tickers=listed_tickers(universe, benchmark, strategy) if universe else None,
     )
     backtester = Backtester(strategies=[strategy], broker=broker, lake=lake, config=config)
     report = backtester.run()

@@ -38,6 +38,7 @@ from stonks.logging import get_logger
 from stonks.production.live.settings import ReplaySettings
 from stonks.store.bars import prices_relation
 from stonks.store.pit import PitSession
+from stonks.strategies._common import strategy_view
 from stonks.strategies.soft_fail import is_ticker_failure
 
 _log = get_logger("stonks.production.live.replay")
@@ -139,10 +140,13 @@ def replay_strategies(
     *,
     sessions: int,
     time_limit: float | None = None,
+    listed: Sequence[str] | None = None,
 ) -> ReplayReport:
     """Replay ``loaders`` (strategy id to a loader) over the last
     ``sessions`` sessions on or before ``as_of``, stopping with a blocking
-    report once ``time_limit`` seconds have passed."""
+    report once ``time_limit`` seconds have passed. ``listed`` are the names
+    a strategy that ranks sees, as in the trading run (REQ-PORT-TICK-25):
+    the universe when left out."""
     started = _monotonic()
 
     def too_long() -> bool:
@@ -156,14 +160,16 @@ def replay_strategies(
     if not days:
         return ReplayReport(passed=None, detail="nothing to replay: no bars in the lake")
     classes = lake.get_asset_classes(tickers)
-    pit = PitSession(lake)
-    views = {d: pit.at(d, decision_interval=Interval.DAY_1) for d in days}
+    pit = PitSession(lake, listed=tickers if listed is None else listed)
     results: list[StrategyReplay] = []
     for sid, load in loaders.items():
         if too_long():
             return _timed_out(days, results, len(tickers))
         try:
             strategy = load()
+            views = {
+                d: strategy_view(pit, strategy, d, decision_interval=Interval.DAY_1) for d in days
+            }
         except Exception as exc:
             results.append(StrategyReplay(sid, load_error=str(exc) or type(exc).__name__))
             continue
@@ -244,6 +250,8 @@ def replay_check(
     universe: Sequence[str],
     as_of: date,
     settings: ReplaySettings,
+    *,
+    listed: Sequence[str] | None = None,
 ) -> ReplayReport:
     """The replay for ``strategy_ids`` loaded from ``registry``."""
     if not settings.enabled:
@@ -258,4 +266,5 @@ def replay_check(
         as_of,
         sessions=settings.sessions,
         time_limit=settings.time_limit_seconds,
+        listed=listed,
     )

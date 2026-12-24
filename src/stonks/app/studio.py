@@ -90,6 +90,7 @@ from stonks.core.interval import Interval
 from stonks.core.params import validate_params
 from stonks.core.protocols import SurvivalReport
 from stonks.core.types import Order, Portfolio
+from stonks.lab.dataset import listed_tickers
 from stonks.lab.governance import MIN_HYPOTHESIS_CHARS, says_too_little
 from stonks.lab.lineage import LineageStore
 from stonks.lab.runner import ic_meta_of
@@ -1172,7 +1173,8 @@ class StudioService:
         end = request.as_of or date(2200, 1, 1)
         with self._ctx.lake() as lake:
             # the same point-in-time view the backtest and the tick use (P12)
-            session = PitSession(lake)
+            benchmark = self._ctx.settings.lab.benchmark
+            session = PitSession(lake, listed=listed_tickers(request.tickers, benchmark, strategy))
             stopped = False
             for ticker in request.tickers:
                 if stopped:

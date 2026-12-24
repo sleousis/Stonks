@@ -117,7 +117,8 @@ class DecisionStep:
     delayed price never opens a position, and orders on it carry
     ``delayed_price`` in their decision context. ``fresh_reads`` opens a new point-in-time session per bar
     close, for a live lake that grows while the step runs; a replay reads
-    each history once."""
+    each history once. ``listed`` are the names a strategy that ranks sees,
+    the universe when left out."""
 
     name = "decision_step"
 
@@ -139,6 +140,7 @@ class DecisionStep:
         history_bars: int = 260,
         fresh_reads: bool = False,
         intraday: Callable[[str, datetime], Any] | None = None,
+        listed: Sequence[str] | None = None,
     ) -> None:
         if not strategies:
             raise ValueError("the decision step needs at least one strategy")
@@ -169,7 +171,10 @@ class DecisionStep:
         #: ``RiskContext.intraday`` so the intraday rules act (21.3.2).
         self._intraday = intraday
         self._asset_classes = dict(asset_classes) if asset_classes is not None else None
-        self._pit = PitSession(lake)
+        #: The names a strategy that ranks sees, besides the tickers it
+        #: declares: the universe, and the caller's benchmark (REQ-PORT-TICK-25).
+        self._listed = list(self.universe if listed is None else listed)
+        self._pit = PitSession(lake, listed=self._listed)
         self._marks: dict[str, float] = {}
         self._last_bar: dict[str, datetime] = {}
         #: Tickers whose latest bar was delayed.
@@ -224,13 +229,18 @@ class DecisionStep:
                 self._delayed.discard(bar.ticker)
         as_of = (at - self.interval.to_timedelta()).replace(tzinfo=None)
         if self.fresh_reads:
-            self._pit = PitSession(self.lake)
+            self._pit = PitSession(self.lake, listed=self._listed)
         view = self._pit.at(as_of, decision_interval=self.interval)
-        from stonks.strategies._common import decision_interval
+        from stonks.strategies._common import decision_interval, strategy_view
 
         decisions: list[StepDecision] = []
+        # held here until every book decided: a strategy recalls its view
+        views = {
+            sid: strategy_view(self._pit, s, as_of, decision_interval=self.interval)
+            for sid, s in self.strategies.items()
+        }
         with decision_interval(self.interval):
-            signals, unscored = self._signals(as_of, view)
+            signals, unscored = self._signals(as_of, views)
             for book in self.books:
                 decision = self._decide_book(book, signals, unscored, at, as_of, view)
                 decisions.append(decision)
@@ -241,7 +251,7 @@ class DecisionStep:
     # ---- internals -------------------------------------------------------------------
 
     def _signals(
-        self, as_of: datetime, view: PointInTimeLake
+        self, as_of: datetime, views: Mapping[str, PointInTimeLake]
     ) -> tuple[dict[str, dict[str, float]], dict[str, ScoreFailure]]:
         """Every strategy's scores above the threshold (below minus it too
         for a strategy that may short), and the tickers it could not score,
@@ -254,7 +264,7 @@ class DecisionStep:
             scorer = self._scorers[sid]
             scorer.start_pass()
             for ticker in self.universe:
-                r = scorer.estimate(ticker, as_of, view)
+                r = scorer.estimate(ticker, as_of, views[sid])
                 if r is None or not math.isfinite(r):
                     continue
                 if r > self.threshold or (shorts and r < -self.threshold):

@@ -115,6 +115,7 @@ from stonks.ingest.data_dependencies import (
     last_updates,
     stale_kinds,
 )
+from stonks.lab.dataset import listed_tickers
 from stonks.lifecycle.calibration import track_calibration
 from stonks.logging import get_logger, log_context
 from stonks.notify import Notification, Notifier
@@ -254,6 +255,7 @@ from stonks.production.tickets import (
     tickets_recorded,
     write_tickets,
 )
+from stonks.production.universe import resolve_tick_universe
 from stonks.production.version_books import (
     VersionBook,
     active_version_books,
@@ -410,6 +412,13 @@ class TickSettings:
     #: ``[production] tick_budget_minutes`` in seconds: a tick that runs
     #: longer sends one admin alert (REQ-PORT-TICK-21). It never stops it.
     budget_seconds: float = 600.0
+    #: ``[lab] benchmark``: a lab run lists it to a strategy that ranks, so
+    #: the tick does too (REQ-PORT-TICK-25).
+    benchmark: str = "auto"
+    #: ``scoped`` ticks: the configured universe, a list or a stored
+    #: universe's id. A strategy that ranks ranks the tick's few tickers
+    #: among all of it, so the best of a few weak names is not a pick.
+    ranked_universe: str | Sequence[str] = ()
     #: The fingerprint of the full effective settings this tick was built
     #: from (REQ-ACCT-SET-7). ``None`` (a direct construction): the tick
     #: fingerprints these tick settings instead.
@@ -882,9 +891,11 @@ class _TickRun:
     def pit_session(self) -> PitSession:
         """The tick's one point-in-time session: every ranker and every book
         reads through it, so each series is read once per tick (P12, plan
-        rows 1 and 30)."""
+        rows 1 and 30). It lists the names the tick was asked for."""
         if self._pit is None:
-            self._pit = PitSession(self.lake)
+            self._pit = PitSession(
+                self.lake, listed=_listed_names(self.settings, self.lake, self.as_of)
+            )
         return self._pit
 
     def market_history(
@@ -894,6 +905,18 @@ class _TickRun:
         per tick, so every book reads each ticker's bars once (P12)."""
         view = self.pit_session().at(self.as_of, decision_interval=Interval.DAY_1)
         return portfolio_returns.market_history(view, tickers, lookback=lookback)
+
+
+def _listed_names(settings: TickSettings, lake: DuckDBLake, as_of: date) -> tuple[str, ...]:
+    """The names the tick's strategies see listed, what a lab run over the
+    same universe lists (REQ-PORT-TICK-25), never the whole lake (P49)."""
+    ranked: Sequence[str] = ()
+    if settings.ranked_universe:
+        try:
+            ranked = resolve_tick_universe(lake, settings.ranked_universe, as_of)
+        except KeyError:  # a stored universe with no members yet
+            _log.warning("tick.ranked_universe_empty", universe_id=settings.ranked_universe)
+    return listed_tickers([*settings.universe, *ranked], settings.benchmark)
 
 
 def _run_tick_body(
@@ -916,7 +939,7 @@ def _run_tick_body(
         raise ValueError("portfolio books need the accounts schema; run `stonks db init`")
 
     clock = _PhaseClock()
-    pit = PitSession(lake)
+    pit = PitSession(lake, listed=_listed_names(settings, lake, as_of))
     # 1. signal phase: every active strategy scored once.
     with TickDeadline(
         lake, settings.signal_timeout_seconds, "scoring the strategies", _SIGNAL_LIMIT

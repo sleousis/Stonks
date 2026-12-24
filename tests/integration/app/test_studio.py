@@ -32,6 +32,7 @@ from stonks.app.studio import (
 from stonks.lab.isolated import run_isolated
 from stonks.lab.parallel import ParallelSettings
 from stonks.sandbox import SandboxTimeout
+from stonks.store.pit import PitSession
 from stonks.strategies._wrapping import import_strategy_class
 from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH
 from stonks.strategies.rules import TEMPLATES
@@ -233,6 +234,9 @@ def test_the_smoke_check_ends_when_the_worker_stops(studio):
         spec = SimpleNamespace(interval="1d")
         calls = 0
 
+        def data_tickers(self):
+            return ()
+
         def estimate_return(self, ticker, as_of, lake):
             self.calls += 1
             raise SandboxTimeout("the call passed its time limit")
@@ -242,6 +246,21 @@ def test_the_smoke_check_ends_when_the_worker_stops(studio):
     check, _ = studio._smoke_lake(lambda: strategy, request)
     assert not check.ok and len(check.errors) == 1
     assert strategy.calls == 1
+
+
+def test_validate_on_the_lake_lists_only_the_tickers_it_was_given(studio, monkeypatch):
+    """The names a strategy that ranks would see (REQ-PORT-TICK-25)."""
+    listed = []
+
+    def spy(lake, **kw):
+        listed.append(kw["listed"])
+        return PitSession(lake, **kw)
+
+    monkeypatch.setattr("stonks.app.studio.PitSession", spy)
+    draft = studio.create_draft(DraftCreate(name="t", spec=TREND))
+    request = ValidateRequest(tickers=["UP.US"], as_of=date(2026, 3, 2), bars=2)
+    assert studio.validate_draft(draft.id, request).valid
+    assert listed == [("UP.US", "SPY.US")]
 
 
 # ---- backtest + lab run -----------------------------------------------------

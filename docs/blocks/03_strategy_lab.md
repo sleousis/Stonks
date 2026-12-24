@@ -57,6 +57,7 @@ class Strategy(Protocol):
 - `label_horizon_bars` and `required_history_bars` follow the params, so the embargo covers the horizon the tuner picked.
 - `RegimeFilter` clamps `k` to its number of conditions. `ma_crossover` tunes `fast` from 2 to 25 and `slow` from 26 to 200, so every corner of a tunable space constructs.
 - A strategy that reads a ticker it does not trade (a reference market, an index filter, a regime condition) names it in `data_tickers()`. Wrappers add their inner strategy's data tickers, label horizon and required history to their own.
+- A strategy that ranks many names reads them with `lake.bar_tickers(...)`. It gets the names of its run: the universe, its data tickers and the benchmark, in the lab and in production alike (REQ-PORT-TICK-25). It never gets the whole lake.
 
 ## Tuners and objectives
 
