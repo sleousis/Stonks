@@ -536,6 +536,8 @@
     display: inline-flex;
     align-items: center;
     min-height: var(--touch-min);
+    // Wrapped links keep a row each, never one over the next.
+    margin-block: 0;
     font-size: var(--text-sm);
   }
 }
