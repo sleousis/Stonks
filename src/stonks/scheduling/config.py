@@ -36,8 +36,18 @@ SchedulerBackend = Literal["auto", "api", "in_process", "local"]
 SchedulerLane = Literal["trading", "general"]
 TRADING_LANE: SchedulerLane = "trading"
 GENERAL_LANE: SchedulerLane = "general"
-#: The jobs a trading day depends on: prices in, the tick, orders out.
-DEFAULT_TRADING_ACTIONS: tuple[str, ...] = ("ingest_prices", "tick", "live_submit")
+#: The jobs a trading day depends on: splits and prices in, the price alerts
+#: and the second price check on them, the tick, orders out. One lane keeps
+#: them in that order, so a slow price ingest holds the others back instead of
+#: letting them read an old lake.
+DEFAULT_TRADING_ACTIONS: tuple[str, ...] = (
+    "ingest_metadata",
+    "ingest_prices",
+    "price_alerts",
+    "price_check",
+    "tick",
+    "live_submit",
+)
 ResolvedBackend = Literal["api", "in_process", "local"]
 
 
@@ -199,6 +209,10 @@ def default_jobs() -> list[JobConfig]:
             trigger=SessionTriggerConfig(offset_minutes=25),
             params={"source": "yahoo"},
             retries=3,
+            # Prices and the tick wait for it on the trading lane: it stops
+            # retrying past the deadline, and a hung source lets go.
+            deadline_minutes=60,
+            timeout_minutes=60,
         ),
         JobConfig(
             name="ingest_prices",
@@ -220,6 +234,7 @@ def default_jobs() -> list[JobConfig]:
             name="price_alerts",
             action="price_alerts",
             trigger=SessionTriggerConfig(offset_minutes=40),
+            timeout_minutes=10,  # the tick waits for it on the trading lane
         ),
         # Saved screens with an alert, on the same closes (roadmap 23.17).
         JobConfig(
@@ -242,6 +257,7 @@ def default_jobs() -> list[JobConfig]:
             name="price_check",
             action="price_check",
             trigger=SessionTriggerConfig(offset_minutes=42),
+            timeout_minutes=20,  # the tick waits for it on the trading lane
         ),
         JobConfig(
             name="tick",
