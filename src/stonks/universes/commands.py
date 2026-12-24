@@ -20,6 +20,7 @@ from rich.table import Table
 from stonks import cli_app_writes as app_writes
 from stonks.cli_common import audit_shell, check_tickers, json_object
 from stonks.cli_forward import through_app
+from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.core.interval import Interval
 from stonks.ingest.sources.registry import (
     DEFAULT_SOURCE_ID,
@@ -492,9 +493,7 @@ def import_index(
         raise typer.BadParameter("--format must be csv or json")
     try:
         content = read_import_file(path, limit=MAX_INDEX_HISTORY_CHARS)
-        history = parse_index_history(
-            content, kind, index_id=index_id, today=datetime.now(UTC).date()
-        )
+        history = parse_index_history(content, kind, index_id=index_id, today=today(SYSTEM_CLOCK))
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from None
     settings = _settings()

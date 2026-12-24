@@ -9,7 +9,10 @@ twice:
   out, the synced copy counts (:func:`matched_import_ids`).
 - A row that a Stonks fill of the book already holds (same instrument,
   side, quantity and day) is left out. One fill explains one row, so a
-  second identical trade on that day still counts.
+  second identical trade on that day still counts. An order filled in parts
+  may be one row at the broker and several fills here, or the other way
+  round, so a day whose fills and rows add up to the same quantity is left
+  out whole, and so is one row that equals all the fills left that day.
 
 Ids. An activity's row id lives in another table than a fill's, so the two
 can be equal. Readers that put both in one id space add
@@ -28,7 +31,7 @@ imported again gives the same trade back, and no other trade its id.
 from __future__ import annotations
 
 import hashlib
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
@@ -50,6 +53,9 @@ _EPS = 1e-9
 #: the line, and never more than this many shares, is no missing trade.
 _ROUNDING = 0.001
 _MAX_ROUNDING = 0.01
+
+#: Quantities closer than this are the same.
+_SAME = 1e-6
 
 OutsideSource = Literal["broker", "import"]
 
@@ -109,24 +115,42 @@ def outside_trades(state: Any, portfolio_id: str) -> list[OutsideTrade]:
         " ORDER BY a.trade_date, a.id",
         [portfolio_id],
     )
-    out: list[OutsideTrade] = []
+    kept: list[tuple[Any, str, Literal["buy", "sell"], float]] = []
     for r in rows:
-        activity_id = int(r["id"])
         qty = float(r["quantity"])
         symbol = r["ticker"] or r["raw_symbol"]
-        if activity_id in doubled or abs(qty) <= 1e-9 or not symbol:
+        if int(r["id"]) in doubled or abs(qty) <= 1e-9 or not symbol:
             continue
-        side: Literal["buy", "sell"] = "buy" if qty > 0 else "sell"
-        key = _key(str(symbol), side, qty, str(r["trade_date"])[:10])
+        kept.append((r, str(symbol), "buy" if qty > 0 else "sell", qty))
+    reported: defaultdict[tuple[str, str, str], float] = defaultdict(float)
+    filled: defaultdict[tuple[str, str, str], float] = defaultdict(float)
+    for r, symbol, side, qty in kept:
+        reported[(symbol, side, str(r["trade_date"])[:10])] += abs(qty)
+    for (ticker, side, quantity, day), n in own.items():
+        filled[(ticker, side, day)] += quantity * n
+    #: What Stonks filled that day that no row explains yet.
+    left = filled.copy()
+    out: list[OutsideTrade] = []
+    for r, symbol, side, qty in kept:
+        activity_id = int(r["id"])
+        day = str(r["trade_date"])[:10]
+        mine = (symbol, side, day)
+        if filled[mine] > 0 and abs(filled[mine] - reported[mine]) < _SAME:
+            continue
+        key = _key(symbol, side, qty, day)
         if own[key] > 0:
             own[key] -= 1
+            left[mine] -= abs(qty)
+            continue
+        if left[mine] > _SAME and abs(left[mine] - abs(qty)) < _SAME:
+            left[mine] = 0.0
             continue
         currency, factor = major_unit(r["currency"])
         out.append(
             OutsideTrade(
                 activity_id=activity_id,
                 source="import" if r["provider"] == CSV_PROVIDER else "broker",
-                symbol=str(symbol),
+                symbol=symbol,
                 ticker=r["ticker"],
                 side=side,
                 quantity=abs(qty),

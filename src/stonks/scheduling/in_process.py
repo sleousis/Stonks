@@ -44,6 +44,7 @@ from stonks.scheduling.jobs import (
     build_job_specs,
     closed_day_outcome,
     fund_lists_body,
+    ingest_universe,
     job_is_scoped,
     job_universe,
     no_fund_lists,
@@ -118,7 +119,7 @@ def in_process_ingest_prices(ctx: RunContext) -> JobOutcome:
     from stonks.app.ingest import INGEST_JOB, IngestRequest, IngestResultView
 
     ex = _executor(ctx)
-    universe = job_universe(ctx, ex.members)
+    universe = ingest_universe(ctx, ex.members, watched=True)
     if not universe:
         return JobOutcome("skipped", {"reason": "empty_universe"})
     closed = closed_day_outcome(ctx, universe, ex.asset_classes(universe))
@@ -144,7 +145,7 @@ def in_process_ingest_metadata(ctx: RunContext) -> JobOutcome:
     from stonks.app.ingest import INGEST_JOB, IngestRequest, IngestResultView
 
     ex = _executor(ctx)
-    universe = job_universe(ctx, ex.members)
+    universe = ingest_universe(ctx, ex.members)
     if not universe:
         return JobOutcome("skipped", {"reason": "empty_universe"})
     closed = closed_day_outcome(ctx, universe, ex.asset_classes(universe))
@@ -157,7 +158,9 @@ def in_process_ingest_metadata(ctx: RunContext) -> JobOutcome:
                 "source": str(ctx.params.get("source", "eodhd")),
                 "tickers": universe,
             }
-        )
+        ),
+        # the price ingest and the tick wait for the splits (SCHED-20)
+        priority=True,
     )
     return ingest_job_outcome(*ex.run_job(job, INGEST_JOB, IngestResultView))
 

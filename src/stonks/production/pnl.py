@@ -21,9 +21,10 @@ with the window you ask for.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import numpy as np
 
@@ -43,6 +44,52 @@ def stale_as_of(day: date, today: date) -> bool:
     older than one trading day on ``today``. Weekends and a Saturday
     crypto day never count, so Friday's figure read on Monday is fresh."""
     return int(np.busday_count(day, today)) > STALE_AFTER_TRADING_DAYS
+
+
+def old_price_day(state: SqliteState, portfolio_id: str, now: datetime) -> date | None:
+    """The oldest price day behind the latest value of a book, when one of
+    its positions has missed more than a session (REQ-DATA-LOSS-4). ``None``
+    when every price is fresh, or nobody can tell. A daily run values a
+    position at its last known price, so the snapshot's own day hides it.
+
+    Read from the run that wrote the snapshot (its ``bar_sessions``), never
+    from the lake. A broker-sync snapshot is valued by the broker."""
+    from stonks.scheduling.calendar import last_closed_session
+
+    where, params = ledger_filter(state, "portfolio_snapshots", portfolio_id)
+    rows = state.sql(
+        "SELECT s.positions_json, s.source, t.summary_json FROM"
+        f" (SELECT * FROM portfolio_snapshots WHERE {where} ORDER BY id DESC LIMIT 1) s"
+        " LEFT JOIN tick_runs t ON t.id = s.tick_id",
+        params,
+    )
+    if not rows or rows[0]["source"] == "sync" or not rows[0]["summary_json"]:
+        return None
+    try:
+        positions = json.loads(rows[0]["positions_json"] or "{}")
+        summary = json.loads(rows[0]["summary_json"])
+        books = summary.get("portfolios")
+        book = books.get(portfolio_id) if isinstance(books, dict) else summary
+        sessions = {
+            date.fromisoformat(day): tickers
+            for day, tickers in ((book or {}).get("bar_sessions") or {}).items()
+        }
+    except (ValueError, AttributeError):
+        return None
+    held = {t for t, quantity in positions.items() if abs(float(quantity or 0.0)) > 1e-12}
+    for day in sorted(sessions):
+        if not stale_as_of(day, _utc_day(now)):
+            return None
+        for ticker in held.intersection(sessions[day]):
+            # a market holiday is no missed price
+            due = last_closed_session(ticker, None, now - timedelta(days=1))
+            if due is not None and day < due:
+                return day
+    return None
+
+
+def _utc_day(now: datetime) -> date:
+    return now.astimezone(UTC).date()
 
 
 @dataclass(frozen=True)

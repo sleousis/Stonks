@@ -1,0 +1,10 @@
+kind = "better"
+link = "/portfolios"
+
+[title]
+en = "Your money waits when prices stop coming"
+el = "Τα χρήματά σας περιμένουν όταν δεν έρχονται τιμές"
+
+[body]
+en = "If our price source goes quiet for a full trading day, portfolios with real money buy nothing new until it is back. You can always sell. A value that rests on an older price now shows the day of that price."
+el = "Αν η πηγή τιμών μας σταματήσει για μια ολόκληρη ημέρα συναλλαγών, τα χαρτοφυλάκια με πραγματικά χρήματα δεν αγοράζουν τίποτα νέο μέχρι να επανέλθει. Μπορείτε πάντα να πουλήσετε. Μια αξία που βασίζεται σε παλιότερη τιμή δείχνει πλέον την ημέρα αυτής της τιμής."
