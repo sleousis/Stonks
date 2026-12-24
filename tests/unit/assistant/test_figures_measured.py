@@ -3,9 +3,9 @@ true figures it marks as not checked, and planted errors it takes as true.
 Counted over the answers of ``figure_answers.py`` and ``figure_answers_more.py``
 and over every eval case of the assistant.
 
-The answers of ``figure_answers_more.py`` were written in five groups after
-the reader. Run unseen, the groups had 5.6%, 15.5%, 8.7%, 9.0% and 2.9% of
-their true figures marked, and what they showed was then fixed. New forms of
+The answers of ``figure_answers_more.py`` were written in six groups after
+the reader. Run unseen, the groups had 5.6%, 15.5%, 8.7%, 9.0%, 2.9% and 1.0%
+of their true figures marked, and what they showed was then fixed. New forms of
 an answer belong there.
 """
 

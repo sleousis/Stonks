@@ -1099,6 +1099,152 @@ MORE_TRUE_ANSWERS: tuple[FigureAnswer, ...] = (
         (OPT,),
     ),
     FigureAnswer("el_macro", "Το επιτόκιο της Fed έπεσε από 3,88% σε 3,63%.", (MACRO,)),
+    FigureAnswer(
+        "bold_labels",
+        "**AAPL.US**\n"
+        "**Price:** 251.37 USD\n"
+        "**P/E:** 28.4\n"
+        "**12-month return:** +12.1%\n"
+        "**Verdict:** pricey, but growing.\n"
+        "\n"
+        "**KO.US**\n"
+        "**Price:** 62.85 USD\n"
+        "**P/E:** 24.7\n"
+        "**12-month return:** +6.6%",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "nested",
+        "- Technology names\n"
+        "  - AAPL.US: 28.4 times earnings, 0.45% yield\n"
+        "  - MSFT.US: 35.1 times earnings, 0.72% yield\n"
+        "- Consumer\n"
+        "  - KO.US: 24.7 times earnings, 2.98% yield",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "approx",
+        "AAPL.US makes up a bit more than half of your book (52%), and KO.US a little under"
+        " a quarter (23%). Cash is about 3,121 USD.",
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "why",
+        "Why is the total down? AAPL.US slipped and your portfolio lost 86.31 USD (0.69%) on"
+        " Monday 14 December. For the month you are still 1.84% ahead and for the year 9.32%.",
+        (PNL,),
+    ),
+    FigureAnswer(
+        "two_books",
+        "Main (PAPER) is worth 12,484.42 USD and Savings (LIVE) 25,410.90 USD. Main is up"
+        " 9.32%; Savings is down 2.11%.",
+        (BOOKS,),
+    ),
+    FigureAnswer(
+        "question",
+        "Do you want me to buy 5 more shares at up to 250 USD each? That would cost roughly"
+        " 1,250 USD.",
+        (
+            DRAFT,
+            BOOK,
+        ),
+    ),
+    FigureAnswer(
+        "test_words",
+        "Over 214 trades the strategy won 56.1% of the time. A typical win was 182.40 USD"
+        " against a typical loss of 121.70 USD, so the profit factor came to 1.62.",
+        (BACKTEST,),
+    ),
+    FigureAnswer(
+        "lab_fail",
+        "I would not follow it yet. The probability of overfitting is 0.38, above the 0.20"
+        " limit, and after correcting for the 48 trials the Sharpe falls from 1.21 to 0.71.",
+        (LAB,),
+    ),
+    FigureAnswer(
+        "lab_table",
+        "| Check | Result | Limit | Passed |\n"
+        "|---|---|---|---|\n"
+        "| PBO | 0.38 | 0.20 | No |\n"
+        "| Walk forward | 0.52 | 0.30 | Yes |",
+        (LAB,),
+    ),
+    FigureAnswer(
+        "quote_line",
+        "NVDA.US 181.24 USD, +2.34 (+1.31%), range 177.95-182.60, volume 201.3M vs 187.4M average.",
+        (QUOTE,),
+    ),
+    FigureAnswer(
+        "risk2",
+        "The book could lose about 1.9% on a bad day (VaR 95%), and it once fell 11.2% from"
+        " its peak.",
+        (RISK,),
+    ),
+    FigureAnswer(
+        "earn2",
+        "Microsoft beat: EPS of 3.72 vs 3.65 expected (+1.9%). Coca-Cola missed: 0.79 vs"
+        " 0.82 (-3.7%).",
+        (EARNINGS,),
+    ),
+    FigureAnswer(
+        "breadth2",
+        "It was a good day overall: 312 of 503 stocks rose, 41 stocks set new highs and only"
+        " 9 new lows.",
+        (BREADTH,),
+    ),
+    FigureAnswer(
+        "week2",
+        "Tuesday 246.24, Wednesday 249.15, Thursday 247.02, Friday 250.86, Monday 251.37.",
+        (WEEK,),
+    ),
+    FigureAnswer(
+        "fund2",
+        "Apple earned 7.46 USD per share in fiscal 2025, up from 6.08 USD. Gross margin"
+        " edged up to 46.9% from 46.2%.",
+        (FUND,),
+    ),
+    FigureAnswer(
+        "tax2",
+        "Selling the 10 shares from March 2025 locks in a gain of 703.70 USD. Selling the 16"
+        " from February 2026 would realise a loss of 98.68 USD.",
+        (LOTS,),
+    ),
+    FigureAnswer(
+        "costs2",
+        "Your 42 orders cost 38.45 USD in all: 21 USD of commissions and the rest slippage,"
+        " about 3.1 bps an order.",
+        (TCA,),
+    ),
+    FigureAnswer(
+        "el_full",
+        "**Χαρτοφυλάκιο Main**\n"
+        "- Συνολική αξία: 12.484,42 USD\n"
+        "- Μετρητά: 3.120,55 USD\n"
+        "- Απόδοση: +9,32%\n"
+        "\n"
+        "Το Savings έχει πέσει 2,11%.",
+        (BOOKS,),
+    ),
+    FigureAnswer(
+        "el_pos",
+        "Έχετε 26 μετοχές AAPL.US με μέσο κόστος 228,10 USD και κέρδος 605,02 USD (10,2%). Η"
+        " KO.US χάνει 159,75 USD (5,35%).",
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "el_table",
+        "| Μετοχή | Τιμή | P/E | Μερισματική απόδοση |\n"
+        "|---|---|---|---|\n"
+        "| AAPL.US | 251,37 | 28,4 | 0,45% |\n"
+        "| KO.US | 62,85 | 24,7 | 2,98% |",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "el_why",
+        "Το χαρτοφυλάκιό σας έχασε 86,31 USD (0,69%) τη Δευτέρα. Για τον μήνα είναι στο"
+        " +1,84% και για το έτος στο +9,32%.",
+        (PNL,),
+    ),
 )
 
 # ---- answers with planted errors ---
@@ -1285,6 +1431,7 @@ MORE_WRONG_ANSWERS: tuple[FigureAnswer, ...] = (
         ),
         {"23.18": "ticker"},
     ),
+    FigureAnswer("wrong_bench", "Your portfolio returned 11.8%.", (BENCH,), {"11.8%": "measure"}),
     FigureAnswer(
         "wrong_el_strat", "Η Value tilt έχει ετήσια απόδοση 14,2%.", (STRATS,), {"14,2%": "ticker"}
     ),
@@ -1294,11 +1441,43 @@ MORE_WRONG_ANSWERS: tuple[FigureAnswer, ...] = (
         (FUND,),
         {"416,2 δισ.": "measure"},
     ),
-    FigureAnswer("wrong_bench", "Your portfolio returned 11.8%.", (BENCH,), {"11.8%": "measure"}),
+    FigureAnswer(
+        "wrong_labels",
+        "**AAPL.US**\n**P/E:** 24.7\n**Price:** 62.85 USD",
+        (SCREEN,),
+        {"24.7": "ticker", "62.85": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_nested",
+        "- AAPL.US: 35.1 times earnings\n- MSFT.US: 28.4 times earnings",
+        (SCREEN,),
+        {"35.1": "ticker", "28.4": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_books",
+        "Savings is up 9.32% and Main is down 2.11%.",
+        (BOOKS,),
+        {"9.32%": "ticker", "2.11%": "ticker"},
+    ),
+    FigureAnswer("wrong_lab", "The deflated Sharpe is 1.21.", (LAB,), {"1.21": "measure"}),
+    FigureAnswer(
+        "wrong_risk", "The portfolio's volatility is 11.2%.", (RISK,), {"11.2%": "measure"}
+    ),
+    FigureAnswer("wrong_quote_2", "NVDA.US fell 1.31% today.", (QUOTE,), {"1.31%": "sign"}),
+    FigureAnswer(
+        "wrong_tax",
+        "The 16 shares from February 2026 show a gain of 98.68 USD.",
+        (LOTS,),
+        {"98.68": "sign"},
+    ),
+    FigureAnswer("wrong_el_pos", "Η KO.US έχει κέρδος 159,75 USD.", (BOOK,), {"159,75": "sign"}),
+    FigureAnswer(
+        "wrong_el_books", "Το Savings έχει μετρητά 3.120,55 USD.", (BOOKS,), {"3.120,55": "ticker"}
+    ),
 )
 
-#: Planted errors the check still takes as true. The source beside the figure
-#: shows what it is: another strike, another sector.
+#: Planted errors the check still takes as true: another strike, an estimate
+#: given as the reported figure, two sectors swapped in Greek.
 KNOWN_GAPS: tuple[FigureAnswer, ...] = (
     FigureAnswer(
         "wrong_option",
@@ -1311,5 +1490,11 @@ KNOWN_GAPS: tuple[FigureAnswer, ...] = (
         "Η τεχνολογία είναι το 22,6% του χαρτοφυλακίου.",
         (ALLOC,),
         {"22,6%": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_estimate",
+        "Microsoft reported EPS of 3.65, against 3.72 expected.",
+        (EARNINGS,),
+        {"3.65": "measure", "3.72": "measure"},
     ),
 )

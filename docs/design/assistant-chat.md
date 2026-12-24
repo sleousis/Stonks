@@ -181,8 +181,9 @@ flowchart LR
   figures and its planted errors, before the reader changes.
 
 Known gaps are listed in that file as `KNOWN_GAPS`: another option of the same
-ticker, and two sector weights swapped in Greek. The source beside the figure
-still names the strike or the sector it belongs to.
+ticker, an estimate given as the reported figure, and two sector weights swapped
+in Greek. For the first and the last the source beside the figure still names the
+strike or the sector it belongs to.
 
 A `not_from_stonks` figure carries `computable` (`return`, `pnl`,
 `position_value` or `position_size`). "Compute it" sends a message that asks

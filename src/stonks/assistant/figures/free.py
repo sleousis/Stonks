@@ -1,5 +1,5 @@
 """Numbers of an answer that are part of a name or a time span, not figures:
-"S&P 500", "the last 30 days", "50-day average", "top 10"."""
+"S&P 500", "the last 30 days", "50-day average", "top 10", "VaR 95%"."""
 
 from __future__ import annotations
 
@@ -30,6 +30,8 @@ _SPANS = re.compile(
     r"|\b(?:top|bottom|κορυφαι\w+|πρωτ(?:οι|εσ|α|ουσ))\s+(?P<e>\d+)\b(?![.,]\d|%)"
     r"|(?P<h>\d+)[-/]\d+ (?:months? )?(?:momentum|reversal|cross|crossover|split)\b|\b(?:1|one) in (?P<i>\d+)\b"
     r"|\b(?:rsi|sma|ema|atr|macd|adx)\s?\(\s?(?P<f>\d+)"
+    # the level of a "VaR 95%" and a "95% confidence interval"
+    r"|\bvar \(?(?P<j>9\d(?:\.\d)?)\s?%|(?P<k>9\d(?:\.\d)?)\s?% (?:var|confidence|ci)\b"
 )
 
 
@@ -41,7 +43,7 @@ def index_names(text: str) -> list[tuple[int, int]]:
 def time_spans(text: str) -> frozenset[int]:
     """Where each number starts that is a length of time or a "top 10"."""
     return frozenset(
-        m.start(group) for m in _SPANS.finditer(fold(text)) for group in "abcdefghi" if m[group]
+        m.start(group) for m in _SPANS.finditer(fold(text)) for group in "abcdefghijk" if m[group]
     )
 
 
