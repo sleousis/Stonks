@@ -78,6 +78,8 @@ describe('Not found and No access', () => {
     expect(whoMayOpen(undefined)).toBe('admins');
     expect(whoMayOpen('lab.run')).toBe('traders and admins');
     expect(whoMayOpen('data.read')).toBe('viewers, traders and admins');
+    // The deputy has one page and is never named for another.
+    expect(whoMayOpen('trading.stop')).toBe('traders and admins');
     expect(whoMayOpen('nonsense')).toBe('admins');
   });
 });

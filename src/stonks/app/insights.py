@@ -35,6 +35,7 @@ from stonks.app.portfolio import (
 from stonks.app.serialize import UtcDatetime, finite
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.fx import stale_rate_day
 from stonks.insights import (
     AllocationSlice,
@@ -66,7 +67,12 @@ from stonks.insights.returns import Flow, mwr, mwr_is_annualized, net_flows, twr
 from stonks.insights.series import Segment, SeriesKind, StageEvent, stage_segments
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_filter
-from stonks.production.pnl import DEFAULT_MAX_GAP_DAYS, load_pnl, stale_as_of
+from stonks.production.pnl import (
+    DEFAULT_MAX_GAP_DAYS,
+    load_pnl,
+    old_price_day,
+    stale_as_of,
+)
 from stonks.store.bars import prices_relation
 
 _log = get_logger("stonks.app.insights")
@@ -376,6 +382,7 @@ class InsightsService:
                 state, portfolio_id, fx_loader=lake_fx_loader(self._ctx.lake)
             )
             segments = return_segments(state, portfolio_id)
+            old_prices = old_price_day(state, portfolio_id, SYSTEM_CLOCK.now())
         all_flows = found or []
         current = segments[-1]
         # the current series only: paper results never read as real money
@@ -396,7 +403,7 @@ class InsightsService:
                 "or withdrawal is loaded."
             )
         pnl_rows = period_pnl(points, flows, max_gap_days=DEFAULT_MAX_GAP_DAYS)
-        headline = DayChangeView.of(daily)
+        headline = DayChangeView.of(daily, old_prices=old_prices)
         if headline is not None:
             # the 1d row is the headline, to the last digit
             pnl_rows = [
@@ -449,6 +456,7 @@ class InsightsService:
                 _day(loaded.taken_at),
                 headline.day if headline is not None else None,
                 returns_as_of if tickers else None,
+                old_prices,
             ),
             returns=[] if flow_missing else return_figures(points, flows),
             benchmark=bench if bench_closes else None,
