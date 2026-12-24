@@ -69,6 +69,24 @@ def test_nothing_opens_before_the_first_password_is_changed(app, auth, admin):  
     assert c.post("/api/auth/consents", json={"kinds": ["terms"]}).status_code == 200
 
 
+def test_a_deputy_changes_the_first_password_and_then_stops_trading(app, auth, admin):  # noqa: F811
+    """Both short lists hold: the first password opens nothing (REQ-ACCT-AUTH-12),
+    and their own opens the deputy's few routes only (REQ-OPS-ABS-2)."""
+    person = {"email": "dora@example.com", "display_name": "Dora", "role": "deputy"}
+    made = admin.post("/api/auth/users", json=person | {"password": PASSWORD})
+    assert made.status_code == 201, made.text
+    c = _client(app)
+    c.headers.update(_sign_in(c, "dora@example.com")["csrf"])
+    stop = {"scope": "global", "reason": "the owner is away"}
+    for r in (c.get("/api/halts"), c.post("/api/halts/kill", json=stop)):
+        assert r.status_code == 403 and r.json()["code"] == "password_change_required", r.text
+
+    body = {"current_password": PASSWORD, "new_password": NEW}
+    assert c.post("/api/auth/password", json=body).status_code == 204
+    assert c.get("/api/portfolios").status_code == 403
+    assert c.post("/api/halts/kill", json=stop).status_code == 201
+
+
 def test_invite_a_person_and_sign_in_with_the_link(app, settings, auth, admin):  # noqa: F811
     mailer = FakeMailer(works=False)
     app.state.signup = signup_service(settings.state.path, auth, mailer)
