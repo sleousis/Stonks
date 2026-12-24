@@ -241,6 +241,12 @@ const EN = {
   'C-GRND-20': msg('See why'),
   'C-GRND-21': (time: string, age: string) =>
     t('Broker sync failed. Broker data as of {time}, last sync {age}.', { time, age }),
+  'C-GRND-22': (what: string) => t('Source: your file {what}', { what }),
+  'C-GRND-23': (what: string) => t('In the data this is {what}.', { what }),
+  'C-GRND-24': (what: string) => t('In the data this is below zero: {what}.', { what }),
+  'C-GRND-25': (what: string) => t('In the data this is above zero: {what}.', { what }),
+  'C-GRND-26': msg('Show data'),
+  'C-GRND-27': msg('It is close to a figure in the data, but the answer does not say which one.'),
   'C-GRND-forecast': msg('Model forecast'),
   'C-GRND-backtest': msg('Backtest, not a promise'),
 

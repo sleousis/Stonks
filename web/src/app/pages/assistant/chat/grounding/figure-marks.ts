@@ -1,8 +1,8 @@
 import type { Figure, Grounding } from '../../../../api/assistant-events';
 import { COPY } from '../copy';
 import { dayMonth } from '../message-time';
-import { wordsLocale } from '../../../../core/format/format';
 import { t } from '../../../../core/i18n/translate';
+import { mismatchWords, sourceWords } from './figure-source';
 
 /** Grounding that has not arrived this long after the text ends marks every figure Unverified (CHAT-GRND, C-GRND-2). */
 export const GROUNDING_WAIT_MS = 2000;
@@ -13,12 +13,8 @@ const MARK_ATTR = 'data-fig';
 /** The words a figure mark says to a screen reader and on hover. */
 export function figureLabel(f: Figure, timeZone: string): string {
   switch (f.status) {
-    case 'verified': {
-      const s = f.source;
-      if (!s) return t('Checked against Stonks data');
-      const at = s.asOf ? dayMonth(s.asOf, timeZone, wordsLocale(), true) : t('now');
-      return COPY['C-GRND-3'](s.tool, s.key, at);
-    }
+    case 'verified':
+      return f.source ? sourceWords(f.source, timeZone) : t('Checked against Stonks data');
     case 'pending':
       return COPY['C-GRND-1'];
     case 'not_from_stonks':
@@ -31,8 +27,10 @@ export function figureLabel(f: Figure, timeZone: string): string {
       return f.reason ?? t('Not added up: different currencies.');
     case 'memory':
       return COPY['C-GRND-14'];
-    default:
-      return COPY['C-GRND-4-name'];
+    default: {
+      const held = mismatchWords(f);
+      return held ? `${COPY['C-GRND-4-name']}. ${held}` : COPY['C-GRND-4-name'];
+    }
   }
 }
 
@@ -147,7 +145,7 @@ function textNodes(root: HTMLElement): Text[] {
 /**
  * Wraps each figure's n-th occurrence in the rendered answer (CHAT-GRND-1 to
  * CHAT-GRND-4): verified figures get a small source marker button, others a
- * dotted underline with the reason. Built with DOM nodes, never HTML strings.
+ * dotted underline with the reason. A tap on either says it in words. Built with DOM nodes, never HTML strings.
  * Returns how many figures were marked.
  */
 export interface FigureActions {
@@ -208,13 +206,11 @@ export function markFigures(
             b.textContent = verified ? '•' : '?';
             if (verified) span.after(b);
             else span.appendChild(b);
-            // A mark with a source opens it when a handler is given. Every
-            // other mark is a disclosure that shows its words on tap.
-            const opens = Boolean(onSource && f.source);
-            if (!opens) b.setAttribute('aria-expanded', 'false');
-            b.addEventListener('click', () =>
-              opens ? onSource!(f, b) : toggleNote(span, b, label),
-            );
+            // Every mark is a disclosure: a tap shows its words beside the
+            // figure, and "Show data" there opens the tool card behind it.
+            b.setAttribute('aria-expanded', 'false');
+            const open = onSource && f.source?.toolCallId ? () => onSource(f, b) : undefined;
+            b.addEventListener('click', () => toggleNote(span, b, label, open));
             if (!verified) {
               const { onCompute, onLink } = actions;
               const link = f.link;
@@ -237,8 +233,13 @@ export function markFigures(
   return marked;
 }
 
-/** Show or hide a mark's words as visible text after it (CHAT-A11Y-14). */
-function toggleNote(mark: HTMLElement, button: HTMLButtonElement, label: string): void {
+/** Show or hide a mark's words as visible text after it (CHAT-A11Y-14), with the way to its data. */
+function toggleNote(
+  mark: HTMLElement,
+  button: HTMLButtonElement,
+  label: string,
+  open?: () => void,
+): void {
   // The flag sits inside the mark, the source marker after it: the note follows both.
   const after = button.parentElement === mark ? mark : button;
   const existing = after.nextElementSibling;
@@ -251,6 +252,7 @@ function toggleNote(mark: HTMLElement, button: HTMLButtonElement, label: string)
   note.className = 'fig-note';
   note.setAttribute(MARK_ATTR, 'note');
   note.textContent = ` (${label})`;
+  if (open) note.append(actionButton(mark.ownerDocument, COPY['C-GRND-26'], open));
   after.after(note);
   button.setAttribute('aria-expanded', 'true');
 }

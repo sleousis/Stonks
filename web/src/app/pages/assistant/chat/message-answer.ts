@@ -380,7 +380,7 @@ export class MessageAnswer {
           marksOf(m.grounding),
           tz,
           (f) => {
-            if (f.source) this.showStep.emit(f.source.toolCallId);
+            if (f.source?.toolCallId) this.showStep.emit(f.source.toolCallId);
           },
           { onCompute: (f) => this.compute.emit(f), onLink: (link) => this.openLink.emit(link) },
         );

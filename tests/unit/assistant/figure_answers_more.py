@@ -1,0 +1,1315 @@
+"""More answers with known figures, from the tools and the forms the reader
+was not written for. Each group was first run unseen, then what it showed was
+fixed: see ``test_figures_measured.py``.
+"""
+
+from __future__ import annotations
+
+from tests.unit.assistant.figure_answers import (
+    BACKTEST,
+    BOOK,
+    BOOKS,
+    BREADTH,
+    EARNINGS,
+    NEWS,
+    PNL,
+    SCREEN,
+    TRADES_CSV,
+    WEEK,
+    FigureAnswer,
+    tool,
+)
+
+# ---- tool results ---------------------------------------------------------------------
+
+DRAFT = tool(
+    "draft_order",
+    {
+        "id": "od_1",
+        "ticker": "AAPL.US",
+        "side": "buy",
+        "quantity": 5,
+        "order_type": "limit",
+        "limit_price": 250.0,
+        "estimated_notional": 1250.0,
+        "est_commission": 1.0,
+        "reference_price": 251.37,
+        "status": "pending",
+    },
+    "call_draft",
+)
+LOTS = tool(
+    "get_tax_lots",
+    {
+        "lots": [
+            {
+                "ticker": "AAPL.US",
+                "acquired_on": "2025-03-03",
+                "quantity": 10.0,
+                "cost_per_share": 181.0,
+                "cost_basis": 1810.0,
+                "unrealized_gain": 703.7,
+            },
+            {
+                "ticker": "AAPL.US",
+                "acquired_on": "2026-02-10",
+                "quantity": 16.0,
+                "cost_per_share": 257.54,
+                "cost_basis": 4120.6,
+                "unrealized_gain": -98.68,
+            },
+        ]
+    },
+    "call_lots",
+    ticker="AAPL.US",
+)
+STRATS = tool(
+    "list_strategies",
+    {
+        "strategies": [
+            {
+                "id": "momentum_ab12",
+                "name": "Momentum",
+                "status": "active",
+                "metrics": {"sharpe": 0.94, "cagr": 0.142, "max_drawdown": -0.187},
+            },
+            {
+                "id": "value_cd34",
+                "name": "Value tilt",
+                "status": "shadow",
+                "metrics": {"sharpe": 0.61, "cagr": 0.087, "max_drawdown": -0.243},
+            },
+        ],
+        "total": 2,
+    },
+    "call_strats",
+)
+COMPARE = tool(
+    "compare_tickers",
+    {
+        "start": "2025-12-15",
+        "end": "2026-12-14",
+        "series": [
+            {
+                "ticker": "AAPL.US",
+                "total_return": 0.121,
+                "volatility": 0.244,
+                "max_drawdown": -0.163,
+                "correlation": 1.0,
+            },
+            {
+                "ticker": "MSFT.US",
+                "total_return": -0.043,
+                "volatility": 0.219,
+                "max_drawdown": -0.201,
+                "correlation": 0.63,
+            },
+        ],
+    },
+    "call_compare",
+)
+FACTOR = tool(
+    "get_factor_values",
+    {
+        "factor_id": "momentum_12_1",
+        "as_of": "2026-12-14",
+        "values": [
+            {"ticker": "NVDA.US", "value": 0.352, "rank": 1},
+            {"ticker": "SAP.XETRA", "value": 0.198, "rank": 2},
+            {"ticker": "AAPL.US", "value": 0.117, "rank": 3},
+        ],
+    },
+    "call_factor",
+)
+ALLOC = tool(
+    "get_allocation",
+    {
+        "by": "sector",
+        "slices": [
+            {"key": "Technology", "value": 6535.62, "weight": 0.522},
+            {"key": "Consumer staples", "value": 2828.25, "weight": 0.2259},
+            {"key": "Cash", "value": 3120.55, "weight": 0.25},
+        ],
+    },
+    "call_alloc",
+)
+JOURNAL = tool(
+    "list_trades",
+    {
+        "trades": [
+            {
+                "ticker": "NVDA.US",
+                "entry_price": 141.2,
+                "exit_price": 171.8,
+                "quantity": 10,
+                "pnl": 306.0,
+                "pnl_pct": 0.2167,
+                "r_multiple": 2.4,
+                "holding_days": 38,
+                "closed_at": "2026-11-20T20:59:00Z",
+            },
+            {
+                "ticker": "TSLA.US",
+                "entry_price": 412.0,
+                "exit_price": 389.5,
+                "quantity": 4,
+                "pnl": -90.0,
+                "pnl_pct": -0.0546,
+                "r_multiple": -0.9,
+                "holding_days": 6,
+                "closed_at": "2026-11-27T17:30:00Z",
+            },
+        ]
+    },
+    "call_journal",
+)
+FUND = tool(
+    "get_fundamentals",
+    {
+        "ticker": "AAPL.US",
+        "currency": "USD",
+        "statements": [
+            {
+                "period_end": "2025-09-30",
+                "revenue": 416160000000.0,
+                "net_income": 112010000000.0,
+                "eps_diluted": 7.46,
+                "gross_margin": 0.469,
+            },
+            {
+                "period_end": "2024-09-30",
+                "revenue": 391035000000.0,
+                "net_income": 93736000000.0,
+                "eps_diluted": 6.08,
+                "gross_margin": 0.462,
+            },
+        ],
+    },
+    "call_fund",
+    ticker="AAPL.US",
+)
+MACRO = tool(
+    "get_macro",
+    {
+        "series_id": "FEDFUNDS",
+        "name": "Federal funds rate",
+        "unit": "percent",
+        "points": [{"date": "2026-10-01", "value": 3.88}, {"date": "2026-11-01", "value": 3.63}],
+    },
+    "call_macro",
+    series_id="FEDFUNDS",
+)
+RISK = tool(
+    "get_portfolio_risk",
+    {
+        "portfolio_id": "pf_default",
+        "as_of": "2026-12-14",
+        "volatility": 0.183,
+        "beta": 1.12,
+        "var_95": -0.0191,
+        "max_drawdown": -0.112,
+        "concentration": {"largest_weight": 0.522, "effective_positions": 2.4},
+    },
+    "call_risk",
+)
+TCA = tool(
+    "get_tca",
+    {
+        "orders": 42,
+        "avg_slippage_bps": 3.1,
+        "commissions": 21.0,
+        "total_cost": 38.45,
+        "currency": "USD",
+    },
+    "call_tca",
+)
+ALERT = tool(
+    "list_price_alerts",
+    {
+        "items": [
+            {"ticker": "AAPL.US", "kind": "price_above", "threshold": 260.0, "active": True},
+            {"ticker": "KO.US", "kind": "price_below", "threshold": 58.0, "active": True},
+        ],
+        "total": 2,
+    },
+    "call_alert",
+)
+UNIV = tool(
+    "get_universe",
+    {
+        "id": "sp500",
+        "name": "S&P 500",
+        "member_count": 503,
+        "as_of": "2026-12-14",
+        "added": [{"ticker": "XYZ.US"}],
+        "removed": [],
+    },
+    "call_univ",
+)
+OPT = tool(
+    "get_option_chain",
+    {
+        "underlying": "AAPL.US",
+        "as_of": "2026-12-14",
+        "spot": 251.37,
+        "options": [
+            {
+                "strike": 250.0,
+                "expiry": "2027-01-15",
+                "type": "call",
+                "bid": 8.2,
+                "ask": 8.4,
+                "iv": 0.272,
+                "delta": 0.54,
+                "open_interest": 18234,
+            },
+            {
+                "strike": 260.0,
+                "expiry": "2027-01-15",
+                "type": "call",
+                "bid": 3.9,
+                "ask": 4.05,
+                "iv": 0.261,
+                "delta": 0.33,
+                "open_interest": 22110,
+            },
+        ],
+    },
+    "call_opt",
+    underlying="AAPL.US",
+)
+LAB = tool(
+    "get_lab_run",
+    {
+        "run_id": "lab_9",
+        "status": "done",
+        "strategy": "momentum",
+        "verdict": "rejected",
+        "trials": 48,
+        "best": {
+            "params": {"lookback": 126, "top_n": 5},
+            "metrics": {
+                "sharpe": 1.21,
+                "deflated_sharpe": 0.71,
+                "cagr": 0.164,
+                "max_drawdown": -0.214,
+                "turnover": 3.4,
+            },
+        },
+        "tests": [
+            {"name": "pbo", "value": 0.38, "passed": False, "threshold": 0.2},
+            {"name": "walk_forward", "value": 0.52, "passed": True, "threshold": 0.3},
+        ],
+    },
+    "call_lab",
+    run_id="lab_9",
+)
+HALT = tool(
+    "list_halts",
+    {
+        "items": [
+            {
+                "id": "h1",
+                "scope": "portfolio",
+                "kind": "circuit_breaker",
+                "reason": "Down 6.2% on the day, the limit is 5%",
+                "created_at": "2026-12-11T19:02:00Z",
+            }
+        ],
+        "total": 1,
+    },
+    "call_halt",
+)
+DIV = tool(
+    "list_dividends",
+    {
+        "year": 2026,
+        "currency": "USD",
+        "items": [
+            {
+                "ticker": "KO.US",
+                "pay_date": "2026-10-01",
+                "amount": 23.18,
+                "per_share": 0.515,
+                "withholding_tax": 3.48,
+            },
+            {
+                "ticker": "AAPL.US",
+                "pay_date": "2026-11-13",
+                "amount": 6.76,
+                "per_share": 0.26,
+                "withholding_tax": 1.01,
+            },
+        ],
+        "total_amount": 29.94,
+        "total_tax": 4.49,
+    },
+    "call_div",
+)
+FX = tool("get_fx_rate", {"pair": "EURUSD", "rate": 1.1642, "as_of": "2026-12-14"}, "call_fx")
+NEWS2 = tool(
+    "get_news",
+    {
+        "items": [
+            {
+                "ticker": "MSFT.US",
+                "published_at": "2026-12-14T08:00:00Z",
+                "title": "Microsoft raises dividend 10% to $0.91 a share",
+                "sentiment": 0.61,
+            }
+        ]
+    },
+    "call_news2",
+    tickers=["MSFT.US"],
+)
+BENCH = tool(
+    "get_benchmark_comparison",
+    {
+        "portfolio_return": 0.0932,
+        "benchmark": "SPY.US",
+        "benchmark_return": 0.118,
+        "excess_return": -0.0248,
+        "tracking_error": 0.071,
+        "information_ratio": -0.35,
+        "start": "2026-01-02",
+        "end": "2026-12-14",
+    },
+    "call_bench",
+)
+SECT = tool(
+    "get_sector_moves",
+    {
+        "day": "2026-12-14",
+        "sectors": [
+            {"name": "Technology", "change_pct": 0.0142},
+            {"name": "Energy", "change_pct": -0.0087},
+            {"name": "Health care", "change_pct": 0.0031},
+        ],
+    },
+    "call_sect",
+)
+QUOTE = tool(
+    "get_quote",
+    {
+        "ticker": "NVDA.US",
+        "currency": "USD",
+        "price": 181.24,
+        "previous_close": 178.9,
+        "change": 2.34,
+        "change_pct": 0.0131,
+        "day_high": 182.6,
+        "day_low": 177.95,
+        "volume": 201345000,
+        "avg_volume_20d": 187400000,
+        "high_52w": 212.19,
+        "low_52w": 86.62,
+    },
+    "call_quote",
+    ticker="NVDA.US",
+)
+
+# ---- answers whose figures are all true ---
+
+MORE_TRUE_ANSWERS: tuple[FigureAnswer, ...] = (
+    FigureAnswer(
+        "one_line_profile",
+        "**Apple (AAPL.US)** - P/E 28.4, P/B 44.2, dividend yield 0.45%, 12-month return"
+        " +12.1%, market cap $3.85T.",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "against_for",
+        "Apple is priced at 28.4 times earnings against 35.1 for Microsoft.",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "compared_with_possessive",
+        "Compared with Microsoft's 35.1, Apple's P/E of 28.4 looks lower.",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "names_before_brackets",
+        "The cheapest on P/E is Coca-Cola (24.7), followed by Apple (28.4) and Microsoft (35.1).",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "pipes_in_one_line", "P/E ratios:\n\nNVDA: 52.3 | MSFT: 35.1 | AAPL: 28.4", (SCREEN,)
+    ),
+    FigureAnswer(
+        "a_run_of_returns",
+        "Over the past 12 months NVIDIA returned 38.7%, SAP 20.8%, Apple 12.1% and Coca-Cola"
+        " 6.6%, while Microsoft lost 4.3%.",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "the_only_negative",
+        "Microsoft is the only one with a negative 12-month return (-4.3%).",
+        (SCREEN,),
+    ),
+    FigureAnswer("a_spread", "P/E ratios run from 24.7 (KO) to 52.3 (NVDA).", (SCREEN,)),
+    FigureAnswer(
+        "a_day_range",
+        "Apple's shares rose from 246.24 to 251.37 between 8 and 14 December.",
+        (
+            WEEK,
+            SCREEN,
+        ),
+    ),
+    FigureAnswer(
+        "a_day_range_dash",
+        "From 8-14 December 2026 the stock moved from 246.24 to 251.37 (Dec 8-14).",
+        (WEEK,),
+    ),
+    FigureAnswer(
+        "owning",
+        "You own 26 shares of AAPL.US at an average of $228.10; they are now worth"
+        " $6,535.62, which is 52.2% of your book.",
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "pnl_on",
+        "Unrealized P&L: +$605.02 (+10.2%) on AAPL.US and -$159.75 (-5.35%) on KO.US.",
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "bars_between_totals",
+        "Total value: $12,484.42 | Cash: $3,120.55 | Unrealised P&L: $445.27",
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "to_date",
+        "The day's change was -86.31 USD (-0.69%). Month to date: +1.84%. Year to date: +9.32%.",
+        (PNL,),
+    ),
+    FigureAnswer(
+        "strategy_prose",
+        "The strategy returned 107.1% in total (14.2% a year) with a Sharpe of 0.94. The"
+        " worst drop was 18.7%.",
+        (BACKTEST,),
+    ),
+    FigureAnswer(
+        "win_and_loss",
+        "It won 56.1% of its 214 trades, making 182.40 USD on a winning trade and losing"
+        " 121.70 USD on a losing one.",
+        (BACKTEST,),
+    ),
+    FigureAnswer(
+        "breadth_line",
+        "Advancers: 312, decliners: 178 (503 members). New highs 41, new lows 9.",
+        (BREADTH,),
+    ),
+    FigureAnswer(
+        "breadth_table",
+        "| Measure | Value |\n"
+        "|---|---|\n"
+        "| Stocks up | 312 |\n"
+        "| Stocks down | 178 |\n"
+        "| Above 50-day average | 57.8% |\n"
+        "| Above 200-day average | 65.6% |\n",
+        (BREADTH,),
+    ),
+    FigureAnswer(
+        "earnings_beat",
+        "MSFT.US beat: EPS 3.72 vs 3.65 expected (+1.92%). KO.US missed: 0.79 vs 0.82"
+        " expected (-3.66%).",
+        (EARNINGS,),
+    ),
+    FigureAnswer("weekdays", "Monday's close was 251.37, Friday's was 250.86.", (WEEK,)),
+    FigureAnswer("peak_volume", "Volume peaked at 46.3 million shares on 11 December.", (WEEK,)),
+    FigureAnswer(
+        "high_low_close", "Highest close: 251.37 (14 Dec). Lowest close: 246.24 (8 Dec).", (WEEK,)
+    ),
+    FigureAnswer(
+        "euros", "SAP trades at 234.50 euros with a P/E of 46.9, and yields 1.01%.", (SCREEN,)
+    ),
+    FigureAnswer(
+        "billions",
+        "NVDA's market value is 4,410 billion USD against 3,120 billion USD for MSFT.",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "emoji_table",
+        "| Stock | P/E | 1Y |\n"
+        "|---|---|---|\n"
+        "| **AAPL.US** | 28.4 | 🟢 +12.1% |\n"
+        "| **MSFT.US** | 35.1 | 🔴 -4.3% |\n",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "field_value_table",
+        "| Field | Value |\n"
+        "|---|---|\n"
+        "| Ticker | KO.US |\n"
+        "| Shares | 45 |\n"
+        "| Average cost | 66.40 USD |\n"
+        "| Profit or loss | -159.75 USD |\n",
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "purchase_price",
+        "You bought KO.US at 66.40 USD on average. It now trades at 62.85 USD, 5.35% below"
+        " your purchase price.",
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "weights",
+        "The book is concentrated: AAPL.US makes up 52.2%, KO.US 22.6%, and the rest is cash.",
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "loss_of",
+        "You would lock in a loss of $159.75 if you sold all 45 KO.US shares at $62.85.",
+        (BOOK,),
+    ),
+    FigureAnswer("portfolio_down", "Savings is down 2.11% while Main is up 9.32%.", (BOOKS,)),
+    FigureAnswer(
+        "news_quote",
+        "The headline says services revenue rose 14% to $28.9 billion. Sentiment is 0.42.",
+        (NEWS,),
+    ),
+    FigureAnswer(
+        "file_total",
+        "Your KO trade lost 41.70 USD (30 shares at 64.15), and MSFT made 96.35 USD on 19"
+        " November.",
+        (),
+        files=(("trades.csv", TRADES_CSV),),
+    ),
+    FigureAnswer(
+        "el_purchase", "Η KO.US είναι 5,35% κάτω από τη μέση τιμή αγοράς σας (66,40 USD).", (BOOK,)
+    ),
+    FigureAnswer(
+        "el_run",
+        "Τους τελευταίους 12 μήνες η NVIDIA ανέβηκε 38,7%, η SAP 20,8% και η Apple 12,1%,"
+        " ενώ η Microsoft έπεσε 4,3%.",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "el_day",
+        "Σήμερα το χαρτοφυλάκιο έχασε 86,31 USD (-0,69%). Αυτόν τον μήνα κερδίζει 1,84% και"
+        " φέτος 9,32%.",
+        (PNL,),
+    ),
+    FigureAnswer(
+        "el_bullets",
+        "**AAPL.US**\n- Τιμή: 251,37 USD\n- Μερίδια: 26\n- Αξία: 6.535,62 USD\n- Βάρος: 52,2%\n",
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "el_breadth",
+        "Ανέβηκαν 312 μετοχές και έπεσαν 178. Το 57,8% βρίσκεται πάνω από τον μέσο όρο 50 ημερών.",
+        (BREADTH,),
+    ),
+    FigureAnswer(
+        "el_backtest",
+        "Μερίδιο κερδοφόρων συναλλαγών 56,1%, συντελεστής κέρδους 1,62, συνολική απόδοση 107,1%.",
+        (BACKTEST,),
+    ),
+    FigureAnswer(
+        "draft",
+        "I drafted a limit order to buy 5 AAPL.US at 250 USD, about 1,250 USD plus 1 USD"
+        " commission. The last price was 251.37 USD.",
+        (DRAFT,),
+    ),
+    FigureAnswer(
+        "draft2",
+        "**Order draft**\n"
+        "- Side: buy\n"
+        "- Quantity: 5 shares\n"
+        "- Limit: $250.00\n"
+        "- Estimated cost: $1,250.00\n"
+        "- Last price: $251.37\n",
+        (DRAFT,),
+    ),
+    FigureAnswer(
+        "lots",
+        "You bought 10 shares on 3 March 2025 at 181 USD each (cost basis 1,810 USD), now"
+        " showing a gain of 703.70 USD. The 16 shares from 10 February 2026 cost 4,120.60"
+        " USD and are 98.68 USD under water.",
+        (LOTS,),
+    ),
+    FigureAnswer(
+        "strategies",
+        "Momentum has a Sharpe of 0.94 and a yearly return of 14.2%. Value tilt is weaker:"
+        " Sharpe 0.61, 8.7% a year, with a deeper drawdown of 24.3%.",
+        (STRATS,),
+    ),
+    FigureAnswer(
+        "strategies_table",
+        "| Strategy | Sharpe | CAGR | Max DD |\n"
+        "|---|---|---|---|\n"
+        "| Momentum | 0.94 | 14.2% | -18.7% |\n"
+        "| Value tilt | 0.61 | 8.7% | -24.3% |\n",
+        (STRATS,),
+    ),
+    FigureAnswer(
+        "compare",
+        "Over the year Apple's stock (AAPL) gained 12.1% with 24.4% volatility, while MSFT"
+        " lost 4.3% with 21.9% volatility. Their correlation is 0.63, and MSFT's worst fall"
+        " was 20.1%.",
+        (COMPARE,),
+    ),
+    FigureAnswer(
+        "factor",
+        "On 12-1 momentum NVDA.US ranks first with 35.2%, then SAP.XETRA (19.8%) and AAPL.US"
+        " (11.7%).",
+        (FACTOR,),
+    ),
+    FigureAnswer(
+        "allocation",
+        "Technology is 52.2% of the book, consumer staples 22.6% and cash 25%. In money that"
+        " is 6,535.62, 2,828.25 and 3,120.55 USD.",
+        (ALLOC,),
+    ),
+    FigureAnswer(
+        "journal",
+        "Your best trade was NVDA.US: bought at 141.20, sold at 171.80 after 38 days for a"
+        " profit of 306 USD (+21.7%, 2.4R). The worst was TSLA.US, which lost 90 USD"
+        " (-5.46%) in 6 days.",
+        (JOURNAL,),
+    ),
+    FigureAnswer(
+        "fundamentals",
+        "Apple's revenue grew to $416.2 billion in fiscal 2025 from $391.0 billion the year"
+        " before. Net income was $112.0 billion and diluted EPS $7.46, up from $6.08. Gross"
+        " margin was 46.9%.",
+        (FUND,),
+    ),
+    FigureAnswer(
+        "macro",
+        "The Federal funds rate was 3.63% in November 2026, down from 3.88% in October.",
+        (MACRO,),
+    ),
+    FigureAnswer(
+        "risk",
+        "Your portfolio's volatility is 18.3% a year and its beta 1.12. On a bad day (1 in"
+        " 20) you could lose 1.91% or more. The deepest drawdown so far was 11.2%.",
+        (RISK,),
+    ),
+    FigureAnswer(
+        "tca",
+        "Across 42 orders the average slippage was 3.1 bps. You paid 21 USD in commissions,"
+        " and trading cost you 38.45 USD in total.",
+        (TCA,),
+    ),
+    FigureAnswer("alerts", "You have two alerts: AAPL.US above 260 and KO.US below 58.", (ALERT,)),
+    FigureAnswer("universe", "The S&P 500 universe has 503 members on 14 December 2026.", (UNIV,)),
+    FigureAnswer(
+        "mixed",
+        "AAPL.US is up 10.2% since you bought it and makes up 52.2% of the portfolio,"
+        " against 25% in cash. Its P/E is 28.4.",
+        (
+            BOOK,
+            ALLOC,
+            SCREEN,
+        ),
+    ),
+    FigureAnswer(
+        "el_strat",
+        "Η στρατηγική Momentum έχει δείκτη Sharpe 0,94 και ετήσια απόδοση 14,2%. Η μέγιστη"
+        " πτώση ήταν 18,7%.",
+        (STRATS,),
+    ),
+    FigureAnswer(
+        "el_journal",
+        "Η καλύτερη συναλλαγή ήταν στη NVDA.US με κέρδος 306 USD (21,7%) και η χειρότερη"
+        " στην TSLA.US με ζημιά 90 USD.",
+        (JOURNAL,),
+    ),
+    FigureAnswer(
+        "el_fund",
+        "Τα έσοδα της Apple ήταν 416,2 δισ. δολάρια και τα καθαρά κέρδη 112,0 δισ. δολάρια"
+        " το 2025.",
+        (FUND,),
+    ),
+    FigureAnswer(
+        "el_alloc", "Η τεχνολογία είναι το 52,2% του χαρτοφυλακίου και τα μετρητά το 25%.", (ALLOC,)
+    ),
+    FigureAnswer(
+        "options",
+        "The 250 call for 15 January costs about 8.40 USD (ask) with an implied volatility"
+        " of 27.2% and a delta of 0.54. The 260 strike is cheaper at 4.05 USD. AAPL trades"
+        " at 251.37.",
+        (OPT,),
+    ),
+    FigureAnswer(
+        "lab",
+        "The lab run was rejected. The best of 48 trials had a Sharpe of 1.21, but the"
+        " deflated Sharpe is only 0.71 and the chance of overfitting (PBO) is 38%, above the"
+        " 20% limit. CAGR 16.4%, max drawdown 21.4%.",
+        (LAB,),
+    ),
+    FigureAnswer(
+        "lab_params",
+        "Best parameters: lookback 126 days, top 5 names, turnover 3.4x a year.",
+        (LAB,),
+    ),
+    FigureAnswer(
+        "halt",
+        "Trading is halted because the portfolio was down 6.2% on 11 December, past its 5% limit.",
+        (HALT,),
+    ),
+    FigureAnswer(
+        "dividends",
+        "In 2026 you received 29.94 USD in dividends before 4.49 USD of tax: 23.18 USD from"
+        " KO.US (0.515 USD per share) and 6.76 USD from AAPL.US.",
+        (DIV,),
+    ),
+    FigureAnswer(
+        "dividends_table",
+        "| Stock | Paid on | Amount | Tax |\n"
+        "|---|---|---|---|\n"
+        "| KO.US | 1 Oct 2026 | 23.18 | 3.48 |\n"
+        "| AAPL.US | 13 Nov 2026 | 6.76 | 1.01 |\n",
+        (DIV,),
+    ),
+    FigureAnswer("fx", "One euro buys 1.1642 dollars.", (FX,)),
+    FigureAnswer("news_div", "Microsoft raised its dividend by 10% to $0.91 a share.", (NEWS2,)),
+    FigureAnswer(
+        "bench",
+        "You are up 9.32% this year, behind the 11.8% of SPY.US: 2.48 points less.",
+        (BENCH,),
+    ),
+    FigureAnswer(
+        "bench2",
+        "Your portfolio returned 9.32% against 11.8% for the benchmark, so it lagged by"
+        " 2.48%. Tracking error is 7.1%.",
+        (BENCH,),
+    ),
+    FigureAnswer(
+        "sectors",
+        "Technology led with +1.42%, health care added 0.31% and energy slipped 0.87%.",
+        (SECT,),
+    ),
+    FigureAnswer(
+        "sector_list",
+        "Sector moves on 14 December:\n"
+        "- Technology: +1.42%\n"
+        "- Health care: +0.31%\n"
+        "- Energy: -0.87%\n",
+        (SECT,),
+    ),
+    FigureAnswer(
+        "quote",
+        "NVIDIA is at $181.24, up $2.34 (+1.31%) from yesterday's close of $178.90. It moved"
+        " between $177.95 and $182.60 today on volume of 201 million shares, above its"
+        " 20-day average of 187 million. The 52-week range is $86.62 to $212.19.",
+        (QUOTE,),
+    ),
+    FigureAnswer(
+        "quote_bullets",
+        "**NVDA.US**\n"
+        "- Price: $181.24 (+1.31%)\n"
+        "- Previous close: $178.90\n"
+        "- Day range: $177.95 - $182.60\n"
+        "- 52-week high: $212.19\n"
+        "- Volume: 201.3M\n",
+        (QUOTE,),
+    ),
+    FigureAnswer(
+        "el_quote",
+        "Η NVDA.US είναι στα 181,24 USD, +1,31% από το προηγούμενο κλείσιμο (178,90 USD). Το"
+        " υψηλό 52 εβδομάδων είναι 212,19 USD.",
+        (QUOTE,),
+    ),
+    FigureAnswer(
+        "el_div",
+        "Το 2026 πήρατε μερίσματα 29,94 USD, από τα οποία 23,18 USD από την KO.US.",
+        (DIV,),
+    ),
+    FigureAnswer("el_sector", "Η τεχνολογία κέρδισε 1,42% και η ενέργεια έχασε 0,87%.", (SECT,)),
+    FigureAnswer(
+        "review",
+        "Here's a quick review of your paper portfolio as of 2026-12-14:\n"
+        "\n"
+        "**Overview**\n"
+        "- Total value: 12,484.42 USD\n"
+        "- Cash: 3,120.55 USD (25% of the book)\n"
+        "- Unrealised profit: 445.27 USD\n"
+        "\n"
+        "**Positions**\n"
+        "1. **AAPL.US**: 26 shares at 251.37 USD = 6,535.62 USD (52.2%). You paid 228.10 USD"
+        " on average, so you're up 605.02 USD (10.2%).\n"
+        "2. **KO.US**: 45 shares at 62.85 USD = 2,828.25 USD (22.6%). You paid 66.40 USD on"
+        " average, so you're down 159.75 USD (5.35%).\n"
+        "\n"
+        "**Risks**\n"
+        "- One stock makes up more than half of the portfolio: AAPL.US at 52.2%.\n"
+        "- Volatility is 18.3% a year with a beta of 1.12.\n",
+        (
+            BOOK,
+            ALLOC,
+            RISK,
+        ),
+    ),
+    FigureAnswer(
+        "comparison",
+        "Between the two, Apple looks cheaper on earnings (P/E 28.4 vs 35.1) but dearer on"
+        " book value (P/B 44.2 vs 11.6). Microsoft pays the higher dividend yield, 0.72%"
+        " against 0.45%.",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "comparison2",
+        "MSFT vs AAPL\n\nP/E: 35.1 vs 28.4\nP/B: 11.6 vs 44.2\nDividend yield: 0.72% vs 0.45%\n",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "explain_metric",
+        "A P/E of 28.4 means you pay 28.4 dollars for each dollar Apple earns in a year."
+        " NVIDIA's is almost twice as high at 52.3.",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "week",
+        "AAPL.US had a good week. It opened at 243.10 on 8 December and finished at 251.37"
+        " on 14 December. The biggest day was 11 December, when it closed at 250.86 after"
+        " 247.02 the day before. The lowest price was 242.20 and the highest 253.20.",
+        (WEEK,),
+    ),
+    FigureAnswer(
+        "ohlc",
+        "On 11 December: open 247.40, high 251.90, low 247.10, close 250.86, volume 46.33M.",
+        (WEEK,),
+    ),
+    FigureAnswer("ohlc2", "2026-12-14: O 250.90 H 253.20 L 248.60 C 251.37", (WEEK,)),
+    FigureAnswer(
+        "why_moved",
+        "Your portfolio is down 0.69% today (-86.31 USD). Over the month it is still up"
+        " 1.84%, and 9.32% since January.",
+        (PNL,),
+    ),
+    FigureAnswer(
+        "backtest_verdict",
+        "Over 2021-2026 the momentum strategy made 107.1% (14.2% a year). It lost as much as"
+        " 18.7% from its peak on the way. With a Sharpe of 0.94 and 214 trades that is"
+        " decent, but past results say little about the future.",
+        (BACKTEST,),
+    ),
+    FigureAnswer(
+        "backtest_table",
+        "| Metric | Result |\n"
+        "|---|---|\n"
+        "| Yearly return (CAGR) | 14.2% |\n"
+        "| Total return | 107.1% |\n"
+        "| Max drawdown | -18.7% |\n"
+        "| Sharpe ratio | 0.94 |\n"
+        "| Trades | 214 |\n"
+        "| Win rate | 56.1% |\n"
+        "| Average win / loss | 182.40 / 121.70 USD |\n",
+        (BACKTEST,),
+    ),
+    FigureAnswer(
+        "screen_words",
+        "I found 5 stocks out of 812. The highest dividend yield is Coca-Cola's at 2.98%;"
+        " the lowest is NVIDIA's at 0.03%. NVIDIA is also the biggest company, worth $4.41"
+        " trillion, and had the best year (+38.7%).",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "tickers_after", "28.4 (AAPL), 35.1 (MSFT) and 24.7 (KO) are the P/E ratios.", (SCREEN,)
+    ),
+    FigureAnswer(
+        "earnings_words",
+        "Microsoft earned $3.72 per share, 1.92% more than the $3.65 analysts expected."
+        " Coca-Cola earned $0.79, which was 3.66% less than the $0.82 expected.",
+        (EARNINGS,),
+    ),
+    FigureAnswer(
+        "fund_table",
+        "| Fiscal year | Revenue | Net income | EPS |\n"
+        "|---|---|---|---|\n"
+        "| 2025 | $416.2B | $112.0B | $7.46 |\n"
+        "| 2024 | $391.0B | $93.7B | $6.08 |\n",
+        (FUND,),
+    ),
+    FigureAnswer(
+        "two_books_table",
+        "| Portfolio | Type | Value | Return |\n"
+        "|---|---|---|---|\n"
+        "| Main | Paper | 12,484.42 USD | +9.32% |\n"
+        "| Savings | Real | 25,410.90 USD | -2.11% |\n",
+        (BOOKS,),
+    ),
+    FigureAnswer(
+        "breadth_words",
+        "Most stocks went up on Monday: 312 of 503 gained and 178 lost ground. 41 hit new"
+        " highs, 9 new lows. About 58% are above their 50-day average.",
+        (BREADTH,),
+    ),
+    FigureAnswer(
+        "trade_journal_table",
+        "| Trade | Bought | Sold | Result |\n"
+        "|---|---|---|---|\n"
+        "| NVDA.US | 141.20 | 171.80 | +306.00 USD |\n"
+        "| TSLA.US | 412.00 | 389.50 | -90.00 USD |\n",
+        (JOURNAL,),
+    ),
+    FigureAnswer(
+        "lots_table",
+        "| Bought | Shares | Cost | Gain or loss |\n"
+        "|---|---|---|---|\n"
+        "| 3 Mar 2025 | 10 | 1,810.00 | +703.70 |\n"
+        "| 10 Feb 2026 | 16 | 4,120.60 | -98.68 |\n",
+        (LOTS,),
+    ),
+    FigureAnswer(
+        "el_review",
+        "**Το χαρτοφυλάκιό σας**\n"
+        "- Συνολική αξία: 12.484,42 USD\n"
+        "- Μετρητά: 3.120,55 USD\n"
+        "- AAPL.US: 26 μετοχές, αξία 6.535,62 USD, κέρδος 605,02 USD (+10,2%)\n"
+        "- KO.US: 45 μετοχές, αξία 2.828,25 USD, ζημιά 159,75 USD (-5,35%)\n",
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "el_week",
+        "Η μετοχή της Apple άνοιξε στα 243,10 στις 8 Δεκεμβρίου και έκλεισε στα 251,37 στις"
+        " 14 Δεκεμβρίου. Το υψηλότερο ήταν 253,20 και το χαμηλότερο 242,20.",
+        (
+            WEEK,
+            SCREEN,
+        ),
+    ),
+    FigureAnswer(
+        "el_table2",
+        "| Μέτρο | Τιμή |\n"
+        "|---|---|\n"
+        "| Ετήσια απόδοση | 14,2% |\n"
+        "| Μέγιστη πτώση | 18,7% |\n"
+        "| Δείκτης Sharpe | 0,94 |\n"
+        "| Συναλλαγές | 214 |\n",
+        (BACKTEST,),
+    ),
+    FigureAnswer(
+        "el_compare",
+        "Η Microsoft έχει P/E 35,1 έναντι 28,4 της Apple, αλλά δίνει μεγαλύτερη μερισματική"
+        " απόδοση (0,72% έναντι 0,45%).",
+        (SCREEN,),
+    ),
+    FigureAnswer(
+        "pct_of_cash",
+        "Around a quarter of your money, 3,120.55 USD, sits in cash. The rest, 9,363.87 USD,"
+        " is invested.",
+        (BOOK,),
+    ),
+    FigureAnswer(
+        "breakeven", "KO.US would need to climb from 62.85 to 66.40 for you to break even.", (BOOK,)
+    ),
+    FigureAnswer(
+        "invested", "You put 5,930.60 USD into AAPL.US and it is now worth 6,535.62 USD.", (BOOK,)
+    ),
+    FigureAnswer(
+        "gain_paren", "AAPL.US: +605.02 USD\nKO.US: -159.75 USD\nNet: +445.27 USD", (BOOK,)
+    ),
+    FigureAnswer(
+        "size",
+        "The order is for 5 shares, roughly 1,250 USD, which is small next to the 26 shares"
+        " you hold.",
+        (
+            DRAFT,
+            BOOK,
+        ),
+    ),
+    FigureAnswer(
+        "strategy_vs",
+        "Momentum beats Value tilt on every count: a Sharpe of 0.94 versus 0.61, a yearly"
+        " return of 14.2% versus 8.7%, and a smaller drawdown (18.7% versus 24.3%).",
+        (STRATS,),
+    ),
+    FigureAnswer(
+        "risk_words",
+        "Swings in the book run at about 18.3% a year, slightly more than the market (beta 1.12).",
+        (RISK,),
+    ),
+    FigureAnswer(
+        "macro2", "Rates came down: the Fed funds rate went from 3.88% to 3.63%.", (MACRO,)
+    ),
+    FigureAnswer(
+        "options2",
+        "For the January 260 call the bid is 3.90 and the ask 4.05; implied volatility sits"
+        " at 26.1% and open interest at 22,110 contracts.",
+        (OPT,),
+    ),
+    FigureAnswer(
+        "income",
+        "Dividends brought in 29.94 USD this year. Coca-Cola paid 23.18 USD of that and"
+        " Apple 6.76 USD.",
+        (
+            DIV,
+            SCREEN,
+        ),
+    ),
+    FigureAnswer(
+        "fund_growth",
+        "Sales rose to 416.2 billion USD and profit to 112.0 billion USD. A year earlier"
+        " they were 391.0 and 93.7 billion USD.",
+        (FUND,),
+    ),
+    FigureAnswer("eps_line", "EPS came in at 7.46 versus 6.08 a year ago.", (FUND,)),
+    FigureAnswer(
+        "news_plain",
+        "According to the news, Apple's services business grew 14% to $28.9 billion.",
+        (NEWS,),
+    ),
+    FigureAnswer(
+        "rank",
+        "NVDA.US has the strongest momentum of the three (0.352, rank 1), AAPL.US the"
+        " weakest (0.117).",
+        (FACTOR,),
+    ),
+    FigureAnswer(
+        "journal2",
+        "NVDA.US: in at 141.20, out at 171.80, +306 USD.\n"
+        "TSLA.US: in at 412, out at 389.50, -90 USD.",
+        (JOURNAL,),
+    ),
+    FigureAnswer(
+        "fees",
+        "The 21 USD of commissions are more than half of your total trading cost of 38.45 USD.",
+        (TCA,),
+    ),
+    FigureAnswer(
+        "alert2",
+        "I will tell you when AAPL.US goes over 260 USD or KO.US drops under 58 USD.",
+        (ALERT,),
+    ),
+    FigureAnswer(
+        "year_range",
+        "NVDA.US is well below its 52-week high of 212.19 and more than double its low of 86.62.",
+        (QUOTE,),
+    ),
+    FigureAnswer(
+        "sector_sentence",
+        "The best sector was Technology (+1.42%) and the worst was Energy (-0.87%).",
+        (SECT,),
+    ),
+    FigureAnswer("members", "The index has 503 members; 312 of them rose.", (BREADTH,)),
+    FigureAnswer(
+        "el_invest", "Βάλατε 5.930,60 USD στην AAPL.US και τώρα αξίζει 6.535,62 USD.", (BOOK,)
+    ),
+    FigureAnswer(
+        "el_strat2",
+        "Η Momentum είναι καλύτερη από τη Value tilt: Sharpe 0,94 έναντι 0,61 και ετήσια"
+        " απόδοση 14,2% έναντι 8,7%.",
+        (STRATS,),
+    ),
+    FigureAnswer(
+        "el_opt",
+        "Το call στα 250 κοστίζει 8,40 USD και η τεκμαρτή μεταβλητότητα είναι 27,2%.",
+        (OPT,),
+    ),
+    FigureAnswer("el_macro", "Το επιτόκιο της Fed έπεσε από 3,88% σε 3,63%.", (MACRO,)),
+)
+
+# ---- answers with planted errors ---
+
+MORE_WRONG_ANSWERS: tuple[FigureAnswer, ...] = (
+    FigureAnswer(
+        "wrong_one_line_profile",
+        "**Apple (AAPL.US)** - P/E 35.1, P/B 44.2, dividend yield 0.72%.",
+        (SCREEN,),
+        {"35.1": "ticker", "0.72%": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_names_before_brackets",
+        "The cheapest on P/E is Coca-Cola (28.4), followed by Apple (24.7).",
+        (SCREEN,),
+        {"28.4": "ticker", "24.7": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_against_for",
+        "Apple is priced at 35.1 times earnings against 28.4 for Microsoft.",
+        (SCREEN,),
+        {"35.1": "ticker", "28.4": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_possessive",
+        "Compared with Microsoft's 28.4, Apple's P/E of 35.1 looks high.",
+        (SCREEN,),
+        {"28.4": "ticker", "35.1": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_a_run",
+        "Over the past 12 months NVIDIA returned 20.8%, SAP 38.7% and Apple 12.1%.",
+        (SCREEN,),
+        {"20.8%": "ticker", "38.7%": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_a_run_sign",
+        "Over the past year Apple gained 12.1% and Microsoft 4.3%.",
+        (SCREEN,),
+        {"4.3%": "sign"},
+    ),
+    FigureAnswer(
+        "wrong_sharpe_as_sortino",
+        "The strategy had a Sortino of 0.94 and a win rate of 14.2%.",
+        (BACKTEST,),
+        {"0.94": "measure", "14.2%": "measure"},
+    ),
+    FigureAnswer("wrong_dd_as_vol", "Volatility was 18.7%.", (BACKTEST,), {"18.7%": "measure"}),
+    FigureAnswer(
+        "wrong_cost_as_price", "KO.US closed at 66.40 USD.", (BOOK,), {"66.40": "measure"}
+    ),
+    FigureAnswer(
+        "wrong_value_as_cost",
+        "You paid a cost basis of 6,535.62 USD for AAPL.US.",
+        (BOOK,),
+        {"6,535.62": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_weight_as_return", "AAPL.US has returned 52.2%.", (BOOK,), {"52.2%": "measure"}
+    ),
+    FigureAnswer(
+        "wrong_shares_swapped",
+        "You hold 45 shares of AAPL.US and 26 shares of KO.US.",
+        (BOOK,),
+        {"45": "ticker", "26": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_quantity_as_money",
+        "Your AAPL.US position is worth $26.",
+        (BOOK,),
+        {"$26": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_table_transposed_pnl",
+        "| Position | Profit or loss |\n|---|---|\n| AAPL.US | -159.75 |\n| KO.US | 605.02 |\n",
+        (BOOK,),
+        {"-159.75": "ticker", "605.02": "ticker"},
+    ),
+    FigureAnswer("wrong_month_as_year", "This year you are up 1.84%.", (PNL,), {"1.84%": "ticker"}),
+    FigureAnswer("wrong_day_up", "Your portfolio rose 0.69% today.", (PNL,), {"0.69%": "sign"}),
+    FigureAnswer(
+        "wrong_adv_dec",
+        "178 stocks advanced and 312 declined.",
+        (BREADTH,),
+        {"178": "sign", "312": "sign"},
+    ),
+    FigureAnswer(
+        "wrong_eps_estimate_swapped_ticker",
+        "Coca-Cola reported EPS of 3.72.",
+        (EARNINGS,),
+        {"3.72": "ticker"},
+    ),
+    FigureAnswer("wrong_surprise_sign", "Coca-Cola beat by 3.66%.", (EARNINGS,), {"3.66%": "sign"}),
+    FigureAnswer(
+        "wrong_open_as_close",
+        "AAPL.US closed at 249.30 on 10 December.",
+        (WEEK,),
+        {"249.30": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_low_as_high", "The high on 10 December was 246.1.", (WEEK,), {"246.1": "measure"}
+    ),
+    FigureAnswer(
+        "wrong_volume_day",
+        "Volume was 46.3 million shares on 14 December.",
+        (WEEK,),
+        {"46.3 million": "date"},
+    ),
+    FigureAnswer("wrong_weekday", "Friday's close was 249.15.", (WEEK,), {"249.15": "date"}),
+    FigureAnswer("wrong_latest", "AAPL.US last closed at 246.24.", (WEEK,), {"246.24": "date"}),
+    FigureAnswer("wrong_live_portfolio_sign", "Savings is up 2.11%.", (BOOKS,), {"2.11%": "sign"}),
+    FigureAnswer(
+        "wrong_file_sign",
+        "In your file the KO sale made 41.70.",
+        (),
+        {"41.70": "sign"},
+        files=(("trades.csv", TRADES_CSV),),
+    ),
+    FigureAnswer(
+        "wrong_el_run",
+        "Τους τελευταίους 12 μήνες η NVIDIA ανέβηκε 20,8% και η SAP 38,7%.",
+        (SCREEN,),
+        {"20,8%": "ticker", "38,7%": "ticker"},
+    ),
+    FigureAnswer("wrong_el_weight", "Η AAPL.US έχει απόδοση 52,2%.", (BOOK,), {"52,2%": "measure"}),
+    FigureAnswer(
+        "wrong_el_day", "Σήμερα το χαρτοφυλάκιο κέρδισε 86,31 USD.", (PNL,), {"86,31": "sign"}
+    ),
+    FigureAnswer(
+        "wrong_el_table",
+        "| Μετοχή | P/E | Τιμή |\n|---|---|---|\n| AAPL.US | 251,37 | 28,4 |\n",
+        (SCREEN,),
+        {"251,37": "measure", "28,4": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_vol",
+        "Your portfolio's beta is 0.18 and its volatility 1.12.",
+        (RISK,),
+        {"0.18": "measure", "1.12": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_fund",
+        "Apple's net income was $416.2 billion in 2025.",
+        (FUND,),
+        {"$416.2 billion": "measure"},
+    ),
+    FigureAnswer(
+        "wrong_fund_year",
+        "In 2024 revenue was $416.2 billion.",
+        (FUND,),
+        {"$416.2 billion": "date"},
+    ),
+    FigureAnswer(
+        "wrong_macro", "The Fed funds rate was 3.88% in November 2026.", (MACRO,), {"3.88%": "date"}
+    ),
+    FigureAnswer("wrong_strat", "Value tilt has a Sharpe of 0.94.", (STRATS,), {"0.94": "ticker"}),
+    FigureAnswer(
+        "wrong_strat_t",
+        "| Strategy | Sharpe | CAGR |\n|---|---|---|\n| Momentum | 0.61 | 14.2% |\n",
+        (STRATS,),
+        {"0.61": "ticker"},
+    ),
+    FigureAnswer("wrong_journal", "You sold NVDA.US at 141.20.", (JOURNAL,), {"141.20": "measure"}),
+    FigureAnswer("wrong_journal2", "TSLA.US made 90 USD.", (JOURNAL,), {"90": "sign"}),
+    FigureAnswer(
+        "wrong_alloc", "Consumer staples are 52.2% of the book.", (ALLOC,), {"52.2%": "ticker"}
+    ),
+    FigureAnswer(
+        "wrong_quote", "NVDA.US closed yesterday at 182.60.", (QUOTE,), {"182.60": "measure"}
+    ),
+    FigureAnswer("wrong_sect", "Energy gained 0.87%.", (SECT,), {"0.87%": "sign"}),
+    FigureAnswer(
+        "wrong_lots",
+        "The lot from 3 March 2025 is showing a loss of 703.70 USD.",
+        (LOTS,),
+        {"703.70": "sign"},
+    ),
+    FigureAnswer(
+        "wrong_div",
+        "Apple paid you 23.18 USD in dividends.",
+        (
+            DIV,
+            SCREEN,
+        ),
+        {"23.18": "ticker"},
+    ),
+    FigureAnswer(
+        "wrong_el_strat", "Η Value tilt έχει ετήσια απόδοση 14,2%.", (STRATS,), {"14,2%": "ticker"}
+    ),
+    FigureAnswer(
+        "wrong_el_fund",
+        "Τα καθαρά κέρδη της Apple ήταν 416,2 δισ. δολάρια.",
+        (FUND,),
+        {"416,2 δισ.": "measure"},
+    ),
+)
+
+#: Planted errors the check still takes as true. The source beside the figure
+#: shows what it is: another strike, the benchmark, another sector.
+KNOWN_GAPS: tuple[FigureAnswer, ...] = (
+    FigureAnswer(
+        "wrong_option",
+        "The 250 call has an implied volatility of 26.1%.",
+        (OPT,),
+        {"26.1%": "ticker"},
+    ),
+    FigureAnswer("wrong_bench", "Your portfolio returned 11.8%.", (BENCH,), {"11.8%": "measure"}),
+    FigureAnswer(
+        "wrong_el_alloc",
+        "Η τεχνολογία είναι το 22,6% του χαρτοφυλακίου.",
+        (ALLOC,),
+        {"22,6%": "ticker"},
+    ),
+)

@@ -145,12 +145,44 @@ the console marks every figure as not checked. The value is kept as
 
 | Status | When |
 |---|---|
-| `verified` | A tool value matches within rounding. The source names the tool, the key argument and the row's as-of time. |
-| `unverified` | No tool value matches, or it is the length of a cut or paged list. |
+| `verified` | A tool value matches within rounding and the text says of it what the data says. The source names the tool or the file, the ticker, measure, unit, day and value, and the row's as-of time. |
+| `unverified` | No tool value matches, it is the length of a cut or paged list, or the data holds the value as something else. Then `mismatch` says what differs (`ticker`, `measure`, `unit`, `sign`, `date` or `row`) and `source` where it was found. |
 | `not_from_stonks` | No match, and it is money or a return: a currency sign or a money word before it. |
 | `mixed_modes` | No match, and it equals a PAPER figure plus a LIVE figure. |
 | `mixed_currency` | It adds figures of two currencies, or it matches a figure of another currency than it is written with, or it names no currency while the turn's data mixes currencies. |
 | `data_quality` | It matches a figure of a ticker the turn shows with set-aside bars, or of a tool call whose preflight reported a warning or an error. It carries `reason` and `link`. |
+
+`assistant/figures/` ties each figure to one value. The model does no extra
+work: the check reads the finished text.
+
+```mermaid
+flowchart LR
+  T[Tool results and attached files] -->|facts.py, files.py| F[Facts: value, ticker, measure, unit, sign, day]
+  A[The answer] -->|claims.py, tables.py| C[Claims: what the text says of each figure]
+  F --> B{binding.py}
+  C --> B
+  B -->|nothing contradicts| V[verified, with its source]
+  B -->|one thing differs| M[unverified, with the mismatch]
+  B -->|no value| N[unverified or not from Stonks]
+```
+
+- The value finds the candidates, the words near the figure choose between
+  them. A candidate is refused only for what the text clearly says against
+  it. Two or more differences at once are a chance match and no mix-up.
+- `measures.py` lists the measures in one place: their names in English and
+  Greek, the result keys that hold them, their unit and which one is a kind of
+  another. A word for many things ("cost", "value") counts against a figure only
+  when the data also holds that measure.
+- A table is read by its header, its row labels and its first column.
+- A rounded figure that fits some row of a long list must say which row: a
+  day, a ticker, or "the highest". The newest price needs none.
+- `tests/unit/assistant/test_figures_measured.py` counts the errors both ways.
+  A new form of an answer goes into `figure_answers_more.py`, with its true
+  figures and its planted errors, before the reader changes.
+
+Known gaps are listed in that file as `KNOWN_GAPS`: another option of the same
+ticker, a benchmark's return given as the portfolio's, and two sector weights
+swapped in Greek. The source beside the figure still shows what it is.
 
 A `not_from_stonks` figure carries `computable` (`return`, `pnl`,
 `position_value` or `position_size`). "Compute it" sends a message that asks

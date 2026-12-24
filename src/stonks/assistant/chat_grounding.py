@@ -6,7 +6,11 @@ value the console draws:
 
 - ``figures``: every figure, in order, with how often its text came before
   (the console marks that copy). A figure a tool returned is ``verified``
-  and names its source (tool, key argument, as-of time). The rest are
+  when the text gives it the ticker, measure, unit, sign and day the tool
+  gives it (:mod:`stonks.assistant.figures`), and names its source: the tool,
+  ticker, measure, day and value, or the attached file. A figure the data
+  holds as something else is ``unverified`` with a ``mismatch`` that says
+  what differs and the source it was found in (CHAT-GRND-2). The rest are
   ``unverified``, or ``not_from_stonks`` for a money or return figure the
   model wrote itself (CHAT-GRND-8), or ``mixed_modes`` for a total that adds
   a PAPER and a LIVE figure (CHAT-GRND-6). A count of a cut or paged list
@@ -38,33 +42,30 @@ import bisect
 import json
 import re
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from stonks.assistant import catalog
+from stonks.assistant.figures import measures
+from stonks.assistant.figures.binding import FigureIndex
+from stonks.assistant.figures.claims import Names, read_claims
+from stonks.assistant.figures.dates import DaySpan, blank, read_days
+from stonks.assistant.figures.facts import (
+    BARE_KEYS,
+    Fact,
+    Issue,
+    ToolData,
+    Walk,
+    parse_time,
+    walk_texts,
+    walk_tools,
+)
+from stonks.assistant.figures.files import FILE_LABEL, as_tools
+from stonks.assistant.figures.free import index_names, time_spans
 from stonks.assistant.grounding import GroundingSettings, NumberMention, extract_numbers
 from stonks.assistant.widgets import BACKTEST_TOOLS
-from stonks.ingest.quality_config import QUARANTINE_REASONS
 
-#: Keys whose value says when a row's figures were true.
-AS_OF_KEYS: tuple[str, ...] = (
-    "as_of",
-    "asOf",
-    "timestamp",
-    "date",
-    "day",
-    "price_date",
-    "priced_at",
-    "last_price_at",
-    "updated_at",
-    "known_at",
-    "last_sync_at",
-    "time",
-    "ts",
-)
-#: Keys of a price row (a bar or a quote).
-PRICE_KEYS: tuple[str, ...] = ("close", "price", "last")
 #: Arguments that ask for history: data that ends early is wanted then.
 HISTORY_ARGS: tuple[str, ...] = ("end", "as_of", "to", "until", "date", "day")
 #: Arguments that name what a tool call was about, the first one set wins.
@@ -83,8 +84,6 @@ KEY_ARGS: tuple[str, ...] = (
     "id",
     "query",
 )
-#: Flags that say a list holds only part of the rows.
-PARTIAL_FLAGS: tuple[str, ...] = ("truncated", "has_more", "next_offset", "next_cursor")
 #: Words that make a figure a money or return figure (CHAT-GRND-8).
 MONEY_WORDS = re.compile(
     r"(?i)\b(?:p&l|pnl|profit|loss|gain|return|returns|returned|worth|value|valued|notional|"
@@ -93,8 +92,6 @@ MONEY_WORDS = re.compile(
 #: A broker sync this old is stale when no exchange calendar can say
 #: whether a session closed since (CHAT-GRND-5, CHAT-GRND-20).
 SYNC_MAX_AGE = timedelta(hours=24)
-#: Sync statuses that mean the last sync failed.
-SYNC_FAILED = ("failed", "error")
 #: The exchange whose sessions date a broker sync (CHAT-GRND-20).
 SYNC_EXCHANGE = "US"
 #: Words that pick the compute tool's kind for a derived figure (CHAT-GRND-15).
@@ -122,32 +119,6 @@ _WINDOW_END = ("end", "test_end", "end_date")
 #: A share of non-verified figures above this opens the answer with a warning.
 MOSTLY_UNVERIFIED = 1 / 3
 
-_MONTHS = {
-    m: i + 1
-    for i, m in enumerate(
-        (
-            "january",
-            "february",
-            "march",
-            "april",
-            "may",
-            "june",
-            "july",
-            "august",
-            "september",
-            "october",
-            "november",
-            "december",
-        )
-    )
-}
-_MONTH = (
-    r"(?:January|February|March|April|May|June|July|August|September|October|November|December)"
-)
-_ISO = re.compile(r"\b(?P<y>\d{4})-(?P<m>\d{2})-(?P<d>\d{2})\b")
-_DMY = re.compile(rf"\b(?P<d>\d{{1,2}})\s+(?P<mon>{_MONTH})\s+(?P<y>\d{{4}})\b", re.I)
-_MDY = re.compile(rf"\b(?P<mon>{_MONTH})\s+(?P<d>\d{{1,2}}),?\s+(?P<y>\d{{4}})\b", re.I)
-_MY = re.compile(rf"\b(?P<mon>{_MONTH})\s+(?P<y>\d{{4}})\b", re.I)
 _YEAR = re.compile(r"(?<![\w.,-])(?P<y>(?:19|20)\d{2})(?![\w%-]|[.,]\d)")
 _EVENT = re.compile(
     r"(?:\b(?:19|20)\d{2}\s+)?(?:\b[A-Z][\w&'-]*\s+){1,3}"
@@ -162,53 +133,6 @@ _SENTENCE_END = re.compile(r"[.!?](?:\s|$)|\n")
 SessionsBehind = Callable[[str, date, datetime], int | None]
 #: ``(at, now)`` -> sessions that closed after ``at`` up to now, or None.
 SessionsSince = Callable[[datetime, datetime], int | None]
-
-
-@dataclass(frozen=True)
-class ToolData:
-    """One tool call of the turn as the model saw it."""
-
-    tool_call_id: str
-    tool: str
-    arguments: Mapping[str, Any]
-    #: The tool row's content, parsed (``{"ok": true, "result": ...}``).
-    result: Any
-
-
-@dataclass(frozen=True)
-class _Point:
-    value: float
-    tool: int
-    as_of: int | None
-    mode: str | None
-    ticker: str | None = None
-    currency: str | None = None
-
-
-@dataclass(frozen=True)
-class _Issue:
-    """A data-quality finding in the turn's data (CHAT-GRND-17)."""
-
-    tool: int
-    #: The ticker it is about; None covers every figure of the tool call.
-    ticker: str | None
-    reason: str
-    link: str
-
-
-@dataclass
-class _Walk:
-    """What one walk over the tool data found."""
-
-    points: list[_Point] = field(default_factory=list[_Point])
-    stamps: list[int] = field(default_factory=list[int])
-    #: ``(tool index, ticker, day)`` of each price row.
-    prices: list[tuple[int, str | None, date]] = field(
-        default_factory=list[tuple[int, str | None, date]]
-    )
-    #: ``(time, failed)`` of each broker sync stamp.
-    syncs: list[tuple[datetime, bool]] = field(default_factory=list[tuple[datetime, bool]])
-    issues: list[_Issue] = field(default_factory=list[_Issue])
 
 
 # ---- public ---------------------------------------------------------------------------
@@ -228,78 +152,15 @@ def build_grounding(
     not_checked: Sequence[Mapping[str, str]] = (),
     sessions_behind: SessionsBehind | None = None,
     sessions_since: SessionsSince | None = None,
+    files: Sequence[tuple[str, str]] = (),
 ) -> dict[str, Any]:
-    """The ``stonks.grounding`` value for one answer."""
+    """The ``stonks.grounding`` value for one answer. ``files``: the name and
+    text of each attached file as the model read it."""
     cfg = settings or GroundingSettings()
     visible = _visible(answer)
-    walk = _Walk()
-    for index, data in enumerate(tools):
-        _walk_value(data.result, index, None, None, data.arguments, walk, partial=False)
-    user_points = _Walk()
-    for text in user_texts:
-        _walk_value(text, -1, None, None, {}, user_points, partial=False)
-    points = sorted([*walk.points, *user_points.points], key=lambda p: p.value)
-    values = [p.value for p in points]
-    paper = sorted({p.value for p in walk.points if p.mode == "PAPER" and p.value})[:500]
-    live = sorted({p.value for p in walk.points if p.mode == "LIVE" and p.value})
-    by_currency: dict[str, list[float]] = {}
-    for p in walk.points:
-        if p.currency and p.value:
-            by_currency.setdefault(p.currency, []).append(p.value)
-    currencies = sorted(by_currency)
-
-    dates = _date_spans(visible)
-    blanked = _blank_spans(visible, [(s, e) for s, e, _ in dates])
-    figures: list[dict[str, Any]] = []
-    previous_end = 0
-    for mention in extract_numbers(blanked):
-        clause_from, previous_end = previous_end, mention.start + len(mention.text)
-        if _free(mention, cfg):
-            continue
-        point = _match(points, values, mention)
-        if point is not None and point.tool < 0:
-            continue  # the person's own number: not a figure to check
-        figure: dict[str, Any] = {
-            "text": mention.text,
-            "occurrence": _occurrence(visible, mention.text, mention.start),
-        }
-        money = _money(visible, mention, clause_from)
-        if point is not None:
-            figure["status"] = "verified"
-            figure["source"] = _source(tools[point.tool], point)
-            issue = _issue_of(point, walk.issues)
-            label = _currency_label(visible, mention, currencies)
-            if issue is not None:
-                figure.update(status="data_quality", reason=issue.reason, link=issue.link)
-            elif point.currency and label and label != point.currency:
-                figure.update(
-                    status="mixed_currency",
-                    reason=f"Labelled {label}, the Stonks figure is in {point.currency}.",
-                )
-            elif (
-                point.currency
-                and not label
-                and money
-                and not mention.percent
-                and len(currencies) > 1
-            ):
-                figure.update(
-                    status="mixed_currency",
-                    reason=f"Currency not stated: this answer mixes {', '.join(currencies)}.",
-                )
-        elif _sums_modes(paper, live, mention):
-            figure["status"] = "mixed_modes"
-        elif _sums_currencies(by_currency, mention):
-            figure.update(status="mixed_currency", reason="Not added up: different currencies.")
-        elif money:
-            figure["status"] = "not_from_stonks"
-            figure["computable"] = {
-                "kind": _compute_kind(visible, mention, clause_from),
-                "args": {"figure": mention.text},
-            }
-        else:
-            figure["status"] = "unverified"
-        figures.append(figure)
+    walk = walk_tools(tools)
+    days = read_days(visible)
+    figures = _figures(visible, days, tools, walk, user_texts, files, cfg)
 
     unverified = sum(1 for f in figures if f["status"] != "verified")
     checked: list[dict[str, str]] = [dict(n) for n in not_checked]
@@ -318,7 +179,7 @@ def build_grounding(
         "state": "checked",
         "figures": figures,
         "claims": [],
-        "memoryClaims": _memory_claims(visible, dates, tools, user_texts, model_cutoff),
+        "memoryClaims": _memory_claims(visible, days, tools, user_texts, model_cutoff),
         "asOf": ({"oldest": min(walk.stamps), "newest": max(walk.stamps)} if walk.stamps else None),
         "stale": None
         if asked_on is not None
@@ -352,12 +213,7 @@ def timed_out(message_id: int) -> dict[str, Any]:
 def known_values(tools: Sequence[ToolData], user_texts: Sequence[str] = ()) -> list[float]:
     """Every number the turn's tool data and the person's messages hold:
     what the compute tool accepts as inputs (CHAT-GRND-15)."""
-    walk = _Walk()
-    for index, data in enumerate(tools):
-        _walk_value(data.result, index, None, None, data.arguments, walk, partial=False)
-    for text in user_texts:
-        _walk_value(text, -1, None, None, {}, walk, partial=False)
-    return [p.value for p in walk.points]
+    return [f.size for f in (*walk_tools(tools).facts, *walk_texts(user_texts))]
 
 
 def grounding_metrics(grounding: Mapping[str, Any]) -> dict[str, Any]:
@@ -378,10 +234,9 @@ def grounding_metrics(grounding: Mapping[str, Any]) -> dict[str, Any]:
 def asked_date(text: str, today: date) -> date | None:
     """The past day a question asks about (CHAT-GRND-9), or None: the
     first ISO or written date in ``text`` that lies before ``today``."""
-    for found in _date_spans(text or ""):
-        day = found[2]
-        if isinstance(day, date) and day < today:
-            return day
+    for found in read_days(text or ""):
+        if found.exact is not None and found.exact < today:
+            return found.exact
     return None
 
 
@@ -423,193 +278,128 @@ def default_sessions_since(at: datetime, now: datetime) -> int | None:
     return sum(1 for s in sessions if at < s.close <= now)
 
 
-# ---- walking the tool data -----------------------------------------------------------
-
-
-def _walk_value(
-    item: Any,
-    tool: int,
-    as_of: int | None,
-    mode: str | None,
-    arguments: Mapping[str, Any],
-    out: _Walk,
-    *,
-    partial: bool,
-    ticker: str | None = None,
-    currency: str | None = None,
-) -> None:
-    if isinstance(item, bool) or item is None:
-        return
-    if isinstance(item, int | float):
-        out.points.append(_Point(abs(float(item)), tool, as_of, mode, ticker, currency))
-        return
-    if isinstance(item, str):
-        parsed = _json(item)
-        if parsed is not None:
-            _walk_value(
-                parsed,
-                tool,
-                as_of,
-                mode,
-                arguments,
-                out,
-                partial=partial,
-                ticker=ticker,
-                currency=currency,
-            )
-            return
-        for mention in extract_numbers(item):
-            for value, _ in mention.targets():
-                out.points.append(_Point(abs(value), tool, as_of, mode, ticker, currency))
-        return
-    if isinstance(item, list | tuple):
-        rows: list[Any] = list(item)  # pyright: ignore[reportUnknownArgumentType]
-        cut = partial or any(_is_marker(r) for r in rows)
-        if not cut:
-            out.points.append(_Point(float(len(rows)), tool, as_of, mode))
-        for row in rows:
-            _walk_value(
-                row,
-                tool,
-                as_of,
-                mode,
-                arguments,
-                out,
-                partial=False,
-                ticker=ticker,
-                currency=currency,
-            )
-        return
-    if isinstance(item, dict):
-        row: dict[str, Any] = dict(item)  # pyright: ignore[reportUnknownArgumentType]
-        if _is_marker(row):
-            # the marker's "total" is a true count, "shown" is not (CHAT-GRND-7)
-            total = row.get("total")
-            if isinstance(total, int | float) and not isinstance(total, bool):
-                out.points.append(_Point(float(total), tool, as_of, mode))
-            return
-        stamp = _row_stamp(row)
-        if stamp is not None:
-            as_of = int(stamp.timestamp() * 1000)
-            out.stamps.append(as_of)
-        mode = _row_mode(row) or mode
-        named = row.get("ticker") or row.get("symbol")
-        if isinstance(named, str):
-            ticker = named
-        currency = _row_currency(row) or currency
-        _row_issues(row, tool, ticker or _arg_ticker(arguments), out)
-        if stamp is not None and any(_number(row.get(k)) for k in PRICE_KEYS):
-            out.prices.append((tool, ticker or _arg_ticker(arguments), stamp.date()))
-        sync = _parse_time(row.get("last_sync_at"))
-        if sync is not None:
-            status = str(row.get("last_sync_status") or "").lower()
-            out.syncs.append((sync, status in SYNC_FAILED))
-        cut_here = any(bool(row.get(k)) for k in PARTIAL_FLAGS)
-        for value in row.values():
-            _walk_value(
-                value,
-                tool,
-                as_of,
-                mode,
-                arguments,
-                out,
-                partial=cut_here,
-                ticker=ticker,
-                currency=currency,
-            )
-
-
-def _row_currency(row: Mapping[str, Any]) -> str | None:
-    for key in ("currency", "base_currency"):
-        value = row.get(key)
-        if isinstance(value, str) and len(value) == 3 and value.isalpha():
-            return value.upper()
-    return None
-
-
-def _row_issues(row: Mapping[str, Any], tool: int, ticker: str | None, out: _Walk) -> None:
-    """Quarantined bars and preflight findings in one row (CHAT-GRND-17)."""
-    reasons = row.get("reasons")
-    found = reasons if isinstance(reasons, list) else [row.get("reason")]
-    held = [str(r) for r in found if r in QUARANTINE_REASONS]  # pyright: ignore[reportUnknownVariableType]
-    if held and ticker:
-        words = ", ".join(r.replace("_", " ") for r in held)
-        out.issues.append(
-            _Issue(
-                tool, ticker, f"{ticker} has bars set aside ({words})", link=f"/data?aside={ticker}"
-            )
-        )
-    issues = row.get("issues")
-    if not isinstance(issues, list):
-        return
-    for item in issues:  # pyright: ignore[reportUnknownVariableType]
-        if not isinstance(item, dict) or "code" not in item:
-            continue
-        finding: dict[str, Any] = dict(item)  # pyright: ignore[reportUnknownArgumentType]
-        if finding.get("severity") in ("warning", "error"):
-            message = str(finding.get("message") or finding["code"])
-            out.issues.append(_Issue(tool, None, message, link="/data"))
-
-
-def _is_marker(value: Any) -> bool:
-    return isinstance(value, dict) and value.get("truncated") is True  # pyright: ignore[reportUnknownMemberType]
-
-
-def _number(value: Any) -> bool:
-    return isinstance(value, int | float) and not isinstance(value, bool)
-
-
-def _row_stamp(row: Mapping[str, Any]) -> datetime | None:
-    for key in AS_OF_KEYS:
-        if key in row:
-            found = _parse_time(row[key])
-            if found is not None:
-                return found
-    return None
-
-
-def _row_mode(row: Mapping[str, Any]) -> str | None:
-    live = row.get("live")
-    if isinstance(live, bool):
-        return "LIVE" if live else "PAPER"
-    for key in ("stamp", "mode"):
-        value = str(row.get(key) or "").upper()
-        if value in ("PAPER", "LIVE"):
-            return value
-    return None
-
-
-def _arg_ticker(arguments: Mapping[str, Any]) -> str | None:
-    ticker = arguments.get("ticker")
-    if isinstance(ticker, str):
-        return ticker
-    tickers = arguments.get("tickers")
-    if isinstance(tickers, list) and len(tickers) == 1:  # pyright: ignore[reportUnknownArgumentType]
-        return str(tickers[0])  # pyright: ignore[reportUnknownArgumentType]
-    return None
-
-
-def _parse_time(value: Any) -> datetime | None:
-    if not isinstance(value, str) or len(value) < 10 or not value[:4].isdigit():
-        return None
-    try:
-        found = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return found if found.tzinfo is not None else found.replace(tzinfo=UTC)
-
-
-def _json(text: str) -> Any:
-    stripped = text.strip()
-    if not stripped or stripped[0] not in "{[":
-        return None
-    try:
-        return json.loads(stripped)
-    except ValueError:
-        return None
-
-
 # ---- figures -----------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _Pools:
+    """The money figures of the turn a wrong total may have added up, each
+    list in order."""
+
+    paper: Sequence[float]
+    live: Sequence[float]
+    by_currency: Mapping[str, Sequence[float]]
+
+    @classmethod
+    def of(cls, facts: Sequence[Fact]) -> _Pools:
+        sizes: dict[str, set[float]] = {}
+        for f in facts:
+            if f.currency and f.value:
+                sizes.setdefault(f.currency, set()).add(f.size)
+        return cls(
+            sorted({f.size for f in facts if f.mode == "PAPER" and f.value})[:500],
+            sorted({f.size for f in facts if f.mode == "LIVE" and f.value}),
+            {code: sorted(held) for code, held in sizes.items()},
+        )
+
+    @property
+    def currencies(self) -> list[str]:
+        return sorted(self.by_currency)
+
+
+def _figures(
+    visible: str,
+    days: Sequence[DaySpan],
+    tools: Sequence[ToolData],
+    walk: Walk,
+    user_texts: Sequence[str],
+    files: Sequence[tuple[str, str]],
+    cfg: GroundingSettings,
+) -> list[dict[str, Any]]:
+    """Every figure of the answer with its status and where it came from."""
+    attached = as_tools(files)
+    sources = [*tools, *attached]
+    held = walk_tools(attached, first=len(tools))
+    index = FigureIndex([*walk.facts, *held.facts], walk_texts(user_texts))
+    pools = _Pools.of(walk.facts)
+    names = Names(walk.names, held.names)
+    taken = [*((d.start, d.end) for d in days), *index_names(visible), *names.numbered(visible)]
+    mentions = extract_numbers(blank(visible, taken))
+    spans = time_spans(visible)
+    said = [m for m in mentions if m.start not in spans and not _free(m, cfg)]
+    claims = {c.mention.start: c for c in read_claims(visible, said, names, days)}
+    out: list[dict[str, Any]] = []
+    previous_end = 0
+    for mention in mentions:
+        clause_from, previous_end = previous_end, mention.start + len(mention.text)
+        claim = claims.get(mention.start)
+        if claim is not None:
+            bound = index.bind(claim)
+            if (bound is None or bound.mismatch) and index.person_said(claim):
+                continue  # the person's own number
+        else:
+            # "the last 30 days" says how long: it is a figure only when a tool says so
+            bound = None if _free(mention, cfg) else index.span(mention)
+            if bound is None:
+                continue
+        figure: dict[str, Any] = {
+            "text": mention.text,
+            "occurrence": _occurrence(visible, mention.text, mention.start),
+        }
+        money = _money(visible, mention, clause_from)
+        if bound is None:
+            figure.update(_no_source(visible, mention, clause_from, pools, money=money))
+        else:
+            fact = bound.fact
+            figure["source"] = _source(sources[fact.tool], fact)
+            if bound.mismatch is not None:
+                figure.update(status="unverified", mismatch=bound.mismatch.as_dict())
+            else:
+                label = _currency_label(visible, mention, pools.currencies)
+                figure.update(_checked(fact, walk.issues, label, pools, mention, money=money))
+        out.append(figure)
+    return out
+
+
+def _checked(
+    fact: Fact,
+    issues: Sequence[Issue],
+    label: str | None,
+    pools: _Pools,
+    mention: NumberMention,
+    *,
+    money: bool,
+) -> dict[str, Any]:
+    """The status of a figure that is what its source says it is: verified,
+    unless its data has a gap or its currency is wrong or not said."""
+    issue = _issue_of(fact, issues)
+    if issue is not None:
+        return {"status": "data_quality", "reason": issue.reason, "link": issue.link}
+    if fact.currency and label and label != fact.currency:
+        why = f"Labelled {label}, the Stonks figure is in {fact.currency}."
+        return {"status": "mixed_currency", "reason": why}
+    amount = money and not mention.percent and fact.unit in ("money", "any")
+    if fact.currency and not label and amount and len(pools.currencies) > 1:
+        why = f"Currency not stated: this answer mixes {', '.join(pools.currencies)}."
+        return {"status": "mixed_currency", "reason": why}
+    return {"status": "verified"}
+
+
+def _no_source(
+    text: str, mention: NumberMention, clause_from: int, pools: _Pools, *, money: bool
+) -> dict[str, Any]:
+    """The status of a figure no result and no file holds."""
+    if _sums_modes(pools.paper, pools.live, mention):
+        return {"status": "mixed_modes"}
+    if _sums_currencies(pools.by_currency, mention):
+        return {"status": "mixed_currency", "reason": "Not added up: different currencies."}
+    if not money:
+        return {"status": "unverified"}
+    kind = _compute_kind(text, mention, clause_from)
+    return {
+        "status": "not_from_stonks",
+        "computable": {"kind": kind, "args": {"figure": mention.text}},
+    }
 
 
 def _visible(text: str) -> str:
@@ -617,13 +407,6 @@ def _visible(text: str) -> str:
     console marks only text it renders outside code."""
     out = _CODE.sub(lambda m: " " * len(m.group(0)), text or "")
     return _LINK_TARGET.sub(lambda m: "]" + " " * (len(m.group(0)) - 1), out)
-
-
-def _blank_spans(text: str, spans: Sequence[tuple[int, int]]) -> str:
-    chars = list(text)
-    for start, end in spans:
-        chars[start:end] = " " * (end - start)
-    return "".join(chars)
 
 
 def _occurrence(text: str, needle: str, start: int) -> int:
@@ -642,21 +425,6 @@ def _free(mention: NumberMention, cfg: GroundingSettings) -> bool:
     if mention.value <= cfg.free_integers_upto:
         return True
     return cfg.ignore_years and 1900 <= mention.value <= 2100 and len(mention.text) == 4
-
-
-def _match(
-    points: Sequence[_Point], values: Sequence[float], mention: NumberMention
-) -> _Point | None:
-    best: _Point | None = None
-    for target, tol in mention.targets():
-        slack = tol + 1e-9 * max(1.0, abs(target))
-        lo = bisect.bisect_left(values, abs(target) - slack)
-        hi = bisect.bisect_right(values, abs(target) + slack)
-        for point in points[lo:hi]:
-            # the latest call wins, a tool over the person's own words
-            if best is None or point.tool > best.tool:
-                best = point
-    return best
 
 
 def _sums_modes(paper: Sequence[float], live: Sequence[float], mention: NumberMention) -> bool:
@@ -693,13 +461,13 @@ def _compute_kind(text: str, mention: NumberMention, clause_from: int) -> str:
     return "position_value"
 
 
-def _issue_of(point: _Point, issues: Sequence[_Issue]) -> _Issue | None:
+def _issue_of(fact: Fact, issues: Sequence[Issue]) -> Issue | None:
     """The data-quality finding a matched figure rests on (CHAT-GRND-17):
     one about its ticker anywhere in the turn, or one about its tool call."""
     for issue in issues:
-        if issue.ticker is None and issue.tool == point.tool:
+        if issue.ticker is None and issue.tool == fact.tool:
             return issue
-        if issue.ticker is not None and issue.ticker == point.ticker:
+        if issue.ticker is not None and issue.ticker == fact.ticker:
             return issue
     return None
 
@@ -724,19 +492,42 @@ def _sums_currencies(by_currency: Mapping[str, Sequence[float]], mention: Number
     """Whether the figure adds figures of two currencies (CHAT-GRND-18)."""
     codes = sorted(by_currency)
     for i, a in enumerate(codes):
-        left = sorted(set(by_currency[a]))[:500]
         for b in codes[i + 1 :]:
-            if _sums_modes(left, sorted(set(by_currency[b])), mention):
+            if _sums_modes(by_currency[a][:500], by_currency[b], mention):
                 return True
     return False
 
 
-def _source(data: ToolData, point: _Point) -> dict[str, Any]:
+def _source(data: ToolData, fact: Fact) -> dict[str, Any]:
+    """Where a figure came from: the tool card or the file, and the ticker,
+    measure, day and value it has there."""
+    # "value" or "result" says nothing about what the figure is
+    field = fact.field if fact.field not in BARE_KEYS else None
+    held: dict[str, Any] = {"ticker": fact.ticker, "field": field or None}
+    label = measures.label_of(fact.measures)
+    if label is not None:
+        held["measure"] = {"id": label[0], "label": label[1]}
+    if fact.day is not None:
+        held["day"] = fact.day.isoformat()
+    if not fact.worded:
+        held.update(value=fact.value, currency=fact.currency)
+        held["unit"] = None if fact.unit == "any" else fact.unit
+    named = {k: v for k, v in held.items() if v is not None}
+    if data.file is not None:
+        return {
+            "toolCallId": None,
+            "tool": FILE_LABEL,
+            "key": data.file,
+            "asOf": None,
+            "file": data.file,
+            **named,
+        }
     return {
         "toolCallId": data.tool_call_id,
         "tool": catalog.label(data.tool),
         "key": _key(data),
-        "asOf": point.as_of,
+        "asOf": fact.as_of,
+        **named,
     }
 
 
@@ -755,7 +546,7 @@ def _key(data: ToolData) -> str:
 
 
 def _stale(
-    walk: _Walk,
+    walk: Walk,
     tools: Sequence[ToolData],
     now: datetime,
     behind: SessionsBehind,
@@ -782,7 +573,7 @@ def _stale(
     return None
 
 
-def _broker_sync(walk: _Walk, now: datetime, since: SessionsSince) -> dict[str, Any] | None:
+def _broker_sync(walk: Walk, now: datetime, since: SessionsSince) -> dict[str, Any] | None:
     """The oldest broker sync the turn's data rests on (CHAT-GRND-20): it is
     stale when it failed or a session closed after it."""
     if not walk.syncs:
@@ -838,7 +629,7 @@ def _first_day(sources: Sequence[Mapping[str, Any]], keys: Sequence[str]) -> dat
     """The first day any of ``keys`` holds, arguments before the result."""
     for source in sources:
         for key in keys:
-            found = _parse_time(source.get(key))
+            found = parse_time(source.get(key))
             if found is not None:
                 return found.date()
     return None
@@ -847,40 +638,9 @@ def _first_day(sources: Sequence[Mapping[str, Any]], keys: Sequence[str]) -> dat
 # ---- dates and events ----------------------------------------------------------------
 
 
-def _date_spans(text: str) -> list[tuple[int, int, date | tuple[int, int]]]:
-    """Written dates in ``text``: ``(start, end, day)``, or ``(year, month)``
-    for a month and year. Overlaps keep the first, longest form."""
-    found: list[tuple[int, int, date | tuple[int, int]]] = []
-    taken: list[tuple[int, int]] = []
-
-    def free(start: int, end: int) -> bool:
-        return all(end <= s or start >= e for s, e in taken)
-
-    for pattern in (_ISO, _DMY, _MDY):
-        for m in pattern.finditer(text):
-            day = _to_date(m)
-            if day is not None and free(m.start(), m.end()):
-                found.append((m.start(), m.end(), day))
-                taken.append((m.start(), m.end()))
-    for m in _MY.finditer(text):
-        if free(m.start(), m.end()):
-            found.append((m.start(), m.end(), (int(m["y"]), _MONTHS[m["mon"].lower()])))
-            taken.append((m.start(), m.end()))
-    return sorted(found, key=lambda f: f[0])
-
-
-def _to_date(m: re.Match[str]) -> date | None:
-    groups = m.groupdict()
-    month = int(groups["m"]) if groups.get("m") else _MONTHS[groups["mon"].lower()]
-    try:
-        return date(int(groups["y"]), month, int(groups["d"]))
-    except ValueError:
-        return None
-
-
 def _memory_claims(
     text: str,
-    dates: Sequence[tuple[int, int, date | tuple[int, int]]],
+    days: Sequence[DaySpan],
     tools: Sequence[ToolData],
     user_texts: Sequence[str],
     cutoff: date | None,
@@ -889,9 +649,9 @@ def _memory_claims(
     haystack = "\n".join(
         [*(json.dumps(t.result, default=str, ensure_ascii=False) for t in tools), *user_texts]
     )
-    known_days = {d for _, _, d in _date_spans(haystack) if isinstance(d, date)}
-    known_months = {(d.year, d.month) for d in known_days}
-    known_months |= {d for _, _, d in _date_spans(haystack) if isinstance(d, tuple)}
+    known = read_days(haystack)
+    known_days = {d.exact for d in known if d.exact is not None}
+    known_months = {(d.year, d.month) for d in known if d.year is not None}
     known_years = {int(y) for y in re.findall(r"(?<!\d)((?:19|20)\d{2})(?!\d)", haystack)}
     lowered = haystack.lower()
     claims: list[tuple[int, str]] = []
@@ -901,13 +661,13 @@ def _memory_claims(
         spans.append((m.start(), m.end()))
         if phrase.lower() not in lowered:
             claims.append((m.start(), phrase))
-    for start, end, day in dates:
-        spans.append((start, end))
-        if isinstance(day, date):
-            if day not in known_days:
-                claims.append((start, text[start:end]))
-        elif day not in known_months:
-            claims.append((start, text[start:end]))
+    for day in days:
+        spans.append((day.start, day.end))
+        if day.year is None:
+            continue  # "14 December" leaves the year to the reader
+        held = day.exact in known_days if day.day else (day.year, day.month) in known_months
+        if not held:
+            claims.append((day.start, text[day.start : day.end]))
     if cutoff is not None:
         for m in _YEAR.finditer(text):
             if any(s <= m.start() < e for s, e in spans):

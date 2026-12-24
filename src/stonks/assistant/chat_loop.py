@@ -58,6 +58,7 @@ from stonks.assistant.context import (
 )
 from stonks.assistant.errors import ModelTimeout
 from stonks.assistant.events import ChatEvent
+from stonks.assistant.figures.files import read_parts
 from stonks.assistant.guard import Gate
 from stonks.assistant.injection import looks_like_injection
 from stonks.assistant.markup import StreamSplitter, parse_tool_block
@@ -1131,6 +1132,15 @@ class ChatTurn:
         users = [m.content for m in path if m.role == "user"]
         return tools, users
 
+    def _attached_files(self) -> list[tuple[str, str]]:
+        """The name and text of each file the person attached so far, as the
+        model read it: a figure may come from one (CHAT-GRND-1)."""
+        if self._images_for is None:
+            return []
+        path = self._store.path(self.input.conversation_id, self.state.leaf_id)
+        sent = (m for m in path if m.role == "user" and m.attachments)
+        return [part for m in sent for part in read_parts(self._images_for(m)[0])]
+
     def _model_cutoff(self) -> date | None:
         if self._cfg.model_cutoff is not None:
             return self._cfg.model_cutoff
@@ -1167,6 +1177,7 @@ class ChatTurn:
                     asked_on=self._asked_on,
                     pit=s.pit,
                     not_checked=s.not_checked,
+                    files=self._attached_files(),
                 )
 
             with anyio.fail_after(GROUNDING_SECONDS):

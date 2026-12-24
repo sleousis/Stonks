@@ -117,13 +117,15 @@ describe('figure marks', () => {
       r,
       [verified, { text: '12%', occurrence: 0, status: 'unverified' }],
       'Europe/Berlin',
-      (f) => opened.push(f.source!.toolCallId),
+      (f) => opened.push(f.source!.toolCallId!),
     );
     const src = r.querySelector('.fig-src') as HTMLButtonElement;
-    // The source marker opens its tool card: it is not a disclosure.
-    expect(src.hasAttribute('aria-expanded')).toBe(false);
+    // The source marker shows its words, and "Show data" in them opens the tool card.
     src.click();
+    expect(opened).toEqual([]);
+    (r.querySelector('.fig-note button') as HTMLButtonElement).click();
     expect(opened).toEqual(['t1']);
+    src.click();
     expect(r.querySelector('.fig-note')).toBeNull();
     const flag = r.querySelector('.fig-flag') as HTMLButtonElement;
     expect(flag.getAttribute('aria-expanded')).toBe('false');

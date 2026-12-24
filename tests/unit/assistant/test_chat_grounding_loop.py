@@ -5,6 +5,7 @@ reload and fill the turn's metrics. A past-date question passes ``as_of``."""
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from typing import Any
 
 from stonks.assistant.model import ModelTurn, ToolCall
@@ -43,10 +44,10 @@ def _tool_then(text: str, *calls: ToolCall) -> list[list[Any]]:
     ]
 
 
-def _turn(h, cid: str, text: str) -> str:
+def _turn(h, cid: str, text: str, attachments: Sequence[str] = ()) -> str:
     async def go():
         async with h.runtime.serve():
-            tid, _ = h.start(cid, text)
+            tid, _ = h.start(cid, text, attachments=attachments)
             await h.runtime.wait(tid)
         return tid
 
@@ -153,3 +154,33 @@ def test_a_failing_check_sends_timed_out_and_never_breaks_the_turn(tmp_path, mon
         row is not None and row.status == "done" and row.extra["grounding_outcome"] == "timed_out"
     )
     assert json.dumps(g)
+
+
+def test_a_figure_from_a_file_of_the_chat_names_the_file(tmp_path):
+    """The person attached the file one message ago: the model still reads it,
+    so its figures are not "Unverified" and not "Not from Stonks data"."""
+    part = (
+        '<attachment trust="untrusted" name="trades.csv">\n'
+        "Ticker,Date,Realised P&L\nKO,2026-11-05,-41.70\nAAPL,2026-11-03,184.20\n"
+        "</attachment>"
+    )
+    first = "I have the file."
+    second = "You lost 41.70 USD on KO. AAPL lost 184.20 USD."
+    model = StreamModel(
+        calls=[
+            [first, ModelTurn(text=first, finish_reason="stop")],
+            [second, ModelTurn(text=second, finish_reason="stop")],
+        ]
+    )
+    read = {"images_for": lambda m: ([part] if m.attachments else [], ())}
+    h = harness(tmp_path, model, turn_kw=read)
+    cid = h.conversation()
+
+    _turn(h, cid, "here", attachments=["att_1"])
+    _turn(h, cid, "How did KO do?")
+    figures = {f["text"]: f for f in _grounding(h, cid)[-1]["figures"]}
+    ko, aapl = figures["41.70"], figures["184.20"]
+    assert ko["status"] == "verified"
+    assert (ko["source"]["file"], ko["source"]["ticker"]) == ("trades.csv", "KO")
+    assert ko["source"]["toolCallId"] is None
+    assert (aapl["status"], aapl["mismatch"]["on"]) == ("unverified", "sign")

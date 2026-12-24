@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "See where each number in an answer comes from"
+el = "Δείτε από πού προέρχεται κάθε αριθμός σε μια απάντηση"
+
+[body]
+en = "Tap the dot next to a number in the assistant's answer to see which stock, which figure and which day it belongs to. If the assistant mixes up two stocks, or calls a loss a gain, the number is underlined and a tap tells you what the data really says. The check can still miss a mistake, so look at the source before you act on a number."
+el = "Πατήστε την κουκκίδα δίπλα σε έναν αριθμό στην απάντηση του βοηθού για να δείτε σε ποια μετοχή, σε ποιο μέγεθος και σε ποια ημέρα ανήκει. Αν ο βοηθός μπερδέψει δύο μετοχές ή πει κέρδος μια ζημία, ο αριθμός υπογραμμίζεται και με ένα πάτημα βλέπετε τι λένε πραγματικά τα δεδομένα. Ο έλεγχος μπορεί ακόμη να μη δει ένα λάθος, γι' αυτό κοιτάξτε την πηγή πριν βασιστείτε σε έναν αριθμό."
