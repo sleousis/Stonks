@@ -23,9 +23,9 @@ def test_the_section_names_the_years_and_the_tables():
                     {
                         "year": 2019,
                         "active": 10,
-                        "active_with_value": 10,
+                        "active_covered": 10,
                         "delisted": 4,
-                        "delisted_with_value": 1,
+                        "delisted_covered": 1,
                         "warn": True,
                     }
                 ]

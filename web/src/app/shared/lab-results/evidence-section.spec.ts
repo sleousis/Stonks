@@ -28,9 +28,9 @@ const EVIDENCE: EvidenceView = {
 const SHORT: YearCoverageView = {
   year: 2023,
   active: 10,
-  active_with_value: 10,
+  active_covered: 10,
   delisted: 4,
-  delisted_with_value: 1,
+  delisted_covered: 1,
   gap_points: 75,
   warn: true,
 };
@@ -95,7 +95,7 @@ describe('EvidenceSection', () => {
   });
 
   it('counts per statement table when the result reads several', () => {
-    const none = { ...SHORT, delisted: 0, delisted_with_value: 0, gap_points: null, warn: false };
+    const none = { ...SHORT, delisted: 0, delisted_covered: 0, gap_points: null, warn: false };
     const el = render(
       { ...EVIDENCE, by_table: { income_statement: [SHORT], balance_sheet: [none] } },
       null,
@@ -124,7 +124,7 @@ describe('EvidenceSection', () => {
   });
 
   it('names the statement table whose delisted values are short', () => {
-    const clean = { ...SHORT, year: 2024, delisted_with_value: 4, gap_points: 0, warn: false };
+    const clean = { ...SHORT, year: 2024, delisted_covered: 4, gap_points: 0, warn: false };
     const byTable = { income_statement: [clean], balance_sheet: [SHORT, clean] };
     expect(shortTables(byTable)).toEqual([{ table: 'balance_sheet', years: [2023] }]);
     const el = render({ ...EVIDENCE, by_table: byTable, coverage: [SHORT] }, null);

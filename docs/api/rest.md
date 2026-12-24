@@ -13899,9 +13899,9 @@ Members with a value in one year, active and since-delisted apart.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `active` | integer | yes |  |
-| `active_with_value` | integer | yes |  |
+| `active_covered` | integer | yes |  |
 | `delisted` | integer | yes |  |
-| `delisted_with_value` | integer | yes |  |
+| `delisted_covered` | integer | yes |  |
 | `gap_points` | number \| null | no |  |
 | `warn` | boolean | no |  |
 | `year` | integer | yes |  |

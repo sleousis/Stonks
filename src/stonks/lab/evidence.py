@@ -130,17 +130,17 @@ class YearCoverage:
 
     year: int
     active: int
-    active_with_value: int
+    active_covered: int
     delisted: int
-    delisted_with_value: int
+    delisted_covered: int
 
     @property
     def active_share(self) -> float | None:
-        return self.active_with_value / self.active if self.active else None
+        return self.active_covered / self.active if self.active else None
 
     @property
     def delisted_share(self) -> float | None:
-        return self.delisted_with_value / self.delisted if self.delisted else None
+        return self.delisted_covered / self.delisted if self.delisted else None
 
     @property
     def gap_points(self) -> float | None:

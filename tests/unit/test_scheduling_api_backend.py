@@ -329,6 +329,8 @@ def test_ingest_borrow_posts_a_borrow_run_when_a_gateway_is_set():
         ("ingest_prices", "/api/ingest/runs"),
         ("ingest_metadata", "/api/ingest/runs"),
         ("ingest_borrow", "/api/ingest/runs"),
+        ("ingest_fx", "/api/ingest/runs"),
+        ("estimates_refresh", "/api/ingest/runs"),
         ("backup", "/api/backups"),
         ("retention", "/api/ops/retention"),
         ("backfill_topup", "/api/ingest/backfill/topup"),

@@ -89,6 +89,7 @@ def test_every_mutating_route_requires_token(app, client, monkeypatch):
         "/api/auth/signup/resend",
         "/api/auth/password/forgot",
         "/api/auth/password/reset",
+        "/api/auth/invite/accept",
         "/api/auth/mfa/recovery/confirm",
         "/api/auth/password/reset/lost-factor",
         "/api/auth/alert-email/confirm",

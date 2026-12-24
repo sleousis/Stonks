@@ -34995,17 +34995,17 @@ export type YearCoverageView = {
      */
     active: number;
     /**
-     * Active With Value
+     * Active Covered
      */
-    active_with_value: number;
+    active_covered: number;
     /**
      * Delisted
      */
     delisted: number;
     /**
-     * Delisted With Value
+     * Delisted Covered
      */
-    delisted_with_value: number;
+    delisted_covered: number;
     /**
      * Gap Points
      */

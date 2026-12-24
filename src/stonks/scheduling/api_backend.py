@@ -335,7 +335,7 @@ def api_ingest_fx(ctx: RunContext) -> JobOutcome:
     job_id, status, error, result = _run_job(
         _executor(ctx),
         "/api/ingest/runs",
-        fx_body(ctx),
+        _with_reason(ctx, fx_body(ctx)),
         "/api/ingest/jobs/{job_id}/result",
     )
     return ingest_job_outcome(status, error, result, job_id)

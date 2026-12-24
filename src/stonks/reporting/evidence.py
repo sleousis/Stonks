@@ -64,8 +64,8 @@ def render_evidence_section(evidence: dict[str, Any] | None) -> str:
                 [
                     e(_TABLE_WORDS.get(name, name)),
                     e(str(c["year"])),
-                    e(_share(c["active_with_value"], c["active"])),
-                    e(_share(c["delisted_with_value"], c["delisted"])),
+                    e(_share(c["active_covered"], c["active"])),
+                    e(_share(c["delisted_covered"], c["delisted"])),
                     e("fewer delisted names" if c.get("warn") else ""),
                 ]
             )

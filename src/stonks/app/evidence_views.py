@@ -27,9 +27,9 @@ class YearCoverageView(BaseModel):
 
     year: int
     active: int
-    active_with_value: int
+    active_covered: int
     delisted: int
-    delisted_with_value: int
+    delisted_covered: int
     #: How many points fewer delisted names have a value.
     gap_points: float | None = None
     #: The gap is over 10 points (REQ-LEAD-HIST-3).

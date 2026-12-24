@@ -196,10 +196,10 @@ const KEPT_LABELS: Record<string, string> = { ...GRADE_LABELS, seen_live: msg('k
                         @for (g of coverageGroups(); track g.label) {
                           @let c = g.rows.get(y);
                           <td class="end num-text">
-                            {{ part(c?.active_with_value, c?.active) }}
+                            {{ part(c?.active_covered, c?.active) }}
                           </td>
                           <td class="end num-text" [class.short]="c?.warn">
-                            {{ part(c?.delisted_with_value, c?.delisted) }}
+                            {{ part(c?.delisted_covered, c?.delisted) }}
                           </td>
                         }
                       </tr>

@@ -48,8 +48,8 @@ def epoch_ms(iso: str | None) -> int | None:
     return int(datetime.fromisoformat(iso).timestamp() * 1000)
 
 
-#: The conversation list's order: pinned first, then most recent.
-_LIST_ORDER = "ORDER BY pinned_at IS NULL, pinned_at DESC, updated_at DESC, id DESC"
+#: The conversation list's order: pinned first, then most recent. ``id`` follows it.
+_LIST_ORDER = "pinned_at IS NULL, pinned_at DESC, updated_at DESC"
 
 
 def fold_title(text: str) -> str:
@@ -493,7 +493,9 @@ class ChatStore:
             # is matched here, as the console's own filter does.
             with self._open() as state:
                 rows = state.sql(
-                    f"SELECT * FROM assistant_conversations WHERE {clause} {_LIST_ORDER}", args
+                    f"SELECT * FROM assistant_conversations WHERE {clause}"
+                    f" ORDER BY {_LIST_ORDER}, id DESC",
+                    args,
                 )
             found = [r for r in rows if needle in fold_title(r["title"])]
             return [_conv(r) for r in found[offset : offset + limit]], len(found)
@@ -504,8 +506,8 @@ class ChatStore:
                 ]
             )
             rows = state.sql(
-                f"SELECT * FROM assistant_conversations WHERE {clause} {_LIST_ORDER}"
-                " LIMIT ? OFFSET ?",
+                f"SELECT * FROM assistant_conversations WHERE {clause}"
+                f" ORDER BY {_LIST_ORDER}, id DESC LIMIT ? OFFSET ?",
                 [*args, limit, offset],
             )
         return [_conv(r) for r in rows], total

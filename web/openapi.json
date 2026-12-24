@@ -63375,16 +63375,16 @@
             "title": "Active",
             "type": "integer"
           },
-          "active_with_value": {
-            "title": "Active With Value",
+          "active_covered": {
+            "title": "Active Covered",
             "type": "integer"
           },
           "delisted": {
             "title": "Delisted",
             "type": "integer"
           },
-          "delisted_with_value": {
-            "title": "Delisted With Value",
+          "delisted_covered": {
+            "title": "Delisted Covered",
             "type": "integer"
           },
           "gap_points": {
@@ -63411,9 +63411,9 @@
         "required": [
           "year",
           "active",
-          "active_with_value",
+          "active_covered",
           "delisted",
-          "delisted_with_value"
+          "delisted_covered"
         ],
         "title": "YearCoverageView",
         "type": "object"
