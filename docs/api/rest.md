@@ -484,6 +484,7 @@ Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant
 | GET | `/api/insights/look-through` | Get Look Through | `data.read` |  | [LookThroughView](#lookthroughview) |
 | GET | `/api/insights/period-report` | Get Period Report | `data.read` |  | [PeriodReportView](#periodreportview) |
 | GET | `/api/insights/strategy-returns` | Get Strategy Returns | `data.read` |  | [StrategyReturnsView](#strategyreturnsview) |
+| POST | `/api/insights/together` | Get Together | `data.read` | [TogetherRequest](#togetherrequest) | [TogetherView](#togetherview) |
 | GET | `/api/insights/totals` | Get Totals | `portfolio.totals` |  | [InsightsTotalsView](#insightstotalsview) |
 
 ## jobs endpoints
@@ -1978,6 +1979,41 @@ A short notice for every signed-in user, until ``until``.
 | `timestamp` | date-time | yes |  |
 | `volume` | number \| null | yes |  |
 
+### BasketLine
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `amount` | number | yes | Money to put in, in the portfolio's currency. |
+| `ticker` | string | yes | Instrument id, for example AAPL.US |
+
+### BasketRow
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `amount` | number \| null | yes | Money the basket adds to it, null for the rest. |
+| `closest` | string \| null | no | For a basket name: the holding you have that moves most like it. |
+| `closest_alike` | number \| null | no |  |
+| `held` | boolean | yes | The portfolio already holds it. |
+| `money_after` | number \| null | yes |  |
+| `money_before` | number \| null | yes |  |
+| `risk_after` | number | yes |  |
+| `risk_before` | number \| null | yes |  |
+| `ticker` | string | yes |  |
+
+### BasketView
+
+The portfolio with and without the basket, over the same days.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `after` | [WholeRisk](#wholerisk) \| null | yes | Null when a basket name has no figures: see unmeasured. |
+| `before` | [WholeRisk](#wholerisk) | yes |  |
+| `cash_after` | number | yes |  |
+| `cost` | number | yes |  |
+| `new_money` | number | yes | The part of the cost the portfolio's cash cannot pay. |
+| `rows` | list[[BasketRow](#basketrow)] | yes |  |
+| `unmeasured` | list[string] | yes | Basket names with no figures (see left_out). |
+
 ### BehaviourBucketView
 
 | Field | Type | Required | Description |
@@ -2726,6 +2762,21 @@ Which CSV column holds which field. Only ``date`` is required, plus either a ``t
 | `pr` | integer \| null | no |  |
 | `sha` | string | yes |  |
 | `title` | string \| null | no |  |
+
+### CompanyRisk
+
+One company through every way it is held, or what is left of a fund.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `count` | integer | no | Companies in the line (more than 1 for others). |
+| `direct_share` | number \| null | yes | Part of money_share held directly. |
+| `funds` | list[string] | no | Funds it is held through. |
+| `kind` | "company" \| "rest_of_fund" \| "others" | yes |  |
+| `money_share` | number \| null | yes |  |
+| `name` | string \| null | no |  |
+| `risk_share` | number | yes |  |
+| `ticker` | string | yes | The company, or the fund for the rest of it. |
 
 ### ComparePoint
 
@@ -4717,6 +4768,18 @@ One entry per portfolio of yours where following the strategy needs a word. Empt
 | `stale` | boolean | no | True for a list older than 120 days: the fund may hold other names now (REQ-BOOKS-LT-7). |
 | `value` | number | yes | Market value of the fund in the book. |
 
+### FundListView
+
+A held fund that was split into what it holds.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes | The day its list describes. |
+| `fund` | string | yes |  |
+| `listed` | number | yes | Share of the fund its list explains. |
+| `measured` | number | yes | Share of the fund in companies with prices here. |
+| `stale` | boolean | yes | The list is more than 120 days old. |
+
 ### FxConversionSettings
 
 How a conversion before a buy is sized and costed.
@@ -5092,6 +5155,19 @@ One of the reader's portfolios, PAPER or LIVE.
 | `side` | "long" \| "short" | yes |  |
 | `symbol` | string | yes |  |
 | `ticker` | string \| null | yes |  |
+
+### HoldingRisk
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `closest` | string \| null | no | The holding it moves most like. |
+| `closest_alike` | number \| null | no |  |
+| `money_share` | number \| null | yes | value / everything, cash included. A short holding is negative. |
+| `name` | string \| null | no |  |
+| `risk_share` | number \| null | yes | Its part of the day-to-day risk. The parts sum to 1. Negative: it takes risk away. Null when it could not be measured (see left_out). |
+| `ticker` | string | yes |  |
+| `value` | number \| null | yes | Money in it, in the view's currency. |
+| `yearly_swing` | number \| null | yes | Its own yearly volatility (0.2 = a typical year stays within 20% of its average), null when not measured. |
 
 ### HorizonICView
 
@@ -6092,6 +6168,13 @@ One recorded lab run: what was tested, why, and how it came out.
 | `max_pct_adv` | number \| null | no |  |
 | `min_median_dollar_volume` | number \| null | no |  |
 
+### ListedName
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `amount` | number \| null | no | Money in it, in the answer's currency. Leave it out of every name to count the same money in each. |
+| `ticker` | string | yes | Instrument id, for example AAPL.US |
+
 ### ListingView
 
 An instrument that was listed on the day asked about.
@@ -6952,6 +7035,17 @@ The admin's model block (CHAT-MODEL-33).
 | `start_day` | date \| null | no | The first date the return covers; null without a return. |
 | `value` | number \| null | yes |  |
 
+### MoveGroup
+
+Holdings that move closely together, so they act like one.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `alike` | number | yes | Average likeness of its pairs. |
+| `money_share` | number \| null | yes |  |
+| `risk_share` | number | yes |  |
+| `tickers` | list[string] | yes |  |
+
 ### NetExposureSettings
 
 | Field | Type | Required | Description |
@@ -6990,6 +7084,21 @@ The block to add. Without an ``id`` the server picks one.
 | `items` | list[[NewsItem](#newsitem)] | yes |  |
 | `sentiment` | list[[SentimentDay](#sentimentday)] | yes |  |
 | `tickers` | list[string] | yes |  |
+
+### NoFigureView
+
+A name with no figures, and why.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string \| null | no | The currency with no rate. |
+| `days` | integer | no | Daily returns it has in the period. |
+| `first_day` | date \| null | no |  |
+| `last_day` | date \| null | no |  |
+| `money_share` | number \| null | no | Its part of the money, if known. |
+| `needed` | integer | no | Fewest daily returns that count. |
+| `reason` | "no_prices" \| "short_history" \| "starts_late" \| "stopped" \| "few_shared_days" \| "no_ticker" \| "no_rate" \| "no_value" | yes | no_prices: none stored. short_history: under needed days. starts_late: its first price is past the middle of the period. stopped: its last price is over ten days behind the others. few_shared_days: it trades on other days. no_rate: no exchange rate to the currency. no_ticker: Stonks knows no ticker for it. no_value: no price to value it with. |
+| `ticker` | string | yes | The ticker, or the broker's symbol. |
 
 ### NoTradesView
 
@@ -8162,6 +8271,19 @@ A step Stonks cannot see, ticked by the portfolio's owner (REQ-LEAD-START-2).
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
+
+### PairLikeness
+
+How alike two holdings moved, day by day.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `a` | string | yes |  |
+| `alike` | number | yes | Correlation of the daily returns: 1 moves as one, 0 unrelated, -1 opposite. |
+| `b` | string | yes |  |
+| `high` | number | yes | High end of its 95% range. |
+| `low` | number | yes | Low end of its 95% range for this many days. |
+| `same_companies` | number \| null | no | With a fund in the pair: the share of the two that is the same companies, by the funds' stored lists. Null when no list is stored. |
 
 ### PaperFigures
 
@@ -12627,6 +12749,58 @@ One order ticket: the order a live book decided, why, and what became of it.
 |-------|------|----------|-------------|
 | `timezone` | string | yes |  |
 
+### TogetherRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date \| null | no | Last day of prices, and the fund lists known on it. Default today. The holdings are always the latest ones. |
+| `basket` | list[[BasketLine](#basketline)] | no | With a portfolio: names you think of buying. Nothing is ordered. |
+| `currency` | string \| null | no | Currency of a list or a watchlist. Default: the one its names share, else your own portfolio's. A portfolio always uses its own. |
+| `names` | list[[ListedName](#listedname)] | no |  |
+| `pairs` | boolean | no | Every pair of the largest names, for a grid. False sends only the most and the least alike. |
+| `period` | "3m" \| "6m" \| "1y" \| "3y" \| "5y" | no | How far back, ending on as_of. |
+| `portfolio_id` | string \| null | no | Default: your own book. |
+| `source` | "portfolio" \| "watchlist" \| "list" | no | portfolio (one of yours), watchlist (one of yours) or list (names below). |
+| `start` | date \| null | no | First day, instead of a period. |
+| `watchlist_id` | string \| null | no |  |
+
+### TogetherView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes | Last day that may be read. |
+| `basket` | [BasketView](#basketview) \| null | no |  |
+| `cash` | number \| null | yes |  |
+| `closest` | list[[PairLikeness](#pairlikeness)] | yes |  |
+| `companies` | list[[CompanyRisk](#companyrisk)] | yes | The same risk with funds split into companies. Empty without a fund list. |
+| `converted` | list[string] | yes | Currencies converted with the rate of each day. |
+| `currency` | string | yes |  |
+| `data_as_of` | date \| null | yes | The last price day behind the figures (REQ-API-CORE-18). |
+| `different_hours` | boolean | yes | Some of these markets close hours apart, so by the day they look less alike than they are. |
+| `equal_money` | boolean | yes | The same money is counted in each name. |
+| `farthest` | list[[PairLikeness](#pairlikeness)] | yes | The least alike pairs, the lowest first. |
+| `first_day` | date \| null | yes | First close behind the figures. |
+| `funds` | list[[FundListView](#fundlistview)] | yes |  |
+| `funds_without_list` | list[string] | yes |  |
+| `groups` | list[[MoveGroup](#movegroup)] | yes |  |
+| `holdings` | list[[HoldingRisk](#holdingrisk)] | yes | The largest risk share first. |
+| `last_day` | date \| null | yes | Last close behind the figures. |
+| `left_out` | list[[NoFigureView](#nofigureview)] | yes |  |
+| `limited_by` | list[string] | yes | Names whose first price makes the days start late. |
+| `names_left` | integer | yes | Names past the limit that were not read. |
+| `needed_days` | integer | no |  |
+| `order` | list[string] | yes | Names of the grid, those that move alike side by side. |
+| `pairs` | list[[PairLikeness](#pairlikeness)] | yes | Every pair of the names in order. |
+| `portfolio_id` | string \| null | no |  |
+| `shared_days` | integer | yes | Daily returns every name has. |
+| `source` | "portfolio" \| "watchlist" \| "list" | yes |  |
+| `stale_day` | date \| null | yes | last_day when it is older than one trading day, null when it is fresh. |
+| `start` | date | yes | First day asked for. |
+| `title` | string \| null | no | The watchlist's name. |
+| `total_value` | number \| null | yes | Everything, cash included. Null for a list. |
+| `watchlist_id` | string \| null | no |  |
+| `whole` | [WholeRisk](#wholerisk) | yes |  |
+
 ### TokenCreateRequest
 
 | Field | Type | Required | Description |
@@ -13484,6 +13658,19 @@ What happened since you last saw this chat (CHAT-FAIL-25), oldest first.
 | `items` | list[[AwayItemView](#awayitemview)] | no |  |
 | `seenAt` | date-time | yes | When you last saw the chat. |
 | `sinceSeq` | integer | yes | The last event you saw. |
+
+### WholeRisk
+
+Everything held, seen as one.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `holdings` | integer | yes | Holdings behind the figures. |
+| `independent_bets` | number \| null | yes | How many equal, unrelated holdings would spread risk as well (the square of the diversification ratio). Null when too little could be measured. |
+| `largest` | string \| null | yes | The holding with the largest risk share. |
+| `largest_risk_share` | number \| null | yes |  |
+| `measured_share` | number | yes | Part of the invested money that has figures (1 = all). |
+| `yearly_swing` | number \| null | yes | Yearly volatility of today's holdings over these days, cash included. |
 
 ### WorkerConfig
 

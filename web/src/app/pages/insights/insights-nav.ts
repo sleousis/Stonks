@@ -8,6 +8,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 export const INSIGHTS_SECTIONS = [
   { path: '/insights', label: msg('Overview'), exact: true },
   { path: '/insights/risk', label: msg('Risk'), exact: false },
+  { path: '/insights/together', label: msg('What moves together'), exact: false },
   { path: '/insights/cash-flows', label: msg('Cash flows'), exact: false },
   { path: '/insights/report', label: msg('Period report'), exact: false },
   { path: '/insights/tax', label: msg('Tax'), exact: false },

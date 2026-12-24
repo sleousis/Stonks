@@ -1,0 +1,262 @@
+<app-page-header [title]="'What moves together' | t" [description]="standfirst()" [phoneLines]="3">
+  @if (kind() === 'portfolio') {
+    <app-book-stamp stamp />
+    @if (view()) {
+      <a actions class="btn" [routerLink]="[]" fragment="basket" queryParamsHandling="preserve">{{
+        'Try a basket' | t
+      }}</a>
+    }
+  }
+</app-page-header>
+
+<app-insights-nav />
+
+<div class="controls">
+  <app-segmented
+    [label]="'What to read' | t"
+    [options]="kinds"
+    [value]="kind()"
+    (valueChange)="setKind($event)"
+  />
+  @if (kind() === 'watchlist' && lists.hasValue() && lists.value().length) {
+    <select
+      class="input lists"
+      [attr.aria-label]="'Watchlist' | t"
+      (change)="setList($any($event.target).value)"
+    >
+      @for (w of lists.value(); track w.id) {
+        <option [value]="w.id" [selected]="w.id === listId()" [disabled]="!w.tickers.length">
+          {{ w.name }} ({{ w.tickers.length }})
+        </option>
+      }
+    </select>
+  }
+  <div class="when">
+    <app-segmented
+      emphasis="strong"
+      [label]="'How far back' | t"
+      [options]="periods"
+      [value]="shownPeriod()"
+      (valueChange)="setPeriod($event)"
+    />
+    <button
+      type="button"
+      class="btn btn-ghost"
+      aria-controls="own-dates"
+      [attr.aria-expanded]="datesOpen()"
+      (click)="toggleDates()"
+    >
+      {{ 'Own dates' | t }}
+    </button>
+  </div>
+  <div class="dates" id="own-dates" [hidden]="!datesOpen()">
+    <div class="field">
+      <label for="tog-from">{{ 'First day' | t }}</label>
+      <input
+        id="tog-from"
+        class="input num"
+        type="date"
+        [max]="today"
+        [value]="dates().from ?? ''"
+        [attr.aria-invalid]="dateProblem() ? true : null"
+        [attr.aria-describedby]="dateProblem() ? 'tog-dates-error' : null"
+        (change)="setDate('from', $any($event.target).value)"
+      />
+    </div>
+    <div class="field">
+      <label for="tog-to">{{ 'Last day' | t }}</label>
+      <input
+        id="tog-to"
+        class="input num"
+        type="date"
+        [max]="today"
+        [value]="dates().to ?? ''"
+        (change)="setDate('to', $any($event.target).value)"
+      />
+    </div>
+    @if (dateProblem(); as p) {
+      <p id="tog-dates-error" class="form-error" role="alert">{{ p | t }}</p>
+    }
+  </div>
+</div>
+
+@if (kind() === 'list') {
+  <form class="typed form-grid" (submit)="compareNames($event)" novalidate>
+    <app-amount-lines
+      idPrefix="tog-names"
+      [label]="'Names to compare' | t"
+      [hint]="'Amounts are optional. Without them the same money counts in each.' | t"
+      [max]="200"
+      [names]="typed()"
+      (namesChange)="typed.set($event)"
+    />
+    @if (typedProblem(); as p) {
+      <p class="form-error" role="alert">{{ p }}</p>
+    }
+    <div>
+      <button type="submit" class="btn btn-primary">{{ 'Compare' | t }}</button>
+    </div>
+  </form>
+}
+
+@if (kind() === 'portfolio' && book() === 'none') {
+  <app-no-book
+    importCsv
+    [message]="
+      'What your holdings do together shows here once you have a portfolio. You can compare a watchlist or any names now.'
+        | t
+    "
+  />
+} @else if (kind() === 'watchlist' && lists.error()) {
+  <app-error-state
+    [title]="'Could not load your lists' | t"
+    [error]="lists.error()"
+    (retry)="lists.reload()"
+  />
+} @else if (kind() === 'watchlist' && lists.hasValue() && !listId()) {
+  <app-empty-state
+    [title]="'No watchlist with names yet' | t"
+    [message]="'Save a list of tickers, then compare how they move here.' | t"
+  >
+    <a class="btn" routerLink="/watchlists">{{ 'Go to Watchlists' | t }}</a>
+  </app-empty-state>
+} @else if (data.error(); as err) {
+  <app-error-state [title]="'Could not compare these' | t" [error]="err" (retry)="data.reload()" />
+} @else if (view(); as v) {
+  <div class="body" [class.busy]="data.isLoading()" [attr.aria-busy]="data.isLoading()">
+    @if (v.stale_day) {
+      <app-stale-note class="stale" [day]="v.stale_day" [text]="staleText | t" />
+    }
+    @if (v.holdings.length) {
+      <div class="summary-strip">
+        <app-stat-tile
+          featured
+          help="independent_bets"
+          [label]="'Independent bets' | t"
+          [value]="bets()"
+          [detail]="betsOf()"
+        />
+        <app-stat-tile
+          [label]="'Carries the most risk' | t"
+          [value]="v.whole.largest ?? null"
+          [detail]="largestOf()"
+          [help]="false"
+        />
+        <app-stat-tile
+          help="volatility"
+          [label]="'Swing in a year' | t"
+          [value]="v.whole.yearly_swing == null ? null : pct(v.whole.yearly_swing)"
+          [detail]="v.cash == null ? null : ('cash included' | t)"
+        />
+        <app-stat-tile
+          [label]="'Days compared' | t"
+          [value]="'' + v.shared_days"
+          [detail]="daysOf()"
+          [help]="false"
+        />
+      </div>
+    }
+
+    <div class="section-stack">
+      <div class="cols-facts">
+        <section *appSection class="page-section section-flush" aria-labelledby="ledger-title">
+          <header class="section-head">
+            <h2 id="ledger-title">
+              {{ 'Money against risk' | t }}
+              @if (v.holdings.length) {
+                <span class="count num">{{ v.holdings.length }}</span>
+              }
+            </h2>
+          </header>
+          <div class="section-body">
+            @if (!v.holdings.length && !v.left_out.length) {
+              <app-empty-state
+                compact
+                [title]="'Nothing held yet' | t"
+                [message]="
+                  'This portfolio holds only cash. Try a basket below, or compare a watchlist.' | t
+                "
+              />
+            } @else {
+              @if (!v.holdings.length) {
+                <app-empty-state
+                  compact
+                  [title]="'Too little history for a figure' | t"
+                  [message]="
+                    'None of these names has enough days in this period. A longer period may help.'
+                      | t
+                  "
+                />
+              }
+              <app-risk-ledger [view]="v" />
+            }
+          </div>
+        </section>
+
+        <section *appSection class="page-section" aria-labelledby="facts-title">
+          <header class="section-head">
+            <h2 id="facts-title">{{ 'Behind these figures' | t }}</h2>
+          </header>
+          <div class="section-body">
+            @if (facts().length) {
+              <ul class="facts">
+                @for (f of facts(); track f) {
+                  <li>{{ f }}</li>
+                }
+              </ul>
+            }
+            <p class="not-advice">
+              {{
+                "This is what today's holdings did together on past days. It is not a forecast and not advice."
+                  | t
+              }}
+            </p>
+          </div>
+        </section>
+      </div>
+
+      @if (v.pairs.length) {
+        <section *appSection class="page-section" aria-labelledby="alike-title">
+          <header class="section-head">
+            <h2 id="alike-title">{{ 'How alike they move' | t }}</h2>
+          </header>
+          <div class="section-body alike">
+            @if (v.order.length > 2) {
+              <app-alike-grid class="grid" [view]="v" />
+            }
+            <app-pair-list class="pairs" [view]="v" />
+          </div>
+        </section>
+      }
+
+      @if (v.companies.length) {
+        <section *appSection class="page-section section-flush" aria-labelledby="inside-title">
+          <header class="section-head">
+            <h2 id="inside-title">{{ 'Inside your funds' | t }}</h2>
+          </header>
+          <div class="section-body">
+            <app-company-risk [view]="v" />
+          </div>
+        </section>
+      }
+
+      @if (kind() === 'portfolio') {
+        <section *appSection class="page-section" id="basket" aria-labelledby="basket-title">
+          <header class="section-head">
+            <h2 id="basket-title">{{ 'Try a basket before you buy' | t }}</h2>
+          </header>
+          <div class="section-body">
+            <app-basket-try [portfolio]="portfolioId()" [span]="span()" [currency]="v.currency" />
+          </div>
+        </section>
+      }
+    </div>
+  </div>
+} @else if (kind() === 'list' && !names()) {
+  <app-empty-state
+    [title]="'Nothing to compare yet' | t"
+    [message]="'Add two names or more above and compare them. Nothing is saved.' | t"
+  />
+} @else if (!dateProblem()) {
+  <app-loading-state [label]="'Comparing the days' | t" [rows]="8" />
+}

@@ -82,6 +82,7 @@ safety model: [docs/mcp.md](https://github.com/sleousis/Stonks/blob/main/docs/mc
 | [`get_market_breadth`](#get_market_breadth) | read | no |
 | [`get_model_calibration`](#get_model_calibration) | read | no |
 | [`get_model_version_history`](#get_model_version_history) | read | no |
+| [`get_moves_together`](#get_moves_together) | read | no |
 | [`get_my_quotas`](#get_my_quotas) | read | no |
 | [`get_my_risk_limits`](#get_my_risk_limits) | read | no |
 | [`get_news`](#get_news) | read | no |
@@ -856,6 +857,28 @@ Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
 | Input | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `strategy_id` | string | yes |  |  |
+
+### `get_moves_together`
+
+What moves together and what carries the risk in one of your
+portfolios, a watchlist or a list of tickers. ``closest`` and
+``farthest`` pairs with their 95% range, ``groups`` that act like
+one, each holding's ``risk_share`` next to its ``money_share``,
+``whole.independent_bets`` and, with ``basket``, the same before and
+after. Quote ``first_day``, ``last_day`` and ``shared_days`` with a
+figure. A name in ``left_out`` has no figure: give its reason, never
+a guess. It says what the past days did, not what to buy or sell.
+
+Safety: read-only, non-destructive, idempotent, closed world. Needs confirm: no.
+
+| Input | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `portfolio_id` | string \| null | no | `null` | one of your portfolios (not found otherwise); default: your own book |
+| `watchlist_id` | string \| null | no | `null` | one of your watchlists, instead |
+| `tickers` | list[string] \| null | no | `null` | or any names, same money in each |
+| `basket` | list[any] \| null | no | `null` | with a portfolio: names to try before buying |
+| `period` | "3m" \| "6m" \| "1y" \| "3y" \| "5y" | no | `"1y"` | how far back |
+| `as_of` | date \| null | no | `null` | last day; default today |
 
 ### `get_my_quotas`
 

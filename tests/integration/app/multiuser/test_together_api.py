@@ -13,6 +13,7 @@ import pytest
 
 from stonks.accounts import PortfolioRepository, Role
 from stonks.accounts.scope import Scope
+from stonks.app.together import MAX_NAMES
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 
@@ -279,6 +280,26 @@ def test_a_list_is_told_in_the_currency_its_names_share(ask, market):
     euro = ask(source="list", currency="eur", names=[{"ticker": "CHIPA.US"}])
     assert euro["currency"] == "EUR"
     assert [(o["reason"], o["currency"]) for o in euro["left_out"]] == [("no_rate", "USD")]
+
+
+def test_markets_that_close_hours_apart_are_named(ask, market):
+    london = [{"ticker": "LONDON.LSE"}, {"ticker": "CHIPA.US"}]
+    assert ask(source="list", names=london)["different_hours"] is True
+    alone = [{"ticker": "CHIPB.US"}, {"ticker": "CHIPA.US"}]
+    assert ask(source="list", names=alone)["different_hours"] is False
+
+
+def test_a_long_watchlist_says_how_many_names_it_did_not_read(ask, client, people, market):
+    names = ["CHIPA.US", "CHIPB.US", *(f"MORE{i}.US" for i in range(MAX_NAMES))]
+    made = client.post(
+        "/api/watchlists",
+        json={"name": "Long", "tickers": names},
+        headers=people["alice"]["headers"],
+    )
+    assert made.status_code in (200, 201), made.text
+    body = ask(source="watchlist", watchlist_id=made.json()["id"])
+    assert body["names_left"] == 2
+    assert len(body["holdings"]) + len(body["left_out"]) == MAX_NAMES
 
 
 def test_a_watchlist_is_read_by_its_owner_only(ask, client, people, market):

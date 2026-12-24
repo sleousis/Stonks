@@ -33,6 +33,7 @@ JOURNAL_TABS = ("trades", "calendar", "results", "playbooks", "costs")
 INSIGHTS_PAGES = (
     "/insights",
     "/insights/risk",
+    "/insights/together",
     "/insights/cash-flows",
     "/insights/report",
     "/insights/tax",
