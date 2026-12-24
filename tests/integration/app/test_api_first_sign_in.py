@@ -3,6 +3,7 @@ the invite link (REQ-UX-HELP-8) and ending other access (REQ-ACCT-AUTH-11)."""
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -78,13 +79,18 @@ def test_a_deputy_changes_the_first_password_and_then_stops_trading(app, auth, a
     c = _client(app)
     c.headers.update(_sign_in(c, "dora@example.com")["csrf"])
     stop = {"scope": "global", "reason": "the owner is away"}
-    for r in (c.get("/api/halts"), c.post("/api/halts/kill", json=stop)):
+
+    def press():
+        key = {"Idempotency-Key": uuid.uuid4().hex}
+        return c.post("/api/halts/kill", json=stop, headers=key)
+
+    for r in (c.get("/api/halts"), press()):
         assert r.status_code == 403 and r.json()["code"] == "password_change_required", r.text
 
     body = {"current_password": PASSWORD, "new_password": NEW}
     assert c.post("/api/auth/password", json=body).status_code == 204
     assert c.get("/api/portfolios").status_code == 403
-    assert c.post("/api/halts/kill", json=stop).status_code == 201
+    assert press().status_code == 201
 
 
 def test_invite_a_person_and_sign_in_with_the_link(app, settings, auth, admin):  # noqa: F811

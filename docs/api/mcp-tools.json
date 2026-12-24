@@ -2149,14 +2149,12 @@
           "as_of": {
             "description": "YYYY-MM-DD",
             "format": "date",
-            "title": "As Of",
             "type": "string"
           },
           "factor": {
             "description": "a library factor id (e.g. mom_12_1, ROC20, piotroski_f) or a formula such as '$close / Ref($close, 20) - 1'",
             "maxLength": 2000,
             "minLength": 1,
-            "title": "Factor",
             "type": "string"
           },
           "periods": {
@@ -2164,12 +2162,10 @@
             "description": "newest periods per frequency",
             "maximum": 12,
             "minimum": 1,
-            "title": "Periods",
             "type": "integer"
           },
           "ticker": {
             "description": "instrument id, e.g. AAPL.US or BTC-USD.CC",
-            "title": "Ticker",
             "type": "string"
           }
         },
@@ -2178,7 +2174,6 @@
           "ticker",
           "as_of"
         ],
-        "title": "get_factor_value_sourcesArguments",
         "type": "object"
       },
       "name": "get_factor_value_sources",
