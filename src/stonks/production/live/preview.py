@@ -15,18 +15,19 @@ which refuses every call that places or cancels an order, whatever the
 tick does. The preview needs trade permission but no second factor.
 
 A request passes a ``deadline`` (REQ-API-ERR-12): every broker call, the
-connect included, runs through it. The first call that does not answer in
-time ends the preview with the deadline's error, and every later call to
-that broker fails at once, so a silent broker never holds the request open.
+connect and the close included, runs through it, on its one thread. The first
+call that does not answer in time ends the preview with the deadline's error,
+and every later call to that broker fails at once, so a silent broker never
+holds the request open. Its close then waits in the background, also for a
+session that opened too late to be used.
 """
 
 from __future__ import annotations
 
-import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
-from typing import Any
+from typing import Any, Protocol
 
 from stonks.core.protocols import Broker
 from stonks.core.types import Fill, Order, Portfolio
@@ -47,9 +48,19 @@ from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.production.live.preview")
 
-#: Runs one broker call within the request's deadline, raising when it is
-#: late or the broker cannot be reached (``stonks.app.upstream.call_upstream``).
-Deadline = Callable[[Callable[[], Any]], Any]
+
+class Deadline(Protocol):
+    """The request's deadline for broker calls (``stonks.app.upstream.UpstreamSession``).
+    Every call runs on the same thread: a broker may hold a SQLite
+    connection, which works only on the thread that made it."""
+
+    def __call__[T](self, fn: Callable[[], T], /) -> T:
+        """``fn()``, or an error when it is late or the broker cannot be reached."""
+        ...
+
+    def later(self, fn: Callable[[], object], /) -> None:
+        """``fn()`` on that thread after the calls so far. Nothing waits for it."""
+        ...
 
 
 class PreviewError(ValueError):
@@ -90,27 +101,29 @@ class BrokerGuard:
                 self.silent = exc
             raise
 
-    def last(self, fn: Callable[[], object]) -> None:
-        """A closing call: within the deadline too, but a late one is not
-        remembered, since nothing waits on its answer."""
+    def finish(self, fn: Callable[[], object]) -> None:
+        """The clean-up after the last call: within the deadline too, so the
+        session is free again for the next one. Behind a silent call the
+        request does not wait for it, and a late clean-up still ends."""
         if self._deadline is None:
             fn()
+        elif self.silent is not None:
+            self._deadline.later(fn)
         else:
-            self._deadline(fn)
+            try:
+                self._deadline(fn)
+            except Exception as exc:
+                _log.warning("live.preview_close_late", error=str(exc))
 
 
 class PreviewBroker:
     """A read-only view of a broker: reads, quotes and what-if pass through,
-    and every call that would send or cancel an order raises."""
+    and every call that would send or cancel an order raises. ``run_preview``
+    closes the broker behind it."""
 
     def __init__(self, inner: Broker, *, guard: BrokerGuard | None = None) -> None:
         self.inner = inner
         self._call = guard if guard is not None else BrokerGuard(None)
-
-    @property
-    def silent(self) -> BaseException | None:
-        """The deadline's error once a call went unanswered."""
-        return self._call.silent
 
     # reads
     def fetch_portfolio(self) -> Portfolio:
@@ -152,16 +165,6 @@ class PreviewBroker:
 
     def cancel_all(self) -> int:
         raise TransmitRefusedError("a preview never cancels orders")
-
-    def close(self) -> None:
-        close = getattr(self.inner, "close", None)
-        if not callable(close):
-            return
-        if self.silent is not None:
-            # a silent broker may not answer the close either: never wait on it
-            threading.Thread(target=close, name="preview-close", daemon=True).start()
-            return
-        self._call.last(close)
 
 
 @dataclass(frozen=True)
@@ -248,16 +251,29 @@ def run_preview(
     from stonks.production.tick import BookDecision, run_tick
 
     books = [live_book(plan, portfolio_id)]
-    opened: list[PreviewBroker] = []
+    opened: list[Broker] = []
     guard = BrokerGuard(deadline)
 
     def wrap(open_broker: Callable[[Any], Broker]) -> Callable[[Any], Broker]:
         def opener(arg: Any) -> Broker:
-            wrapped = PreviewBroker(guard(lambda: open_broker(arg)), guard=guard)
-            opened.append(wrapped)
-            return wrapped
+            def connect() -> Broker:
+                broker = open_broker(arg)
+                opened.append(broker)  # also when it is too late to be used
+                return broker
+
+            return PreviewBroker(guard(connect), guard=guard)
 
         return opener
+
+    def close_all() -> None:
+        for broker in opened:
+            close = getattr(broker, "close", None)
+            if not callable(close):
+                continue
+            try:
+                close()
+            except Exception as exc:  # best effort
+                _log.warning("live.preview_close_failed", error=str(exc))
 
     traders = plan.traders
     preview_plan = replace(
@@ -297,11 +313,7 @@ def run_preview(
             order_sink=sink,
         )
     finally:
-        for broker in opened:
-            try:
-                broker.close()
-            except Exception as exc:  # best effort
-                _log.warning("live.preview_close_failed", error=str(exc))
+        guard.finish(close_all)
     if guard.silent is not None:
         _log.warning("live.preview_broker_silent", portfolio_id=portfolio_id)
         raise guard.silent

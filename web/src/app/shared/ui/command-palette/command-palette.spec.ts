@@ -198,6 +198,10 @@ describe('CommandPalette', () => {
       updated_at: '2026-12-15T00:00:00Z',
     });
     await tick();
+    const toasts = TestBed.inject(ToastService);
+    expect(toasts.toasts().map((x) => [x.tone, x.message])).toEqual([
+      ['success', 'MOMO.US added to Watchlist'],
+    ]);
   });
 
   it('asks the API for tickers once typing pauses', async () => {

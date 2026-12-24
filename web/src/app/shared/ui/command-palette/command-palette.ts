@@ -21,10 +21,11 @@ import { ShortcutsService } from '../../../core/commands/shortcuts.service';
 import { formatAgo } from '../../../core/format/format';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { ToastService } from '../../../core/notify/toast.service';
 import { jobLabel } from '../../../core/schedule/job-labels';
 import { WatchlistContextService } from '../../../core/watchlists/watchlist-context.service';
 import { strategyKindName } from '../../../pages/strategies/strategy-format';
-import { STATUS_WORDS } from '../../governance-labels';
+import { statusWord } from '../../governance-labels';
 
 export interface PaletteItem {
   id: string;
@@ -96,6 +97,7 @@ export class CommandPalette {
   private readonly doc = inject(DOCUMENT);
   private readonly session = inject(SessionService);
   private readonly lists = inject(WatchlistContextService);
+  private readonly toasts = inject(ToastService);
 
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly input = viewChild.required<ElementRef<HTMLInputElement>>('input');
@@ -303,7 +305,7 @@ export class CommandPalette {
       .value()
       .items.map((s) => ({
         s,
-        score: commandScore(q, s.id, [kindName(s.class_path), t(STATUS_WORDS[s.status])]),
+        score: commandScore(q, s.id, [kindName(s.class_path), statusWord(s.status)]),
       }))
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score)
@@ -311,7 +313,7 @@ export class CommandPalette {
         id: `strategy.${s.id}`,
         group: 'Strategies',
         label: s.id,
-        detail: `${t(STATUS_WORDS[s.status])} · ${kindName(s.class_path)}`,
+        detail: `${statusWord(s.status)} · ${kindName(s.class_path)}`,
         run: () => void this.router.navigate(['/strategies', s.id]),
       }));
   }
@@ -336,10 +338,20 @@ export class CommandPalette {
         group: 'Tickers',
         label: t('Watch {ticker}', { ticker: i.id }),
         detail: t('Add to {list}', { list }),
-        run: () => void this.lists.toggleWatch(i.id).catch(() => undefined),
+        run: () => this.watchTicker(i.id),
       };
       return [open, add];
     });
+  }
+
+  /** The palette is closed by now, so a toast says what became of the tap. */
+  private async watchTicker(ticker: string): Promise<void> {
+    try {
+      const { list } = await this.lists.toggleWatch(ticker);
+      this.toasts.success(t('{ticker} added to {list}', { ticker, list }));
+    } catch {
+      this.toasts.error(t('Your watchlist did not change. Try again.'));
+    }
   }
 
   private jobItems(q: string): PaletteItem[] {

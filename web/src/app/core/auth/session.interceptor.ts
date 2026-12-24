@@ -105,6 +105,7 @@ export const sessionInterceptor: HttpInterceptorFn = (req, next) => {
         code === 'consent_required' ||
         (typeof detail === 'string' && detail.startsWith('consent_required'));
       if (err.status === 403 && consent) {
+        injector.get(FormKeeperService).keep();
         session.markConsentDue();
         const router = injector.get(Router);
         void router.navigate(['/login'], { queryParams: { step: 'consent', next: router.url } });

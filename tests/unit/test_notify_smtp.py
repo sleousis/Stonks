@@ -252,3 +252,15 @@ def test_a_server_without_utf8_mail_is_a_plain_dead_letter():
     result = _channel().send(_message(), "zoë@example.com")
     assert result.outcome == "dead"
     assert "zoë" not in (result.error or "")
+
+
+def test_a_server_without_starttls_is_tried_again(monkeypatch):
+    """The same smtplib error as a server without UTF-8 mail, but a setting
+    to fix: the email is not given up."""
+
+    def no_starttls(self, **kwargs):
+        raise smtplib.SMTPNotSupportedError("STARTTLS extension not supported by server.")
+
+    monkeypatch.setattr(FakeSMTP, "starttls", no_starttls)
+    for address in ("a@example.com", "zoë@example.com"):
+        assert _channel().send(_message(), address).outcome == "retry"

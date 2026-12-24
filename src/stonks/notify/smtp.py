@@ -72,6 +72,12 @@ def _policy_for(address: str) -> Any:
     return _LONG_HEADERS if address.isascii() else _UTF8_HEADERS
 
 
+class _NoUtf8MailError(Exception):
+    """A mailbox name outside ASCII and a server without UTF-8 mail: trying
+    again cannot help. A server without STARTTLS or a sign-in raises the same
+    smtplib error earlier. That is a setting to fix, so it is tried again."""
+
+
 @register_channel("email")
 class EmailChannel(Channel):
     fallback = True
@@ -171,9 +177,7 @@ class EmailChannel(Channel):
     def _send_message(self, msg: EmailMessage) -> DeliveryResult:
         try:
             self._deliver(msg)
-        except smtplib.SMTPNotSupportedError:
-            # A mailbox name outside ASCII and a server without UTF-8 mail:
-            # trying again cannot help.
+        except _NoUtf8MailError:
             return DeliveryResult.dead("the mail server cannot send to this address")
         except smtplib.SMTPRecipientsRefused as exc:
             return DeliveryResult.dead(self.redact(f"recipient refused: {exc}"))
@@ -202,7 +206,10 @@ class EmailChannel(Channel):
                 smtp.starttls(context=context)
             if s.username and self._password:
                 smtp.login(s.username, self._password)
-            smtp.send_message(msg)
+            try:
+                smtp.send_message(msg)
+            except smtplib.SMTPNotSupportedError as exc:
+                raise _NoUtf8MailError from exc
 
     def redact(self, text: str, target: Any = None) -> str:
         """Scrub the SMTP password and every email address: servers echo

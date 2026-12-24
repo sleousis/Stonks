@@ -36,10 +36,10 @@ from __future__ import annotations
 
 import contextlib
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import UTC, date, datetime
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -97,6 +97,10 @@ from stonks.production.live.unprotected import (
 from stonks.production.ownership import ledger_positions_at, managed_view
 from stonks.production.rules import RiskAdjustment
 from stonks.store.state import SqliteState
+
+if TYPE_CHECKING:
+    from stonks.app.upstream import UpstreamSession
+    from stonks.production.tick import TraderFactory
 
 _log = get_logger("stonks.app.live")
 
@@ -1284,24 +1288,18 @@ class LiveService:
         """The live book's decision as a dry run, through the broker's
         what-if. Nothing is sent and nothing is booked."""
         from stonks.app.ticks import TickRequest, request_universe
-        from stonks.production.settings_builder import build_tick_runtime, connection_traders
+        from stonks.production.settings_builder import build_tick_runtime
         from stonks.production.tick import TickPlan, load_tick_plan
 
         require(principal, Permission.PORTFOLIO_TRADE)
         settings = self._ctx.settings
         with self._ctx.state() as state, self._ctx.lake() as lake:
             portfolio = self._portfolio(state, principal, portfolio_id)
-            deadline = _broker_deadline(
-                _provider(state, portfolio, settings.brokers.kind),
-                settings.api.upstream_timeout_seconds,
-            )
             # the books first (they do not depend on the universe), so a
             # portfolio with no live book is told so before any scoring
             books = build_tick_runtime(settings, [])
             if books.books_from_subscriptions:
-                plan = load_tick_plan(
-                    state, books.settings, traders=connection_traders(state), dry_run=True
-                )
+                plan = load_tick_plan(state, books.settings, dry_run=True)
             elif portfolio_id == DEFAULT_PORTFOLIO_ID:
                 plan = TickPlan.default(books.settings)
             else:
@@ -1312,17 +1310,19 @@ class LiveService:
                 raise ValidationError(str(exc)) from exc
             universe = request_universe(settings, lake, TickRequest(dry_run=True))
             runtime = build_tick_runtime(settings, universe)
+            provider = _provider(state, portfolio, settings.brokers.kind)
             try:
-                result = run_preview(
-                    state,
-                    lake,
-                    self._ctx.registry_on(state),
-                    runtime.settings,
-                    plan,
-                    portfolio_id,
-                    broker_factory=runtime.broker_factory,
-                    deadline=deadline,
-                )
+                with _broker_session(self._ctx, provider) as (session, traders):
+                    result = run_preview(
+                        state,
+                        lake,
+                        self._ctx.registry_on(state),
+                        runtime.settings,
+                        replace(plan, traders=traders) if books.books_from_subscriptions else plan,
+                        portfolio_id,
+                        broker_factory=runtime.broker_factory,
+                        deadline=session,
+                    )
             except PreviewError as exc:
                 raise ValidationError(str(exc)) from exc
             stamp = BookStamps(state, self._ctx.settings).get(portfolio_id)
@@ -1430,12 +1430,37 @@ def _provider(state: SqliteState, portfolio: Portfolio, configured: str) -> str:
     return configured
 
 
-def _broker_deadline(provider: str, timeout: float) -> Callable[[Callable[[], Any]], Any]:
-    """Each broker call of the live preview within ``timeout`` seconds, else
-    503 ``upstream_unavailable`` naming ``provider`` (REQ-API-ERR-12)."""
-    from stonks.app.upstream import call_upstream
+@contextlib.contextmanager
+def _broker_session(
+    context: AppContext, provider: str
+) -> Iterator[tuple[UpstreamSession, TraderFactory]]:
+    """The live preview's broker calls: each within ``[api]
+    upstream_timeout_seconds``, else 503 ``upstream_unavailable`` naming
+    ``provider`` (REQ-API-ERR-12), and the traders of linked portfolios.
 
-    return lambda fn: call_upstream(provider, fn, timeout=timeout)
+    A trader reads the state database for as long as it is used (the live
+    stage, IBKR's contract cache), and SQLite refuses the request's connection
+    on the session's thread. So each trader gets a connection of its own, made
+    on that thread and closed there after the broker."""
+    from stonks.app.upstream import UpstreamSession
+    from stonks.production.settings_builder import connection_traders
+
+    states: list[SqliteState] = []
+
+    def open_trader(account: Portfolio) -> Any:
+        state = SqliteState(context.settings.state.path)
+        states.append(state)
+        return connection_traders(state)(account)
+
+    def close_states() -> None:
+        for state in states:
+            state.close()
+
+    with UpstreamSession(provider, timeout=context.settings.api.upstream_timeout_seconds) as calls:
+        try:
+            yield calls, open_trader
+        finally:
+            calls.later(close_states)
 
 
 def _open_broker(context: AppContext, portfolio: Portfolio) -> Any:

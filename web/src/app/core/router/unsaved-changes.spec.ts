@@ -10,13 +10,13 @@ import {
 } from './unsaved-changes';
 
 describe('confirmUnsavedChanges (REQ-UX-PAGE-12)', () => {
-  const run = (page: HasUnsavedChanges | null) =>
+  const run = (page: HasUnsavedChanges | null, to = '/orders') =>
     TestBed.runInInjectionContext(() =>
       confirmUnsavedChanges(
         page as HasUnsavedChanges,
         {} as ActivatedRouteSnapshot,
         {} as RouterStateSnapshot,
-        {} as RouterStateSnapshot,
+        { url: to } as RouterStateSnapshot,
       ),
     );
 
@@ -35,6 +35,16 @@ describe('confirmUnsavedChanges (REQ-UX-PAGE-12)', () => {
     );
     confirm.mockResolvedValue(true);
     await expect(run({ hasUnsavedChanges: () => true })).resolves.toBe(true);
+  });
+
+  it('never holds up the way to sign-in when the session ended', () => {
+    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'confirm');
+    const typed = { hasUnsavedChanges: () => true };
+    expect(run(typed, '/login?next=%2Forders%2Fnew')).toBe(true);
+    expect(run(typed, '/login?step=consent')).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+    void run(typed, '/loginless');
+    expect(confirm).toHaveBeenCalled();
   });
 
   it('makes the browser ask before a reload or close drops typed input', () => {

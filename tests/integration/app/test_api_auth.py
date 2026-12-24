@@ -925,7 +925,7 @@ def test_the_region_format_is_kept_on_the_account_and_audited(remote, settings):
     assert remote.get("/api/auth/me").json()["number_locale"] is None
 
 
-@pytest.mark.parametrize("bad", ["", "x", "de_DE", "de-DE; DROP", "a" * 40, "12-34"])
+@pytest.mark.parametrize("bad", ["", "x", "de_DE", "de-DE; DROP", "de-DE\n", "a" * 40, "12-34"])
 def test_a_region_format_that_is_no_locale_tag_is_refused(remote, settings, bad):
     add_user(settings.state.path, "alice@example.com")
     s = _sign_in(remote, "alice@example.com")

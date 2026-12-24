@@ -13,9 +13,22 @@ export interface HasUnsavedChanges {
   hasUnsavedChanges(): boolean;
 }
 
-/** Asks to keep editing or discard before leaving a page with typed input. */
-export const confirmUnsavedChanges: CanDeactivateFn<HasUnsavedChanges> = (page) => {
-  if (!page?.hasUnsavedChanges()) return true;
+/** The sign-in page, also for the code and the consent step. */
+const SIGN_IN = /^\/login(?:[?#/]|$)/;
+
+/**
+ * Asks to keep editing or discard before leaving a page with typed input.
+ * The way to sign-in is never held up: only Stonks goes there, when the
+ * session ended or needs a step first, and it put the typed text aside for
+ * after sign-in (`FormKeeperService`).
+ */
+export const confirmUnsavedChanges: CanDeactivateFn<HasUnsavedChanges> = (
+  page,
+  _route,
+  _state,
+  next,
+) => {
+  if (!page?.hasUnsavedChanges() || SIGN_IN.test(next?.url ?? '')) return true;
   return inject(ConfirmService).confirm({
     title: t('Discard what you typed?'),
     message: t('What you typed on this page is not saved or sent yet. Leaving drops it.'),

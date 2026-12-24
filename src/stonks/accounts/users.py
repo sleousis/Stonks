@@ -36,7 +36,7 @@ def normalize_email(email: str) -> str:
 
 def valid_number_locale(locale: str) -> bool:
     """A BCP 47 tag of the shape figures and dates are formatted with."""
-    return len(locale) <= NUMBER_LOCALE_MAX and NUMBER_LOCALE.match(locale) is not None
+    return len(locale) <= NUMBER_LOCALE_MAX and NUMBER_LOCALE.fullmatch(locale) is not None
 
 
 class UserRepository:
